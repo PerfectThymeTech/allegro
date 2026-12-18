@@ -89,8 +89,9 @@ Canonical field names for the constraints above (in descriptive order):
   membership and rating chains. Under [proposed Option A](plan.md#option-a-independent-cleanup-without-content-authority),
   `evaluation-cleanup` (`/bucket`) isolates mutable locator chunks, deletion
   work and expiry receipts by publication. `evaluation-audit` (`/dayBucket`):
-  append-only metadata. Only explicitly configured storage creates these
-  containers; other environments retain the original five. Monitor partition
+  append-only metadata. Empty configured storage creates only control,
+  records and audit; no cleanup container, grants or lifecycle rule.
+  Unconfigured environments retain the original five. Monitor partition
   headroom; fail new writes before saturation, reserve space for cleanup and
   audit. Keep bulk content out of the control partition.
 - Allocate a unique publication ID. Validate owner, base, references, limits,
@@ -132,8 +133,10 @@ Canonical field names for the constraints above (in descriptive order):
 ## Retention
 
 The following rules apply to synthetic test inventory and remain mandatory
-for any prior duties. Storage-only is empty, without data grants or
-ingestion. It is not a rollback state for an installation with inventory.
+for any prior duties. Empty storage has no data grants, automated deletion
+or ingestion. Before admitting data, require the separately reviewed
+cleanup layout, lifecycle coverage, purge and monitoring. Storage-only
+is not a rollback state for an installation with inventory.
 
 - Join cleanup chunks by organization, publication and original case ID;
   never allow a replacement to add or reorder members. Verify the committed

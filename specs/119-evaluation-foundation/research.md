@@ -101,18 +101,30 @@ is not an image recommendation.
 | Add mock digest, keep management unbound | 37 | API, purge job, two identities, two Blob roles and two assignments, six Cosmos assignments, rotation marker, signing key, vault secret, six query and four metric alerts. |
 | Same digest, bind management | 37 | No extra resource address; management gains the endpoint, key ID and vault-backed key reference. |
 
-These are **current**, not proposed, counts. After T062 expect zero when
-omitted and eight storage-related addresses for `int` before any separately
-reviewed Option A additions. Test exact types, scopes and settings, not
+These are **baseline**, not proposed, counts. Under v6 expect zero when
+omitted and seven storage/network addresses for `int`: remove the two SQL
+role definitions and lifecycle policy from the ten, **not** the required
+protection before data use. Test exact types, scopes and settings, not
 counts alone. The lifecycle policy currently selects only `classification=real`
 under `evaluation/` after 89 days of creation age. It cannot enforce the
 original first-storage deadline or replace independent verified purge.
 
 ### Decision and limits
 
+**2026-12-18 — v6 VIII/X/XV.** A missing digest alone is insufficient:
+the baseline couples empty provisioning to deletion. Keep the `int` block,
+but put the lifecycle policy, cleanup container, tag authority and grants
+in the independently reviewed stage. Reject relying on empty inputs, a tag
+filter or a resource count as proof that a destructive rule is reversible.
+Reject a routine run for the whole app root without verifying every effect.
+The [current delivery process](../../docs/runbooks/terraform-delivery.md#protection)
+requires protected main and independent approval. Do not infer a cost
+ceiling or a trusted scope/cost check from the saved-plan hash. The new
+permission for routine distribution is not authorization to deploy.
+
 | Observation | Consequence for the proposed design |
 | --- | --- |
-| `int.tfvars.json` includes `evaluation` without a digest. `app_environment/evaluation.tf` creates storage when the object exists. `storage_before_image_publication` expects an endpoint. `evaluation-storage/main.tf` enables the lifecycle rule. | Keep this selection; no image is required for storage. Reuse the existing optional object rather than hard-coding a stage or adding another switch. |
+| `int.tfvars.json` includes `evaluation` without a digest. `app_environment/evaluation.tf` creates storage when the object exists. `storage_before_image_publication` expects an endpoint. `evaluation-storage/main.tf` enables the lifecycle rule. | Keep the private storage selection; no image is required. Gate the rule separately from storage, not by environment name. |
 | `modules/data-store/main.tf` includes three evaluation containers and two role definitions even without evaluation principals. Its tests currently expect eight containers. | Gate the extra containers on storage presence and definitions on workload role use. Preserve the five shared keys, TTLs and addresses. No current isolation of mutable manifests is assumed. |
 | `retention.py` calls `protect` and commits modified chunks. `store.py` shares `records` between chunks and version bodies, and `recover()` ignores the boolean result of `_sweep`. | Denial of tagging or conditional replacement is intentional evidence of the current gap. Wider replacement, application-only filters and treating the audit event as success are rejected. Require isolated metadata, fault propagation and verification. |
 | Management reads optional settings, `Initialize-Identity.ps1` has an explicit evaluation phase and the normal image workflow targets runtime and management only. | Gate settings, secret names, fingerprint, directory operations and shipped client behavior independently of Terraform. No evaluation image publication is implied. |

@@ -6,7 +6,7 @@
 
 **Issue**: #119
 
-**Status**: Draft — test-environment storage proposed; independent reviews pending
+**Status**: Draft — empty test storage separated from reviewed controls
 
 **Input**: User description: "Issue #119: [Feature]: Console v2 · Evaluation foundation: entities, storage and API contract"
 
@@ -39,6 +39,16 @@ executable models. #252 depends on #119 and #192; neither #192 nor its
 delivery PR #193 is a prerequisite here.
 
 ## Clarifications
+
+### Session 2026-12-18
+
+- Q: How does Constitution 6.0.0 affect the `int` selection? → A: Keep
+  the checked-in selection for private test storage and networking. Separate
+  reversible infrastructure within existing boundaries from lifecycle
+  deletion, purge authority, access and activation. Keep Option A as the
+  design direction, not as review evidence or implementation approval.
+  [Q1](questions.md#q1-purge-only-access-boundary) concerns the remaining
+  Enhanced risks only.
 
 ### Session 2026-12-17
 
@@ -364,10 +374,10 @@ not through an ingestion exception. Advance time with primary cleanup stalled.
 10. **Given** a restricted dataset, **When** anyone lowers its classification
     or copies a member to another dataset, **Then** refuse with a fixed code.
 11. **Given** the checked-in test environment, **When** the owner later
-    applies a separately approved plan, **Then** private storage and its
-    retention safeguards are provisioned without launching the service or
-    granting data access. Without explicit configuration, including in
-    other environments, no evaluation resources are added.
+    authorizes the bounded storage step, **Then** provision only empty
+    private storage and private connectivity, with no lifecycle deletion,
+    access grants, data intake or running service. Without explicit
+    configuration, no evaluation resources are added.
 12. **Given** an existing store or outstanding deletion, **When** settings
     disappear or rollback is requested, **Then** block any unsafe transition.
     Preserve cleanup, original deadlines, private access and evidence.
@@ -658,22 +668,23 @@ data datasets are absent, and every write except a rating is refused.
 - **FR-023**: Infrastructure MUST be declared in Terraform. Audio storage
   MUST be private (private network access only), have shared-key access
   disabled, use managed identities only, stay in the environment's region,
-  be encrypted at rest and in transit, and have lifecycle rules matching
-  FR-017. Evaluation records and media MUST stay in the environment's
+  be encrypted at rest and in transit, and have reviewed lifecycle rules
+  matching FR-017 **before any data is admitted**, never during empty
+  provisioning. Evaluation records and media MUST stay in the environment's
   region. Documents also require private, encrypted, identity-only access.
   Building, validating, merging, deploying and operating this foundation
   MUST NOT depend on an AI provider, protected evaluation infrastructure,
   model grants, smoke results or live evidence. Normal application plan,
   identity, network and release reviews remain mandatory.
-- **FR-034** *(proposed)*: Select private evaluation document and object
-  storage, private connectivity and restricted lifecycle protection in
-  the checked-in `int` configuration only. Keep the shared default off.
-  Provisioning requires a separately authorized apply, never a merge.
-  Storage alone MUST NOT start workloads, add credentials, assign roles,
-  process data or bind management. Require separate review for workload
-  deployment and subsequent client activation. Refuse invalid settings
-  and unsafe transitions; preserve existing services, inventory and
-  outstanding deletion duties.
+- **FR-034** *(proposed)*: Select empty private document and object storage
+  and private connectivity in `int` only. Keep the shared default off.
+  Provisioning is a deliberate maintainer action, never a consequence of
+  merge. The routine scope MUST be isolated, reversible, bounded in cost
+  and exposure and within existing privileges. It MUST NOT create deletion
+  policies, credentials, roles, grants, workloads or client bindings, admit
+  data or expand access. Require independent review for consequential
+  effects and separate authorization for activation. Refuse unsafe changes;
+  preserve existing services, inventory and outstanding deletion duties.
 - **FR-035** *(proposed Option A)*: Separate mutable cleanup manifests from
   immutable inputs and ratings. Restrict lifecycle tagging to restricted
   objects only. Cleanup MUST NOT upload or overwrite content, mutate audit
@@ -786,9 +797,10 @@ data datasets are absent, and every write except a rating is refused.
   in full; all roles receive zero restricted content.
 - **SC-008**: The contract checks in CI pass for both the service and the
   management client.
-- **SC-009**: The mocked storage-only plan shows audio storage with no public
-  network access, no shared-key access and lifecycle rules matching the
-  retention limits.
+- **SC-009**: Both mocked stages show private storage without shared keys.
+  The empty stage has zero deletion policies. The protected stage proves
+  restricted-only lifecycle coverage and refuses admission without all
+  FR-017 safeguards.
 - **SC-010**: 100 % of hostile-input test cases (oversized, malformed
   encoding, control characters, path tricks, instruction-like text) are
   refused or stored verbatim without effect, and 0 of them reach logs or
@@ -813,22 +825,22 @@ data datasets are absent, and every write except a rating is refused.
   restricted targets are refused with `403` and audited.
 
 - **SC-018** *(proposed)*: In the [proof matrix](quickstart.md#provisioning-proof-matrix),
-  the checked-in `int` inputs add only storage, retention and connectivity
-  resources; no workloads or grants. Unconfigured environments add nothing. No
+  the checked-in `int` inputs add only empty storage and private connectivity;
+  no workloads, grants or deletion rules. Unconfigured environments add nothing. No
   unsafe update or rollback loses data, access controls or deletion work.
 - **SC-019** *(proposed)*: With the API unavailable, all permission-denied
   and interrupted cleanup cases alert and retry without false success.
   Authorized synthetic simulations complete with zero stale references,
   unauthorized changes or duplicate events and meet SC-012 and SC-015.
 
-## Constitution check *(constitution 5.0.0)*
+## Constitution check *(constitution 6.0.0)*
 
-**Enhanced (X/XI)**: data access, irreversible deletion, infrastructure,
-trust and cost. The proposal changes the delivery boundary, not the
-approved privacy controls. The [ledger](gates.md#proposed-review-boundary)
-requires independent platform, security and privacy design reviews before
-approval. Provisioning has cost and retention effects: no disabled-increment
-exception. Prior controls, CI and separate operational authorizations remain.
+**Enhanced overall (VIII/X/XI).** Eligible routine infrastructure alone
+needs ordinary maintainer design and task approval, not independent domain
+sign-off. The [ledger](gates.md#proposed-review-boundary) retains independent
+review of access, irreversible erasure, sensitive handling, material cost
+and uncertain isolation before approval of affected work. No disabled
+exception. CI, PR review, human merge and operational gates remain distinct.
 
 - **I, Azure-First Platform**: regional application storage and identity;
   no AI integration in this increment.

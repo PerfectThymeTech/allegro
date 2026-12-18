@@ -1,13 +1,12 @@
 # Implementation plan: Evaluation foundation
 
-**Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-17 | **Spec**: [#119](spec.md)
+**Branch**: `copilot/feature-console-v2-evaluation-foundation` | **Date**: 2026-12-18 | **Spec**: [#119](spec.md)
 
-**Enhanced proposal, not approved.** Evaluation service team; baseline
-`260bc5e7`, earlier approved design `4136d3a7`. Supersedes `6babd6cf`.
-@marvinbuss arranges independent platform, security and privacy review
-**before** design approval and owns deployment after main. No v5 deferral.
-The service topology below describes the later commissioned state.
-No publication, live plan, apply, access grant or activation is authorized.
+**Enhanced proposal, not approved.** Evaluation service team; v6 revision
+of `3b442bcb` on main `931e6302`. Prior approvals do not transfer.
+@marvinbuss coordinates the remaining independent reviews and owns deployment
+after main. The topology below describes the later commissioned state,
+not the initial empty provision. No live action or activation is authorized.
 
 ## Summary
 
@@ -86,8 +85,8 @@ default. No merge trigger or change to the deployment workflow.
 | Configuration | Proposed effect on a later, separately approved apply |
 | --- | --- |
 | Object omitted or null | No foundation resources, definitions, grants, secrets or output delta. Preserve the five base Cosmos containers, TTLs, keys, address stability and existing role maps. Invalid or incomplete input fails validation, not a fallback. |
-| `int` as checked in: object present, no digest, `bind_management=false` | Private regional storage account, Blob service, private container, restricted-only lifecycle policy, one Blob private endpoint with its DNS zone group, and evaluation Cosmos containers in the existing account. Append only the endpoint to the manifest. No API, worker, job, signing material, identities, role definitions/assignments, alerts or client binding. No data loading. |
-| Later reviewed image digest, management unbound | Internal API and five-minute purge job on the same pinned image, separate managed identities, narrowly scoped roles and assignments, signing key and vault secret, six query alerts and storage capacity alerts. No automatic human grants. Verify private routing, readiness and deletion before allowing use. |
+| `int` as checked in: object present, no digest, `bind_management=false` | **Routine candidate:** one new private regional storage account, Blob service, one empty private container, one private endpoint with a zone group using the existing Blob DNS zone and three empty Cosmos containers. Append only the endpoint to the environment manifest. No data, lifecycle rule, role definition, grant, credential, compute, alert or client change. |
+| Separately reviewed controls and pinned digest, management unbound | **Not routine:** Option A cleanup metadata and restricted-object segregation, restricted lifecycle deletion, signing key and vault secret, separate managed identities, minimum role definitions and assignments, internal API, five-minute purge job, six query alerts and storage capacity alerts. No automatic human grants. The digest identifies the image; it is not permission. Keep intake closed until independent erasure, availability and alerting are verified. |
 | Later explicit management binding | Only after separate approval, add endpoint, key ID and vault reference with a matching reviewed fingerprint. Never change the public runtime or enable real inputs. |
 
 The first row is the reusable default (XIII). The second is the only
@@ -97,10 +96,43 @@ and `evaluation-audit` on it; include the separate cleanup container only
 with approved Option A. Create evaluation SQL role definitions only for
 required workload roles, not simply because a store exists. Keep existing
 private network, backup exclusions and shared-key prohibitions. The
-restricted-only lifecycle rule is an active deletion policy, not proof
-of deletion. Under Option A scope it to the dedicated restricted container;
-never tag eligible media. Do not introduce any user data before workers,
-alerting, isolation and erasure have been proven.
+existing module creates the deletion rule unconditionally, so **the current
+plan is not routine**. Separate the lifecycle resource from empty storage:
+default it off in the module, select it only with the reviewed workload
+stage and scope it to Option A's restricted container. Keep the positive
+retention tests. Never remove a rule protecting existing objects, disable
+recovery on an existing store or bypass a scheduled purge to fit this path.
+
+### Routine eligibility and exit conditions
+
+Classify the **whole proposed effect**, not the environment name. T062
+can use VIII/X without a domain sign-off for private infrastructure alone
+only when all these checks hold:
+
+- Designated non-production `int`, isolated encrypted locked state and
+  reviewed base; synthetic or verified non-personal scope only. No data
+  admission at this step. Preserve the five existing Cosmos containers,
+  original TTLs, identities, roles, management fingerprint and runtime.
+- Allow only the seven additive addresses above. Item-level TTL support
+  must not set any default expiry or schedule deletion. Confirm effective inherited
+  access on the shared account, subnet and zone. No additional audience,
+  cross-environment route, role, DNS change outside that endpoint or
+  exposure through existing principals. Shared resources are not evidence
+  of isolation. If unproven, classify the affected plan as non-routine.
+- Record the owner's cost ceiling, currency, duration and cleanup owner
+  before a run. Bound storage, endpoint hours, traffic and Cosmos requests
+  against it; no traffic or compute workload is planned. No ceiling, a
+  material or unknown cost, a replacement, deletion, unexpected effect or
+  drift blocks the routine path. No budget or live state is assumed here.
+- Rehearse cleanup of **only** the new empty resources, preserving existing
+  state and access. Verify emptiness and absence of references or duties
+  first. If rollback would destroy data or require a destructive operation,
+  retain the resources for separately reviewed recovery. Never auto-destroy.
+
+Isolating this work does not classify the combined PR or an unfiltered
+`app_environment` plan as routine. No selective apply, hidden switch or
+workflow edit is proposed. The [proof matrix](quickstart.md#provisioning-proof-matrix)
+must show the separation; any mixed plan follows the stricter path.
 
 **Inputs.** `int` already supplies `ca-caller-int-evaluation`,
 `callerintevaluation`, key ID `int-evaluation-1` and catalogue `synthetic-v1`.
@@ -122,8 +154,10 @@ Do not require, parse as foundation settings or grant access to its
 protected runner, `evaluation_services` or AI resources. Exercise each
 side absent and combined with representative unrelated inputs. Preserve
 existing runtime and management image workflows; they do not publish an
-evaluation image. The management image includes client code; review any
-affected publication before merge, even while the client stays unbound.
+evaluation image. Under XV, distribution alone (including unbound client
+code) requires no additional sign-off. Trusted scans, provenance, integrity,
+immutable writes and incident holds still apply. No promotion, release tag
+or operational effect follows from publishing source or artifacts.
 
 **Upgrade and rollback.** Prior inventory is reported empty, not inferred
 from configuration. Before any transition compare the exact plan against
@@ -218,12 +252,28 @@ T050–T055 addressed the earlier model path. Preserve these controls:
 
 ## Deployment and operations after separate review
 
-Record independent design reviews before implementation approval.
-[#273](https://github.com/PerfectThymeTech/allegro/issues/273) tracks later
-deployment and activation checks, not a waiver. Resolve findings before
-any affected live operation, including publication or planning.
-An environment reviewer other than the author approves planning, then the
-exact plan, cost, recovery and apply separately. Verify deployed state,
+Under XI, ordinary maintainer approval covers only a qualifying routine
+design and tasks after the SDD checks. Record independent decisions on
+[consequential risks](gates.md#proposed-review-boundary) before approving
+affected work. [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+tracks later deployment and activation, not a waiver.
+
+VIII permits one deliberate authorized maintainer invocation for the
+reviewed target, scope and exact revision only if trusted automation
+independent of the PR enforces least privilege, effects and cost limits,
+binds the verified saved plan to run, commit, inputs and target, applies
+only that plan and verifies the result. Record outcome and cleanup.
+Drift or failure stops the run; changes require a new invocation. Even
+where a future trusted path permits an isolated exact-PR test, untrusted
+code must not direct privileged execution or receive delivery credentials.
+Never deploy on merge or a PR event, or extend privileges to forks.
+The existing [delivery workflow](../../docs/runbooks/terraform-delivery.md)
+still requires protected manual main-only plan and apply reviews; no
+automated routine cost guard is established. Keep those protections.
+
+For all other effects an environment reviewer other than the author
+approves planning, then reviews the exact plan, cost and recovery before
+separately approving apply. Verify deployed state,
 private connectivity, quotas, alert delivery, deletion and rollback with
 approved synthetic fixtures before explicit activation for an environment
 and audience. The owner must arrange a reviewed evaluation image supply
@@ -266,9 +316,8 @@ implementation task or implied by merge.
 
 ## Constitution Check
 
-Enhanced (X/XI): irreversible erasure, trust, privacy, grants, cost and
-infrastructure. Independent domain reviews are mandatory before design
-approval. No inactive exception. See [owners and stop rules](gates.md#proposed-review-boundary).
+Enhanced overall. Only the bounded empty infrastructure slice can qualify
+under VIII/X. No disabled-increment deferral. See [owners and stop rules](gates.md#proposed-review-boundary).
 
 | Principles | Post-design evidence and required checks |
 | --- | --- |

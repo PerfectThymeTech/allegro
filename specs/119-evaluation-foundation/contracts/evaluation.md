@@ -7,12 +7,14 @@ independently of asset versions. Additive run resources belong to #126; breaking
 changes need a new major path, coexistence and a client migration before removal.
 
 **Proposed delivery constraint:** these routes describe the commissioned
-service and offline contract fixtures. Storage provisioning adds no live
-route, credential, key, issuer, grant, role assignment, client binding or
-background call. A digest, key or endpoint alone never activates a client.
+service and offline contract fixtures. Empty storage provisioning adds no
+deletion rule, tag authority, live route, credential, key, issuer, grant,
+role assignment, client binding or background call. A digest, key or
+endpoint alone never activates a client.
 Keep management behavior and the reviewed fingerprint unchanged when
 unbound. Fail closed on invalid bindings without falling back to another
-identity. [Option A](../plan.md#option-a-independent-cleanup-without-content-authority)
+identity. No intake before reviewed retention and verified deletion
+controls are in place. [Option A](../plan.md#option-a-independent-cleanup-without-content-authority)
 adds no public tag, purge, manifest or restricted-data operation.
 
 ## Authority

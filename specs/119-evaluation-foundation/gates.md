@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 1
 converge_gap_passes: 1
 review_rounds: 0
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Gate ledger: 119-evaluation-foundation
@@ -39,16 +39,24 @@ on the human's behalf.
 
 ## Proposed review boundary
 
-**Enhanced (v5 X/XI), no deferral.** The previous approval of `4136d3a7`
-and the conditional response to local draft `6babd6cf` do **not** authorize
-the new [int provisioning boundary](plan.md#provisioning-boundary).
-Storage, private connectivity, lifecycle deletion and cost are active
-effects even without a running service. All T056–T064 remain open.
+**Enhanced overall (v6 VIII/X/XI), no deferral.** `4136d3a7`, `6babd6cf`
+and the [maintainer's Option A direction](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7814873180)
+do not approve this [revised scope](plan.md#provisioning-boundary).
+All T056–T064 remain open. Only distribution of this proposal can
+proceed under XV without implementation approval.
+
+| Scope | Decision and evidence |
+| --- | --- |
+| Reversible private `int` infrastructure only (T062) | Ordinary human scope, design and task approval under XI suffices **if** [VIII conditions](plan.md#routine-eligibility-and-exit-conditions) are proven. No independent review just for adding empty private resources. No automatic eligibility for the shared account or mixed plans. |
+| Access, trust, retention, deletion and activation (T063, T056–T061, T064) | Independent reviews below before approval of affected work. The **current** module always adds deletion and role definitions. Separating those effects must not weaken existing protections. No routine authorization covers these tasks. |
+| Delivery | No invocation requested. Existing protected main-only workflow remains mandatory. Missing evidence, material cost, unexpected effects or uncertain isolation require the stricter path. |
+
 The user confirmed no prior provisioning (including storage only), use,
 inventory or pending cleanup in any environment. This is not a live check.
 
-@marvinbuss arranges independent decisions on the exact revised design
-**before implementation approval**, and owns later deployment after main.
+@marvinbuss arranges independent decisions for the changed Enhanced scope
+and owns later deployment after main. Reuse unaffected evidence only where
+the original scope is established. One consolidated record may cover all domains.
 Record reviewer, domain, revision, environment, decision, conditions and
 non-sensitive evidence here. No implementer self-review. The
 [earlier review request](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7801865929)
@@ -56,12 +64,13 @@ does not establish a decision on this revision.
 
 | Independent owner | Required review | Status |
 | --- | --- | --- |
-| Platform | `int` resource delta, DNS, capacity, cost, scheduling, inventory, recovery and rollback | Pending |
-| Security / IAM | No storage-stage grants, segregated cleanup metadata, enforced tag scope, later minimum access and no audit mutation | Pending |
-| Privacy | Non-personal admission, lifecycle limits, original deadlines, verified deletion, failure reporting and no resurrection | Pending |
+| Platform | Recovery and rollback across independent purge, scheduling, inventory and shared dependencies; any unbounded cost or uncertain isolation | Pending |
+| Security / IAM | Effective authority for cleanup-only writes and restricted tags; no content, ratings or audit mutation; new trust and role boundaries | Pending |
+| Privacy | Restricted-only lifecycle deletion, original deadlines across copies, verified erasure and reference cleanup, failure alerts and no resurrection | Pending |
 
-Resolve findings, repeat clarification and analysis, then obtain fresh
-explicit approval of the exact design and tasks. Require [offline proof](quickstart.md#provisioning-proof-matrix),
+One ledger covers this draft: no partial approval or implementation is
+inferred for T062. Resolve findings, repeat clarification and analysis,
+then obtain fresh explicit approval of the exact design and tasks. Require [offline proof](quickstart.md#provisioning-proof-matrix),
 convergence, CI and independent PR reviews before human merge. No new
 grants or live actions here. [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
 tracks subsequent operational checks and authorization, not delayed
@@ -170,3 +179,6 @@ No remote metadata change is part of this proposal.
 - 2026-12-17 — Revised round 5: int keeps the explicit storage object with no digest and bind_management=false. Proposed T062 gates shared containers on storage and definitions on workload use. Platform, security and privacy reviews of the new design and T056 Option A required before fresh analysis and approval. No independent review, approval, deferral or live verification recorded.
 - 2026-12-17 — Offline baseline 260bc5e7: repository credential-free bootstrap prepared Terraform 1.17.2; 81 native mock tests passed (3 roots, 14 modules; Windows no-scan check, CI configuration scan still required), 111 tool tests, 26 evaluation tests including expected purge denials, 2 fake CLI identity tests passed. Four disposable mock scenarios measured 5/10/37/37 current addresses (absent/int/digest/bound), see research.md. Not proof of the proposed change or T056 success.
 - 2026-12-17 — Round 5, local direction only: @marvinbuss selected Option A for the int storage proposal 3b442bcb2550313addad7409d1e5c77685b6b3de (isolate cleanup metadata and restrict lifecycle tagging). Reviews reported complete, but reviewer identities, revision-specific decisions and references not supplied. Platform, security and privacy remain pending verification. No implementation approval, deferral or live authorization. Hold before T062.
+- 2026-12-18 — Reopened dependent decisions on 14219e25 after main 931e6302 (Constitution 6.0.0). Maintainer direction: retain explicit int storage and Option A but separate routine resources from privileges, deletion and activation. No retroactive waiver, independent sign-off, implementation approval or live authorization.
+- 2026-12-18 — Round 5 remains open for one consolidated independent decision on the affected Enhanced risks only. V6 proposes seven empty int resources, conditional on isolation, existing privileges, reversibility and bounded exposure/cost. Lifecycle, tag/role authority, trust, purge and sensitive activation excluded. No change implemented. Prior Option A direction retained; fresh analysis and approval still pending.
+- 2026-12-18 — Merge validation at 14219e25: evaluation remains in quick and full suites alongside management profiling. 94 targeted checks passed; opt-in real Mermaid regression timed out in the unchanged upstream renderer on its own synthetic example. No timeout or isolation change. Management type checks and document links passed. Draft evidence only; no green CI or merge readiness inferred.

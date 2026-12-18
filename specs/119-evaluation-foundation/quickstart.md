@@ -76,16 +76,17 @@ comparison on base changes. A missing comparison fails; no ignored changes.
 
 | Case | Offline check and expected result | Tasks |
 | --- | --- | --- |
-| `int` as checked in, no digest | Verify private account, Blob service, container, restricted lifecycle, endpoint/DNS and evaluation Cosmos containers only. Existing manifest adds the endpoint, no secret. No role definition/assignment, identity, compute, scheduled job, alert, publication, data write or management change. Compare the [baseline](research.md#mock-comparison-2026-12-17) and include separately reviewed cleanup isolation at T056. | T062, T056, T064 |
+| `int` as checked in, no digest | Compare with the [baseline](research.md#mock-comparison-2026-12-17). Allow exactly seven additions: new private account, Blob service, empty container, endpoint with zone group, Cosmos control, records and audit. Manifest adds the endpoint only. No lifecycle rule, cleanup container, role definition/assignment, identity, key, compute, job, alert, data write or management change. | T062, T064 |
+| VIII eligibility, isolated synthetic fixtures | Require isolated state, unchanged effective audience, least privilege, duration, explicit cost cap and empty-resource recovery. Test over-budget, inherited access, missing isolation, changed inputs, mixed actions, replacement, deletion and drift: none qualifies as routine. No policy bypass or live invocation in tests. | T062, T064 |
 | Object omitted or null, standalone module, other unconfigured environment | Compare with main: only the five original Cosmos containers with unchanged TTLs and access; no evaluation resource, role, output, binding or fingerprint delta. | T062, T064 |
 | Invalid or incomplete settings, binding without digest | Reject before mutation. No directory action. Check Python and Terraform together, including invalid digest and conflicting account names. | T062 |
 | Upgrade and repeat | Require only the reviewed additive storage changes on first introduction; no drift or replacement on repeat. Include unrelated settings with and without #193. | T062, T064 |
 | Existing storage-only, installed version, invalid state or pending erasure | Block a destructive/unknown transition before action. Preserve stores, grants, lifecycle, schedules, clocks, alerts, inventory and pending receipts. Simulate conflicting old/new workers, interruption and recovery; no lost work or renewed lifetime. Affected live deployments require prior review. | T062, T063, T056, T057 |
-| Reviewed digest fixture; binding off then on | In mocks only verify separate API and purge identities, private routing, same digest, five-minute schedule, alerts, no AI dependencies or CI grants. Check endpoint and secret appear in management only with binding. Compare effective authority with actual operations. | T063, T056 |
+| Independently reviewed controls and digest fixture; binding off then on | In mocks verify restricted-only lifecycle on separate inventory, cleanup container, separate API and purge identities, private routing, same digest, five-minute schedule, alerts, no AI dependencies or CI grants. No intake if controls are absent, invalid or unverified. Check endpoint and secret appear in management only with binding. Compare effective authority with actual operations. | T063, T056 |
 | Purge-only denials, API down | Deny broad replace, body/ratings mutation, stale ETags, mixed-container tags, arbitrary tags, uploads, earlier audit mutation and payload disclosure. Forced tag/replace failures and a failed whole-asset sweep leave durable work, emit failure, no healthy heartbeat. | T056, T057 |
 | Recovery and expiry | Simulate authorized restricted-only work with mixed deadlines, shared references, drafts, copies and legacy entries. At day 89 no use or pin. By day 90 verify absence and no stale references, one audit outcome, correct projection after restart. Fail if the only evidence is an audit event. | T056–T058 |
 | Data-path isolation | Resume all 2,000 cases in bounded pages; refuse stale/cross-owner access. Test absent, invalid, shared and restricted source trust. Exercise 99-source publication under the 100-operation limit with competing changes and exactly one visible version and audit. | T059–T061 |
-| Integration and packaging | Prove no new registration, management binding, publication or deployment trigger, runtime/AI grant, provider access, telemetry disclosure or response to untrusted enablement. Preserve offline synthetic journeys and all required CI checks. | T064 |
+| Integration and packaging | Prove no new registration, management binding, publication or deployment trigger, runtime/AI grant, provider access, telemetry disclosure or response to untrusted enablement. Preserve offline synthetic journeys and all required CI checks. Distribution alone under XV does not activate a workload. | T064 |
 
 Run the applicable commands above with prepared dependencies. For native
 checks require the pinned Terraform toolchain, mock providers and local
@@ -93,9 +94,10 @@ configuration scanner inputs. Never initialize against a live backend to
 fill a gap. Use `run_pester.py` with the fake CLI; no real identity preview.
 `ci.py quick` runs management contracts in a disposable project. Run
 `uv run --project code/tools --no-sync python code/tools/scripts/ci.py e2e`
-for the in-process journey. Real checks require prior independent reviews,
-owner authorization and the separate [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
-operational handoff. Do not use the earlier disabled-only deferral.
+for the in-process journey. For actual operations use the [delivery gates](plan.md#deployment-and-operations-after-separate-review)
+and [#273](https://github.com/PerfectThymeTech/allegro/issues/273). VIII
+eligibility does not remove current protected workflow requirements. No
+mock proves effective live authority or cost. Do not claim a deferral.
 
 ## Application verification
 

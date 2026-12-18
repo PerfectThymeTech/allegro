@@ -148,13 +148,23 @@ slice is permission to process real recordings or release without all gates.
 
 ## Phase 10: Convergence
 
-**Proposed, blocked on [independent reviews](questions.md#q1-purge-only-access-boundary)
-and fresh human approval.** T056–T061 remain open. No live work. T062
-preserves the checked-in storage-only `int` selection, not a shared default.
+**Proposed, not authorized.** T062 isolates the qualifying VIII/X routine
+scope. It requires fresh ordinary human approval, not independent sign-off
+for infrastructure alone. The integrated design also needs [independent
+reviews](questions.md#q1-purge-only-access-boundary) for the consequential
+controls below. No partial approval is recorded. No live work.
 Stable IDs, execution in file order. Write tests first and ship each change
 with its passing companion checks, validation rules and affected docs.
 
-- [ ] T062 [US5] First test checked-in `code/infra/environments/int/int.tfvars.json` unchanged, missing/null objects, invalid bindings, repeat and rollback. In `code/infra/terraform/app_environment/data_store.tf` and `code/infra/terraform/modules/data-store/{main,variables}.tf` gate extra containers on explicit storage and SQL definitions on required workload roles. Preserve five base containers. Verify `evaluation.tf`, `container_apps.tf`, `monitoring.tf`, `variables.tf` and `outputs.tf` in the app root against the [provisioning boundary](plan.md#provisioning-boundary); preserve independent #193 inputs. Ship matching `tests/evaluation.tftest.hcl`, `tests/data_store.tftest.hcl` in their respective directories, `code/tools/tests/test_cosmos_contract.py`, `test_validate_environment.py`, `test_application_settings_contract.py` and any required `code/tools/scripts/validate_environment.py` parity, `docs/environments.md` and module READMEs together. No stage-name branch, image placeholder, new grant or changed client default (FR-023, FR-034, SC-018).
+- [ ] T062 [US5] Test the unchanged `code/infra/environments/int/int.tfvars.json`, omitted/null inputs, invalid bindings, repeated runs and rollback against the [seven-resource boundary](plan.md#routine-eligibility-and-exit-conditions). In `code/infra/terraform/app_environment/` (`evaluation.tf`, `data_store.tf`) and `modules/data-store` and `modules/evaluation-storage` under `code/infra/terraform/` (`main.tf`, `variables.tf`), select only empty private storage and networking. Keep shared defaults off and preserve the five base containers. Exclude role definitions, grants and deletion policies from this stage without changing protected workload rights or removing existing safeguards. Preserve #193 inputs. Stop if actual effects cannot be separated.
+  Ship negative and retained positive fixtures together in `tests/evaluation.tftest.hcl`, `tests/data_store.tftest.hcl` and `tests/storage.tftest.hcl` in the respective directories. Verify settings and output parity in `code/tools/tests/test_cosmos_contract.py`, `test_validate_environment.py`, `test_application_settings_contract.py` and `code/tools/scripts/validate_environment.py`; align `docs/environments.md` and module READMEs. No stage-name branch, assumed authorization, image placeholder or change to client defaults (FR-023, FR-034, SC-009, SC-018).
+
+### Enhanced controls — independent review before approval
+
+Retain Option A and deny any workload intake without reviewed lifecycle,
+purge, access and monitoring controls. Do not classify authority changes
+as storage work. Keep T056–T061 and T063–T064 uncompleted until proven.
+
 - [ ] T063 [US5] After T062 retain both storage-only and digest-bound tests in `code/infra/terraform/app_environment/tests/evaluation.tftest.hcl`. Extend `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl`, `code/infra/terraform/modules/evaluation-storage/tests/storage.tftest.hcl` and `code/evaluation/tests/doubles.py` with authorization denials and inventory recovery fixtures. Verify directory preview separately with `code/infra/scripts/identity/tests/Evaluation.Tests.ps1` and fake CLI. Keep positive management and E2E coverage. No live action (FR-034/035, SC-018/019).
 - [ ] T056 [US5] CRITICAL After T063 and independent approval of [Option A](plan.md#option-a-independent-cleanup-without-content-authority), extend `code/evaluation/tests/integration/test_startup.py` with permission-aware success and denial. Split cleanup chunks and receipts in `code/evaluation/src/evaluation/` (`main.py`, `store.py`, `manifests.py`, `retention.py`, `media.py`, `audit.py`), preserving control commits, immutable bodies, ratings and append-only audit. Align `code/infra/terraform/app_environment/evaluation.tf`, `monitoring.tf`, `data_store.tf`, `code/infra/terraform/modules/data-store/main.tf` and `code/infra/terraform/modules/evaluation-storage/main.tf`, their native tests, `code/tools/tests/test_cosmos_contract.py` and `docs/runbooks/evaluation.md`. Verify separately scoped restricted tagging, conditional cleanup replacement, no broad grants, stale references or false heartbeat with API down. No workload roles in storage-only mode. Stop on uncertain isolation (FR-017–019, FR-023, FR-035; SC-012/019).
 - [ ] T057 Inject a failed whole-asset deletion sweep in `code/evaluation/tests/integration/test_maintenance.py`. Propagate unsuccessful `_sweep` results from `Store.recover` to `purge` so failed cleanup raises the purge alert, suppresses the healthy heartbeat and retries durably without duplicate audit (FR-017/018/024, SC-012; partial).
@@ -171,5 +181,5 @@ contract and integration suites, including client and end-to-end checks
 where applicable. Use [the validation commands and observable outcomes](quickstart.md)
 for every affected surface, including documentation and image isolation.
 Before each push ensure required companion changes are present, no widened
-authority and only the intended storage delta. Record results only in ledger history or PR
+authority and only the approved stage's delta. Record results only in ledger history or PR
 evidence. No parallel work on the same files or cross-PR changes.

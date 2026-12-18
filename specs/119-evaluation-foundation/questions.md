@@ -5,37 +5,42 @@ round: 5
 status: open
 ---
 
-# Local proposal: int storage before application deployment
+# Review boundary: private int storage and Option A controls
 
 ## Q1: Purge-only access boundary
 
-**Question:** Where are the independent platform, security and privacy review decisions for Option A at local revision `3b442bcb`?
+**Question:** Can the affected independent owners confirm the revised Option A controls for purge, permissions and deletion on this revision, with any required changes?
 
-**Direction selected:** @marvinbuss chose Option A for `int` storage:
-isolate mutable cleanup metadata from immutable versions and ratings,
-and restrict lifecycle tagging. The reported reviews are not yet verified.
-The selection is not implementation approval.
+**Direction selected:** [Option A](https://github.com/PerfectThymeTech/allegro/pull/183#issuecomment-7814873180)
+isolates mutable cleanup metadata from immutable versions and ratings
+and restricts lifecycle tagging. This is not independent review or
+implementation approval.
 
-Why it matters: storage and lifecycle rules are active effects. `6babd6cf`
-and its conditional approval and review deferrals are superseded. No
-implementation, permission change, image publication or deployment authorized.
+Why it matters: the existing storage module creates a deletion policy
+even without an image. The v6 proposal separates that effect. Do not
+request a new sign-off solely for reversible, bounded empty storage and
+private networking within [VIII's limits](plan.md#routine-eligibility-and-exit-conditions).
+They require ordinary maintainer approval, not a waiver. No deployment
+or activation is requested.
 
-For each domain, supply the reviewer, revision, decision, rationale,
-conditions and non-sensitive review reference covering the [int design](plan.md#provisioning-boundary),
+**Recommended:** One consolidated, non-sensitive confirmation for the changed controls only.
+
+Cover the [domain decisions](gates.md#proposed-review-boundary) for
 [Option A](plan.md#option-a-independent-cleanup-without-content-authority)
-and [proof matrix](quickstart.md#provisioning-proof-matrix). The design
-revision is `3b442bcb2550313addad7409d1e5c77685b6b3de`.
-
-Return the references locally. Reconcile findings, repeat
+and the [proof matrix](quickstart.md#provisioning-proof-matrix). Identify
+each independent reviewer, domain, exact design revision, target, decision,
+rationale, conditions and safe evidence reference. Reuse unaffected
+evidence where verified; if scope is uncertain, repeat the affected review.
+Return the decisions and references without private material. Reconcile findings, repeat
 clarification and analysis and obtain explicit approval for the final design
 and tasks before T062. No live authorization follows. @marvinbuss owns
 later deployment after main. Resolve the #119 auto-close conflict and
 align [#273](https://github.com/PerfectThymeTech/allegro/issues/273) before
 merge. No qualification or model resources from #192, #193 or #252.
 
-Review the [mock comparison](research.md#mock-comparison-2026-12-17):
-the unchanged `int` block already selects storage. The shared module
-incorrectly adds resources without it. No digest is needed for this step.
+The [mock comparison](research.md#mock-comparison-2026-12-17) is a baseline,
+not proof of the proposed seven-resource stage. A digest is not needed
+for empty storage and cannot authorize consequential effects.
 
 ## Implementation round 4 evidence (unresolved, carried into Q1)
 
