@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,4 @@ on the human's behalf.
 - 2026-12-18 — clarify round 1: 2 answered, 0 deferred by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7849929130). Q1 A: keep environment and page visible; Q2 A: no int label or activation here. Not implementation approval.
 - 2026-12-18 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 12/12; visual structure confirmed; synthetic tests only. Environment owner supplies reviewed name separately before activation.
 - 2026-12-18 — plan created: Standard under Constitution v7, matched legacy export and server by default, isolated v2 fixture and no int binding. No trust, live operations or Enhanced deferrals.
+- 2026-12-18 — tasks created: T001–T012, including test-first checks for both shell versions, paired settings-contract updates and rollback. Model field references checked.
