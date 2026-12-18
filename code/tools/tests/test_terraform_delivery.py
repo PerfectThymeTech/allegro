@@ -379,6 +379,7 @@ def evaluation_case(execution_case, monkeypatch, request):
     status = {
         "frozen": True,
         "idle": True,
+        "resources": {},
         "consumers": 0,
         "release": record["release"].copy(),
         "names": record["names"],
@@ -405,7 +406,7 @@ def evaluation_case(execution_case, monkeypatch, request):
         ):
             path = next(arg.split("=", 1)[1] for arg in command if arg.startswith("-var-file="))
             deployed = json.loads(Path(path).read_text())["app_environment"]["synthetic_controller"]
-            assert deployed["run_control_sha"] == RUN_CONTROL_SHA
+            deliver.planned_revision = deployed["run_control_sha"]
             assert "run_control_sha" not in control
         if command[:3] == ["terraform", "show", "-json"]:
             result.stdout = json.dumps(document)
@@ -721,8 +722,11 @@ def test_suite_profile_cannot_bypass_reviewed_fixture_or_budget(
 
 
 def test_evaluation_delivery_binds_plan_and_never_activates(evaluation_case):
+    from synthetic_fixtures import RUN_CONTROL_SHA
+
     _, deliver, commands, _, _, _, _, _ = evaluation_case
     digest = deliver()["plan_sha256"]
+    assert deliver.planned_revision == RUN_CONTROL_SHA
     with pytest.raises(ValueError):
         deliver("apply", "0" * 64)
     assert deliver("apply", digest)["result"] == "terraform_plan_applied"
@@ -750,6 +754,13 @@ def preservation_case(evaluation_case, execution_case, monkeypatch):
         ),
     ):
         resources[address]["template"] = [{"container": [{"image": image}]}]
+    controller = resources[synthetic_plan.CONTROLLER]["template"][0]["container"][0]
+    status.update(controller_image=controller["image"], run_control_sha="7" * 40)
+    controller["env"] = [
+        {"name": "ADMISSION", "value": "frozen"},
+        {"name": "RELEASE", "value": json.dumps(record["release"])},
+        {"name": "RUN_CONTROL_SHA", "value": status["run_control_sha"]},
+    ]
     resources["module.foundation.azurerm_storage_account.this"] = {"id": "/foundation/store"}
     services = {
         "model_account_id": inventory['azurerm_cognitive_account.synthetic["model"]'],
@@ -982,9 +993,13 @@ def test_preservation_rejects_unsafe_data_reads(preservation_case, fault):
 
 @pytest.mark.parametrize("changed", [(), ("runtime",), ("management",), ("runtime", "management")])
 def test_preservation_rechecks_the_exact_reviewed_plan(preservation_case, changed):
-    deliver, commands, blobs, _, _, proof, _, reads = preservation_case(*changed)
+    from synthetic_fixtures import RUN_CONTROL_SHA
+
+    deliver, commands, blobs, _, status, proof, _, reads = preservation_case(*changed)
     plan = deliver()
     manifest = json.loads(next(v for k, v in blobs.items() if k.endswith("/manifest.json")))
+    assert deliver.planned_revision == status["run_control_sha"] != RUN_CONTROL_SHA
+    assert manifest["source_sha"] == RUN_CONTROL_SHA
     assert manifest["schema_version"] == 2 and manifest["class"] == "preserve"
     import synthetic_plan
 
@@ -1001,6 +1016,73 @@ def test_preservation_rechecks_the_exact_reviewed_plan(preservation_case, change
     if applies:
         assert "-lock-timeout=300s" in applies[0] and applies[0][-1].endswith("plan.tfplan")
     assert not any(k.endswith(("/activation.json", "/applied.json")) for k in blobs)
+
+
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+@pytest.mark.parametrize("fault", ["absent", "conflict", "duplicate", "zero", "publisher", "write"])
+def test_preservation_requires_the_deployed_dispatch_binding(preservation_case, operation, fault):
+    import synthetic_plan
+
+    deliver, commands, _, doc, status, proof, *_ = preservation_case()
+    digest = deliver()["plan_sha256"] if operation == "apply" else ""
+    commands.clear()
+    if fault == "write":
+        change = next(
+            row["change"]
+            for row in doc["resource_changes"]
+            if row["address"] == synthetic_plan.CONTROLLER
+        )
+        change["actions"] = ["update"]
+        change["after"]["template"][0]["container"][0]["env"][-1]["value"] = "8" * 40
+    elif fault == "conflict":
+        status["run_control_sha"] = "8" * 40
+    else:
+        for snapshot in (proof["reviewed"], proof["observed"]):
+            controller = snapshot["resources"][synthetic_plan.CONTROLLER]
+            env = controller["template"][0]["container"][0]["env"]
+            if fault == "absent":
+                env.pop()
+            elif fault == "duplicate":
+                env.append(env[-1].copy())
+            else:
+                revision = "0" * 40 if fault == "zero" else status["release"]["control_sha"]
+                env[-1]["value"] = status["run_control_sha"] = revision
+    with pytest.raises(ValueError, match="synthetic_preservation"):
+        deliver(operation, digest)
+    assert not any(cmd[:2] == ["terraform", "apply"] for cmd in commands)
+    if fault != "write":
+        assert not any(cmd[:2] == ["terraform", "plan"] for cmd in commands)
+
+
+@pytest.mark.parametrize("fault", ["none", "prior", "proposed"])
+def test_explicit_reviewed_release_rotation_promotes_delivery_revision(preservation_case, fault):
+    import synthetic_plan
+    from synthetic_fixtures import RUN_CONTROL_SHA
+
+    deliver, _, blobs, doc, status, _, _, reads = preservation_case()
+    status["release"]["digest"] = "sha256:" + "e" * 64
+    change = next(
+        row["change"]
+        for row in doc["resource_changes"]
+        if row["address"] == synthetic_plan.CONTROLLER
+    )
+    change["actions"] = ["update"]
+    env = change["after"]["template"][0]["container"][0]["env"]
+    change["before"]["template"][0]["container"][0]["env"][1]["value"] = json.dumps(
+        status["release"]
+    )
+    env[-1]["value"] = RUN_CONTROL_SHA
+    if fault != "none":
+        side = "before" if fault == "prior" else "after"
+        change[side]["template"][0]["container"][0]["env"][-1]["value"] = "8" * 40
+        with pytest.raises(ValueError, match="synthetic_rotation_denied"):
+            deliver()
+        assert not blobs
+        return
+    digest = deliver()["plan_sha256"]
+    assert deliver.planned_revision == RUN_CONTROL_SHA != status["run_control_sha"]
+    assert deliver("apply", digest)["result"] == "terraform_plan_applied"
+    assert not reads and any(k.endswith("/applied.json") for k in blobs)
 
 
 @pytest.mark.parametrize("operation", ["plan", "apply"])
@@ -1660,12 +1742,21 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
             resources[addr] = {"name": name, "id": addr}
         settings = {
             "RELEASE": json.dumps(release),
+            "RUN_CONTROL_SHA": "7" * 40,
             "JOB_ID": synthetic_plan.JOB,
             "CONTROL_AUDIENCE": audience,
         }
         resources[synthetic_plan.CONTROLLER].update(
             template=[
-                {"container": [{"env": [{"name": k, "value": v} for k, v in settings.items()]}]}
+                {
+                    "container": [
+                        {
+                            "image": "ghcr.io/perfectthymetech/allegro/synthetic-control@sha256:"
+                            + "1" * 64,
+                            "env": [{"name": k, "value": v} for k, v in settings.items()],
+                        }
+                    ]
+                }
             ],
             ingress=[{"fqdn": "elsewhere.invalid" if fault == "wrong_host" else host}],
             container_app_environment_id=env["id"],
@@ -1718,6 +1809,9 @@ def test_freeze_uses_the_prior_root_not_the_candidate(execution_case, monkeypatc
         status = synthetic_plan.freeze(inputs.variables, command, "terraform")
         assert status["frozen"] and status["idle"]
         assert bool(status["resources"]) == (fault == "none")
+        if fault == "none":
+            assert status["run_control_sha"] == "7" * 40
+            assert status["controller_image"].endswith("1" * 64)
     else:
         with pytest.raises(ValueError, match="synthetic"):
             synthetic_plan.freeze(inputs.variables, command, "terraform")

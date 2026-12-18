@@ -19,6 +19,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from contextlib import AbstractContextManager, ExitStack
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -40,8 +41,11 @@ from synthetic_plan import (
     check_changes,
     preservation_digest,
     preservation_required,
+    preservation_revision,
+    preserving_deployment,
     require_activation_ready,
     state_digest,
+    verify_rotation,
 )
 from synthetic_plan import freeze as evaluation_freeze
 from validate_environment import validate as validate_environment_files
@@ -725,8 +729,29 @@ def deliver(
             # Provider and API exceptions may contain private state or response bodies.
             raise ValueError("synthetic_delivery_denied") from None
 
+    def prepare_binding(
+        status: dict[str, Any], lease: ExitStack
+    ) -> tuple[str, dict[str, Any] | None]:
+        if evaluation["mode"] != "enabled":
+            return binding["source_sha"], None
+        app = inputs.variables["app_environment"]
+        try:
+            if not preserving_deployment(app, status):
+                # Only initial deployment or a separately reviewed release/image rotation.
+                return binding["source_sha"], None
+            if runner is run_command:
+                raise ValueError("synthetic_preservation_unavailable")
+            started = time.time()
+            proof = deepcopy(lease.enter_context(preservation_evidence(inputs, operation)))
+            if proof["observed_at"] < started:
+                raise ValueError("stale_observation")
+            revision = preservation_revision(app, status, proof, fingerprint, time.time())
+            return revision, proof
+        except AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError:
+            raise ValueError("synthetic_preservation_denied") from None
+
     def inspect_plan(
-        path: Path, status: dict[str, Any], destructive: bool, lease: ExitStack
+        path: Path, status: dict[str, Any], destructive: bool, proof: dict[str, Any] | None
     ) -> tuple[int, str | None, float | None]:
         document = json.loads(
             command([binary, "show", "-json", str(path)]), object_pairs_hook=unique_object
@@ -734,23 +759,24 @@ def deliver(
         boundary = expires = None
         if inputs.stack == "app_environment":
             app = inputs.variables["app_environment"]
-            if evaluation["mode"] == "enabled" and preservation_required(document):
-                if destructive or runner is run_command:
-                    raise ValueError("synthetic_preservation_unavailable")
-                # Keep the same exclusive freeze through the last write, not just the read.
-                started = time.time()
+            if proof is not None:
                 try:
-                    proof = lease.enter_context(preservation_evidence(inputs, operation))
-                    if proof["observed_at"] < started:
-                        raise ValueError("stale_observation")
-                    boundary = preservation_digest(
-                        document, app, status, proof, fingerprint, time.time()
-                    )
+                    boundary = preservation_digest(document, app, proof["reviewed"])
                     expires = proof["valid_until"]
                 except AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError:
                     raise ValueError("synthetic_preservation_denied") from None
             else:
                 check_changes(document, app, status, destructive)
+                if evaluation["mode"] == "enabled":
+                    if preservation_required(document):
+                        raise ValueError("synthetic_preservation_unavailable")
+                    if status["resources"]:
+                        try:
+                            if preserving_deployment(app, status):
+                                raise ValueError("synthetic_promotion_required")
+                            verify_rotation(document, app, status, binding["source_sha"])
+                        except AttributeError, IndexError, KeyError, TypeError, ValueError:
+                            raise ValueError("synthetic_rotation_denied") from None
         changes = plan_changes(document, allow_delete=destructive or evaluation["mode"] == "retire")
         return changes, boundary, expires
 
@@ -882,13 +908,14 @@ def deliver(
                 command(initialization)
                 command([binary, "validate", "-no-color"])
                 status = guard(destroy)
+                revision, proof = prepare_binding(status, lease)
                 variables = inputs.variables
                 if evaluation["mode"] == "enabled":
                     # Inject only after independent approval, outside the commit it names.
                     app = variables["app_environment"]
                     controller = {
                         **app["synthetic_controller"],
-                        "run_control_sha": binding["source_sha"],
+                        "run_control_sha": revision,
                     }
                     variables = {
                         **variables,
@@ -912,7 +939,7 @@ def deliver(
                 )
                 if not plan.is_file() or not 0 < plan.stat().st_size <= 64 * 1024 * 1024:
                     raise ValueError("terraform_plan_invalid")
-                changes, boundary, expires = inspect_plan(plan, status, destroy, lease)
+                changes, boundary, expires = inspect_plan(plan, status, destroy, proof)
                 if expect_no_changes and changes:
                     raise ValueError("terraform_unexpected_changes")
                 text = command([binary, "show", "-no-color", str(plan)])
@@ -983,7 +1010,13 @@ def deliver(
                 except Exception:
                     raise ValueError("synthetic_enablement_denied") from None
                 return {"result": "synthetic_admission_enabled"}
-            changes, boundary, expires = inspect_plan(plan, guard(destructive), destructive, lease)
+            status = guard(destructive)
+            proof = None
+            if saved_boundary is not None:
+                _, proof = prepare_binding(status, lease)
+                if proof is None:
+                    raise ValueError("synthetic_preservation_changed")
+            changes, boundary, expires = inspect_plan(plan, status, destructive, proof)
             if boundary != saved_boundary:
                 raise ValueError("synthetic_preservation_changed")
             if inputs.fingerprint != fingerprint:

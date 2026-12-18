@@ -225,3 +225,7 @@ workflow, publication or activation.
 ## Phase 18: US3 – Recheck the disabled handoff (P2)
 
 - [X] T077 [US3] Repeat T068/T069 in `code/tools/tests/{test_static_checks,test_terraform_delivery,test_synthetic_control}.py` and the root `tests/synthetic_evaluation.tftest.hcl` for the final revision. Run all [quickstart offline commands](quickstart.md#offline-after-implementation) and compare the [disabled matrix](quickstart.md#disabled-increment-proof) to current main. Require unchanged ordinary behavior, no new live effects, independent #183, both holds and #252 exact-revision T033 intact. Link head, base, owner and results in `specs/192-azure-synthetic-evaluation/gates.md` via `gates.py log`; reconverge before independent review (FR-001/023/024, SC-001–008).
+
+## Phase 19: Convergence
+
+- [X] T078 [US1] Reproduce E4981008970 in `code/tools/tests/test_terraform_delivery.py` with distinct delivery and deployed dispatch revisions. In `code/tools/scripts/{terraform_delivery,synthetic_plan}.py` preserve the independently verified controller binding for no-op and application-only plans through locked apply; refuse missing, conflicting or changed proof without falling back to promotion. Retain checkout, review and saved-plan identity and test explicit promotion separately. Update `docs/runbooks/terraform-delivery.md` and record offline results in ledger history (FR-002/005/018, SC-007, T062/T063/T074; partial).

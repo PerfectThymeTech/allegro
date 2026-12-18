@@ -12,11 +12,12 @@ from types import ModuleType
 from typing import Any
 
 import httpx
-from synthetic_evidence import DIGEST, HASH
+from synthetic_evidence import DIGEST, HASH, valid_run_control
 
 type Record = dict[str, Any]
 
 CONTROLLER = "azurerm_container_app.synthetic[0]"
+CONTROL_IMAGE = "ghcr.io/perfectthymetech/allegro/synthetic-control@"
 JOB = "azurerm_container_app_job.synthetic[0]"
 ENVIRONMENT = "module.container_app_environment.azurerm_container_app_environment.this"
 ROOT_DATA = frozenset(
@@ -77,8 +78,7 @@ def _synthetic(address: str) -> bool:
 def _check_image(address: str, values: Record, app: Record) -> None:
     release = app["synthetic_evaluation"]["release"]
     image = (
-        "ghcr.io/perfectthymetech/allegro/synthetic-control@"
-        + app["synthetic_controller"]["digest"]
+        CONTROL_IMAGE + app["synthetic_controller"]["digest"]
         if address == CONTROLLER
         else f"{release['image']}@{release['digest']}"
     )
@@ -244,10 +244,55 @@ def _project_image(app: Record, name: str, resource: Record, manifest: Record) -
     manifest["image"] = image["digest"]
 
 
-def preservation_digest(
-    document: Record, app: Record, status: Record, proof: Record, configuration: str, now: float
+def _dispatch_revision(controller: Record, release: Record) -> str:
+    (template,) = controller["template"]
+    (container,) = template["container"]
+    (deployed,) = (item["value"] for item in container["env"] if item["name"] == "RELEASE")
+    (revision,) = (item["value"] for item in container["env"] if item["name"] == "RUN_CONTROL_SHA")
+    if not valid_run_control(revision, release) or state_digest(
+        json.loads(deployed)
+    ) != state_digest(release):
+        raise ValueError("synthetic_dispatch_revision_invalid")
+    return revision
+
+
+def preserving_deployment(app: Record, status: Record) -> bool:
+    """A new delivery commit alone is not a promotion of the frozen allocation."""
+    if status["resources"] == {}:
+        return False
+    image = status["controller_image"]
+    if (
+        CONTROLLER not in status["resources"]
+        or not image.startswith(CONTROL_IMAGE)
+        or not DIGEST.fullmatch(image.removeprefix(CONTROL_IMAGE))
+        or not valid_run_control(status["run_control_sha"], status["release"])
+    ):
+        raise ValueError("synthetic_preservation_unverified")
+    return (
+        state_digest(status["release"]) == state_digest(app["synthetic_evaluation"]["release"])
+        and image == CONTROL_IMAGE + app["synthetic_controller"]["digest"]
+    )
+
+
+def verify_rotation(document: Record, app: Record, status: Record, revision: str) -> None:
+    """A changed frozen tuple must correspond to a reviewed controller update."""
+    (change,) = (
+        row["change"] for row in document["resource_changes"] if row["address"] == CONTROLLER
+    )
+    before = change["before"]
+    if (
+        change["actions"] != ["update"]
+        or before["template"][0]["container"][0]["image"] != status["controller_image"]
+        or _dispatch_revision(before, status["release"]) != status["run_control_sha"]
+        or _dispatch_revision(change["after"], app["synthetic_evaluation"]["release"]) != revision
+    ):
+        raise ValueError("synthetic_rotation_mismatch")
+
+
+def preservation_revision(
+    app: Record, status: Record, proof: Record, configuration: str, now: float
 ) -> str:
-    """Compare trusted snapshots and derive the only permitted after-state from reviewed inputs."""
+    """Authenticate the frozen snapshot before selecting a Terraform input."""
     record = app["synthetic_evaluation"]
     names = record["names"]
     baseline = proof["reviewed"]
@@ -259,12 +304,6 @@ def preservation_digest(
     boundary = state_digest(baseline)
     if (
         record["mode"] != "enabled"
-        or document["complete"] is not True
-        or document["errored"] is not False
-        or document.get("resource_drift")
-        or document.get("deferred_changes")
-        or document.get("action_invocations")
-        or not _known(document.get("proposed_unknown", {}))
         or status["frozen"] is not True
         or status["idle"] is not True
         or status["names"] != names
@@ -325,6 +364,24 @@ def preservation_digest(
     }
     if outputs["evaluation_services"] != services:
         raise ValueError("synthetic_preservation_services")
+    revision = _dispatch_revision(resources[CONTROLLER], record["release"])
+    if revision != status["run_control_sha"]:
+        raise ValueError("synthetic_preservation_revision")
+    return revision
+
+
+def preservation_digest(document: Record, app: Record, baseline: Record) -> str:
+    """Derive the only permitted after-state from the verified baseline."""
+    if (
+        document["complete"] is not True
+        or document["errored"] is not False
+        or document.get("resource_drift")
+        or document.get("deferred_changes")
+        or document.get("action_invocations")
+        or not _known(document.get("proposed_unknown", {}))
+    ):
+        raise ValueError("synthetic_preservation_unverified")
+    resources, outputs = baseline["resources"], baseline["outputs"]
     prior_data = _check_values(document["prior_state"]["values"], resources, outputs)
     planned = deepcopy(resources)
     result = deepcopy(outputs)
@@ -357,7 +414,7 @@ def preservation_digest(
     if state_digest(prior_data) != state_digest(planned_data):
         raise ValueError("synthetic_preservation_data")
     # Also reject a different, internally consistent set of reads at apply.
-    return state_digest({"reviewed": baseline, "data": prior_data}) if prior_data else boundary
+    return state_digest({"reviewed": baseline, "data": prior_data} if prior_data else baseline)
 
 
 def verify_routes(
@@ -586,4 +643,9 @@ def freeze(
         )
     ):
         raise ValueError("synthetic_maintenance_mismatch")
+    if record["mode"] == "enabled" and not enabling:
+        status.update(
+            controller_image=container["image"],
+            run_control_sha=_dispatch_revision(controller, release),
+        )
     return {**status, "resources": inventory, "names": names}

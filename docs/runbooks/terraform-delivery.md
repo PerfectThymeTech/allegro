@@ -183,6 +183,16 @@ is verified by the offline tests.
    no consumer grant is eligible. This rule does not require the independent
    #183 foundation to be absent and does not alter ordinary off-mode delivery.
 
+   The delivery SHA still identifies the checkout, owner review and saved
+   plan. It does not replace the deployed `RUN_CONTROL_SHA` on an unchanged
+   release and controller image. Before planning, verify the single deployed
+   binding against the independently reviewed and freshly observed controller
+   environment. Keep that binding through apply and repeat the proof under
+   freeze. Reject missing, duplicate, stale or conflicting evidence; never
+   retry a failed preservation check as a promotion. Only initial deployment
+   or an explicitly reviewed, isolated release or controller image rotation
+   can install a new dispatch revision. A later main commit alone cannot.
+
    The private version 2 manifest binds `class: preserve` and `boundary_sha256`
    alongside the existing whole-configuration, run, checksum and expiry
    controls. Apply requires fresh independent proof under the same exclusive
