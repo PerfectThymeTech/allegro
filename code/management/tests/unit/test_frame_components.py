@@ -1,6 +1,100 @@
 """Route table, sidebar order and role filtering of the authenticated frame."""
 
+from dataclasses import replace
+
 import pytest
+
+
+def test_shipped_registry_matches_legacy_shell():
+    from management_app.components.frame import REDIRECTS, SIDEBAR
+    from management_app.page_registry import LEGACY, RELEASE
+    from management_app.security import PAGE_ROUTES
+
+    assert RELEASE is LEGACY
+    assert list(LEGACY.routes.items()) == list(PAGE_ROUTES.items())
+    assert LEGACY.redirects == REDIRECTS
+    assert tuple((p.id, p.label, p.icon) for p in LEGACY.pages) == SIDEBAR
+
+
+def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
+    from management_app.page_registry import V2
+
+    assert [(p.id, p.route, p.group, p.label) for p in V2.pages] == [
+        ("overview", "/", None, "Overview"),
+        ("studio", "/studio", "BUILD", "Agent Studio"),
+        ("channels", "/channels", "BUILD", "Channels"),
+        ("test", "/test", "TEST", "Test Lab"),
+        ("status", "/status", "OPERATE", "Status"),
+    ]
+    assert V2.redirects == {
+        "/communities": "/studio",
+        "/configuration": "/studio",
+        "/configuration/communities/[community_id]": "/studio",
+        "/settings": "/channels",
+        "/configuration/test": "/test",
+    }
+    for page in V2.pages:
+        assert page.breadcrumb == page.title == page.label
+        assert page.icon == f"i-{page.id}"
+        assert page.badge_provider is None
+        assert V2.return_path(page.route) == page.route
+    for path in [*V2.redirects, "/login", "//host", "/test/", "/studio?x", "/test#x", None]:
+        assert V2.return_path(path) is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"id": "studio"},
+        {"id": "login"},
+        {"route": "/studio"},
+        {"route": "/communities"},
+        {"route": "/index"},
+        {"route": "/configuration/communities/another"},
+        {"route": "//external"},
+        {"route": "/test?next=x"},
+        {"aliases": ("/studio",)},
+        {"aliases": ("/login",)},
+        {"aliases": ("/settings",)},
+        {"aliases": ("/old", "/old")},
+    ],
+)
+def test_registry_rejects_ambiguous_or_unsafe_destinations(change):
+    from management_app.page_registry import V2
+
+    with pytest.raises(ValueError):
+        replace(V2, pages=(replace(V2.pages[0], **change), *V2.pages[1:]))
+
+
+def test_one_new_entry_extends_only_its_registry():
+    from management_app.page_registry import V2
+
+    extra = replace(V2.pages[-1], id="extra", route="/extra", aliases=("/old",), access="editor")
+    extended = replace(V2, pages=(*V2.pages, extra))
+    assert extended.routes["extra"] == extended.redirects["/old"] == "/extra"
+    assert extended.return_path("/extra") == "/extra"
+    assert extended.allowed_pages(editor=True, tester=False)[-1] == "extra"
+    assert "extra" not in extended.allowed_pages(editor=False, tester=True)
+    assert V2.return_path("/extra") is None
+
+
+@pytest.mark.parametrize(
+    "editor,tester,switch,expected",
+    [
+        (True, True, False, ["overview", "studio", "channels", "test", "status"]),
+        (True, True, True, ["overview", "studio", "channels", "test", "status"]),
+        (True, False, False, ["overview", "studio", "channels", "status"]),
+        (True, False, True, ["overview", "studio", "channels", "status"]),
+        (False, True, False, ["overview", "status"]),
+        (False, True, True, ["overview", "test", "status"]),
+        (False, False, False, []),
+        (False, False, True, []),
+    ],
+)
+def test_v2_role_matrix(editor, tester, switch, expected):
+    from management_app.page_registry import V2
+
+    assert V2.allowed_pages(editor=editor, tester=tester, tester_only_tests=switch) == expected
 
 
 def test_routes_match_the_shell_contract():
@@ -48,8 +142,10 @@ def test_sidebar_order_and_labels():
     ],
 )
 def test_entries_follow_roles_and_the_tester_switch(editor, tester, switch, expected):
+    from management_app.page_registry import LEGACY
     from management_app.security import allowed_pages
 
+    assert LEGACY.allowed_pages(editor=editor, tester=tester, tester_only_tests=switch) == expected
     assert allowed_pages(editor=editor, tester=tester, tester_only_tests=switch) == expected
 
 

@@ -54,3 +54,6 @@ on the human's behalf.
 - 2026-12-18 — implement session: T001 (Phase 1: Setup)
 - 2026-12-18 — T001: against unchanged application caef744, all three targeted management modules, Ruff check and format, and ci.py quick passed offline. Pinned legacy export order and titles, exact non-cacheable session fields on read and extension, return filtering, page events and startup acceptance of the unbound fingerprint. No production or environment changes.
 - 2026-12-18 — paused after T001: Phase 1: Setup done
+- 2026-12-18 — resumed: T002
+- 2026-12-18 — implement session: T002–T003 (Phase 2: Foundational prerequisites)
+- 2026-12-18 — T002: new frame tests failed before the registry, then passed for both projections. Strict module reachability initially rejected a test-only import, so wired the existing security.py route and access helpers to the legacy projection now (T006 still handles explicit version selection). No policy or default change. ci.py quick, Ruff, management mypy and strict module checks passed.

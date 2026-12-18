@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from management_app.models.test_session import StartPermit, utc
+from management_app.page_registry import RELEASE
 
 COOKIE = "__Host-caller-session"
 OPAQUE = re.compile(r"^[A-Za-z0-9_-]{43}$")
@@ -39,32 +40,17 @@ SESSION_SECONDS = 900
 # Tester-only test access; turned on only by a reviewed change that records the security review.
 TESTER_ONLY_TESTS: bool = False
 # Sidebar order; `returnTo` accepts exactly these paths.
-PAGE_ROUTES: dict[str, str] = {
-    "dashboard": "/",
-    "communities": "/communities",
-    "test": "/test",
-    "status": "/status",
-    "settings": "/settings",
-}
+PAGE_ROUTES = RELEASE.routes
 
 
 def allowed_pages(*, editor: bool, tester: bool, tester_only_tests: bool) -> list[str]:
     """Pages a role mix opens; the server enforces the same checks on every data call."""
-    allowed = set()
-    if editor or tester:
-        allowed |= {"dashboard", "status"}
-    if editor:
-        allowed |= {"communities", "settings"}
-    if tester and (editor or tester_only_tests):
-        allowed.add("test")
-    return [page for page in PAGE_ROUTES if page in allowed]
+    return RELEASE.allowed_pages(editor=editor, tester=tester, tester_only_tests=tester_only_tests)
 
 
 def return_path(value: str | None) -> str | None:
     """An exact page route, or nothing: no scheme, host, `//`, `\\`, query or fragment."""
-    if not isinstance(value, str) or value not in PAGE_ROUTES.values():
-        return None
-    return value
+    return RELEASE.return_path(value)
 
 
 if TYPE_CHECKING:

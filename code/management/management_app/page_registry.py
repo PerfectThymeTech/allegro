@@ -1,0 +1,190 @@
+"""Page metadata shared by the frontend export, server policy and session.
+
+Content and load bindings are relative to management_app. Resolve them only
+when building the app, before Reflex forks its registration context.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Literal
+
+COMMUNITY_BOOKMARK = "/configuration/communities/[community_id]"
+
+
+@dataclass(frozen=True)
+class Legacy:
+    position: int
+    id: str
+    route: str
+    label: str
+    icon: str
+
+
+@dataclass(frozen=True)
+class Page:
+    id: str
+    route: str
+    label: str
+    group: str | None
+    icon: str
+    access: Literal["either", "editor", "test"]
+    content: str
+    on_load: str | None = None
+    description: str = ""
+    aliases: tuple[str, ...] = ()
+    badge_provider: Callable[..., object] | None = None
+    legacy: Legacy | None = None
+
+    @property
+    def breadcrumb(self) -> str:
+        return self.label
+
+    @property
+    def title(self) -> str:
+        return self.label
+
+    def permits(self, *, editor: bool, tester: bool, tester_only_tests: bool) -> bool:
+        return (
+            (self.access == "either" and (editor or tester))
+            or (self.access == "editor" and editor)
+            or (self.access == "test" and tester and (editor or tester_only_tests))
+        )
+
+
+@dataclass(frozen=True)
+class Registry:
+    pages: tuple[Page, ...]
+    v2: bool
+
+    def __post_init__(self) -> None:
+        ids = {"login"}
+        paths = {"/login", "/index"}
+        for page in self.pages:
+            if page.id in ids or not re.fullmatch(r"[a-z][a-z0-9_-]*", page.id):
+                raise ValueError("invalid_page_id")
+            ids.add(page.id)
+            for path in (page.route, *page.aliases):
+                # The community parameter is accepted only as an old bookmark, never a target.
+                if path in paths or not (
+                    path == "/"
+                    or re.fullmatch(r"(/[a-z0-9_-]+)+", path)
+                    or (path != page.route and path == COMMUNITY_BOOKMARK)
+                ):
+                    raise ValueError("invalid_page_route")
+                paths.add(path)
+        if COMMUNITY_BOOKMARK in paths and any(
+            re.fullmatch(r"/configuration/communities/[a-z0-9_-]+", path) for path in paths
+        ):
+            raise ValueError("ambiguous_community_bookmark")
+
+    @property
+    def routes(self) -> dict[str, str]:
+        return {page.id: page.route for page in self.pages}
+
+    @property
+    def redirects(self) -> dict[str, str]:
+        return {alias: page.route for page in self.pages for alias in page.aliases}
+
+    def return_path(self, value: str | None) -> str | None:
+        return value if isinstance(value, str) and value in self.routes.values() else None
+
+    def allowed_pages(
+        self, *, editor: bool, tester: bool, tester_only_tests: bool = False
+    ) -> list[str]:
+        return [
+            page.id
+            for page in self.pages
+            if page.permits(editor=editor, tester=tester, tester_only_tests=tester_only_tests)
+        ]
+
+
+V2 = Registry(
+    v2=True,
+    pages=(
+        Page(
+            "overview",
+            "/",
+            "Overview",
+            None,
+            "i-overview",
+            "either",
+            content="pages.dashboard.dashboard_content",
+            legacy=Legacy(0, "dashboard", "/", "Dashboard", "layout-dashboard"),
+        ),
+        Page(
+            "studio",
+            "/studio",
+            "Agent Studio",
+            "BUILD",
+            "i-studio",
+            "editor",
+            content="pages.community_agent.community_agent_content",
+            on_load="state.configuration_editor.ConfigurationEditorState.enter_view",
+            description="Shape communities, agents, handovers and tools, then publish.",
+            aliases=("/communities", "/configuration", COMMUNITY_BOOKMARK),
+            legacy=Legacy(1, "communities", "/communities", "Community and Agent", "network"),
+        ),
+        Page(
+            "channels",
+            "/channels",
+            "Channels",
+            "BUILD",
+            "i-channels",
+            "editor",
+            content="pages.settings.settings_content",
+            on_load="state.settings.SettingsState.load",
+            description="Choose the voice, reply length limit and idle timeout.",
+            aliases=("/settings",),
+            legacy=Legacy(4, "settings", "/settings", "Settings", "settings"),
+        ),
+        Page(
+            "test",
+            "/test",
+            "Test Lab",
+            "TEST",
+            "i-test",
+            "test",
+            content="pages.test_console.test_console_content",
+            on_load="state.test_console.TestConsoleState.enter_view",
+            description="Run text and voice tests against the published configuration.",
+            aliases=("/configuration/test",),
+            legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "status",
+            "/status",
+            "Status",
+            "OPERATE",
+            "i-status",
+            "either",
+            content="pages.status.status_content",
+            on_load="state.status.StatusState.load",
+            description="See the connected Foundry service and the model deployments.",
+            legacy=Legacy(3, "status", "/status", "Status", "activity"),
+        ),
+    ),
+)
+
+
+def _legacy_pages() -> tuple[Page, ...]:
+    pages = []
+    for page in V2.pages:
+        legacy = page.legacy
+        if legacy is not None:
+            projected = replace(
+                page,
+                id=legacy.id,
+                route=legacy.route,
+                label=legacy.label,
+                icon=legacy.icon,
+                group=None,
+                aliases=tuple(path for path in page.aliases if path != legacy.route),
+                badge_provider=None,
+            )
+            pages.append((legacy.position, projected))
+    return tuple(page for _, page in sorted(pages, key=lambda item: item[0]))
+
+
+LEGACY = Registry(_legacy_pages(), v2=False)
+RELEASE = LEGACY
