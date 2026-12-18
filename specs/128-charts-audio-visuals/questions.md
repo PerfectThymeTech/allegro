@@ -1,25 +1,36 @@
 ---
 feature: 128-charts-audio-visuals
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Answered questions: clarify round 1
+# Implementation approval: #128
 
-## Q1: Reading the traffic peak
+Review the [spec](spec.md), [plan](plan.md) and [seven tasks](tasks.md) at
+[bb68862](https://github.com/PerfectThymeTech/allegro/tree/bb68862f1d319032b8da87f72dad288d5e6ae0ae/specs/128-charts-audio-visuals).
+Analysis found no unresolved issues. All 16 specification checklist items pass.
 
-**Question:** Should the traffic chart show voice below text, with the legend in the header and a dashed marker labelling the busiest hour on the combined top line? (FR-003)
+## Q2: Approval to implement
 
-Why it matters: At 16:00, readers should recognise 101 as the total of 63 voice and 38 text conversations, not the text count or the current time.
+**Question:** Do you approve the spec, plan, and tasks for implementation?
 
-**Recommended:** Option A - This matches the issue’s example and keeps the peak beside the data it describes. Distinct patterns and a keyboard-accessible “Show data” table make both series readable without colour.
+Why it matters: implementation starts automatically once you approve.
+
+**Recommended:** Option A — Build and test the reusable visuals with synthetic data in the existing gallery only. Keep real data, audio processing, production pages and release outside this approval.
+
+This Standard-track change reuses Reflex, SVG, theme tokens and meters without
+new dependencies. It requires correct totals, accessible equivalents, both
+themes, debounced resize, reduced motion and a 120-peak limit with no peak
+logging. Page owners verify real layouts, data, audio privacy and accessibility
+in their own PRs before release. No required review or CI check is deferred.
 
 | Option | Description |
 | --- | --- |
-| A | Label the combined peak directly on the stacked chart, with the two series named in the header. |
-| B | Lead with a separate peak summary above the chart, keep the dashed marker at that hour and put the legend below the plot. |
-| Short | Suggest another layout in five words or fewer. |
+| A | Approve: start implementation. Comment `@copilot approve` on [PR #283](https://github.com/PerfectThymeTech/allegro/pull/283). |
+| B | Request changes: comment `@copilot Q2: B` and describe what should change. |
 
-**Answer:** [@marvinbuss chose A](https://github.com/PerfectThymeTech/allegro/pull/283#issuecomment-7849929610)
-on 2026-12-18. The combined peak is labelled on the chart; the legend stays in the header.
+### Q1: Reading the traffic peak
+
+**Answered** in [clarification round 1](spec.md#clarifications): the combined
+voice and text peak is labelled on the chart and the legend stays in the header.
