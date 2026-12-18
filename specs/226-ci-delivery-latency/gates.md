@@ -4,7 +4,7 @@ issue: 226
 awaiting: agent
 clarify: passed
 clarify_rounds: 5
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 10
@@ -260,3 +260,4 @@ unchecked; no approval to resume, activate or operate follows from Q11.
 - 2026-12-17 — Q11 partial evidence: supplied job 151578278048 and suite 133182711756 retained as historical Foundation PR only. Offline replay confirmed 4 s queue, 2203 s execution, 1348 s application tests and 433 s docs. Local Git confirms source-head blob, not tested SHA. No qualifying same-cutoff comparison bundle, separate post-#253 observations or timed maintainer diagnosis found locally. No provider collection. Q11 open; T015 and T029 remain unchecked.
 - 2026-12-18 — Q11 scope decision by @marvinbuss, 2026-12-18, on the design at 032f9e6a: narrow #236 to disabled offline tooling and require both real-history comparison and timed diagnosis under #232 before first activation. Neither proof supplied or waived. Reopened clarify through convergence under Constitution v6 X/XI and Governance. Prior Q8/Q10 approval does not approve this revision. Preserve all other controls and existing evidence.
 - 2026-12-18 — Clarify round 5 passed on Q11: one human answer, no unresolved questions or scope assumptions. Fresh review of US1 and SC-001/002, evidence ownership, deadlines, failure handling, visual structure and unchanged inactive boundaries found no additional ambiguity. Checklist 16/16 unchanged. Both mandatory pre-activation proofs recorded unchecked on #232 comment 7847005214.
+- 2026-12-18 — Plan renewed for Q11: CI maintainers own both activation proofs on #232. T015 still requires synthetic parity, visibility, interruption and real isolated overhead; T029 still requires inactivity and rollback comparisons, full candidate checks and scans. Independent review, separate operational authority and all five integration obligations preserved. Data fields and visual structure unchanged.

@@ -272,6 +272,15 @@ authorizes selection, cancellation or activation.
 
 ### Checkpoint batching handoff to #232
 
+**Before first activation**, CI maintainers must record [two separate
+proofs on #232](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214):
+independent comparison of real sanitized history for the same UTC window
+and cutoff (separate scheduled and manual Windows observations from
+Foundation), and a maintainer locating queue, phases and outcome for a
+recent completed run in at most 120 seconds. Both remain pending. Offline
+fixtures cannot qualify either. The [procedure](../specs/226-ci-delivery-latency/quickstart.md#before-first-activation)
+does not authorize live collection. Merging disabled tools does not enable them.
+
 After the separate integrations and operational approvals, CI maintainers
 must record all three checks in [#232](https://github.com/PerfectThymeTech/allegro/issues/232)
 before considering [#241](https://github.com/PerfectThymeTech/allegro/issues/241):

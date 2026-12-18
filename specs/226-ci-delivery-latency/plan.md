@@ -1,6 +1,6 @@
 # Implementation Plan: Measure Foundation CI delivery without weakening checks
 
-**Branch**: `copilot/ci-measure-delivery-latency` | **Revised**: 2026-12-17 | **Spec**: [#226](spec.md)
+**Branch**: `copilot/ci-measure-delivery-latency` | **Revised**: 2026-12-18 | **Spec**: [#226](spec.md)
 
 ## Summary
 
@@ -60,18 +60,18 @@ Pre-design and post-design checks against [the constitution](../../.specify/memo
 | I, IV–VI, VIII, XVII–XVIII | Existing delivery platform only; no runtime, model, UI, infra or live workloads. |
 | II, VII, XV | No privileged PR code, secrets, log ingestion or caller data. Validate hostile observations, pin actions to verified release SHAs with version comments, preserve audits and scans. |
 | III, IX | Test each interface before wiring it; maintain `docs/testing.md` with interval diagram, commands, limitations and rollback. No reduction in required coverage. |
-| X–XI, XIII–XIV, XVI | Enhanced: candidate trust, cancellation authority and runner/API cost. The v5 review timing proposal below needs fresh explicit human approval. No shared defaults, generated assets or rule changes. |
+| X–XI, XIII–XIV, XVI | Enhanced: candidate trust, cancellation authority and runner/API cost. Under v6 the changed commitments and all four review deferrals require renewed explicit approval. No shared defaults, generated assets or rule changes. |
 
 **Ownership and approval.** CI maintainers own the inactive tools, offline
 tests and documentation in #236. No workflow edits, new permissions,
 dispatch, live cancellation or selection. No Azure, Terraform or call-path
-change. The current draft is **not** proof of inactivity: [the reader](../../code/tools/scripts/ci_delivery.py)
-defaults to GitHub and [the observer](../../code/tools/scripts/ci_observe.py)
-can write to an inherited directory. Neither path may ship in #236.
+change. T031 removed the GitHub fallback from [the reader](../../code/tools/scripts/ci_delivery.py)
+and ambient writes from [the observer](../../code/tools/scripts/ci_observe.py).
+Verify continued isolation against the current base before merge.
 
 ### Disabled increment proposal (X and XI)
 
-After approval, first remove those connections (T031). Keep the bounded
+Keep the bounded
 reader and report logic with a required, supplied offline source. No
 credential lookup, network default or public live command. Keep the
 observer and its process tests in a disposable, network-free test harness
@@ -88,11 +88,11 @@ decision on the revised scope, design, tasks **and each deferral**; until
 then the prior review requirement remains. All four owners must independently
 record decisions on the resulting revision and resolve findings before the
 first activation **or any affected live operation**, whichever comes first,
-including a manual read, publication, producer use or live qualification.
+including a manual provider read, producer use or live qualification.
 Each operation needs separate human authorization. Uncertain isolation,
 reversibility, missing proof or scope expansion stops work for review and
-renewed approval. No deferral of CI, independent code/spec review, evidence
-deadlines or human merge. Quota pressure means incomplete reporting; on
+renewed approval. No deferral of CI, independent code/spec review, offline
+qualification or human merge. Quota pressure means incomplete reporting; on
 uncertain cancellation accept overlap rather than risk losing validation.
 
 ## Integration register
@@ -241,11 +241,21 @@ keep #238 detail nested and optional. Coordinate changes serially with
 ### 4. Acceptance and rollout
 
 Before #236 merges, require the [tools checks](quickstart.md#pre-merge-evidence-after-approval):
-inactivity including upgrades and rollback, regressions, simulated-quota fixture
-parity, separate offline reconciliation against available organic history, real
-observer overhead under 10 seconds per job and full existing candidate
-suite evidence. No workflow evidence is claimed from synthetic results.
-Missing integration evidence blocks its owning PR, not the tools.
+inactivity including upgrades and rollback, regressions, simulated-quota
+fixture parity, interrupted-run and report-field checks, real isolated
+observer overhead under 10 seconds per job on success and failure, and the
+full existing candidate suite, scans and reviews. Missing proof blocks merge.
+
+**Before first activation of any #226 capability**, CI maintainers must
+complete the [two pending #232 checks](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214)
+against the resulting revision: independent comparison of real sanitized
+history for the same UTC window and cutoff, including separate scheduled
+and manual Windows observations, and a timed maintainer diagnosis in ≤120 s.
+These are the only two proofs reassigned by Q11. Missing or failed proof
+blocks activation, not the disabled tools merge under the revised scope.
+The [proof procedure](quickstart.md#before-first-activation) requires no
+new workflow. No simulation substitutes for either result. Review and
+authorization before any affected live operation still apply independently.
 
 After integration and authorization, CI maintainers under #232 verify actual weekly execution,
 at least 30 comparable organic runs per event class and matched periods

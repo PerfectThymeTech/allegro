@@ -162,7 +162,10 @@ on later schedules without starting tests or increasing permissions.
   later report, not a frozen comparison.
 - After recovery, require identical rows, exclusions, counts and metrics
   for weekly and on-demand reports from the same history and cutoff.
-  Test with a simulated quota; verify real weekly operation under #232.
+  Test with a simulated quota before the disabled tools merge. The
+  [two #232 pre-activation proofs](../quickstart.md#before-first-activation)
+  require real history and a maintainer's timed diagnosis, not fixtures.
+  Verify actual weekly operation separately after integration under #232.
 
 ## Optional producer data
 

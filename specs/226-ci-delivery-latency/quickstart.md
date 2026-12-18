@@ -97,18 +97,13 @@ environments. Verify zero new telemetry, uploads, data exposure, grants,
 provisioning, persistent writes, schedules, dispatches, runner allocations
 or API calls. Missing comparisons or uncertain isolation block merge.
 
-Replay already retained, sanitized provider observations supplied by a
-maintainer offline, separately from synthetic data. Compare with independent
-provider evidence at the same cutoff, including run 49665112582 where
-available and separate nightly/manual windows after `4d5b5a9`. Do not use
-the draft reader against GitHub or start another run. If evidence requires
-an affected live operation, stop for all reviews and separate authorization
-first; missing evidence still blocks merge. Record landed commit, workflow
+Verify the [#232 handoff](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214)
+tracks both activation proofs without claiming they passed. Record landed commit, workflow
 path, blob and events for each mapping. Verify the named dependencies and
 required commands against the landed workflow, not the proposed diff.
 Check section order, denominators and exclusions against [the model](data-model.md).
-For one recent completed run, time a maintainer locating the queue,
-phases and outcome (≤2 minutes). Record unavailable detail honestly.
+Verify that replay shows queue, phases, outcome and explicit unavailable
+or interrupted detail. Field visibility is not a timed human diagnosis.
 Measure real observer work on isolated offline invocations, including setup,
 collection, serialization, output and cleanup on success and failure.
 Record elapsed overhead by job and sample, not an average or a guessed
@@ -117,6 +112,25 @@ the existing full hosted suite on the exact tools candidate, unchanged
 Ubuntu checks, scans and all applicable independent results. Record run IDs,
 revision, exclusions and gaps in [the ledger](gates.md). Do not substitute
 fixture counts or separate Windows runs for hosted candidate evidence.
+
+## Before first activation
+
+CI maintainers must link both results on [#232](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214)
+with owner, exact resulting revision and observation context. Missing or
+failed proof blocks activation across W1–W5. Use retained sanitized records
+offline. If an affected live operation is needed, first complete all four
+deferred reviews, resolve findings and obtain separate human authorization.
+
+1. Reconcile real Foundation history against an independent provider
+   reference for the same half-open UTC window and observation cutoff.
+   Match event, tested revision (PR merge, not just head), workflow blob,
+   runs, attempts, jobs, phases and applicable independent checks. Include
+   run 49665112582 if retained. Compare post-#253 nightly and manual Windows
+   separately. Record missing fields and resolve discrepancies.
+2. Time a maintainer from opening the report to locating the queue, phases
+   or explicitly unavailable detail, and outcome for a recent completed
+   real run. Record run ID, actual seconds and findings. Require ≤120 seconds;
+   correct and repeat if missed. Neither fixtures nor automated timings qualify.
 
 ## Dedicated integration evidence
 

@@ -10,11 +10,17 @@ At [31070456](https://github.com/PerfectThymeTech/allegro/commit/31070456fa9833f
 `Reader` falls back to authenticated or anonymous GitHub requests, and
 `CI_DELIVERY_DIR` can change a pytest environment and create files on a
 normal invocation. Unchanged workflows alone do not rule out local writes
-or quota use. Reject flag-only isolation and postponing organic reconciliation.
-Instead compare previously retained sanitized provider records offline and
-time real, isolated local work. Missing evidence blocks merge. The proposed
-[disabled boundary](plan.md#disabled-increment-proposal-x-and-xi) requires
-fresh approval, not a waiver for the current code.
+or quota use. Reject flag-only isolation. T031 removed both connections.
+The [disabled boundary](plan.md#disabled-increment-proposal-x-and-xi)
+still requires proof of inactivity and real isolated overhead before merge.
+
+**Q11 decision.** Retained excerpts can check clock arithmetic but cannot
+establish independent agreement for an entire UTC window or how long a
+maintainer takes to interpret a report. The revised offline scope keeps
+these two obligations [open under #232](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214)
+before activation rather than claiming either from synthetic inputs or
+requiring real-run qualification to merge disabled tools. Neither the
+change of deadline nor routine publication authorizes collection.
 
 ## Measure the wait separately
 
