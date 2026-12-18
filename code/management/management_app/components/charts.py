@@ -298,7 +298,7 @@ class WaterfallStep:
     nested: bool = False
 
 
-def _timing_fill(tone: Tone) -> str:
+def _fill(tone: Tone) -> str:
     _ink(tone)
     return var("fg-muted" if tone == "muted" else tone)
 
@@ -334,7 +334,7 @@ def waterfall(
                         left=f"{start / scale * 100}%",
                         width=f"{duration / scale * 100}%",
                         height="100%",
-                        background=_timing_fill(step.tone),
+                        background=_fill(step.tone),
                         border_radius=var("r-legacy-4"),
                     ),
                     aria_hidden="true",
@@ -372,7 +372,7 @@ def sequence_bar(
     segments = []
     entries = []
     for (label, duration, tone), time in zip(steps, times, strict=True):
-        fill = _timing_fill(tone)
+        fill = _fill(tone)
         if time:
             segments.append(rx.el.span(flex=f"{time / total * 100} 1 0", background=fill))
         entries.append(
@@ -410,6 +410,148 @@ def sequence_bar(
             ),
         ),
     )
+
+
+def _coverage_cell(count: int, maximum: int, fill: str) -> rx.Component:
+    if count == 0:
+        return cast(
+            rx.Component,
+            rx.el.td(
+                "0",
+                aria_label="0 · No cases yet",
+                title="No cases yet",
+                color=var("warn-ink"),
+                border=f"1px dashed {var('warn-ink')}",
+            ),
+        )
+    return cast(
+        rx.Component,
+        rx.el.td(
+            rx.el.span(
+                aria_hidden="true",
+                position="absolute",
+                inset="0",
+                border_radius="inherit",
+                background=fill,
+                opacity=0.06 + 0.24 * (count / maximum),
+            ),
+            rx.el.span(str(count), position="relative"),
+            position="relative",
+        ),
+    )
+
+
+def _agreement_cell(count: int, agree: bool) -> rx.Component:
+    tone = "ok" if agree else "warn"
+    return cast(
+        rx.Component,
+        rx.el.td(
+            rx.el.strong(str(count), font_size=var("fs-18")),
+            " agree" if agree else " disagree",
+            color=var(f"{tone}-ink"),
+            background=var(f"{tone}-soft"),
+            height="44px",
+        ),
+    )
+
+
+def _table_sequence(value: object) -> bool:
+    return isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray)
+
+
+def _count_table(
+    name: str,
+    rows: Sequence[str],
+    columns: Sequence[str],
+    counts: Sequence[Sequence[int]],
+    fills: Sequence[str] | None = None,
+) -> rx.Component:
+    _label(name)
+    if not all(_table_sequence(axis) for axis in (rows, columns, counts)):
+        raise ValueError("Expected row labels, column labels and a count grid")
+    if fills is None and (len(rows) != 2 or len(columns) != 2):
+        raise ValueError("Expected two judge and two people outcomes")
+    if not rows or not columns or len(counts) != len(rows):
+        raise ValueError("Expected a count row for each named row")
+    for row in counts:
+        if (
+            not _table_sequence(row)
+            or len(row) != len(columns)
+            or any(type(value) is not int or value < 0 for value in row)
+        ):
+            raise ValueError("Expected a nonnegative integer for each column")
+    maximum = max(max(row) for row in counts)
+    body = []
+    for i, row in enumerate(counts):
+        body.append(
+            rx.el.tr(
+                rx.el.th(_label(rows[i]), scope="row", text_align="start"),
+                *(
+                    _coverage_cell(count, maximum, fills[j])
+                    if fills is not None
+                    else _agreement_cell(count, i == j)
+                    for j, count in enumerate(row)
+                ),
+            )
+        )
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.table(
+                rx.el.thead(
+                    rx.el.tr(
+                        rx.el.td(width="168px"),
+                        *(rx.el.th(_label(column), scope="col") for column in columns),
+                    )
+                ),
+                rx.el.tbody(*body),
+                aria_label=name,
+                width="100%",
+                min_width=f"{168 + 110 * len(columns)}px",
+                table_layout="fixed",
+                border_spacing=var("sp-4"),
+                border_collapse="separate",
+                color=var("fg"),
+                font_size=var("fs-12"),
+                font_variant_numeric="tabular-nums",
+                text_align="center",
+                overflow_wrap="anywhere",
+                style={
+                    "& th": {"color": var("fg-muted"), "font_weight": var("fw-650")},
+                    "& thead th": {"font_size": var("fs-10-5"), "text_transform": "uppercase"},
+                    "& tbody td": {"border_radius": var("r-6"), "padding": var("sp-4")},
+                },
+            ),
+            overflow_x="auto",
+            tab_index=0,
+            role="region",
+            aria_label=f"{name} data",
+        ),
+    )
+
+
+def heatmap(
+    rows: Sequence[str],
+    columns: Sequence[tuple[str, Tone]],
+    counts: Sequence[Sequence[int]],
+    *,
+    name: str,
+) -> rx.Component:
+    """Show counts by scenario and source, with untinted gaps for missing coverage."""
+    if not _table_sequence(columns) or any(
+        not _table_sequence(column) or len(column) != 2 for column in columns
+    ):
+        raise ValueError("Expected a label and tone for each source")
+    labels = [label for label, _ in columns]
+    fills = [_fill(tone) for _, tone in columns]
+    return _count_table(name, rows, labels, counts, fills)
+
+
+def confusion_matrix(
+    judge: Sequence[str], people: Sequence[str], counts: Sequence[Sequence[int]], *, name: str
+) -> rx.Component:
+    """Compare two outcomes in the same order on both axes, including zero counts."""
+    return _count_table(name, judge, people, counts)
 
 
 def _plot(

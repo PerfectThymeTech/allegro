@@ -8,6 +8,8 @@ from management_app.components import (
     WaterfallStep,
     card,
     card_grid,
+    confusion_matrix,
+    heatmap,
     kpi_card,
     percentage_bars,
     percentile_meters,
@@ -124,6 +126,29 @@ def visuals_section() -> rx.Component:
                 unit="s",
             ),
             title="Voice trace",
+        ),
+        card(
+            heatmap(
+                ["Billing dispute", "Plan change", "Device repair"],
+                [
+                    ("Synthetic speech", "voice"),
+                    ("Recorded calls", "voice"),
+                    ("Simulated callers", "agent"),
+                    ("Chats", "text"),
+                ],
+                [[34, 9, 4, 6], [17, 0, 8, 3], [0, 5, 2, 0]],
+                name="Cases per scenario and source",
+            ),
+            title="Dataset coverage",
+        ),
+        card(
+            confusion_matrix(
+                ["Judge: pass", "Judge: fail"],
+                ["People: pass", "People: fail"],
+                [[27, 2], [1, 10]],
+                name="Judge and people agreement",
+            ),
+            title="Judge agreement",
         ),
         aria_labelledby="visuals-title",
         display="grid",

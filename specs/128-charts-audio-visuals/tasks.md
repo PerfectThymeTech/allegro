@@ -70,7 +70,7 @@ Goal: distinguish missed targets, overlapping work and consecutive steps.
 
 Goal: identify every count by row and column without colour.
 
-- [ ] T004 [US3] Test [data-model.md](data-model.md) `Coverage.counts` and
+- [X] T004 [US3] Test [data-model.md](data-model.md) `Coverage.counts` and
   `Agreement.counts` in `code/management/tests/unit/test_charts.py` before
   adding named heatmap and confusion matrix tables to
   `code/management/management_app/components/charts.py` (FR-006).

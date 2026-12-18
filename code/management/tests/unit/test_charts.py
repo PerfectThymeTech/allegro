@@ -5,6 +5,8 @@ import pytest
 from management_app.components import (
     Share,
     WaterfallStep,
+    confusion_matrix,
+    heatmap,
     legend,
     percentage_bars,
     percentile_meters,
@@ -236,5 +238,101 @@ def test_invalid_timings_are_rejected_without_echoing_values(bad):
     ],
 )
 def test_latency_rejects_invalid_groups_scales_and_intervals(render):
+    with pytest.raises(ValueError):
+        render()
+
+
+def _coverage(counts):
+    return heatmap(
+        ["Renewals", "Returns"],
+        [("Written", "text"), ("Spoken", "voice")],
+        counts,
+        name="Channel coverage",
+    )
+
+
+def _agreement(counts):
+    return confusion_matrix(
+        ["Model: yes", "Model: no"],
+        ["Reviewer: yes", "Reviewer: no"],
+        counts,
+        name="Decision comparison",
+    )
+
+
+def test_all_zero_coverage_has_only_untinted_gaps():
+    rendered = str(_coverage([[0, 0], [0, 0]]).render())
+    assert rendered.count('title:"No cases yet"') == 4
+    assert rendered.count("dashed") == 4
+    assert "opacity" not in rendered
+
+
+def test_coverage_tint_scales_relative_to_the_largest_count_across_sources():
+    def backgrounds(counts):
+        table = _coverage(counts).children[0]
+        return [
+            cell.children[0].style
+            for row in table.children[1].children
+            for cell in row.children[1:]
+        ]
+
+    original = backgrounds([[3, 1], [6, 12]])
+    scaled = backgrounds([[6, 2], [12, 24]])
+    opacities = [float(str(layer["opacity"])) for layer in original]
+    assert opacities == [float(str(layer["opacity"])) for layer in scaled]
+    assert 0 < opacities[1] < opacities[0] < opacities[2] < opacities[3] < 1
+    assert "var(--text)" in str(original[0]["background"])
+    assert "var(--voice)" in str(original[1]["background"])
+
+
+def test_agreement_depends_on_position_not_value_or_owner_text():
+    table = _agreement([[0, 9], [9, 0]]).children[0]
+    assert "Model: yes" in str(table.render()) and "Reviewer: no" in str(table.render())
+    cells = [cell for row in table.children[1].children for cell in row.children[1:]]
+    assert ["disagree" in str(cell.render()) for cell in cells] == [False, True, True, False]
+    assert all("agree" in str(cell.render()) for cell in cells)
+    assert "No cases yet" not in str(table.render())
+
+
+@pytest.mark.parametrize("factory", [_coverage, _agreement])
+@pytest.mark.parametrize(
+    "counts",
+    [
+        None,
+        [],
+        [[1, 2]],
+        [[1, 2], [3]],
+        [[1, 2], [3, 4, 5]],
+        [[1, 2], [3, -1]],
+        [[1, False], [3, 4]],
+        [[1.5, 2], [3, 4]],
+        [[1, 2], [3, "private"]],
+        [[1, 2], None],
+    ],
+)
+def test_count_tables_reject_malformed_counts_without_echoing_values(factory, counts):
+    with pytest.raises(ValueError) as error:
+        factory(counts)
+    assert "private" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "render",
+    [
+        lambda: heatmap([], [("A", "voice")], [], name="Coverage"),
+        lambda: heatmap(["A"], [], [[]], name="Coverage"),
+        lambda: heatmap(["A"], [("B", "url(example)")], [[3]], name="Coverage"),
+        lambda: heatmap(["A"], [None], [[3]], name="Coverage"),
+        lambda: heatmap(["A"], [("B",)], [[3]], name="Coverage"),
+        lambda: heatmap("A", [("B", "agent")], [[3]], name="Coverage"),
+        lambda: heatmap([" "], [("B", "agent")], [[3]], name="Coverage"),
+        lambda: heatmap(["A"], [("", "agent")], [[3]], name="Coverage"),
+        lambda: confusion_matrix(["A"], ["B", "C"], [[2, 1]], name="Agreement"),
+        lambda: confusion_matrix(["A", "B"], ["C"], [[2], [1]], name="Agreement"),
+        lambda: confusion_matrix(["A", "B"], "CD", [[1, 2], [3, 4]], name="Agreement"),
+        lambda: confusion_matrix(["A", "B"], ["C", "D"], [[1, 2], [3, 4]], name=" "),
+    ],
+)
+def test_count_tables_require_named_axes_valid_tones_and_two_outcomes(render):
     with pytest.raises(ValueError):
         render()

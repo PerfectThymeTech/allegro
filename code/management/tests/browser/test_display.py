@@ -93,6 +93,39 @@ def _check_latency(section: Locator):
     )
 
 
+def _check_count_tables(section: Locator):
+    coverage = section.get_by_role("table", name="Cases per scenario and source")
+    expect(coverage.get_by_role("columnheader")).to_have_text(
+        ["Synthetic speech", "Recorded calls", "Simulated callers", "Chats"]
+    )
+    expect(coverage.get_by_role("rowheader")).to_have_text(
+        ["Billing dispute", "Plan change", "Device repair"]
+    )
+    cells = coverage.locator("tbody td")
+    expect(cells).to_have_text(["34", "9", "4", "6", "17", "0", "8", "3", "0", "5", "2", "0"])
+    gaps = coverage.get_by_role("cell", name="0 · No cases yet", exact=True)
+    expect(gaps).to_have_count(3)
+    for gap in gaps.all():
+        expect(gap).to_have_attribute("title", "No cases yet")
+        expect(gap).to_have_css("border-top-style", "dashed")
+        expect(gap).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+    assert cells.nth(0).evaluate("""el => {
+        const tint = cell => getComputedStyle(cell.firstElementChild);
+        const smaller = el.parentElement.nextElementSibling.cells[1];
+        return Number(tint(el).opacity) > Number(tint(smaller).opacity)
+            && tint(smaller).backgroundColor !== 'rgba(0, 0, 0, 0)'
+            && getComputedStyle(el.lastElementChild).opacity === '1';
+    }""")
+
+    matrix = section.get_by_role("table", name="Judge and people agreement")
+    expect(matrix.get_by_role("columnheader")).to_have_text(["People: pass", "People: fail"])
+    expect(matrix.get_by_role("rowheader")).to_have_text(["Judge: pass", "Judge: fail"])
+    expected = ["27 agree", "2 disagree", "1 disagree", "10 agree"]
+    expect(matrix.locator("tbody td")).to_have_text(expected)
+    for name in expected:
+        expect(matrix.get_by_role("cell", name=name, exact=True)).to_be_visible()
+
+
 def test_traffic_gallery(browser: Browser, gallery_host):
     with browser.new_context(ignore_https_errors=True, color_scheme="light") as context:
         context.add_cookies(gallery_host["sessions"]["gallery-user"])
@@ -115,6 +148,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         section = page.get_by_role("region", name="Charts and audio visuals")
         _check_trends(section)
         _check_latency(section)
+        _check_count_tables(section)
         header = section.get_by_role("heading", name="Voice and text").locator("../..")
         keys = header.get_by_role("list", name="Series").get_by_role("listitem")
         expect(keys).to_have_text(["Voice", "Text"])
@@ -139,6 +173,7 @@ def test_traffic_gallery(browser: Browser, gallery_host):
         expect(lines.first).not_to_have_css("stroke", light)
         _check_trends(section)
         _check_latency(section)
+        _check_count_tables(section)
 
         disclosure = section.locator("summary", has_text="Show data")
         table = section.get_by_role("table", name="Voice and text")
@@ -156,6 +191,12 @@ def test_traffic_gallery(browser: Browser, gallery_host):
 
         page.set_viewport_size({"width": 320, "height": 720})
         expect(image.get_by_text("12:00")).to_be_hidden()
+        coverage = section.get_by_role("table", name="Cases per scenario and source")
+        assert coverage.evaluate("""table => {
+            const wrapper = table.parentElement;
+            return wrapper.tabIndex === 0 && wrapper.scrollWidth > wrapper.clientWidth
+                && wrapper.getBoundingClientRect().right <= innerWidth;
+        }""")
         expect(image.get_by_text("peak 101 at 16:00")).to_be_visible()
         assert image.evaluate("el => el.scrollWidth <= el.clientWidth")
         page.set_viewport_size({"width": 1280, "height": 720})
