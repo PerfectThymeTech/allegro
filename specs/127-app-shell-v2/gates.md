@@ -1,8 +1,8 @@
 ---
 feature: 127-app-shell-v2
 issue: 127
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-18 — Specified the Standard-track shell for #127 under #176 (2026-12-15); existing role policy unchanged. Tenant display label unresolved. No deployment or activation authorized.
+- 2026-12-18 — clarify round 1: 2 questions posted (responsive layout and integration tenant display name)
