@@ -92,11 +92,11 @@ function CallerSessionGate({when, page, pages, children}) {
     if (when === "has_group") shown = !!session && pages.some(id => session.pages.includes(id));
     return shown ? createElement(Fragment, null, children) : null;
 }
-function CallerSessionText({field}) {
+function CallerSessionText({field, separator = ", "}) {
     const session = useCallerSession();
     if (!session) return null;
     const value = session[field];
-    return Array.isArray(value) ? value.join(", ") : (typeof value === "string" ? value : "");
+    return Array.isArray(value) ? value.join(separator) : (typeof value === "string" ? value : "");
 }
 function CallerSignIn({label, route = "/"}) {
     const href = "/auth/login?returnTo=" + encodeURIComponent(route);
@@ -262,7 +262,20 @@ SHELL_CSS = f"""
 .caller-shell::before {{ content: ""; position: fixed; inset: 0 0 auto; height: 2px;
   background: {var("tempo")}; z-index: 10; pointer-events: none; }}
 .caller-shell .caller-sidebar {{ grid-area: 1 / 1 / 3 / 2; position: sticky; top: 0;
-  height: 100vh; overflow-y: auto; padding: 14px 12px 12px; }}
+  height: 100vh; overflow-y: auto; padding: 14px 12px 12px;
+  display: flex; flex-direction: column; }}
+.caller-shell .caller-sidebar > * {{ flex-shrink: 0; }}
+.caller-account {{ display: flex; align-items: center; gap: 8px; padding: 12px 6px;
+  margin-top: auto; border: 0; border-top: 1px solid {var("line")}; cursor: pointer;
+  background: none; text-align: start; color: {var("fg")}; font: inherit; }}
+.caller-account:hover {{ background: {var("hover")}; }}
+.caller-avatar {{ display: grid; place-items: center; flex: none; width: 32px; height: 32px;
+  border-radius: {var("r-pill")}; background: {var("avatar")}; color: {var("on-btn")};
+  font-size: {var("fs-12")}; font-weight: {var("fw-700")}; }}
+#caller-user {{ flex: 1; min-width: 0; }}
+.caller-name {{ display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: {var("fs-12")}; font-weight: {var("fw-700")}; }}
+.caller-roles {{ display: block; font-size: {var("fs-11-5")}; color: {var("fg-subtle")}; }}
 .caller-shell .caller-nav-group {{ margin: 16px 12px 6px; color: {var("fg-subtle")};
   font-size: {var("fs-10-5")}; font-weight: {var("fw-700")}; }}
 .caller-shell .caller-sidebar .caller-nav-link {{ position: relative; min-height: 36px;
@@ -298,6 +311,7 @@ SHELL_CSS = f"""
 @media (max-width: {NARROW_BREAKPOINT_PX - 1}px) {{
   .caller-shell {{ grid-template-columns: auto minmax(0, 1fr); }}
   .caller-shell .caller-sidebar {{ grid-area: 2 / 1 / 3 / -1; height: auto; }}
+  .caller-shell .caller-sidebar[data-open="false"] {{ display: none; }}
   .caller-shell main {{ grid-column: 1 / -1; }}
 }}
 """
@@ -363,6 +377,7 @@ class SessionGate(_FrameComponent):
 class SessionText(_FrameComponent):
     tag = "CallerSessionText"
     field: rx.Var[str]
+    separator: rx.Var[str]
 
 
 class SignIn(_FrameComponent):
@@ -481,6 +496,8 @@ def _environment(*, card: bool) -> rx.Component:
 
 
 def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
+    from management_app.components.profile import account_card
+
     home = registry.pages[0]
     links: list[rx.Component] = []
     for group, entries in groupby(registry.pages, key=lambda page: page.group):
@@ -520,6 +537,7 @@ def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
         ),
         _environment(card=True),
         *links,
+        account_card(),
         label="Menu",
     )
 

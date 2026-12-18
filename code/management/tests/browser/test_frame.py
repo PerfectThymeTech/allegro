@@ -29,6 +29,7 @@ NAV = {
     "settings": "Settings",
 }
 USERS = ("frame-one", "frame-two", "frame-three")
+LONG_USER = "long-name-" * 6
 DISPLAY = {
     "code": "TST",
     "name": "Synthetic test",
@@ -59,7 +60,10 @@ def candidate_host(editor_host_factory):
     from tests.conftest import configuration_graph_document
 
     with editor_host_factory(
-        graph=configuration_graph_document(), identities=USERS, mode="local", shell_v2=DISPLAY
+        graph=configuration_graph_document(),
+        identities=(*USERS, LONG_USER),
+        mode="local",
+        shell_v2=DISPLAY,
     ) as host:
         yield host
 
@@ -254,6 +258,100 @@ def test_candidate_expiry_clears_display_and_title(browser: Browser, candidate_h
         expect(page).to_have_title("Sign in | Allegro")
         expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
         assert_no_display_labels(page)
+    finally:
+        context.close()
+
+
+def test_candidate_account_keyboard_and_logout(browser: Browser, candidate_host):
+    context, page = signed_in(browser, candidate_host, user=LONG_USER)
+    try:
+        trigger = page.get_by_role("button", name="Account menu")
+        expect(trigger).to_have_attribute("aria-expanded", "false")
+        expect(page.locator(".caller-avatar")).to_have_text("FL")
+        expect(page.locator(".caller-roles")).to_have_text("editor · tester")
+        assert page.locator(".caller-name").evaluate(
+            "el => el.scrollWidth > el.clientWidth && "
+            "getComputedStyle(el).textOverflow === 'ellipsis'"
+        )
+        expect(page.get_by_role("button", name="User Settings")).to_have_count(0)
+        trigger.press("Enter")
+        expect(page.locator(".caller-account")).to_have_attribute("aria-expanded", "true")
+        expect(page.get_by_role("menuitem")).to_have_text(["Profile", "Sign out"])
+        profile = page.get_by_role("menuitem", name="Profile")
+        expect(profile).to_be_focused()
+        page.keyboard.press("ArrowDown")
+        expect(page.get_by_role("menuitem", name="Sign out")).to_be_focused()
+        page.keyboard.press("ArrowUp")
+        expect(profile).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(trigger).to_be_focused()
+        page.keyboard.press("Space")
+        expect(profile).to_be_focused()
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Profile")
+        expect(dialog.get_by_test_id("profile-name")).to_have_text("Fixture " + LONG_USER)
+        expect(dialog.get_by_test_id("profile-account")).to_have_text(
+            LONG_USER + "@fixture.example"
+        )
+        expect(dialog.get_by_test_id("profile-roles")).to_have_text("editor · tester")
+        expect(dialog.locator("input, select, textarea")).to_have_count(0)
+        expect(dialog.get_by_role("button", name="Close")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(trigger).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(profile).to_be_focused()
+        page.keyboard.press("ArrowDown")
+        expect(page.get_by_role("menuitem", name="Sign out")).to_be_focused()
+        with page.expect_response("**/auth/logout") as logout:
+            page.keyboard.press("Enter")
+        assert logout.value.ok and logout.value.request.method == "POST"
+        assert logout.value.request.headers.get("x-csrf-token")
+        wait_for_login(page)
+        expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+        assert context.request.get(candidate_host["ui"] + "/auth/session").status == 401
+        assert_no_display_labels(page)
+        expect(page.locator("body")).not_to_contain_text(LONG_USER)
+    finally:
+        context.close()
+
+
+def test_candidate_extension_and_test_left_notice(browser: Browser, candidate_host):
+    from tests.browser.test_theme import REJECT_MEDIA
+
+    context, page = signed_in(browser, candidate_host, target="/test", session_seconds=290)
+    try:
+        warning = page.get_by_test_id("session-warning")
+        with page.expect_response("**/auth/session/extend") as extension:
+            warning.get_by_role("button", name="Stay signed in").click()
+        assert extension.value.ok
+        expect(warning).to_be_hidden()
+        expect(page.locator(".caller-name")).to_have_text("Fixture frame-one")
+        expect(page).to_have_title("Test Lab · TST · Allegro Console")
+        page.evaluate(REJECT_MEDIA)
+        page.get_by_role("button", name="Start published test", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("ready")
+        page.get_by_test_id("nav-overview").click()
+        expect(page.get_by_test_id("test-left-notice")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, candidate_host):
+    context, page = signed_in(
+        browser, candidate_host, target="/studio", session_seconds=290, token_seconds=290
+    )
+    answer_identity_provider(context, candidate_host, "frame-one:editor+tester")
+    try:
+        draft_outline(page, "alpha").click()
+        page.get_by_role("group", name="Community alpha", exact=True).get_by_label(
+            "Name", exact=True
+        ).fill("Studio draft")
+        expect(page.get_by_test_id("editor-status")).to_have_text("Unsaved")
+        with page.expect_request("**/auth/callback"):
+            page.get_by_role("button", name="Stay signed in").click()
+        expect(draft_outline(page, "Studio draft")).to_be_visible()
+        expect(page.get_by_test_id("session-warning")).to_have_count(0)
+        assert urlsplit(page.url).path.rstrip("/") == "/studio"
     finally:
         context.close()
 
