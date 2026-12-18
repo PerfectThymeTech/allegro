@@ -12,9 +12,29 @@ from management_app.live import (
     reviewed_fingerprint,
 )
 from management_app.settings import Settings, StartupError
-from tests.unit.test_live_settings import complete
+from tests.unit.test_live_settings import DISPLAY, complete, load
 
 SECRETS = ("CALLER_ENTRA_CLIENT_SECRET", "CALLER_SIGNING_KEY_PEM")
+
+
+@pytest.mark.parametrize("name", DISPLAY)
+def test_changed_display_requires_new_review(monkeypatch, name):
+    from management_app.fingerprint import fingerprint_of
+    from management_app.page_registry import V2
+
+    values = complete() | DISPLAY
+    approved = fingerprint_of(values, registry=V2)
+    values["CALLER_REVIEWED_FINGERPRINT"] = approved
+    values[name] = "DEV" if name == "CALLER_ENVIRONMENT_CODE" else "Changed label"
+    live = load(monkeypatch, values).live(registry=V2)
+    assert fingerprint_of(values, registry=V2) == reviewed_fingerprint(live) != approved
+    request = management_request(live)
+    with pytest.raises(PermissionError, match="fingerprint_mismatch"):
+        asyncio.run(
+            ReviewedFingerprintAuthority(live, request).authorize(
+                request, fingerprint="f" * 64, deadline=0
+            )
+        )
 
 
 def live_for(monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None):

@@ -15,7 +15,7 @@ from management_app.live import (
 )
 from management_app.management_app import create_app_from_environment
 from management_app.settings import Settings, StartupError
-from tests.unit.test_live_settings import complete, load
+from tests.unit.test_live_settings import DISPLAY, complete, load
 
 # Reviewed fingerprint of the original, unbound synthetic configuration.
 UNBOUND_FINGERPRINT = (
@@ -112,6 +112,17 @@ def test_local_mode_keeps_the_existing_shell(monkeypatch: pytest.MonkeyPatch) ->
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CALLER_RECORDING_ENVIRONMENT", "int")
     assert not isinstance(create_app_from_environment(), LiveManagementApplication)
+
+
+@pytest.mark.parametrize("labels", [{}, DISPLAY, {"CALLER_TENANT_DISPLAY_NAME": "bad\nlabel"}])
+def test_legacy_release_ignores_shell_settings_on_upgrade_and_rollback(monkeypatch, labels):
+    for name in ("CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"):
+        monkeypatch.delenv(name, raising=False)
+    values = complete() | labels | {"CALLER_REVIEWED_FINGERPRINT": UNBOUND_FINGERPRINT}
+    settings = load(monkeypatch, values)
+    assert settings.live().display is None
+    assert fingerprint_of(values) == UNBOUND_FINGERPRINT
+    settings.require_fingerprint(reviewed_fingerprint(settings.live()))
 
 
 def test_only_a_bound_recording_store_changes_the_reviewed_manifest(monkeypatch) -> None:
