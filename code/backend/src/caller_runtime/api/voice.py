@@ -16,6 +16,7 @@ import time
 from array import array
 from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol, cast
 
@@ -50,6 +51,7 @@ from caller_runtime.services.conversation import PROGRESS_STATES, ConversationEx
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
 from caller_runtime.services.listening import ListeningState
 from caller_runtime.services.record_writer import Observer
+from caller_runtime.services.recording import DISABLED, Decision, RecordingPolicy, Reservation
 from caller_runtime.services.session_end import Delivery, EndRecord, due, end_session
 from caller_runtime.services.speech_parts import split_reply
 
@@ -466,6 +468,7 @@ class AudioFlow:
 class VoiceWire:
     def __init__(self, socket: WebSocket) -> None:
         self.socket = socket
+        self.reservation: Reservation | None = None
         self.session: ConversationExecutor | None = None
         self._outbound: asyncio.Queue[tuple[int, str | bytes]] = asyncio.Queue(maxsize=64)
         self._server_sequence = 0
@@ -516,10 +519,12 @@ class VoiceWire:
         for item in retained:
             self._outbound.put_nowait(item)
 
-    async def emit(self, event: dict[str, Any]) -> None:
+    async def emit(self, event: dict[str, Any], *, decision: Decision | None = None) -> None:
         if self.session is None:
             raise PermissionError("conversation_not_ready")
         event = server_control(event)
+        if decision is not None and event["type"] == "ready":
+            event["recording"] = decision.ready()
         if self.session.ended and event["type"] not in {"error", "ended"}:
             return
         slot = self.session.policy.slot
@@ -581,6 +586,13 @@ class VoiceWire:
             except asyncio.QueueFull:
                 raise WirePressure("control_queue_full") from None
 
+    def audio_input(self, raw: bytes) -> tuple[int, bytes] | None:
+        accepted = self.audio.input(raw)
+        if self.reservation is not None and accepted is not None:
+            with suppress(Exception):
+                self.reservation.offer("caller", accepted[1])
+        return accepted
+
     async def write(self) -> None:
         while True:
             generation, raw = await self._outbound.get()
@@ -589,7 +601,8 @@ class VoiceWire:
                     continue
                 if self.session is None:
                     raise PermissionError("conversation_not_ready")
-                terminal = isinstance(raw, str) and json.loads(raw)["type"] in {"error", "ended"}
+                kind = json.loads(raw)["type"] if isinstance(raw, str) else None
+                terminal = kind in {"error", "ended"}
                 if self.session.ended and not terminal:
                     continue
                 if not terminal:
@@ -608,6 +621,9 @@ class VoiceWire:
                         self._inflight_audio, self._inflight_generation = len(raw) - 9, generation
                         try:
                             await self.socket.send_bytes(raw)
+                            if self.reservation is not None:
+                                with suppress(Exception):
+                                    self.reservation.offer("assistant", raw[9:])
                             if self.audio.generation == generation:
                                 self.audio.sent(
                                     struct.unpack(">BII", raw[:9])[2], generation=generation
@@ -616,6 +632,9 @@ class VoiceWire:
                             self._inflight_audio = 0
                     else:
                         await self.socket.send_text(raw)
+                        if kind == "ready" and self.reservation is not None:
+                            with suppress(Exception):
+                                self.reservation.start()
             finally:
                 self._outbound.task_done()
 
@@ -694,6 +713,7 @@ def create_router(
     workload_identity: WorkloadIdentity,
     permits: PermitVerifier,
     telemetry: Telemetry | Callable[[], Telemetry],
+    recording: RecordingPolicy = DISABLED,
     utc_now: Callable[[], datetime] = lambda: datetime.now(UTC),
     max_clock_skew_seconds: float = 1,
 ) -> APIRouter:
@@ -712,6 +732,7 @@ def create_router(
         nonlocal pre_auth
         session: ConversationExecutor | None = None
         observer: Observer | None = None
+        decision: Decision | None = None
         wire = VoiceWire(socket)
         tasks: set[asyncio.Task[Any]] = set()
         # The greeting request ends on its own, so it is kept out of the tasks the handler awaits.
@@ -721,6 +742,7 @@ def create_router(
         verified_actor: str | None = None
         # The closed category and loop time of the failure that ended the test, if any.
         failure: str | None = None
+        recording_failure: str | None = "model_failure"
         failed_at: float | None = None
 
         def release_pre_auth() -> None:
@@ -821,6 +843,16 @@ def create_router(
             activity.event("test.admission", "success", mode=permit.mode, reason="ready")
             release_pre_auth()
             slot = session.policy.slot
+            metrics = getattr(socket.app.state, "metrics", None)
+            decision = recording.decide(
+                permit, slot, session.policy.snapshot.revision_number, metrics=metrics
+            )
+            if decision is not None:
+                wire.reservation = decision.reservation
+                if wire.reservation is None:
+                    activity.event("recording.refused", "failure", reason=decision.reason)
+                    if metrics is not None:
+                        metrics.recording("refused")
             writer = asyncio.create_task(wire.write())
             tasks.add(writer)
             work_ready = asyncio.Event()
@@ -845,7 +877,8 @@ def create_router(
                         "inputFrameBytes": 1920,
                     },
                     "audioFormat": {"codec": "pcm16le", "sampleRate": 24000, "channels": 1},
-                }
+                },
+                decision=decision,
             )
             async with asyncio.timeout_at(admission_deadline):
                 await wire._outbound.join()
@@ -1200,7 +1233,7 @@ def create_router(
                     if frame.get("bytes") is not None:
                         if session.speech_segments is None:
                             raise PermissionError("mode_mismatch")
-                        accepted = wire.audio.input(frame["bytes"])
+                        accepted = wire.audio_input(frame["bytes"])
                         if accepted is None:
                             continue
                         sequence, pcm = accepted
@@ -1293,11 +1326,14 @@ def create_router(
             async with asyncio.timeout(1):
                 await wire._outbound.join()
             await socket.close(code=1000, reason=ended_code)
+            recording_failure = None
         except WebSocketDisconnect:
+            recording_failure = "disconnect"
             terminate_local()
             failure, failed_at = "browser", asyncio.get_running_loop().time()
         except asyncio.CancelledError:
             # The server cancelled the handler after the browser left (or at shutdown).
+            recording_failure = "cancelled"
             if failure is None:
                 failure, failed_at = "browser", asyncio.get_running_loop().time()
             raise
@@ -1349,6 +1385,9 @@ def create_router(
                     await asyncio.wait(tasks | greeters)
             finally:
                 wire.dispose()
+                if decision is not None and decision.reservation is not None:
+                    with suppress(Exception):
+                        decision.reservation.release(recording_failure)
                 if session is not None:
                     # A cancelled handler still releases its slot (R7): the close runs on.
                     closing_task = asyncio.ensure_future(

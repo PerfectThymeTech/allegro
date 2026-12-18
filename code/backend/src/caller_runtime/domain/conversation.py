@@ -62,6 +62,27 @@ class Metadata(BaseModel):
     )
 
 
+class RecordingRequest(Metadata):
+    model_config = ConfigDict(validate_by_name=False, validate_by_alias=True)
+    v: int = Field(ge=1, le=1)
+    requested: bool
+    source: Literal["test_lab", "simulated_caller", "quality_run"]
+    run_id: str | None = Field(
+        default=None,
+        alias="runId",
+        pattern=r"^[0-9a-f]{32}$",
+        exclude_if=lambda value: value is None,
+    )
+
+    @model_validator(mode="after")
+    def requested_source(self) -> Self:
+        if not self.requested or (
+            "run_id" in self.model_fields_set if self.source == "test_lab" else self.run_id is None
+        ):
+            raise ValueError("invalid_recording_request")
+        return self
+
+
 class StartPermit(Metadata):
     issuer: str = Field(alias="iss", min_length=1, max_length=512)
     audience: str = Field(alias="aud", min_length=1, max_length=512)
@@ -77,6 +98,12 @@ class StartPermit(Metadata):
     request_id: Identifier = Field(alias="requestId")
     nonce: Digest
     auth_expires_at: AwareTime = Field(alias="authExpiresAt")
+    recording: RecordingRequest | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @property
+    def recording_requested(self) -> bool:
+        # The verifier keeps presence but discards the contents of malformed extensions.
+        return "recording" in self.model_fields_set
 
     @property
     def actor_key(self) -> str:
@@ -89,6 +116,8 @@ class StartPermit(Metadata):
 
     @model_validator(mode="after")
     def original_startup_budget(self) -> Self:
+        if self.recording_requested and (self.mode != "speech" or self.recording is None):
+            raise ValueError("invalid_recording_request")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())
             or not 0 < self.expires_epoch - self.issued_epoch <= 30

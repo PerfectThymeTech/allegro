@@ -19,6 +19,7 @@ from caller_runtime.adapters.azure_clients import AzureClients
 from caller_runtime.adapters.workload_identity import EntraSigningKeys, EntraWorkloadIdentity
 from caller_runtime.composition import ConversationRuntime, RuntimeOptions
 from caller_runtime.observability import Telemetry
+from caller_runtime.services.recording import RecordingPolicy, RecordingPool
 from caller_runtime.settings import LiveSettings, Settings, StartupError
 
 LIVE_MODEL_VERSION = "2026-09-10"
@@ -116,10 +117,18 @@ def build_live_runtime(
         principal_id=live.workload_principal_id,
         signing_keys=EntraSigningKeys(tenant_id=live.tenant_id, client=client),
     )
+    clock = utc_now or (lambda: datetime.now(UTC))
+    endpoint = live.recording_endpoint if live.test_recording_enabled else None
     runtime = LiveConversationRuntime(
         clients=clients,
         http=client,
         options=options,
+        recording=RecordingPolicy(
+            enabled=endpoint is not None,
+            environment=live.recording_environment,
+            origin="test",
+            recorder=RecordingPool(endpoint, clock) if endpoint else None,
+        ),
         owner_id=settings.instance_id,
         container_factory=clients.container,
         history_scripts=clients.history_scripts,
@@ -128,7 +137,7 @@ def build_live_runtime(
         verification_keys={
             name: pem.encode("ascii") for name, pem in live.permit_verification_keys.items()
         },
-        utc_now=utc_now or (lambda: datetime.now(UTC)),
+        utc_now=clock,
         monotonic=monotonic,
         configuration_transport=configuration_transport,
         text_transport=text_transport,

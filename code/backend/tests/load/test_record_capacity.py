@@ -375,6 +375,7 @@ class VoiceSession:
             request_id=raw,
             actor_key=raw,
             mode="speech",
+            recording_requested=False,
             admission_deadline_utc=self.store.clock.utc_now() + timedelta(seconds=10),
         )
 
@@ -454,6 +455,7 @@ class VoiceClient:
         socket = WebSocket(
             {
                 "type": "websocket",
+                "app": SimpleNamespace(state=SimpleNamespace()),
                 "scheme": "wss",
                 "query_string": b"",
                 "subprotocols": [voice_api.SUBPROTOCOL],

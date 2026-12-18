@@ -64,6 +64,11 @@ def create_router(
         runtime: dict[str, Any] = {"reachable": status is not None, "checkedAt": checked_at}
         if status is not None:
             last_success[:] = [checked_at]
+            # Only the authenticated tester endpoint publishes recording availability.
+            if "testRecordingAvailable" in status["voice"]:
+                voice = dict(status["voice"])
+                del voice["testRecordingAvailable"]
+                status = status | {"voice": voice}
             if on_status is not None:
                 on_status(status)
         elif last_success:

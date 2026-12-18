@@ -9,6 +9,7 @@ never enter it.
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import math
@@ -202,6 +203,32 @@ OPERATIONS = (
     | TEST_OPERATIONS
     | frozenset(RECORD_REASONS)
 )
+RECORDING_REASONS = {
+    ("recording.started", "success"): {"accepted"},
+    ("recording.refused", "failure"): {
+        "disabled",
+        "environment",
+        "origin",
+        "source",
+        "invalid_request",
+        "capacity",
+    },
+    ("recording.finished", "success"): {"complete", "empty"},
+    ("recording.failed", "failure"): {
+        "storage_timeout",
+        "storage_unavailable",
+        "collision",
+        "codec",
+        "queue_full",
+        "duration_limit",
+        "size_limit",
+        "disconnect",
+        "cancelled",
+        "drain",
+        "model_failure",
+    },
+}
+RECORDING_EVENTS = frozenset(name for name, _ in RECORDING_REASONS)
 EVENTS = (
     frozenset(
         {
@@ -217,6 +244,7 @@ EVENTS = (
     )
     | TEST_OPERATIONS
     | frozenset(RECORD_REASONS)
+    | RECORDING_EVENTS
 )
 VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "WEBSOCKET"}),
@@ -240,6 +268,31 @@ VALUES = {
     "test.phase": TEST_PHASES,
     "test.reason": TEST_REASONS,
 }
+
+
+def _recording_fields(name: str, fields: Mapping[str, str | bool | float]) -> dict[str, str]:
+    if name == "recording.refused":
+        if fields:
+            raise ValueError("unsafe_recording_field")
+        return {}
+    identifier = fields.get("recording_id")
+    if not isinstance(identifier, str) or not re.fullmatch(
+        r"(?:t|r_[0-9a-f]{32})_[0-9a-f]{32}", identifier
+    ):
+        raise ValueError("unsafe_recording_field")
+    safe = {"recording_ref": hashlib.sha256(identifier.encode()).hexdigest()}
+    limits = {"duration_ms": 600_000, "size_bytes": 96 * 1024**2, "frame_count": 28_800_000}
+    for key, item in fields.items():
+        if key == "recording_id":
+            continue
+        if (
+            name == "recording.started"
+            or type(item) is not int
+            or not 0 <= item <= limits.get(key, -1)
+        ):
+            raise ValueError("unsafe_recording_field")
+        safe[key] = str(item)
+    return safe
 
 
 def sanitize_correlation_id(value: str | None) -> str:
@@ -445,6 +498,7 @@ class Telemetry:
             raise ValueError("unsafe_event_name")
         if outcome not in {"success", "failure"}:
             raise ValueError("unsafe_event_outcome")
+        recording_fields = {}
         if name in RECORD_REASONS:
             if (
                 mode is not None
@@ -452,6 +506,11 @@ class Telemetry:
                 or measurement != "latency_ms"
             ):
                 raise ValueError("unsafe_record_metadata")
+        elif name in RECORDING_EVENTS:
+            if mode is not None or reason not in RECORDING_REASONS.get((name, outcome), set()):
+                raise ValueError("unsafe_recording_metadata")
+            recording_fields = _recording_fields(name, fields or {})
+            fields = None
         elif name in TEST_OPERATIONS:
             if (
                 mode is None
@@ -513,6 +572,7 @@ class Telemetry:
             event["kind"] = "voice" if mode == "speech" else "text"
         if reason is not None:
             event["reason_code"] = reason
+        event.update(recording_fields)
         for key, item in (fields or {}).items():
             event[key] = ("true" if item else "false") if type(item) is bool else str(item)
         if measurement is not None:

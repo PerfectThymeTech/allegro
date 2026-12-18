@@ -554,6 +554,59 @@ at approved regional rates. These doubles supply **no RU or currency estimate**.
 failure recovery, [alert delivery](runbooks/monitoring.md#conversation-record-drops) and
 [rollback](runbooks/conversation-records.md#roll-back-or-restore) before release.
 
+## Test voice recordings (feature 122)
+
+These are incremental checks against unrecorded tests at the existing five-slot limit,
+not a production capacity promise.
+
+### Local evidence, 2026-12-15
+
+Linux, Chrome, synthetic PCM, in-process applications and storage doubles. The tests
+assert bounds, not exact timing distributions. **Neither result qualifies deployed `int`.**
+
+| Check | Observed result |
+|---|---|
+| [Playback render probe](../code/management/tests/browser/test_recording_playback.py) | 21/21 starts rendered their first sample within 2 s. Caller, assistant and mix each started at 0, 5 and 10 s with silence and 20 ms later with tone. All 9 audible starts produced nonzero output within the same 2 s. All 9 short gaps preserved 480 samples; three additional seeks at 2,920 ms preserved 50,400 silent samples (2.1 s) before the next tone. A deliberately delayed mixed start missed both deadlines as expected; it is a negative control, not a normal start. |
+| [Five-slot comparison](../code/backend/tests/load/test_recording_capacity.py) | One unrecorded and one recorded batch of five actors with the same simulated greeting delays. Nearest-rank p95 from `ready` to first received audio frame differed by at most 10%. Each batch delivered 40/40 frames in each direction (0 percentage-point loss difference). This measures the wire, not speaker output. |
+| Failure and recovery | Five blocked finalizers held recording capacity while ten more calls proceeded unrecorded. Five storage failures did not prevent call completion; the next five recorded again. All 17 local capacity and [fault tests](../code/backend/tests/integration/test_recording_failures.py) passed. |
+
+### Authorized deployment measurements — pending
+
+After protected deployment, Operations verifies the images, permissions, quotas, audit and
+alerts. The test lead runs the [qualification protocol](../specs/122-test-voice-recordings/quickstart.md)
+using synthetic input only. Record date, region, image digests, revision, devices, model,
+network, attempts, timeouts and failures alongside the aggregates below. Do not retain clips.
+
+- **SC-003 — pending.** For each track and mix at early, interruption and late offsets, use
+  silent and audible starts. On one client clock time uncached initiation to the first sample
+  actually rendered (including zero), and separately to audible output. Require every first
+  sample within 2 s and, for audible starts, nonzero output within those same 2 s. Report
+  counts, failures and maxima separately. Inspect the expected tone position after silence
+  longer than 2 s. HTTP first byte, decoded buffers and idle device time do not count.
+- **SC-004 — pending.** Alternate ten batches per condition (off/on), five distinct actors
+  at once, 50 calls per condition. Hold inputs and environment fixed. Measure `ready` to
+  first audible greeting on each client. Report both nearest-rank p95 values and require
+  `abs(on / off - 1) ≤ 0.10`. Per direction report missing/expected frames excluding intentional
+  silence and cancellations; the absolute difference must not exceed 0.1 percentage points.
+  Report failed starts too. Stop on privacy, slot or audit failures; delete the recordings,
+  verify absence and audit, and [disable capture](runbooks/recordings.md) on regression.
+
+### Resource and cost checks
+
+Each replica permits five recording workers including finalizers and five management media
+requests. Each recorder queues at most 512 frames and 256 KiB PCM; each track stops at
+28 MiB compressed or 600 s. Five-second paired windows yield about one append/s for five
+continuous calls, plus starts and finalization (at most 122 writes per full call, under
+96 MiB per object with headers and indexes). Overload stops recording, not the call.
+The environment owner must price observed stored bytes per call × daily volume × retained
+days (30 plus deletion lag), read/range, list, write and delete transactions, private endpoint
+traffic, encoder and decoder CPU, audit RU including checkpoints, diagnostics and alert
+ingestion. Include one cross-partition `call-audit` existence query per bound management
+replica per minute (one scalar result at most, two-second deadline). Measure RU and latency
+as the partition count grows. Check throttling, memory, model session quota and workspace
+cap under load.
+Recording adds no model requests or telephony allocation. Prices and deployed headroom are pending.
+
 ## Current State
 
 Actual model cost per turn and per Live voice second, Cosmos RU demand, deployed instance and

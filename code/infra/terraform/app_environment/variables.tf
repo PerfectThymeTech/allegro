@@ -60,6 +60,11 @@ variable "app_environment" {
   type = object({
     resource_group_name = string
 
+    recordings = optional(object({
+      account_name = string
+      enabled      = optional(bool, false)
+    }))
+
     container_apps = object({
       environment_name = string
       runtime = object({
@@ -174,6 +179,15 @@ variable "app_environment" {
       })
     })
   })
+
+  validation {
+    condition = var.app_environment.recordings == null ? true : (
+      can(regex("^[a-z0-9]{3,24}$", var.app_environment.recordings.account_name)) &&
+      var.app_environment.recordings.account_name != var.state.storage_account_name &&
+      (!var.app_environment.recordings.enabled || var.environment.name == "int")
+    )
+    error_message = "Recordings require a dedicated Azure storage account name. Only int may enable test recording."
+  }
 
   validation {
     condition = alltrue([
