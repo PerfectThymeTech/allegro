@@ -11,7 +11,7 @@ analyze_passes: 10
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 10
 converge_gap_passes: 0
@@ -257,3 +257,5 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — Tasks updated: T072 through T077 cover five gated decisions and the final T069 replay in phases 16 through 18. No new work checked off; 71 of 77 complete. No delegation of trusted build provenance or operational authority.
 - 2026-12-18 — Analyze pass 10 on [6ca46eab](https://github.com/PerfectThymeTech/allegro/tree/6ca46eabddc6baef0bfdf7d975611de7fcbddf2c/specs/192-azure-synthetic-evaluation): five decisions integrated, no unresolved design inconsistencies for the proposed offline work. 24 FR and 8 SC mapped across 77 tasks, 72 canonical fields referenced, no unchecked checklist items or accepted risks. Reviewed per-task checks and companion changes. Waiting for renewed approval of the design, T072–T077 and all three deferrals or prior domain reviews. Open review findings remain separate; no approval inferred.
 - 2026-12-18 — Approved for implementation by @marvinbuss in the live session on 2026-12-18: Q1 A, design 6ca46eabddc6baef0bfdf7d975611de7fcbddf2c and T072–T077 for disabled offline work only. Explicitly defer Azure platform/identity, Terraform delivery/networking and evaluation/privacy reviews until after implementation and merge but before first activation or any affected live operation, whichever comes first. No build provenance implementation, publication, grants, live plan, deployment, activation or merge authorized.
+- 2026-12-18 — Implement session: T072–T073 (Phase 16, deployment lease and joint exposure).
+- 2026-12-18 — T072: uv run --project code/backend --no-sync python -m pytest code/backend/tests/contract/test_synthetic_azure.py passed all 48 cases, including seven first-deployment and recovery scenarios. Fake deployment owns initial creation and infinite lease. Actual Blob adapter reads, rotates and refuses interrupted or stale state without boot acquisition. No live initialization.

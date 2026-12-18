@@ -263,9 +263,16 @@ The controller reads one private `admission/slot.json` record and updates it
 only by ETag under an infinite Blob lease. It never creates or resets a missing record. A separately authorized
 first deployment needs a private initialization procedure for the new, unused
 container: frozen, fence and exposure zero, empty `charges`, `rate_history` and used markers,
-no run, verified consumer count, and alerts unverified. At creation acquire the infinite lease with
-the UUIDv5 URL-namespace ID of the exact HTTPS slot URL followed by `#` and the
-quoted ETag. The ID is a continuity check, not a credential. Each read requires
+no run, verified consumer count, and alerts unverified. Only deployment may
+create the slot with `If-None-Match: *`. On that creation ETag, acquire the
+infinite lease (`x-ms-lease-action: acquire`, `x-ms-lease-duration: -1`,
+`If-Match` set to the creation ETag). Propose the UUIDv5 URL-namespace ID
+of the exact HTTPS slot URL followed by `#` and the quoted ETag. Verify the
+returned lease ID and read back the same frozen record and ETag under lease
+before any further initialization. A conflict, lost reply or changed record
+blocks use; never retry by overwriting the slot or assuming acquisition.
+This is modeled offline only, not a controller startup action.
+The ID is a continuity check, not a credential. Each read requires
 both that lease and the matching ETag. After each conditional write, change the
 lease to the new ETag's ID under `If-Match`; this preserves `Last-Modified`.
 Use the same protocol for protected initialization updates. A restored copy,

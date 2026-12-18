@@ -525,6 +525,130 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             azure.configure().read()
 
 
+class DeploymentSlot:
+    """A deployment-only initializer and the narrower leased controller transport."""
+
+    def __init__(self, origin):
+        self.url = origin + "/slot.json"
+        self.state = {}
+        self.tag = self.lease = None
+        self.acquisitions = 0
+        self.verified = False
+
+    def create(self):
+        from synthetic_protocol import PreconditionFailed
+
+        if self.tag is not None:  # If-None-Match: *
+            raise PreconditionFailed()
+        self.tag = '"initial"'
+        self.state = {
+            "frozen": True,
+            "alerts_verified": False,
+            "run": None,
+            "fence": 0,
+            "exposure": 0,
+            "consumers": 0,
+            "charges": [],
+            "rate_history": [],
+            "used": {},
+        }
+        return self.tag
+
+    def acquire(self, tag, proposed, duration):
+        from synthetic_protocol import PreconditionFailed
+
+        assert duration == -1
+        if self.tag != tag or self.lease is not None:
+            raise PreconditionFailed()
+        self.acquisitions += 1
+        self.lease = proposed
+        return proposed
+
+    def initialize(self, blob, fault):
+        tag = self.create()
+        if fault == "stale":
+            self.tag = '"concurrent"'
+        proposed = str(uuid5(NAMESPACE_URL, self.url + "#" + tag))
+        acquired = self.acquire(tag, proposed, -1)
+        if fault == "lost":
+            raise TimeoutError()
+        assert acquired == proposed
+        if fault == "readback":
+            self.tag = '"changed"'
+        state, current, _ = blob.read()
+        assert current == tag and state == self.state
+        self.verified = True
+
+    def controller_request(
+        self, host, ip, method, path, headers, data, before_send, *, metadata=None
+    ):
+        from synthetic_protocol import PreconditionFailed, encoded
+
+        assert "x-ms-lease-action" not in headers or headers["x-ms-lease-action"] == "change"
+        if method == "HEAD":
+            return b"", self.tag
+        if (
+            not self.lease
+            or headers["If-Match"] != self.tag
+            or headers["x-ms-lease-id"] != self.lease
+        ):
+            raise PreconditionFailed()
+        if path == "/admission/slot.json?comp=lease":
+            assert method == "PUT" and headers["x-ms-lease-action"] == "change"
+            self.lease = headers["x-ms-proposed-lease-id"]
+            assert self.lease == str(uuid5(NAMESPACE_URL, self.url + "#" + self.tag))
+            return b"", self.tag
+        assert path == "/admission/slot.json"
+        if method == "GET":
+            return encoded(self.state), self.tag
+        assert method == "PUT" and self.verified
+        self.state, self.tag = json.loads(data), '"updated"'
+        return b"", self.tag
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize(
+    "fault", [None, "exists", "stale", "lost", "readback", "missing", "restore"]
+)
+def test_only_deployment_can_initialize_the_frozen_slot(monkeypatch, fault):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "tools"))
+    from synthetic_control import azure
+    from synthetic_protocol import PreconditionFailed
+
+    origin = "https://fixture.blob.core.windows.net/admission"
+    monkeypatch.setattr(azure, "ENV", {"CONTROL_STATE": origin, "CONTROL_PRIVATE_IP": "10.0.0.3"})
+    monkeypatch.setattr(azure, "private_host", lambda *_: "fixture.blob.core.windows.net")
+    monkeypatch.setattr(azure, "identity", lambda *_: "fixture")
+    slot = DeploymentSlot(origin)
+    monkeypatch.setattr(azure, "private_request", slot.controller_request)
+    if fault == "exists":
+        slot.create()
+    if fault in {"exists", "stale", "lost", "readback"}:
+        with pytest.raises(TimeoutError if fault == "lost" else PreconditionFailed):
+            slot.initialize(azure.Blob(), fault)
+        assert slot.acquisitions == int(fault in {"lost", "readback"})
+        assert slot.state["frozen"] and not slot.state["fence"]
+        assert not slot.verified
+        return
+
+    slot.initialize(azure.Blob(), fault)
+    state, tag, _ = azure.Blob().read()
+    assert slot.verified and state["frozen"] and state["fence"] == 0 and state["run"] is None
+    azure.Blob().write({**state, "alerts_verified": True}, tag)
+    updated, current, _ = azure.Blob().read()
+    assert updated["alerts_verified"] and current != tag
+    with pytest.raises(PreconditionFailed):
+        azure.Blob().write(state, tag)
+    if fault == "restore":
+        slot.tag, slot.state = tag, state
+    if fault == "missing":
+        slot.lease = None
+    if fault:
+        with pytest.raises(PreconditionFailed):
+            azure.Blob().read()
+    assert slot.acquisitions == 1
+
+
 @pytest.mark.quick
 def test_arm_start_checks_once_at_header_write(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "tools"))
