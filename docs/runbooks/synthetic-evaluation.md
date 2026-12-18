@@ -166,8 +166,17 @@ protected, verified deployment. Both deployed app hosts must identify the same
 Container Apps environment domain. The controller name from the promoted
 record and that domain determine the only permitted HTTPS origin. A missing
 manifest, a different origin or a workflow SHA other than the promoted
-`release.control_sha` blocks dispatch before token exchange. The reviewed
-evaluation `source_sha` is separate. Never take a manifest from dispatch inputs.
+`run_control_sha` blocks dispatch before token exchange. `release.control_sha`
+identifies only the earlier publisher workflow and artifact, not the run.
+The reviewed evaluation `source_sha` is separate. Never take a manifest or
+promotion from dispatch inputs.
+
+The owner names the exact protected main revision in the deployment review
+after that commit exists. Delivery injects it into the frozen controller as
+`RUN_CONTROL_SHA`; it is not checked into the configuration it names. Compare
+it to the actual dispatch, workflow, OIDC claims and grant. Later main commits
+need new promotion, even with fresh run approval. These offline checks do not
+establish trusted build provenance or authorize publication.
 
 **Stop before activation.** This revision refuses unfreeze and new admissions,
 even with a previously open slot. Freeze, cancellation and reconciliation remain

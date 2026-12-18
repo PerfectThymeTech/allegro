@@ -8,7 +8,7 @@ from datetime import datetime
 from urllib.parse import urlsplit
 
 import httpx
-from synthetic_evidence import COMMIT, evidence_errors, positive_int, structure_errors
+from synthetic_evidence import evidence_errors, positive_int, structure_errors, valid_run_control
 from synthetic_publication import REPO, Fetch, github, human, recheck
 
 from synthetic_protocol import (
@@ -39,7 +39,7 @@ def new_binding(run: Record, record: Record) -> Record:
     return {
         "run_id": run["id"],
         "attempt": run["run_attempt"],
-        "control_sha": run["head_sha"],
+        "run_control_sha": run["head_sha"],
         "requested_at": start,
         "deadline": start + 1800,
         "release": record["release"],
@@ -49,7 +49,9 @@ def new_binding(run: Record, record: Record) -> Record:
     }
 
 
-def grant(run: Record, inputs: Record, record: Record, approval: str, now: float) -> Record:
+def grant(
+    run: Record, inputs: Record, record: Record, approval: str, now: float, run_control_sha: str
+) -> Record:
     release = record["release"]
     require(not structure_errors({"mode": "retire", "release": release}))
     require(
@@ -58,8 +60,8 @@ def grant(run: Record, inputs: Record, record: Record, approval: str, now: float
         and run["path"] == release["workflow"]
         and run["repository"]["full_name"] == REPO
         and run["repository"]["id"] == release["repository_id"]
-        and COMMIT.fullmatch(run["head_sha"])
-        and run["head_sha"] == release["control_sha"]
+        and valid_run_control(run_control_sha, release)
+        and run["head_sha"] == run_control_sha
         and positive_int(run["id"])
         and type(run["run_attempt"]) is int
         and run["run_attempt"] == 1
@@ -215,6 +217,7 @@ def dispatch(
     dispatch_client: str,
     *,
     deployed_manifest: Record | None = None,
+    run_control_sha: str | None = None,
 ) -> Record:
     """The manifest must come from protected deployment, never the dispatch inputs."""
     try:
@@ -227,7 +230,8 @@ def dispatch(
             and not evidence_errors(record, variables["environment"]["subscription_id"])
             and deployed_manifest is not None
             and origin == deployed_origin(variables, deployed_manifest)
-            and os.environ["GITHUB_SHA"] == record["release"]["control_sha"]
+            and valid_run_control(run_control_sha, record["release"])
+            and os.environ["GITHUB_SHA"] == os.environ["GITHUB_WORKFLOW_SHA"] == run_control_sha
             and re.fullmatch("[a-f0-9-]{36}", tenant)
             and os.environ["RUNNER_ENVIRONMENT"] == "github-hosted"
             and os.environ["GITHUB_RUN_ATTEMPT"] == "1"
@@ -243,7 +247,7 @@ def dispatch(
             require(run["id"] == run_id and run["head_sha"] == os.environ["GITHUB_SHA"])
             review = protected_review(fetch, run, control["reviewers"])
             recheck(fetch, record["release"])
-            binding = grant(run, inputs, record, review, time.time())
+            binding = grant(run, inputs, record, review, time.time(), os.environ["GITHUB_SHA"])
             exchange_request = client.build_request(
                 "POST",
                 f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",

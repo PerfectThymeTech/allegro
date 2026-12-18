@@ -20,6 +20,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
     "fault",
     [
         "activation_hold",
+        "publisher_grant",
+        "publisher_claim",
         "expiry",
         "cancel",
         "connect",
@@ -45,6 +47,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     from synthetic_control import azure
     from synthetic_evaluation import supervisor, worker
     from synthetic_fixtures import (
+        RUN_CONTROL_SHA,
         OversizedResponse,
         arm_responses,
         portable_timer,
@@ -83,6 +86,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         **settings,
         "AZURE_CLIENT_ID": "control-client",
         "ADMISSION": "frozen",
+        "RUN_CONTROL_SHA": RUN_CONTROL_SHA,
         "COST_CONTROLS": json.dumps(sizing["cost_controls"]),
         "JOB_SETTINGS": json.dumps(settings),
         "JOB_ID": job,
@@ -136,7 +140,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         "nonce": "b" * 32,
         "run_id": 105,
         "attempt": 1,
-        "control_sha": release["control_sha"],
+        "run_control_sha": RUN_CONTROL_SHA,
         "release": release,
         "fingerprint": sizing["fingerprint"],
         "requested_at": now,
@@ -371,8 +375,10 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             ref="refs/heads/main",
             environment="int-evaluation",
             workflow_ref=f"PerfectThymeTech/allegro/{release['workflow']}@refs/heads/main",
-            workflow_sha=binding["control_sha"],
-            sha=binding["control_sha"],
+            workflow_sha=release["control_sha"]
+            if fault == "publisher_claim"
+            else binding["run_control_sha"],
+            sha=binding["run_control_sha"],
             event_name="workflow_dispatch",
             run_id=str(binding["run_id"]),
             run_attempt="1",
@@ -399,6 +405,12 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
 
     # Exercise the post-qualification path only against the offline adapters.
     monkeypatch.setattr(protocol, "ACTIVATION_BLOCKERS", ())
+    if fault in ("publisher_grant", "publisher_claim"):
+        if fault == "publisher_grant":
+            binding["run_control_sha"] = release["control_sha"]
+        assert dispatch("/v1/runs", binding).status_code == 403
+        assert not state["used"] and not posts
+        return
     with monkeypatch.context() as control_env, pytest.raises(ValueError, match="stale"):
         control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
         assert ctl.store.read()[2] == now

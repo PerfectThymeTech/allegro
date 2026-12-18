@@ -61,11 +61,12 @@ variable "app_environment" {
     resource_group_name = string
 
     synthetic_controller = optional(object({
-      digest        = string
-      source_sha    = string
-      api_client_id = string
-      owner_id      = string
-      reviewers     = set(number)
+      run_control_sha = optional(string)
+      digest          = string
+      source_sha      = string
+      api_client_id   = string
+      owner_id        = string
+      reviewers       = set(number)
     }))
     synthetic_evaluation = optional(object({
       mode          = string
@@ -274,6 +275,11 @@ variable "app_environment" {
     condition = try(
       try(var.app_environment.synthetic_evaluation.mode, "off") == "off" ? var.app_environment.synthetic_controller == null : (
         contains(["enabled", "retire"], var.app_environment.synthetic_evaluation.mode) &&
+        (var.app_environment.synthetic_evaluation.mode == "retire" || (
+          can(regex("^[0-9a-f]{40}$", var.app_environment.synthetic_controller.run_control_sha)) &&
+          var.app_environment.synthetic_controller.run_control_sha != "0000000000000000000000000000000000000000" &&
+          var.app_environment.synthetic_controller.run_control_sha != var.app_environment.synthetic_evaluation.release.control_sha
+        )) &&
         can(regex("^sha256:[0-9a-f]{64}$", var.app_environment.synthetic_controller.digest)) &&
         alltrue([for revision in [
           var.app_environment.synthetic_controller.source_sha,

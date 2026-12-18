@@ -7,7 +7,13 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from synthetic_fixtures import arm_responses, fixed_clock, portable_timer, synthetic_environment
+from synthetic_fixtures import (
+    RUN_CONTROL_SHA,
+    arm_responses,
+    fixed_clock,
+    portable_timer,
+    synthetic_environment,
+)
 
 
 class Store:
@@ -76,6 +82,7 @@ def control(monkeypatch):
         monkeypatch.setattr(protocol, "verify", verify)
 
     record = synthetic_environment()
+    record["run_control_sha"] = RUN_CONTROL_SHA
     record["release"].update(
         profile="smoke",
         expected_counts={"cases": 1, "checks": 3},
@@ -113,7 +120,7 @@ def control(monkeypatch):
         "nonce": "b" * 32,
         "run_id": 105,
         "attempt": 1,
-        "control_sha": record["release"]["control_sha"],
+        "run_control_sha": RUN_CONTROL_SHA,
         "release": record["release"],
         "fingerprint": record["sizing"]["fingerprint"],
         "requested_at": int(fixed_clock().timestamp()),
@@ -326,7 +333,9 @@ def test_no_launch_overrides_or_replay(control):
     with pytest.raises(ValueError):
         control.start({**control.binding, "override": "other"})
     with pytest.raises(ValueError):
-        control.start({**control.binding, "control_sha": "e" * 40})
+        control.start(
+            {**control.binding, "run_control_sha": control.binding["release"]["control_sha"]}
+        )
     assert not control.calls
     control.start(control.binding)
     assert [item for item in control.calls if item[0] == "POST"] == [

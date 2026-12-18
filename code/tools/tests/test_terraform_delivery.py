@@ -327,12 +327,13 @@ def evaluation_case(execution_case, monkeypatch, request):
     from dataclasses import replace
 
     from synthetic_evidence import sizing_fingerprint
-    from synthetic_fixtures import fixed_clock, synthetic_environment
+    from synthetic_fixtures import RUN_CONTROL_SHA, fixed_clock, synthetic_environment
 
     module, inputs, values, commands, _, execute = execution_case
     env = inputs.variables["environment"]
     env["name"] = values["TF_DEPLOYMENT_ENVIRONMENT"] = "int"
     values["GITHUB_REPOSITORY"] = "PerfectThymeTech/allegro"
+    values["GITHUB_SHA"] = RUN_CONTROL_SHA
     values["GITHUB_REPOSITORY_OWNER_ID"] = "101"
     values["GITHUB_ACTOR_ID"] = "102"
     values["RUNNER_ENVIRONMENT"] = "github-hosted"
@@ -368,6 +369,7 @@ def evaluation_case(execution_case, monkeypatch, request):
         "release": record["release"].copy(),
         "controller_digest": control["digest"],
         "controller_sha": control["source_sha"],
+        "run_control_sha": RUN_CONTROL_SHA,
         "controller_author": 104,
         "controller_reviewer": 103,
         "reviewed_configuration": inputs.fingerprint,
@@ -395,6 +397,16 @@ def evaluation_case(execution_case, monkeypatch, request):
 
     def runner(command, **kwargs):
         result = execute(command, **kwargs)
+        if command == ["git", "rev-parse", "HEAD"]:
+            result.stdout = RUN_CONTROL_SHA
+        if (
+            command[:2] == ["terraform", "plan"]
+            and app["synthetic_evaluation"]["mode"] == "enabled"
+        ):
+            path = next(arg.split("=", 1)[1] for arg in command if arg.startswith("-var-file="))
+            deployed = json.loads(Path(path).read_text())["app_environment"]["synthetic_controller"]
+            assert deployed["run_control_sha"] == RUN_CONTROL_SHA
+            assert "run_control_sha" not in control
         if command[:3] == ["terraform", "show", "-json"]:
             result.stdout = json.dumps(document)
         if command[:3] == ["az", "account", "get-access-token"]:
@@ -405,12 +417,19 @@ def evaluation_case(execution_case, monkeypatch, request):
 
     def deliver(operation="plan", digest="", *, approve=True, preflight=False):
         if approve:
+            revision = (
+                f" run-control {RUN_CONTROL_SHA}"
+                if app["synthetic_evaluation"]["mode"] == "enabled"
+                else ""
+            )
             reviews.append(
                 {
                     "state": "approved",
                     "user": {"id": 103, "type": "User"},
                     "environments": [{"name": "int"}],
-                    "comment": f"synthetic-{operation} {inputs.fingerprint} {digest}".strip(),
+                    "comment": (
+                        f"synthetic-{operation} {inputs.fingerprint}{revision} {digest}".strip()
+                    ),
                 }
             )
         if preflight:
@@ -437,6 +456,8 @@ def evaluation_case(execution_case, monkeypatch, request):
         "release",
         "digest",
         "code",
+        "publisher_as_dispatch",
+        "missing_dispatch",
         "self_review",
         "permissions",
         "exposure",
@@ -464,6 +485,10 @@ def test_evaluation_guard_rechecks_before_each_operation(
         proof["controller_digest"] = record["release"]["digest"]
     elif fault == "code":
         proof.pop("controller_sha")
+    elif fault == "publisher_as_dispatch":
+        proof["run_control_sha"] = record["release"]["control_sha"]
+    elif fault == "missing_dispatch":
+        proof.pop("run_control_sha")
     elif fault == "self_review":
         proof["controller_author"] = proof["controller_reviewer"]
     elif fault in ("permissions", "exposure"):
@@ -1348,6 +1373,7 @@ def test_apply_never_substitutes_for_cost_review(evaluation_case, fault):
         "busy",
         "alerts",
         "controller",
+        "wrong_run_control",
         "cost",
         "none",
     ],
@@ -1433,6 +1459,9 @@ def test_only_applied_and_separately_reviewed_state_can_enable(
         limits["alert_threshold"] += 1
     settings = {
         "CONTROL_AUDIENCE": controller["api_client_id"],
+        "RUN_CONTROL_SHA": release["control_sha"]
+        if fault == "wrong_run_control"
+        else execution_case[2]["GITHUB_SHA"],
         "JOB_ID": synthetic_plan.JOB,
         "RELEASE": json.dumps(release),
         "COST_CONTROLS": json.dumps(limits),
@@ -1479,7 +1508,7 @@ def test_only_applied_and_separately_reviewed_state_can_enable(
                 "run_id": 123,
                 "run_attempt": 1,
                 "conclusion": "cancelled" if fault == "cancelled_job" else "success",
-                "head_sha": ("b" if fault == "other_sha" else "a") * 40,
+                "head_sha": "b" * 40 if fault == "other_sha" else execution_case[2]["GITHUB_SHA"],
             }
             jobs = [job, job] if fault == "ambiguous_job" else [job]
             return httpx.Response(200, json={"jobs": jobs, "total_count": len(jobs)})

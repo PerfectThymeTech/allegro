@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from synthetic_evidence import COMMIT, DIGEST, positive_int, structure_errors
+from synthetic_evidence import COMMIT, DIGEST, positive_int, structure_errors, valid_run_control
 from validate_environment import strict_object
 from verify_published_images import manifest
 
@@ -373,6 +373,7 @@ def verify_delivery(variables: Record, fingerprint: str, main: str, token: str) 
     release = app["synthetic_evaluation"]["release"]
     control = app["synthetic_controller"]
     source, digest = control["source_sha"], control["digest"]
+    require(valid_run_control(main, release))
     with httpx.Client(timeout=15, trust_env=False, follow_redirects=False) as client:
         fetch = github(client, token)
         branch = fetch("branches/main")
@@ -389,6 +390,7 @@ def verify_delivery(variables: Record, fingerprint: str, main: str, token: str) 
         registry(client, CONTROL, digest)
     return {
         "release": release,
+        "run_control_sha": main,
         "controller_digest": digest,
         "controller_sha": source,
         "controller_author": author,

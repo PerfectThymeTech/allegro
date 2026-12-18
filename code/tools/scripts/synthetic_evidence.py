@@ -210,6 +210,14 @@ def _items(record: Record, errors: Errors) -> Iterator[tuple[str, Record]]:
             errors.add(("evidence", "invalid_category"))
 
 
+def valid_run_control(revision: object, release: Record) -> bool:
+    return (
+        isinstance(revision, str)
+        and COMMIT.fullmatch(revision) is not None
+        and revision != release["control_sha"]
+    )
+
+
 def controller_errors(control: Any, variables: Record) -> Errors:
     """Check the separate main promotion without treating it as review evidence."""
     errors: Errors = set()

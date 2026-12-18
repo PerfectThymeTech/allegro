@@ -16,6 +16,7 @@ import jwt
 from synthetic_control.admission import RUN, Controller, PendingStart, authorize, execution_id
 from synthetic_protocol import (
     REF,
+    REVISION,
     PreconditionFailed,
     Record,
     Throttled,
@@ -241,7 +242,10 @@ def configure() -> Controller:
         require(abs(actual - projected) < 1)
         return max(actual, projected) + 1
 
-    control = Controller(Blob(), arm, ENV["JOB_ID"], {"release": release, "sizing": sizing}, clock)
+    revision = ENV["RUN_CONTROL_SHA"]
+    require(REVISION.fullmatch(revision) and revision != release["control_sha"])
+    record = {"release": release, "sizing": sizing, "run_control_sha": revision}
+    control = Controller(Blob(), arm, ENV["JOB_ID"], record, clock)
     container = {
         "name": "supervisor",
         "image": release["image"] + "@" + release["digest"],
@@ -293,7 +297,7 @@ class Tokens:
         authorize(path, claims, ENV)
 
     def dispatch(self, token: str, method: str, path: str, binding: Record, body: Record) -> None:
-        require(binding["control_sha"] == binding["release"]["control_sha"])
+        require(binding["run_control_sha"] == ENV["RUN_CONTROL_SHA"])
         target = audience(ENV["CONTROL_AUDIENCE"], method, path, binding, body)
         claims = self.decode(token, GITHUB, target)
         owner = ENV["REPOSITORY_OWNER"]
@@ -305,8 +309,8 @@ class Tokens:
             "ref": "refs/heads/main",
             "environment": "int-evaluation",
             "workflow_ref": f"PerfectThymeTech/allegro/{workflow}@refs/heads/main",
-            "workflow_sha": binding["control_sha"],
-            "sha": binding["control_sha"],
+            "workflow_sha": binding["run_control_sha"],
+            "sha": binding["run_control_sha"],
             "event_name": "workflow_dispatch",
             "run_id": str(binding["run_id"]),
             "run_attempt": "1",

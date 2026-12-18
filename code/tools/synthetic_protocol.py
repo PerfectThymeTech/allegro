@@ -27,6 +27,7 @@ import httpx
 type Record = dict[str, Any]
 type Message = Callable[[str, Record], Record]
 REF = re.compile("[0-9a-f]{32}")
+REVISION = re.compile("(?!0{40})[0-9a-f]{40}")
 _azure_deadline = ContextVar[float | None]("azure_deadline", default=None)
 _dns_slots = BoundedSemaphore(4)
 
@@ -490,7 +491,7 @@ def audience(api: str, method: str, path: str, binding: Record, body: Record) ->
         method,
         path,
         binding["release"]["repository_id"],
-        binding["control_sha"],
+        binding["run_control_sha"],
         binding["run_id"],
         binding["attempt"],
         binding["execution_ref"],

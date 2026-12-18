@@ -1654,7 +1654,7 @@ def synthetic_jobs(monkeypatch):
 def _check_synthetic_jobs(record, github, jobs):
     import check_action_pins
     import synthetic_publication as publication
-    from synthetic_fixtures import fixed_clock
+    from synthetic_fixtures import RUN_CONTROL_SHA, fixed_clock
 
     from scripts import synthetic_control as caller
 
@@ -1707,7 +1707,7 @@ def _check_synthetic_jobs(record, github, jobs):
     }
     inputs = {"operation": "run", "pr": release["pr"], "sha": release["source_sha"]}
     now = fixed_clock(120).timestamp()
-    grant = caller.grant(dispatch, inputs, record, run["approval"], now)
+    grant = caller.grant(dispatch, inputs, record, run["approval"], now, RUN_CONTROL_SHA)
     ref = grant["execution_ref"]
     projection = caller.summary(grant, "pass")
     calls = []
@@ -1732,7 +1732,7 @@ def test_synthetic_jobs_accept_reviewed_unmerged_head(synthetic_jobs):
     record, github, jobs = synthetic_jobs
     assert not github["pull"]["merged"]
     assert jobs["build"]["ref"] != jobs["publish"]["ref"]
-    assert jobs["run"]["ref"] == jobs["publish"]["ref"]
+    assert jobs["run"]["ref"] != jobs["publish"]["ref"]
     _check_synthetic_jobs(record, github, jobs)
 
 

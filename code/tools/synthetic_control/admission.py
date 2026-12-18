@@ -278,7 +278,7 @@ class Controller:
             == {
                 "run_id",
                 "attempt",
-                "control_sha",
+                "run_control_sha",
                 "nonce",
                 "execution_ref",
                 "requested_at",
@@ -290,8 +290,9 @@ class Controller:
             and binding["run_id"] > 0
             and type(binding["attempt"]) is int
             and binding["attempt"] == 1
-            and re.fullmatch("[0-9a-f]{40}", binding["control_sha"])
-            and binding["control_sha"] == self.record["release"]["control_sha"]
+            and protocol.REVISION.fullmatch(binding["run_control_sha"])
+            and binding["run_control_sha"] == self.record["run_control_sha"]
+            and binding["run_control_sha"] != self.record["release"]["control_sha"]
             and REF.fullmatch(binding["nonce"])
             and REF.fullmatch(binding["execution_ref"])
             and encoded(binding["release"]) == encoded(self.record["release"])

@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 from synthetic_fixtures import (
+    RUN_CONTROL_SHA,
     OversizedResponse,
     fixed_clock,
     github_responses,
@@ -150,7 +151,7 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
                 f"synthetic-control {source} {control['digest']} {config} permissions exposure"
             )
         ],
-        "actions/runs/123/approvals": [approval(f"synthetic-plan {config}")],
+        "actions/runs/123/approvals": [approval(f"synthetic-plan {config} run-control {main}")],
         "actions/runs/105": dispatch,
         "actions/runs/105/approvals": [
             approval(caller.approval_key(dispatch, record), caller.ENVIRONMENT)
@@ -264,20 +265,28 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
     for key, value in {
         **values,
         "GITHUB_RUN_ID": "105",
+        "GITHUB_WORKFLOW_SHA": RUN_CONTROL_SHA,
         "GITHUB_WORKFLOW_REF": f"{publication.REPO}/{release['workflow']}@refs/heads/main",
     }.items():
         monkeypatch.setenv(key, value)
 
     def apply(plan):
-        api["actions/runs/123/approvals"].append(approval(f"synthetic-apply {config} {plan}"))
+        api["actions/runs/123/approvals"].append(
+            approval(f"synthetic-apply {config} run-control {main} {plan}")
+        )
         return deliver("apply", plan)
 
-    def run(*, destination=origin, deployed=manifest):
+    def run(*, destination=origin, deployed=manifest, promoted=RUN_CONTROL_SHA):
         target = {"operation": "run", "pr": release["pr"], "sha": release["source_sha"]}
         api["branches/main"]["commit"]["sha"] = dispatch["head_sha"]
         monkeypatch.setenv("GITHUB_SHA", dispatch["head_sha"])
         result = caller.dispatch(
-            inputs.variables, target, destination, "dispatch-client", deployed_manifest=deployed
+            inputs.variables,
+            target,
+            destination,
+            "dispatch-client",
+            deployed_manifest=deployed,
+            run_control_sha=promoted,
         )
         if oversized:
             assert stream.events == ["limit", "overflow", "closed"]
@@ -287,7 +296,9 @@ def hosted(caller, execution_case, evaluation_case, monkeypatch, request):
 
 
 @pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
-@pytest.mark.parametrize("fault", ["other_domain", "path", "missing", "control_sha"])
+@pytest.mark.parametrize(
+    "fault", ["other_domain", "path", "missing", "control_sha", "workflow_sha"]
+)
 def test_dispatch_rejects_unbound_destination_before_token(hosted, caller, monkeypatch, fault):
     api, _, _, _, run, routes, _ = hosted
     monkeypatch.setattr(caller, "oidc", lambda *_: pytest.fail("credential requested"))
@@ -296,6 +307,9 @@ def test_dispatch_rejects_unbound_destination_before_token(hosted, caller, monke
         options["deployed"] = None
     elif fault == "control_sha":
         api["actions/runs/105"]["head_sha"] = "e" * 40
+        monkeypatch.setenv("GITHUB_WORKFLOW_SHA", "e" * 40)
+    elif fault == "workflow_sha":
+        monkeypatch.setenv("GITHUB_WORKFLOW_SHA", "c" * 40)
     else:
         domain = "other" if fault == "other_domain" else "test"
         suffix = "/extra" if fault == "path" else ""
@@ -303,6 +317,15 @@ def test_dispatch_rejects_unbound_destination_before_token(hosted, caller, monke
             f"https://fixture-control.{domain}.swedencentral.azurecontainerapps.io{suffix}"
         )
     assert run(**options)["status"] == "fail"
+    assert not routes
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+@pytest.mark.parametrize("promoted", [None, "0" * 40, "c" * 40, "E" * 40])
+def test_dispatch_never_defaults_to_publisher(hosted, caller, monkeypatch, promoted):
+    _, _, _, _, run, routes, _ = hosted
+    monkeypatch.setattr(caller, "oidc", lambda *_: pytest.fail("credential requested"))
+    assert run(promoted=promoted)["status"] == "fail"
     assert not routes
 
 
@@ -511,11 +534,12 @@ def test_only_original_approved_dispatch(caller, fault):
         record["release"]["digest"] = "sha256:" + "0" * 64
     now = fixed_clock(1800 if fault == "queue" else 200).timestamp()
     if fault == "none":
-        grant = caller.grant(run, inputs, record, approval, now)
+        grant = caller.grant(run, inputs, record, approval, now, RUN_CONTROL_SHA)
+        assert grant["run_control_sha"] == RUN_CONTROL_SHA != grant["release"]["control_sha"]
         assert grant["deadline"] == fixed_clock(1800).timestamp()
     else:
         with pytest.raises(ValueError):
-            caller.grant(run, inputs, record, approval, now)
+            caller.grant(run, inputs, record, approval, now, RUN_CONTROL_SHA)
 
 
 def test_each_http_action_has_a_distinct_non_reusable_audience(caller):
@@ -627,20 +651,25 @@ def promoted_profile(caller, evaluation_case, control, monkeypatch, request):
     assert sum(cmd[:2] == ["terraform", "apply"] for cmd in commands) == 1
 
     # Simulate the deployed template and separately initialized, frozen control record.
-    control.record = record
+    control.record = {**record, "run_control_sha": RUN_CONTROL_SHA}
     control.sizing = sizing
     props = control.responses["execution"]["properties"]
     for template in (control.expected["properties"]["template"], props["template"]):
         template["containers"][0]["image"] = container["image"]
     props["status"] = "Running"
-    control.store.value.update(frozen=True, reviewed=caller.digest(record), consumers=0)
+    control.store.value.update(frozen=True, reviewed=caller.digest(control.record), consumers=0)
     status.update(control.maintenance("freeze"), resources={synthetic_plan.JOB: control.job})
     assert deliver("unfreeze", plan, preflight=True)["frozen"]
     assert not control.maintenance("unfreeze")["frozen"]
     dispatch = github["dispatch"]
     inputs = {"operation": "run", "sha": release["source_sha"], "pr": release["pr"]}
     binding = caller.grant(
-        dispatch, inputs, record, caller.approval_key(dispatch, record), control.now()
+        dispatch,
+        inputs,
+        record,
+        caller.approval_key(dispatch, record),
+        control.now(),
+        RUN_CONTROL_SHA,
     )
     return binding, deliver, plan
 

@@ -433,7 +433,12 @@ def _maintenance_status(client: httpx.Client, request: httpx.Request) -> Record:
 
 
 def freeze(
-    variables: Record, command: Callable[..., str], binary: str, *, applied_state: str | None = None
+    variables: Record,
+    command: Callable[..., str],
+    binary: str,
+    *,
+    applied_state: str | None = None,
+    run_control_sha: str | None = None,
 ) -> Record:
     """Use the existing backend, never a proposed controller URL or candidate-supplied inventory."""
     document = json.loads(command([binary, "show", "-json"]))
@@ -520,6 +525,8 @@ def freeze(
         }
         if (
             record["mode"] != "enabled"
+            or not run_control_sha
+            or settings["RUN_CONTROL_SHA"] != run_control_sha
             or release != record["release"]
             or container["image"]
             != "ghcr.io/perfectthymetech/allegro/synthetic-control@"

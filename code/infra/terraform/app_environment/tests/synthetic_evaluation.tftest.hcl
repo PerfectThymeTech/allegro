@@ -142,11 +142,12 @@ variables {
     }]
   }
   control = {
-    digest        = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
-    api_client_id = "00000000-0000-4000-8000-000000000040"
-    owner_id      = "101"
-    source_sha    = "dddddddddddddddddddddddddddddddddddddddd"
-    reviewers     = [103]
+    run_control_sha = "9999999999999999999999999999999999999999"
+    digest          = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    api_client_id   = "00000000-0000-4000-8000-000000000040"
+    owner_id        = "101"
+    source_sha      = "dddddddddddddddddddddddddddddddddddddddd"
+    reviewers       = [103]
   }
   management_signin_secret = "fixture" # pragma: allowlist secret
   environment = {
@@ -479,6 +480,8 @@ run "isolated_allocation" {
       azurerm_container_app.synthetic[0].template[0].max_replicas == 1 &&
       azurerm_container_app.synthetic[0].ingress[0].external_enabled && !azurerm_container_app.synthetic[0].ingress[0].allow_insecure_connections &&
       local.control_settings["ADMISSION"] == "frozen" &&
+      local.control_settings["RUN_CONTROL_SHA"] == var.control.run_control_sha &&
+      jsondecode(local.control_settings.RELEASE).control_sha == var.evaluation.release.control_sha &&
       local.control_settings["REPOSITORY_OWNER"] == var.control.owner_id &&
       jsondecode(local.supervisor_settings["SCHEDULE"]).startup_seconds == 60 &&
       jsondecode(local.supervisor_settings["WORKLOAD_LIMITS"]).concurrency == 1 &&
@@ -598,6 +601,24 @@ run "reject_zero_release_control" {
       synthetic_controller = var.control
       synthetic_evaluation = merge(var.evaluation, { release = merge(var.evaluation.release, { control_sha = "0000000000000000000000000000000000000000" }) })
     })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_zero_run_control" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = merge(var.control, { run_control_sha = "0000000000000000000000000000000000000000" }) })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_missing_run_control" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation, synthetic_controller = { for key, value in var.control : key => value if key != "run_control_sha" } })
   }
   expect_failures = [var.app_environment]
 }

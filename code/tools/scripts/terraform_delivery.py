@@ -34,6 +34,7 @@ from synthetic_evidence import (
     positive_int,
     profile_errors,
     structure_errors,
+    valid_run_control,
 )
 from synthetic_plan import (
     check_changes,
@@ -581,7 +582,12 @@ def evaluation_guard(
     else:
         verify_evaluation_evidence(inputs)
     configuration = inputs.fingerprint
-    comment = f"synthetic-{operation} {configuration} {digest}".strip()
+    revision = ""
+    if not retiring:
+        if not valid_run_control(values["GITHUB_SHA"], record["release"]):
+            raise ValueError("synthetic_promotion_invalid")
+        revision = f" run-control {values['GITHUB_SHA']}"
+    comment = f"synthetic-{operation} {configuration}{revision} {digest}".strip()
     history = [
         review
         for review in evaluation_reviews(values)
@@ -602,6 +608,7 @@ def evaluation_guard(
         if (
             not proof
             or proof["release"] != record["release"]
+            or proof.get("run_control_sha") != values["GITHUB_SHA"]
             or proof["controller_digest"] != control["digest"]
             or proof["controller_sha"] != control["source_sha"]
             or proof["reviewed_configuration"] != configuration
@@ -853,7 +860,6 @@ def deliver(
         ):
             directory = Path(temporary)
             variable_file = directory / "variables.tfvars.json"
-            variable_file.write_text(json.dumps(inputs.variables), encoding="utf-8")
             plan, manifest_path, review = (
                 directory / name for name in ("plan.tfplan", "manifest.json", "review.txt")
             )
@@ -876,6 +882,19 @@ def deliver(
                 command(initialization)
                 command([binary, "validate", "-no-color"])
                 status = guard(destroy)
+                variables = inputs.variables
+                if evaluation["mode"] == "enabled":
+                    # Inject only after independent approval, outside the commit it names.
+                    app = variables["app_environment"]
+                    controller = {
+                        **app["synthetic_controller"],
+                        "run_control_sha": binding["source_sha"],
+                    }
+                    variables = {
+                        **variables,
+                        "app_environment": {**app, "synthetic_controller": controller},
+                    }
+                variable_file.write_text(json.dumps(variables), encoding="utf-8")
                 command(
                     [
                         binary,
@@ -955,7 +974,11 @@ def deliver(
                     consumed.write_bytes(applied.read_bytes())
                     blob("upload", consumed)
                     evaluation_freeze(
-                        inputs.variables, command, binary, applied_state=receipt["state_sha256"]
+                        inputs.variables,
+                        command,
+                        binary,
+                        applied_state=receipt["state_sha256"],
+                        run_control_sha=binding["source_sha"],
                     )
                 except Exception:
                     raise ValueError("synthetic_enablement_denied") from None

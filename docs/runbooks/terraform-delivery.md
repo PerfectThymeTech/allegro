@@ -125,8 +125,11 @@ is verified by the offline tests.
 2. Obtain the configuration SHA-256 with the existing `--operation check` on the
    exact checkout, root, environment and plan container. On the first attempt
    only, approve the protected plan job with the environment review comment
-   `synthetic-plan <configuration_sha256>`. Review the private plan. Confirm
-   evidence and sizing at apply with `synthetic-apply <configuration_sha256> <plan_sha256>`.
+   `synthetic-plan <configuration_sha256> run-control <main_sha>`. Review the private plan.
+   Confirm evidence and sizing at apply with
+   `synthetic-apply <configuration_sha256> run-control <main_sha> <plan_sha256>`.
+   Name the full protected main SHA of this delivery, not the earlier publisher.
+   Retirement omits `run-control <main_sha>` because it promotes no dispatch.
    These are authenticated **environment reviews**, not PR comments. Restart
    from a fresh dispatch if inputs, evidence or approvals change.
 3. Both operations check the current release and freeze the prior controller
@@ -144,7 +147,7 @@ is verified by the offline tests.
    move a protected resource to another address. After both changes are
    implemented, evidenced and independently reviewed, protected enablement must
    confirm the same applied binding, verified alert routing and reviewed cost
-   controls with `synthetic-unfreeze <configuration_sha256> <plan_sha256>`;
+   controls with `synthetic-unfreeze <configuration_sha256> run-control <main_sha> <plan_sha256>`;
    this is not a dispatch option or an instruction to enable now. A separately
    reviewed downstream job in the **same run and first attempt** must call the
    delivery helper's `--operation unfreeze` with the original plan checksum.

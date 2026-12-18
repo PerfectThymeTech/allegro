@@ -58,6 +58,15 @@ def test_bot_authors_still_need_identifiable_independent_human_review(publicatio
         publication.review(release, data)
 
 
+def test_dispatch_revision_cannot_replace_publisher(publication):
+    data = github_responses()
+    release = reviewed_release()
+    publication.artifact_binding(release, data["artifact"])
+    data["artifact"]["workflow_run"]["head_sha"] = data["dispatch"]["head_sha"]
+    with pytest.raises(ValueError):
+        publication.artifact_binding(release, data["artifact"])
+
+
 def test_reviews_are_not_truncated_at_first_page(publication):
     calls = []
 

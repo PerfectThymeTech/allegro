@@ -6,6 +6,8 @@ from unittest.mock import Mock
 
 import httpx
 
+RUN_CONTROL_SHA = "9" * 40
+
 
 def portable_timer(supervisor, monkeypatch):
     handlers = {}
@@ -260,7 +262,7 @@ def github_responses() -> dict[str, Any]:
             "run_attempt": 1,
             "event": "workflow_dispatch",
             "head_branch": "main",
-            "head_sha": release["control_sha"],
+            "head_sha": RUN_CONTROL_SHA,
             "path": release["workflow"],
             "repository": repo.copy(),
             "created_at": fixed_clock().isoformat(),
