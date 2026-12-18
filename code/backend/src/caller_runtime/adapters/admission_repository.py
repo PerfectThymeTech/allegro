@@ -105,17 +105,17 @@ class _AuthorityBody:
         return prepared
 
     def transition(self, candidate: TestAuthority) -> _AuthorityBody:
-        # Ordinary attempt and settlement writes do not change the release
-        # window. Reconcile it on removal or expiry, including unordered legacy rows.
+        # Appending a reservation, like updating a slot, releases nothing.
+        # Reconcile on removal or expiry, including unordered legacy rows.
         gap = self.model.order_gap_until
         now = candidate.utc_high_water
         if (
             (self.first_expiry is None or now < self.first_expiry)
             and (gap is None or now < gap)
-            and len(self.model.slots) == len(candidate.slots)
+            and len(self.model.slots) <= len(candidate.slots)
             and all(
                 a.session_id == b.session_id
-                for a, b in zip(self.model.slots, candidate.slots, strict=True)
+                for a, b in zip(self.model.slots, candidate.slots, strict=False)
             )
         ):
             if self.releases or gap:

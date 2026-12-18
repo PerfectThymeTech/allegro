@@ -179,6 +179,54 @@ write per model per replica per minute. Recording adds no model dispatch or toke
 
 ### Caller and read latency
 
+**T065, 2026-12-18: not qualified.** The [Ubuntu baseline at `7077972`](https://github.com/PerfectThymeTech/allegro/actions/runs/50301363257/job/155155907933)
+missed all five turn limits. The Windows candidate freezes accumulated answer/work
+facts at each snapshot, reuses unchanged facts and avoids scanning unexpired
+release rows when appending a reservation. It still validates each authority
+response, retains the original storage format and keeps every read and write.
+The two runs below are on different hosts and revisions, **not** an A/B comparison.
+
+Each cell lists enabled minus disabled p95 in milliseconds in seed order, then
+the median and range width. Each side used 24 composed text turns and 240 voice
+frames. Windows used CPython 3.15.2 on the first 12 logical processors of a
+shared host. The wide spreads preclude attributing a change in p95 to the patch.
+
+| Mode / path | Ubuntu baseline: five deltas; median / spread | Windows candidate: five deltas; median / spread |
+|---|---|---|
+| Healthy / turn | 5.2460, 7.6541, 2.6397, -0.5127, 6.8642; 5.2460 / 8.1668 | 219.9848, 106.1749, 340.0804, -147.3173, 42.4901; 106.1749 / 487.3977 |
+| Healthy / frame | 0.0006, 0.0049, 0.0022, 0.0009, -0.0015; 0.0009 / 0.0064 | 0.0990, 0.0438, 0.9286, -0.4516, 0.0266; 0.0438 / 1.3802 |
+| Delayed 3 s / turn | 1.7853, 4.7528, 2.6489, -0.8537, 0.4247; 1.7853 / 5.6065 | 31.0915, 119.2446, -6.2836, -52.1119, -107.5237; -6.2836 / 226.7683 |
+| Delayed 3 s / frame | 0.0014, 0.0095, 0.0011, 0.0011, -0.0028; 0.0011 / 0.0123 | 0.2312, 0.5787, 0.1726, -0.1889, -0.3170; 0.1726 / 0.8957 |
+| Failed / turn | 4.4923, 3.1359, 0.9080, 1.2552, -8.0625; 1.2552 / 12.5548 | 2.4659, -131.4654, -6.5564, 79.0270, -30.1201; -6.5564 / 210.4924 |
+| Failed / frame | 0.0070, 0.0035, -0.0020, 0.0001, -0.0053; 0.0001 / 0.0123 | 0.1842, -0.2944, 0.1990, 0.1239, 0.0228; 0.1239 / 0.4934 |
+| Recovering / turn | 2.0968, 0.2501, 2.9887, 1.8372, 3.3456; 2.0968 / 3.0955 | -12.2462, 30.3312, 108.5895, 29.5745, -21.2962; 29.5745 / 129.8857 |
+| Recovering / frame | 0.0001, 0.0023, 0.0052, 0.0045, 0.0116; 0.0045 / 0.0115 | -0.1895, 0.1134, -0.3812, -0.3978, -0.2028; -0.2028 / 0.5112 |
+| Full queue / turn | 1.1913, 1.3408, 3.6978, 5.6803, 7.6196; 3.6978 / 6.4283 | 17.6324, 134.1432, 17.1297, -25.8078, -82.1768; 17.1297 / 216.3200 |
+| Full queue / frame | 0.0082, 0.0091, 0.0095, 0.0107, 0.0091; 0.0091 / 0.0025 | 0.0835, 0.5314, 0.1620, 0.0845, -0.1267; 0.0845 / 0.6581 |
+
+Windows missed 1 ms/turn in healthy, recovering and full-queue modes and
+0.1 ms/frame in delayed and failed modes. All 25 pairs matched caller events,
+model calls and independently counted losses (0, 12, 4, 1 and 169 respectively
+in table order). The four- and seven-cycle peaks were 16 and 20 attempts/s,
+with 0 and 113 losses. The overload matched 2,400 answers and 15,000 frames.
+
+**Windows attribution, not qualification.** In a separate instrumented baseline
+pair, each side returned 672 strong reads and 252 write responses inside the
+24 turns. For continuations, median time in the authority double rose from
+9.03 to 12.12 ms; conditional save including history preparation went from
+2.67 to 2.93 ms. Queue selection, saturation and result reporting during the
+turn took 0.07 ms with records enabled. These phase medians are not additive.
+
+In 24 randomized JSON-only replays of the enabled synthetic payloads, the
+median transport codec cost was 8.26 ms/turn. Omitting `releasedTurns` **only
+in the isolated replay** saved a paired median 2.69 ms/turn (IQR 1.26–3.92);
+omitting only `textOrder` saved 0.38 ms (IQR 0.04–1.66). Neither is optional
+in the actual workload. In 40 randomized comparisons of candidate validation
+and preparation on the same 252 recorded writes, the median saving was
+0.50 ms/turn (IQR -0.71–2.17), with identical validated documents and byte
+counts. These results do not establish a latency improvement or justify a
+weaker consistency or retention guarantee.
+
 **T065 after replay-map and lifecycle lookup reuse (Windows, 2026-12-17):
 not qualified.** The [prior Ubuntu run at `a8a816fc`](https://github.com/PerfectThymeTech/allegro/actions/runs/50045951492/job/154279912019)
 missed all five turn limits. The local run below used CPython 3.15.2 on

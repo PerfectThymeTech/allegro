@@ -48,6 +48,8 @@ MAX_OWNERS: Final = 16
 
 
 def utc(value: datetime) -> datetime:
+    if value.tzinfo is UTC:
+        return value
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("aware_conversation_time_required")
     return value.astimezone(UTC)
@@ -517,7 +519,8 @@ class TestAuthority(Metadata):
         micros = (max(now, self.utc_high_water) - datetime(1970, 1, 1, tzinfo=UTC)) // timedelta(
             microseconds=1
         )
-        number = max(micros, max((int(n, 16) for n in pending), default=0) + 1)
+        # Fixed-width hexadecimal orders sort numerically without parsing every predecessor.
+        number = max(micros, int(max(pending), 16) + 1 if pending else 1)
         gap = len(pending) > 16 or (self.order_gap_until and self.order_gap_until > now)
         return TextOrder(key=key, nonce=f"{number:032x}", predecessors=None if gap else pending)
 

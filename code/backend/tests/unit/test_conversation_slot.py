@@ -100,6 +100,30 @@ def test_released_text_predecessors_are_per_conversation_bounded_and_expire():
     )
 
 
+@pytest.mark.parametrize("expired", [False, True])
+def test_reservation_orders_after_the_largest_unexpired_matching_predecessor(expired):
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
+    rows = [
+        {"key": key, "nonce": nonce * 32, "until": at(expiry)}
+        for key, nonce, expiry in (
+            ("chat", "b", 719),
+            ("other", "e", 720),
+            ("chat", "9", 721),
+        )
+    ]
+    if expired:
+        rows.insert(0, {"key": "chat", "nonce": "f" * 32, "until": at(700)})
+    previous = authority(releasedTurns=rows)
+    order = previous.next_order("chat", previous.utc_high_water)
+    assert order.predecessors == ("b" * 32, "9" * 32)
+    assert order.nonce == "b" * 31 + "c"
+    added = authority([slot_document(mode="text", textOrder=order.model_dump(mode="json"))])
+    prepared = _AuthorityBody.prepare(previous).transition(added)
+    expected = added.with_releases(previous)
+    assert prepared.document() == expected.model_dump(mode="json", by_alias=True)
+
+
 def test_release_window_tracks_the_first_expiry_even_for_unsorted_rows():
     from caller_runtime.adapters.admission_repository import _AuthorityBody
 

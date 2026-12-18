@@ -126,6 +126,26 @@ async def test_later_community_answer_supersedes_timeout_even_after_truncation()
     assert final["outcome"] == "resolved"
 
 
+async def test_queued_snapshots_keep_their_own_answer_and_work_facts():
+    store = RecordStore()
+    async with worker(store) as writer:
+        turn = writer.begin(start(store), new=True)
+        turn.answered(community=True)
+        turn.answered(community=False)
+        turn.facts(working=True)
+        store.clock.advance(10)
+        writer.tick()
+        turn.facts(working=False)
+        turn.answered(community=True)
+        turn.end("time_limit")
+
+    opened, busy, ended = [version.document for version in store._versions["v"]]
+    assert not opened["facts"]["community_answer"] and not opened["facts"]["working"]
+    assert busy["facts"]["working"] and busy["facts"]["community_answer"]
+    assert not busy["facts"]["last_answer"]
+    assert not ended["facts"]["working"] and ended["outcome"] == "resolved"
+
+
 @pytest.mark.parametrize("completion", ["waiting", "goodbye", "lost_client"])
 async def test_reply_stops_checkpoints_but_not_completion_or_failure(completion):
     store = RecordStore()

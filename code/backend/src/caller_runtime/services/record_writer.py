@@ -94,6 +94,7 @@ class Observer:
             with suppress(Exception):
                 self.traceparent = writer.telemetry.headers().get("traceparent", "")
         self.delta = record
+        self._fact_changes: dict[str, bool] = {}
         self.nonce = order.nonce if order else uuid7().hex
         self.ordered = order is not None
         self.predecessors = order.predecessors if order else ()
@@ -134,6 +135,11 @@ class Observer:
             now = self._disconnect_at
         if self._reply_at and not failure and kind in ("waiting", "final"):
             now = self._reply_at
+        # Freeze facts once per snapshot, not once per work/answer notification.
+        if self._fact_changes:
+            facts = self.delta.facts.model_copy(update=self._fact_changes)
+            self.delta = self.delta.model_copy(update={"facts": facts})
+            self._fact_changes.clear()
         self.sequence += 1
         self.writer.enqueue(
             Snapshot(
@@ -176,11 +182,11 @@ class Observer:
 
     @_isolated
     def facts(self, /, **values: bool) -> None:
-        if all(getattr(self.delta.facts, key) is value for key, value in values.items()):
-            return
-        self.delta = self.delta.model_copy(
-            update={"facts": self.delta.facts.model_copy(update=values)}
-        )
+        for key, value in values.items():
+            if getattr(self.delta.facts, key) is value:
+                self._fact_changes.pop(key, None)
+            else:
+                self._fact_changes[key] = value
 
     def offset(self) -> int:
         return milliseconds(self.delta.started_at, self.writer.utc_now())
@@ -224,11 +230,10 @@ class Observer:
         self.facts(tool_timeout=outcome == "timeout")
 
     def answered(self, *, community: bool) -> None:
-        self.facts(
-            tool_timeout=False,
-            last_answer=community,
-            community_answer=community or self.delta.facts.community_answer,
-        )
+        if community:
+            self.facts(tool_timeout=False, last_answer=True, community_answer=True)
+        else:
+            self.facts(tool_timeout=False, last_answer=False)
 
     def precedes(self, current: Record) -> bool:
         # Legacy turn ids are random UUIDs, not comparable to admission orders.
@@ -275,6 +280,8 @@ class Observer:
 
 def _append(record: Record, delta: Record, before: Record, order: str | None) -> Record:
     """Apply only the increment since this turn's last acknowledged snapshot."""
+    if delta is before and not delta.truncated and delta.first_community_id is None:
+        return record
     shift = milliseconds(record.started_at, delta.started_at)
     counts = {
         "handover_count": record.handover_count + delta.handover_count - before.handover_count,
@@ -367,9 +374,10 @@ def reconcile(current: Record, job: Snapshot) -> Record | None:
             )
         current = repaired
     updated = _append(current, delta, turn.previous, turn.nonce if turn.ordered else None)
-    facts = (current.facts if older else delta.facts).model_copy(
-        update={"community_answer": current.facts.community_answer or delta.facts.community_answer}
-    )
+    latest, earlier = (current, delta) if older else (delta, current)
+    facts = latest.facts
+    if earlier.facts.community_answer and not facts.community_answer:
+        facts = facts.model_copy(update={"community_answer": True})
     if older:
         # Delayed evidence contributes metadata, not position or last-turn facts.
         updated = updated.use_revision(
