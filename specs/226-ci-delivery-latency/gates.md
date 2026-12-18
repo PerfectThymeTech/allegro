@@ -1,22 +1,22 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 4
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 5
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 10
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Gate ledger: 226-ci-delivery-latency
@@ -39,15 +39,15 @@ on the human's behalf.
 
 ## Proposed review deferrals
 
-**Enhanced, Constitution v5 X/XI — all four deferrals approved by
-@marvinbuss in [Q8:A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7811086344)
-for `4cc6dbc2cc178e88cc34b0e804807d97b9645db0`. Reviews remain outstanding.**
-Only the revised [disabled increment](plan.md#disabled-increment-proposal-x-and-xi)
-is covered. The draft at `31070456` has reachable
-network and ambient file paths; it cannot merge as-is. CI maintainers
-own T031 first, then T013–T030. Supplied data and isolated tests let this
-reversible increment ship without a live consumer. Earlier approvals,
-test coverage and evidence deadlines are not waived.
+**Enhanced, Constitution v6 X/XI — renewed approval pending.** @marvinbuss
+approved these four deferrals for the prior design in
+[Q8:A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7811086344)
+and retained them in [Q10:A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7812113888).
+Q11 changes acceptance timing, not evidence. Reconfirm all four deferrals
+with the revised [disabled increment](plan.md#disabled-increment-proposal-x-and-xi)
+and remaining tasks. The reviews themselves are outstanding. CI maintainers
+own the offline tools. T031 removed the live and ambient paths present at
+`31070456`; supplied data and isolated tests allow reversal without remote cleanup.
 
 | Deferred independent design review | Accountable owner and activation follow-up | Required decision on resulting revision |
 | --- | --- | --- |
@@ -60,12 +60,12 @@ test coverage and evidence deadlines are not waived.
 by revision, environment and owner: compare base and candidate configuration
 and command traces everywhere, clean install, absent/invalid/inherited valid
 settings, upgrade and rollback to base. Prove no new privacy exposure,
-grants, provisioning, live writes, API use or runner cost. Preserve retained
-organic reconciliation, isolated overhead, full CI, scans, independent code
-and spec reviews and human merge. Missing proof blocks merge.
+grants, provisioning, live writes, API use or runner cost. Preserve fixture
+parity, isolated overhead, full CI, scans, independent code and spec reviews
+and human merge. Missing offline or required candidate proof blocks merge.
 
 **Before the earliest activation or affected live operation across all
-follow-ups**, including publication, manual reads and live qualification,
+follow-ups**, including manual provider reads and live qualification,
 each independent owner must record reviewer, exact resulting SHA, rationale,
 outcome and resolved findings here and on the linked issue. Require separate
 human authorization for that operation. No late review by dependency order.
@@ -146,10 +146,13 @@ for runs `49609665041` and `49865797839` are phase-only comparisons, not
 independent references for this run. None of these is evidence of the
 post-#253 nightly or manual workflow or a timed maintainer diagnosis.
 
-**Still missing:** [Q11](questions.md#q11-retained-history-and-timed-diagnosis)
-requires the same-window, same-cutoff history and independent reference,
-separate nightly/manual samples and a timed maintainer diagnosis.
-T015 remains open and blocks T029.
+**Still missing — before first activation:** [Q11](questions.md#q11-retained-history-and-timed-diagnosis)
+assigns two mandatory proofs to CI maintainers on [#232](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214):
+independent real-history comparison at the same UTC window and cutoff,
+including separate scheduled/manual Windows observations, and a timed
+maintainer diagnosis in ≤120 seconds. Neither proof is waived or claimed.
+Until renewed approval the prior gates remain binding. T015 and T029 are
+unchecked; no approval to resume, activate or operate follows from Q11.
 
 ## Accepted risks
 
@@ -255,3 +258,5 @@ T015 remains open and blocks T029.
 - 2026-12-17 — T030: documented #232 schedule, comparable cohorts and matched demand handoff before #241. Offline only: three targeted tests passed. Synthetic history split 3/2 starts with conserved total minutes; two matched synthetic drafts each covered 1/1, used 4.5 actual runner-minutes and missed two quick failures while retaining the 19 s history failure. No real batching, schedule or pilot result inferred. Documentation links passed.
 - 2026-12-17 — T015 at cf3377d: 380 offline tests passed, including parity, late/partial retry, interrupted producers, cancellation and exclusion rules. Verified historical and current workflow paths, blob IDs, events and named dependencies from Git; workflows, deployment inputs and ordinary producers match main 4ad90a1b. Retained research excerpt 49665112582/152974710742 reproduced queue 1347 s, execution 1036 s and failure. Actual isolated observer timings above, distinct from fixture replay. Q11 outstanding: retained sanitized history and independent same-cutoff comparison plus timed maintainer diagnosis. T015 not checked; T029 not started. No live collection.
 - 2026-12-17 — Q11 partial evidence: supplied job 151578278048 and suite 133182711756 retained as historical Foundation PR only. Offline replay confirmed 4 s queue, 2203 s execution, 1348 s application tests and 433 s docs. Local Git confirms source-head blob, not tested SHA. No qualifying same-cutoff comparison bundle, separate post-#253 observations or timed maintainer diagnosis found locally. No provider collection. Q11 open; T015 and T029 remain unchecked.
+- 2026-12-18 — Q11 scope decision by @marvinbuss, 2026-12-18, on the design at 032f9e6a: narrow #236 to disabled offline tooling and require both real-history comparison and timed diagnosis under #232 before first activation. Neither proof supplied or waived. Reopened clarify through convergence under Constitution v6 X/XI and Governance. Prior Q8/Q10 approval does not approve this revision. Preserve all other controls and existing evidence.
+- 2026-12-18 — Clarify round 5 passed on Q11: one human answer, no unresolved questions or scope assumptions. Fresh review of US1 and SC-001/002, evidence ownership, deadlines, failure handling, visual structure and unchanged inactive boundaries found no additional ambiguity. Checklist 16/16 unchanged. Both mandatory pre-activation proofs recorded unchecked on #232 comment 7847005214.

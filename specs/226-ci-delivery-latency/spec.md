@@ -40,6 +40,8 @@ authoritative. Dedicated integrations must prove their own
 live behavior after the tools land. Track completion across increments
 under [#232](https://github.com/PerfectThymeTech/allegro/issues/232);
 merging #236 neither completes the rollout nor authorizes activation.
+CI maintainers must complete both [real-run proofs](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214)
+before first activation. Offline replay cannot satisfy either proof.
 
 ## Clarifications
 
@@ -57,7 +59,7 @@ merging #236 neither completes the rollout nor authorizes activation.
 
 - Q: What does `Project checks` aggregate? → A: All mandatory candidate jobs and legs. The five application legs were the original baseline, not a cap. Once integrated, [#235's candidate-history job](https://github.com/PerfectThymeTech/allegro/pull/235) is also required, including on drafts ([Q1 addendum](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7780424374)). The four top-level checks block independently; report the last applicable result by event.
 - Q: Does a ready transition supersede an active same-head draft? → A: Yes. Start fresh full validation and protect the newest ready run from delayed older events.
-- Q: What must be verified before merge? → A: Fixture parity, available organic history, overhead and full-suite evidence. #232 verifies live scheduling, cohorts and rollout comparisons before #241.
+- Q: What must be verified before merge? → A: Fixture parity, available organic history, overhead and full-suite evidence. #232 verifies live scheduling, cohorts and rollout comparisons before #241. **Timing revised by Q11 below for organic history and diagnosis only.**
 - Q: How should weekly collection stay within quota? → A: Collect bounded slices of short-lived validated, sanitized records, deduplicate, reconcile late retries and recover gaps without more Foundation permissions or test runs.
 - Q: What if a producer never runs? → A: Keep the run, available clocks and outcome. Mark missing observations unavailable and exclude unknown comparisons.
 
@@ -70,6 +72,10 @@ merging #236 neither completes the rollout nor authorizes activation.
 - Q: Reconcile the design now or after the Windows change lands? → A: [Reconcile now](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7791638437). Preserve historical requirements by landed workflow digest. [#253](https://github.com/PerfectThymeTech/allegro/pull/253) separates Windows validation; #235 independently adds mandatory candidate history. Keep [#238](https://github.com/PerfectThymeTech/allegro/pull/238) profiling separate, all four checks independent and draft selection shadow-only. Independent review and renewed approval precede conflicting implementation.
 - Q: Which change delivers the tools first? → A: [Pass 5 Q2: A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7799807813). #236 proves safe defaults, regression, overhead and the full existing suite. Separate workflow PRs prove notice delivery, receipts and shadow results. Link their issues, owners and acceptance criteria before approval. #253 has landed; #238's new approval is producer recognition only.
 - Q: What scope does the disabled increment cover? → A: [Round 4 Q5: A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7810292458). Offline only at `66a9afdf`, removing live reads and automatic producer hooks first. Approval of the design, tasks and four review deferrals is conditional on unchanged revalidation with no new findings. No operational authority.
+
+### Session 2026-12-18
+
+- Q: When must real-history comparison and timed diagnosis be complete? → A: Q11, @marvinbuss: narrow #236 to offline tooling and require both proofs under [#232](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214) before activation. Both remain outstanding. No other acceptance deadline changes.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -86,9 +92,10 @@ before adding capacity. Every later decision (selection, capacity, batching)
 depends on this baseline, and it stays useful even if draft selection is
 deferred.
 
-**Independent Test**: Compare reports with known fixture totals and
-separately reconcile available organic runs against their history. Verify
-the 30-run threshold without presenting fixtures as a live baseline.
+**Independent Test**: Before merge, compare reports with known fixture
+totals and verify the 30-run threshold, field visibility and exclusions.
+Before activation, reconcile real runs independently and time a maintainer
+using the report. Never present fixtures as a live baseline.
 
 **Acceptance Scenarios**:
 
@@ -404,12 +411,18 @@ are listed and incomplete comparisons are excluded, not counted as matches.
 
 - **SC-001**: Within 2 minutes a maintainer can locate any completed run's
   outcome, available queue and phase timings, and which jobs never started
-  or lost observations through interruption.
+  or lost observations through interruption. Verify the fields offline in
+  #236. Before first activation, record a timed diagnosis on a recent
+  completed real run under #232 (at most 120 seconds from opening the report).
 - **SC-002**: Before #236 merges, demonstrate weekly/on-demand fixture parity
-  under simulated quota, reconcile available organic history offline against
-  retained provider evidence and provide configuration comparisons and
-  inactivity, upgrade and rollback regressions, real overhead (SC-003) and full
-  existing candidate-suite evidence. Before each integration merges, require
+  under simulated quota, configuration comparisons, inactivity, upgrade and
+  rollback regressions, real isolated overhead (SC-003) and full existing
+  candidate-suite evidence. Before first activation, CI maintainers must
+  record under #232 both SC-001's timed result and a comparison of real
+  sanitized history against independent provider evidence for the same UTC
+  window and cutoff. Separate post-#253 scheduled and manual Windows runs
+  from Foundation. Missing or failed proof blocks activation.
+  Before each integration merges, require
   its applicable producer notice round-trip, candidate receipts and fresh
   validation (SC-006), or observed shadow results (SC-007), plus regression
   and overhead checks. Simulations never count as live evidence.

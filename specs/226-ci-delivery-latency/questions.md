@@ -2,12 +2,20 @@
 feature: 226-ci-delivery-latency
 gate: implement
 round: 3
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-## Q11: Retained history and timed diagnosis
+## Answered question: implementation round 3
+
+### Q11: Retained history and timed diagnosis
+
+**Scope decision, 2026-12-18:** @marvinbuss chose “Yes — narrow #236 to
+offline tooling and require both proofs under #232 before activation”.
+The [two proofs](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214)
+are still missing, not passed. The following records the original request;
+the revised design and tasks require renewed approval.
 
 **Question:** Can a maintainer supply the two outstanding offline inputs for T015: retained history with an independent same-cutoff comparison and a timed diagnosis of one recent completed run?
 
@@ -16,7 +24,7 @@ is recorded as a pre-#253 Foundation PR observation. Its job-level
 cross-check is useful; it does not establish the tested merge revision,
 the full comparison window or a maintainer's diagnosis time.
 
-Reply on #236 using `@copilot Q11:` with the remaining inputs:
+CI maintainers must record the remaining inputs on #232 before activation:
 
 1. A link to or attachment of the existing sanitized Foundation history
    and independent reference for the **same UTC window and cutoff**.
