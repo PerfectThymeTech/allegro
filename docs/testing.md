@@ -45,9 +45,9 @@ omit credentials, caller data and raw logs.
 Synthetic example — not a PR result
 Revision: 0123456789abcdef0123456789abcdef01234567 | Ubuntu 24.04 x86_64
 Inputs: clean checkout, locked tools environment and image definitions at this commit
-PASS — python -m pytest -q code/tools/tests/test_image_scans.py (stubbed Docker)
+PASS — uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_image_scans.py (stubbed Docker)
 Evidence: https://example.invalid/runs/42/image-policy
-DENIED — python code/tools/scripts/test_images.py (actual images); runner policy forbids Docker.
+DENIED — uv run --project code/tools --no-sync python code/tools/scripts/test_images.py (actual images); runner policy forbids Docker.
 Next: PR author to link the Linux image health and browser smoke job for this commit before merge.
 ```
 
