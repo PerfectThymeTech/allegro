@@ -265,6 +265,9 @@ def complete_read(
             return
         operation = run["operation"]
         now = control.now()
+        expired = now >= operation["cutoff"] or (
+            operation["in_flight"] is not None and now > operation["in_flight"]["until"]
+        )
         host = None
         if isinstance(result, dict):
             try:
@@ -277,23 +280,23 @@ def complete_read(
             run["uncertain"] = True
         elif not operation["in_flight"] or run["operation_digest"] != reserved["operation_digest"]:
             return
-        elif result is None or now > operation["in_flight"]["until"] or now >= operation["cutoff"]:
-            run["uncertain"] = True
-        elif isinstance(result, PendingStart):
-            if (
-                result.handle != operation["handle"]
-                or operation["attempts"] >= 12
-                or now + result.wait >= operation["cutoff"]
-            ):
-                run["uncertain"] = True
-            else:
-                operation.update(in_flight=None, next=now + result.wait)
-        else:
-            require(host)
+        elif host is not None:
+            # A late, verified name is still the only safe target for Stop.
             run["host_id"] = host
             operation["in_flight"] = None
+        elif (
+            isinstance(result, PendingStart)
+            and not expired
+            and result.handle == operation["handle"]
+            and operation["attempts"] < 12
+            and now + result.wait < operation["cutoff"]
+        ):
+            operation.update(in_flight=None, next=now + result.wait)
+        else:
+            run["uncertain"] = True
         if (
-            run.get("uncertain")
+            expired
+            or run.get("uncertain")
             or run["status"] == "fail"
             or run["start_owner"] != control.owner
             or now >= operation["startup"]

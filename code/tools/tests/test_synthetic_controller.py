@@ -977,7 +977,9 @@ def test_original_start_pending_until_one_named_claim(control, original, capsys)
     assert "d" * 32 not in str(capsys.readouterr())
 
 
-@pytest.mark.parametrize("when", ["before", "during", "after", "deadline", "startup"])
+@pytest.mark.parametrize(
+    "when", ["before", "during", "after", "deadline", "startup", "late", "cutoff"]
+)
 def test_original_start_cleanup_only(control, original, when):
     from synthetic_protocol import digest
 
@@ -1004,13 +1006,17 @@ def test_original_start_cleanup_only(control, original, when):
     if when == "before":
         control.cancel_dispatch(control.binding)
 
-    def identify(*_):
+    def identify(job, handle, timeout):
         run = control.store.value["run"]
         assert run["operation"]["in_flight"] and run["operation"]["attempts"] == 1
         if when == "during":
             control.cancel_dispatch(control.binding)
         if when in ("deadline", "startup"):
             control.clock[0] += 1
+        if when == "late":
+            control.clock[0] += timeout + 1
+        if when == "cutoff":
+            control.clock[0] = run["operation"]["cutoff"]
         return control.responses["start"]
 
     original.read.side_effect = identify
@@ -1023,6 +1029,9 @@ def test_original_start_cleanup_only(control, original, when):
     run = control.store.value["run"]
     assert run["status"] == "fail" and run["host_id"] == host and run["stop_intent"]
     assert run["cleanup"] == "quarantined" and not run["claim"]
+    original.read.assert_called_once()
+    with pytest.raises(ValueError):
+        control.challenge({"name": control.responses["start"]["name"], "key": "c" * 64})
     assert [p for m, p, _ in control.calls if m == "POST"] == [host + "/stop"]
     with pytest.raises(ValueError):
         control.maintenance("freeze")
@@ -1038,7 +1047,7 @@ def test_original_start_cleanup_only(control, original, when):
     assert control.store.value["run"]["status"] == "fail"
 
 
-@pytest.mark.parametrize("fault", ["lost", "attempts", "cutoff", "wait", "late", "substitute"])
+@pytest.mark.parametrize("fault", ["lost", "attempts", "cutoff", "wait", "substitute"])
 def test_original_start_permanent_uncertainty(control, original, fault):
     from synthetic_control.admission import PendingStart
 
@@ -1047,9 +1056,6 @@ def test_original_start_permanent_uncertainty(control, original, fault):
     def pending(job, handle, timeout):
         if fault == "lost":
             raise TimeoutError()
-        if fault == "late":
-            control.clock[0] += timeout + 1
-            return control.responses["start"]
         return PendingStart(
             "e" * 32 if fault == "substitute" else handle, 59 if fault == "wait" else 1
         )

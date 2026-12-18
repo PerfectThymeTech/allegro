@@ -344,8 +344,9 @@ the supervisor still needs a matching named GET, template, challenge and claim.
 
 On restart, fail pending resolution and keep the slot. Only an intact original
 operation with remaining budget and no uncertain read may continue, for cleanup
-alone. A name learned after cancellation, expiry or recovery permits only the
-fenced named Stop and exit checks. Missing state, conflicting names, lost replies,
+alone. A verified name learned after cancellation, expiry, recovery or the
+read cutoff permits only fenced named Stop and exit checks. Keep the verdict
+failed and the slot quarantined until exit is proven. Missing state, conflicting names, lost replies,
 ambiguous writes or exhausted limits require quarantine, not a fresh poll budget,
 manual unlock or a second Start. Never copy a handle, URL or credential into a
 report. Keep the independent #251 hold and leave live T033 to #252.
