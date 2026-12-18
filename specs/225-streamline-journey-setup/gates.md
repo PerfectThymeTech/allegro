@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 0
+converge: converged
+converge_passes: 1
 converge_gap_passes: 0
 review_rounds: 0
 updated: 2026-12-18
@@ -52,3 +52,4 @@ on the human's behalf.
 - 2026-12-18 — T001: old workflow failed the new step-count assertion (5 vs 3); after deleting only the two e2e steps, 10 targeted and all 216 static checks passed, including Windows batching and parity. Action pins, Ruff, whitespace, document links and four offline lock checks passed. Project checks accepted five successes and rejected failed, skipped, cancelled and missing results.
 - 2026-12-18 — T001: clean export, offline package cache, no infrastructure or general setup: six journey cases passed, only tools and e2e environments created. Missing and malformed locks in either environment failed. A stale e2e manifest failed during offline resolution; a deliberate assertion mismatch returned 1 (one failed, five passed). Restoration passed all six; all four locks unchanged. Hosted CI and independent reviews remain required.
 - 2026-12-18 — implementation complete
+- 2026-12-18 — converged after 1 pass; tests green at a83f164. FR-001–003, SC-001–003, three acceptance scenarios and T001 verified; no gaps. Clean offline export: 6 journey cases passed; 10 targeted checks, Ruff, action pins, document links and unchanged locks verified.
