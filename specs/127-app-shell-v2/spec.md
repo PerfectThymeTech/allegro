@@ -15,7 +15,17 @@ existing pages and manage their account without waiting for the page redesigns.
 change together. The labels are nonsecret; the shell changes no permissions,
 identity source, infrastructure privileges, call handling or stored data.
 
+## Clarifications
+
+### Session 2026-12-18
+
+- Q: What stays visible as the shell narrows? → A: Keep the environment and current page visible at all widths. Hide the tenant first; retain the sidebar, rail and Menu transitions.
+- Q: When is the integration tenant name supplied? → A: Leave it unset and v2 inactive. The environment owner supplies the reviewed name in a separate activation change before visual checks in `int`.
+
 ## User Scenarios & Testing *(mandatory)*
+
+Exercise the v2 journeys with synthetic labels in isolated tests only.
+Existing deployments continue to use the current shell (FR-013).
 
 ### User Story 1 - Know where I am before editing (Priority: P1)
 
@@ -112,12 +122,13 @@ switch theme, inspect Profile, dismiss it and sign out.
   to authenticated session information alongside existing profile, access
   and expiry information. Use reviewed per-environment settings. Changing any
   label MUST invalidate the prior configuration fingerprint. Never derive a
-  tenant label from a user's account or substitute sample identities.
-  [NEEDS CLARIFICATION: Which approved nonsecret tenant label should int use?]
+  tenant label from a user's account or tenant ID, or substitute sample identities.
 - **FR-006**: Show the environment code in the sticky header and sidebar, plus
   name and description on the full card. Use text and theme colors, accessible
   names and setting-derived explanations on hover and focus. Show a **Breadcrumb**
-  landmark with plain tenant text, chevron and current page. Set the title to
+  landmark with plain tenant text, chevron and current page. When space runs
+  out, hide the tenant and chevron, never the environment code or current page.
+  Set the title to
   `<page> · <environment code> · Allegro Console` only after sign-in.
 - **FR-007**: Above 1180 px show a sticky full-height sidebar (236 px design
   width) beside the content, with the existing mark, Allegro and “Voice and
@@ -147,6 +158,10 @@ switch theme, inspect Profile, dismiss it and sign out.
 - **FR-012**: Preserve theme switching, session warning and extension,
   re-sign-in, notices including “test left”, and focus return when closing
   the profile or mobile navigation.
+- **FR-013**: Keep v2 off by default and in every environment. Leave the
+  `int` tenant display name unset. Activation requires a separate authorized
+  change with the environment owner's reviewed name. Missing or invalid new
+  settings must never enable v2 or disrupt the current shell.
 
 ### Key Entities
 
@@ -168,20 +183,22 @@ switch theme, inspect Profile, dismiss it and sign out.
   or deployment labels; no denied visit returns protected data.
 - **SC-003**: Users can complete Story 3 without a pointer or lost focus in
   both themes. Cover 360, 768, 1100 and 1440 px across the journeys and both
-  sides of the 768 and 1180 px transitions. No horizontal scrolling at 360 px.
+  sides of the 768 and 1180 px transitions. At 360 px the environment and
+  current page remain visible without horizontal scrolling, even with a long tenant name.
 - **SC-004**: With a valid, empty or failing fixture badge, the same
   destination remains reachable in all three cases. Only the valid case
   adds visible and announced information.
+- **SC-005**: All checked-in environments remain inactive. On upgrade with
+  absent or invalid new settings and on rollback, the existing routes, access,
+  session response, titles, events and reviewed configuration remain unchanged.
 
 ## Assumptions
 
 - Reuse #117 themes, #123 controls and #124 icons. Live badges, search and
   help, draft and publishing controls, notifications, preferences, page
   redesigns and moving Status (#153) belong to later issues.
-- Ship the console and server together. Keep v2 off by default and in all
-  environments until separately authorized. Missing or invalid new settings
-  must not activate it or disrupt the prior shell. Verify upgrades and rollback
-  to the previous reviewed configuration without changing access or data.
+- Ship the console and server together. Roll back to the prior reviewed
+  configuration and matching release without a data migration.
 - The shell owner checks visual fit in `int` after merge and before release.
   Only spacing, icon and copy polish can wait; functional, accessibility,
   security, required CI and independent review checks remain merge requirements.

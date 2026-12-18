@@ -2,15 +2,13 @@
 feature: 127-app-shell-v2
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 1
+# Answered questions: clarify round 1
 
-Reply on [PR #282](https://github.com/PerfectThymeTech/allegro/pull/282)
-in one comment, for example `@copilot Q1: A, Q2: A`. You can also use
-`yes` or `recommended` for either recommended option, or answer in chat
-in a live session.
+[Maintainer response](https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7849929130):
+Q1: A, Q2: A. See [Clarifications](spec.md#clarifications).
 
 ## Q1: What stays visible as the shell narrows
 

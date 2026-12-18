@@ -1,9 +1,9 @@
 ---
 feature: 127-app-shell-v2
 issue: 127
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ on the human's behalf.
 
 - 2026-12-18 — Specified the Standard-track shell for #127 under #176 (2026-12-15); existing role policy unchanged. Tenant display label unresolved. No deployment or activation authorized.
 - 2026-12-18 — clarify round 1: 2 questions posted (responsive layout and integration tenant display name)
+- 2026-12-18 — clarify round 1: 2 answered, 0 deferred by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7849929130). Q1 A: keep environment and page visible; Q2 A: no int label or activation here. Not implementation approval.
+- 2026-12-18 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 12/12; visual structure confirmed; synthetic tests only. Environment owner supplies reviewed name separately before activation.

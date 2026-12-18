@@ -15,8 +15,8 @@
 
 ## Requirement Completeness
 
-- [ ] No clarification markers remain.
-- [ ] All requirements are unambiguous and testable.
+- [x] No clarification markers remain.
+- [x] All requirements are unambiguous and testable.
 - [x] Success criteria are measurable and independent of implementation.
 - [x] Acceptance scenarios cover normal, boundary and failure paths.
 - [x] Scope, exclusions, assumptions and dependencies are explicit.
@@ -25,10 +25,10 @@
 
 - [x] Stories and outcomes cover navigation, identity, accessibility and badges.
 - [x] Acceptance criteria describe observable results, not a prescribed solution.
-- [ ] All deployment values needed for acceptance are settled.
+- [x] All deployment values needed for acceptance are settled.
 
 ## Notes
 
-FR-005 asks “Which approved nonsecret tenant label should int use?” The
-deployment has a tenant identifier, not a reviewed display name. Resolve
-the source before planning; the design examples are not configuration.
+FR-005 and FR-013 distinguish synthetic acceptance labels from the reviewed
+tenant name required in a separate activation change. No deployment label
+is needed for this inactive increment.
