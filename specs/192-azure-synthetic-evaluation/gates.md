@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 9
 converge_gap_passes: 0
-review_rounds: 11
-updated: 2026-12-17
+review_rounds: 12
+updated: 2026-12-18
 ---
 
 # Gate ledger: 192-azure-synthetic-evaluation
@@ -215,3 +215,4 @@ live authorization or waiver is recorded here.
 - 2026-12-17 — converged after 9 pass(es); tests green for the approved offline scope. Independent CI and review still required.
 - 2026-12-17 — review round 10: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
 - 2026-12-17 — review round 11: 0 applied, 0 rejected, 1 escalated
+- 2026-12-18 — review round 12: 0 applied, 0 rejected, 1 escalated (triage round limit reached; same-process host_id/operation_ack race in reconcile, execution.py:389)
