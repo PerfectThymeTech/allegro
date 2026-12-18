@@ -183,7 +183,7 @@ variable "app_environment" {
   validation {
     condition = var.app_environment.evaluation == null ? true : try(
       length(keys(var.app_environment.evaluation)) == 1 &&
-      var.app_environment.evaluation.storage_account == tostring(var.app_environment.evaluation.storage_account) &&
+      jsonencode(var.app_environment.evaluation.storage_account) == jsonencode(tostring(var.app_environment.evaluation.storage_account)) &&
       can(regex("^[a-z0-9]{3,24}$", var.app_environment.evaluation.storage_account)) &&
       var.app_environment.evaluation.storage_account != var.state.storage_account_name &&
       var.app_environment.evaluation.storage_account != try(var.app_environment.recordings.account_name, null) &&
