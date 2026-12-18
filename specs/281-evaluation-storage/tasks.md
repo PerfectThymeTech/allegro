@@ -32,7 +32,7 @@ on one another. Do not push a broken intermediate tree.
 
 ## Phase 3: Delivery checks
 
-- [ ] T064 After T062 and T065, run `specs/119-evaluation-foundation/quickstart.md` and compare the full branch with the latest base. Reconcile `docs/architecture.md`, `docs/environments.md` and `docs/runbooks/evaluation.md` with the verified storage footprint and separately owned follow-up. Require all existing tests and scans, no broken links, no unapproved effect and no false claim of live evidence. Block merge on drift, missing reviews or a closing association that would close #119 (FR-038, SC-009/018/020).
+- [X] T064 After T062 and T065, run `specs/119-evaluation-foundation/quickstart.md` and compare the full branch with the latest base. Reconcile `docs/architecture.md`, `docs/environments.md` and `docs/runbooks/evaluation.md` with the verified storage footprint and separately owned follow-up. Require all existing tests and scans, no broken links, no unapproved effect and no false claim of live evidence. Block merge on drift, missing reviews or a closing association that would close #119 (FR-038, SC-009/018/020).
   - Run `uv run --project code/tools --no-sync python code/tools/scripts/verify_docs.py` per the [validation guide](quickstart.md#commands-and-evidence); require successful diagram rendering and link validation.
 
 Execute sequentially. Record observations in ledger history or the PR,

@@ -1,6 +1,7 @@
 # Empty evaluation storage
 
-The evaluation team owns this infrastructure. `app_environment.evaluation` in
+The evaluation team owns [this storage increment](https://github.com/PerfectThymeTech/allegro/issues/281).
+`app_environment.evaluation` in
 [the int configuration](../../code/infra/environments/int/int.tfvars.json) selects
 only `storage_account: callerintevaluation` in Sweden Central. Omission or null
 means off. No application, identity, access grant, lifecycle rule, TTL, job,
@@ -9,10 +10,14 @@ even synthetic samples. Storage readiness is not permission to use it.
 
 ## Verify the boundary
 
-Follow the [offline checks and proof matrix](../../specs/119-evaluation-foundation/quickstart.md)
-with mocked providers. Expect exactly [seven additions](../../specs/119-evaluation-foundation/data-model.md)
-on first introduction and no changes on repeat. The manifest appends only
-the Blob endpoint. Reject obsolete fields, malformed or shared names and
+Follow the [offline checks and proof matrix](../../specs/281-evaluation-storage/quickstart.md)
+with mocked providers. Expect exactly [seven additions](../../specs/281-evaluation-storage/data-model.md)
+on first introduction: one account, its Blob service, one private Blob
+container, one private endpoint and three Cosmos containers. Omitted and
+null selections must match the original configuration; repeated selections
+must produce identical mocked changes. These comparisons do not prove
+the state of deployed resources. The manifest appends only the Blob
+endpoint. Reject obsolete fields, malformed or shared names and
 changes to existing applications, recording, access, backups or expiry.
 
 The account uses locally redundant storage, HTTPS, TLS 1.2 or higher,

@@ -1,6 +1,6 @@
 ---
-feature: 119-evaluation-foundation
-issue: 119
+feature: 281-evaluation-storage
+issue: 281
 awaiting: agent
 clarify: passed
 clarify_rounds: 5
@@ -11,7 +11,7 @@ analyze_passes: 7
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 1
 converge_gap_passes: 1
@@ -19,7 +19,7 @@ review_rounds: 0
 updated: 2026-12-18
 ---
 
-# Gate ledger: 119-evaluation-foundation
+# Gate ledger: 281-evaluation-storage
 
 This file records the human-gated loops for this feature. Agents update the
 front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
@@ -183,3 +183,9 @@ No remote metadata change is part of this proposal.
 - 2026-12-18 — T065 runbook tabletop: reject an eighth change, replacement, removal or changed inputs as drift; unknown state isolation or inherited access needs independent review; no currency-denominated ceiling means unbounded cost. Non-empty or unknown inventory, dependencies or pending duties require retaining private resources and escalating, not rolling back by omission. No inspection, apply, cleanup or live eligibility inferred.
 - 2026-12-18 — T065 delivery limits: ci.py check source hooks, types, secrets, publication and structure passed in a full checkout with private hooks and all advertised heads and tags. No full-suite pass claimed. Local Docker engine unavailable; 284 documents passed link checks, renderer timed out at an unchanged feature 007 diagram. Require CI, full rendering, reviews and a safe resolution of the legacy parent-closing association before merge. Keep #119 and #273 open.
 - 2026-12-18 — paused after T065: Phase 2 done. Next T064 in a new bounded implementation session; no live operations or merge.
+- 2026-12-18 — resumed: implement session T064 only (Phase 3), from e467ec93 against main 5b59f489. Offline delivery checks only.
+- 2026-12-18 — T064: net comparison e467ec93 vs main 5b59f489: 23 infrastructure, validator and test paths, four maintained documents and ten owned artifacts only. The int input without evaluation equals main. Recording stays absent. 179 focused tests passed locally; the Docker test skipped. Independent mocked plans confirmed exactly seven selected creates, none when omitted, identical repeats and unapplied rollback. No application, workflow, grant, lifecycle or data changes.
+- 2026-12-18 — T064: [Foundation CI 50339574202](https://github.com/PerfectThymeTech/allegro/actions/runs/50339574202) passed at e467ec93 with 97 native tests, 3 roots, 14 modules, pinned Trivy, source and tooling checks, application, image, identity, E2E, dependency and publication checks. All 112 diagrams rendered across 284 documents. Rechecked the updated prose and links locally against all 284 documents; diagram sources unchanged. Full advertised-history publication check passed. Require fresh CI on each pushed revision.
+- 2026-12-18 — Maintainer-directed ownership split: [storage #281](https://github.com/PerfectThymeTech/allegro/issues/281) is a child of #119 alongside #273. PR #183 and this same storage ledger move together. Preserve the storage-specific approval at bef62519 for d92166f4, not approval for the parent or controls. No spec, plan or task wording changes. The original T064 quickstart path denotes the unchanged [moved quickstart](quickstart.md). Historical links remain anchored to their original revisions.
+- 2026-12-18 — T064: GitHub Development still linked #119 after replacing both closing lines. Removed that manual link only; verified #183 now closes only #281, parent #119 and sibling #273 remain open. SDD status writer recognizes #281. All 284 documents passed local link validation after relocation. Windows Mermaid timed out on an unchanged diagram; use the successful 112-diagram CI run above and require a new pass at the final revision. Independent code and spec reviews remain required. No live evidence or authorization.
+- 2026-12-18 — implementation complete: T062, T065 and T064 only.

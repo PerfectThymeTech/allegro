@@ -190,9 +190,11 @@ serving revision and full reference from the `images-running` pass detail as des
 
 ## Empty evaluation storage
 
-Only `int` selects `app_environment.evaluation`. Its sole field is
-`storage_account`, a distinct name of 3–24 lowercase letters or digits.
-Omit the object or set it to null for unconfigured environments. Do not
+Only `int` selects `app_environment.evaluation` in Sweden Central. Its sole
+field is `storage_account`, a name of 3–24 lowercase letters or digits
+distinct from every configured state and recording account. The selection
+adds seven empty storage and networking resources on first introduction.
+Omit the object or set it to null for zero additions. Do not
 remove a provisioned selection as a rollback shortcut. See the
 [storage boundary and recovery procedure](runbooks/evaluation.md).
 This does not enable recording, grant access or deploy a service.

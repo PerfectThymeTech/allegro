@@ -7,8 +7,12 @@ browser console. Management data is never a shared private database.
 
 ## Empty evaluation storage
 
-Only `int` selects [private empty storage](runbooks/evaluation.md). The arrows
-show infrastructure relationships, not data flow. Neither application is bound.
+Only `int` selects [private empty storage](runbooks/evaluation.md). The seven
+additions reuse the existing Cosmos account, endpoint subnet and Blob DNS zone.
+The arrows show infrastructure relationships, not data flow. Neither application
+is bound. The [evaluation service](https://github.com/PerfectThymeTech/allegro/issues/119)
+and [controls required before intake](https://github.com/PerfectThymeTech/allegro/issues/273)
+are separate work.
 
 ```mermaid
 flowchart LR
