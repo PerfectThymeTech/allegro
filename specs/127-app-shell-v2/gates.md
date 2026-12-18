@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 0
+converge: converged
+converge_passes: 1
 converge_gap_passes: 0
 review_rounds: 0
 updated: 2026-12-18
@@ -81,3 +81,5 @@ on the human's behalf.
 - 2026-12-18 — T012: Verified 40792d6 plus the T012 tests against T001. Legacy ignores absent, incomplete, invalid or complete labels. The candidate review cannot authorize a legacy rollback. Export routes and titles match again after restoration; the same tab returned from Channels to Settings with legacy page probe, profile fields, navigation and tester denial (403). The image export defaults to LEGACY and no checked-in environment binds shell_v2.
 - 2026-12-18 — T012 checks passed: entrypoint and browser rollback, ci.py quick, check (1,242 tools passed, 5 skipped), frontend, test (1,154 backend with the existing socket warning; management passed), e2e (6 passed), verify_terraform.py check (81 native tests plus scan) and test_images.py (both Linux images, offline startup, login at 360/768/1440 and start address). Fresh head CI, publication safeguards and independent code and spec reviews remain required. No deployment, activation or live checks.
 - 2026-12-18 — implementation complete
+- 2026-12-18 — Convergence pass 1 on ca2882f: FR-001–013, SC-001–005, all eight story scenarios, six plan areas and T001–T012 checked against implementation, tests, docs and Constitution v7. No gaps. Repeated ci.py check and quick passed; full tests, frontend, e2e, image, Terraform and documentation evidence above applies unchanged. Independent checks and reviews remain separate.
+- 2026-12-18 — converged after 1 pass(es); tests green
