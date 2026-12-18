@@ -15,8 +15,8 @@ implement: in-progress
 converge: in-progress
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 25
-updated: 2026-12-17
+review_rounds: 26
+updated: 2026-12-18
 ---
 
 # Gate ledger: 118-conversation-records
@@ -165,3 +165,4 @@ on the human's behalf.
 - 2026-12-17 — implement session: T065 (Phase 14: Convergence); resume after a8a816fc with the HTTP 504 fix intact and no storage or threshold change.
 - 2026-12-17 — T065 partial after a8a816fc: pinned lifecycle IDs, reused the detached policy graph, removed eager terminal event allocation, revalidated typed nested candidates, and reused unchanged nonce wire values. 735 focused tests passed (one async-generator teardown warning); Ruff, strict mypy, module and document checks passed. In 60 randomized 24-turn replays, all 685 reads and 252 replacements per side were retained; repository-only median p95 fell from 18.45 to 15.42 ms enabled and 15.22 to 12.81 ms disabled.
 - 2026-12-17 — T065 remains open. Windows: 14 caller load cases passed; healthy, delayed, failed and recovering turn medians still exceeded 1 ms. All 25 pairs matched caller output, exact loss and frame limits. Full deltas and spreads are in docs/capacity.md. No packed representation, altered deadline, deferred read or waived gate.
+- 2026-12-18 — review round 26: 0 applied, 0 rejected, 1 escalated (r4971507660: triage round limit reached; stale last_answer after closing cancels a queued delegation awaits a maintainer decision)
