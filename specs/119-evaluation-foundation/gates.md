@@ -1,13 +1,13 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 5
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 6
+analyze: passed
+analyze_passes: 7
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -170,3 +170,4 @@ No remote metadata change is part of this proposal.
 - 2026-12-18 — Clarify round 5: human selected empty private storage only. The combined review question is superseded here, not answered or waived. #273 updated in place under open parent #119. Fresh scan clear, no deferrals, 16/16 checklist; no role, deletion or activation decisions in scope. No implementation until fresh approval.
 - 2026-12-18 — Changed plan: storage-only contract, seven private empty additions, no activation settings, role targets, expiry or deletion, explicit removal of mixed code, tests and documentation after approval. Shared state, inherited grants, cost and rollback need evidence before any operation. No new authority.
 - 2026-12-18 — Storage checklist replaces the combined checklist at 5d3a3e59. T062 reduces the entire mixed tree atomically with companion checks; T065 covers isolation and rollback; T064 verifies delivery. Zero completed under this scope. T056-T061 and T063 transferred, not passed.
+- 2026-12-18 — Analysis pass 7 at d92166f4: all five active requirements, three success criteria and four constrained fields covered by three sequential tasks; 16/16 checklist. No unresolved design findings or accepted risks. Per-push companions reviewed against Project checks. Storage-only proposal diagram rendered; document links passed. No implementation proof or general routine eligibility inferred. Awaiting explicit maintainer approval to start T062.
