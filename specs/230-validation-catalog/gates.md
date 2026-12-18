@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -48,3 +48,6 @@ on the human's behalf.
 - 2026-12-18 — tasks created or updated: T001 selection, T002 handoff; each includes verification.
 - 2026-12-18 — analyze passed after 1 pass; waiting for approval of design at 26860c94563c9ca2649f58dbc05bf675030e016a. All four requirements and three success criteria covered by T001–T002; no findings, accepted risks or deferrals.
 - 2026-12-18 — approved for implementation by @marvinbuss: [PR #285, Q1](https://github.com/PerfectThymeTech/allegro/pull/285#issuecomment-7849929801) approves the spec, plan and T001–T002 at 26860c94563c9ca2649f58dbc05bf675030e016a. Test guide only; preserve Constitution v7 checks and access boundaries; no merge.
+- 2026-12-18 — implement session: T001 (Phase 1: Select a check). The tier list lacks a change-to-command lookup and an explicit unknown-impact fallback.
+- 2026-12-18 — T001 (Linux x86_64, prepared environments at 69e42ca9c8fede1e99084a6c05574b1f62017153): 15 synthetic recording fault tests and 37 stubbed image scan tests passed. Verified the controls browser selection against ci.py and test_controls.py only; no gallery run, human acceptance, live call or actual image scan claimed.
+- 2026-12-18 — T001 guide blob ce5b75bc6333944b4711fd561f21e51404eb2df9: walkthrough step 1 found all three commands, setup links, limits and full validation fallback. 13 documentation validator tests passed. Chromium was initially missing; after Playwright preparation the unchanged verify_docs.py reported documentation_verified (283 documents, 110 diagrams). Publication check passed.

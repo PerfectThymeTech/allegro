@@ -8,7 +8,7 @@ limitations in ledger history, not here.
 
 ## Phase 1: Select a check (P1)
 
-- [ ] T001 [US1] Add the lookup beside the tiers in `docs/testing.md` (FR-001, SC-001).
+- [X] T001 [US1] Add the lookup beside the tiers in `docs/testing.md` (FR-001, SC-001).
   Verify the commands against [their sources](research.md), not by running guide text.
   Walkthrough step 1 must find a supported command, prerequisites and working suite
   link for the browser fixture, recording fault and image verifier. Explain limits,
