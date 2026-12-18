@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-18
 ---
 
@@ -193,3 +193,4 @@ No remote metadata change is part of this proposal.
 - 2026-12-18 — review round 1: 1 applied, 0 rejected, 0 escalated
 - 2026-12-18 — review round 2: 1 applied, 0 rejected, 0 escalated
 - 2026-12-18 — review round 3: 0 applied, 0 rejected, 1 escalated (Blob service test fix pushed; local verification blocked)
+- 2026-12-18 — review round 4: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
