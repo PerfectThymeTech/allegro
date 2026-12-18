@@ -186,6 +186,15 @@ release rows when appending a reservation. It still validates each authority
 response, retains the original storage format and keeps every read and write.
 The two runs below are on different hosts and revisions, **not** an A/B comparison.
 
+**T065 post-main merge rerun (Linux, 2026-12-18): not qualified.** Revision
+`7f24b9b` (including Constitution 7.0.0) reproduced all 25 caller pairs and exact
+loss behavior. The local candidate missed every turn median: healthy 1.791864 ms,
+delayed 2.267489 ms, failed 2.119633 ms, recovering 2.358057 ms and overloaded
+2.560890 ms. Frame medians were 0.008606, 0.009297, 0.009096, 0.011542 and
+0.007464 ms. This Linux result does not qualify T065 and does not replace the
+required Windows and Linux matrix or the unchanged 1 ms/turn and 0.1 ms/frame
+limits.
+
 Each cell lists enabled minus disabled p95 in milliseconds in seed order, then
 the median and range width. Each side used 24 composed text turns and 240 voice
 frames. Windows used CPython 3.15.2 on the first 12 logical processors of a
