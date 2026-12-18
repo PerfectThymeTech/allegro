@@ -2,14 +2,15 @@
 feature: 127-app-shell-v2
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open question: implementation approval
+# Implementation approval
 
-Reply on [PR #282](https://github.com/PerfectThymeTech/allegro/pull/282)
-with `@copilot approve` or describe the changes you want in an `@copilot`
-comment. The [clarification answers](spec.md#clarifications) are incorporated.
+**Answer: A.** [@marvinbuss approved](https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7850345907)
+the spec, plan and T001–T012 at `4a5ef87` for isolated implementation and
+testing only. Keep the existing shell active and the integration tenant label
+unset. No deployment, activation or merge.
 
 ## Q1: Approve the inactive five-page shell
 

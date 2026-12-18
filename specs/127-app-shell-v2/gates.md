@@ -1,7 +1,7 @@
 ---
 feature: 127-app-shell-v2
 issue: 127
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-18 — plan created: Standard under Constitution v7, matched legacy export and server by default, isolated v2 fixture and no int binding. No trust, live operations or Enhanced deferrals.
 - 2026-12-18 — tasks created: T001–T012, including test-first checks for both shell versions, paired settings-contract updates and rollback. Model field references checked.
 - 2026-12-18 — analyze passed after 1 pass; waiting for approval. Design 4a5ef87: 13/13 FRs and 5/5 SCs mapped across T001–T012; 16/16 model fields cited. Checked each push against Project checks, companion tests and v7. Checklist 12/12; no findings, accepted risks or review deferrals. Implementation and activation not approved.
+- 2026-12-18 — approved for implementation by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7850345907): spec, plan and T001–T012 at 4a5ef873c3d22fed92c85704170a33babff69668. Isolated build and tests only; preserve permissions, session privacy, accessible responsive navigation and rollback. Keep legacy active and int tenant label unset. No deployment, activation or merge.
