@@ -2,10 +2,12 @@
 
 import asyncio
 import copy
+import hashlib
 import json
 import time
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import httpx
@@ -152,6 +154,178 @@ def compose(settings: Settings, credential: type = Credential) -> Any:
     )
 
 
+def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monkeypatch):
+    from management_app.security import Principal
+    from tests.contract.test_recordings import private
+    from tests.integration.test_recording_audit import Container
+    from tests.unit.test_recording_store import ID, METADATA, VECTOR
+
+    settings = settings_for(
+        monkeypatch,
+        {"CALLER_RECORDING_ACCOUNT": "synthetic123", "CALLER_RECORDING_ENVIRONMENT": "int"},
+    )
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "call-audit": Container(),
+    }
+
+    async def scenario():
+        with patch("management_app.adapters.recording_store.ContainerClient") as client:
+            client.return_value.close = AsyncMock()
+            managed = await compose(settings)
+            startup = managed.api.state.management_startup
+            assert startup.sweep is None
+            first_pass = asyncio.Event()
+
+            async def sweep():
+                first_pass.set()
+
+            startup.expiry.sweep = sweep
+            async with lifecycle(managed.api, settings):
+                async with asyncio.timeout(2):
+                    await first_pass.wait()
+                assert not startup.sweep.done()
+                access = managed.api.state.recording_access
+                resources = managed.api.state.management_startup.resources
+                assert access.identity is managed.api.state.management_identity
+                assert access.service.audit.container is Cosmos.shared["call-audit"]
+                assert access.service.environment == access.service.store.environment == "int"
+                client.assert_called_once_with(
+                    "https://synthetic123.blob.core.windows.net",
+                    "recordings",
+                    credential=resources.readiness.credential,
+                    retry_total=0,
+                )
+                client.return_value.get_blob_client.assert_not_called()
+                actor = str(uuid4())
+                ticket = access.identity.sessions.issue(
+                    Principal(actor, TENANT, int(time.time()) + 60, (access.test_role,))
+                )
+                data = VECTOR["COMPLETE"]
+                blob = AsyncMock()
+                client.return_value.get_blob_client.return_value = blob
+                blob.get_blob_properties.return_value = SimpleNamespace(
+                    metadata=METADATA
+                    | {
+                        "ownerKey": hashlib.sha256(f"{TENANT}\0{actor}".encode()).hexdigest(),
+                        "startedAt": access.service.clock().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    },
+                    size=len(data),
+                    etag='"v1"',
+                )
+                blob.download_blob.side_effect = lambda offset, length, **_: SimpleNamespace(
+                    readall=AsyncMock(return_value=data[offset : offset + length])
+                )
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=managed.asgi),
+                    base_url=access.identity.policy.origin,
+                ) as http:
+                    url = f"/v1/recordings/{ID}/audio?startMs=10"
+                    response = await http.get(
+                        url,
+                        headers={
+                            "Cookie": f"{access.identity.cookie_name}={ticket.cookie}",
+                            "Range": "bytes=44-45",
+                        },
+                    )
+                    private(response)
+                    assert response.status_code == 206 and response.content == b"\xff\x7f"
+                    peaks = await http.get(
+                        f"/v1/recordings/{ID}/peaks?track=caller&fromMs=20&toMs=100",
+                        headers={"Cookie": f"{access.identity.cookie_name}={ticket.cookie}"},
+                    )
+                    private(peaks)
+                    assert peaks.status_code == 200 and peaks.json()["peaks"] == [0, 32768]
+                    denied = await http.get(url)
+                    private(denied)
+                    assert denied.status_code == 404 and "content-range" not in denied.headers
+                    deleted = await http.delete(
+                        f"/v1/recordings/{ID}",
+                        headers={
+                            "Cookie": f"{access.identity.cookie_name}={ticket.cookie}",
+                            "Origin": access.identity.policy.origin,
+                            "X-CSRF-Token": ticket.csrf,
+                        },
+                    )
+                    assert deleted.status_code == 204
+                    blob.delete_blob.assert_awaited_once()
+                assert [d["reason"] for d in Cosmos.shared["call-audit"].documents.values()] == [
+                    "play",
+                    "peaks",
+                    "not_found",
+                    "delete",
+                ]
+            assert startup.sweep.cancelled()
+            client.return_value.close.assert_awaited_once()
+
+    asyncio.run(scenario())
+
+
+def test_malformed_recording_deletes_are_private_audited_denials(monkeypatch):
+    from management_app.security import Principal
+    from tests.contract.test_recordings import LAB, RUN, missing, private
+    from tests.integration.test_recording_audit import Container
+
+    settings = settings_for(
+        monkeypatch,
+        {"CALLER_RECORDING_ACCOUNT": "synthetic123", "CALLER_RECORDING_ENVIRONMENT": "int"},
+    )
+    audit = Container()
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "call-audit": audit,
+    }
+
+    async def scenario():
+        with patch("management_app.adapters.recording_store.ContainerClient") as client:
+            client.return_value.close = AsyncMock()
+            managed = await compose(settings)
+            managed.api.state.management_startup.expiry.sweep = AsyncMock()
+            async with lifecycle(managed.api, settings):
+                access = managed.api.state.recording_access
+                actor = str(uuid4())
+                ticket = access.identity.sessions.issue(
+                    Principal(actor, TENANT, int(time.time()) + 60, (access.test_role,))
+                )
+                origin = access.identity.policy.origin
+                headers = {
+                    "Cookie": f"{access.identity.cookie_name}={ticket.cookie}",
+                    "Origin": origin,
+                    "X-CSRF-Token": ticket.csrf,
+                }
+                async with httpx.AsyncClient(
+                    transport=httpx.ASGITransport(app=managed.asgi), base_url=origin
+                ) as http:
+                    base = "/v1/recordings/"
+                    absent = missing(await http.delete(base + "invalid", headers=headers))
+                    for prefix in (LAB, "runs/" + RUN):
+                        for suffix in ("/private-locator", "%2Fprivate-locator", "/"):
+                            response = await http.delete(base + prefix + suffix, headers=headers)
+                            private(response)
+                            assert missing(response) == absent
+                    assert (await http.delete("/v1/recordings-other/bad")).status_code == 403
+                    assert (await http.post(base + LAB + "/private-locator")).status_code == 403
+                    audit.offline = True
+                    unavailable = await http.delete(base + LAB + "/bad", headers=headers)
+                    private(unavailable)
+                    assert unavailable.status_code == 503
+                client.return_value.get_blob_client.assert_not_called()
+                client.return_value.list_blobs.assert_not_called()
+                items = list(audit.documents.values())
+                assert [item["action"] for item in items] == ["delete"] * 4 + ["delete_run"] * 3
+                owner = hashlib.sha256(f"{TENANT}\0{actor}".encode()).hexdigest()
+                for item in items:
+                    assert item["actor"] == owner
+                    assert item["outcome"] == "failure" and item["reason"] == "not_found"
+                    assert not {"recordingId", "runId", "checkpoint"} & item.keys()
+                evidence = json.dumps((items, managed.api.state.telemetry.events))
+                assert "private-locator" not in evidence
+
+    asyncio.run(scenario())
+
+
 def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_enforced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -160,6 +334,7 @@ def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_
     async def scenario() -> None:
         managed = await compose(settings)
         async with lifecycle(managed.api, settings):
+            assert not hasattr(managed.api.state, "recording_access")
             transport = httpx.ASGITransport(app=managed.api)
             origin = "https://management.example.azurecontainerapps.io"
             async with httpx.AsyncClient(transport=transport, base_url=origin) as client:

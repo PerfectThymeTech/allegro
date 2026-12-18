@@ -3,13 +3,24 @@
 import asyncio
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
-from management_app.live import LiveManagementApplication
+from management_app.fingerprint import fingerprint_of
+from management_app.live import (
+    LiveManagementApplication,
+    build_live_management,
+    reviewed_fingerprint,
+)
 from management_app.management_app import create_app_from_environment
 from management_app.settings import Settings, StartupError
-from tests.unit.test_live_settings import complete
+from tests.unit.test_live_settings import complete, load
+
+# Reviewed fingerprint of the original, unbound synthetic configuration.
+UNBOUND_FINGERPRINT = (
+    "93cc5fbeb3642c585463dcb8634d6c944832c9ec28ba5b7ada230f2cb9d24177"  # pragma: allowlist secret
+)
 
 
 class Managed:
@@ -99,7 +110,61 @@ def test_an_unexpected_failure_never_leaks_its_text() -> None:
 def test_local_mode_keeps_the_existing_shell(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in complete():
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CALLER_RECORDING_ENVIRONMENT", "int")
     assert not isinstance(create_app_from_environment(), LiveManagementApplication)
+
+
+def test_only_a_bound_recording_store_changes_the_reviewed_manifest(monkeypatch) -> None:
+    for name in ("CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"):
+        monkeypatch.delenv(name, raising=False)
+    values = complete()
+    assert load(monkeypatch, values).live().recording_endpoint is None
+    assert fingerprint_of(values) == UNBOUND_FINGERPRINT
+    values.update(CALLER_RECORDING_ACCOUNT="synthetic123", CALLER_RECORDING_ENVIRONMENT="int")
+    values["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(values)
+    settings = load(monkeypatch, values)
+    live = settings.live()
+    assert live.recording_endpoint == "https://synthetic123.blob.core.windows.net"
+    assert live.recording_environment == "int"
+    settings.require_fingerprint(reviewed_fingerprint(live))
+    for change in (
+        {"CALLER_RECORDING_ACCOUNT": "synthetic456"},
+        {"CALLER_RECORDING_ENVIRONMENT": "tst"},
+        {"CALLER_RECORDING_ACCOUNT": "", "CALLER_RECORDING_ENVIRONMENT": ""},
+    ):
+        changed = load(monkeypatch, values | change)
+        with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+            changed.require_fingerprint(reviewed_fingerprint(changed.live()))
+
+
+@pytest.mark.parametrize(
+    ("environment", "account", "reason"),
+    [
+        ("int", "", "settings_missing"),
+        ("", "synthetic123", "settings_missing"),
+        ("unknown", "synthetic123", "settings_invalid"),
+        ("int", "https://example.invalid", "settings_invalid"),
+        ("int", "Bad-Account", "settings_invalid"),
+        ("int", "a" * 25, "settings_invalid"),
+        ("int", "ab", "settings_invalid"),
+    ],
+)
+def test_bad_store_cannot_be_reviewed_or_started(monkeypatch, environment, account, reason):
+    values = {
+        **complete(),
+        "CALLER_RECORDING_ENVIRONMENT": environment,
+        "CALLER_RECORDING_ACCOUNT": account,
+    }
+    with pytest.raises(StartupError, match=f"^{reason}$"):
+        fingerprint_of(values)
+    clients = Mock()
+    monkeypatch.setattr("management_app.live.AzureClients", clients)
+    with pytest.raises(StartupError, match=f"^{reason}$"):
+        asyncio.run(build_live_management(load(monkeypatch, values)))
+    clients.assert_not_called()
+    monkeypatch.delenv("CALLER_RECORDING_ACCOUNT")
+    monkeypatch.delenv("CALLER_RECORDING_ENVIRONMENT")
+    assert reviewed_fingerprint(load(monkeypatch, complete()).live()) == UNBOUND_FINGERPRINT
 
 
 def test_live_mode_returns_the_composing_application(monkeypatch: pytest.MonkeyPatch) -> None:

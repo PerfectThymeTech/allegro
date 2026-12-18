@@ -189,6 +189,15 @@ CONTROL_CODE = r"""
             const expected = ["type", "sequence", "generation", "sessionId", "mode",
                 "revisionId", "revisionNumber", "agentId", "expiresAt", "idleExpiresAt",
                 "bounds", ...(this.mode === "speech" ? ["audioFormat"] : [])];
+            if (this.record && this.mode === "speech") {
+                expected.push("recording");
+                const decision = value.recording;
+                if (typeof decision?.active !== "boolean" ||
+                    Object.keys(decision).length !== (decision.active ? 2 : 1) ||
+                    (decision.active && (typeof decision.id !== "string" ||
+                        !/^t_[a-f0-9]{32}$/.test(decision.id))))
+                    throw Error("invalid_recording_decision");
+            }
             const bounds = {controlBytes: 8192, textBytes: 4096, replyBytes: 65536,
                 captureBytes: 12000, playbackBytes: 24000, inputFrameBytes: 1920};
             const expiry = Date.parse(value.expiresAt), idle = Date.parse(value.idleExpiresAt);
@@ -208,6 +217,8 @@ CONTROL_CODE = r"""
                 value.audioFormat.codec !== "pcm16le" ||
                 value.audioFormat.sampleRate !== 24000 || value.audioFormat.channels !== 1))
                 throw Error("invalid_audio_format");
+            if (this.available) this.write("record-note", value.recording?.active ?
+                "This session is recorded." : "This session is not recorded.");
             clearTimeout(this.startTimer); this.serverSequence = 1;
             this.snapshot = Object.fromEntries(["sessionId", "revisionId", "revisionNumber",
                 "agentId", "expiresAt", "idleExpiresAt", "generation"]
@@ -605,10 +616,38 @@ class CallerTestEngine {
         this.fragmentRow = this.fragmentSpeaker = null;
         this.clientSequence = this.serverSequence = 0; this.authenticated = false;
         this.playbackUnavailable = false;
+        this.available = this.record = false;
     }
     element(name) { return this.detached ? null : document.getElementById("test-" + name); }
     write(name, value) {
         const element = this.element(name); if (element) element.textContent = value;
+    }
+    resetRecording() {
+        this.probe?.abort();
+        this.available = this.record = false;
+        const row = this.element("recording"), choice = this.element("record");
+        if (row) row.hidden = true;
+        if (choice) choice.ariaChecked = "false";
+        if (this.disclosure) this.write("record-note", this.disclosure);
+    }
+    async refreshRecording() {
+        this.resetRecording();
+        const row = this.element("recording");
+        if (!row || this.element("mode")?.value !== "speech" || !this.terminal) return;
+        const probe = this.probe = new AbortController();
+        const timer = setTimeout(() => probe.abort(), 2000);
+        try {
+            const value = await this.readJSON(await fetch("/v1/console/recording-availability", {
+                credentials: "same-origin", cache: "no-store", redirect: "error",
+                signal: probe.signal
+            }));
+            if (!probe.signal.aborted && value.available === true &&
+                Object.keys(value).length === 1) {
+                this.available = true;
+                row.hidden = false;
+            }
+        } catch { /* Unavailable: keep Start independent of the probe. */ }
+        finally { clearTimeout(timer); }
     }
     report(status, code = null, cleanupStatus = null) {
         this.snapshot = {...this.snapshot, status, mode: this.mode, code, cleanupStatus};
@@ -627,7 +666,7 @@ class CallerTestEngine {
         this.events.control(JSON.stringify(this.snapshot));
         const active = ["permission", "starting", "ready", "stopping", "cleanup_pending"]
             .includes(status);
-        for (const name of ["start", "mode", "input-device", "output-device"]) {
+        for (const name of ["start", "mode", "input-device", "output-device", "record"]) {
             const element = this.element(name); if (element) element.disabled = active;
         }
         const output = this.element("output-device");
@@ -740,6 +779,9 @@ class CallerTestEngine {
     async start(mode, inputDevice = "", outputDevice = "") {
         if (!this.terminal || this.snapshot.cleanupStatus === "pending" ||
             !["text", "speech"].includes(mode)) return;
+        this.probe?.abort();
+        this.record = mode === "speech" && this.available &&
+            this.element("record")?.ariaChecked === "true";
         this.terminal = false; const epoch = ++this.epoch;
         // A kept conversation of a call the service ended goes with the next test.
         this.purge();
@@ -768,7 +810,8 @@ class CallerTestEngine {
             let ticket = await this.readJSON(await fetch("/v1/console/tickets", {
                 method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
                 headers: {"Content-Type": "application/json", "X-CSRF-Token": identity.csrf},
-                body: JSON.stringify({mode, requestId}), signal: this.abort.signal
+                body: JSON.stringify({mode, requestId, ...(this.record ? {record: true} : {})}),
+                signal: this.abort.signal
             }));
             identity = null;
             if (!this.current(epoch)) { ticket = null; return; }
@@ -964,6 +1007,7 @@ class CallerTestEngine {
         this.report(code === "manager_busy" && !this.snapshot.sessionId ? "busy" :
             cleanupStatus === "complete" ? "ended" : "cleanup_pending",
             code, cleanupStatus);
+        void this.refreshRecording();
     }
     dispose() {
         if (!this.terminal) {
@@ -971,7 +1015,7 @@ class CallerTestEngine {
             // lives in memory only, so the console keeps nothing in browser storage.
             window.__callerTestLeft = true;
         }
-        this.stop(); this.detached = true;
+        this.stop(); this.resetRecording(); this.detached = true;
         this.events = {begin: () => {}, control: () => {}};
     }
 }
@@ -989,11 +1033,17 @@ function CallerLiveAudio({authorized, onBegin, onControl}) {
             control: encoded => callbacks.current.onControl?.(encoded)
         });
         const bindings = [];
+        engine.disclosure = engine.element("record-note")?.textContent;
         const bind = (target, event, handler) => {
             if (!target) return;
             target.addEventListener(event, handler);
             bindings.push(() => target.removeEventListener(event, handler));
         };
+        bind(engine.element("record"), "click", event => {
+            const choice = event.currentTarget;
+            if (engine.terminal && engine.available && !choice.disabled)
+                choice.ariaChecked = choice.ariaChecked === "true" ? "false" : "true";
+        });
         bind(engine.element("start"), "click", () => {
             void engine.start(engine.element("mode")?.value || "text",
                 engine.element("input-device")?.value || "",
@@ -1012,12 +1062,16 @@ function CallerLiveAudio({authorized, onBegin, onControl}) {
             const speech = engine.element("mode").value === "speech";
             if (engine.element("devices")) engine.element("devices").hidden = !speech;
             if (engine.element("form")) engine.element("form").hidden = speech;
+            void engine.refreshRecording();
             engine.purge();
         });
         bind(document, "visibilitychange", () => {
             if (document.visibilityState !== "visible") engine.stop();
         });
-        bind(window, "pagehide", () => engine.stop());
+        bind(window, "pagehide", () => { engine.stop(); engine.resetRecording(); });
+        bind(window, "pageshow", event => {
+            if (event.persisted) void engine.refreshRecording();
+        });
         bind(window, "beforeunload", () => engine.stop());
         bind(navigator.mediaDevices, "devicechange", () => {
             if (!engine.terminal && engine.mode === "speech") engine.stop("unavailable");

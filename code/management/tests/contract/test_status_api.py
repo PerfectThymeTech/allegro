@@ -4,6 +4,8 @@
 
 import asyncio
 import time
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import httpx
@@ -20,10 +22,12 @@ from tests.unit.test_security import (  # noqa: F401 - shared fixtures
     ORIGIN,
     TENANT,
     security,
+    signed,
     signing_key,
 )
 
 TESTER = "Conversation.Tester"
+AVAILABILITY = "/v1/console/recording-availability"
 RUNTIME_BODY = {
     "text": {
         "endpointHost": "caller-int-foundry.openai.azure.com",
@@ -96,6 +100,112 @@ def signed_in(identity, client, *roles: str) -> None:
         Principal(str(uuid4()), TENANT, int(time.time()) + 900, tuple(roles))
     )
     client.cookies.set(COOKIE, ticket.cookie)
+
+
+def console(identity, fetch):
+    from management_app.api.test_sessions import create_router as test_router
+
+    app = FastAPI()
+    app.include_router(
+        test_router(
+            identity=identity,
+            signer=Mock(),
+            test_role=TESTER,
+            telemetry=Mock(),
+            monotonic=time.monotonic,
+            max_clock_skew_seconds=0,
+            utc_now=lambda: datetime(2026, 11, 11, 10, tzinfo=UTC),
+            fetch_status=fetch,
+        )
+    )
+    return TestClient(app, base_url=ORIGIN)
+
+
+def test_availability_refuses_non_testers_and_foreign_origins_before_fetch(security):
+    identity, _ = security
+    fetch = AsyncMock()
+    client = console(identity, fetch)
+    headers = {"Origin": ORIGIN}
+    assert client.get(AVAILABILITY, headers=headers).status_code in {401, 403}
+    signed_in(identity, client, "Configuration.Manager")
+    assert client.get(AVAILABILITY, headers=headers).status_code == 403
+    signed_in(identity, client, "Configuration.Manager", TESTER)
+    for foreign in ({"Origin": "https://foreign.invalid"}, {"Sec-Fetch-Site": "cross-site"}):
+        assert client.get(AVAILABILITY, headers=foreign).status_code == 403
+    fetch.assert_not_awaited()
+
+
+def test_unbound_tester_gets_local_unavailability_without_disabling_status(security):
+    identity, _ = security
+    client = console(identity, None)
+    signed_in(identity, client, TESTER)
+    response = client.get(AVAILABILITY, headers={"Origin": ORIGIN})
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json() == {"available": False}
+
+    general, runtime, _ = build(identity)
+    signed_in(identity, general, TESTER)
+    assert general.get("/v1/status").json()["status"] == RUNTIME_BODY
+    assert runtime.calls == 1
+
+
+def test_availability_accepts_only_the_verified_tester_application(security, signing_key):
+    identity, _ = security
+    body = RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | {"testRecordingAvailable": True}}
+    fetch = AsyncMock(return_value=body)
+    client = console(identity, fetch)
+    for role, expected in (("Configuration.Manager", 403), (TESTER, 200)):
+        token = signed(signing_key, roles=[role], idtyp="app", scp="")
+        response = client.get(AVAILABILITY, headers={"Authorization": "Bearer " + token})
+        assert response.status_code == expected
+        assert response.json() == {"available": expected == 200}
+    fetch.assert_awaited_once()
+
+
+def test_general_browser_status_omits_the_workload_recording_flag(security):
+    identity, _ = security
+    body = RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | {"testRecordingAvailable": True}}
+    app = FastAPI()
+    app.include_router(
+        create_router(identity=identity, fetch=AsyncMock(return_value=body), test_role=TESTER)
+    )
+    client = TestClient(app, base_url=ORIGIN)
+    signed_in(identity, client, "Configuration.Manager")
+    assert client.get("/v1/status").json()["status"] == RUNTIME_BODY
+    assert body["voice"]["testRecordingAvailable"] is True
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, False),
+        ({"testRecordingAvailable": True}, True),
+        ({"testRecordingAvailable": False}, False),
+        ({"testRecordingAvailable": True, "checkedAt": "2026-11-11T09:59:00Z"}, False),
+        ({"testRecordingAvailable": True, "checkedAt": "2026-11-11T10:01:00Z"}, False),
+        ({"testRecordingAvailable": True, "checkedAt": None}, False),
+    ],
+)
+def test_availability_only_returns_a_fresh_boolean(security, changes, expected):
+    identity, _ = security
+    body = RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | changes}
+    runtime, _ = client_for(lambda request: httpx.Response(200, json=body))
+    assert asyncio.run(runtime.fetch()) == body
+    client = console(identity, runtime.fetch)
+    signed_in(identity, client, TESTER)
+    response = client.get(AVAILABILITY, headers={"Sec-Fetch-Site": "same-origin"})
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json() == {"available": expected}
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), PermissionError("private")])
+def test_availability_fails_closed_without_returning_runtime_errors(security, error):
+    identity, _ = security
+    client = console(identity, AsyncMock(side_effect=error))
+    signed_in(identity, client, "Configuration.Manager", TESTER)
+    response = client.get(AVAILABILITY, headers={"Origin": ORIGIN})
+    assert response.json() == {"available": False}
+    assert response.headers["cache-control"] == "no-store"
 
 
 @pytest.mark.parametrize(
@@ -252,6 +362,10 @@ def test_client_sends_the_workload_token_and_checks_the_body() -> None:
         httpx.Response(503, json={"error": {"code": "status_unavailable"}}),
         httpx.Response(200, json={"text": {}}),
         httpx.Response(200, json={**RUNTIME_BODY, "secret": "x"}),
+        httpx.Response(
+            200,
+            json=RUNTIME_BODY | {"voice": RUNTIME_BODY["voice"] | {"testRecordingAvailable": 1}},
+        ),
         httpx.Response(
             200,
             json={
