@@ -16,6 +16,18 @@ type Series = tuple[str, str, Sequence[int]]
 type Tone = Literal["voice", "text", "agent", "tool", "muted", "warn"]
 
 
+def _is_sequence(value: object) -> bool:
+    return isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray)
+
+
+def _has_rows(rows: Sequence[Sequence[object]], fields: int) -> bool:
+    return (
+        _is_sequence(rows)
+        and bool(rows)
+        and all(_is_sequence(row) and len(row) == fields for row in rows)
+    )
+
+
 def _label(value: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Expected a nonblank chart label")
@@ -32,7 +44,7 @@ def _ink(tone: str) -> str:
 
 def legend(entries: Sequence[tuple[str, str]]) -> rx.Component:
     """Key the lower solid and upper dashed boundaries to their series names."""
-    if len(entries) != 2:
+    if not _has_rows(entries, 2) or len(entries) != 2:
         raise ValueError("Expected two legend entries")
     return cast(
         rx.Component,
@@ -145,8 +157,15 @@ def sparkline(
     values: Sequence[float], *, tone: Tone, summary: str | None = None, decorative: bool = False
 ) -> rx.Component:
     """Fit a trend to its range; hide it only when adjacent text conveys the change."""
-    if not values or any(
-        type(v) not in (int, float) or not -float_info.max <= v <= float_info.max for v in values
+    if not isinstance(decorative, bool):
+        raise ValueError("Expected a boolean decorative flag")
+    if (
+        not _is_sequence(values)
+        or not values
+        or any(
+            type(v) not in (int, float) or not -float_info.max <= v <= float_info.max
+            for v in values
+        )
     ):
         raise ValueError("Expected finite trend observations")
     ink = _ink(tone)
@@ -190,10 +209,12 @@ class Share:
 
 def percentage_bars(rows: Sequence[Share], *, name: str) -> rx.Component:
     """Show the owner's percentages without normalising or silently clamping them."""
-    if not rows:
+    if not _is_sequence(rows) or not rows:
         raise ValueError("Expected at least one percentage")
     items = []
     for row in rows:
+        if not isinstance(row, Share):
+            raise ValueError("Expected a percentage share")
         if type(row.percent) not in (int, float) or not 0 <= row.percent <= 100:
             raise ValueError("Expected a percentage between zero and one hundred")
         _ink(row.tone)
@@ -255,8 +276,8 @@ def percentile_meters(
     values: Sequence[tuple[str, float]], *, name: str, target: float, unit: str
 ) -> rx.Component:
     """Compare ordered percentiles with a common target on the same scale."""
-    if not values:
-        raise ValueError("Expected at least one percentile")
+    if not _has_rows(values, 2):
+        raise ValueError("Expected labelled percentile values")
     _label(unit)
     limit = _duration(target, positive=True)
     times = [_duration(value) for _, value in values]
@@ -307,7 +328,7 @@ def waterfall(
     steps: Sequence[WaterfallStep], *, total_label: str, elapsed: float, unit: str
 ) -> rx.Component:
     """Position ordered intervals against elapsed time, allowing overlapping work."""
-    if not steps:
+    if not _is_sequence(steps) or not steps:
         raise ValueError("Expected at least one interval")
     scale = _duration(elapsed, positive=True)
     _label(unit)
@@ -364,6 +385,8 @@ def sequence_bar(
     steps: Sequence[tuple[str, float, Tone]], *, total_label: str, unit: str
 ) -> rx.Component:
     """Divide consecutive durations proportionally and retain instant steps in the legend."""
+    if not _has_rows(steps, 3):
+        raise ValueError("Expected a label, duration and tone for each step")
     times = [_duration(duration) for _, duration, _ in steps]
     total = sum(times, Decimal(0))
     if not 0 < total <= float_info.max:
@@ -455,10 +478,6 @@ def _agreement_cell(count: int, agree: bool) -> rx.Component:
     )
 
 
-def _table_sequence(value: object) -> bool:
-    return isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray)
-
-
 def _count_table(
     name: str,
     rows: Sequence[str],
@@ -467,7 +486,7 @@ def _count_table(
     fills: Sequence[str] | None = None,
 ) -> rx.Component:
     _label(name)
-    if not all(_table_sequence(axis) for axis in (rows, columns, counts)):
+    if not all(_is_sequence(axis) for axis in (rows, columns, counts)):
         raise ValueError("Expected row labels, column labels and a count grid")
     if fills is None and (len(rows) != 2 or len(columns) != 2):
         raise ValueError("Expected two judge and two people outcomes")
@@ -475,7 +494,7 @@ def _count_table(
         raise ValueError("Expected a count row for each named row")
     for row in counts:
         if (
-            not _table_sequence(row)
+            not _is_sequence(row)
             or len(row) != len(columns)
             or any(type(value) is not int or value < 0 for value in row)
         ):
@@ -538,9 +557,7 @@ def heatmap(
     name: str,
 ) -> rx.Component:
     """Show counts by scenario and source, with untinted gaps for missing coverage."""
-    if not _table_sequence(columns) or any(
-        not _table_sequence(column) or len(column) != 2 for column in columns
-    ):
+    if not _has_rows(columns, 2):
         raise ValueError("Expected a label and tone for each source")
     labels = [label for label, _ in columns]
     fills = [_fill(tone) for _, tone in columns]
@@ -712,12 +729,16 @@ def stacked_area(
     peak_index: int | None = None,
 ) -> rx.Component:
     """Stack two (name, tone, counts) series and expose every observation."""
-    if len(times) < 2 or len(series) != 2:
+    if not _is_sequence(times) or len(times) < 2 or not _has_rows(series, 3) or len(series) != 2:
         raise ValueError("Expected two series and at least two observations")
     for time in times:
         _label(time)
     for _, _, counts in series:
-        if len(counts) != len(times) or any(type(v) is not int or v < 0 for v in counts):
+        if (
+            not _is_sequence(counts)
+            or len(counts) != len(times)
+            or any(type(v) is not int or v < 0 for v in counts)
+        ):
             raise ValueError("Expected one nonnegative integer per observation")
     first, second = series
     totals = [a + b for a, b in zip(first[2], second[2], strict=True)]

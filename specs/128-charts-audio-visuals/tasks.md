@@ -119,7 +119,7 @@ design (peak totals, interval sums, matrix outcomes or clip lengths).
 
 ## Phase 8: Convergence
 
-- [ ] T008 Enforce the [visual input contract](contracts/visuals.md) for
+- [X] T008 Enforce the [visual input contract](contracts/visuals.md) for
   malformed chart inputs per FR-002–005 and FR-007 (partial). In
   `code/management/tests/unit/test_charts.py` first reproduce string time
   axes, missing or malformed series, legend, share and timing rows, and

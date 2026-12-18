@@ -73,6 +73,50 @@ def test_bad_counts_or_inconsistent_peak_are_rejected(values, index):
         _area(values, [0, 0, 0], index)
 
 
+@pytest.mark.parametrize(
+    ("times", "series"),
+    [
+        ("AB", [("A", "voice", [1, 2]), ("B", "text", [3, 4])]),
+        (None, []),
+        (["A", "B"], None),
+        (["A", "B"], [None, ("B", "text", [3, 4])]),
+        (["A", "B"], [("private", "voice"), ("B", "text", [3, 4])]),
+        (["A", "B"], [("private", "voice", None), ("B", "text", [3, 4])]),
+        (["A", "B"], [("A", "voice", b"12"), ("B", "text", [3, 4])]),
+    ],
+)
+def test_area_rejects_malformed_axes_and_series(times, series):
+    with pytest.raises(ValueError, match="^Expected") as error:
+        stacked_area(times, series, title="Traffic", subtitle="Daily", summary="Traffic trend")
+    assert "private" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "render",
+    [
+        lambda: legend(None),
+        lambda: legend([None, ("B", "text")]),
+        lambda: legend([("private",), ("B", "text")]),
+        lambda: sparkline(b"12", tone="voice", summary="Trend"),
+        lambda: sparkline([1], tone="voice", decorative="false"),
+        lambda: sparkline([1], tone="voice", decorative=0, summary="Trend"),
+        lambda: percentage_bars([None], name="Routing"),
+        lambda: percentage_bars([("private", 10)], name="Routing"),
+        lambda: percentile_meters([None], name="Timing", target=1, unit="s"),
+        lambda: percentile_meters([("private",)], name="Timing", target=1, unit="s"),
+        lambda: waterfall(1, total_label="Time", elapsed=1, unit="s"),
+        lambda: waterfall([None], total_label="Time", elapsed=1, unit="s"),
+        lambda: sequence_bar(None, total_label="Time", unit="s"),
+        lambda: sequence_bar([None], total_label="Time", unit="s"),
+        lambda: sequence_bar([("private", 1)], total_label="Time", unit="s"),
+    ],
+)
+def test_malformed_chart_inputs_raise_value_free_validation_errors(render):
+    with pytest.raises(ValueError, match="^Expected") as error:
+        render()
+    assert "private" not in str(error.value)
+
+
 @pytest.mark.parametrize("entry", [("", "voice"), ("Untrusted", "url(example)")])
 def test_legend_validates_names_and_tones_without_echoing_input(entry):
     with pytest.raises(ValueError) as caught:

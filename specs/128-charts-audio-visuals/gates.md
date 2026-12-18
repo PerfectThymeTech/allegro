@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -74,3 +74,7 @@ on the human's behalf.
 - 2026-12-18 — implementation complete
 - 2026-12-18 — Convergence pass 1: F1 (partial, medium) — chart container validation does not consistently meet the value-free ValueError contract. In charts.py stacked_area accepts a string time axis; percentage_bars reads row.percent before validating a Share; malformed tuples can fail on unpack and decorative uses truthiness. Appended T008 without changing approved wording.
 - 2026-12-18 — paused in converge after pass 1: Phase 7 done; T008 (malformed chart inputs) waits for a fresh implementation session. Draft gates passed; main is current.
+- 2026-12-18 — resumed: T008 (malformed chart inputs) from PR #283, issuecomment-7853635287
+- 2026-12-18 — implement session: T008 (Phase 8: Convergence)
+- 2026-12-18 — T008: reproduced 21 failures in 22 malformed-input cases before implementation. Chart axes, rows, share objects and decorative flags now fail with value-free ValueError before use. All 167 focused chart, audio and theme tests passed. Quick, Frontend, full Test, Check, Ruff and strict management types passed.
+- 2026-12-18 — implementation complete
