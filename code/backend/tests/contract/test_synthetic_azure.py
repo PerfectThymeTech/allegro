@@ -365,10 +365,10 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         httpx, "Client", partial(httpx.Client, transport=httpx.MockTransport(transport))
     )
 
-    def dispatch(path, body, name="caller", audience=None):
+    def dispatch(path, body, name="caller", audience=None, method="POST"):
         grant = sign(
             azure.GITHUB,
-            audience or protocol.audience("control-api", "POST", path, binding, body),
+            audience or protocol.audience("control-api", method, path, binding, body),
             sub="repo:PerfectThymeTech@101/allegro@1430241032:environment:int-evaluation",
             repository_id="1430241032",
             repository_owner_id="101",
@@ -385,9 +385,10 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             runner_environment="github-hosted",
         )
         with httpx.Client() as client:
-            return client.post(
+            return client.request(
+                method,
                 settings["CONTROL_ORIGIN"] + path,
-                json=body,
+                json=body if method == "POST" else None,
                 headers={"Authorization": "Bearer " + principal(name), "X-Run-Grant": grant},
             )
 
@@ -522,6 +523,14 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         return
     assert outcome == 0
     assert state["run"]["receipt"] and sorted(providers) == ["detection", "model", "pii"]
+    path = "/v1/runs/" + binding["execution_ref"]
+    assert dispatch(path, {}, method="GET").json() == {
+        "status": "pending",
+        "execution_ref": binding["execution_ref"],
+    }
+    projection = protocol.digest(protocol.summary(binding, "pass"))
+    assert dispatch(path + "/confirm", {"projection": projection}).status_code == 403
+    assert "decision" not in state["run"]
     app.control = azure.configure()
     assert dispatch("/v1/runs/" + binding["execution_ref"] + "/cancel", binding).status_code == 200
     assert posts == [job + "/start", started["id"] + "/stop"]

@@ -10,6 +10,7 @@ from synthetic_control.admission import (
     execution_id,
     has_operation,
     idle,
+    joint_decision,
     signal,
 )
 from synthetic_protocol import (
@@ -84,6 +85,7 @@ def finish(control: Controller, run: Record, operation: str, body: Record) -> No
     )
     control.live(run)
     run["receipt"] = digest(body)
+    run["receipt_at"] = control.now()
 
 
 def fail(run: Record, now: float) -> None:
@@ -199,21 +201,59 @@ def termination(run: Record, props: Record, now: float) -> float:
     return end
 
 
+def successful_exit(run: Record, props: Record, now: float) -> tuple[float, str]:
+    end = termination(run, props, now)
+    require(
+        props["status"] == "Succeeded"
+        and run["claim"]
+        and run["receipt"]
+        and not run["pending_calls"]
+        and timestamp(props["startTime"]) <= run["receipt_at"] <= end < run["stop_at"]
+    )
+    proof = digest(
+        [
+            run["binding"],
+            run["fence"],
+            run["host_id"],
+            run["receipt"],
+            run["receipt_at"],
+            props["startTime"],
+            props["endTime"],
+            props["detailedStatus"]["replicas"],
+        ]
+    )
+    if "terminal_proof" in run:
+        require(run["terminal_proof"] == proof and run["terminated_at"] == end)
+    return end, proof
+
+
 def observe(control: Controller, binding: Record) -> Record:
-    state, _ = control.read()
+    state, tag = control.read()
     run = state["run"]
-    require(run["binding"] == binding)
+    require(run["binding"] == binding and not run.get("confirmation"))
     control.live(run)
+    pending = {"status": "pending", "execution_ref": binding["execution_ref"]}
     if not run["host_id"]:
-        return {"status": "pending", "execution_ref": binding["execution_ref"]}
-    props = control.named(run)
-    if props["status"] in ("Failed", "Stopped"):
-        revoke(control, binding)
+        return pending
+    try:
+        props = control.named(run)
+        control.live(run)
+        require(props["status"] not in ("Failed", "Stopped"))
+        if not run["receipt"] or props["status"] != "Succeeded":
+            require("terminal_proof" not in run)
+            return pending
+        end, proof = successful_exit(run, props, control.now())
+    except KeyError, TypeError, IndexError, ValueError, OSError, Throttled:
+        revoke(control, binding, fence=run["fence"])
         return summary(binding, "fail")
+    previous = digest(run)
+    run.update(terminal_proof=proof, terminated_at=end)
     control.live(run)
-    if run["receipt"] and props["status"] in ("Running", "Succeeded"):
-        return {"status": "pending", "projection": summary(binding, "pass")}
-    return {"status": "pending", "execution_ref": binding["execution_ref"]}
+    control.write_run(state, tag, previous)
+    current, _ = control.read()
+    require(current["run"] == run)
+    control.live(run)
+    return {"status": "pending", "projection": summary(binding, "pass")}
 
 
 def confirm(control: Controller, binding: Record, body: Record) -> Record:
@@ -224,12 +264,11 @@ def confirm(control: Controller, binding: Record, body: Record) -> Record:
     require(
         run["binding"] == binding
         and run["receipt"]
+        and run.get("terminal_proof")
         and not run["pending_calls"]
         and not run.get("confirmation")
     )
     control.live(run)
-    props = control.named(run)
-    require(props["status"] in ("Running", "Succeeded"))
     # The write consuming confirmation must *finish* in time. A lost reply or
     # deadline between writes leaves a non-replayable pending decision, never a pass.
     previous = digest(run)
@@ -239,8 +278,14 @@ def confirm(control: Controller, binding: Record, body: Record) -> Record:
     checked, tag = control.read()
     require(checked["run"] == run)
     control.live(run)
+    try:
+        props = control.named(run)
+        successful_exit(run, props, control.now())
+    except KeyError, TypeError, IndexError, ValueError, OSError, Throttled:
+        revoke(control, binding, fence=run["fence"])
+        raise ValueError("synthetic_terminal_unverified") from None
     # Never write an unconditional pass using a timestamp sampled before I/O.
-    checked["run"]["decision"] = body["projection"]
+    checked["run"]["decision"] = joint_decision(run)
     checked["run"]["decision_requested_at"] = control.now()
     control.live(run)
     control.write_run(checked, tag, digest(run))
@@ -448,7 +493,10 @@ def reconcile(control: Controller) -> None:
     uncertain = False
     try:
         props = control.named(run)
-        end = termination(run, props, control.now()) if props["status"] in TERMINAL else None
+        if run.get("terminal_proof"):
+            end, _ = successful_exit(run, props, control.now())
+        else:
+            end = termination(run, props, control.now()) if props["status"] in TERMINAL else None
     except Exception as error:
         signal(run, "throttled" if isinstance(error, Throttled) else "dependency_failure")
         uncertain = True

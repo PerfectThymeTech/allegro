@@ -70,6 +70,21 @@ def has_operation(run: Record) -> bool:
     return "operation" in run or "operation_digest" in run
 
 
+def joint_decision(run: Record) -> str:
+    return digest(
+        [
+            run["binding"],
+            run["fence"],
+            run["host_id"],
+            run["receipt"],
+            run["receipt_at"],
+            run["terminal_proof"],
+            run["terminated_at"],
+            run["confirmation"],
+        ]
+    )
+
+
 def account(state: Record, limits: Record, now: float, *, admitting: bool = False) -> bool:
     """Keep the current reservation until settlement, even outside the rolling window."""
     cutoff = now - 3600 * limits["period_hours"]
@@ -97,7 +112,7 @@ def account(state: Record, limits: Record, now: float, *, admitting: bool = Fals
         retained.append([now, limits["planned_run"]])
     else:
         run = state["run"]
-        end = run.get("terminated_at", now)
+        end = run.get("terminated_at", now) if run["cleanup"] == "confirmed" else now
         elapsed = max(0, end - run["priced_until"])
         if elapsed and end > cutoff:
             residual = Fraction(str(elapsed)) * Fraction(str(run["residual_per_hour"])) / 3600
@@ -192,11 +207,19 @@ class Controller:
                     and modified + 2 < run["stop_at"]
                     and modified <= self.now()
                     and run["stop_at"] == run["binding"]["deadline"]
+                    and run["host_id"]
+                    and run["claim"]
                     and run["receipt"]
                     and not run["pending_calls"]
-                    and run["decision"]
-                    == run.get("confirmation")
-                    == digest(protocol.summary(run["binding"], "pass"))
+                    and not run.get("uncertain")
+                    and run.get("terminal_proof")
+                    and run["binding"]["requested_at"]
+                    <= run["receipt_at"]
+                    <= run["terminated_at"]
+                    <= run["decision_requested_at"]
+                    < run["stop_at"]
+                    and run.get("confirmation") == digest(protocol.summary(run["binding"], "pass"))
+                    and run["decision"] == joint_decision(run)
                 ):
                     run.update(status="pass", decided_at=modified, cleanup="stopping")
                 else:

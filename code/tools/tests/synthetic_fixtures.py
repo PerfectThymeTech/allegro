@@ -298,6 +298,14 @@ def github_responses() -> dict[str, Any]:
     }
 
 
+def successful_exit(control):
+    control.clock[0] = fixed_clock(560).timestamp()
+    props = control.responses["execution"]["properties"]
+    props["status"] = "Succeeded"
+    props["endTime"] = fixed_clock(540).isoformat()
+    return props
+
+
 def arm_responses() -> dict[str, Any]:
     """Container Apps 2026-07-01 Start and named execution GET bodies, not a verdict."""
     release = reviewed_release()

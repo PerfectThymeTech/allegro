@@ -12,6 +12,7 @@ from synthetic_fixtures import (
     arm_responses,
     fixed_clock,
     portable_timer,
+    successful_exit,
     synthetic_environment,
 )
 
@@ -715,7 +716,31 @@ def test_cancellation_fences_delayed_results_and_rogue_settlements(control):
 
 
 @pytest.mark.parametrize(
-    "fault", ["incomplete", "wrong", "paused", "late", "lost", "unknown", "none"]
+    "fault",
+    [
+        "incomplete",
+        "wrong",
+        "paused",
+        "late",
+        "lost",
+        "unknown",
+        "none",
+        "failed",
+        "nonzero",
+        "boolean",
+        "stale",
+        "future",
+        "missing_exit",
+        "wrong_name",
+        "changed_end",
+        "changed_replica",
+        "lost_proof",
+        "expired_proof",
+        "cancel_during_read",
+        "restart",
+        "contradictory",
+        "missing_proof",
+    ],
 )
 def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
     from synthetic_control import execution
@@ -750,23 +775,91 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
 
     status = supervisor.run(control.responses["start"]["name"], request, evaluate)
     assert status == int(fault == "incomplete")
-    control.clock[0] = fixed_clock(560).timestamp()
     pending = execution.observe(control, binding)
-    assert pending["status"] == "pending"
+    assert pending == {"status": "pending", "execution_ref": binding["execution_ref"]}
     expected = summary(binding, "pass")
     confirmation = {"projection": digest(expected)}
+    with pytest.raises(ValueError):
+        execution.confirm(control, binding, confirmation)
+    if fault == "failed":
+        props["status"] = "Failed"
+        assert execution.observe(control, binding)["status"] == "fail"
+        assert control.store.value["run"]["status"] == "fail"
+        return
+    successful_exit(control)
+    replica = props["detailedStatus"]["replicas"][0]
+    container = replica["containers"][0]
+    if fault in ("nonzero", "boolean", "stale", "future", "missing_exit", "wrong_name"):
+        if fault in ("nonzero", "boolean"):
+            container["code"] = False if fault == "boolean" else 1
+        elif fault == "stale":
+            props["startTime"] = fixed_clock(100).isoformat()
+            props["endTime"] = fixed_clock(419).isoformat()
+        elif fault == "future":
+            props["endTime"] = fixed_clock(561).isoformat()
+        elif fault == "missing_exit":
+            container.pop("code")
+        else:
+            control.responses["execution"]["name"] = "other"
+        assert execution.observe(control, binding)["status"] == "fail"
+        assert control.store.value["run"]["cleanup"] != "confirmed"
+        return
+    pending = execution.observe(control, binding)
     if fault == "incomplete":
         assert "projection" not in pending
         with pytest.raises(ValueError):
             execution.confirm(control, binding, confirmation)
         return
     assert pending["projection"] == expected
+    if fault == "restart":
+        from synthetic_control.admission import Controller
+
+        recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+        recovered.expected = control.expected
+        with pytest.raises(ValueError):
+            execution.confirm(recovered, binding, confirmation)
+        execution.reconcile(recovered)
+        assert control.store.value["run"]["status"] == "fail"
+        assert sum(path.endswith("/start") for _, path, _ in control.calls) == 1
+        return
+    if fault in (
+        "changed_end",
+        "changed_replica",
+        "lost_proof",
+        "expired_proof",
+        "cancel_during_read",
+        "contradictory",
+    ):
+        named = control.named
+
+        def changed(run):
+            if fault == "changed_end":
+                props["endTime"] = fixed_clock(541).isoformat()
+            elif fault == "changed_replica":
+                replica["name"] += "-2"
+            elif fault == "contradictory":
+                container["status"] = "Failed"
+            elif fault == "lost_proof":
+                raise TimeoutError
+            elif fault == "cancel_during_read":
+                control.cancel(binding)
+            else:
+                control.clock[0] = binding["deadline"]
+            return named(run)
+
+        monkeypatch.setattr(control, "named", changed)
+        with pytest.raises((ValueError, TimeoutError)):
+            execution.confirm(control, binding, confirmation)
+        assert control.read()[0]["run"]["status"] != "pass"
+        with pytest.raises(ValueError):
+            execution.confirm(control, binding, confirmation)
+        return
     if fault == "wrong":
         with pytest.raises(ValueError):
             execution.confirm(control, binding, {"projection": "0" * 64})
         assert control.store.value["run"]["status"] == "pending"
         return
-    if fault in ("paused", "late", "lost", "unknown"):
+    if fault in ("paused", "late", "lost", "unknown", "missing_proof"):
         from synthetic_control.admission import Controller
 
         write = control.store.write
@@ -775,9 +868,13 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
         def delayed(value, tag):
             nonlocal writes
             writes += 1
-            if fault != "unknown" and writes == (1 if fault == "paused" else 2):
+            if fault not in ("unknown", "missing_proof") and writes == (
+                1 if fault == "paused" else 2
+            ):
                 control.clock[0] = binding["deadline"]
             write(value, tag)
+            if writes == 2 and fault == "missing_proof":
+                control.store.value["run"].pop("terminal_proof")
             if writes == 2 and fault == "unknown":
                 control.store.modified = None
             if writes == 2 and fault == "lost":
@@ -790,6 +887,7 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
         recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
         recovered.expected = control.expected
         assert recovered.read()[0]["run"]["status"] != "pass"
+        props["status"] = "Running"
         execution.reconcile(recovered)
         assert control.store.value["run"]["status"] == "fail"
         assert control.store.value["run"]["cleanup"] != "confirmed"
@@ -800,9 +898,11 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
         assert control.store.value["run"]["status"] == "fail"
         return
     assert execution.confirm(control, binding, confirmation) == expected
+    assert control.read()[0]["run"]["terminated_at"] == fixed_clock(540).timestamp()
     with pytest.raises(ValueError):
         execution.confirm(control, binding, confirmation)
     assert control.store.value["run"]["cleanup"] != "confirmed"
+    props["status"] = "Running"
     control.reconcile()
     assert control.store.value["run"]["cleanup"] != "confirmed"
     props["status"] = "Succeeded"

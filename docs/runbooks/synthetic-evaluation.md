@@ -60,8 +60,10 @@ sequenceDiagram
     GH->>Guard: Observe exact reference
     alt Complete joint verification before deadline
         App-->>Guard: Signed receipt for verified checks
+        Guard->>ARM: Verify named success, end time and zero exit
         Guard-->>GH: Authenticated projection
         GH->>Guard: Confirm verified binding and counts
+        Guard->>ARM: Recheck the same successful exit before committing
         Guard-->>GH: Final status
         GH-->>Owner: Content-free summary only
     else Failure, timeout or cancellation
@@ -263,6 +265,12 @@ authorization and a request-specific GitHub OIDC grant to the controller, never 
   entity must have a nonblank string category and text, even after a match.
   Only inference may process globally. Check
   diagnostics, underlying results, retention and deletion in Sweden Central.
+- While the job is running, report pending without a projection, even with a
+  signed receipt. Require the exact named job and template, `Succeeded`, one
+  matching replica and container, integer exit code zero, and consistent start
+  and end times bracketing the receipt. Recheck the same proof at confirmation.
+  Missing, changed or late proof cannot pass. A restart cannot resume unfinished
+  work. Keep the slot until independent cleanup verifies the exit and no calls remain.
 - Require the caller to verify and confirm the matching projection and receive final
   status before expiry. Start, health, an execution ID or a clean exit is not proof.
   Treat missing, late or inconsistent results as failure. Reject duplicate JSON

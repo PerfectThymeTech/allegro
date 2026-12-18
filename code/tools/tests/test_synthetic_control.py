@@ -16,6 +16,7 @@ from synthetic_fixtures import (
     github_responses,
     protected_promotion,
     redaction_sentinels,
+    successful_exit,
     synthetic_environment,
 )
 from test_synthetic_controller import control as control
@@ -835,6 +836,8 @@ def test_offline_smoke_journey(
         with monkeypatch.context() as clock:
             clock.setattr(supervisor.time, "time", control.now)
             assert supervisor.run(control.responses["start"]["name"], job_request, evaluate) == 0
+        assert "projection" not in execution.observe(control, binding)
+        successful_exit(control)
         result = execution.observe(control, binding)
         if scenario == "extra_field":
             result["projection"]["output"] = sentinel
@@ -856,6 +859,7 @@ def test_offline_smoke_journey(
             "counts": {"passed": int(success), "failed": int(not success)},
         }
 
+    props["status"] = "Running"
     control.reconcile()
     with pytest.raises(ValueError):
         control.maintenance("freeze")
@@ -872,7 +876,8 @@ def test_offline_smoke_journey(
     assert posts == expected
     control.clock[0] = binding["deadline"] + 60
     props["status"] = "Succeeded"
-    props["endTime"] = fixed_clock(1850).isoformat()
+    if scenario in ("cancel", "runner_loss"):
+        props["endTime"] = fixed_clock(1850).isoformat()
     control.reconcile()
     assert control.store.value["run"]["status"] == ("pass" if success else "fail")
     frozen = control.maintenance("freeze")
@@ -944,10 +949,15 @@ def test_offline_reviewed_suite_promotion_to_verdict(
     if fault:
         with pytest.raises(ValueError):
             control.message("receipt", signed)
+        successful_exit(control)
         assert "projection" not in execution.observe(control, binding)
         with pytest.raises(ValueError):
             execution.confirm(control, binding, confirmation)
     else:
         assert control.message("receipt", signed) == {"ok": True}
+        assert "projection" not in execution.observe(control, binding)
+        successful_exit(control)
         assert execution.observe(control, binding)["projection"] == verdict
         assert execution.confirm(control, binding, confirmation) == verdict
+        with pytest.raises(ValueError):
+            execution.confirm(control, binding, confirmation)
