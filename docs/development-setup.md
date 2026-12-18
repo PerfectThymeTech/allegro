@@ -675,6 +675,64 @@ Rendered SVGs are ignored artifacts under `code/tools/test-results/diagrams`.
 Both checks are wired into native CI. Earlier advisory findings were remediated, but workflow
 wiring and local execution are not observed remote-CI evidence.
 
+### Diagnose a slow or failed Mermaid validation
+
+To see where time went, run the same full check with `MERMAID_DIAGNOSTICS=1`.
+Only the exact value `1` adds diagnostics. Unset, empty or other values keep ordinary
+output. Neither mode skips references, diagrams or SVG checks. Run separately from
+the [editor suites](testing.md). On a prepared mirror workstation, use `--no-sync`
+instead of `--locked` for the outer tools command.
+
+```powershell
+$env:MERMAID_DIAGNOSTICS = '1'
+try {
+    uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
+} finally {
+    Remove-Item Env:MERMAID_DIAGNOSTICS
+}
+```
+
+In Bash, prefix the command with `MERMAID_DIAGNOSTICS=1` to enable it for that
+invocation only. If you exported it earlier, use `unset MERMAID_DIAGNOSTICS`.
+
+```mermaid
+flowchart TD
+    A[Check all documents and references] --> B[Prepare renderer once via approved registry]
+    B --> C[Launch next diagram offline]
+    C --> D[Start fresh browser and render]
+    D --> E[Check fresh SVG]
+    E -->|More diagrams| C
+    E -->|All passed| F[Full verification summary]
+    A -->|Error| G[Fail with available context]
+    B -->|Error| G
+    C -->|Error| G
+    D -->|Error| G
+    E -->|Error| G
+```
+
+Read the JSON lines with `event: documentation_timing`. Start with `total` and
+compare `documents`, `preparation` and `rendering` in milliseconds. The rendering
+interval already includes each diagram's `launcher`, `browser_startup`, `render`
+(export through process exit) and `svg` checks. Do not add these to the totals.
+Startup uses the rendering browser's observed readiness, not the version probe.
+`poll_ms` gives the polling interval. If a boundary was missed, `elapsed_ms: null`
+and `outcome: unavailable` mean unknown, not zero or a failed render.
+
+Only `documentation_verified` with a successful exit confirms the full run.
+On failure, read the final `documentation_failed` category. When available,
+`document` is repository-relative, `line` is the one-based opening fence line and
+`diagram_index` is zero-based across the full run. Correct the indicated link,
+heading or diagram; for preparation failures check the approved feed, pinned CLI
+and prepared browser. For a timeout, inspect the last entered phase and stop any
+competing editor suite before running the full check again. Don't raise the deadline,
+enable network access during rendering or reuse an old SVG. Share the category and
+location, not raw child logs, commands or diagram source.
+
+If cleanup also fails, `category` keeps the original cause and `cleanup_failures`
+lists the affected process or profile cleanup steps. A cleanup failure alone also
+fails the run. Check that the validator's own processes have exited and released
+their temporary files before continuing. Do not stop unrelated browser sessions.
+
 ## Mode and Tracing
 
 Runtime settings use the `CALLER_` prefix and are immutable after startup. Local is the

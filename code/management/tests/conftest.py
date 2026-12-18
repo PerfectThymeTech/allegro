@@ -14,6 +14,16 @@ import pytest
 EXPECT_TIMEOUT_MS = 15000 if os.environ.get("CI") else 5000
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    if (
+        os.environ.get("ALLEGRO_MANAGEMENT_PROFILE")
+        and Path(__file__).resolve().parents[4].name == ".local"
+    ):
+        from tests.profile_recorder import activate
+
+        activate(config)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def browser_expectation_timeout() -> None:
     from playwright.sync_api import expect
@@ -195,14 +205,21 @@ def capability_graph() -> dict:
 
 
 @pytest.fixture(scope="session")
-def editor_host_factory():
+def editor_host_factory(pytestconfig):
     path = Path(__file__).resolve().parents[2] / "tools/scripts/smoke.py"
     specification = importlib.util.spec_from_file_location("caller_editor_smoke", path)
     assert specification is not None and specification.loader is not None
     module = importlib.util.module_from_spec(specification)
     sys.modules[specification.name] = module
     specification.loader.exec_module(module)
-    return module.running_configuration_editor
+    recorder = pytestconfig.pluginmanager.get_plugin("management-profile")
+    if recorder is None:
+        return module.running_configuration_editor
+
+    def create_host(**kwargs):
+        return module.running_configuration_editor(phase=recorder.host_phase, **kwargs)
+
+    return create_host
 
 
 @pytest.fixture
@@ -256,7 +273,7 @@ def editor_test_app(tmp_path, monkeypatch, configuration_graph):
 
 
 @pytest.fixture(scope="session")
-def shell_url() -> Iterator[str]:
+def shell_url(pytestconfig) -> Iterator[str]:
     existing = os.environ.get("CALLER_UI_URL")
     if existing:
         yield existing
@@ -267,5 +284,6 @@ def shell_url() -> Iterator[str]:
     module = importlib.util.module_from_spec(specification)
     sys.modules[specification.name] = module
     specification.loader.exec_module(module)
-    with module.running_apps() as urls:
+    recorder = pytestconfig.pluginmanager.get_plugin("management-profile")
+    with module.running_apps(phase=recorder.host_phase if recorder else None) as urls:
         yield urls["ui"]

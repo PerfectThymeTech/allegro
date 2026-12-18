@@ -7,12 +7,13 @@ import shutil
 import socket
 import subprocess
 import sys
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from io import StringIO
 from pathlib import Path
 from threading import Event
 from time import monotonic
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import httpx
 import psutil
@@ -192,6 +193,63 @@ def test_stream_filters_split_and_oversized_records_without_losing_privacy_signa
     assert len(output.tail) == 65536
     with pytest.raises(RuntimeError, match="editor_private_marker_detected"):
         output.check_privacy()
+
+
+@pytest.fixture
+def windows_command(monkeypatch, tmp_path):
+    tools = SMOKE.build_tools()
+    job = Mock()
+    process = Mock()
+    process.poll.return_value = None
+    reader = Mock(ident=1)
+    monkeypatch.setattr(tools, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(tools, "WindowsJob", lambda: job)
+    monkeypatch.setattr(psutil, "Popen", lambda *args, **kwargs: process)
+    monkeypatch.setattr(tools, "Thread", lambda **kwargs: reader)
+    command = tools.owned_process(["worker"], cwd=tmp_path, env={}, marker=b"private-marker")
+    return command, process, reader, job
+
+
+@pytest.mark.parametrize("gone", [psutil.NoSuchProcess(123), ProcessLookupError()])
+def test_fallback_kill_preserves_timeout_after_exit(windows_command, gone):
+    command, process, reader, job = windows_command
+    timeout = subprocess.TimeoutExpired("worker", 1)
+    process.kill.side_effect = gone
+    with pytest.raises(subprocess.TimeoutExpired) as caught:
+        with command as (_, output):
+            output.complete = True
+            output.check_privacy = Mock(wraps=output.check_privacy)
+            raise timeout
+
+    assert caught.value is timeout
+    job.terminate.assert_called_once_with()
+    process.kill.assert_called_once_with()
+    process.wait.assert_called_once_with(timeout=5)
+    reader.join.assert_called_once_with(timeout=5)
+    output.check_privacy.assert_called_once_with()
+    job.kernel.CloseHandle.assert_called_once_with(job.handle)
+
+
+def test_fallback_kill_propagates_denied_termination(windows_command):
+    command, process, _, job = windows_command
+    process.kill.side_effect = psutil.AccessDenied(123)
+    with pytest.raises(psutil.AccessDenied):
+        with command:
+            raise subprocess.TimeoutExpired("worker", 1)
+    job.kernel.CloseHandle.assert_called_once_with(job.handle)
+
+
+@pytest.mark.parametrize("failure", ["process_output_incomplete", "editor_private_marker_detected"])
+def test_fallback_kill_still_checks_output_after_exit(windows_command, failure):
+    command, process, _, job = windows_command
+    process.kill.side_effect = psutil.NoSuchProcess(123)
+    with pytest.raises(RuntimeError, match=failure):
+        with command as (_, output):
+            if failure == "editor_private_marker_detected":
+                output.feed(b"private-marker")
+                output.complete = True
+            raise subprocess.TimeoutExpired("worker", 1)
+    job.kernel.CloseHandle.assert_called_once_with(job.handle)
 
 
 def test_outer_timeout_reaps_nested_editor_group_before_disposal(checkout):
@@ -419,6 +477,74 @@ def test_editor_build_module_override_survives_frontend_reinitialization(monkeyp
     assert not (SMOKE.ROOT / "code/management/test-results/editor-host.log").exists()
 
 
+def test_editor_rebuilds_for_each_origin_and_discards_failed_host_state(monkeypatch, checkout):
+    inputs = [(1, "one"), (1, "one"), (2, "one"), (2, "two")]
+    ports = iter((12000 + 2 * i, 12001 + 2 * i) for i in range(len(inputs)))
+    roots, instances, children, events, stopped = [], set(), [], [], []
+
+    def spawn(command, *, env, **options):
+        fixture = Path(env["CALLER_EDITOR_TEST_FIXTURE"])
+        root = fixture.parent
+        data = json.loads(fixture.read_text())
+        web = Path(env["REFLEX_WEB_WORKDIR"])
+        assert web == root / "web"
+        assert data["origin"] == env["API_URL"] == f"https://127.0.0.1:{data['port']}"
+        if "compile_frontend" in command[-1]:
+            assert stopped == children and root not in roots
+            assert env["CALLER_INSTANCE_ID"] not in instances
+            instances.add(env["CALLER_INSTANCE_ID"])
+            revision, identity = inputs[len(roots)]
+            assert data["graph"] == {"revision": revision} and data["identities"] == [identity]
+            roots.append(root)
+            events.append("compile")
+
+            def wait(*, timeout):
+                web.mkdir()
+                (web / "origin").write_text(data["origin"])
+                events.append("built")
+                return 0
+
+            child = SimpleNamespace(wait=wait)
+        else:
+            assert "run_server" in command[-1] and env["__REFLEX_SKIP_COMPILE"] == "true"
+            assert (web / "origin").read_text() == data["origin"]
+            assert root == roots[-1] and stopped == children
+            with (root / "sessions.json").open("x") as stream:
+                json.dump({data["identities"][0]: {}}, stream)
+            events.append("serve")
+            child = SimpleNamespace(poll=lambda: None, instance=env["CALLER_INSTANCE_ID"])
+        children.append(child)
+        return child
+
+    def client(*, verify, trust_env, **options):
+        assert verify == str(roots[-1] / "certificate.pem") and not trust_env
+        response = SimpleNamespace(
+            headers={"X-Caller-Instance": children[-1].instance}, raise_for_status=lambda: None
+        )
+        return nullcontext(SimpleNamespace(get=lambda url: response))
+
+    monkeypatch.setattr(SMOKE, "free_ports", lambda count: next(ports))
+    fake_commands(monkeypatch, spawn, stopped)
+    monkeypatch.setattr(SMOKE.ssl, "create_default_context", lambda *, cafile: cafile)
+    monkeypatch.setattr(SMOKE.httpx, "Client", client)
+    monkeypatch.setattr(SMOKE, "owns_port", lambda processes, port: processes == children[-1:])
+    for i, (revision, identity) in enumerate(inputs):
+        with pytest.raises(RuntimeError, match="body failed") if i == 0 else nullcontext():
+            with SMOKE.running_configuration_editor(
+                graph={"revision": revision}, identities=(identity,), mode="local"
+            ) as host:
+                assert host["ui"] == host["management"] == f"https://127.0.0.1:{12000 + 2 * i}"
+                assert host["runtime"] == f"https://127.0.0.1:{12001 + 2 * i}"
+                assert host["certificate"] == str(roots[-1] / "certificate.pem")
+                assert host["sessions"] == {identity: {}}
+                host["sessions"][identity]["dirty"] = True
+                if i == 0:
+                    raise RuntimeError("body failed")
+        assert not roots[-1].exists() and stopped == children
+        assert checkout.read_bytes() == b"reviewed"
+    assert events == ["compile", "built", "serve"] * len(inputs)
+
+
 def test_editor_build_failure_reports_only_safe_category(monkeypatch, checkout):
     candidate = "sensitive-editor-fixture-must-not-leak"
     child = SimpleNamespace(wait=lambda **options: 1)
@@ -627,3 +753,105 @@ def test_image_command_decodes_utf8_explicitly(images, monkeypatch: pytest.Monke
 
     monkeypatch.setattr(images.subprocess, "run", execute)
     assert images.docker("version") == "docker-result"
+
+
+@pytest.mark.parametrize(
+    ("failure", "message", "expected"),
+    [
+        ("", "", ["passed", "passed", "passed"]),
+        ("compile", "editor_frontend_build_failed", ["failed", "passed"]),
+        ("compile_timeout", "timeout", ["timeout", "passed"]),
+        ("timeout", "editor_readiness_deadline_exceeded", ["passed", "timeout", "passed"]),
+        ("exit", "editor_process_exited_before_ready", ["passed", "error", "passed"]),
+        ("foreign", "editor_response_from_unowned_process", ["passed", "error", "passed"]),
+        ("exit_cleanup", "cleanup failed", ["passed", "error", "error"]),
+        ("cleanup", "cleanup failed", ["passed", "passed", "error"]),
+        ("body", "body failed", ["passed", "passed", "passed"]),
+    ],
+)
+def test_editor_spans_cover_owned_work(monkeypatch, checkout, failure, message, expected):
+    events, children, roots = [], [], []
+    now = [10]
+
+    def spawn(command, **options):
+        fixture = Path(options["env"]["CALLER_EDITOR_TEST_FIXTURE"])
+        roots.append(fixture.parent)
+        if children:
+            assert json.loads(fixture.read_text())["readiness_deadline"] == 130
+            (fixture.parent / "sessions.json").write_text("{}")
+            if failure == "timeout":
+                now[0] += 121
+
+        def wait(*, timeout):
+            assert timeout == 300
+            if failure == "compile_timeout":
+                raise SMOKE.psutil.TimeoutExpired(timeout)
+            return int(failure == "compile")
+
+        child = SimpleNamespace(wait=wait, poll=lambda: 1 if failure.startswith("exit") else None)
+        children.append(child)
+        return child
+
+    class Stopped(list):
+        def append(self, child):
+            super().append(child)
+            if failure.endswith("cleanup") and len(self) == 2:
+                raise RuntimeError("cleanup failed")
+
+    def record(name, seconds, outcome):
+        if outcome != "incomplete":
+            assert seconds >= 0
+            events.append((name, outcome, roots[0].exists()))
+
+    response = SimpleNamespace(
+        headers={"X-Caller-Instance": "other" if failure == "foreign" else "owned"},
+        raise_for_status=lambda: None,
+    )
+    monkeypatch.setattr(SMOKE, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(SMOKE, "uuid4", lambda: SimpleNamespace(hex="owned"))
+    stopped = Stopped()
+    fake_commands(monkeypatch, spawn, stopped)
+    monkeypatch.setattr(SMOKE, "owns_port", lambda processes, port: processes == children[-1:])
+    monkeypatch.setattr(SMOKE.ssl, "create_default_context", lambda **kwargs: object())
+    client = SimpleNamespace(get=lambda url: response)
+    monkeypatch.setattr(SMOKE.httpx, "Client", lambda **kwargs: nullcontext(client))
+    error = SMOKE.psutil.TimeoutExpired if failure == "compile_timeout" else RuntimeError
+    with pytest.raises(error, match=message) if failure else nullcontext():
+        with SMOKE.running_configuration_editor(
+            graph={}, identities=("one",), mode="local", phase=record
+        ):
+            if failure == "body":
+                raise RuntimeError("body failed")
+    names = ["compile", "cleanup"]
+    if not failure.startswith("compile"):
+        names.insert(1, "readiness")
+    assert events == [(n, s, n != "cleanup") for n, s in zip(names, expected, strict=True)]
+    assert stopped == children and checkout.read_bytes() == b"reviewed"
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_shell_spans_follow_each_host_through_cleanup(monkeypatch, checkout, failure):
+    cleaned, roots = [], []
+
+    def ready(urls, instance, processes):
+        assert instance and len(processes) == 2
+        if failure:
+            raise TimeoutError("smoke_readiness_deadline_exceeded")
+
+    def spawn(command, **options):
+        roots.append(options["cwd"].parents[1])
+        return object()
+
+    fake_commands(monkeypatch, spawn, cleaned)
+    monkeypatch.setattr(SMOKE, "wait_ready", ready)
+    for _ in range(2):
+        events = []
+        with pytest.raises(TimeoutError, match="smoke_readiness") if failure else nullcontext():
+            with SMOKE.running_apps(phase=lambda *args, log=events: log.append(args)):
+                assert roots[-1].exists()
+        assert [(name, status) for name, _, status in events if status != "incomplete"] == [
+            ("readiness", "timeout" if failure else "passed"),
+            ("cleanup", "passed"),
+        ]
+        assert not roots[-1].exists()
+    assert len(cleaned) == 4
