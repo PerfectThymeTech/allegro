@@ -91,9 +91,26 @@ exclusion, and for production call paths alert delivery, before release.
 
 All infrastructure MUST be defined in Terraform, with pinned Terraform and provider versions and
 a committed lock file. Changes MUST pass formatting, validation and security checks, document
-impact and recovery, and receive independent plan review before apply. State MUST use an
-access-controlled, encrypted, locked remote backend; state and plan files MUST NOT be committed
-or logged. Another IaC tool requires an amendment.
+impact and recovery, and receive independent plan review before apply except for the routine
+development runs below. State MUST use an access-controlled, encrypted, locked remote backend;
+state and plan files MUST NOT be committed or logged. Another IaC tool requires an amendment.
+
+**Routine Azure development.** Reversible changes in designated non-production development
+or integration environments MAY use one run for plan and apply. This includes private storage,
+private networking and synthetic test resources within existing trust and privilege boundaries.
+Require isolated state, only synthetic or non-personal test data, bounded cost and exposure,
+and a rollback or cleanup plan. Production, sensitive activation, real data, irreversible
+effects, expanded trust or privileges, unbounded shared exposure or uncertain isolation MUST
+follow the independent review and separate authorization rules in the evidence matrix.
+
+One deliberate invocation by an authorized maintainer for a reviewed target, scope and exact
+commit authorizes **both plan and apply**, without another reviewer or approval step. Use
+`main` or, before merge, an exact PR revision in an isolated development/test environment.
+Trusted automation independent of the PR MUST enforce least privilege, check planned effects
+and cost against that scope, apply only the verified saved plan bound to the run, commit,
+inputs and target, and verify the result. Stop on failed checks or drift; changes require
+a new invocation. Untrusted PR code MUST NOT direct privileged execution or receive delivery
+credentials. Never extend privileges to forks or deploy on PR events or merge alone.
 
 An administrative prerequisite Terraform cannot or should not perform MAY run as a reviewed,
 idempotent script with a preview mode, and a one-time manual data-plane rollback step MAY follow
@@ -125,13 +142,18 @@ Record the highest applicable track and rationale before implementation:
 
 - **Enhanced** for changes to trust boundaries, sensitive data handling, infrastructure,
   irreversible writes or material cost. Add threat, failure, cost and recovery analysis.
-  Each affected domain owner MUST independently review the design before approval unless
-  the disabled increment exception below applies.
+  Each affected domain owner MUST independently review the design before approval, subject
+  to the routine infrastructure and disabled increment rules below.
 - **Compact** only for a localized restoration of an existing requirement without enhanced
   risk or a new commitment. A short `spec.md` MAY include the plan and tasks inline. Cite the
   requirement, reproduction, expected result and bounded fix. Write the failing regression first.
 - **Standard** otherwise. Standard and enhanced changes require `spec.md`, `plan.md` (**how**)
   and `tasks.md` with requirement-to-test traceability.
+
+**Routine infrastructure.** Ordinary maintainer approval of scope, design and tasks (XI)
+covers infrastructure within VIII's development limits; infrastructure alone requires no
+independent domain sign-off. Other Enhanced risks still require their own reviews. Publishing
+a proposal or artifact (XV) neither requires these reviews nor authorizes implementation.
 
 **Disabled increment exception.** For a reversible pre-production increment, a human MAY
 defer only the Enhanced domain design reviews until after implementation and merge. Before
@@ -143,13 +165,16 @@ with the design and tasks (XI).
 Before merge, tests and configuration comparisons MUST prove the feature is off by default
 and in every environment, that absent or invalid settings, upgrades and rollback preserve
 existing behavior, and that there are no new live effects, including changes to privacy,
-access grants, provisioning, writes or cost. A flag alone is not proof. Each affected owner
-MUST complete any deferred independent review of the resulting design and record the decision
+access grants, provisioning, writes or cost. A flag alone is not proof. Routine publication
+(XV) is not a live effect. An isolated VIII test MUST stay outside the deferred capability,
+leave it off and demonstrate cleanup before claiming inactivity. Each affected owner MUST
+complete any deferred independent review of the resulting design and record the decision
 against the revision before first activation or any affected live operation, whichever comes first.
 
 Reassess on new evidence or changed scope. If uncertain, use the higher track. Active effects
-or uncertainty about isolation or reversibility rule out deferral. Stop affected work until
-the required reviews, evidence and renewed human approval cover any escalation.
+of the deferred capability or uncertainty about isolation or reversibility rule out deferral.
+Stop affected work until the required reviews, evidence and renewed human approval cover
+any escalation.
 
 ### XI. Humans Own Intent and Decisions
 
@@ -164,7 +189,9 @@ acknowledgment. Cite the decision and regression evidence. Ambiguity, risk accep
 to scope, acceptance criteria, design decisions, privacy, security, safety, cost or external
 commitments MUST return to a human. Reopen affected gates and dependent decisions and obtain
 fresh approval before proceeding. CRITICAL and HIGH analysis findings MUST be fixed, never
-accepted. Only a human may accept an assessment verdict or merge a PR.
+accepted. Only a human may accept an assessment verdict or merge a PR. Design approval is
+not a deployment instruction; a development invocation (VIII) does not approve a merge or
+authorize activation.
 
 ### XII. Retired (merged into IX)
 
@@ -183,8 +210,9 @@ Since 3.0.0, test-first acceptance is part of Principle IX. The number stays res
   acceptance criteria, dependencies, remaining work and activation owner. Reuse unchanged design
   evidence, not blanket approval. Each increment MUST work independently with its new capability
   off by default. Prove absent or invalid configuration and upgrades preserve existing behavior
-  without new side effects. Otherwise block merge. Activation is a separate human decision;
-  merging a part does not complete the parent.
+  without new side effects. An isolated development test (VIII) does not replace this proof.
+  Block merge without it. Activation is a separate human decision; merging a part does not
+  complete the parent.
 
 ### XIV. Separation of Duties
 
@@ -196,6 +224,8 @@ Unresolved findings block merge. No disposition may waive a mandatory control.
 
 Independent reviewers MUST recheck changed behavior, affected dependencies and related findings.
 Reuse unaffected evidence; repeat full review if impact is uncertain. Required CI still runs.
+Invoking a routine development run (VIII) is authorization, not self-review; neither that
+run nor routine publication (XV) replaces or relaxes PR review.
 
 ### XV. Secure Supply Chain and Agent Credentials
 
@@ -210,6 +240,15 @@ constraint, because distribution indexes keep only the latest release. This hold
 every image build in CI and every publication scans the built image and fails on any HIGH or
 CRITICAL finding. The minimum MUST change only through a reviewed pull request, with an adjacent
 comment saying why it exists.
+
+**Routine publication.** Building, scanning, publishing source or infrastructure as code and
+publishing immutable commit-addressed images or artifacts, including on a `main` push with
+a feature disabled, require no extra human or domain approval. Distribution alone is not
+deployment, activation, release or an affected live operation. Trusted publishers MUST enforce
+required scans, verify integrity and source provenance, prevent artifact overwrites and
+conflicting writes, and respect incident and operational holds. Stop if controls are unverified.
+Promotion, release tags, registry repairs and automatic deployment are not authorized by this
+rule. Any accompanying operational effect requires its own authorization **before** the trigger.
 
 ### XVI. Simplicity and Traceability
 
@@ -254,10 +293,12 @@ from simulations. If one action crosses several boundaries, meet **all** of them
 
 | Before | Required evidence and decision |
 | --- | --- |
-| Design approval | Spec: behavior, sensitivity, failures, measurable acceptance and documentation. Plan: track, Azure feasibility (I), call targets (VI), affected contracts, Terraform, threats, controls, tests and rollback. Complete domain reviews or document the permitted deferral (X) for human approval (XI). |
+| Design approval | Spec: behavior, sensitivity, failures, measurable acceptance and documentation. Plan: track, Azure feasibility (I), call targets (VI), affected contracts, Terraform, threats, controls, tests and rollback. Apply X's routine infrastructure rule, complete remaining domain reviews or document the permitted deferral for human approval (XI). |
+| Routine publication | Enforce XV's scans, provenance, integrity, immutable artifact writes and holds. No additional approval, including for a disabled increment. |
 | Merge | Prove correctness, regression coverage, safe defaults and any claimed inactivity (IX, X, XIII). Pass CI, secret and dependency scans (XV), applicable policy and Terraform checks, independent code and spec reviews (XIV) and `SDD gates`. Human merge MUST NOT activate unqualified behavior. |
-| First activation or affected live operation, whichever comes first | For a deferral (X), complete all deferred reviews and resolve findings before any such action, including publication, live planning, provisioning, deployment or live qualification. Obtain separate human authorization for the action. |
-| Terraform plan / apply | An environment reviewer other than the run author approves planning, then reviews the exact plan, impact, cost and recovery before separately approving apply. Apply only that verified plan; changes require fresh review. Verify deployed state afterward. |
+| Routine development plan / apply | One authorized maintainer invocation under VIII covers both steps, including isolated pre-merge PR testing. Bind the plan to the target and revision; record the result and any recovery or cleanup afterward. |
+| All other Terraform plan / apply | An environment reviewer other than the run author approves planning, then reviews the exact plan, impact, cost and recovery before separately approving apply. Apply only that verified plan; changes require fresh review. Verify deployed state afterward. |
+| First activation or affected live operation, whichever comes first | For a deferral (X), complete all deferred reviews and resolve findings before activating or undertaking affected live planning, provisioning, deployment or qualification. Obtain separate human authorization for the action. Neither distribution alone (XV) nor an isolated test outside the deferred capability (X) triggers this gate. |
 | Activation | Verify actual quota, connectivity, access, privacy, monitoring, rollback and applicable accessibility and behavior checks. Require explicit human authorization for the environment and audience. Restrict live qualification to approved tests; disable or roll back on failure. |
 | Production release | Before exposure, a maintainer MUST verify applicable live results, security dispositions (II), privacy and jurisdictional obligations, load and failure targets (VI), alerts (VII), WCAG 2.2 AA (XVII), agent evaluations or the XVIII transition check, runbooks and rollback, then explicitly approve release. |
 
@@ -274,12 +315,12 @@ MINOR for new or expanded guidance, PATCH for clarifications) and the last-amend
 ratification date. Follow-ups to dependent guidance go in separate pull requests; retired numbers
 aren't reused. Deviations outside a principle's own exception path require an amendment.
 
-Approved work retains its criteria, evidence deadlines and controls. After adoption, new or
-revised scope awaiting approval, including in-flight work, MAY use X within existing gates.
-For a revision, update the affected artifacts, reopen dependent gates, repeat clarification
-and analysis, and obtain fresh human approval of the design and tasks before resuming (XI).
-No retroactive waiver, gate bypass or operational authorization follows. Until separately
-adopted procedures enforce a new track or delegation, maintainers MUST keep the existing
-gates and artifact requirements.
+Approved work retains its criteria, deadlines and controls until reconciled. After adoption,
+new and in-flight work MAY use VIII, X and XV. For changed commitments, update the affected
+artifacts, reopen dependent gates, repeat clarification and analysis, and obtain fresh human
+approval of the revised design and tasks before resuming (XI). Explicit holds remain until
+their owners lift them. No retroactive waiver, gate bypass or operational authorization
+follows. Keep existing gates, artifacts, workflow and environment protections until separately
+adopted procedures enforce the applicable rules.
 
-**Version**: 5.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-17
+**Version**: 6.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-18
