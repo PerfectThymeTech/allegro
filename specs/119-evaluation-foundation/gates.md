@@ -4,7 +4,7 @@ issue: 119
 awaiting: agent
 clarify: passed
 clarify_rounds: 5
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 6
@@ -168,3 +168,4 @@ No remote metadata change is part of this proposal.
 - 2026-12-18 — Merge validation at 14219e25: evaluation remains in quick and full suites alongside management profiling. 94 targeted checks passed; opt-in real Mermaid regression timed out in the unchanged upstream renderer on its own synthetic example. No timeout or isolation change. Management type checks and document links passed. Draft evidence only; no green CI or merge readiness inferred.
 - 2026-12-18 — Scope revision from 5d3a3e59: maintainer selected an empty storage-only increment in #183. Reopen all affected gates. #273 owns Option A, permissions, retention, deletion and activation; #119 remains the parent. Prior approvals, reviews, deferrals and completion counts do not approve this revision.
 - 2026-12-18 — Clarify round 5: human selected empty private storage only. The combined review question is superseded here, not answered or waived. #273 updated in place under open parent #119. Fresh scan clear, no deferrals, 16/16 checklist; no role, deletion or activation decisions in scope. No implementation until fresh approval.
+- 2026-12-18 — Changed plan: storage-only contract, seven private empty additions, no activation settings, role targets, expiry or deletion, explicit removal of mixed code, tests and documentation after approval. Shared state, inherited grants, cost and rollback need evidence before any operation. No new authority.
