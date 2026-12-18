@@ -1,39 +1,36 @@
 ---
 feature: 127-app-shell-v2
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Answered questions: clarify round 1
+# Open question: implementation approval
 
-[Maintainer response](https://github.com/PerfectThymeTech/allegro/pull/282#issuecomment-7849929130):
-Q1: A, Q2: A. See [Clarifications](spec.md#clarifications).
+Reply on [PR #282](https://github.com/PerfectThymeTech/allegro/pull/282)
+with `@copilot approve` or describe the changes you want in an `@copilot`
+comment. The [clarification answers](spec.md#clarifications) are incorporated.
 
-## Q1: What stays visible as the shell narrows
+## Q1: Approve the inactive five-page shell
 
-**Question:** Should the header show the environment and current page at every width, hiding the tenant first when space runs out? (FR-006–FR-009)
+**Question:** Do you approve the spec, plan, and tasks for implementation?
 
-Why it matters: Users need to recognize where they are even when the sidebar collapses.
+Why it matters: Approval starts implementation, not deployment or activation.
 
-**Recommended:** Option A - Keep the issue's layout: a sticky environment pill, tenant › page and theme control above the content, with navigation and account on the left. This keeps the current page visible at 360 px.
+**Recommended:** Option A - Build and test the signed-in shell on an isolated host. Keep the shipped release on the current shell and the integration tenant name unset.
+
+Review the [spec](spec.md), [plan](plan.md), [contract](contracts/shell.md)
+and [tasks](tasks.md) at [4a5ef87](https://github.com/PerfectThymeTech/allegro/tree/4a5ef873c3d22fed92c85704170a33babff69668/specs/127-app-shell-v2).
+The change preserves page content and permissions. It covers legacy bookmarks,
+session privacy, role enforcement, account navigation, both themes, accessible
+responsive layouts and rollback. Keep the environment and current page visible;
+hide the tenant first. No live badges, page redesign or new privileges.
+
+The environment owner supplies the reviewed tenant name in a separate
+activation change. The shell owner checks visual fit in `int` after activation
+and before release. No required merge checks or independent reviews are deferred.
 
 | Option | Description |
 | --- | --- |
-| A | Full sidebar above 1180 px, icon rail with avatar at 768–1180 px, full sidebar via Menu below 768 px. Hide the tenant before the page name. |
-| B | Use the same navigation transitions but move the tenant to a second header row when space runs out. This keeps both names visible at the cost of content height. |
-
-## Q2: Integration tenant display name
-
-**Question:** When should the environment owner supply the approved organization name for the signed-in integration breadcrumb? (FR-005)
-
-Why it matters: Integration has a tenant ID but no display name, and a sample name could misidentify the organization.
-
-**Recommended:** Option A - Require an explicit, reviewed name in the environment settings before enabling v2. Test the full flow with synthetic labels now without guessing a real identity.
-
-| Option | Description |
-| --- | --- |
-| A | Leave the integration label unset and v2 inactive in this change. The environment owner supplies the name in the separately reviewed activation change, before visual checks in integration. |
-| B | Include the approved nonsecret label in this change, still inactive until authorized. Reply `Q2: B` followed by the exact label (up to five words) suitable for source control. |
-
-Neither option uses a tenant ID, account domain or example name as a fallback.
+| A | Approve: start implementation within these bounds. |
+| B | Request changes: describe the change before implementation. |
