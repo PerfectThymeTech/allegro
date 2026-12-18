@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "(code/tools/.venv/bin/python code/tools/scripts/publication_hooks.py install && code/tools/.venv/bin/python code/tools/scripts/publication_hooks.py verify) 2>/dev/null || { echo '{\"additionalContext\":\"publication_hooks_unavailable: stop checkpointing; prepare tools and rerun publication_hooks.py install and verify before publishing.\"}'; exit 1; }",
+        "powershell": "$python = 'code/tools/.venv/Scripts/python.exe'; if (Test-Path $python) { & $python code/tools/scripts/publication_hooks.py install 2>$null; if ($LASTEXITCODE -eq 0) { & $python code/tools/scripts/publication_hooks.py verify 2>$null; if ($LASTEXITCODE -eq 0) { exit 0 } } }; Write-Output '{\"additionalContext\":\"publication_hooks_unavailable: stop checkpointing; prepare tools and rerun publication_hooks.py install and verify before publishing.\"}'; exit 1",
+        "timeoutSec": 30
+      }
+    ]
+  }
+}

@@ -107,40 +107,7 @@ def press_mute_when_no_audio_is_queued(page: Page) -> None:
 
 def runtime_events(host: dict, limit: int = 16) -> list[str]:
     # The runtime's own account of a session's end, which the browser assertion cannot show.
-    keep = {
-        "test.admission",
-        "test.relay",
-        "test.work",
-        "test.session",
-        "test.cleanup",
-        "test.alert",
-        "test.latency",
-    }
-    rows = []
-    for line in Path(host["log"]).read_text(encoding="utf-8", errors="replace").splitlines():
-        try:
-            value = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(value, dict) and (
-            value.get("event") in keep or str(value.get("event", "")).endswith(".failure")
-        ):
-            rows.append(
-                " ".join(
-                    str(value.get(key, ""))
-                    for key in (
-                        "timestamp",
-                        "service",
-                        "event",
-                        "outcome",
-                        "reason_code",
-                        "value",
-                        "error_class",
-                        "error_code",
-                    )
-                ).strip()
-            )
-    return rows[-limit:]
+    return [" ".join(row.values()) for row in host["events"]()[-limit:]]
 
 
 def print_failure_context(page: Page, host: dict) -> None:

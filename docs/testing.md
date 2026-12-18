@@ -5,16 +5,43 @@ environment. No test is skipped or weakened for speed.
 
 | Tier | Command | Content |
 |------|---------|---------|
-| Quick | `uv run --project code/tools python code/tools/scripts/ci.py quick` (or `pytest -m quick` in `code/backend` or `code/management`) | Unit and contract tests that build no frontend and start no host |
+| Quick | `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` | Unit and contract tests that build no frontend and start no host |
 | Full | `ci.py test` and `pytest code/tools/tests` | Every test, including integration, owned-host and browser cases (the required gate) |
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |
+
+Use the [prepared environments](development-setup.md#frontend-and-browser-preparation) and
+run from the repository root. Do not start management pytest or Reflex in the tracked
+project. Quick tests initialize only the web skeleton; the full suite initializes a fresh
+project before pytest. Each invocation uses current working inputs and its own ignored
+directory. A `frontend_lock_conflict` preserves the original edits: inspect them and retry.
+
+On failure, `management_pytest_failed` reports at most eight JSON records. Each
+identifies a repository-relative management test path and function verified against
+the Git index, the failed outcome and, when recognized, a fixed exception class.
+Parameter IDs and values, assertion and exception text, captured output, local
+settings and tracebacks are never forwarded. The disposable pytest invocation
+disables the node-ID cache. An unverifiable location is omitted; if none can be
+verified the command still fails with `unclassified`.
 
 The full management suite takes several minutes because it builds a frontend and starts an owned
 runtime process for each editor host (the compiled frontend bakes in the host's origin port, so it
 is not shared between hosts). The editor-host cases are timing-sensitive: do not run other heavy
 commands (the documentation render, another suite) at the same time, because a build or startup
 that exceeds its deadline fails the test.
+
+To opt in **locally**, run `uv run --project code/tools --no-sync python code/tools/scripts/ci.py profile`
+from the repository root on a quiet, prepared machine. It runs the same `frontend` and
+`test` sequence once, in separate disposable projects, without splitting either suite.
+Only the full management pytest child receives a fresh recording key and isolated
+Playwright output. Only validated profile data returns from its workspace.
+Open `code/management/test-results/management-profile-v1.md` for
+ranked modules and the ten slowest tests; the adjacent `.json` includes all collected tests.
+Export is separate from management elapsed time. Host timings overlap pytest phases.
+Missing cache signals mean `unknown`, not cold. Interrupted runs can leave partial results.
+The command does not append a CI summary or upload files. On `profile_output_conflict`,
+preserve the concurrent edit and inspect it before retrying; use ordinary validation
+without `profile` to disable recording. Share only validated reports, not diagnostics.
 
 Browser assertions wait 5 s on a workstation and 15 s when `CI` is set, because CI runners are
 slower; the assertions themselves are the same. Each console case (text and speech) runs as its own
@@ -23,12 +50,107 @@ not fail the cases after it. The speech cases use "Mute input" and "Mute output"
 
 Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-markers` is on.
 
+## Offline management comparison
+
+Use already collected evidence only. Put two validated v1 profile files and a
+`pair.json` array of two [observations](../specs/269-browser-test-profiling/contracts/profile.md#offline-tools)
+in an ignored `test-results/` directory. Use plain JSON filenames there, not links,
+URLs or paths. From the repository root:
+
+```text
+uv run --project code/tools --locked python code/tools/scripts/management_profile.py compare test-results/pair.json
+```
+
+Provide trusted run metadata: the tool checks consistency locally, not GitHub provenance.
+Bind each profile to its own run, attempt, OS, cache kind, outcome and suite time.
+Match one full Ubuntu and one full Windows observation by repository, actual checkout
+SHA, workload and variant. A PR head alone is not the tested merge commit. Different
+run numbers are normal. A full Ubuntu main run at the tested SHA can witness parity.
+Success prints the matched count. A nonzero exit indicates invalid or missing evidence,
+failed work or parity drift. Inspect the category and safe IDs, correct the input or
+report the gap. Never dispatch a replacement, drop a failing case or share raw logs.
+
+The tooling recognizes Foundation CI (`ci.yml`, `native`, Linux) and Windows
+validation (`windows-validation.yml`, `windows`, Windows, scheduled or manual).
+Recognition does not enable recording. Ordinary `frontend`, `test`, `quick`
+and direct pytest runs never opt in, even with an old key or prior report.
+Legacy native Windows profiles remain readable but do not count as nightlies.
+
+Time Ubuntu PRs from workflow creation to
+`Project checks`, and Windows nightlies from workflow creation to Windows validation
+completion. Include queueing once. Compare only like workloads, events, runner images,
+tiers and verified restore patterns, with at least ten distinct green first attempts
+per variant in each group. Manual runs cannot fill a nightly gap; unknowns still count
+for parity, never for timing. Missing artifacts or an unmatched checkout cannot prove a gain.
+
+Only an optimized **nightly Windows job p95 above 35 minutes** warrants a separate
+pilot decision. Keep Ubuntu whole. If separately authorized, balance whole modules by
+measured duration, flag unknown durations and skew, and verify two nonempty Windows
+partitions cover the unsplit inventory exactly once. Any failure or unexpected skip
+must fail Windows validation, not create a Windows PR requirement. The
+[rollback criteria](../specs/269-browser-test-profiling/contracts/profile.md#separate-pilot-acceptance-contract-not-authorized-here)
+require a three-minute median PR improvement, no worse p95, at most 10% extra total
+cost and no new flakes. Nightly completion cannot prove PR latency; retain the unsplit
+path without qualifying evidence and a separate decision.
+
+### Compare benchmark observations offline
+
+The `benchmark` command reads an observation array and its adjacent profiles.
+It does not start tests, retrieve artifacts, or write results to the repository.
+
+```text
+uv run --project code/tools --locked python code/tools/scripts/management_profile.py benchmark test-results/observations.json
+```
+
+Use the [observation contract](../specs/269-browser-test-profiling/contracts/profile.md#offline-tools).
+Supply `revision` as the full lowercase tested SHA and `run_id` as a decimal string.
+Use `tier: full`, the workflow filename and the job identifier. In `jobs`, provide
+each billed job once with unique `job_id` (the measured one matches `job`), `runner`
+(`windows` or `ubuntu`), UTC `created_at`, `started_at`, `completed_at`,
+`billed_minutes` and a consistent `unit_rate` per runner class. Use `new_flake`
+true, false or null for unassessed. Do not include raw logs or historical aggregates;
+keep those aggregates separate as context. An interrupted profile is `incomplete`;
+its observation can record `cancelled`.
+
+Read JSON from stdout. `counts` reports overlapping categories, including missing
+profiles, unmatched or ambiguous nightlies, unknown cache evidence and reruns.
+`cohorts` uses an opaque group ID shared across variants. It reports sample counts,
+median and nearest-rank p95 in seconds, total billed minutes per runner class and
+average normalized cost per run. `sufficient` applies to one group, not both
+platforms. Check `complete` before interpreting target indicators. An incomplete
+comparison exits nonzero; invalid inputs can instead return a diagnostic on stderr.
+Check the source metadata or report the missing evidence. A complete comparison is
+not authorization to change setup or adopt a pilot.
+
+## Package history in CI
+
+**Candidate package history** must succeed for `Project checks` on drafts and ready PRs.
+Both history jobs use pinned Python 3.14.10 with `-I -S` and only the standard
+library. Neither installs project packages or resolves the locks it inspects.
+A prior test pass, reused build or clean final lock cannot replace the
+[commit, push and candidate checks](development-setup.md#package-origin-checks).
+An introduction followed by a revert still fails. The guard links to
+[package origin recovery](security.md#package-origin-recovery) for any history match.
+Range checks also report the introducing commit SHA; full-history scans omit the SHA.
+Missing ancestry or a test merge with the wrong parents also blocks the candidate.
+After the range check, the guard scans reachable blobs in the isolated candidate's full
+ancestry, including binary or merge-only content in the base history.
+
+The same job checks the merge group's changes from its base, or the full tested history
+on a push to `main`. Manual dispatch must resolve the selected head to one open PR and
+its current test merge. It also runs **Repository package history** separately across
+all branches and tags. In addition to the local guard, `check --require-complete`
+inspects reachable blobs, including binary files and merge resolutions that a text
+diff can miss. An unrelated contaminated branch fails that report even when the
+candidate passes. The report is not a `Project checks` dependency; `Harness checks`,
+`SDD gates` and `Dependency review` remain independent required checks.
+
 ## Windows validation
 
 Mandatory Windows execution is suspended indefinitely, with no automatic expiry.
 [Foundation CI](../.github/workflows/ci.yml) keeps all Ubuntu checks on draft and ready PRs,
 merge groups, `main` pushes and its normal dispatch (target exactly one open PR head).
-`Project checks` still requires success from native Ubuntu, images, Terraform and E2E;
+`Project checks` requires success from native Ubuntu, images, Terraform, E2E and candidate history;
 skips, cancellations and failures do not pass. `Harness checks`, `Dependency review` and
 `SDD gates` remain independently required. No tests, platform-specific feature acceptance
 or release evidence requirements change. Ubuntu success is not Windows evidence.
@@ -81,6 +203,15 @@ before relying on the restored gate. No ruleset change is needed.
 
 ## Management browser suites
 
+Only a failed synthetic local editor compile with the production-build failure marker
+on a Windows Actions runner produces a handoff. In that same run and attempt, the
+prepared tools command `uv run --project code/tools --no-sync python code/tools/scripts/ci.py diagnostics`
+can consume it once. It rejects missing, stale, oversized (over 256 KiB), linked or
+unexpected records and runs both origin and secret checks. It retains only the run and
+attempt, fixed marker, phase, bounded byte count, encoding and traceback flags and
+allowlisted Node error in `code/tools/test-results/diagnostics/editor-build.log`.
+There is no upload step. Never substitute an old host log or upload raw output.
+
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
 The host signs in fixture users with any role mix (`/_test/login/<name>?roles=editor+tester`, with
 optional short session and token lifetimes), answers the sign-in redirect itself, serves a runtime
@@ -120,14 +251,14 @@ or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in
 With the locked environments and Chromium prepared, run from the repository root:
 
 ```bash
-uv run --directory code/management --locked python -m pytest tests/unit/test_controls.py tests/unit/test_theme.py tests/unit/test_theme_css.py
-uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_controls.py
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
 ```
 
 The browser fixture signs in as `controls-editor` on the management origin and opens `/gallery`
-on the fixture UI origin. Never target a deployed console. To inspect the examples, set
-`PWDEBUG=1` in a graphical session, append `--headed --tracing=off -k gallery_switches_theme`
-to the browser command and step past gallery navigation. Pause before teardown. Use the theme
+on the fixture UI origin. Never target a deployed console. To inspect the examples, start
+the [interactive editor](development-setup.md#published-browser-test-setup), sign in with
+the emitted fixture URL and open `/gallery` on that same origin. Use the theme
 button to check all six groups and **Run setup**, **Conversation timing** and **Agent editor**
 in light and dark without losing edits.
 
@@ -169,8 +300,8 @@ After [development setup](development-setup.md), prepare the frontend and Chromi
 Run these suites serially from the repository root; each builds its own frontend.
 
 ```bash
-uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
-uv run --directory code/management --locked python -m pytest -m browser tests/browser/test_display.py tests/browser/test_status_page.py
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py frontend
+uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
 ```
 
 `gallery_host` uses `editor_host_factory` with a local fixture identity and synthetic data.
@@ -192,8 +323,8 @@ refreshing the sample must not fetch data. Compare all 52 symbols at four sizes 
   keyboard focus and 24 CSS px targets or equivalent spacing. Repeat with reduced motion
   and forced colours. Exercise the [grid keys](management-frontend.md#tables-and-selection)
   and verify focus, selection and removal independently in two grids.
-- For a manual pass, add `--headed -k gallery_switches` to the pytest command and pause
-  in the debugger after navigation, while the fixture host is still running. With a screen
+- For a manual pass, use the [interactive editor](development-setup.md#published-browser-test-setup)
+  and open `/gallery` on the fixture origin after sign-in. With a screen
   reader, verify heading levels, KPI judgement, column names and selection, individual
   pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
   Record the browser, screen reader and results; accessibility snapshots alone are not speech.

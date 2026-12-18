@@ -272,6 +272,91 @@ public download/build/scanner evidence remains pending. TLS failures are not byp
 management again has 24 root-prerender errors, so merge/release remains blocked despite the
 passing source/private-URL guard and tools tests. Draft source review is separately authorized.
 
+## Package origin recovery
+
+**Stop publication.** A clean tip or a revert does not remove an origin from earlier
+commits. Pause pushes, agent checkpoints, merges and releases for the affected branch.
+Notify the maintainer and coordinate with everyone using the branch. Share only the
+fixed diagnostic and commit IDs, never matching lines, local settings or raw logs.
+If only the index is affected, correct and re-stage the file and repeat the
+[commit check](development-setup.md#install-publication-hooks); no history repair is needed.
+
+**If the only clue is `publication_history_contains_private_origin see
+docs/security.md#package-origin-recovery`**, do not assume the current branch introduced
+it. Use a restricted, complete checkout of the failing snapshot with all branches
+and tags. Include the exact detached candidate SHA if applicable. Keep the output of
+`git for-each-ref --format='%(objectname) %(refname)'` and `git rev-parse --verify HEAD`
+private. Reconcile this inventory with the advertised remote heads and tags and the
+tested SHA. Stop on missing objects, shallow history or ref drift. Do not print patches,
+matching lines, configuration or raw ref names in CI.
+
+For each distinct object ID (including HEAD), set `tip` to that full hex ID in Bash
+or Git Bash. From the checkout root run this read-only probe with the reviewed guard
+and Python 3.14.10. The zero destination asks for the entire ancestry, including
+side parents; it does **not** contact a remote or move a ref.
+
+```bash
+printf 'HEAD %s refs/heads/recovery-probe %0*d\n' "$tip" "${#tip}" 0 |
+  python -I -S code/tools/scripts/check_publication.py outbound
+```
+
+Exit 0 clears only that tip. On the fixed history failure, map the tip back to **all**
+matching refs in the inventory and record the reported introducing SHA. The probe
+peels annotated tags to commits and reports the first introduction per tip. Repeat
+for every tip. Stop for maintainer investigation on any other failure, a non-commit
+tag, no matching tip, or a discrepancy with the original scan. Keep affected tags
+and detached merges frozen; identify their owning branches and never move the tags.
+Use the recorded PR base if its probe passes. If that base is affected or there is
+no PR, inspect `git rev-list --parents -n 1 INTRODUCING_SHA` (IDs only) and probe the
+parent before proposing it as a clean `BASE`. A root, multiple parents, another
+match or an uncertain boundary requires an explicit maintainer baseline decision.
+
+For published commits, the maintainer leads these steps. Substitute the actual branch
+and full IDs for `BRANCH`, `BASE`, `OLD` and `NEW` below.
+
+1. **Freeze the evidence.** Read `git ls-remote --exit-code origin refs/heads/BRANCH`
+   from the source repository. Record its single exact head `OLD`, the PR, base SHA
+   `BASE` and introducing SHA in a restricted incident record outside the checkout.
+   With complete history, record `git rev-parse "OLD^{tree}"` and every SHA from
+   `git rev-list --reverse BASE..OLD`, including side parents and reverts. Preserve
+   earlier published heads and IDs from PR, CI and release records too. Stop if the
+   head differs from the PR or any required object is missing.
+2. **Prepare a separate replacement.** With maintainer approval, start at a verified
+   clean base in an isolated workspace. Recreate only the reviewed changes in new
+   commits, excluding the introduction and its compensating revert. Keep the original
+   refs intact. If the recorded final tree still contains the origin, stop and agree
+   on a corrected baseline with the maintainer before proceeding.
+3. **Compare trees and recheck the head.** Record the replacement SHA `NEW` and
+   compare `git rev-parse "NEW^{tree}"` with the recorded tree ID. They must match
+   exactly, including modes and unrelated files. Repeat the remote head lookup.
+   Stop on a missing ref, a different SHA (even with the same tree) or any tree
+   mismatch. Reconcile changes with contributors and repeat from a new snapshot.
+4. **Verify from scratch.** In an empty directory, use `git init`, then
+   `git fetch --no-tags REPLACEMENT_PATH NEW` from the local replacement repository
+   and `git checkout --detach NEW`. Confirm `git rev-parse HEAD` and its tree against
+   the record. With the [prepared tools](development-setup.md#locked-python-preparation),
+   run both checks below. A missing object, shallow history or nonzero exit blocks
+   handoff. Keep the old SHA inventory alongside the replacement IDs and results.
+
+   ```text
+   uv run --project code/tools --no-sync python code/tools/scripts/check_publication.py index
+   uv run --project code/tools --no-sync python code/tools/scripts/check_publication.py check --require-complete
+   ```
+
+5. **Hand off, do not publish automatically.** Reconfirm `OLD` immediately before
+   any maintainer action. Prefer a new reviewed branch. No blanket allowlisting,
+   automatic history rewrite or force push is part of this procedure. Any exceptional
+   rewrite or force push is a separate, manual, explicitly maintainer-approved decision.
+   Require fresh push and candidate checks on the replacement and review the separate
+   repository-wide result. A clean replacement does not clear other published refs.
+
+To rehearse without touching any published ref, run the following from the repository
+root. The test uses only disposable local repositories, including its simulated remote.
+
+```text
+uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_publication.py -k package_origin_recovery
+```
+
 ## CI Browser Sandbox Boundary
 
 The user explicitly approved selecting installed Google Chrome only for native Ubuntu GitHub
