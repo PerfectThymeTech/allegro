@@ -1,7 +1,7 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 6
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 10
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 10
@@ -39,11 +39,13 @@ on the human's behalf.
 
 ## Proposed review deferral
 
-**Renewed deferral requested, not approved.** The same accountability,
-proof and rollback conditions below apply to the [revised design](plan.md#review-decisions-of-2026-12-18)
-and T072–T077. No new environment, live authority, trust source or workflow
-is enabled. Only the [prior scope](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656)
-received a deferral. For that scope, @marvinbuss
+**Renewed deferral explicitly approved, reviews outstanding.** On 2026-12-18
+@marvinbuss [approved](questions.md) the [revised design](https://github.com/PerfectThymeTech/allegro/tree/6ca46eabddc6baef0bfdf7d975611de7fcbddf2c/specs/192-azure-synthetic-evaluation)
+and T072–T077 for disabled offline work with all three reviews deferred until
+after implementation and merge, before first activation or any affected live
+operation, whichever comes first. The same accountability, proof and rollback
+conditions apply. No new environment, live authority, trust source or workflow
+is enabled. For the [prior scope](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656), @marvinbuss
 approved `310e5a58a65199b3eec112ad156545bea9136d31` and the ownership and
 proof plan under Constitution 5.0.0 X/XI. Only the disabled design and offline T060–T071 are in
 scope. The [earlier approval](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201)
@@ -254,3 +256,4 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — Plan updated for five offline decisions: deployment-only first lease; terminal proof before projection and confirmation; joint cost floor; publisher and promoted run-control separation; independent manifest verification. Enhanced domain reviews or explicit renewed deferral required under Constitution v6. Existing inactivity proof plan, owners and deadlines retained.
 - 2026-12-18 — Tasks updated: T072 through T077 cover five gated decisions and the final T069 replay in phases 16 through 18. No new work checked off; 71 of 77 complete. No delegation of trusted build provenance or operational authority.
 - 2026-12-18 — Analyze pass 10 on [6ca46eab](https://github.com/PerfectThymeTech/allegro/tree/6ca46eabddc6baef0bfdf7d975611de7fcbddf2c/specs/192-azure-synthetic-evaluation): five decisions integrated, no unresolved design inconsistencies for the proposed offline work. 24 FR and 8 SC mapped across 77 tasks, 72 canonical fields referenced, no unchecked checklist items or accepted risks. Reviewed per-task checks and companion changes. Waiting for renewed approval of the design, T072–T077 and all three deferrals or prior domain reviews. Open review findings remain separate; no approval inferred.
+- 2026-12-18 — Approved for implementation by @marvinbuss in the live session on 2026-12-18: Q1 A, design 6ca46eabddc6baef0bfdf7d975611de7fcbddf2c and T072–T077 for disabled offline work only. Explicitly defer Azure platform/identity, Terraform delivery/networking and evaluation/privacy reviews until after implementation and merge but before first activation or any affected live operation, whichever comes first. No build provenance implementation, publication, grants, live plan, deployment, activation or merge authorized.

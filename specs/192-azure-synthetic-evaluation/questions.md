@@ -2,12 +2,17 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 10
-status: open
+status: answered
 ---
 
 # Protected evaluation design decisions
 
-## Q1: Revised offline design, T072–T077 and three review deferrals
+## Answered Q1: Revised offline design, T072–T077 and three review deferrals
+
+**Answer:** @marvinbuss chose A on 2026-12-18 in the live session:
+"Approve 6ca46eab and T072–T077 for disabled offline implementation; explicitly defer all three reviews until after implementation and merge but before first activation or any affected live operation, whichever comes first".
+The three reviews are Azure platform/identity, Terraform delivery/networking
+and evaluation/privacy. Trusted build provenance remains design-only.
 
 **Question:** Do you approve the revised design at 6ca46eabddc6baef0bfdf7d975611de7fcbddf2c and T072–T077 for disabled offline work only, explicitly deferring all three independent domain design reviews until after implementation and merge but before first activation or any affected live operation, whichever comes first?
 
