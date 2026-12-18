@@ -66,3 +66,4 @@ on the human's behalf.
 - 2026-12-18 — resumed: T005 (clip and activity) from PR #283, issuecomment-7852438726
 - 2026-12-18 — implement session: T005 (Phase 6: US4 — Clip and activity)
 - 2026-12-18 — T005: first reproduced the missing clip_waveform import. Unit checks caught an extra null child for empty clips; the empty case now renders duration only. Focused audio, chart, theme and Chromium checks passed: deterministic 32/66/120-bar clips, invalid and excessive inputs, no peak disclosure or retention, decorative shapes, finite CSS motion, static reduced motion, both themes and 320 px reflow. Frontend, Quick, full Test, Ruff and strict management types passed. Synthetic gallery only.
+- 2026-12-18 — paused after T005: Phase 6 done; T006 (shared gallery checks) next. Draft SDD gates passed and main is current.
