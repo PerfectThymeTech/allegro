@@ -83,6 +83,15 @@ class LiveSettings:
     transcription_wait_seconds: float = TRANSCRIPTION_WAIT_SECONDS
     reasoning_effort: ReasoningEffort = REASONING_EFFORT
     voice_delegation_updates: bool = VOICE_DELEGATION_UPDATES
+    recording_account: str | None = None
+    recording_environment: str | None = None
+    test_recording_enabled: bool = False
+
+    @property
+    def recording_endpoint(self) -> str | None:
+        if self.recording_account is None:
+            return None
+        return f"https://{self.recording_account}.blob.core.windows.net"
 
 
 def _optional(value: str | None) -> str | None:
@@ -203,6 +212,9 @@ class Settings(BaseSettings):
     transcription_wait_seconds: str | None = None
     reasoning_effort: str | None = None
     voice_delegation_updates: str | None = None
+    recording_account: str | None = None
+    recording_environment: str | None = None
+    test_recording_enabled: str | None = None
 
     @model_validator(mode="after")
     def validate_privacy(self) -> Self:
@@ -226,6 +238,20 @@ class Settings(BaseSettings):
         region = _text(self.live_region)
         if region not in LIVE_REGIONS:
             raise StartupError("settings_invalid")
+        if self.test_recording_enabled not in (None, "", "false", "true"):
+            raise StartupError("settings_invalid")
+        enabled = self.test_recording_enabled == "true"
+        account = self.recording_account or None
+        environment = self.recording_environment or None
+        if enabled or account or environment:
+            if not account or not environment:
+                raise StartupError("settings_missing")
+            if environment not in {"int", "dev", "tst", "prd"} or not re.fullmatch(
+                r"[a-z0-9]{3,24}", account
+            ):
+                raise StartupError("settings_invalid")
+            if enabled and environment != "int":
+                raise StartupError("settings_invalid")
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
@@ -254,6 +280,9 @@ class Settings(BaseSettings):
             transcription_wait_seconds=_wait(self.transcription_wait_seconds),
             reasoning_effort=_effort(self.reasoning_effort),
             voice_delegation_updates=_switch(self.voice_delegation_updates),
+            recording_account=account,
+            recording_environment=environment,
+            test_recording_enabled=enabled,
         )
 
     def validate_startup(self) -> None:

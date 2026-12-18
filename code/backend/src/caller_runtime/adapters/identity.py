@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from jwt.utils import base64url_decode
 
 from caller_runtime.adapters.strict_json import unique_object
-from caller_runtime.domain.conversation import StartPermit, utc
+from caller_runtime.domain.conversation import RecordingRequest, StartPermit, utc
 
 
 class TestPermitVerifier:
@@ -101,6 +101,7 @@ class TestPermitVerifier:
             if claims != payload:
                 # The signed payload must equal what was parsed with strict duplicate-key checks.
                 raise ValueError("invalid_permit")
+            extension = claims.pop("recording", None)
             permit = StartPermit.model_validate_json(json.dumps(claims, allow_nan=False))
             now = utc(self._utc_now())
             if self._last_observed is not None and now < self._last_observed:
@@ -113,6 +114,14 @@ class TestPermitVerifier:
                 or (now + self._skew).timestamp() >= permit.expires_epoch
             ):
                 raise ValueError("expired_permit")
+            if "recording" in payload:
+                if permit.mode != "speech":
+                    raise ValueError("invalid_permit")
+                try:
+                    request = RecordingRequest.model_validate(extension)
+                except ValueError:
+                    request = None
+                return permit.model_copy(update={"recording": request})
             return permit
         except Exception:
             raise PermissionError("invalid_test_permit") from None

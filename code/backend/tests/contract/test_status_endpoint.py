@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -52,7 +53,9 @@ class Clock:
         return self.now
 
 
-def build(connect, *, clock: Clock | None = None, telemetry: Telemetry | None = None):
+def build(
+    connect, *, clock: Clock | None = None, telemetry: Telemetry | None = None, bindings=BINDINGS
+):
     credential = Credential()
     probe = StatusProbe(
         credential=lambda: credential,
@@ -64,7 +67,7 @@ def build(connect, *, clock: Clock | None = None, telemetry: Telemetry | None = 
     )
     application = FastAPI()
     application.include_router(
-        create_router(workload_identity=Workload(), probe=lambda: probe, bindings=BINDINGS)
+        create_router(workload_identity=Workload(), probe=lambda: probe, bindings=bindings)
     )
     return TestClient(application, base_url=BASE), probe, credential
 
@@ -79,6 +82,16 @@ def counting():
 
 
 AUTH = {"Authorization": "Bearer workload"}
+
+
+@pytest.mark.parametrize("available", [True, False])
+def test_only_the_workload_can_read_bound_recording_availability(available):
+    connect, hosts = counting()
+    client, _, _ = build(connect, bindings=replace(BINDINGS, test_recording_available=available))
+    assert client.get("/v1/status").status_code == 401 and not hosts
+    response = client.get("/v1/status", headers=AUTH)
+    assert response.json()["voice"]["testRecordingAvailable"] is available
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_status_requires_the_workload_token() -> None:

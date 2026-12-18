@@ -34,7 +34,8 @@ def checked(body: Any) -> dict[str, Any]:
         or not isinstance(body["text"], dict)
         or set(body["text"]) != TEXT_KEYS
         or not isinstance(body["voice"], dict)
-        or set(body["voice"]) != VOICE_KEYS
+        or set(body["voice"]) - {"testRecordingAvailable"} != VOICE_KEYS
+        or type(body["voice"].get("testRecordingAvailable", False)) is not bool
         or not isinstance(body["supportedVoices"], list)
         or not body["supportedVoices"]
         or any(

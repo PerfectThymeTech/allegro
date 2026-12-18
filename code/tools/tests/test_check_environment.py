@@ -290,6 +290,104 @@ def test_a_failed_check_fails_the_run(case):
     assert report["result"] == "fail"
 
 
+def test_recording_bindings_are_checked_even_while_capture_is_off(case):
+    module, world, _, build = case
+    context = build()
+    name = "callerintrecordings"
+    account = f"{SUB}/providers/Microsoft.Storage/storageAccounts/{name}"
+    endpoint = f"{SUB}/providers/Microsoft.Network/privateEndpoints/pe-{name}"
+    blobs = account + "/blobServices/default"
+    context.files["environment"]["location"] = "swedencentral"
+    context.files["app_environment"] |= {
+        "resource_group_name": "rg-app",
+        "recordings": {"account_name": name},
+    }
+    context.manifest["recordings"] = {
+        "account_name": name,
+        "id": account,
+        "enabled": False,
+        "endpoint_id": endpoint,
+    }
+    context.manifest["private_endpoints"] = [*ENDPOINT_IDS, endpoint]
+    world[endpoint] = {
+        "properties": {
+            "privateLinkServiceConnections": [
+                {
+                    "properties": {
+                        "privateLinkServiceConnectionState": {"status": "Approved"},
+                        "privateLinkServiceId": account,
+                        "groupIds": ["blob"],
+                    }
+                }
+            ]
+        }
+    }
+    properties = {
+        "publicNetworkAccess": "Disabled",
+        "accessTier": "Hot",
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": True,
+        "allowBlobPublicAccess": False,
+        "allowSharedKeyAccess": False,
+        "allowCrossTenantReplication": False,
+        "encryption": {"services": {"blob": {"enabled": True}}},
+    }
+    world[account] = {
+        "location": "swedencentral",
+        "kind": "StorageV2",
+        "sku": {"name": "Standard_LRS"},
+        "properties": properties,
+    }
+    world[blobs] = {
+        "properties": {
+            "isVersioningEnabled": False,
+            "deleteRetentionPolicy": {"enabled": False},
+            "containerDeleteRetentionPolicy": {"enabled": False},
+            "changeFeed": {"enabled": False},
+            "restorePolicy": {"enabled": False},
+        }
+    }
+    world[blobs + "/containers/recordings"] = {"properties": {"publicAccess": "None"}}
+    rule = {
+        "enabled": True,
+        "type": "Lifecycle",
+        "definition": {
+            "filters": {"blobTypes": ["appendBlob"]},
+            "actions": {"baseBlob": {"delete": {"daysAfterCreationGreaterThan": 30}}},
+        },
+    }
+    world[account + "/managementPolicies/default"] = {"properties": {"policy": {"rules": [rule]}}}
+    assert module.settings_complete(context).status == "fail"
+    for app_id in (MANAGEMENT_ID, RUNTIME_ID):
+        env = world[app_id]["properties"]["template"]["containers"][0]["env"]
+        env.extend(
+            [
+                {"name": "CALLER_RECORDING_ACCOUNT", "value": name},
+                {"name": "CALLER_RECORDING_ENVIRONMENT", "value": "int"},
+            ]
+        )
+    env.append({"name": "CALLER_TEST_RECORDING_ENABLED", "value": "false"})
+    assert module.run_checks(context)["result"] == "pass"
+    for item, key, value in (
+        (env[-1], "value", "true"),
+        (context.manifest["recordings"], "id", STATE_ACCOUNT_ID),
+        (world[account], "location", "eastus"),
+        (world[account]["sku"], "name", "Standard_GRS"),
+        (properties, "allowSharedKeyAccess", True),
+        (properties, "publicNetworkAccess", "Enabled"),
+        (world[blobs]["properties"], "isVersioningEnabled", True),
+        (rule, "enabled", False),
+        (
+            world[endpoint]["properties"]["privateLinkServiceConnections"][0]["properties"],
+            "groupIds",
+            ["file"],
+        ),
+    ):
+        before, item[key] = item[key], value
+        assert module.run_checks(context)["result"] == "fail", key
+        item[key] = before
+
+
 @pytest.mark.parametrize(
     "failure",
     [

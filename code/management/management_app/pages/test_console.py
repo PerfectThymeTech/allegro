@@ -12,7 +12,7 @@ from typing import cast
 
 import reflex as rx
 
-from management_app.components.live_audio import LiveAudio
+from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.state.test_console import TestConsoleState as Console
 from management_app.theme import var
 
@@ -116,6 +116,7 @@ def console_controls() -> rx.Component:
                     align="start",
                 ),
                 rx.spacer(),
+                recording_controls(),
                 rx.el.button(
                     rx.icon("play", size=16),
                     "Start",

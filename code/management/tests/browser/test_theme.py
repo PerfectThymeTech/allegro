@@ -1114,6 +1114,59 @@ def test_the_menu_opens_the_sidebar_in_both_themes(browser: Browser, theme_host,
     context.close()
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_recording_disclosure_wraps_with_visible_focus_and_contrast(browser, theme_host, theme):
+    context = new_context(browser, theme_host, stored=theme)
+    try:
+        sign_in(context, theme_host)
+        context.route(
+            "**/v1/console/recording-availability",
+            lambda route: route.fulfill(json={"available": True}),
+        )
+        page = open_page(context, theme_host, "/test")
+        page.set_viewport_size({"width": 320, "height": 1000})
+        expect_theme(page, theme)
+        mode = page.get_by_label("Mode", exact=True)
+        mode.select_option("speech")
+        switch = page.get_by_role("switch", name="Record this session")
+        expect(switch).to_be_visible()
+        mode.press("Tab")
+        expect(switch).to_be_focused()
+        assert switch.evaluate("el => getComputedStyle(el).outlineStyle !== 'none'")
+        note = page.locator("#test-record-note")
+        expect(note).to_have_css("font-size", "12px")
+        assert note.evaluate("""el => {
+            const box = el.getBoundingClientRect();
+            const choice = document.getElementById('test-record').getBoundingClientRect();
+            const start = document.getElementById('test-start').getBoundingClientRect();
+            return box.bottom <= choice.top && choice.bottom <= start.top &&
+                box.left >= 0 && choice.right <= innerWidth && box.right <= innerWidth &&
+                el.scrollWidth <= el.clientWidth &&
+                document.documentElement.scrollWidth <= innerWidth;
+        }""")
+        colors = note.evaluate(r"""el => {
+            const rgb = color => color.match(/[\d.]+/g).map(Number);
+            let base = el;
+            while (base && getComputedStyle(base).backgroundColor === 'rgba(0, 0, 0, 0)')
+                base = base.parentElement;
+            return [rgb(getComputedStyle(el).color), rgb(getComputedStyle(base).backgroundColor)];
+        }""")
+        assert contrast(*colors) >= 4.5
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        assert note.evaluate("""el => {
+            const box = el.getBoundingClientRect();
+            const choice = document.getElementById('test-record').getBoundingClientRect();
+            return box.right <= choice.left && box.bottom > choice.top && box.top < choice.bottom;
+        }""")
+        thumb = switch.locator("span > span")
+        before = thumb.evaluate("el => el.getBoundingClientRect().left")
+        switch.press("Space")
+        expect(switch).to_have_attribute("aria-checked", "true")
+        assert thumb.evaluate("el => el.getBoundingClientRect().left") > before
+    finally:
+        context.close()
+
+
 def test_switching_during_a_text_test_keeps_the_session(browser: Browser, theme_host):
     context = new_context(browser, theme_host, "light")
     sign_in(context, theme_host)
