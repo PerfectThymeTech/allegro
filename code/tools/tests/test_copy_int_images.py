@@ -8,9 +8,14 @@ from unittest.mock import Mock
 
 import httpx
 import pytest
+from publication_fixtures import BLOBS, INDEX, OCI, descriptor, image_manifest, manifest_response
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
-DIGESTS = {"runtime": "sha256:" + "a" * 64, "management": "sha256:" + "b" * 64}
+SOURCES = {
+    image: manifest_response(image_manifest(OCI, digit), OCI)
+    for image, digit in (("runtime", "a"), ("management", "b"))
+}
+DIGESTS = {image: response.headers["Docker-Content-Digest"] for image, response in SOURCES.items()}
 BUILDX_VERSION = ["docker", "buildx", "version"]
 
 
@@ -29,7 +34,8 @@ class Registry:
         self.failure = None
         self.inspect_error = None
         self.verify_failure = None
-        self.media_type = "application/vnd.oci.image.manifest.v1+json"
+        self.sources = SOURCES
+        self.digests = DIGESTS
         self.client = httpx.Client(transport=httpx.MockTransport(self.respond))
 
     def respond(self, request):
@@ -38,6 +44,10 @@ class Registry:
             return httpx.Response(200, json={"token": "synthetic-token"})
         assert request.headers.get("authorization") == "Bearer " + "synthetic-token"
         image = request.url.path.split("/")[4]
+        if "/blobs/" in request.url.path:
+            return httpx.Response(200, content=BLOBS[request.url.path.split("/")[-1]])
+        if request.url.path.endswith("/manifests/" + DIGESTS[image]):
+            return SOURCES[image]
         if request.url.path.endswith("/tags/list"):
             return httpx.Response(
                 200, json={"name": f"perfectthymetech/allegro/{image}", "tags": ["v1.0.0"]}
@@ -54,10 +64,9 @@ class Registry:
             for cmd in self.copies
         ):
             return httpx.Response(503)
-        return httpx.Response(
-            200,
-            headers={"Docker-Content-Digest": digest, "Content-Type": self.media_type},
-        )
+        if digest == self.digests[image]:
+            return self.sources[image]
+        return httpx.Response(200, headers={"Docker-Content-Digest": digest})
 
     def run(self, args, **kwargs):
         self.commands.append(args)
@@ -73,16 +82,14 @@ class Registry:
                 if value is None:
                     return subprocess.CompletedProcess(args, 1, "", f"ERROR: {args[-1]}: not found")
             else:
-                value = DIGESTS[image]
-            manifest = {"digest": value, "mediaType": self.media_type}
-            if self.media_type.endswith("index.v1+json"):
-                manifest["manifests"] = [{"digest": "sha256:" + "d" * 64}]
+                value = self.digests[image]
+            manifest = {"digest": value, **self.sources[image].json()}
             return subprocess.CompletedProcess(args, 0, json.dumps(manifest), "")
         assert "create" in args and "--prefer-index=false" in args
         destination = args[args.index("--tag") + 1]
         image = destination.split("/")[-1].split(":")[0]
-        assert args[-1] == f"{self.module.OLD}/{image}@{DIGESTS[image]}"
-        self.destinations[image] = DIGESTS[image]
+        assert args[-1] == f"{self.module.OLD}/{image}@{self.digests[image]}"
+        self.destinations[image] = self.digests[image]
         return subprocess.CompletedProcess(args, 0, "", "")
 
     def invoke(self, apply=False):
@@ -149,20 +156,33 @@ def test_preview_is_default_and_performs_no_writes(registry, capsys):
     assert "copy" in output and "preview" in output
 
 
-@pytest.mark.parametrize(
-    "media_type",
-    ["application/vnd.oci.image.manifest.v1+json", "application/vnd.oci.image.index.v1+json"],
-)
+@pytest.mark.parametrize("media_type", [OCI, INDEX])
 def test_missing_destinations_copy_digest_without_wrapping_and_verify(registry, media_type, capsys):
-    registry.media_type = media_type
+    if media_type == INDEX:
+        registry.sources = {
+            image: manifest_response(
+                {
+                    "schemaVersion": 2,
+                    "mediaType": INDEX,
+                    "manifests": [descriptor(OCI, source.content)],
+                },
+                INDEX,
+            )
+            for image, source in SOURCES.items()
+        }
+        registry.digests = {
+            name: source.headers["Docker-Content-Digest"]
+            for name, source in registry.sources.items()
+        }
     assert registry.invoke(apply=True) == 0
     assert len(registry.copies) == 2
     image_commands = [cmd for cmd in registry.commands if cmd != BUILDX_VERSION]
     assert len(image_commands[:4]) == 4
     assert all("inspect" in cmd for cmd in image_commands[:4])
     output = capsys.readouterr().out
-    assert all(digest in output for digest in DIGESTS.values())
+    assert all(digest in output for digest in registry.digests.values())
     assert output.count("verified") == 2
+    assert sum("/blobs/" in request.url.path for request in registry.requests) == 6
     assert all(
         "authorization" not in request.headers
         for request in registry.requests
@@ -271,7 +291,7 @@ def test_invalid_source_inspection_blocks_writes(registry, capsys, apply):
 def test_verifier_failure_stops_copy_and_reports_no_sensitive_data(
     registry, monkeypatch, capsys, operation
 ):
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise httpx.ConnectError("synthetic-secret")
 
     monkeypatch.setattr(registry.module.verifier, operation, fail)
