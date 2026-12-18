@@ -156,6 +156,7 @@ class Controller:
         self.store, self.arm, self.job, self.record, self.now = store, arm, job, record, now
         self.offline = offline
         self.owner = reference()
+        self.start_publication = Lock()
         self.operation_ack: str | None = None
         self.sizing = record["sizing"]
         self.expected: Record = {}
@@ -230,7 +231,7 @@ class Controller:
         now = self.now()
         require(self.owns_start(run) and not run.get("uncertain"))
         if has_operation(run):
-            require(self.intact(run))
+            require(self.offline is not None and self.intact(run))
             if claiming or not run["claim"]:
                 require(now < run["operation"]["startup"])
         require(
@@ -414,9 +415,10 @@ class Controller:
     def write_operation(self, state: Record, tag: object) -> None:
         run = state["run"]
         run["operation_digest"] = self.operation_digest(run)
-        self.store.write(state, tag)
-        # A visible write with a lost acknowledgement must not enable a claim.
-        self.operation_ack = run["operation_digest"]
+        with self.start_publication:
+            self.store.write(state, tag)
+            # A visible write with a lost acknowledgement must not enable a claim.
+            self.operation_ack = run["operation_digest"]
 
     def accept_operation(self, reserved: Record, reply: PendingStart, sent: float) -> Record:
         accepted = self.now()
@@ -485,8 +487,9 @@ class Controller:
                 return {"status": "pending", "execution_ref": binding["execution_ref"]}
             host = execution_id(self.job, started)
             state["run"]["host_id"] = host
-            self.write_run(state, tag, previous)
-            self.operation_ack = self.operation_digest(state["run"])
+            with self.start_publication:
+                self.write_run(state, tag, previous)
+                self.operation_ack = self.operation_digest(state["run"])
             self.live(state["run"])
             self.named(state["run"])
             self.live(state["run"])

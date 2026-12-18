@@ -295,6 +295,10 @@ For direct and asynchronous starts, only the original controller process can
 authorize work after it receives the conditional write acknowledgement for that
 exact name, binding and fence. A visible record alone is not an acknowledgement.
 After restart, fail unfinished runs and use a verified name only for cleanup.
+The monitor defers a tick during local binding publication. This never grants
+work while a write is unacknowledged. A verified, intact binding still permits
+named Stop and exit checks when the original observer is unavailable. A missing
+name or a mismatched operation, job, release or fence keeps the slot quarantined.
 The supervisor still submits the signed claim only once; it never restarts the job.
 If the runner disappears, do not assume GitHub cancellation reached Azure. The stored
 deadline revokes authority independently; stop local work and sends by expiry, discard

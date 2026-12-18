@@ -131,7 +131,9 @@ def revoke(
 
 
 def stop_due(control: Controller, run: Record) -> bool:
-    if has_operation(run) and (control.offline is None or not control.intact(run)):
+    if not run.get("host_id"):
+        return False
+    if has_operation(run) and (not control.intact(run) or run["operation"]["in_flight"]):
         return False
     return run.get("stop_intent") is True and (
         not run.get("stop_requested") or run.get("stop_attempt") in control.unsent_stops
@@ -326,7 +328,7 @@ def poll_start(control: Controller, state: Record, tag: object) -> None:
     now = control.now()
     if (
         not control.intact(run)
-        or observer is None
+        or (observer is None and not run["host_id"])
         or (
             run["start_owner"] == control.owner and control.operation_ack != run["operation_digest"]
         )
@@ -339,7 +341,9 @@ def poll_start(control: Controller, state: Record, tag: object) -> None:
         return
     operation = run["operation"]
     if run["status"] == "pending" and (
-        run["start_owner"] != control.owner or (not run["claim"] and now >= operation["startup"])
+        observer is None
+        or run["start_owner"] != control.owner
+        or (not run["claim"] and now >= operation["startup"])
     ):
         revoke(control, run["binding"], fence=run["fence"])
         state, tag = control.read()
@@ -351,7 +355,7 @@ def poll_start(control: Controller, state: Record, tag: object) -> None:
         run = state["run"]
         operation = run["operation"]
         now = control.now()
-    if run["host_id"] or run.get("uncertain"):
+    if run["host_id"] or run.get("uncertain") or observer is None:
         return
     if operation["in_flight"] or now >= operation["cutoff"] or operation["attempts"] >= 12:
         run["uncertain"] = True
@@ -383,7 +387,14 @@ def poll_start(control: Controller, state: Record, tag: object) -> None:
 
 
 def reconcile(control: Controller) -> None:
-    state, tag = control.read()
+    # A visible binding may still be waiting for its write acknowledgement.
+    # Defer that tick, but never block cancellation or hold this lock across a poll.
+    if not control.start_publication.acquire(blocking=False):
+        return
+    try:
+        state, tag = control.read()
+    finally:
+        control.start_publication.release()
     if idle(state):
         return
     run = state["run"]

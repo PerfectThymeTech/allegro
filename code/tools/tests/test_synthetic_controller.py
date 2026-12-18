@@ -943,6 +943,83 @@ def original(control):
     return adapter
 
 
+@pytest.mark.parametrize("stage", ["direct", "accepted", "bound"])
+def test_monitor_between_visible_write_and_start_ack(control, original, monkeypatch, stage):
+    from synthetic_protocol import Signer
+
+    if stage == "direct":
+        control.offline = None
+    write = control.store.write
+    signer = Signer(control.responses["start"]["name"])
+    observed = []
+
+    def interleave(state, tag):
+        write(state, tag)
+        run = state["run"]
+        if not (run.get("operation") if stage == "accepted" else run["host_id"]):
+            return
+        monkeypatch.setattr(control.store, "write", write)
+        observed.append(control.store.read())
+        if run["host_id"]:
+            with pytest.raises(ValueError):
+                control.challenge(signer.identity)
+        control.reconcile()
+        assert control.store.read() == observed[0]
+
+    monkeypatch.setattr(control.store, "write", interleave)
+    control.start(control.binding)
+    control.clock[0] += 1
+    control.reconcile()
+    assert len(observed) == 1
+    assert control.claim(signer.prove(control.challenge(signer.identity)))["fence"] == 1
+    assert not any(path.endswith("/stop") for _, path, _ in control.calls)
+
+
+@pytest.mark.parametrize("fault", [None, "missing", "corrupt", "binding", "fence", "digest"])
+def test_recovery_without_observer_stops_only_verified_host(control, original, fault):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+    from synthetic_protocol import Signer
+
+    control.start(control.binding)
+    control.clock[0] += 1
+    control.reconcile()
+    child = control.responses["start"]
+    run = control.store.value["run"]
+    assert run["host_id"] == child["id"]
+    if fault == "missing":
+        run["host_id"] = None
+    elif fault == "corrupt":
+        run["host_id"] += "-other"
+    elif fault == "binding":
+        run["binding"]["run_id"] += 1
+    elif fault == "fence":
+        control.store.value["fence"] += 1
+        run["fence"] += 1
+    elif fault == "digest":
+        del run["operation_digest"]
+    recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+    recovered.expected = control.expected
+    with pytest.raises(ValueError):
+        recovered.challenge(Signer(child["name"]).identity)
+    control.calls.clear()
+    reconcile(recovered)
+    reconcile(recovered)
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["cleanup"] == "quarantined"
+    assert not run["claim"] and not run["challenge"]
+    original.read.assert_called_once()
+    if fault:
+        assert not control.calls
+        return
+    assert [p for m, p, _ in control.calls if m == "POST"] == [child["id"] + "/stop"]
+    control.responses["execution"]["properties"]["status"] = "Succeeded"
+    control.clock[0] = fixed_clock(541).timestamp()
+    reconcile(recovered)
+    assert control.store.value["run"]["cleanup"] == "confirmed"
+    assert control.store.value["run"]["status"] == "fail"
+
+
 def test_original_start_pending_until_one_named_claim(control, original, capsys):
     from synthetic_control.admission import PendingStart
     from synthetic_control.execution import observe
