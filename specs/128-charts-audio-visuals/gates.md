@@ -58,3 +58,4 @@ on the human's behalf.
 - 2026-12-18 — resumed: T003 (latency) from PR #283, issuecomment-7851332015
 - 2026-12-18 — implement session: T003 (Phase 4: US2 — Latency)
 - 2026-12-18 — T003: missing WaterfallStep import reproduced before implementation. Frontend, Quick, full Test, Ruff and strict management types passed. 69 focused chart/Chromium cases passed, including target equality and invalid intervals, both-theme marker and fill alignment, ordered zero and nested steps on an 850 ms scale, and separated 0.35/0.84/0.41 s phases totalling 1.6 s.
+- 2026-12-18 — paused after T003: Phase 4 done; T004 (coverage and agreement) next. Draft SDD gates passed. GitHub main a3345df is already included.
