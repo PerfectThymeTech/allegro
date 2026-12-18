@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-18 — clarify passed after 0 rounds; fresh scan found no remaining questions. Issue #225 limits the change to journey setup and specifies failure handling, checks and exclusions. No human answers or deferrals required.
 - 2026-12-18 — plan created: Compact, dedicated Foundation CI journey change. See research.md for local clean-start and failure evidence at 4855144. No deferrals.
+- 2026-12-18 — tasks created: one test-first change keeps workflow, regression checks and rollback instructions together.
