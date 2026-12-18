@@ -40,10 +40,16 @@ locals {
   compute_per_second = try(local.limits.replicas * (
     local.limits.cpu * local.prices.per_cpu_second + local.limits.memory_gib * local.prices.per_gib_second
   ), null)
-  cost_per_case = try(
-    local.workloads.ci.k * local.prices.per_thousand_tokens / 1000 +
-    (local.workloads.ci.maxima.detection_per_case + local.workloads.ci.maxima.pii_per_case) *
-    local.workloads.ci.maxima.documents * local.prices.per_language_transaction, null
+  cost_per_case = try({ for name, w in local.workloads : name => (
+    w.k * local.prices.per_thousand_tokens / 1000 +
+    (w.maxima.detection_per_case + w.maxima.pii_per_case) *
+    w.maxima.documents * local.prices.per_language_transaction
+  ) }, null)
+  planned_cost = try(
+    local.schedule.model_calls * local.cost_per_case.ci +
+    local.schedule.backlog_cases * local.cost_per_case.application +
+    local.schedule.evaluation_seconds * local.compute_per_second +
+    local.prices.control_per_run + local.prices.telemetry_per_run, null
   )
 
   synthetic_zones = local.evaluating ? {
@@ -169,7 +175,7 @@ resource "terraform_data" "synthetic" {
         lower(local.limits.recipient) != lower(local.limits.escalation) &&
         floor(local.limits.period_hours) == local.limits.period_hours &&
         floor(local.limits.timeout_seconds) == local.limits.timeout_seconds &&
-        local.limits.planned_run >= local.schedule.model_calls * local.cost_per_case + local.schedule.evaluation_seconds * local.compute_per_second + local.prices.control_per_run + local.prices.telemetry_per_run &&
+        local.limits.planned_run >= local.planned_cost &&
         local.limits.residual_per_hour >= 3600 * local.compute_per_second + local.prices.standing_per_hour, false
       )
       error_message = "Synthetic schedules must fit both workloads and the dispatch deadline, with current prices, alert contacts and sufficient run and residual cost bounds."

@@ -395,8 +395,6 @@ def _schedule(sizing: Record, errors: Errors) -> None:
 def _cost(sizing: Record, errors: Errors) -> None:
     prices = sizing["prices"]
     controls = sizing["cost_controls"]
-    ci = sizing["workloads"]["ci"]
-    maxima = ci["maxima"]
     schedule = sizing["schedule"]
     if controls["currency"] != prices["currency"]:
         errors.add(("sizing.cost_controls.currency", "mismatch"))
@@ -411,12 +409,17 @@ def _cost(sizing: Record, errors: Errors) -> None:
         amount(controls["cpu"]) * amount(prices["per_cpu_second"])
         + amount(controls["memory_gib"]) * amount(prices["per_gib_second"])
     )
-    transactions = (maxima["detection_per_case"] + maxima["pii_per_case"]) * maxima["documents"]
-    per_call = ci["k"] * amount(prices["per_thousand_tokens"]) / 1000 + transactions * amount(
-        prices["per_language_transaction"]
-    )
+    provider_cost = Fraction()
+    for name, count in (("ci", "model_calls"), ("application", "backlog_cases")):
+        workload = sizing["workloads"][name]
+        maxima = workload["maxima"]
+        transactions = (maxima["detection_per_case"] + maxima["pii_per_case"]) * maxima["documents"]
+        provider_cost += schedule[count] * (
+            workload["k"] * amount(prices["per_thousand_tokens"]) / 1000
+            + transactions * amount(prices["per_language_transaction"])
+        )
     planned = (
-        schedule["model_calls"] * per_call
+        provider_cost
         + schedule["evaluation_seconds"] * compute
         + amount(prices["control_per_run"])
         + amount(prices["telemetry_per_run"])

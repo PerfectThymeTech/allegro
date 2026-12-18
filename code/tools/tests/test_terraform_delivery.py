@@ -485,6 +485,28 @@ def test_evaluation_guard_rechecks_before_each_operation(
         assert not any(c[:2] == ["terraform", "plan"] for c in commands)
 
 
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+def test_joint_cost_floor_at_both_delivery_gates(evaluation_case, execution_case, operation):
+    from dataclasses import replace
+
+    from synthetic_evidence import sizing_fingerprint
+
+    module, deliver, commands, record, proof, *_ = evaluation_case
+    digest = deliver()["plan_sha256"] if operation == "apply" else ""
+    commands.clear()
+    # One smoke case costs 0.06, the application backlog 0.12, and fixed costs 0.20.
+    record["sizing"]["cost_controls"]["planned_run"] = 0.379999
+    subscription = record["evidence"][0]["value_or_ref"]["subscription_id"]
+    record["sizing"]["fingerprint"] = sizing_fingerprint(record, subscription)
+    proof["reviewed_configuration"] = replace(execution_case[1], environment="int").fingerprint
+    with pytest.raises(module.EvidenceError) as error:
+        deliver(operation, digest, preflight=True)
+    assert [finding["field"] for finding in error.value.findings] == [
+        "sizing.cost_controls.planned_run"
+    ]
+    assert not commands
+
+
 @pytest.mark.parametrize("boundary", ["expiry", "day_31"])
 def test_evidence_rollover_during_apply_preflight(
     evaluation_case, execution_case, monkeypatch, boundary

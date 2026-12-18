@@ -142,7 +142,7 @@ variable "app_environment" {
           memory_gib        = number
           replicas          = number
           timeout_seconds   = number
-          planned_run       = number
+          planned_run       = number # CI plus application backlog, including abandoned calls
           residual_per_hour = number
           alert_threshold   = number
           period_hours      = number

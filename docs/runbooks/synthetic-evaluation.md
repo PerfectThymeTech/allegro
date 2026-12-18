@@ -195,8 +195,12 @@ not evidence. Keep rejecting unreviewed changes and consumer grants.
    content-free connectivity checks, never inference or text analysis. A timeout, DNS
    failure or missing credential alone is inconclusive. Never probe from GitHub.
 3. The platform owner reviews CPU, memory, replica and timeout limits, dated prices,
-   capped token and Language charges including abandoned requests, residual hourly compute
-   until exit, always-on controller, endpoints, storage and monitoring. Set currency,
+   and capped token and Language charges. Price CI model calls and application
+   backlog cases separately using each workload's token, operation and document
+   maxima, including abandoned requests. Sum both estimates and add the active
+   replica, control and telemetry costs once. Reject a lower planned amount at
+   plan and apply. Separately account for residual hourly compute until exit,
+   always-on controller, endpoints, storage and monitoring. Set currency,
    period, thresholds, recipients and escalation. Verify regional ingestion and action
    group delivery for failure, latency over 25 minutes from dispatch, dependency failure
    or throttling, saturation, cost, quarantine and missing controller completion.

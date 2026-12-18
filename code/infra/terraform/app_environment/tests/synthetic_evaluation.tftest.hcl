@@ -126,7 +126,7 @@ variables {
       fingerprint   = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
       schedule      = { model_calls = 2, approval_seconds = 300, queue_seconds = 60, startup_seconds = 60, verification_seconds = 30, cancellation_margin_seconds = 30, evaluation_seconds = 120, backlog_cases = 3, backlog_drain_seconds = 60 }
       prices        = { observed = formatdate("YYYY-MM-DD", timestamp()), currency = "USD", per_thousand_tokens = 0.01, per_language_transaction = 0.01, per_cpu_second = 0.001, per_gib_second = 0.001, control_per_run = 0.01, telemetry_per_run = 0.01, standing_per_hour = 0.5 }
-      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.32, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD", recipient = "owner@example.invalid", escalation = "escalation@example.invalid" }
+      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.44, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD", recipient = "owner@example.invalid", escalation = "escalation@example.invalid" }
     }
     evidence = [for category, payload in {
       model = {
@@ -700,6 +700,20 @@ run "reject_infeasible_backlog" {
       synthetic_controller = var.control
       synthetic_evaluation = merge(var.evaluation, { sizing = merge(var.evaluation.sizing, {
         schedule = merge(var.evaluation.sizing.schedule, { backlog_drain_seconds = 59 })
+      }) })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_underpriced_application_backlog" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { sizing = merge(var.evaluation.sizing, {
+        cost_controls = merge(var.evaluation.sizing.cost_controls, { planned_run = 0.439999 })
       }) })
     })
   }

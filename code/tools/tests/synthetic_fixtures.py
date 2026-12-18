@@ -132,7 +132,7 @@ def combined_sizing() -> dict[str, Any]:
             "memory_gib": 1,
             "replicas": 1,
             "timeout_seconds": 1800,
-            "planned_run": 0.32,
+            "planned_run": 0.44,
             "residual_per_hour": 5.9,
             "alert_threshold": 10,
             "period_hours": 24,

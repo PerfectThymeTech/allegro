@@ -380,7 +380,7 @@ def test_rolling_cost_survives_restart_and_rotation(control, offset, capsys):
     from synthetic_protocol import digest
 
     limits = control.sizing["cost_controls"]
-    limits.update(period_hours=2, alert_threshold=0.64)
+    limits.update(period_hours=2, alert_threshold=0.88)
     control.store.value["reviewed"] = digest(control.record)
     control.start(control.binding)
     control.cancel(control.binding)
@@ -407,14 +407,14 @@ def test_rolling_cost_survives_restart_and_rotation(control, offset, capsys):
         with pytest.raises(ValueError, match="synthetic_cost_freeze"):
             restarted.start(binding)
         event = json.loads(capsys.readouterr().out.splitlines()[-1])
-        assert event["period_exposure"] == 0.64
+        assert event["period_exposure"] == 0.88
         assert control.store.value["frozen"]
         control.clock[0] += 2
         with pytest.raises(ValueError):
             restarted.start(binding)
     else:
         restarted.start(binding)
-        assert control.store.value["exposure"] == 0.32
+        assert control.store.value["exposure"] == 0.44
         assert len(control.store.value["charges"]) == 1
 
 
@@ -477,7 +477,7 @@ def test_residual_starts_after_original_priced_interval(control, elapsed):
     control.reconcile()
     state = control.store.value
     assert state["run"]["cleanup"] == "confirmed"
-    expected = 0.32 + max(0, elapsed - 120) * 5.9 / 3600
+    expected = 0.44 + max(0, elapsed - 120) * 5.9 / 3600
     assert state["exposure"] == pytest.approx(expected)
     assert sum(amount for _, amount in state["charges"]) == pytest.approx(expected)
 
@@ -486,7 +486,7 @@ def test_residual_starts_after_original_priced_interval(control, elapsed):
 def test_pending_cost_freezes_before_deadline(control, cancelled):
     from synthetic_protocol import digest
 
-    control.sizing["cost_controls"]["alert_threshold"] = 0.91
+    control.sizing["cost_controls"]["alert_threshold"] = 1.03
     control.store.value["reviewed"] = digest(control.record)
     control.start(control.binding)
     control.store.value["run"]["pending_calls"] = {"a" * 32: "model"}
@@ -497,7 +497,7 @@ def test_pending_cost_freezes_before_deadline(control, cancelled):
     control.reconcile()
     state = control.store.value
     assert state["frozen"] and state["run"]["cleanup"] != "confirmed"
-    assert state["exposure"] == pytest.approx(0.91)
+    assert state["exposure"] == pytest.approx(1.03)
     assert len(state["charges"]) == 1
 
 
@@ -508,7 +508,7 @@ def test_unsettled_cost_never_ages_out(control, capsys):
     control.reconcile()
     state = control.store.value
     assert state["frozen"] and state["run"]["cleanup"] == "quarantined"
-    assert state["exposure"] >= 0.32 + 24 * 5.9
+    assert state["exposure"] >= 0.44 + 24 * 5.9
     events = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     assert any(e.get("period_exposure", 0) >= 10 for e in events)
     with pytest.raises(ValueError):

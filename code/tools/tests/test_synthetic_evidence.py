@@ -33,6 +33,21 @@ def test_joint_demand_and_cost_at_exact_limits(evidence):
     assert not evidence.evidence_errors(record, SUBSCRIPTION, today=TODAY)
 
 
+def test_backlog_uses_its_own_token_and_language_maxima(evidence):
+    record = synthetic_environment()
+    sizing = record["sizing"]
+    sizing["prices"].update(per_thousand_tokens=0.03, per_language_transaction=0.02)
+    sizing["schedule"]["backlog_cases"] = 2
+    # CI: 2 * (0.03 + 5 * 0.02); application: 2 * (0.06 + 2 * 0.02); fixed: 0.20.
+    sizing["cost_controls"]["planned_run"] = 0.66
+    assert not check(evidence, record)
+    sizing["cost_controls"]["planned_run"] = 0.659999
+    assert check(evidence, record) == {("sizing.cost_controls.planned_run", "insufficient")}
+    sizing["cost_controls"]["planned_run"] = 0.66
+    sizing["schedule"]["backlog_cases"] = 3
+    assert check(evidence, record) == {("sizing.cost_controls.planned_run", "insufficient")}
+
+
 @pytest.mark.parametrize("age,valid", [(-1, False), (0, True), (30, True), (31, False)])
 def test_age_is_inclusive_only_through_day_30(evidence, age, valid):
     record = synthetic_environment()
