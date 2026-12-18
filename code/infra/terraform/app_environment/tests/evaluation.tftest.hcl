@@ -38,6 +38,21 @@ variables {
   app_environment          = jsondecode(file("../../environments/int/int.tfvars.json")).app_environment
 }
 
+run "evaluation_omitted" {
+  command = plan
+  variables {
+    app_environment = { for key, value in var.app_environment : key => value if key != "evaluation" }
+  }
+  assert {
+    condition = (
+      length(module.evaluation_storage) == 0 && length(module.evaluation_endpoint) == 0 &&
+      length(output.environment_manifest.private_endpoints) == 3 &&
+      output.environment_manifest.recordings == null
+    )
+    error_message = "No evaluation object means no evaluation resources."
+  }
+}
+
 run "int_only_adds_empty_storage" {
   command = plan
   assert {
@@ -58,18 +73,101 @@ run "int_only_adds_empty_storage" {
   }
 }
 
-run "evaluation_omitted" {
+# Compare the independent plans in memory in test_validate_environment.py.
+run "repeat_selection" {
+  command = plan
+  assert {
+    condition = (
+      length(output.environment_manifest.private_endpoints) == 4 &&
+      module.management_app.settings["CALLER_REVIEWED_FINGERPRINT"] == var.app_environment.application.reviewed_fingerprint
+    )
+    error_message = "Repeating the selection must not change the reviewed client or endpoints."
+  }
+}
+
+run "rollback_unapplied_selection" {
   command = plan
   variables {
-    app_environment = { for key, value in var.app_environment : key => value if key != "evaluation" }
+    app_environment = merge(var.app_environment, { evaluation = null })
   }
   assert {
     condition = (
       length(module.evaluation_storage) == 0 && length(module.evaluation_endpoint) == 0 &&
       length(output.environment_manifest.private_endpoints) == 3
     )
-    error_message = "No evaluation object means no evaluation resources."
+    error_message = "Null must restore the original configuration before provisioning."
   }
+}
+
+# Keep generated mock fields out of the independent graph comparisons above.
+run "append_only_endpoint" {
+  command = plan
+  override_resource {
+    target          = module.data_store_endpoint.azurerm_private_endpoint.this
+    override_during = plan
+    values          = { id = "test-cosmos" }
+  }
+  override_resource {
+    target          = module.secret_store_endpoint.azurerm_private_endpoint.this
+    override_during = plan
+    values          = { id = "test-vault" }
+  }
+  override_resource {
+    target          = module.model_endpoint.azurerm_private_endpoint.this
+    override_during = plan
+    values          = { id = "test-model" }
+  }
+  override_resource {
+    target          = module.evaluation_endpoint[0].azurerm_private_endpoint.this
+    override_during = plan
+    values          = { id = "test-evaluation" }
+  }
+  assert {
+    condition     = output.environment_manifest.private_endpoints == ["test-cosmos", "test-vault", "test-model", "test-evaluation"]
+    error_message = "Append only the new Blob endpoint without replacing or reordering any original endpoint."
+  }
+}
+
+run "reject_empty_selection" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { evaluation = {} })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_numeric_account" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { evaluation = { storage_account = 123 } })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_state_account" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { evaluation = { storage_account = var.state.storage_account_name } })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_other_region" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { location = "eastus2" })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_stale_activation" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      evaluation = merge(var.app_environment.evaluation, { image_digest = "sha256:${sha256("obsolete")}", bind_management = true })
+    })
+  }
+  expect_failures = [var.app_environment]
 }
 
 run "reject_old_workload_fields" {

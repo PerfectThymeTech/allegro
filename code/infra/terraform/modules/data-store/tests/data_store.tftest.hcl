@@ -69,6 +69,24 @@ run "evaluation_containers_are_not_grant_targets" {
   expect_failures = [var.data_roles]
 }
 
+run "reject_evaluation_control_grant" {
+  command = plan
+  variables {
+    evaluation_storage = true
+    data_roles         = { management = { principal_id = var.data_roles.management.principal_id, containers = ["evaluation-control"] } }
+  }
+  expect_failures = [var.data_roles]
+}
+
+run "reject_evaluation_audit_grant" {
+  command = plan
+  variables {
+    evaluation_storage = true
+    data_roles         = { management = { principal_id = var.data_roles.management.principal_id, containers = ["evaluation-audit"] } }
+  }
+  expect_failures = [var.data_roles]
+}
+
 run "legacy_partitions_and_ttls" {
   command = plan
   assert {
