@@ -2,12 +2,20 @@
 feature: 226-ci-delivery-latency
 gate: analyze
 round: 11
-status: open
+status: answered
 ---
 
 # Design decisions and approval
 
-## Q12: Renewed approval for the offline tools
+## Answered question: analysis pass 11
+
+### Q12: Renewed approval for the offline tools
+
+**Answer (2026-12-18):** @marvinbuss selected A for
+`fe7ff54beb811ec414f7f29de9aa2fdb07374ebe`: T015 then T029, with all
+four reviews explicitly deferred until before first activation or any
+affected live operation, whichever comes first. Keep both proofs on #232
+and all other controls. No activation, live operation or merge authorized.
 
 **Question:** Do you approve the revised offline-only spec, plan and tasks at fe7ff54b (T015 then T029), require both Q11 proofs on #232 before first activation and renew all four Q8 design-review deferrals?
 

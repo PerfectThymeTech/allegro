@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 5
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 11
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -39,13 +39,15 @@ on the human's behalf.
 
 ## Proposed review deferrals
 
-**Enhanced, Constitution v6 X/XI — renewed approval pending.** @marvinbuss
+**Enhanced, Constitution v6 X/XI — renewed approval recorded.** @marvinbuss
 approved these four deferrals for the prior design in
 [Q8:A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7811086344)
 and retained them in [Q10:A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7812113888).
-Q11 changes acceptance timing, not evidence. Reconfirm all four deferrals
-with the revised [disabled increment](plan.md#disabled-increment-proposal-x-and-xi)
-and remaining tasks. The reviews themselves are outstanding. CI maintainers
+Q11 changes acceptance timing, not evidence. In [Q12:A](questions.md#q12-renewed-approval-for-the-offline-tools)
+@marvinbuss explicitly renewed all four deferrals for the revised
+[disabled increment](plan.md#disabled-increment-proposal-x-and-xi) at
+`fe7ff54beb811ec414f7f29de9aa2fdb07374ebe`, T015 then T029.
+The reviews themselves are outstanding. CI maintainers
 own the offline tools. T031 removed the live and ambient paths present at
 `31070456`; supplied data and isolated tests allow reversal without remote cleanup.
 
@@ -151,8 +153,8 @@ assigns two mandatory proofs to CI maintainers on [#232](https://github.com/Perf
 independent real-history comparison at the same UTC window and cutoff,
 including separate scheduled/manual Windows observations, and a timed
 maintainer diagnosis in ≤120 seconds. Neither proof is waived or claimed.
-Until renewed approval the prior gates remain binding. T015 and T029 are
-unchecked; no approval to resume, activate or operate follows from Q11.
+Q12 approves offline qualification only. Neither merging the tools nor
+completing offline qualification satisfies either activation proof.
 
 ## Accepted risks
 
@@ -263,3 +265,4 @@ unchecked; no approval to resume, activate or operate follows from Q11.
 - 2026-12-18 — Plan renewed for Q11: CI maintainers own both activation proofs on #232. T015 still requires synthetic parity, visibility, interruption and real isolated overhead; T029 still requires inactivity and rollback comparisons, full candidate checks and scans. Independent review, separate operational authority and all five integration obligations preserved. Data fields and visual structure unchanged.
 - 2026-12-18 — Q11 tasks revised: only T015 and T029 wording and their dependency note changed. All 31 IDs, order and states preserved (29 checked). Both #232 proofs remain outstanding before activation. No permission to resume until renewed approval.
 - 2026-12-18 — Analyze pass 11 at fe7ff54beb811ec414f7f29de9aa2fdb07374ebe passed. Q11 assigns only the independent real-history comparison and timed maintainer diagnosis to #232 before activation, both pending. No unresolved findings or accepted risks. All 20 FRs, five buildable SCs and six constrained groups mapped; SC-004/005 remain targets. All 31 tasks mapped, no parallel conflict, checklist 16/16. Q12 requests renewed explicit authorization for the revised offline scope, T015 then T029 and four review deferrals. 29/31 unchanged.
+- 2026-12-18 — Q12:A approved for implementation by @marvinbuss on 2026-12-18 in the live decision form: offline-only spec, plan and tasks at fe7ff54beb811ec414f7f29de9aa2fdb07374ebe, T015 then T029. Explicitly defer CI/check policy, Actions security, runner/API cost and affected producer design reviews until before first activation or any affected live operation, whichever comes first. Keep both #232 proofs mandatory before first activation and all other controls. No live collection, activation, merge or waiver authorized.
