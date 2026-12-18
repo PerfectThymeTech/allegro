@@ -15,7 +15,7 @@ implement: in-progress
 converge: in-progress
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 26
+review_rounds: 27
 updated: 2026-12-18
 ---
 
@@ -167,3 +167,4 @@ on the human's behalf.
 - 2026-12-17 — T065 remains open. Windows: 14 caller load cases passed; healthy, delayed, failed and recovering turn medians still exceeded 1 ms. All 25 pairs matched caller output, exact loss and frame limits. Full deltas and spreads are in docs/capacity.md. No packed representation, altered deadline, deferred read or waived gate.
 - 2026-12-18 — review round 26: 0 applied, 0 rejected, 1 escalated (r4971507660: triage round limit reached; stale last_answer after closing cancels a queued delegation awaits a maintainer decision)
 - 2026-12-18 — Review r4971507660 (r4971599188, option 1 per r4975391555; FR-010, T020/T021): closing clears last_answer only when it cancels work. Before the fix a queued delegation after a community answer incorrectly persisted resolved for time_limit and ended_by_server. Both now persist unresolved with the original end code and one final version. Valid answers, caller_left and tool_timeout precedence are covered. All 46 voice records, session-end and record lifecycle cases passed, as did Ruff, strict runtime types and publication checks. T065 remains open with unchanged limits; no new convergence pass while implementation is incomplete.
+- 2026-12-18 — review round 27: 0 applied, 0 rejected, 1 escalated (r4971507660: owner fix 0716ba4b fix(records): clear stale answers when voice closing cancels work landed per r4975391555; kept open until a relevant passing check on the corrected head verifies it)
