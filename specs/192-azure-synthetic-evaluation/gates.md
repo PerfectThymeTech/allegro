@@ -4,7 +4,7 @@ issue: 192
 awaiting: agent
 clarify: passed
 clarify_rounds: 6
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 9
@@ -247,3 +247,4 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — Clarify round 6: five maintainer choices received in the local session on 2026-12-18, recorded in spec.md. No deferrals of questions; the 16/16 checklist and prior visual decision remain intact. Fresh scan found no outstanding requirement questions. Design and implementation approvals not inferred.
 - 2026-12-18 — T069 for #192 maintainer @marvinbuss: [main and corrected candidate](https://github.com/PerfectThymeTech/allegro/compare/5b59f4897c0a8c3eb07dd66803dd598e8d6f5f60...ec4dc844da68f8adbbf65b3d294d997b324919f3), code tree 9367dd2dd8caf25cafd4fb95f9eee2433e2a2133. git ls-tree/diff: all 26 workflows, ordinary image inputs, sole int.tfvars.json and all three int backend files unchanged; load_inputs identical for state, bootstrap and app_environment. Terraform 1.17.2 test with local mock providers, bootstrap override and shared state: five runs passed; omitted upgrade, explicit off and rollback each produced 48 no-op resources and unchanged outputs. No synthetic allocation, grant, publication, provider traffic, live write or cost. Invalid settings, individual/combined holds and first enablement on private state fail closed.
 - 2026-12-18 — Offline review corrections, FR-001/014/016/019: 747 selected tools pytest cases (synthetic, terraform_delivery, validate_environment, check_terraform_structure), 97 worker cases, 8 freeze cases including one additional private-foundation vector and 41 backend adapter cases passed. Exact OIDC authority, immutable preservation, explicit Docker contexts, nonzero revisions, bounded private DNS, single final Start fence, delayed named Stop, fail-closed idle and ambiguous-send regressions. Verified prior ack, handoff and disabled checks. No permission or workflow change. Publication and live use remain prohibited.
+- 2026-12-18 — Plan updated for five offline decisions: deployment-only first lease; terminal proof before projection and confirmation; joint cost floor; publisher and promoted run-control separation; independent manifest verification. Enhanced domain reviews or explicit renewed deferral required under Constitution v6. Existing inactivity proof plan, owners and deadlines retained.

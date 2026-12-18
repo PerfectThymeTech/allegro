@@ -80,6 +80,12 @@ counts integral, demand nonnegative and nonzero for each required operation.
   limits before sending. Record the application backlog drain time from its
   residual capacity using [#119's method](https://github.com/PerfectThymeTech/allegro/blob/177b4eed2327715da713d3336a0c94a0cae5cca9/specs/119-evaluation-foundation/research.md#sizing-by-model).
 - Price capped tokens and Language transactions (including abandoned calls),
+  summing CI `model_calls` and application `backlog_cases` **after** pricing
+  each independently. Per case charge that workload's `k` at the per-thousand
+  token rate divided by 1,000 plus its document maximum times the sum of its
+  detection and PII maxima per case at the transaction rate. Backlog includes
+  permitted retries; never reduce either count for failed or abandoned work.
+  Compare exact decimal amounts without rounding down. Add once the
   active replica CPU/memory, control operations and telemetry. Separately
   include residual replica rate × time until actual shutdown, continuing
   controller, storage, endpoint, monitoring and service costs. Never treat
@@ -109,9 +115,20 @@ the protected publisher binds it and the fixture to the image and release.
 The reviewed sizing binds the schedule to those call totals. Use
 lowercase full 40-hex Git SHAs and `sha256:` plus 64 lowercase hex digits
 for OCI digests. Separate the archive checksum from the registry digest.
-The release record is reviewed on main *after* publication; its commit, the
+`Release.control_sha` identifies the publisher only. The release record
+is reviewed on main *after* publication; its commit, the
 evidence fingerprint, Terraform plan hash, environment reviews and execution
 reference form the audit chain. A changed binding requires new review.
+
+### Protected promotion
+
+`Promotion.run_control_sha` is a nonzero lowercase 40-hex SHA of the exact
+approved main dispatch revision. `Promotion.manifest_sha256` is the lowercase
+64-hex SHA-256 of the exact deployed manifest bytes. Bind both to repository,
+`int`, deployment identity and version, release digest, workflow, evidence
+fingerprint and controller identity in the independently authenticated
+promotion record. Neither value is a dispatch input. Never default one SHA
+to another. Missing, superseded or unverifiable promotion means no run.
 
 ## Preservation proof
 
@@ -153,7 +170,7 @@ stateDiagram-v2
     Requested --> Reserved: consume grant and acquire slot
     Reserved --> Running: single authenticated claim
     Reserved --> Failed: expiry, cancellation or uncertainty
-    Running --> Passed: complete joint proof before deadline
+    Running --> Passed: verified successful exit and joint proof before deadline
     Running --> Failed: expiry, cancellation, mismatch or incomplete proof
     Refused --> [*]
     Passed --> [*]
@@ -161,7 +178,7 @@ stateDiagram-v2
 ```
 
 `status` follows the diagram. One opaque name binds the fixed job resource,
-GitHub dispatch (run ID, attempt 1 and control SHA), promoted release and
+GitHub dispatch (run ID, attempt 1 and promoted run-control SHA), promoted release and
 fresh nonce. Consume dispatch and nonce together across revisions; retain
 markers through expiry plus clock uncertainty. The monotonically increasing
 fence identifies one reservation. The ARM host ID is initially absent, then
@@ -188,8 +205,9 @@ Original request UTC is the protected `run` dispatch creation time before
 queueing. Deadline is exactly that time + 1,800 s, never reset. Persist it
 with the fence before launch as the effective expiry of all permissions
 and standing stop request for unfinished work. `decided_at`
-is absent while pending; a pass requires verified joint completion strictly
-before expiry. A prior failure wins. Otherwise any unfinished attempt is
+is absent while pending; a pass requires verified joint completion and
+matching successful termination strictly before expiry. A prior failure
+wins. Otherwise any unfinished attempt is
 failed **as of the deadline**, even if persistence is delayed. A late write
 or untrusted timestamp cannot establish a timely decision.
 

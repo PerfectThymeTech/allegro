@@ -691,3 +691,27 @@ expand RBAC or run a live probe in this PR. Continue to require named cleanup
 even when that operation resolves after cancellation or expiry, and offline
 adapter coverage for both resolvable and unresolved responses. The unresolved
 mock is regression coverage only, not platform qualification.
+
+## Offline review decisions (2026-12-18)
+
+The [maintainer choices](spec.md#session-2026-12-18) require fresh approval:
+
+- Follow the [deployment procedure](../../docs/runbooks/terraform-delivery.md#protected-evaluation-delivery)
+  and [Lease Blob contract](https://learn.microsoft.com/en-us/rest/api/storageservices/lease-blob).
+  A derived lease ID is not acquisition. Boot repair could silently authorize
+  restored state. Model conditional first acquisition in isolation only.
+- A signed receipt precedes process exit; it cannot rule out subsequent
+  failure. Require successful named termination as well as the receipt and
+  joint decision before expiry. Keep cleanup after failure independent.
+- A CI-only price ignores the application backlog. Use both reviewed schedules
+  and their respective maxima; abandoned requests can still be charged.
+- Publication predates promotion. One SHA for both steps either rejects a
+  later valid dispatch or invites trusting arbitrary main. Bind the exact
+  run revision separately through protected promotion. A manifest and digest
+  supplied together can both be substituted; require the current digest
+  independently from that promotion. This does not authenticate the build.
+- For the disputed role, [Azure lists](https://learn.microsoft.com/en-us/azure/role-based-access-control/permissions/compute#microsoftapp)
+  `jobs/execution/read` for one execution and `jobs/executions/read` for
+  history. Do not broaden access. [GitHub immutable subjects](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)
+  include both IDs; verify effective configuration before use, never accept
+  a weaker fallback.

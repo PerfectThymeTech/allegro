@@ -1,6 +1,6 @@
 # Implementation Plan: Protected synthetic evaluations on Azure
 
-**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-17 | **Spec**: [#192](spec.md)
+**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-18 | **Spec**: [#192](spec.md)
 
 ## Implementation and deployment boundaries
 
@@ -16,7 +16,7 @@ process, not the [ordinary deployment checks](quickstart.md#protected-deployment
 
 | Stage | Dependency and outcome |
 | --- | --- |
-| Build and test | #193 is the implementation PR for #192. Only after explicit approval of the design, T060–T071 and the proposed review deferrals (or completed reviews under the normal path), build disabled helpers and test with fixtures, simulated APIs, clocks and mocked providers. No live tenant, published digest, workflow merge, T033 or T046 needed. |
+| Build and test | #193 is the implementation PR for #192. T060–T071 are prior work. Only after fresh approval of the revised design, T072–T077 and all proposed review deferrals (or completed reviews under the normal path), test and implement the disabled corrections with fixtures, simulated APIs, clocks and mocked providers. No live tenant, published digest, workflow merge, T033 or T046 needed. |
 | Merge disabled | Prove the [inactivity and rollback matrix](quickstart.md#disabled-increment-proof) against the final candidate and current base. Require convergence, passing checks, independent code and spec reviews, resolution of findings and human merge. No approval here authorizes merge. |
 | First affected operation | Before any evaluation publication, affected live planning, provisioning, deployment, qualification or activation, whichever comes first, complete all deferred reviews on the resulting revision and resolve findings. Obtain separate human authorization for each action. |
 | Deliver | Shared workflow wiring needs its own reviewed PR under XIII. Test the caller contract here; do not depend on that PR to finish default-off code. Before use require the merged trusted caller and merged helpers. Before deployment a second authorized user reviews actual controller code, separate pinned promotion, external exposure and effective scoped rights. This review is outstanding. |
@@ -49,7 +49,7 @@ through a separately reviewed change. Smoke never clears live T033.
 
 ## Constitution Check
 
-**Enhanced track (constitution 5.0.0, I/X/XI/XIII).** This revision changes
+**Enhanced track (constitution 6.0.0, I/X/XI/XIII).** This revision changes
 infrastructure delivery and a trust boundary with material cost. The
 [previous design](https://github.com/PerfectThymeTech/allegro/tree/447c02c/specs/192-azure-synthetic-evaluation)
 and [its approval](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201)
@@ -81,7 +81,8 @@ is part of this design approval.
 | X, XI, XIII, XIV, XVI | One feature directory. Dedicated workflow delivery required; no changes to shared assets here or to #119 artifacts. Independent reviews, fresh post-analysis approval and human merge. |
 | XVIII | Smoke validates plumbing only. Preserve #119 FR-033/SC-014, privacy and release gates. |
 
-Only the timing of those reviews is proposed to change. Reuse the existing
+The [prior deferral](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656)
+does not transfer to the revised scope. Reuse the existing
 root, protected review, controller and private record, with no new permissions,
 shared workflow edits or changes to other features. Missing provider evidence
 blocks provisioning even after implementation approval. Separate approvers
@@ -203,6 +204,27 @@ overrides, and workspace-wide result reads expose unrelated logs. See
    and the root's `tests/`; update `docs/testing.md` with required checks.
 
 ## Mandatory offline corrections
+
+### Review decisions of 2026-12-18
+
+Implement the [five decisions](spec.md#session-2026-12-18) only after
+renewed approval. The [contract](contracts/evaluation.md) separates
+deployment initialization from boot, artifact provenance from dispatch
+authority, and a receipt from a successful exit. Use the existing private
+slot and protected deployment review, not a second store or a new grant.
+Model the deployment-only lease acquisition and authenticated promotion
+input with injected fixtures; leave real acquisition, issuer wiring and
+credential delivery disconnected. Never open a private foundation. The
+checked-in `int` already supports external ingress; require that prior state
+as well as the proposed setting or refuse. No network change is proposed.
+
+Price both workloads using their own reviewed maxima before accepting
+the configuration. Require timely corroborated termination before exposing
+or confirming success. Re-run the complete disabled matrix on the resulting
+revision. Keep the earlier-of-first-use deadlines, rollback, #250/#251 and
+#252 obligations unchanged. **Trusted build provenance is design only**:
+neither the new promotion check nor a candidate label proves the source of
+an archive. No build-record implementation, publication or live operation.
 
 ### Account label compatibility (FR-001/010, US1/AC10, SC-001)
 

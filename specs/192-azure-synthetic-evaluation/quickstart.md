@@ -67,8 +67,10 @@ sequenceDiagram
     GH->>Guard: Observe exact reference
     alt Complete joint verification before deadline
         App-->>Guard: Signed receipt for verified checks
+        Guard->>ARM: Verify exact successful termination and exit zero
         Guard-->>GH: Authenticated projection
         GH->>Guard: Confirm verified binding and counts
+        Guard->>ARM: Recheck matching terminal proof before deadline
         Guard-->>GH: Final status
         GH-->>Owner: FR-021 fields only
     else Failure, timeout or cancellation
@@ -112,6 +114,14 @@ terraform -chdir=code/infra/terraform/app_environment init -backend=false -lockf
 terraform -chdir=code/infra/terraform/app_environment validate
 terraform -chdir=code/infra/terraform/app_environment test -filter=tests/synthetic_evaluation.tftest.hcl
 ```
+
+For T072–T077 simulate first deployment and interrupted lease acquisition,
+both workloads at the exact price boundary and just below it, and differing
+approved publisher and dispatch revisions. Swap both manifest and supplied
+hash; expect refusal before token requests. Simulate a receipt while running,
+then a failed exit: no passing projection or decision. Require timely successful
+exit, signed receipt and matching confirmation for the positive case.
+No workflow, real initialization or publication is part of these tests.
 
 Expect an unchanged disabled plan and only evaluation additions for valid
 mock inputs. Compare before/after application addresses. Require every

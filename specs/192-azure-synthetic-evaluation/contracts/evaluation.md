@@ -62,6 +62,12 @@ hosted Terraform caller, normal image publishing or ordinary PR CI.
    separate review in the existing `int` configuration. The publisher cannot
    edit main or deploy. `run` accepts **only** the currently promoted tuple;
    changing the target means new review, build, promotion and run approval.
+   Bind the publishing workflow run and artifact to `Release.control_sha`,
+   never to the later dispatch SHA. Independently approve the exact main
+   `Promotion.run_control_sha` at promotion, outside the commit it names.
+   Recheck it against the actual dispatch, workflow, OIDC claims, grant and
+   deployed controller. Reject later main commits until explicitly promoted.
+   This is not build proof: archive self-description cannot attest the checkout.
 
 ## Plan, apply and outputs
 
@@ -182,6 +188,24 @@ only after verification, never after an uncertain apply or during retirement.
 
 ### Request, admission and observation
 
+**Before credentials.** Obtain the [current promotion](../data-model.md#protected-promotion)
+from independent protected deployment state, not dispatch arguments or the
+manifest transport. Require authenticated provenance, the current deployment
+version and matching scope. Compare SHA-256 over bounded original manifest
+bytes before parsing, deriving the exact controller origin or requesting
+OIDC. Refuse altered bytes, stale promotion, cross-release replay and a
+replacement manifest with its own matching hash. Only simulate the trusted
+source offline; absent an independently verified source, refuse dispatch.
+
+**Deployment only.** On explicit first initialization of a new, unused
+container, conditionally create the frozen slot (`If-None-Match: *`), then
+acquire an infinite lease (`-1`) under `If-Match` with the proposed UUIDv5
+of the exact slot URL, `#` and quoted creation ETag, URL namespace. Require
+confirmed acquisition and leased readback of the same version before use.
+Follow the [initialization and rotation procedure](../../../docs/runbooks/terraform-delivery.md#protected-evaluation-delivery).
+On conflict, lost acknowledgment or missing lease, keep admission closed.
+No boot acquisition, reset, break, repair by reacquisition or automatic retry.
+
 1. **Grant.** Trusted main reads the original `run` dispatch creation time
    from GitHub, not runner input. Show the exact promoted release and unique
    dispatch before review; recheck effective source and environment approvals
@@ -231,7 +255,13 @@ only after verification, never after an uncertain apply or during retirement.
    or alternate launch rights; a runtime name alone authenticates nothing.
 5. **Observe.** `GET /v1/runs/{ref}` only for the authenticated dispatch.
    The controller joins exact ARM observations to the signed application
-   receipt. Bounded polling returns pending status or the allowlisted summary
+   receipt. Return pending **without** a passing projection until the exact
+   execution is `Succeeded` with consistent start/end times and one matching
+   replica and expected container reporting success and integer exit code 0.
+   Recheck that same terminal evidence before confirming; reject changed,
+   contradictory or expired proof. Failure or stop cannot pass. A successful
+   exit without the signed receipt cannot pass or free an undecided slot.
+   Bounded polling returns pending status or the allowlisted summary
    over authenticated TLS with caching disabled. The workflow checks schema,
    status, reference, SHA, digest, model version and aggregate counts against
    its own binding. A complete projection is still **pending**, not a pass.
@@ -353,7 +383,8 @@ must tally the exact independently bound model, detection and PII call totals
 from signed settlements. Both profiles retain the joint confirmation gate.
 Neither ARM start, ID, health nor clean exit substitutes for this proof.
 The protected workflow must verify the projection before `D`; delayed
-reporting cannot create a missing verdict. Shutdown is tracked separately.
+reporting cannot create a missing verdict. Cleanup after failure may outlast
+the deadline but cannot create a pass.
 
 GitHub summary fields only: `status` (pass/fail; pending only during polling), `commit_sha`, `image_digest`,
 `model_version`, `execution_ref` (opaque non-sensitive identifier) and
