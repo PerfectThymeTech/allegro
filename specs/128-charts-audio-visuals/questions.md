@@ -2,10 +2,10 @@
 feature: 128-charts-audio-visuals
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 1
+# Answered questions: clarify round 1
 
 ## Q1: Reading the traffic peak
 
@@ -21,6 +21,5 @@ Why it matters: At 16:00, readers should recognise 101 as the total of 63 voice 
 | B | Lead with a separate peak summary above the chart, keep the dashed marker at that hour and put the legend below the plot. |
 | Short | Suggest another layout in five words or fewer. |
 
-Reply on [PR #283](https://github.com/PerfectThymeTech/allegro/pull/283)
-with `@copilot Q1: A`, `@copilot Q1: B` or a short alternative.
-`@copilot Q1: yes` accepts the recommendation.
+**Answer:** [@marvinbuss chose A](https://github.com/PerfectThymeTech/allegro/pull/283#issuecomment-7849929610)
+on 2026-12-18. The combined peak is labelled on the chart; the legend stays in the header.

@@ -12,6 +12,12 @@
 with or without colour, motion or sight. Demonstrate them together in the
 existing fixture gallery before connecting any product page or audio source.
 
+## Clarifications
+
+### Session 2026-12-18
+
+- Q: Where should the traffic peak and legend appear? → A: [Option A](https://github.com/PerfectThymeTech/allegro/pull/283#issuecomment-7849929610): label the combined voice and text peak directly on the stacked chart, with the legend in the header.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Read traffic and routing (Priority: P1)
@@ -23,7 +29,8 @@ changes in the share of conversations routed to each destination.
 the source values, then reach **Show data** by keyboard.
 
 1. Given the busiest hour has 63 voice and 38 text conversations at 16:00,
-   the marker and table show 101 at 16:00, not the value at “now”.
+   the header legend identifies both bands and the label on the top line
+   and the data table show 101 at 16:00, not the value at “now”.
 2. Given a flat series and two routing shares, the line stays level and
    each bar shows its own label and exact percentage.
 
@@ -83,10 +90,12 @@ activity with motion disabled.
 - **FR-002**: Fit each filled sparkline to its series range and available
   space. Provide a trend summary unless surrounding text already conveys
   both value and change, in which case hide the redundant graphic from readers.
-- **FR-003**: Stack the second series above the first in an area chart, with
-  distinct line or pattern cues keyed to a named legend. Show labelled axes,
-  a rounded ceiling above the highest combined value and a dashed marker
-  naming the peak total and time. Give the image an owner-supplied accessible name.
+- **FR-003**: Stack the second series above the first (text above voice for
+  traffic). Match distinct line or pattern cues to the legend in the chart
+  header. On the combined top line, mark the busiest hour with a dashed
+  vertical line and label its total and time directly on the chart. Show
+  labelled axes and a rounded ceiling above the maximum. Give the image an
+  owner-supplied accessible name.
 - **FR-004**: A keyboard-operable **Show data** disclosure with visible focus
   must reveal and hide a named table of all times, both counts and their
   totals, with row and column headers, outside the image.
