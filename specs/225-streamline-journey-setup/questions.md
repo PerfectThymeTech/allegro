@@ -2,7 +2,7 @@
 feature: 225-streamline-journey-setup
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation approval for #225
@@ -10,6 +10,9 @@ status: open
 ## Q1: Remove only the journey's redundant setup
 
 **Question:** Do you approve the spec, plan and task at `26a71f2` for implementation?
+
+**Answer:** [@marvinbuss approved](https://github.com/PerfectThymeTech/allegro/pull/284#issuecomment-7849929303)
+on 2026-12-18 (A). Implement T001 only; no merge.
 
 Why it matters: approval starts implementation. The change removes Node setup
 and full preparation from the in-process job, keeps its locked command and all
