@@ -18,10 +18,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from management_app.health import lifecycle
 from management_app.live import build_live_management, reviewed_fingerprint
+from management_app.page_registry import RELEASE, V2
 from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
 from tests.integration.test_configuration_persistence import ContainerDouble
-from tests.unit.test_live_settings import complete
+from tests.unit.test_live_settings import DISPLAY, complete
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PERMIT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -145,13 +146,56 @@ def runtime_token(**changes: Any) -> str:
     return jwt.encode(claims, IDENTITY_KEY, algorithm="RS256", headers={"kid": "identity-key"})
 
 
-def compose(settings: Settings, credential: type = Credential) -> Any:
+def compose(settings: Settings, credential: type = Credential, *, registry=RELEASE) -> Any:
     return build_live_management(
         settings,
+        registry=registry,
         credential_factory=credential,
         cosmos_factory=Cosmos,
         http=identity_client(),
     )
+
+
+def test_reviewed_shell_profiles_are_isolated(monkeypatch):
+    from contextlib import AsyncExitStack
+
+    from management_app.security import Principal
+
+    async def scenario():
+        async with AsyncExitStack() as stack:
+            clients = []
+            for registry, tenant in ((V2, "Fixture one"), (RELEASE, None), (V2, "Fixture two")):
+                labels = DISPLAY | {"CALLER_TENANT_DISPLAY_NAME": tenant or "Ignored"}
+                settings = settings_for(monkeypatch, labels)
+                if registry.v2:
+                    with pytest.raises(StartupError, match="fingerprint_mismatch"):
+                        await compose(settings, registry=registry)
+                    fingerprint = reviewed_fingerprint(settings.live(registry=registry))
+                    settings = settings_for(
+                        monkeypatch, labels | {"CALLER_REVIEWED_FINGERPRINT": fingerprint}
+                    )
+                managed = await compose(settings, registry=registry)
+                await stack.enter_async_context(lifecycle(managed.api, settings))
+                identity = managed.api.state.management_identity
+                ticket = identity.sessions.issue(
+                    Principal(str(uuid4()), TENANT, int(time.time()) + 300, ("Caller.Editor",))
+                )
+                client = await stack.enter_async_context(
+                    httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=managed.api),
+                        base_url=identity.policy.origin,
+                        cookies={identity.cookie_name: ticket.cookie},
+                    )
+                )
+                clients.append((client, tenant))
+            for client, tenant in clients:
+                response = await client.get("/auth/session")
+                assert response.status_code == 200
+                body = response.json()
+                assert body.get("tenantDisplayName") == tenant
+                assert body["pages"][0] == ("overview" if tenant else "dashboard")
+
+    asyncio.run(scenario())
 
 
 def test_reviewed_recordings_use_the_live_identity_and_separate_call_audit(monkeypatch):

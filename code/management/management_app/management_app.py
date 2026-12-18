@@ -19,6 +19,7 @@ from starlette.types import ASGIApp
 
 from management_app import theme
 from management_app.health import create_health_api, lifecycle
+from management_app.page_registry import RELEASE, Registry
 from management_app.services.ports import ReadinessPort
 from management_app.settings import Settings
 
@@ -44,6 +45,7 @@ def create_app(
     *,
     dependencies: ReadinessPort | None = None,
     editor: EditorServices | None = None,
+    registry: Registry = RELEASE,
 ) -> rx.App:
     from management_app.components.frame import REDIRECTS, redirect_page
     from management_app.pages.login import login_page
@@ -78,7 +80,14 @@ def create_app(
         )
         application.app_wraps[(5, "Overlay")] = _signed_in_overlay
         application.register_lifespan_task(lifecycle, api=api, settings=configuration)
-        application.add_page(index, route="/", title="Dashboard | Allegro")
+        home = (registry if editor is not None else RELEASE).pages[0]
+        application.add_page(
+            index,
+            route=home.route,
+            title="Allegro Console"
+            if editor is not None and registry.v2
+            else f"{home.title} | Allegro",
+        )
         application.add_page(login_page, route="/login", title="Sign in | Allegro")
         if editor is not None:
             application.add_page(
@@ -124,6 +133,7 @@ def _signed_in_overlay(stateful: bool) -> rx.Component | None:
 async def create_managed_app(
     settings: Settings | None = None,
     *,
+    registry: Registry = RELEASE,
     resources: ManagementResourcesFactory,
     authority: ManagementAuthority | None,
     request: ManagementRequest | None = None,
@@ -134,7 +144,11 @@ async def create_managed_app(
     from management_app.composition import compose_management
 
     return await compose_management(
-        settings or Settings(), request=request, resources=resources, authority=authority
+        settings or Settings(),
+        request=request,
+        resources=resources,
+        authority=authority,
+        registry=registry,
     )
 
 
@@ -169,11 +183,11 @@ def create_app_from_environment() -> ASGIApp:
     )
 
 
-def export_app() -> rx.App:
+def export_app(*, registry: Registry = RELEASE) -> rx.App:
     """The frontend export registers every page through a build-only stub (research R-12)."""
     from management_app.frontend_export import export_editor
 
-    return create_app(editor=export_editor())
+    return create_app(editor=export_editor(), registry=registry)
 
 
 app = export_app() if os.environ.get("CALLER_FRONTEND_EXPORT") == "1" else create_app()

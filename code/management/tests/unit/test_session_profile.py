@@ -32,7 +32,7 @@ LEGACY_PROFILE_FIELDS = {
 }
 
 
-def sign_in_app(identity, signing_key, *, roles, telemetry=None, **claims):
+def sign_in_app(identity, signing_key, *, roles, telemetry=None, shell=None, **claims):
     from management_app.security import LoginFlow, create_auth_router
 
     class Oidc:
@@ -51,7 +51,9 @@ def sign_in_app(identity, signing_key, *, roles, telemetry=None, **claims):
 
     app = FastAPI()
     app.include_router(
-        create_auth_router(identity=identity, oidc=Oidc(), test_role=TESTER, telemetry=telemetry)
+        create_auth_router(
+            identity=identity, oidc=Oidc(), test_role=TESTER, telemetry=telemetry, **(shell or {})
+        )
     )
     return app
 
@@ -126,6 +128,60 @@ def test_any_role_mix_signs_in_and_the_session_reports_its_profile(
     assert body["account"] == "editor@example.invalid"
     assert body["expiresAt"].endswith("Z") and body["tokenExpiresAt"].endswith("Z")
     assert body["expiresAt"] <= body["tokenExpiresAt"]
+
+
+@pytest.mark.parametrize(
+    "roles,pages",
+    [
+        (["Configuration.Manager", TESTER], ["overview", "studio", "channels", "test", "status"]),
+        (["Configuration.Manager"], ["overview", "studio", "channels", "status"]),
+        ([TESTER], ["overview", "status"]),
+        ([], []),
+    ],
+)
+def test_v2_display_only_on_authenticated_reads_and_renewals(security, signing_key, roles, pages):
+    from management_app.page_registry import V2
+    from management_app.settings import Display
+
+    identity, _keys = security
+    fields = {
+        "environmentCode": "DEV",
+        "environmentName": "Synthetic development",
+        "environmentDescription": "Separate fixture",
+        "tenantDisplayName": "Fixture <A>",
+    }
+    shell = {"registry": V2, "display": Display(*fields.values())}
+    app = sign_in_app(identity, signing_key, roles=roles, shell=shell)
+    with TestClient(app, base_url=ORIGIN) as client:
+        anonymous = client.get("/auth/session")
+        assert anonymous.status_code == 401 and fields.keys().isdisjoint(anonymous.json())
+        assert complete(client).status_code == 303
+        read = client.get("/auth/session")
+        headers = {"Origin": ORIGIN, "X-CSRF-Token": read.json()["csrf"]}
+        renewed = client.post("/auth/session/extend", headers=headers)
+        for response in (read, renewed):
+            assert response.status_code == 200
+            assert response.headers["Cache-Control"] == "no-store"
+            body = response.json()
+            assert set(body) == LEGACY_PROFILE_FIELDS | fields.keys()
+            assert {key: body[key] for key in fields} == fields
+            assert body["pages"] == pages
+        headers["X-CSRF-Token"] = renewed.json()["csrf"]
+        cookie = client.cookies[identity.cookie_name]
+        assert client.post("/auth/logout", headers=headers).status_code == 204
+        client.cookies.set(identity.cookie_name, cookie)
+        for refused in (
+            client.get("/auth/session"),
+            client.post("/auth/session/extend", headers=headers),
+        ):
+            assert refused.status_code == 401 and fields.keys().isdisjoint(refused.json())
+
+
+def test_v2_router_requires_display(security, signing_key):
+    from management_app.page_registry import V2
+
+    with pytest.raises(ValueError, match="shell_display"):
+        sign_in_app(security[0], signing_key, roles=[], shell={"registry": V2})
 
 
 def test_tester_only_switch_ships_off_and_opens_the_test_page(security, signing_key, monkeypatch):

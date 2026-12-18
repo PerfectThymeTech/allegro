@@ -42,6 +42,7 @@ from management_app.composition import (
     ManagementTestResources,
 )
 from management_app.models.capabilities import ApprovedCapabilities
+from management_app.page_registry import RELEASE, Registry
 from management_app.security import EntraPolicy
 from management_app.services.recordings import Recordings
 from management_app.settings import Display, LiveSettings, Settings, StartupError
@@ -222,6 +223,7 @@ def build_resources(
 
         return ManagementResources(
             fingerprint=fingerprint,
+            display=live.display,
             configuration_container=clients.container("configuration"),
             audit_container=clients.container("configuration-audit"),
             recordings=recordings,
@@ -249,6 +251,7 @@ def build_resources(
 async def build_live_management(
     settings: Settings,
     *,
+    registry: Registry = RELEASE,
     credential_factory: Callable[..., Any] | None = None,
     cosmos_factory: Callable[..., Any] | None = None,
     http: httpx.AsyncClient | None = None,
@@ -257,7 +260,7 @@ async def build_live_management(
     """Compose the live management app, or raise `StartupError` with one fixed reason code."""
     from management_app.management_app import create_managed_app
 
-    live = settings.live()
+    live = settings.live(registry=registry)
     request = management_request(live)
     settings.require_fingerprint(reviewed_fingerprint(live))
     factories: dict[str, Any] = {}
@@ -271,6 +274,7 @@ async def build_live_management(
         resources = build_resources(live, clients, client, test_transport)
         return await create_managed_app(
             settings,
+            registry=registry,
             resources=resources,
             authority=ReviewedFingerprintAuthority(live, request),
             request=request,

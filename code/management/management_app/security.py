@@ -32,7 +32,8 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from management_app.models.test_session import StartPermit, utc
-from management_app.page_registry import RELEASE
+from management_app.page_registry import RELEASE, Registry
+from management_app.settings import Display
 
 COOKIE = "__Host-caller-session"
 OPAQUE = re.compile(r"^[A-Za-z0-9_-]{43}$")
@@ -701,10 +702,14 @@ def create_auth_router(
     *,
     identity: IdentityService,
     oidc: OidcFlow,
+    registry: Registry = RELEASE,
+    display: Display | None = None,
     operation_budget: float = 5,
     test_role: str | None = None,
     telemetry: Telemetry | None = None,
 ) -> APIRouter:
+    if registry.v2 != (display is not None):
+        raise ValueError("shell_display_mismatch")
     if not 0 < operation_budget <= 5:
         raise ValueError("invalid_identity_operation_budget")
     router = APIRouter()
@@ -842,11 +847,11 @@ def create_auth_router(
         roles = stored.principal.roles
         editor = identity.policy.manager_role in roles
         tester = test_role is not None and test_role in roles
-        return {
+        body: dict[str, Any] = {
             "actor_ref": stored.principal.actor_id,
             "csrf": identity.sessions.csrf_for(cookie),
             "roles": [name for name, held in (("editor", editor), ("tester", tester)) if held],
-            "pages": allowed_pages(
+            "pages": registry.allowed_pages(
                 editor=editor, tester=tester, tester_only_tests=TESTER_ONLY_TESTS
             ),
             "displayName": stored.principal.display_name,
@@ -854,6 +859,14 @@ def create_auth_router(
             "expiresAt": _instant(stored.expires_at),
             "tokenExpiresAt": _instant(stored.principal.expires_at),
         }
+        if display is not None:
+            body.update(
+                environmentCode=display.code,
+                environmentName=display.name,
+                environmentDescription=display.description,
+                tenantDisplayName=display.tenant,
+            )
+        return body
 
     @router.get("/auth/session")
     async def session(request: Request, page: str | None = None) -> Response:
