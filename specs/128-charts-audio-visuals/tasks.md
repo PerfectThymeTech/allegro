@@ -102,7 +102,7 @@ Goal: recognise a clip and identify voice and typing without motion.
   wide reflow, burst resize without reload or data requests, keyboard focus,
   non-colour cues, 4.5:1 text, 3:1 graphics and no reduced-motion animation.
   Confirm the existing fixture-only route and neighbouring suites stay green.
-- [ ] T007 Document the implemented inputs, failures, accessibility, privacy
+- [X] T007 Document the implemented inputs, failures, accessibility, privacy
   and owner handoff in `docs/management-frontend.md` under Charts. Update
   `docs/testing.md` for the shared gallery scenarios. Run the quickstart's
   Check command and compare against `contracts/visuals.md` and the
