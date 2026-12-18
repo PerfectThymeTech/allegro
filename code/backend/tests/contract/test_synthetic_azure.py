@@ -475,7 +475,10 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         assert outcome == 1 and state["run"]["receipt"] is None
         if fault == "large_check":
             assert oversized.events == ["limit", "overflow", "closed"]
-            assert not providers and state["run"]["pending_calls"]
+            # The control reply was unusable, but the payload was never sent.
+            run = state["run"]
+            assert not providers and not run["pending_calls"] and not run.get("sending")
+            assert run["incomplete"] and run["model_calls"] == 1 and not run.get("completed")
             assert "sentinel" not in str(capsys.readouterr())
             return
         expected = {"claim": [], "model": ["model"]}.get(fault, ["model", "detection", "pii"])

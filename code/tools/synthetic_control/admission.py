@@ -613,7 +613,7 @@ class Controller:
                 }
             )
         )
-        if operation != "settle":
+        if operation not in ("settle", "check"):
             self.live(run)
         response: Record = {"ok": True}
         rate_history: RateHistory | None = None
@@ -625,6 +625,13 @@ class Controller:
                 and body["operation_id"] in run["pending_calls"]
                 and not run.get("sending")
             )
+            try:
+                self.live(run)
+            except ValueError:
+                # Consume the authenticated refusal's sequence, not a send
+                # permission. The next signed message can settle the non-send.
+                self.write_run(state, tag, previous)
+                raise
             run["sending"] = body["operation_id"]
         else:
             from synthetic_control.execution import finish

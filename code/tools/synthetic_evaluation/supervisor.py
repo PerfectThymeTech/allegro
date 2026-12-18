@@ -212,7 +212,14 @@ def smoke(binding: Record, message: Message) -> Record:
             finally:
                 emit("supervisor", "health", ref, **usage.read(time.monotonic()))
 
-        client = worker.Client(message, send, clock, deadline)
+        def cleanup(operation: str, body: Record) -> Record:
+            # The work alarm may already have fired. Only a single signed
+            # settlement may run while unwinding, never another provider call.
+            require(operation == "settle")
+            with alarm(time.monotonic() + 5, time.monotonic):
+                return message(operation, body)
+
+        client = worker.Client(message, send, clock, deadline, cleanup=cleanup)
         data = {kind: client.call(kind, body) for kind, body in worker.payloads().items()}
         client.check()
         checks = bounded_score(worker.score, data, deadline - clock())

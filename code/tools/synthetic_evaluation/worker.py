@@ -129,9 +129,16 @@ def smoke_limit(release: Record, limits: Record, schedule: Record) -> None:
 
 class Client:
     def __init__(
-        self, message: Message, transport: Transport, now: Callable[[], float], deadline: float
+        self,
+        message: Message,
+        transport: Transport,
+        now: Callable[[], float],
+        deadline: float,
+        *,
+        cleanup: Message | None = None,
     ):
         self.message, self.transport, self.now, self.deadline = message, transport, now, deadline
+        self.cleanup = cleanup if cleanup is not None else message
 
     def check(self) -> None:
         require(self.now() < self.deadline)
@@ -145,14 +152,27 @@ class Client:
             and (kind != "model" or 1 <= permission["ordinal"] <= 500)
         )
 
+        # The transport cannot write the payload until this callback returns.
+        # From then until a complete reply, delivery is unknown.
+        outcome: str | None = "unsent"
+
         def before_send() -> None:
+            nonlocal outcome
+            require(outcome == "unsent")
             self.check()
             require(self.message("check", operation) == {"ok": True})
             self.check()
+            outcome = None
 
-        # No retry or speculative settlement: ambiguous delivery holds the slot.
-        response = self.transport(kind, payload, before_send)
-        self.check()
-        require(self.message("settle", {**operation, "outcome": "completed"}) == {"ok": True})
+        settle = self.cleanup
+        try:
+            response = self.transport(kind, payload, before_send)
+            require(outcome is None)
+            outcome = "completed"
+            self.check()
+            settle = self.message
+        finally:
+            if outcome is not None:
+                require(settle("settle", {**operation, "outcome": outcome}) == {"ok": True})
         self.check()
         return response

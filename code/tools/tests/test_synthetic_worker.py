@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from synthetic_fixtures import portable_timer, redaction_sentinels, reviewed_release
+from synthetic_fixtures import fixed_clock, portable_timer, redaction_sentinels, reviewed_release
 from test_synthetic_controller import control as control
 
 
@@ -140,9 +140,12 @@ def test_valid_pii_match_with_other_entities(worker):
 def test_final_send_checks_deadline_fence_and_never_retries(worker, fault):
     now = [1800 if fault == "startup" else 1799]
     events = []
+    settlements = []
 
     def message(operation, body):
         events.append(operation)
+        if operation == "settle":
+            settlements.append(body)
         if operation == "reserve":
             return {"operation_id": "a" * 32, "ordinal": 500}
         if operation == "check" and fault == "cancel":
@@ -168,7 +171,55 @@ def test_final_send_checks_deadline_fence_and_never_retries(worker, fault):
         with pytest.raises((ValueError, TimeoutError)):
             client.call("model", {})
         assert events.count("write") == int(fault in ("lost", "outstanding"))
-        assert "settle" not in events
+    if fault in ("lost", "startup"):
+        assert not settlements
+    else:
+        outcome = "unsent" if fault in ("paused", "cancel") else "completed"
+        assert settlements == [{"operation_id": "a" * 32, "outcome": outcome}]
+
+
+@pytest.mark.parametrize("fault", ["refused", "late", "lost", "settle_lost"])
+def test_signed_cleanup_preserves_failed_verdict_and_charges(control, worker, fault):
+    from test_synthetic_controller import claim
+
+    signer = claim(control)
+    deadline = control.now() + 1
+    settlements = []
+
+    def message(operation, body):
+        if operation == "settle":
+            settlements.append(body)
+            if fault == "settle_lost":
+                raise TimeoutError()
+        return control.message(operation, signer.message(operation, body))
+
+    def transport(kind, payload, before_send):
+        if fault == "refused":
+            control.cancel(control.binding)
+        before_send()
+        assert fault != "refused"
+        control.cancel(control.binding)
+        control.clock[0] = deadline
+        if fault == "lost":
+            raise TimeoutError()
+        return responses()[kind]
+
+    client = worker.Client(message, transport, control.now, deadline)
+    with pytest.raises((ValueError, TimeoutError)):
+        client.call("model", {})
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and not run["receipt"] and run["model_calls"] == 1
+    assert not run.get("completed")
+    assert len(control.store.value["rate_history"]) == 1
+    assert len(settlements) == int(fault != "lost")
+    if settlements:
+        assert settlements[0]["outcome"] == ("unsent" if fault == "refused" else "completed")
+    ambiguous = fault in ("lost", "settle_lost")
+    assert bool(run["pending_calls"]) == ambiguous
+    control.clock[0] = fixed_clock(541).timestamp()
+    control.reconcile()
+    assert (control.store.value["run"]["cleanup"] == "confirmed") == (not ambiguous)
+    assert control.store.value["run"]["status"] == "fail"
 
 
 @pytest.fixture(params=["portable", "native"] if hasattr(signal, "setitimer") else ["portable"])
@@ -227,6 +278,13 @@ def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pa
         events.append(operation)
         if operation == "reserve":
             return {"operation_id": "a" * 32, "ordinal": 1}
+        if operation == "settle":
+            assert body == {"operation_id": "a" * 32, "outcome": "unsent"}
+            if timer is signal:
+                assert 0 < timer.getitimer(timer.ITIMER_REAL)[0] <= 5
+            else:
+                timer.setitimer.assert_called_with(timer.ITIMER_REAL, 5)
+            return {"ok": True}
         return {"ok": not (pause == "revoked" and "headers" in events)}
 
     with pytest.raises((ValueError, TimeoutError)):
@@ -236,6 +294,8 @@ def test_supervisor_fences_real_http_payload(worker, supervisor, monkeypatch, pa
         expected.append("check")
     if pause == "lost_response":
         expected.append("payload")
+    else:
+        expected.append("settle")
     assert events == expected
 
 

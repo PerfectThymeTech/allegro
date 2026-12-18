@@ -313,6 +313,11 @@ even if the controller already stored the receipt. Reconcile independently.
 The supervisor rechecks time and the controller fence after writing HTTP headers,
 immediately before sending the payload. A failed check or lost response never
 triggers another reservation, retry or assumed settlement.
+If the final send check refused the payload, the original signer can settle
+`unsent`. A complete reply received too late can settle `completed` for
+cleanup only. The supervisor allows one signed cleanup attempt of at most
+five seconds, without refunding quota or returning a result. A lost response
+after the payload was authorized remains pending; socket closure proves nothing.
 Private provider and Blob replies must fit within 64 KiB and match a single
 declared length or a complete chunked response. HEAD returns metadata only.
 Truncated or ambiguous replies cannot settle a call or establish a decision,

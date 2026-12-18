@@ -40,6 +40,12 @@ def finish(control: Controller, run: Record, operation: str, body: Record) -> No
         sent = run.pop("sending", None)
         if body["outcome"] == "completed":
             require(sent == body["operation_id"])
+        if (
+            body["outcome"] == "completed"
+            and run["status"] == "pending"
+            and control.now() < run["stop_at"]
+            and control.owns_start(run)
+        ):
             counts = run.setdefault("completed", {})
             counts[kind] = counts.get(kind, 0) + 1
         else:
