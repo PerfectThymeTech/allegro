@@ -588,7 +588,6 @@ def test_candidate_binds_event_to_actual_checkout_and_both_parents(repository):
     merge = event["GITHUB_SHA"]
     event.update(GITHUB_EVENT_NAME="workflow_dispatch", PUBLICATION_MERGE=merge, GITHUB_SHA=head)
     candidate(work, event)
-    candidate(work, event | {"GITHUB_SHA": merge})
     assert "publication_input_invalid" in candidate(work, event | {"GITHUB_SHA": base}, 1)
     group = dict(event, GITHUB_EVENT_NAME="merge_group", GITHUB_SHA=merge, PUBLICATION_HEAD=merge)
     candidate(work, group)

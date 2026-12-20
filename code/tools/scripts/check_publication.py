@@ -346,9 +346,7 @@ def candidate_introduction(root: Path) -> str | None:
     elif event in ("pull_request", "workflow_dispatch", "merge_group"):
         base = event_id("PUBLICATION_BASE")
         head = event_id("PUBLICATION_HEAD")
-        if event == "merge_group" and head != sha:
-            raise PublicationError(INVALID)
-        if event == "workflow_dispatch" and sha not in (head, tested):
+        if event != "pull_request" and head != sha:
             raise PublicationError(INVALID)
         allowed = {tested, base, head}
     else:
