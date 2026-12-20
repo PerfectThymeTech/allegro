@@ -1,11 +1,40 @@
 ---
 feature: 118-conversation-records
 gate: analyze
-round: 4
-status: answered
+round: 5
+status: open
 ---
 
 # Implementation approval: conversation records (#118)
+
+## Q1: Implement the inactive increment
+
+**Question:** Do you approve implementing the revised spec, plan and tasks
+at bda1b07 for the inactive increment?
+
+The [scope decision](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7890677662)
+is recorded in the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md).
+The changed plan reopens implementation approval under
+[the existing process](../../docs/process.md#6-analyze-loop-and-approval-human).
+Pass 5 found no unresolved design findings or accepted risks. All 16
+checklist items are checked. This is not evidence that the feature is off.
+
+**Recommended:** A. Implement T067 and T068 offline. Keep metadata off
+everywhere, preserve audio and existing state, and retain all current checks.
+
+Stop on destructive or uncertain transitions. T065 and all existing
+checks remain mandatory until [#287](https://github.com/PerfectThymeTech/allegro/issues/287)
+enforces the replacement. No live action or activation is included.
+
+| Option | Decision |
+| --- | --- |
+| A | Approve the revised artifacts and start the bounded implementation. |
+| B | Request changes and describe them. |
+
+Reply on [PR #182](https://github.com/PerfectThymeTech/allegro/pull/182)
+with `@copilot approve` or `@copilot Q1: B` and the requested changes.
+
+## Prior approval (pass 4)
 
 On 2026-12-15 @marvinbuss approved the revised spec, plan and T057–T062
 at `057aa65` in the live session (option A, after analysis pass 4).
@@ -21,7 +50,7 @@ All 16 [checklist items](checklists/requirements.md) are checked. No risks
 were accepted. The [decisions](spec.md#clarifications) do not authorize
 implementation.
 
-## Q1: Approval to implement
+### Historical approval (pass 3)
 
 **Question:** Do you approve the spec, plan, and tasks for implementation?
 

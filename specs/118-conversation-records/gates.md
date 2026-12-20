@@ -1,13 +1,13 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 6
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 4
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -178,3 +178,5 @@ on the human's behalf.
 - 2026-12-20 — Clarify passed after 6 rounds: fresh scan of the maintainer decision left no scope questions. No earlier gate evidence is waived; unknown deployed state is a stop condition, not permission to remove or grant anything.
 - 2026-12-20 — Plan updated for FR-036/SC-011. Enhanced track: access, privacy and infrastructure cost. Disabled increment only: no new resources, grants, access, writes or cost; preserve existing state or stop. @marvinbuss owns the all-environment comparison and authorized state reconciliation before merge. Security/privacy, infrastructure and operations owners must record any deferred domain reviews against the revision before first activation or affected live action. #287 owns trusted CI/deployment enforcement and stays open; @marvinbuss owns qualification and separate activation authorization. No PR reviews deferred.
 - 2026-12-20 — Tasks updated: T067 and T068 are independent of the still-open T065, with required companion tests and no change to the 66 earlier task blocks. The existing merge requirements remain binding.
+- 2026-12-20 — Analyze pass 5: 36 FR and 11 SC mapped to 68 tasks, 76 top-level field citations resolved (Error.error contains the fixed code). No unresolved design findings, accepted risks or unchecked checklist items. T067/T068 cover the off-path and infrastructure gaps; shared CI/deployment work belongs to #287. Waiting for the required post-analysis implementation approval of bda1b07; no approval inferred from the earlier scope decision.
+- 2026-12-20 — Offline evidence on the integrated tree: 72 backend cases including five session-close regressions, 123 management contract cases and 202 settings/Cosmos tooling cases passed. Both installed hooks exercised with the contributor listener and nonempty outbound input. Current int metadata setting is still true; resources and drop alert are unconditional. Four in-process disabled reads returned records_unavailable (503) and emitted four record-specific read events. These are open implementation gaps, not inactivity proof. No live state inspected. T065 remains mandatory and unqualified.
