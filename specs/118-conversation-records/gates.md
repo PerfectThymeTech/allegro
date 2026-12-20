@@ -1,7 +1,7 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 6
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 7
@@ -181,3 +181,4 @@ on the human's behalf.
 - 2026-12-20 — Analyze pass 5: 36 FR and 11 SC mapped to 68 tasks, 76 top-level field citations resolved (Error.error contains the fixed code). No unresolved design findings, accepted risks or unchecked checklist items. T067/T068 cover the off-path and infrastructure gaps; shared CI/deployment work belongs to #287. Waiting for the required post-analysis implementation approval of bda1b07; no approval inferred from the earlier scope decision.
 - 2026-12-20 — Offline evidence on the integrated tree: 72 backend cases including five session-close regressions, 123 management contract cases and 202 settings/Cosmos tooling cases passed. Both installed hooks exercised with the contributor listener and nonempty outbound input. Current int metadata setting is still true; resources and drop alert are unconditional. Four in-process disabled reads returned records_unavailable (503) and emitted four record-specific read events. These are open implementation gaps, not inactivity proof. No live state inspected. T065 remains mandatory and unqualified.
 - 2026-12-20 — review round 28: 0 applied, 0 rejected, 4 escalated (r4994197119, r4994197151, r4994197166, r4994197196: triage round limit reached; inactive-off findings map to pending T067/T068 awaiting approval)
+- 2026-12-20 — Approved for implementation by @marvinbuss on 2026-12-20 in the post-analysis Q1 form for bda1b07: T067 and T068 locally, then independent cloud review. Verified the approved artifacts are unchanged at 4df196cc. T065 and current checks remain mandatory; #287 is separate and open. No live action or activation approved.
