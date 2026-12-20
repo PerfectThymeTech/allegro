@@ -51,6 +51,7 @@ from management_app.health import create_health_api
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.observability import Telemetry
+from management_app.page_registry import RELEASE, Registry
 from management_app.reflex_security import ReflexEventGuard
 from management_app.security import (
     EntraPolicy,
@@ -71,7 +72,7 @@ from management_app.services.configuration_validation import ConfigurationValida
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
-from management_app.settings import Settings
+from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.test_console import ConsoleServices
 
@@ -188,6 +189,7 @@ class ManagementResources:
     tests: ManagementTestResources | None = field(default=None, repr=False)
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
     recordings: Recordings | None = field(default=None, repr=False)
+    display: Display | None = field(default=None, repr=False)
 
 
 class ManagementResourcesFactory(Protocol):
@@ -290,6 +292,7 @@ class ManagedStartup:
 async def compose_management(
     settings: Settings,
     *,
+    registry: Registry = RELEASE,
     request: ManagementRequest | None,
     resources: ManagementResourcesFactory,
     authority: ManagementAuthority,
@@ -373,7 +376,12 @@ async def compose_management(
                 ),
             )
             telemetry, metrics = (
-                Telemetry("management", settings.mode, alert_sink=resolved.test_alert_sink),
+                Telemetry(
+                    "management",
+                    settings.mode,
+                    alert_sink=resolved.test_alert_sink,
+                    registry=registry,
+                ),
                 ManagementMetrics(mode=settings.mode),
             )
             signer: TestPermitSigner | None = None
@@ -465,6 +473,8 @@ async def compose_management(
             api.include_router(
                 create_auth_router(
                     identity=identity,
+                    registry=registry,
+                    display=resolved.display,
                     oidc=resolved.oidc,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     telemetry=telemetry,
@@ -531,7 +541,7 @@ async def compose_management(
                     identity, request.tests.test_role, resolved.recordings, telemetry
                 )
                 api.include_router(recording_router(api.state.recording_access))
-            application = create_app(settings, editor=editor)
+            application = create_app(settings, editor=editor, registry=registry)
             asgi = editor_asgi(
                 application,
                 additional_paths=frozenset(

@@ -125,7 +125,9 @@ a start. A retry may add cost without adding a comparable run.
 
 The [reviewed inventories](../specs/226-ci-delivery-latency/contracts/delivery.md#candidate-inventory)
 separate the original two-platform suite, Ubuntu-only validation and the
-current five dependencies including **Candidate package history**. Keep the
+current five dependencies including **Candidate package history**. Compare
+journey timings separately before and after [#284](https://github.com/PerfectThymeTech/allegro/pull/284):
+the required jobs stayed the same, but the setup steps changed. Keep the
 all-ref report and separate `--windows` replays out of candidate evidence.
 `Project checks` requires five successes today; named checkout receipts are
 future work. Never infer a smaller suite from missing records.
@@ -486,7 +488,7 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | File | Covers |
 |------|--------|
 | `test_shell.py` | Login page without a session |
-| `test_frame.py` | Sign-in gating, return paths, roles, navigation, session warning and re-sign-in, profile, responsive frame |
+| `test_frame.py` | Legacy and [isolated v2](management-frontend.md#console-v2-candidate) hosts: bookmarks, sign-in returns, roles, session renewal, keyboard account flow and responsive navigation in both themes |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
@@ -613,9 +615,25 @@ scans, shared arguments, failure cases and cleanup with a stubbed Docker.
 `code/e2e` composes the runtime and the management app from their live settings in one process, with
 fake stores, a local identity authority and a streamed model. One test publishes a configuration, reads
 it as a tester application, requests a signed ticket, runs a text turn through the console socket and the
-runtime, and checks the stored history and the one correlation id in both apps' events. CI runs it with
-`ci.py e2e` (a locked environment that installs both apps). To run it beside the other tests without that
-environment, use the management environment: `uv run --directory code/management python -m pytest ../e2e/tests`
+runtime, and checks the stored history and the one correlation id in both apps' events. The suite also
+exercises voice and recording. To reproduce the CI job from a clean checkout, run from the repository root:
+
+```sh
+uv run --project code/tools --locked python code/tools/scripts/ci.py e2e
+```
+
+The outer command prepares the locked tools environment. `ci.py e2e` runs the full suite in
+`code/e2e` with `--locked`, installing both apps from local paths. The fixture disables frontend
+compilation and rejects frontend package installation. The journey doesn't use Node, separate app
+environments or Terraform, so it skips Node setup and `ci.py prepare`. A missing or invalid lock
+or a failed test fails the job and blocks `Project checks`.
+
+If a prerequisite is missing, restore the pinned Node setup and `ci.py prepare` steps from the
+native job before `ci.py e2e` in `.github/workflows/ci.yml`. Revert the matching workflow test
+expectations and these instructions together, then rerun CI without relaxing either lock.
+
+To run the journey beside the other tests without its own environment, use the management environment:
+`uv run --directory code/management python -m pytest ../e2e/tests`
 borrows the runtime's source and packages from `code/backend/.venv`.
 
 Where the public package index is unreachable, install the same locked environment through a mirror that

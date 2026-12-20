@@ -15,6 +15,7 @@ from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 from itertools import chain
+from typing import Any
 
 from ci_observe import ACTIONS, JOBS, PHASES, _unique, _valid_phase, decode
 
@@ -32,11 +33,13 @@ CORE = ("native:ubuntu-24.04", "images", "terraform", "e2e")
 ORIGINAL = "423992ae6682b2de818150d275a6af6ccdc5c008"  # pragma: allowlist secret
 UBUNTU = "4b9283f992c5c9a22341caa178baa29e2d121999"  # pragma: allowlist secret
 COMBINED = "bed6734a18a7bef2281171e86785a7e43624e5dc"  # pragma: allowlist secret
+STREAMLINED = "5fdb8b29beb50e1af665cf7040ab758f40906b0b"  # pragma: allowlist secret
 WINDOWS_BLOB = "ef7c7901767b19fbc8a00a702b245f3cffd2d2b7"  # pragma: allowlist secret
 INVENTORIES = {
     ORIGINAL: BASELINE,
     UBUNTU: CORE,
     COMBINED: CORE + ("history",),
+    STREAMLINED: CORE + ("history",),
 }
 STEPS = {
     "Set up uv": "uv",
@@ -366,7 +369,7 @@ def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]
         job.observation_reason = None
 
 
-def _matches_source(raw, repository, workflow):
+def _matches_source(raw: Mapping[str, object], repository: str, workflow: str) -> bool:
     if "repository" in raw and (
         not isinstance(raw["repository"], dict) or raw["repository"].get("full_name") != repository
     ):
@@ -472,7 +475,7 @@ def normalize_run(
 def _landed_inventory(run):
     if run.workflow_id != WORKFLOW_IDS[FOUNDATION] or run.event not in WORKFLOW_EVENTS[FOUNDATION]:
         return None
-    if run.action == "ready_for_review" and run.workflow_sha != COMBINED:
+    if run.action == "ready_for_review" and run.workflow_sha not in (COMBINED, STREAMLINED):
         return None
     return INVENTORIES.get(run.workflow_sha)
 
@@ -538,7 +541,7 @@ class Reader:
         self.deadline = time.monotonic() + seconds
         self.cache = {}
 
-    def get(self, path, **params):
+    def get(self, path: str, **params: object) -> Any:
         if self.left <= 0 or time.monotonic() >= self.deadline:
             raise Incomplete
         self.left -= 1
@@ -597,7 +600,7 @@ def _sdd(reader, run, until, cutoff):
     path = f"commits/{run.head}/check-runs"
     if path not in reader.cache:
         reader.cache[path] = reader.pages(path, "check_runs", check_name="SDD gates", filter="all")
-    matches = {}
+    matches: dict[int, tuple[str | None, str | None]] = {}
     for check in reader.cache[path]:
         match = re.fullmatch(
             rf"https://github.com/{re.escape(run.repository)}/actions/runs/([1-9][0-9]*)/job/([1-9][0-9]*)",
@@ -647,7 +650,7 @@ def _sdd(reader, run, until, cutoff):
         run.sdd_completed_at, run.sdd_conclusion = next(iter(matches.values()))
 
 
-def _signals(run):
+def _signals(run: Run) -> None:
     run.exclusion = run.required_s = run.project_s = None
     jobs = [j for a in run.attempts.values() for j in a.jobs.values()]
     failures = []
@@ -675,7 +678,7 @@ def _signals(run):
     if run.conclusion in (None, "cancelled", "skipped"):
         run.exclusion = run.conclusion or "unfinished"
         return
-    ends = []
+    signal_ends = []
     latest = run.attempts[len(run.attempts)]
     for name in ("project", "harness", "dependency-review"):
         results = [j for j in latest.jobs.values() if j.name == name]
@@ -691,7 +694,7 @@ def _signals(run):
         ):
             run.exclusion = name
             return
-        ends.append(job.completed_at)
+        signal_ends.append(job.completed_at)
         if name == "project":
             run.project_s = _seconds(run.created_at, job.completed_at)
     if run.event in ("pull_request", "merge_group"):
@@ -702,8 +705,8 @@ def _signals(run):
         ):
             run.exclusion = "sdd"
             return
-        ends.append(run.sdd_completed_at)
-    run.required_s = _seconds(run.created_at, max(ends))
+        signal_ends.append(run.sdd_completed_at)
+    run.required_s = _seconds(run.created_at, max(signal_ends))
 
 
 def _read_run(reader, raw, result, inventories):
@@ -773,13 +776,18 @@ class Slice:
     pending_signals: list[int] = field(default_factory=list)
 
 
-def _at_cutoff(reader, raw, cutoff):
+def _at_cutoff(reader: Reader, raw: dict[str, object], cutoff: str) -> dict[str, object]:
     """Walk back a retry chain without reading jobs from a future attempt."""
     number = raw["run_attempt"]
-    if not _positive(number) or number > 1000 or not _positive(raw["id"]):
+    if type(number) is not int or not 1 <= number <= 1000 or not _positive(raw["id"]):
         raise Incomplete
     current = raw
-    while _clock(current.get("updated_at")) and current["updated_at"] > cutoff:
+    while True:
+        updated = _clock(current.get("updated_at"))
+        if not updated:
+            raise Incomplete
+        if updated <= cutoff:
+            return current
         if number == 1:
             raise Incomplete
         number -= 1
@@ -793,9 +801,6 @@ def _at_cutoff(reader, raw, cutoff):
             )
         ):
             raise Incomplete
-    if not _clock(current.get("updated_at")):
-        raise Incomplete
-    return current
 
 
 def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
@@ -808,9 +813,9 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
     result = Slice(reader.repository, start, end, cutoff, reader.workflow)
     if reader.workflow == WINDOWS:
         inventories = {}
-    cache = {}
+    cache: dict[int, Run] = {}
     resume = None
-    frozen = {}
+    frozen: dict[int, Run] = {}
     for old in sorted(previous, key=lambda s: s.cutoff):
         if (
             old.repository == reader.repository
@@ -858,35 +863,35 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
                 raw, reader.repository, reader.workflow
             ):
                 raise Incomplete
-            old = cache.get(i)
+            cached = cache.get(i)
             pulls = raw.get("pull_requests") or []
             pr = pulls[0] if raw["event"] == "pull_request" and len(pulls) == 1 else {}
-            same_run = (
-                old
-                and old.event == raw["event"]
-                and old.head == raw["head_sha"]
-                and old.workflow_id == raw["workflow_id"]
-                and old.created_at == raw["created_at"]
-                and old.pr == pr.get("number")
-                and old.base == _sha((pr.get("base") or {}).get("sha"))
-            )
+            if cached is not None and not (
+                cached.event == raw["event"]
+                and cached.head == raw["head_sha"]
+                and cached.workflow_id == raw["workflow_id"]
+                and cached.created_at == raw["created_at"]
+                and cached.pr == pr.get("number")
+                and cached.base == _sha((pr.get("base") or {}).get("sha"))
+            ):
+                cached = None
             frozen_retry = (
-                same_run
-                and frozen.get(i) is old
+                cached is not None
+                and frozen.get(i) is cached
                 and raw["updated_at"] > cutoff
-                and raw["run_attempt"] > len(old.attempts)
+                and raw["run_attempt"] > len(cached.attempts)
             )
             if not frozen_retry:
                 raw = _at_cutoff(reader, raw, cutoff)
             unchanged = frozen_retry or (
-                same_run
-                and old.conclusion is not None
-                and len(old.attempts) == raw["run_attempt"]
-                and old.conclusion == raw["conclusion"]
-                and old.attempts[len(old.attempts)].updated_at == raw["updated_at"]
+                cached is not None
+                and cached.conclusion is not None
+                and len(cached.attempts) == raw["run_attempt"]
+                and cached.conclusion == raw["conclusion"]
+                and cached.attempts[len(cached.attempts)].updated_at == raw["updated_at"]
             )
-            if unchanged:
-                run = deepcopy(old)
+            if cached is not None and unchanged:
+                run = deepcopy(cached)
                 _inventory(run, run.workflow_sha, inventories)
             else:
                 run = _read_run(reader, raw, result, inventories)
@@ -896,7 +901,7 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
             resumed = (
                 (resume is not None or frozen_retry)
                 and unchanged
-                and frozen.get(i) is old
+                and frozen.get(i) is cached
                 and (not run.sdd_completed_at or run.sdd_completed_at < windows[i])
             )
             if (
@@ -978,7 +983,7 @@ def dump_slice(data: Slice) -> bytes:
     return content
 
 
-def _require(condition):
+def _require(condition: object) -> None:
     if not condition:
         raise ValueError("Invalid reporting slice")
 
@@ -1149,7 +1154,7 @@ def _executed(run):
             yield attempt.number, job
 
 
-def _not_applicable(run, job):
+def _not_applicable(run: Run, job: Job) -> bool:
     return (
         job.name == "repository-history"
         and run.event != "workflow_dispatch"
@@ -1290,7 +1295,7 @@ _VARIABLE = {
 }
 
 
-def _span_problem(job, span, last):
+def _span_problem(job: Job, span: object, last: int) -> str | None:
     """Only disjoint, job-relative leaves are subtractable."""
     if not isinstance(span, dict) or span.keys() != {"bucket", "start_ms", "end_ms", "failures"}:
         return "invalid-span"
@@ -1298,6 +1303,7 @@ def _span_problem(job, span, last):
     if (
         type(start) is not int
         or type(end) is not int
+        or job.execution_s is None
         or not 0 <= start < end <= job.execution_s * 1000
     ):
         return "invalid-span"

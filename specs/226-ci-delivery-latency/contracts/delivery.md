@@ -64,6 +64,13 @@ Foundation `398048547` uses blob `bed6734a18a7bef2281171e86785a7e43624e5dc`.
 All four events now require core plus `candidate-history` (display name
 `Candidate package history`); dispatch alone also runs the independent
 repository report. Windows is unchanged. Preserve `ready_for_review`.
+
+At [#284's landed revision](https://github.com/PerfectThymeTech/allegro/blob/9a801999da5c652772969e59425e5663a849d1bf/.github/workflows/ci.yml),
+Foundation `398048547` uses blob `5fdb8b29beb50e1af665cf7040ab758f40906b0b`.
+It retains #235's events, `ready_for_review` and five required results.
+Keep its timings separate: the journey no longer sets up Node or runs
+`ci.py prepare`. Preserve those steps in earlier observations.
+
 Verify repository, path, workflow ID and event before mapping a blob.
 Rows one, three and four below have landed; row two is synthetic only.
 This models membership, not proof that live receipt checks already exist.

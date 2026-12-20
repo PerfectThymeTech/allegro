@@ -12,6 +12,12 @@ PRIVATE_PEM = (
 )
 FINGERPRINT = "a" * 64
 CLIENT = "00000000-0000-4000-8000-000000000005"
+DISPLAY = {
+    "CALLER_ENVIRONMENT_CODE": "TST",
+    "CALLER_ENVIRONMENT_NAME": "Synthetic test",
+    "CALLER_ENVIRONMENT_DESCRIPTION": "Isolated · test only",
+    "CALLER_TENANT_DISPLAY_NAME": "Fixture organization",
+}
 
 
 def complete() -> dict[str, str]:
@@ -44,11 +50,36 @@ def complete() -> dict[str, str]:
 
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
-    for name in complete():
+    for name in complete() | DISPLAY:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
     return Settings()
+
+
+def test_display_requires_explicit_v2_selection(monkeypatch):
+    from management_app.page_registry import V2
+    from management_app.settings import Display
+
+    settings = load(monkeypatch, complete() | DISPLAY)
+    assert settings.live().display is None
+    assert settings.live(registry=V2).display == Display(*DISPLAY.values())
+    assert DISPLAY["CALLER_TENANT_DISPLAY_NAME"] not in repr(settings)
+    for name in DISPLAY:
+        partial = complete() | DISPLAY
+        del partial[name]
+        with pytest.raises(StartupError, match="^settings_missing$"):
+            load(monkeypatch, partial).live(registry=V2)
+
+
+@pytest.mark.parametrize("bad", ["", "  ", " leading", "trailing ", "a\nb", "a\x7fb", "a\u202eb"])
+def test_v2_rejects_invalid_labels_without_echoing_them(monkeypatch, bad):
+    from management_app.page_registry import V2
+
+    for name in DISPLAY:
+        values = complete() | DISPLAY | {name: bad}
+        with pytest.raises(StartupError, match="^settings_(missing|invalid)$"):
+            load(monkeypatch, values).live(registry=V2)
 
 
 def test_a_complete_set_gives_the_frozen_live_settings(monkeypatch: pytest.MonkeyPatch) -> None:

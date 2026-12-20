@@ -171,9 +171,13 @@ def test_expensive_foundation_steps_have_stable_names(delivery):
         "native": {"prepare", "check", "frontend", "test", "probe", "docs", "audit"},
         "images": {"prepare", "frontend", "images", "image-audit"},
         "terraform": {"prepare", "environment", "structure", "terraform", "pester"},
-        "e2e": {"prepare", "journey"},
+        "e2e": {"uv", "journey"},
     }.items():
         assert expected <= {delivery.STEPS.get(s.get("name")) for s in jobs[key]["steps"]}
+    historical = delivery._steps(
+        [{"name": "Prepare locked environments"}, jobs["e2e"]["steps"][-1]], None, None
+    )
+    assert [step.id for step in historical] == ["prepare", "journey"]
 
 
 def test_wrong_attempt_and_run_identities_are_rejected(delivery):
@@ -194,6 +198,7 @@ ALLEGRO = "PerfectThymeTech/allegro"
 ORIGINAL = "423992ae6682b2de818150d275a6af6ccdc5c008"  # pragma: allowlist secret
 UBUNTU = "4b9283f992c5c9a22341caa178baa29e2d121999"  # pragma: allowlist secret
 COMBINED = "bed6734a18a7bef2281171e86785a7e43624e5dc"  # pragma: allowlist secret
+STREAMLINED = "5fdb8b29beb50e1af665cf7040ab758f40906b0b"  # pragma: allowlist secret
 WINDOWS = "ef7c7901767b19fbc8a00a702b245f3cffd2d2b7"  # pragma: allowlist secret
 CORE = ("native:ubuntu-24.04", "images", "terraform", "e2e")
 NATIVE_WINDOWS = "native:windows-2022"
@@ -957,6 +962,7 @@ def collect(delivery, history, **kwargs):
         (ORIGINAL, ("native:ubuntu-24.04", "native:windows-2022", "images", "terraform", "e2e")),
         (UBUNTU, CORE),
         (COMBINED, CORE + ("history",)),
+        (STREAMLINED, CORE + ("history",)),
         ("b" * 40, None),  # Windows plus history exists only in supplied fixture inventories.
     ],
 )
@@ -985,6 +991,19 @@ def test_landed_blob_does_not_override_wrong_identity(delivery, change):
     with pytest.raises(ValueError, match="identity"):
         delivery.normalize_run(raw | change, {}, repository=ALLEGRO, workflow_sha=COMBINED)
     assert delivery.normalize_run(raw, {}, repository=REPO, workflow_sha=COMBINED).required is None
+
+
+def test_streamlined_ready_runs_retain_history_without_pooling_old_setup(delivery):
+    data = delivery.Slice(ALLEGRO, START, END, END)
+    for raw, blob in zip(History().runs[1:3], (COMBINED, STREAMLINED), strict=True):
+        run = delivery.normalize_run(
+            dict(raw, workflow_id=398048547), {}, repository=ALLEGRO, tested="4" * 40
+        )
+        run.action, run.draft = "ready_for_review", False
+        delivery._inventory(run, blob, None)
+        assert run.required == CORE + ("history",)
+        data.runs[run.id] = run
+    assert {c["workflow"] for c in delivery.report(data)["cohorts"]} == {COMBINED, STREAMLINED}
 
 
 def test_history_membership_survives_retry_and_rejects_substitution(delivery):

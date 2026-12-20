@@ -149,6 +149,11 @@ variable "app_environment" {
       voice                   = string
       live_region             = string
       text_history_ttl        = optional(number, 86400)
+      shell_v2 = optional(object({
+        environment_name        = string
+        environment_description = string
+        tenant_display_name     = string
+      }))
       # Optional runtime tuning of feature 007; an unset value keeps the runtime default.
       tuning = optional(object({
         transcription_wait_seconds = optional(number)
@@ -176,6 +181,14 @@ variable "app_environment" {
       })
     })
   })
+
+  validation {
+    condition = var.app_environment.application.shell_v2 == null ? true : alltrue([
+      for label in values(var.app_environment.application.shell_v2) :
+      label == null ? false : label == trimspace(label) && can(regex("^[\\p{L}\\p{M}\\p{N}\\p{P}\\p{S} ]+$", label))
+    ])
+    error_message = "Shell v2 requires complete, nonempty, trimmed and printable display labels."
+  }
 
   validation {
     condition = var.app_environment.recordings == null ? true : (
