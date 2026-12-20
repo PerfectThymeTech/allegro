@@ -1,8 +1,8 @@
 ---
 feature: 132-test-lab-conversation
 issue: 132
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-20 — Specified the single-channel Test Lab candidate for #132 under #176. Enhanced track: review post-End display and tester-only name access before intent approval.
 - 2026-12-20 — clarify round 1: 5 question(s) posted
 - 2026-12-20 — Specification rewrite requested in [PR #294](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7896798002) against [#132](https://github.com/PerfectThymeTech/allegro/issues/132) as updated 2026-12-20 23:34 UTC. Invalidated clarify through converge, cleared approval and superseded all five open questions from 91cd7d2 without answers. History, decisions and completed round counts retained.
+- 2026-12-20 — clarify round 1: 2 question(s) posted after fresh scan of 6b2d34d: confirm visual structure and decide tester-only name disclosure. No answers, new permissions or approval recorded.
