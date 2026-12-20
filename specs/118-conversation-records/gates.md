@@ -15,7 +15,7 @@ implement: pending
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 27
+review_rounds: 28
 updated: 2026-12-20
 ---
 
@@ -180,3 +180,4 @@ on the human's behalf.
 - 2026-12-20 — Tasks updated: T067 and T068 are independent of the still-open T065, with required companion tests and no change to the 66 earlier task blocks. The existing merge requirements remain binding.
 - 2026-12-20 — Analyze pass 5: 36 FR and 11 SC mapped to 68 tasks, 76 top-level field citations resolved (Error.error contains the fixed code). No unresolved design findings, accepted risks or unchecked checklist items. T067/T068 cover the off-path and infrastructure gaps; shared CI/deployment work belongs to #287. Waiting for the required post-analysis implementation approval of bda1b07; no approval inferred from the earlier scope decision.
 - 2026-12-20 — Offline evidence on the integrated tree: 72 backend cases including five session-close regressions, 123 management contract cases and 202 settings/Cosmos tooling cases passed. Both installed hooks exercised with the contributor listener and nonempty outbound input. Current int metadata setting is still true; resources and drop alert are unconditional. Four in-process disabled reads returned records_unavailable (503) and emitted four record-specific read events. These are open implementation gaps, not inactivity proof. No live state inspected. T065 remains mandatory and unqualified.
+- 2026-12-20 — review round 28: 0 applied, 0 rejected, 4 escalated (r4994197119, r4994197151, r4994197166, r4994197196: triage round limit reached; inactive-off findings map to pending T067/T068 awaiting approval)
