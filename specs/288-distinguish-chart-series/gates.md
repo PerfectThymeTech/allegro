@@ -1,13 +1,13 @@
 ---
 feature: 288-distinguish-chart-series
 issue: 288
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Requirements checklist unchanged at 16/16.
 - 2026-12-20 — plan created: Compact, one pair check in legend before rendering, existing gallery reused; no new dependencies, live effects or deferrals.
 - 2026-12-20 — tasks created: T001 reproduces duplicate acceptance; T002 restores green, documents the contract and verifies the unchanged gallery. Both await approval.
+- 2026-12-20 — analyze passed after 1 pass; waiting for approval of design 96bf8ab2b71b7e8d40ed753eebb26d1f61249a91. FR-001/002: T001 and T002; FR-003: T002. All 3 field references resolve, 16/16 checklist items complete, no findings, accepted risks or deferrals. Q2 was clarification only.

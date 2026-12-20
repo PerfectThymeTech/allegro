@@ -1,28 +1,25 @@
 ---
 feature: 288-distinguish-chart-series
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Clarification: round 1
+# Implementation approval: #288
 
-The [previous Q1](https://github.com/PerfectThymeTech/allegro/blob/01712a5a8d45ff7b67f2b6f037b96763735efe51/specs/288-distinguish-chart-series/questions.md)
-was superseded without an answer. Issue #288 requires rejection before rendering.
+## Q3: Approve the Compact correction
 
-## Q2: Confirm the existing Voice/Text layout
+**Question:** Do you approve the spec, plan, and tasks for implementation?
 
-**Question:** Should the header legend still show Voice (solid) then Text (dashed), matching the “Show data” columns Time, Voice, Text, Total? (FR-002)
+Why it matters: Approval starts implementation. [Q2](spec.md#clarifications)
+confirmed the existing reading order only.
 
-Why it matters: Readers should be able to match each series to its counts by name alone.
-
-**Recommended:** Option A - This is the existing gallery layout. At 16:00, Voice 63 and Text 38 still add up to the marked peak of 101.
+Review the [design at 96bf8ab](https://github.com/PerfectThymeTech/allegro/tree/96bf8ab2b71b7e8d40ed753eebb26d1f61249a91/specs/288-distinguish-chart-series):
+test both duplicate cases first, reject matching trimmed names before rendering
+and verify the unchanged Voice/Text gallery. No deferrals, product adoption,
+activation, deployment or merge are included.
 
 | Option | Description |
 | --- | --- |
-| A | Confirm the unchanged layout and reading. |
-| B | Identify a mismatch in this description of the existing gallery. |
-
-**Answer:** [Q2: A](https://github.com/PerfectThymeTech/allegro/pull/293#issuecomment-7896975456)
-confirms the existing legend, accessible column order and combined peak.
-Clarification only; implementation is not approved.
+| A | Comment `@copilot approve` on PR #293 to start implementation. |
+| B | Comment `@copilot Q3: B` with the changes you want. |
