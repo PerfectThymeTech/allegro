@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 4
-updated: 2026-12-18
+review_rounds: 5
+updated: 2026-12-20
 ---
 
 # Gate ledger: 281-evaluation-storage
@@ -194,3 +194,4 @@ No remote metadata change is part of this proposal.
 - 2026-12-18 — review round 2: 1 applied, 0 rejected, 0 escalated
 - 2026-12-18 — review round 3: 0 applied, 0 rejected, 1 escalated (Blob service test fix pushed; local verification blocked)
 - 2026-12-18 — review round 4: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
+- 2026-12-20 — review round 5: 0 applied, 0 rejected, 2 escalated (grouped apply decisions blocked: local uv and Terraform verification denied; original-branch handoff)
