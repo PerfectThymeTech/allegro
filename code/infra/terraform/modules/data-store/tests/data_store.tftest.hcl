@@ -32,8 +32,14 @@ run "containers_and_partition_keys_match_the_repositories" {
   command = plan
 
   assert {
-    condition     = toset(keys(azurerm_cosmosdb_sql_container.this)) == toset(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations", "conversation-records"])
-    error_message = "The container list must match the repositories exactly."
+    condition = (
+      toset(keys(azurerm_cosmosdb_sql_container.this)) == toset(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"]) &&
+      length(azurerm_cosmosdb_sql_container.records) == 0 &&
+      length(azurerm_cosmosdb_sql_stored_procedure.text_order) == 0 &&
+      length(azurerm_cosmosdb_sql_role_definition.records) == 0 &&
+      length(azurerm_cosmosdb_sql_role_assignment.records) == 0
+    )
+    error_message = "With records off, retain only the existing stores without new permissions or procedures."
   }
 
   assert {
@@ -49,15 +55,18 @@ run "containers_and_partition_keys_match_the_repositories" {
 
 run "history_order_is_a_read_only_partition_projection" {
   command = plan
+  variables {
+    records_enabled = true
+  }
 
   assert {
     condition = (
-      azurerm_cosmosdb_sql_stored_procedure.text_order.container_name == "text-conversations" &&
-      azurerm_cosmosdb_sql_stored_procedure.text_order.name == "textOrder" &&
-      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order.body, "readDocument(") &&
-      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order.body, "doc._etag === etag") &&
-      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order.body, "doc.goodbyeOrder") &&
-      !can(regex("entries|ownerKey|createDocument|replaceDocument|deleteDocument|queryDocuments", azurerm_cosmosdb_sql_stored_procedure.text_order.body))
+      azurerm_cosmosdb_sql_stored_procedure.text_order[0].container_name == "text-conversations" &&
+      azurerm_cosmosdb_sql_stored_procedure.text_order[0].name == "textOrder" &&
+      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order[0].body, "readDocument(") &&
+      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order[0].body, "doc._etag === etag") &&
+      strcontains(azurerm_cosmosdb_sql_stored_procedure.text_order[0].body, "doc.goodbyeOrder") &&
+      !can(regex("entries|ownerKey|createDocument|replaceDocument|deleteDocument|queryDocuments", azurerm_cosmosdb_sql_stored_procedure.text_order[0].body))
     )
     error_message = "Read one history item on the primary; never return content or refresh history."
   }
@@ -65,6 +74,9 @@ run "history_order_is_a_read_only_partition_projection" {
 
 run "records_are_private_regional_and_runtime_only" {
   command = plan
+  variables {
+    records_enabled = true
+  }
 
   override_resource {
     target          = azurerm_cosmosdb_account.this
@@ -77,18 +89,19 @@ run "records_are_private_regional_and_runtime_only" {
   assert {
     condition = (
       one(azurerm_cosmosdb_account.this.geo_location).location == var.location &&
-      azurerm_cosmosdb_sql_container.this["conversation-records"].partition_key_paths == tolist(["/id"]) &&
-      azurerm_cosmosdb_sql_container.this["conversation-records"].default_ttl == -1 &&
-      [for i in one(azurerm_cosmosdb_sql_container.this["conversation-records"].indexing_policy[0].composite_index).index : "${i.path}:${i.order}"] == ["/startedAt:Descending", "/id:Descending"]
+      azurerm_cosmosdb_sql_container.records[0].name == "conversation-records" &&
+      azurerm_cosmosdb_sql_container.records[0].partition_key_paths == tolist(["/id"]) &&
+      azurerm_cosmosdb_sql_container.records[0].default_ttl == -1 &&
+      [for i in one(azurerm_cosmosdb_sql_container.records[0].indexing_policy[0].composite_index).index : "${i.path}:${i.order}"] == ["/startedAt:Descending", "/id:Descending"]
     )
     error_message = "Records need regional storage, item expiry and newest-first paging."
   }
 
   assert {
     condition = (
-      azurerm_cosmosdb_sql_role_assignment.records.principal_id == var.data_roles.runtime.principal_id &&
-      azurerm_cosmosdb_sql_role_assignment.records.scope == "${azurerm_cosmosdb_account.this.id}/dbs/caller/colls/conversation-records" &&
-      toset(one(azurerm_cosmosdb_sql_role_definition.records.permissions).data_actions) == toset([
+      azurerm_cosmosdb_sql_role_assignment.records[0].principal_id == var.data_roles.runtime.principal_id &&
+      azurerm_cosmosdb_sql_role_assignment.records[0].scope == "${azurerm_cosmosdb_account.this.id}/dbs/caller/colls/conversation-records" &&
+      toset(one(azurerm_cosmosdb_sql_role_definition.records[0].permissions).data_actions) == toset([
         for action in ["readMetadata", "sqlDatabases/containers/executeQuery", "sqlDatabases/containers/readChangeFeed", "sqlDatabases/containers/items/read", "sqlDatabases/containers/items/create", "sqlDatabases/containers/items/replace"] : "Microsoft.DocumentDB/databaseAccounts/${action}"
       ])
     )

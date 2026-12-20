@@ -1,5 +1,6 @@
 """The setting names in the contract, the Terraform deployment and both applications must match."""
 
+import json
 import re
 from pathlib import Path
 
@@ -61,6 +62,14 @@ def application_names(path: Path) -> set[str]:
     names.discard("CALLER_AZURE_CLIENT_ID")
     names.add("AZURE_CLIENT_ID")
     return names
+
+
+def test_all_reviewed_environments_leave_conversation_metadata_off() -> None:
+    environments = list((ROOT / "code/infra/environments").glob("*/*.tfvars.json"))
+    assert environments
+    for path in environments:
+        application = json.loads(path.read_text(encoding="utf-8"))["app_environment"]["application"]
+        assert application.get("records_enabled", False) is False, path.name
 
 
 def test_runtime_names_match_in_the_contract_terraform_and_application() -> None:

@@ -57,8 +57,8 @@ run "log_query_alerts_cover_dependency_failures_latency_and_handovers" {
   command = plan
 
   assert {
-    condition     = toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.this)) == toset(["dependency-failures", "latency", "handover-failures", "slow-slot-release", "record-drops"])
-    error_message = "Dependency failure, latency, handover failure, slow slot release and sustained record drop alerts are required."
+    condition     = toset(keys(azurerm_monitor_scheduled_query_rules_alert_v2.this)) == toset(["dependency-failures", "latency", "handover-failures", "slow-slot-release"]) && length(azurerm_monitor_scheduled_query_rules_alert_v2.records) == 0
+    error_message = "Retain all four existing alerts and no metadata alert by default."
   }
 
   assert {
@@ -79,6 +79,9 @@ run "log_query_alerts_cover_dependency_failures_latency_and_handovers" {
 
 run "record_drops_alert_only_across_multiple_bins" {
   command = plan
+  variables {
+    records_enabled = true
+  }
 
   override_resource {
     target          = azurerm_monitor_action_group.this
@@ -95,18 +98,21 @@ run "record_drops_alert_only_across_multiple_bins" {
         "tostring(entry['event']) == 'conversation_record.write'",
         "tostring(entry['reason_code']) == 'dropped'",
         "summarize by bin(TimeGenerated, 5m) | summarize Count = count()"
-      ] : strcontains(azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].criteria[0].query, fragment)
+      ] : strcontains(azurerm_monitor_scheduled_query_rules_alert_v2.records[0].criteria[0].query, fragment)
     ])
     error_message = "Count distinct runtime drop bins, not attempts, isolated bursts or reads."
   }
 
   assert {
     condition = (
-      azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].criteria[0].operator == "GreaterThan" &&
-      azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].criteria[0].threshold == 1 &&
-      azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].window_duration == "PT15M" &&
-      azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].evaluation_frequency == "PT5M" &&
-      contains(one(azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"].action).action_groups, azurerm_monitor_action_group.this.id)
+      azurerm_monitor_scheduled_query_rules_alert_v2.records[0].criteria[0].operator == "GreaterThan" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.records[0].criteria[0].threshold == 1 &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.records[0].window_duration == "PT15M" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.records[0].evaluation_frequency == "PT5M" &&
+      azurerm_monitor_scheduled_query_rules_alert_v2.records[0].skip_query_validation &&
+      strcontains(azurerm_monitor_scheduled_query_rules_alert_v2.records[0].description, var.alerts.owner) &&
+      strcontains(azurerm_monitor_scheduled_query_rules_alert_v2.records[0].description, var.alerts.runbook_url) &&
+      contains(one(azurerm_monitor_scheduled_query_rules_alert_v2.records[0].action).action_groups, azurerm_monitor_action_group.this.id)
     )
     error_message = "Notify the configured action group for two or more affected bins in fifteen minutes."
   }

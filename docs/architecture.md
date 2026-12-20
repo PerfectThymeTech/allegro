@@ -312,6 +312,9 @@ carries a 30-day `ttl` rewritten on every update. Voice sessions write no histor
 
 ## Conversation records
 
+Metadata is off by default and in every checked-in environment, independently of test
+voice audio. See the [activation hold and preservation rules](runbooks/conversation-records.md#inactive-increment-hold-before-deployment).
+
 With recording enabled, the runtime keeps one content-free operational record per admitted
 conversation. This is separate from both text history and the in-memory telemetry collector.
 The runtime alone accesses `conversation-records` in Cosmos DB. Partitioning by `/id` keeps

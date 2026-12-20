@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 7
 converge_gap_passes: 3
 review_rounds: 28
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Gate ledger: 118-conversation-records
@@ -184,3 +184,5 @@ on the human's behalf.
 - 2026-12-20 — Approved for implementation by @marvinbuss on 2026-12-20 in the post-analysis Q1 form for bda1b07: T067 and T068 locally, then independent cloud review. Verified the approved artifacts are unchanged at 4df196cc. T065 and current checks remain mandatory; #287 is separate and open. No live action or activation approved.
 - 2026-12-20 — Implement session: T067–T068 (Phase 14), as authorized in Q1. Independent T065 is still mandatory and open. Before T067 the private full checkout passed both active Git entry points, including the contributor listener and nonempty outbound input.
 - 2026-12-20 — T067: 11 failures reproduced before correction, then 467 targeted backend cases passed including all five session-close outcomes, strict invalid-setting isolation, local status, unchanged ordinary saves, extended history markers, audio independence and controlled timing boundaries. Disabled endpoints retain authentication and fixed 503 responses without record telemetry or access. No T065 qualification claim.
+- 2026-12-21 — T068: int and defaults off. Seven failing tool cases reproduced first. Passed 34 focused Terraform tests and 297 tooling cases; document validation covered 324 documents and 118 diagrams (not rendering). Isolated Terraform mock transitions from cde8eb49 showed no resource changes retaining the enabled shape; former and current managed bindings both stopped on destructive off plans via prevent_destroy. This is a safety stop, not an applied rollback. Existing resources, grants, cost and deployed settings still require separate authorized reconciliation by @marvinbuss before merge. No live state inspected or changed.
+- 2026-12-21 — Both locked ci.py check runs passed the static, types and Terraform stages but did not finish green: a smoke subprocess exited in the first run; failure-gate and management-observation subprocesses timed out in the second. All 47 smoke cases and all five grouped affected cases passed separately with unchanged limits. Hosted Native job 156322127012 at 5f12db66: 1917 passed, only T065 failed in five modes. Local approval scope ends at T067/T068 for independent cloud review; T065 remains open, #287 is not enforced, no CI change, activation or merge authorized.

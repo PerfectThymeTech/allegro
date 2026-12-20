@@ -45,6 +45,13 @@ variable "call_session_ttl" {
   type        = number
 }
 
+variable "records_enabled" {
+  description = "Opt into conversation metadata storage, the history projection and its scoped runtime role."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "records_principal_id" {
   description = "Runtime managed identity object ID for the dedicated record container role."
   type        = string

@@ -65,7 +65,28 @@ def test_only_runtime_identity_gets_the_record_role_on_the_private_account() -> 
     assert re.search(r"target_resource_id\s*=\s*module\.data_store\.id", text)
     assert 'local.zones["cosmos"]' in text
     assert "conversation-records" not in text
-    assert "azurerm_cosmosdb_sql_role_definition.records.id" in MODULE.read_text(encoding="utf-8")
+    assert "azurerm_cosmosdb_sql_role_definition.records[0].id" in MODULE.read_text(
+        encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    "module,kind,old,name",
+    [
+        ("data-store", "cosmosdb_sql_container", 'this["conversation-records"]', "records"),
+        ("data-store", "cosmosdb_sql_stored_procedure", "text_order", "text_order"),
+        ("data-store", "cosmosdb_sql_role_definition", "records", "records"),
+        ("data-store", "cosmosdb_sql_role_assignment", "records", "records"),
+        ("monitoring", "monitor_scheduled_query_rules_alert_v2", 'this["record-drops"]', "records"),
+    ],
+)
+def test_disabling_metadata_cannot_destroy_previously_managed_resources(module, kind, old, name):
+    source = (MODULE.parents[1] / module / "main.tf").read_text(encoding="utf-8")
+    resource = f"azurerm_{kind}"
+    move = f"from = {resource}.{old} to = {resource}.{name}[0]"
+    assert move in " ".join(source.split())
+    block = source.split(f'resource "{resource}" "{name}" {{', 1)[1].split("\n}", 1)[0]
+    assert re.search(r"lifecycle\s*\{\s*prevent_destroy\s*=\s*true\s*\}", block)
 
 
 @pytest.mark.parametrize(

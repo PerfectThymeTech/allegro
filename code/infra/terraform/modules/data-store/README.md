@@ -1,7 +1,7 @@
 # data-store
 
-Creates a serverless Cosmos DB for NoSQL account with one database and the six containers the
-applications use, with identity-only data roles scoped per container.
+Creates a serverless Cosmos DB for NoSQL account with one database and five default containers,
+with identity-only data roles scoped per container. Conversation metadata is optional.
 
 ## Purpose
 
@@ -12,10 +12,13 @@ conversation history, plus content-free conversation records and model last-call
 
 See [variables.tf](variables.tf). `data_roles` maps a name to a principal and the containers it may use.
 `records_principal_id` is the runtime managed identity, not a human or management principal.
+`records_enabled` defaults to false. A fresh disabled plan omits the sixth container, index,
+procedure and dedicated role and assignment. The switch does not control voice audio.
 
 ## Outputs
 
-See [outputs.tf](outputs.tf): account ID, name, endpoint and database name.
+See [outputs.tf](outputs.tf): account ID, name, endpoint, database name and whether all
+metadata bindings are in the configuration (`records_bound`, not a readiness check).
 
 ## Behavior and failure
 
@@ -23,14 +26,15 @@ See [outputs.tf](outputs.tf): account ID, name, endpoint and database name.
   (`/dayBucket`), `call-sessions` (`/id`), `text-conversations` (`/ownerKey`, item TTL).
 - `textOrder` reads one item in the supplied history partition on the primary.
   It returns only an ETag match and the saved and goodbye orders. No new
-  role, write or TTL change. Deploy before enabling recording; disable and
-  drain the recorder before removing the procedure.
+  role, write or TTL change. The disabled runtime does not call it.
 - `conversation-records` (`/id`) uses item TTL from the last write, with `-1` for the two
   model summaries. A descending `(startedAt, id)` index supports newest-first paging.
 - Contributor grants naming records or an unknown container fail validation. The dedicated
   runtime assignment permits metadata, point reads, queries (including the required change
   feed permission), create and conditional replace, not delete. Management reads via the API.
-  Deploy before enabling writes. On rollback drain writes and preserve the container and TTL.
+  Existing addresses move to protected instances. A disable plan that would delete them
+  fails. Stop for [state reconciliation](../../../../docs/runbooks/conversation-records.md#roll-back-or-restore);
+  never remove guards, grants or retained data to roll back.
 
 ## Security assumptions
 

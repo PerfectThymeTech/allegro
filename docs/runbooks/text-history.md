@@ -44,12 +44,15 @@ conversation id, so an unknown, expired or another manager's id all look the sam
 Local key authentication is disabled on the account; access is by managed identity over a private
 endpoint.
 
-Deploy `textOrder` through the data-store module before enabling recording. This read-only
+With metadata recording off, no `textOrder` procedure is provisioned on a fresh install or
+called by the runtime. Existing order markers survive ordinary saves without advancing.
+For a future [authorized activation](conversation-records.md#deploy-and-enable), verify
+`textOrder` before enabling recording. This read-only
 procedure runs on the Cosmos primary, compares the supplied ETag and returns only that match
 and bounded order markers. It cannot refresh expiry. Verify with a synthetic conversation and
 a stale ETag before rollout. A missing or failing projection blocks uncertain recording, not
-chat; restore the procedure and check recording losses. Do not replay history. Disable and
-drain recording before removing the procedure on rollback.
+chat; restore the procedure and check recording losses. Do not replay history. Preserve the
+procedure and stored evidence on rollback; stop if a plan would remove either.
 
 ## Retention and expiry
 

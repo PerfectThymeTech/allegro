@@ -57,7 +57,7 @@ resource "azurerm_cosmosdb_sql_database" "this" {
 }
 
 resource "azurerm_cosmosdb_sql_container" "this" {
-  for_each = local.containers
+  for_each = { for name, settings in local.containers : name => settings if name != "conversation-records" }
 
   name                  = each.key
   resource_group_name   = var.resource_group_name
@@ -66,29 +66,60 @@ resource "azurerm_cosmosdb_sql_container" "this" {
   partition_key_paths   = [each.value.partition_key]
   partition_key_version = 2
   default_ttl           = each.value.ttl
+}
 
-  dynamic "indexing_policy" {
-    for_each = each.key == "conversation-records" ? [1] : []
-    content {
-      indexing_mode = "consistent"
-      included_path {
-        path = "/*"
+# Keep destruction guards specific to metadata. An existing installation must
+# stop for review on disable, never remove retained records or their bindings.
+moved {
+  from = azurerm_cosmosdb_sql_container.this["conversation-records"]
+  to   = azurerm_cosmosdb_sql_container.records[0]
+}
+
+resource "azurerm_cosmosdb_sql_container" "records" {
+  count = var.records_enabled ? 1 : 0
+
+  name                  = "conversation-records"
+  resource_group_name   = var.resource_group_name
+  account_name          = azurerm_cosmosdb_account.this.name
+  database_name         = azurerm_cosmosdb_sql_database.this.name
+  partition_key_paths   = [local.containers["conversation-records"].partition_key]
+  partition_key_version = 2
+  default_ttl           = local.containers["conversation-records"].ttl
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  indexing_policy {
+    indexing_mode = "consistent"
+    included_path {
+      path = "/*"
+    }
+    composite_index {
+      index {
+        path  = "/startedAt"
+        order = "Descending"
       }
-      composite_index {
-        index {
-          path  = "/startedAt"
-          order = "Descending"
-        }
-        index {
-          path  = "/id"
-          order = "Descending"
-        }
+      index {
+        path  = "/id"
+        order = "Descending"
       }
     }
   }
 }
 
+moved {
+  from = azurerm_cosmosdb_sql_stored_procedure.text_order
+  to   = azurerm_cosmosdb_sql_stored_procedure.text_order[0]
+}
+
 resource "azurerm_cosmosdb_sql_stored_procedure" "text_order" {
+  count = var.records_enabled ? 1 : 0
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
   name                = "textOrder"
   resource_group_name = var.resource_group_name
   account_name        = azurerm_cosmosdb_account.this.name
@@ -116,7 +147,18 @@ resource "azurerm_cosmosdb_sql_stored_procedure" "text_order" {
   JS
 }
 
+moved {
+  from = azurerm_cosmosdb_sql_role_definition.records
+  to   = azurerm_cosmosdb_sql_role_definition.records[0]
+}
+
 resource "azurerm_cosmosdb_sql_role_definition" "records" {
+  count = var.records_enabled ? 1 : 0
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
   name                = "Conversation Records Runtime"
   role_definition_id  = uuidv5("dns", "${azurerm_cosmosdb_account.this.name}/records-role")
   resource_group_name = var.resource_group_name
@@ -135,13 +177,24 @@ resource "azurerm_cosmosdb_sql_role_definition" "records" {
   }
 }
 
+moved {
+  from = azurerm_cosmosdb_sql_role_assignment.records
+  to   = azurerm_cosmosdb_sql_role_assignment.records[0]
+}
+
 resource "azurerm_cosmosdb_sql_role_assignment" "records" {
+  count = var.records_enabled ? 1 : 0
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
   name                = uuidv5("dns", "${azurerm_cosmosdb_account.this.name}/runtime/conversation-records")
   resource_group_name = var.resource_group_name
   account_name        = azurerm_cosmosdb_account.this.name
-  role_definition_id  = azurerm_cosmosdb_sql_role_definition.records.id
+  role_definition_id  = azurerm_cosmosdb_sql_role_definition.records[0].id
   principal_id        = var.records_principal_id
-  scope               = "${azurerm_cosmosdb_account.this.id}/dbs/${azurerm_cosmosdb_sql_database.this.name}/colls/${azurerm_cosmosdb_sql_container.this["conversation-records"].name}"
+  scope               = "${azurerm_cosmosdb_account.this.id}/dbs/${azurerm_cosmosdb_sql_database.this.name}/colls/${azurerm_cosmosdb_sql_container.records[0].name}"
 }
 
 resource "azurerm_cosmosdb_sql_role_assignment" "this" {

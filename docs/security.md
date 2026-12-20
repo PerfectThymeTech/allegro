@@ -489,7 +489,11 @@ and persistent independent-removal guards. Read [release gates](acceptance/relea
 
 ## Conversation records and model last calls
 
-The runtime collects [operational metadata](architecture.md#conversation-records) from admitted
+Metadata is disabled by default and in all reviewed inputs. A fresh disabled installation
+creates no record-specific resources or grants. The following access and retention requirements
+describe the enabled design, not evidence of deployed access.
+
+When enabled, the runtime collects [operational metadata](architecture.md#conversation-records) from admitted
 text conversations and ready voice sessions. **This is not an audit trail.** Writes can drop,
 detail can truncate and items expire. A tool outcome cannot prove an action occurred or was
 authorized. Future write-capable tools require a separate audit of attempted, refused and

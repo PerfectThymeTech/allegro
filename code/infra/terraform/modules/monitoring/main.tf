@@ -30,10 +30,6 @@ locals {
   # Log-query alerts over the applications' structured events. The event fields are confirmed on the
   # first deployment (research R-18).
   query_alerts = {
-    record-drops = {
-      query     = "ContainerAppConsoleLogs_CL | extend entry = parse_json(Log_s) | where tostring(entry['service']) == 'caller-runtime' and tostring(entry['event']) == 'conversation_record.write' and tostring(entry['reason_code']) == 'dropped' | summarize by bin(TimeGenerated, 5m) | summarize Count = count()"
-      threshold = 1
-    }
     dependency-failures = {
       query     = "ContainerAppConsoleLogs_CL | where Log_s has '\"outcome\":\"failure\"' and Log_s has 'dependency' | summarize Count = count()"
       threshold = var.alerts.dependency_count
@@ -147,6 +143,42 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "this" {
     metric_measure_column   = "Count"
     operator                = "GreaterThan"
     threshold               = each.value.threshold
+  }
+
+  action {
+    action_groups = [azurerm_monitor_action_group.this.id]
+  }
+}
+
+moved {
+  from = azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"]
+  to   = azurerm_monitor_scheduled_query_rules_alert_v2.records[0]
+}
+
+resource "azurerm_monitor_scheduled_query_rules_alert_v2" "records" {
+  count = var.records_enabled ? 1 : 0
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  name                  = "alert-record-drops"
+  resource_group_name   = var.resource_group_name
+  location              = var.location
+  scopes                = [azurerm_log_analytics_workspace.this.id]
+  description           = local.alert_description
+  severity              = 2
+  evaluation_frequency  = "PT5M"
+  window_duration       = "PT15M"
+  skip_query_validation = true
+  tags                  = var.tags
+
+  criteria {
+    query                   = "ContainerAppConsoleLogs_CL | extend entry = parse_json(Log_s) | where tostring(entry['service']) == 'caller-runtime' and tostring(entry['event']) == 'conversation_record.write' and tostring(entry['reason_code']) == 'dropped' | summarize by bin(TimeGenerated, 5m) | summarize Count = count()"
+    time_aggregation_method = "Total"
+    metric_measure_column   = "Count"
+    operator                = "GreaterThan"
+    threshold               = 1
   }
 
   action {

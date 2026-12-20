@@ -5,7 +5,40 @@ The runtime on-call supports the [record writer](../architecture.md#conversation
 `alerts.owner` owns sustained drop incidents. Keep callers running even if recording fails.
 These records are operational metadata, not an audit or a source for replay.
 
+## Inactive increment: hold before deployment
+
+Conversation **metadata** defaults off. All reviewed environments, including `int`, must
+stay off. This is independent of `CALLER_TEST_RECORDING_ENABLED` (test voice audio).
+An absent switch is off. A malformed switch or invalid record TTL rejects the metadata
+configuration as a unit, emits only `record_settings_invalid` for that setting error, and
+keeps callers on the disabled path with the default record TTLs. Errors in required
+runtime settings still refuse startup. Check the deployed values against the reviewed
+inputs; a fallback is not an acceptable deployment.
+
+With metadata off, a fresh plan has no records container or composite index, `textOrder`
+procedure, records role or assignment, or `alert-record-drops`. No record writer, projection,
+record-specific telemetry or durable model summary runs. Ordinary admission and text saves
+continue; prior order markers survive. Before merge the maintainer must reconcile each
+environment's actual resources, access, cost and running configuration with reviewed inputs
+through an authorized process. Offline mocks do not establish deployed state. Stop on drift,
+unknown ownership, any new effect or a destructive plan.
+
+**Do not enable this increment.** T065 and all existing checks remain mandatory until
+[the separate enforcement work](https://github.com/PerfectThymeTech/allegro/issues/287)
+is in place. Require current evidence on the exact revision for Windows and Linux:
+25 matched pairs per platform, all five modes, caller parity and exact losses, reported
+dispersion and median paired p95 increases at most 1 ms/turn and 0.1 ms/frame in each mode.
+Missing, failed, skipped or stale results do not qualify. Complete independent domain reviews
+before any affected live operation or activation, whichever comes first. Require separate
+authorization for each operation, trial and target environment/audience.
+
 ## Deploy and enable
+
+These are prerequisites for a future authorized deployment, not an instruction to apply.
+The current configuration selects the runtime and its dependencies together. Do not use a
+single enable plan to bypass provisioning, readiness or rollback prerequisites. The trusted
+deployment path must first support staging dependencies and disabling the runtime without
+changing managed resources.
 
 1. Review the environment plan, [data boundary](../security.md#conversation-records-and-model-last-calls),
    retention, backup tier, [capacity evidence](../capacity.md) and action group. Provision
@@ -56,6 +89,15 @@ These records are operational metadata, not an audit or a source for replay.
 
 ## Roll back or restore
 
+**Existing installations:** Terraform maps the former resource addresses to individually
+protected instances. Switching the reviewed input off when these objects are managed
+would remove them, so `prevent_destroy` blocks that plan. This is a stop, **not** a
+successful runtime rollback. Keep the existing resources, grants, procedure, alert and
+retention untouched. Do not remove protection, edit state, target around the failure or
+enable metadata to make a plan pass. Escalate to the infrastructure owner for a separately
+reviewed, non-destructive runtime-only disable path. If the state cannot be reconciled,
+do not proceed.
+
 1. Stop or roll back record consumers first. Set `records_enabled` to `false` on the current
    runtime through the reviewed environment deployment before rolling back any runtime revision.
    Drain conversations on the outgoing revision and allow the writer's bounded shutdown to
@@ -68,8 +110,8 @@ These records are operational metadata, not an audit or a source for replay.
    If no such revision is verified, stay on the current runtime with recording disabled.
    Never restore an incompatible reader or delete or reset persisted state to downgrade.
    Drain the outgoing revision and repeat the checks above.
-2. Preserve the container, index and TTL policy. Never destroy retained data to roll back.
-   Remove the records grant only after all writers drain and only if no longer required.
+2. Preserve the container, index, grant, projection, alert and TTL policy. Never destroy
+   retained data or revoke access as part of the rollback.
 3. For exceptional deletion obtain written approval and use temporary, narrowly scoped
    privileges; revoke them and verify absence through the runtime. For disaster recovery,
    restore to an isolated environment under the approved backup procedure. Before reconnecting,
