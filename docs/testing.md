@@ -225,7 +225,7 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
-| `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, events, area states, time and sample compositions in both themes |
+| `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |
 | `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
@@ -328,6 +328,28 @@ refreshing the sample must not fetch data. Compare all 52 symbols at four sizes 
   reader, verify heading levels, KPI judgement, column names and selection, individual
   pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
   Record the browser, screen reader and results; accessibility snapshots alone are not speech.
+
+#### Charts and audio visuals
+
+Use the same fixture session for the [chart examples](management-frontend.md#charts).
+`tests/unit/test_charts.py` and `tests/unit/test_audio_visuals.py` cover calculations,
+invalid inputs and peak privacy. `test_traffic_gallery` exercises the rendered section:
+
+1. Match the solid and dashed header keys to the lower and combined lines. Read the
+   peak **101 at 16:00**. Tab to **Show data**, press Enter and check all 24 rows,
+   including **63 + 38 = 101**. Switch themes with the table open.
+2. Resize down to 320 CSS px and back. Check focus, unclipped chart labels, local table
+   scrolling and no reload or data request. Close the table with Space. Check contrast
+   against the actual tracks, bands and tinted cells in both themes.
+3. Without relying on hue, identify the routing warning, over-target percentile, nested
+   trace step, divided sequence, missing cases and judge agreement. With reduced motion,
+   confirm the 66-bar and compact clips retain their durations, the wave is static and
+   the typing dots stay fully visible. Never record peaks.
+
+For a manual screen-reader pass, confirm the trend and peak, table names and row/column
+headers, gap and agreement meanings, and each duration and activity once, not individual
+bars or dots. Record revision, browser, assistive technology and results separately from
+automated checks. This fixture does not qualify real audio or consuming pages for release.
 
 ## Actual-image smoke scans
 
