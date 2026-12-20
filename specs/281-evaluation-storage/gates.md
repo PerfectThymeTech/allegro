@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 1
-review_rounds: 5
+review_rounds: 6
 updated: 2026-12-20
 ---
 
@@ -197,3 +197,4 @@ No remote metadata change is part of this proposal.
 - 2026-12-20 — review round 5: 0 applied, 0 rejected, 2 escalated (grouped apply decisions blocked: local uv and Terraform verification denied; original-branch handoff)
 - 2026-12-20 — converged after 3 passes; tooling tests and Terraform checks passed; publication all-ref scan could not read missing promisor blobs
 - 2026-12-20 — head bee8cf7a52f0b219cfc060fc6cfeeb4353a8ec3b: ci.py check passed (1,276 passed, 5 skipped); verify_terraform check passed (102 native tests); publication all-ref scan passed after restoring missing reachable objects; CodeQL found 0 alerts; local verify_docs needs prepared Chromium
+- 2026-12-20 — review round 6: 2 applied, 0 rejected, 0 escalated (verified existing fixes at b28f32b9 via CI on identical tree 0cadd4a4)
