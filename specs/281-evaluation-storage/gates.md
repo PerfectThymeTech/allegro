@@ -196,3 +196,4 @@ No remote metadata change is part of this proposal.
 - 2026-12-18 — review round 4: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
 - 2026-12-20 — review round 5: 0 applied, 0 rejected, 2 escalated (grouped apply decisions blocked: local uv and Terraform verification denied; original-branch handoff)
 - 2026-12-20 — converged after 3 passes; tooling tests and Terraform checks passed; publication all-ref scan could not read missing promisor blobs
+- 2026-12-20 — head bee8cf7a52f0b219cfc060fc6cfeeb4353a8ec3b: ci.py check passed (1,276 passed, 5 skipped); verify_terraform check passed (102 native tests); publication all-ref scan passed after restoring missing reachable objects; CodeQL found 0 alerts; local verify_docs needs prepared Chromium
