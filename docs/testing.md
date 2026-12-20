@@ -10,6 +10,65 @@ environment. No test is skipped or weakened for speed.
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |
 
+## Choose a check by change
+
+Run from the repository root after [locked Python preparation](development-setup.md#locked-python-preparation).
+If the impact is unclear, run the full applicable validation. These starting points never
+replace required CI, security checks, independent review or human acceptance.
+
+- **[Shared controls gallery](#shared-controls-gallery)** — Prepare the
+  [frontend and Chromium](development-setup.md#frontend-and-browser-preparation).
+  Use the full runner for the disposable browser fixture; `quick` omits browsers.
+  The fixture cannot confirm what a screen reader speaks.
+
+  `uv run --project code/tools --no-sync python code/tools/scripts/ci.py test`
+
+- **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
+  The backend tests inject faults into synthetic calls and check audio and cleanup.
+  No live provider or Azure account is needed.
+
+  `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_recording_failures.py`
+
+- **[Image scan policy and cleanup](../code/tools/tests/test_image_scans.py)** —
+  The tools tests stub Docker; no daemon is needed. They do not build or
+  [scan actual images](#actual-image-smoke-scans).
+
+  `uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_image_scans.py`
+
+## Hand off validation evidence
+
+Copy this format into the PR or gate ledger and replace the sample values.
+Group only checks with the same tested context. Link redacted evidence when available;
+omit credentials, caller data and raw logs.
+
+```text
+Synthetic example — not a PR result
+Revision: 0123456789abcdef0123456789abcdef01234567 | Ubuntu 24.04 x86_64
+Inputs: clean checkout, locked tools environment and image definitions at this commit
+PASS — uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_image_scans.py (stubbed Docker)
+Evidence: https://example.invalid/runs/42/image-policy
+DENIED — uv run --project code/tools --no-sync python code/tools/scripts/test_images.py (actual images); runner policy forbids Docker.
+Next: PR author to link the Linux image health and browser smoke job for this commit before merge.
+```
+
+**Failed** means the check ran and found a problem, such as an assertion mismatch.
+**Skipped** means the suite omitted a case. **Unavailable** means a prerequisite was
+missing (for example, Chromium). **Denied** means policy refused execution. None is a pass.
+A claimed result without its evidence link is not a pass either: keep a required check
+open until its result is linked or rerun on this revision.
+
+For a blocked check, use an approved local environment on the exact revision or ask
+an authorized operator to run it in the protected environment. Never expand PR access.
+Keep required checks open until they pass. Fixtures cannot replace required human
+[keyboard, accessibility, speech or usability checks](#shared-controls-gallery).
+
+To avoid repeating work, cite the original revision and result only when the relevant
+code, fixtures, configuration, dependencies, platform and scope are equivalent. Recheck
+anything changed or uncertain. A stub cannot prove an [actual scan](#actual-image-smoke-scans),
+and another revision's result never satisfies a required check on this one.
+
+## Running management tests
+
 Use the [prepared environments](development-setup.md#frontend-and-browser-preparation) and
 run from the repository root. Do not start management pytest or Reflex in the tracked
 project. Quick tests initialize only the web skeleton; the full suite initializes a fresh
