@@ -10,6 +10,65 @@ environment. No test is skipped or weakened for speed.
 | Checks | `ci.py check` | Lock, pre-commit (including `check_modules.py --strict`), Terraform verification and tooling tests |
 | Opt-in | not run by CI | Live provider, real-environment and device acceptance; they need separately approved access |
 
+## Choose a check by change
+
+Run from the repository root after [locked Python preparation](development-setup.md#locked-python-preparation).
+If the impact is unclear, run the full applicable validation. These starting points never
+replace required CI, security checks, independent review or human acceptance.
+
+- **[Shared controls gallery](#shared-controls-gallery)** — Prepare the
+  [frontend and Chromium](development-setup.md#frontend-and-browser-preparation).
+  Use the full runner for the disposable browser fixture; `quick` omits browsers.
+  The fixture cannot confirm what a screen reader speaks.
+
+  `uv run --project code/tools --no-sync python code/tools/scripts/ci.py test`
+
+- **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
+  The backend tests inject faults into synthetic calls and check audio and cleanup.
+  No live provider or Azure account is needed.
+
+  `uv run --directory code/backend --no-sync python -m pytest -q tests/integration/test_recording_failures.py`
+
+- **[Image scan policy and cleanup](../code/tools/tests/test_image_scans.py)** —
+  The tools tests stub Docker; no daemon is needed. They do not build or
+  [scan actual images](#actual-image-smoke-scans).
+
+  `uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_image_scans.py`
+
+## Hand off validation evidence
+
+Copy this format into the PR or gate ledger and replace the sample values.
+Group only checks with the same tested context. Link redacted evidence when available;
+omit credentials, caller data and raw logs.
+
+```text
+Synthetic example — not a PR result
+Revision: 0123456789abcdef0123456789abcdef01234567 | Ubuntu 24.04 x86_64
+Inputs: clean checkout, locked tools environment and image definitions at this commit
+PASS — uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_image_scans.py (stubbed Docker)
+Evidence: https://example.invalid/runs/42/image-policy
+DENIED — uv run --project code/tools --no-sync python code/tools/scripts/test_images.py (actual images); runner policy forbids Docker.
+Next: PR author to link the Linux image health and browser smoke job for this commit before merge.
+```
+
+**Failed** means the check ran and found a problem, such as an assertion mismatch.
+**Skipped** means the suite omitted a case. **Unavailable** means a prerequisite was
+missing (for example, Chromium). **Denied** means policy refused execution. None is a pass.
+A claimed result without its evidence link is not a pass either: keep a required check
+open until its result is linked or rerun on this revision.
+
+For a blocked check, use an approved local environment on the exact revision or ask
+an authorized operator to run it in the protected environment. Never expand PR access.
+Keep required checks open until they pass. Fixtures cannot replace required human
+[keyboard, accessibility, speech or usability checks](#shared-controls-gallery).
+
+To avoid repeating work, cite the original revision and result only when the relevant
+code, fixtures, configuration, dependencies, platform and scope are equivalent. Recheck
+anything changed or uncertain. A stub cannot prove an [actual scan](#actual-image-smoke-scans),
+and another revision's result never satisfies a required check on this one.
+
+## Running management tests
+
 Use the [prepared environments](development-setup.md#frontend-and-browser-preparation) and
 run from the repository root. Do not start management pytest or Reflex in the tracked
 project. Quick tests initialize only the web skeleton; the full suite initializes a fresh
@@ -492,7 +551,7 @@ status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
-| `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, events, area states, time and sample compositions in both themes |
+| `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |
 | `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
@@ -595,6 +654,28 @@ refreshing the sample must not fetch data. Compare all 52 symbols at four sizes 
   reader, verify heading levels, KPI judgement, column names and selection, individual
   pressed buttons, facts, check states, meter values, timeline order and the Audit log name.
   Record the browser, screen reader and results; accessibility snapshots alone are not speech.
+
+#### Charts and audio visuals
+
+Use the same fixture session for the [chart examples](management-frontend.md#charts).
+`tests/unit/test_charts.py` and `tests/unit/test_audio_visuals.py` cover calculations,
+invalid inputs and peak privacy. `test_traffic_gallery` exercises the rendered section:
+
+1. Match the solid and dashed header keys to the lower and combined lines. Read the
+   peak **101 at 16:00**. Tab to **Show data**, press Enter and check all 24 rows,
+   including **63 + 38 = 101**. Switch themes with the table open.
+2. Resize down to 320 CSS px and back. Check focus, unclipped chart labels, local table
+   scrolling and no reload or data request. Close the table with Space. Check contrast
+   against the actual tracks, bands and tinted cells in both themes.
+3. Without relying on hue, identify the routing warning, over-target percentile, nested
+   trace step, divided sequence, missing cases and judge agreement. With reduced motion,
+   confirm the 66-bar and compact clips retain their durations, the wave is static and
+   the typing dots stay fully visible. Never record peaks.
+
+For a manual screen-reader pass, confirm the trend and peak, table names and row/column
+headers, gap and agreement meanings, and each duration and activity once, not individual
+bars or dots. Record revision, browser, assistive technology and results separately from
+automated checks. This fixture does not qualify real audio or consuming pages for release.
 
 ## Actual-image smoke scans
 
