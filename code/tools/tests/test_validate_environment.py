@@ -54,6 +54,30 @@ def test_repository_int_environment_is_valid():
     assert report.errors == []
 
 
+def test_no_checked_in_environment_binds_the_shell():
+    for path in validator.ENVIRONMENTS.glob("*/*.tfvars.json"):
+        assert "shell_v2" not in json.loads(path.read_text())["app_environment"]["application"]
+
+
+def test_shell_binding_requires_only_complete_printable_labels(base):
+    setting = "app_environment.application.shell_v2"
+    binding = {
+        "environment_name": "Test environment",
+        "environment_description": "Isolated · test only",
+        "tenant_display_name": "Fixture organization",
+    }
+    mutate(base, setting, binding)
+    assert not problems(base)
+    for invalid in (None, {}, "test", binding | {"environment_code": "DEV"}):
+        mutate(base, setting, invalid)
+        assert any(key.startswith(setting) for key, _ in problems(base))
+    for key in binding:
+        for value in (None, False, "", "  ", " test", "a\nb", "a\u202eb", KeyError):
+            mutate(base, setting, binding)
+            mutate(base, f"{setting}.{key}", value)
+            assert any(path.startswith(setting) for path, _ in problems(base))
+
+
 def test_invalid_recording_upgrade_can_revert_to_the_unbound_inputs(base):
     original = read(base)
     assert "recordings" not in original["app_environment"]

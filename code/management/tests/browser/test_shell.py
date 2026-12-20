@@ -6,6 +6,12 @@ from playwright.sync_api import Page, expect
 pytestmark = pytest.mark.browser
 
 
+def test_candidate_host_never_accepts_live_mode(editor_host_factory):
+    with pytest.raises(ValueError, match="test_identity_live_mode_prohibited"):
+        with editor_host_factory(graph={}, identities=(), mode="live", shell_v2={}):
+            pytest.fail("live fixture started")
+
+
 @pytest.mark.parametrize("width", [360, 768, 1440])
 def test_responsive_login_without_session(page: Page, shell_url: str, width: int) -> None:
     errors: list[str] = []

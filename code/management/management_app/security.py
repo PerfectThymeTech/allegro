@@ -32,6 +32,8 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from management_app.models.test_session import StartPermit, utc
+from management_app.page_registry import RELEASE, Registry
+from management_app.settings import Display
 
 COOKIE = "__Host-caller-session"
 OPAQUE = re.compile(r"^[A-Za-z0-9_-]{43}$")
@@ -39,32 +41,17 @@ SESSION_SECONDS = 900
 # Tester-only test access; turned on only by a reviewed change that records the security review.
 TESTER_ONLY_TESTS: bool = False
 # Sidebar order; `returnTo` accepts exactly these paths.
-PAGE_ROUTES: dict[str, str] = {
-    "dashboard": "/",
-    "communities": "/communities",
-    "test": "/test",
-    "status": "/status",
-    "settings": "/settings",
-}
+PAGE_ROUTES = RELEASE.routes
 
 
 def allowed_pages(*, editor: bool, tester: bool, tester_only_tests: bool) -> list[str]:
     """Pages a role mix opens; the server enforces the same checks on every data call."""
-    allowed = set()
-    if editor or tester:
-        allowed |= {"dashboard", "status"}
-    if editor:
-        allowed |= {"communities", "settings"}
-    if tester and (editor or tester_only_tests):
-        allowed.add("test")
-    return [page for page in PAGE_ROUTES if page in allowed]
+    return RELEASE.allowed_pages(editor=editor, tester=tester, tester_only_tests=tester_only_tests)
 
 
-def return_path(value: str | None) -> str | None:
+def return_path(value: str | None, *, registry: Registry = RELEASE) -> str | None:
     """An exact page route, or nothing: no scheme, host, `//`, `\\`, query or fragment."""
-    if not isinstance(value, str) or value not in PAGE_ROUTES.values():
-        return None
-    return value
+    return registry.return_path(value)
 
 
 if TYPE_CHECKING:
@@ -715,10 +702,14 @@ def create_auth_router(
     *,
     identity: IdentityService,
     oidc: OidcFlow,
+    registry: Registry = RELEASE,
+    display: Display | None = None,
     operation_budget: float = 5,
     test_role: str | None = None,
     telemetry: Telemetry | None = None,
 ) -> APIRouter:
+    if registry.v2 != (display is not None):
+        raise ValueError("shell_display_mismatch")
     if not 0 < operation_budget <= 5:
         raise ValueError("invalid_identity_operation_budget")
     router = APIRouter()
@@ -763,7 +754,7 @@ def create_auth_router(
         pending[identity.sessions.digest(cookie)] = (
             time.monotonic() + 300,
             flow,
-            return_path(returnTo) or "/",
+            return_path(returnTo, registry=registry) or "/",
         )
         response = RedirectResponse(flow.url, status_code=303)
         response.set_cookie(
@@ -856,11 +847,11 @@ def create_auth_router(
         roles = stored.principal.roles
         editor = identity.policy.manager_role in roles
         tester = test_role is not None and test_role in roles
-        return {
+        body: dict[str, Any] = {
             "actor_ref": stored.principal.actor_id,
             "csrf": identity.sessions.csrf_for(cookie),
             "roles": [name for name, held in (("editor", editor), ("tester", tester)) if held],
-            "pages": allowed_pages(
+            "pages": registry.allowed_pages(
                 editor=editor, tester=tester, tester_only_tests=TESTER_ONLY_TESTS
             ),
             "displayName": stored.principal.display_name,
@@ -868,10 +859,20 @@ def create_auth_router(
             "expiresAt": _instant(stored.expires_at),
             "tokenExpiresAt": _instant(stored.principal.expires_at),
         }
+        if display is not None:
+            if badges := registry.badges(stored.principal, body["pages"]):
+                body["badges"] = badges
+            body.update(
+                environmentCode=display.code,
+                environmentName=display.name,
+                environmentDescription=display.description,
+                tenantDisplayName=display.tenant,
+            )
+        return body
 
     @router.get("/auth/session")
     async def session(request: Request, page: str | None = None) -> Response:
-        viewed = page if page in PAGE_ROUTES or page == "login" else None
+        viewed = page if page in registry.routes or page == "login" else None
         try:
             stored = identity.browser_session(request, mutation=False)
         except HTTPException:

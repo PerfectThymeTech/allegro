@@ -1,0 +1,259 @@
+"""Page metadata shared by the frontend export, server policy and session.
+
+Resolve the lazy content and load bindings only
+when building the app, before Reflex forks its registration context.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any, Literal, get_args
+
+if TYPE_CHECKING:
+    import reflex as rx
+
+    from management_app.security import Principal
+
+Binding = tuple[Callable[[], "rx.Component"], Any]
+BadgeVariant = Literal["default", "live", "warn", "ok", "draft"]
+
+COMMUNITY_BOOKMARK = "/configuration/communities/[community_id]"
+
+
+@dataclass(frozen=True)
+class Badge:
+    text: str
+    variant: BadgeVariant
+    accessible_text: str
+
+    def __post_init__(self) -> None:
+        if self.variant not in get_args(BadgeVariant):
+            raise ValueError("invalid_badge_variant")
+        for value in (self.text, self.accessible_text):
+            if not isinstance(value, str) or not value.strip() or not value.isprintable():
+                raise ValueError("invalid_badge_text")
+
+
+@dataclass(frozen=True)
+class Legacy:
+    position: int
+    id: str
+    route: str
+    label: str
+    icon: str
+
+
+@dataclass(frozen=True)
+class Page:
+    id: str
+    route: str
+    label: str
+    group: str | None
+    icon: str
+    access: Literal["either", "editor", "test"]
+    bind: Callable[[Registry], Binding]
+    description: str = ""
+    aliases: tuple[str, ...] = ()
+    badge_provider: Callable[[Principal], Badge | None] | None = None
+    legacy: Legacy | None = None
+
+    @property
+    def breadcrumb(self) -> str:
+        return self.label
+
+    @property
+    def title(self) -> str:
+        return self.label
+
+    def permits(self, *, editor: bool, tester: bool, tester_only_tests: bool) -> bool:
+        return (
+            (self.access == "either" and (editor or tester))
+            or (self.access == "editor" and editor)
+            or (self.access == "test" and tester and (editor or tester_only_tests))
+        )
+
+
+@dataclass(frozen=True)
+class Registry:
+    pages: tuple[Page, ...]
+    v2: bool
+
+    def __post_init__(self) -> None:
+        ids = {"login"}
+        paths = {"/login", "/index"}
+        for page in self.pages:
+            if page.id in ids or not re.fullmatch(r"[a-z][a-z0-9_-]*", page.id):
+                raise ValueError("invalid_page_id")
+            ids.add(page.id)
+            for path in (page.route, *page.aliases):
+                # The community parameter is accepted only as an old bookmark, never a target.
+                if path in paths or not (
+                    path == "/"
+                    or re.fullmatch(r"(/[a-z0-9_-]+)+", path)
+                    or (path != page.route and path == COMMUNITY_BOOKMARK)
+                ):
+                    raise ValueError("invalid_page_route")
+                paths.add(path)
+        if COMMUNITY_BOOKMARK in paths and any(
+            re.fullmatch(r"/configuration/communities/[a-z0-9_-]+", path) for path in paths
+        ):
+            raise ValueError("ambiguous_community_bookmark")
+
+    @property
+    def routes(self) -> dict[str, str]:
+        return {page.id: page.route for page in self.pages}
+
+    @property
+    def redirects(self) -> dict[str, str]:
+        return {alias: page.route for page in self.pages for alias in page.aliases}
+
+    def return_path(self, value: str | None) -> str | None:
+        return value if isinstance(value, str) and value in self.routes.values() else None
+
+    def allowed_pages(
+        self, *, editor: bool, tester: bool, tester_only_tests: bool = False
+    ) -> list[str]:
+        return [
+            page.id
+            for page in self.pages
+            if page.permits(editor=editor, tester=tester, tester_only_tests=tester_only_tests)
+        ]
+
+    def badges(self, principal: Principal, permitted: list[str]) -> dict[str, dict[str, str]]:
+        result = {}
+        for page in self.pages:
+            if page.id not in permitted or page.badge_provider is None:
+                continue
+            try:
+                badge = page.badge_provider(principal)
+            except Exception:
+                # A local provider cannot break sign-in or expose exception details.
+                continue
+            if isinstance(badge, Badge):
+                result[page.id] = {
+                    "text": badge.text,
+                    "variant": badge.variant,
+                    "accessibleText": badge.accessible_text,
+                }
+        return result
+
+
+def _overview(registry: Registry) -> Binding:
+    from management_app.pages.dashboard import dashboard_content
+
+    return lambda: dashboard_content(registry), None
+
+
+def _studio(registry: Registry) -> Binding:
+    from management_app.pages.community_agent import community_agent_content
+    from management_app.state.configuration_editor import ConfigurationEditorState
+
+    return community_agent_content, ConfigurationEditorState.enter_view
+
+
+def _channels(registry: Registry) -> Binding:
+    from management_app.pages.settings import settings_content
+    from management_app.state.settings import SettingsState
+
+    return settings_content, SettingsState.load
+
+
+def _test(registry: Registry) -> Binding:
+    from management_app.pages.test_console import test_console_content
+    from management_app.state.test_console import TestConsoleState
+
+    return test_console_content, TestConsoleState.enter_view
+
+
+def _status(registry: Registry) -> Binding:
+    from management_app.pages.status import status_content
+    from management_app.state.status import StatusState
+
+    return status_content, StatusState.load
+
+
+V2 = Registry(
+    v2=True,
+    pages=(
+        Page(
+            "overview",
+            "/",
+            "Overview",
+            None,
+            "i-overview",
+            "either",
+            bind=_overview,
+            legacy=Legacy(0, "dashboard", "/", "Dashboard", "layout-dashboard"),
+        ),
+        Page(
+            "studio",
+            "/studio",
+            "Agent Studio",
+            "BUILD",
+            "i-studio",
+            "editor",
+            bind=_studio,
+            description="Shape communities, agents, handovers and tools, then publish.",
+            aliases=("/communities", "/configuration", COMMUNITY_BOOKMARK),
+            legacy=Legacy(1, "communities", "/communities", "Community and Agent", "network"),
+        ),
+        Page(
+            "channels",
+            "/channels",
+            "Channels",
+            "BUILD",
+            "i-channels",
+            "editor",
+            bind=_channels,
+            description="Choose the voice, reply length limit and idle timeout.",
+            aliases=("/settings",),
+            legacy=Legacy(4, "settings", "/settings", "Settings", "settings"),
+        ),
+        Page(
+            "test",
+            "/test",
+            "Test Lab",
+            "TEST",
+            "i-test",
+            "test",
+            bind=_test,
+            description="Run text and voice tests against the published configuration.",
+            aliases=("/configuration/test",),
+            legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "status",
+            "/status",
+            "Status",
+            "OPERATE",
+            "i-status",
+            "either",
+            bind=_status,
+            description="See the connected Foundry service and the model deployments.",
+            legacy=Legacy(3, "status", "/status", "Status", "activity"),
+        ),
+    ),
+)
+
+
+def _legacy_pages() -> tuple[Page, ...]:
+    pages = []
+    for page in V2.pages:
+        legacy = page.legacy
+        if legacy is not None:
+            projected = replace(
+                page,
+                id=legacy.id,
+                route=legacy.route,
+                label=legacy.label,
+                icon=legacy.icon,
+                group=None,
+                aliases=tuple(path for path in page.aliases if path != legacy.route),
+                badge_provider=None,
+            )
+            pages.append((legacy.position, projected))
+    return tuple(page for _, page in sorted(pages, key=lambda item: item[0]))
+
+
+LEGACY = Registry(_legacy_pages(), v2=False)
+RELEASE = LEGACY

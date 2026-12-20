@@ -1,7 +1,9 @@
 """Spike S-14: an application with the tester role may read and test, and nothing more (FR-053)."""
 
 import asyncio
+import time
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,6 +40,28 @@ def client(monkeypatch: pytest.MonkeyPatch):
 def test_an_application_with_the_tester_role_can_read_the_configuration(client) -> None:
     response = client.get("/v2/configuration", headers=bearer(app_token("Caller.Tester")))
     assert response.status_code == 200 and "etag" in response.headers
+
+
+def test_candidate_tester_browser_cannot_read_editor_data(monkeypatch):
+    from management_app.live import reviewed_fingerprint
+    from management_app.page_registry import V2
+    from management_app.security import Principal
+    from tests.unit.test_live_settings import DISPLAY
+
+    candidate = settings_for(monkeypatch, DISPLAY)
+    fingerprint = reviewed_fingerprint(candidate.live(registry=V2))
+    settings = settings_for(monkeypatch, DISPLAY | {"CALLER_REVIEWED_FINGERPRINT": fingerprint})
+    managed = asyncio.run(compose(settings, registry=V2))
+    identity = managed.api.state.management_identity
+    ticket = identity.sessions.issue(
+        Principal(str(uuid4()), TENANT, int(time.time()) + 300, ("Caller.Tester",))
+    )
+    with TestClient(managed.api, base_url=ORIGIN) as browser:
+        browser.cookies.set(identity.cookie_name, ticket.cookie)
+        assert browser.get("/auth/session?page=studio").json()["pages"] == ["overview", "status"]
+        assert browser.get("/v2/configuration").status_code == 403
+        views = [e for e in managed.api.state.telemetry.events if e["event"] == "ui.page_view"]
+        assert [(e["page"], e["outcome"]) for e in views] == [("studio", "role_required")]
 
 
 def test_the_same_application_can_never_publish(client) -> None:

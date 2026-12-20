@@ -149,6 +149,22 @@ prompt, setting value, host or token can reach the log. Failures are logged at `
 | `status.check` | Management | `outcome`, `text`, `voice` (`reachable`, `unreachable`, `unknown`) | The Status page shows the runtime or a model unreachable |
 | `status.probe` | Runtime | `outcome`, `measurement` (`text_probe_seconds` or `voice_probe_seconds`), `value` | A model is unreachable: a failure means the token or the TLS connection to the model host did not succeed within 2 seconds |
 
+### Interpreting page views
+
+Group `ui.page_view` by `page` and `outcome`. The shipped shell uses `dashboard`,
+`communities`, `settings`, `test` and `status`. The [isolated v2 candidate](../management-frontend.md#console-v2-candidate)
+uses `overview`, `studio`, `channels`, `test` and `status` respectively. Both recognize `login`.
+A bookmark replacement records the destination, not a second view for the alias. Unknown IDs
+produce no page event. Never add raw URLs, account, tenant, environment labels or badges to this event.
+
+For `login`, check the session and sign-in events first. For `no_access`, check whether either
+role is assigned. For `role_required`, compare the destination with the
+[role table](../management-frontend.md#pages-routes-and-roles), including the tester-only policy.
+Do not widen grants to fix a route mismatch. If the image, routes or reviewed fingerprint
+disagree, stop promotion. Keep the working version serving or restore the previous
+[image, settings and fingerprint together](../environments.md#console-v2-display-settings).
+Recheck legacy sign-in, allowed and denied bookmarks, titles and page IDs.
+
 ## Greeting, Spoken Parts and Progress Events
 
 The modality-aware conversation (feature 006) adds three runtime events. They use the same
