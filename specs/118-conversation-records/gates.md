@@ -3,20 +3,20 @@ feature: 118-conversation-records
 issue: 118
 awaiting: agent
 clarify: passed
-clarify_rounds: 5
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 6
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 4
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
-converge: in-progress
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 7
 converge_gap_passes: 3
 review_rounds: 27
-updated: 2026-12-18
+updated: 2026-12-20
 ---
 
 # Gate ledger: 118-conversation-records
@@ -173,3 +173,6 @@ on the human's behalf.
 - 2026-12-18 — T065 partial: batched facts into immutable snapshots, avoided redundant detail merges and UTC conversions, and reused unexpired release windows on append-only reservations. Exact replay matched validated documents and byte counts. 391 targeted regressions and 13 caller load tests passed. Windows failed three turn and two frame medians across all five modes; all 25 matched parity and exact losses. See docs/capacity.md for paired deltas, spreads and isolated authority codec costs. The 1 ms/turn and 0.1 ms/frame limits, storage, ordering, and rollout gates are unchanged.
 - 2026-12-18 — Resumed issue 118 after sync with origin/main (Constitution 7.0.0); no competing feature branch identified. T065 remains the only open task; existing session-close fix and b557ac1 optimization are reused, not reimplemented.
 - 2026-12-18 — Local Linux T065 candidate rerun at 7f24b9b (post-main merge): healthy/delayed/failed/recovering/overloaded median turn paired p95 1.791864/2.267489/2.119633/2.358057/2.560890 ms and frame medians 0.008606/0.009297/0.009096/0.011542/0.007464 ms. All five turn medians missed 1 ms; frame medians passed. No threshold, storage, consistency or format change.
+- 2026-12-20 — Reopened changed commitment and dependent gates (Constitution 7.0.0 X/XI and transition): @marvinbuss approved the bounded inactive-at-merge delta for cde8eb49 on 2026-12-20 at https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7890677662 against proposal https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7887764621. Existing required checks remain; no waiver of T065 or authorization for activation, live operations, changes to access, CI or deployment enforcement.
+- 2026-12-20 — Clarify round 6: integrated the explicit 2026-12-20 maintainer answer in FR-036 and SC-003/011. One answered, none deferred as questions. Scope, compatibility, off-path behavior, visual structure, acceptance and ownership scanned; requirements checklist 16/16 unchanged.
+- 2026-12-20 — Clarify passed after 6 rounds: fresh scan of the maintainer decision left no scope questions. No earlier gate evidence is waived; unknown deployed state is a stop condition, not permission to remove or grant anything.

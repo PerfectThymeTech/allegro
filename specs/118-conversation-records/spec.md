@@ -21,7 +21,7 @@ single replica and resets on every restart. Nobody can answer "how many
 conversations ran today", "where did calls go after routing" or "what happened
 in conversation `c1`".
 
-This feature gives every conversation one content-free **conversation
+When enabled, this feature gives every conversation one content-free **conversation
 record**, written and kept by the runtime for a defined retention, and readable
 by management through a versioned, workload-authenticated read interface with
 filters, live conversations and server-side aggregates. It also makes each
@@ -71,7 +71,19 @@ consume it later, and #125 adds per-turn timing to the record.
 - Q: What if the loaded history could be stale before the running transition? → A: Verify freshness against the authoritative history version off the chat path within existing bounds. Do not write history for verification. On unresolved evidence count a drop rather than risk an unsafe record write.
 - Q: How can a goodbye account for a failed or disconnected turn that never saved history? → A: Include bounded, content-free predecessor ordering in existing conditional admission operations, with an opaque conversation key only for the pending-work window. No record receipt, extra write or public field.
 
+### Session 2026-12-20
+
+- Q: Which evidence may move from merge to activation? → A: [@marvinbuss approved only the timing delta](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7890677662) for the [inactive increment](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7887764621). Retain every current required check and T065 until [#287](https://github.com/PerfectThymeTech/allegro/issues/287) actually enforces the replacement. No threshold, correctness, review or safety waiver.
+
 ## User Scenarios & Testing *(mandatory)*
+
+The seven stories describe enabled behavior, tested offline. This increment
+must remain inactive at merge. An operator upgrading with no setting, an
+off setting or an invalid setting must not inadvertently start recording.
+Existing calls, status, history and the independent test voice recording
+feature must continue to work. When disabling a previously enabled runtime,
+preserve retained data and its original expiry; do not remove resources or
+access to make a comparison pass. If safe preservation is uncertain, stop.
 
 ### User Story 1 - Every conversation leaves a content-free record (Priority: P1)
 
@@ -409,6 +421,16 @@ records and aggregates filtered by origin.
 
 ### Functional Requirements
 
+- **FR-036**: Metadata recording MUST default off and be off in every
+  checked-in environment, including `int`. While off, no new record access,
+  resources, permissions, writes, privacy exposure or cost may result.
+  Existing caller, history and admission behavior and retention must be
+  preserved, including previously stored ordering evidence. No new ordering
+  fields may be introduced by an off-mode turn. Valid authorized record
+  reads return `503` without store access. Status uses local observations.
+  Prove these properties for missing and invalid settings, fresh installs,
+  upgrades and rollback. The separate audio feature is unchanged.
+
 **Record content and lifecycle**
 
 - **FR-001**: The runtime MUST create exactly one conversation record per
@@ -607,10 +629,11 @@ records and aggregates filtered by origin.
   and failed records, late turns after goodbye and, separately, continuations
   with a confirmed missing record (once per turn, no identifier). Unresolved
   continuation drops count as drops only, not missing records or outcomes.
-- **FR-028**: An alert on sustained record drops MUST exist with a documented
+- **FR-028**: For activation, an alert on sustained record drops MUST exist with a documented
   threshold, an owner and a runbook entry.
-- **FR-029**: The record store, its access for the runtime only, and its
-  retention settings MUST be provisioned as infrastructure as code.
+- **FR-029**: For activation, the record store, its access for the runtime
+  only, and its retention settings MUST be provisioned as infrastructure as
+  code. A disabled installation MUST NOT provision these or a drop alert.
 - **FR-030**: Maintained documentation MUST describe the record model, the
   write and read paths, the read contract, security
   (including the records' collection, access, retention, deletion and
@@ -708,6 +731,13 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   For each recording mode compare five matched runs against disabled. The
   median paired increase in p95 latency MUST be ≤1 ms/turn and ≤0.1 ms/frame.
   Report dispersion and fail if either increase cannot be measured.
+  For this inactive increment only, the enabled latency evidence may move
+  to first activation **only after** #287 enforces the replacement checks.
+  Until then all existing required checks and T065 still block merge.
+  Require all 25 pairs on each of Windows and Linux for the exact candidate;
+  failed, missing, skipped or stale evidence cannot qualify. Correctness,
+  parity, exact loss, privacy, security, compatibility and rollback always
+  remain merge requirements.
 - **SC-004**: A list page answers in under 1 second and a 7-day hourly
   aggregate in under 2 seconds, at the 95th percentile.
 - **SC-005**: With the record store failing or slowed beyond the write budget,
@@ -743,6 +773,14 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   model has at most one last-call write per minute per replica. Report
   per-conversation cost and retry attempts separately in the capacity
   documentation; retries still count toward SC-003.
+
+- **SC-011**: Before merge, compare every environment and prove FR-036
+  offline, then reconcile desired and existing state through the authorized
+  process. Unknown or destructive changes block promotion. Before activation
+  require current qualification, independent domain reviews and distinct
+  human authorization for the environment and audience. Any affected live
+  operation or isolated trial needs its own prior authorization and applicable
+  reviews. Merge, publication and offline tests grant none of these.
 
 ## Assumptions
 
