@@ -180,7 +180,7 @@ def test_evaluation_cannot_reuse_recording_or_state_storage(base):
 
 @pytest.fixture(scope="module")
 def evaluation_plans(tmp_path_factory):
-    # Use only independent provider-mocked plans. Never persist or print their contents.
+    # Keep mock state in Terraform's test workspace; never print plan contents.
     result = terraform.execute(
         terraform.require_toolchain(),
         ["test", "-json", "-verbose", f"-filter={Path('tests/evaluation.tftest.hcl')}"],
@@ -195,9 +195,37 @@ def evaluation_plans(tmp_path_factory):
             continue
         name = event["@testrun"]
         plan = event["test_plan"]
-        graphs[name] = {item["address"]: item["change"] for item in plan["resource_changes"]}
+        graphs[name] = {
+            item["address"]: {"mode": item.get("mode"), **item["change"]}
+            for item in plan["resource_changes"]
+        }
         outputs[name] = plan["output_changes"]
     return graphs, outputs
+
+
+def test_evaluation_mock_repeat_after_apply_has_no_managed_changes(evaluation_plans):
+    graphs, _ = evaluation_plans
+    repeated = graphs["repeat_selection_after_apply"]
+    containers = "module.data_store.azurerm_cosmosdb_sql_container.this"
+    storage = "module.evaluation_storage[0]"
+    expected_storage = {
+        f"{storage}.azapi_resource.account",
+        f"{storage}.azapi_update_resource.blobs",
+        f"{storage}.azapi_resource.container",
+        "module.evaluation_endpoint[0].azurerm_private_endpoint.this",
+        f'{containers}["evaluation-control"]',
+        f'{containers}["evaluation-records"]',
+        f'{containers}["evaluation-audit"]',
+    }
+
+    assert expected_storage <= repeated.keys()
+    assert all(
+        repeated[address]["mode"] == "managed" and repeated[address]["actions"] == ["no-op"]
+        for address in expected_storage
+    )
+    managed = [change for change in repeated.values() if change["mode"] == "managed"]
+    assert managed
+    assert all(change["actions"] == ["no-op"] for change in managed)
 
 
 def test_evaluation_mock_upgrade_adds_only_private_storage(evaluation_plans):

@@ -1,5 +1,79 @@
-mock_provider "azurerm" {}
-mock_provider "azapi" {}
+mock_provider "azurerm" {
+  mock_resource "azurerm_resource_group" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test"
+    }
+  }
+  mock_resource "azurerm_user_assigned_identity" {
+    defaults = {
+      id           = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/test"
+      principal_id = "00000000-0000-4000-8000-000000000003"
+      client_id    = "00000000-0000-4000-8000-000000000004"
+      tenant_id    = "00000000-0000-4000-8000-000000000002"
+    }
+  }
+  mock_data "azurerm_user_assigned_identity" {
+    defaults = {
+      id           = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/runtime"
+      principal_id = "00000000-0000-4000-8000-000000000005"
+      client_id    = "00000000-0000-4000-8000-000000000006"
+      tenant_id    = "00000000-0000-4000-8000-000000000002"
+    }
+  }
+  mock_resource "azurerm_cosmosdb_account" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.DocumentDB/databaseAccounts/test"
+    }
+  }
+  mock_resource "azurerm_key_vault" {
+    defaults = {
+      id        = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.KeyVault/vaults/test"
+      vault_uri = "https://test.vault.azure.net/"
+    }
+  }
+  mock_resource "azurerm_cognitive_account" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.CognitiveServices/accounts/test"
+    }
+  }
+  mock_resource "azurerm_log_analytics_workspace" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.OperationalInsights/workspaces/test"
+    }
+  }
+  mock_resource "azurerm_monitor_action_group" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.Insights/actionGroups/test"
+    }
+  }
+  mock_resource "azurerm_container_app_environment" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.App/managedEnvironments/test"
+    }
+  }
+  mock_resource "azurerm_container_app" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.App/containerApps/test"
+    }
+  }
+  mock_resource "azurerm_private_endpoint" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.Network/privateEndpoints/test"
+    }
+  }
+}
+mock_provider "azapi" {
+  mock_resource "azapi_resource" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/callerintevaluation"
+    }
+  }
+  mock_resource "azapi_update_resource" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-4000-8000-000000000002/resourceGroups/rg-test/providers/Microsoft.Storage/storageAccounts/callerintevaluation/blobServices/default"
+    }
+  }
+}
 mock_provider "tls" {}
 
 override_data {
@@ -82,6 +156,24 @@ run "repeat_selection" {
       module.management_app.settings["CALLER_REVIEWED_FINGERPRINT"] == var.app_environment.application.reviewed_fingerprint
     )
     error_message = "Repeating the selection must not change the reviewed client or endpoints."
+  }
+}
+
+run "selected_storage_apply" {
+  command   = apply
+  state_key = "evaluation-storage-repeat"
+}
+
+run "repeat_selection_after_apply" {
+  command   = plan
+  state_key = "evaluation-storage-repeat"
+  assert {
+    condition = (
+      length(module.evaluation_storage) == 1 && length(module.evaluation_endpoint) == 1 &&
+      length(output.environment_manifest.private_endpoints) == 4 &&
+      output.environment_manifest.recordings == null
+    )
+    error_message = "The persisted selection must retain only the approved private evaluation storage."
   }
 }
 
