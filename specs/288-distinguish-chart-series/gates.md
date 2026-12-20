@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,4 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1: 1 answered, 0 deferred. [Q2: A](https://github.com/PerfectThymeTech/allegro/pull/293#issuecomment-7896975456) confirms the existing layout, accessible reading order and peak only. Q1 remains superseded.
 - 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Requirements checklist unchanged at 16/16.
 - 2026-12-20 — plan created: Compact, one pair check in legend before rendering, existing gallery reused; no new dependencies, live effects or deferrals.
+- 2026-12-20 — tasks created: T001 reproduces duplicate acceptance; T002 restores green, documents the contract and verifies the unchanged gallery. Both await approval.
