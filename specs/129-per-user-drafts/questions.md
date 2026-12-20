@@ -2,91 +2,66 @@
 feature: 129-per-user-drafts
 gate: clarify
 round: 1
-status: superseded
+status: open
 ---
 
-# Superseded questions: original clarify round 1
+# Open questions: clarify round 1 after the #129 rewrite
 
-The [requested rewrite](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896798017)
-against the revised #129 superseded all five questions below. None was answered.
+The [original five questions](https://github.com/PerfectThymeTech/allegro/blob/fa040b679a5c51ffada08c89280f84e79a9a0ed4/specs/129-per-user-drafts/questions.md)
+were superseded, not answered. No round has been completed. Answer only this batch.
 
-Reply on [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290) with one
-comment starting with `@copilot`. Use a letter for each answer, `yes` for its
-recommendation, or your own short answer (up to five words). You can also answer
-in a live session. These numbers refer to this round, not the parent issue.
+Reply on [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290) in one
+comment starting with `@copilot`. Use a letter or `yes` for the recommendation
+for each question. For example, `@copilot Q1: A, Q2: A, Q3: A` accepts all
+three recommendations. These answers do not approve implementation or activation.
 
-## Q1: Read access before Releases
+## Q1: Draft privacy and overlap warnings
 
-**Question:** Who may read another editor's draft and audit before the approver role ships? (FR-003)
+**Question:** Should only the owning editor see draft content, and what should another editor see when their changes overlap? (FR-003, FR-007)
 
-Why it matters: #129 both denies non-editors access and allows approvers to read sensitive drafts, but #166 introduces that role.
+Why it matters: Editors need a warning without gaining access to a colleague's unpublished work.
 
-**Recommended:** Option A - Allow other editors to read now and add read-only approver access with #166. This preserves today's role boundary.
-
-| Option | Description |
-| --- | --- |
-| A | Editors only for now. Approver-only accounts gain read access with #166. |
-| B | Bring the approver role into #129 for read-only access, leaving approval itself in #166. |
-
-Only the owning editor may change or publish. Tester-only accounts never get access.
-
-## Q2: Draft lifetime and loss of access
-
-**Question:** How long should saved drafts survive inactivity or loss of the editor role? (FR-002)
-
-Why it matters: Silent deletion loses work, but indefinite retention keeps unpublished prompts and settings.
-
-**Recommended:** Option A - Keep drafts until publish or discard and revoke the former editor's access immediately. Restoring the role restores their work.
+**Recommended:** Option A - Keep content owner-only and flag the shared targets in each editor's own draft without identifying the other editor. This is enough to locate the overlap.
 
 | Option | Description |
 | --- | --- |
-| A | No inactivity expiry. Retain the draft on role loss without granting the former editor access. |
-| B | Expire drafts after 90 days without an edit, including while the owner lacks access. |
-| C | No inactivity expiry, but delete the draft on confirmed removal of the editor role. |
+| A | Each owner sees which of their own targets overlap, not the other editor's identity or values. |
+| B | Each owner sees only that an overlap exists, without specific targets or names. |
+| C | Also name the other editor on the shared targets, subject to explicit identity-disclosure review. |
 
-All options deny access immediately on role loss and keep metadata audit retention separate.
+All choices keep the warning advisory and within the environment. No peer draft,
+diff or audit access, new role or change to existing audit permissions is granted.
 
-## Q3: Draft status at a glance
+## Q2: Lifetime and role removal
 
-**Question:** How should the top bar and Releases sidebar show the provisional revision, change count and review action when a draft has changes or is empty? (FR-008–010)
+**Question:** Within approved retention limits, how long should a saved draft remain recoverable if the editor stops working on it or loses the role? (FR-002)
 
-Why it matters: Multiple editors can see the same next number, and narrow screens leave little room for the count.
+Why it matters: Losing access should not silently destroy work or allow sensitive data to be kept indefinitely.
 
-**Recommended:** Option A - Use the #129 layout: “Draft R14 · 4 changes” then “Review and publish” after search, an R14 Releases badge, and nothing when empty.
-
-| Option | Description |
-| --- | --- |
-| A | Use the proposed layout. Hide the badge on the ≤1180 px rail; below 768 px show “Draft R14” and the named rocket icon. |
-| B | Same layout and empty state, but label the pill “Draft (next: R14) · 4 changes” to emphasize provisional numbering. |
-| C | Use A for changes, but keep a “No changes” indicator after search when empty, without a button or badge. |
-
-In all layouts the warning dot has an accessible update message, and non-editors see no draft controls.
-
-## Q4: Change categories
-
-**Question:** Which categories should describe community, tool and global voice edits alongside Agent, Handover and Channel? (FR-006)
-
-Why it matters: The categories determine how editors recognize targets in comparisons and choose what to discard.
-
-**Recommended:** Option A - Add Community and Tool, and keep voice platform rules and the global voice prompt under Channel. This distinguishes shared settings from individual agent instructions.
+**Recommended:** Option A - Revoke access immediately on role loss. Keep the draft until publish, discard or the approved retention limit, whichever comes first, without deleting it just because the role changed.
 
 | Option | Description |
 | --- | --- |
-| A | Five kinds: Agent, Handover, Channel, Community and Tool. Shared voice instructions are Channel changes. |
-| B | Use those five plus a Platform kind for shared voice instructions and rules. |
-| C | Use only the original three: group community and tool edits under Agent and shared voice edits under Channel. |
+| A | No additional inactivity expiry. The same owner can resume if access is restored while the draft is retained. |
+| B | Apply a shorter inactivity limit as well. Specify the duration in your reply. |
 
-## Q5: Audit frequency
+Both choices immediately deny former editors access. Neither extends existing
+retention or changes audit retention. An unconfirmed policy is not permission
+to store drafts indefinitely.
 
-**Question:** If an editor saves the same field twice and then restores its base value, how many audit entries should remain? (FR-018)
+## Q3: From draft status to review
 
-Why it matters: The outstanding change disappears, but auditors may need to distinguish all three accepted edits.
+**Question:** Should the top bar show the provisional revision and count beside Review and publish, leading to one small dialog for review and any required update? (FR-006–008)
 
-**Recommended:** Option A - Keep three metadata-only entries, one for each save. This preserves attribution without storing the values.
+Why it matters: Editors should see how much work is pending and whether they can publish, even on a narrow screen or with a keyboard.
+
+**Recommended:** Option A - Follow the issue's layout: a status pill followed by Review and publish in the existing shell slots, both opening the same interim dialog. Show any update requirement before the publish action.
 
 | Option | Description |
 | --- | --- |
-| A | Record each accepted edit, including a return to base, independently of the change count. |
-| B | Combine edits to the same target within one session into one metadata entry. |
+| A | Show “Draft R14 · 4 changes” then “Review and publish”; either opens review with the count, warnings, update path and publish action. |
+| B | Keep the same order but make the pill a non-interactive status. Only “Review and publish” opens the dialog, giving one keyboard stop. |
 
-Discard, update and publication each remain separate actions. Neither option stores prompts, values or differences in the audit.
+In both flows hide empty controls, shorten the pill on narrow screens while
+keeping the count and action accessible, and show a sidebar badge only when
+Releases exists. The examples do not prescribe copy or pixel measurements.
