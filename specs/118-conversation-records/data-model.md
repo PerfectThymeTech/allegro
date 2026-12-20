@@ -7,6 +7,13 @@ model strings, tool inputs/outputs, caller content or contact data. Never
 serialize the slot, history, exception or request. Correlation and trace ids
 belong to the structured events, not the public document.
 
+**Inactive increment (FR-036):** These are enabled-mode entities. With
+metadata off, create no record or model item, refresh no record expiry,
+and do not introduce ordering fields on original-format authority or
+history documents. Existing extended documents must remain readable.
+Preserve prior markers on ordinary saves and existing expiry semantics;
+never backfill, reset or strip evidence as a downgrade.
+
 ## Field index
 
 The following names resolve to the identically named component properties

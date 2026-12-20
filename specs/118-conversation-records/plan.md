@@ -2,8 +2,9 @@
 
 **Branch**: `copilot/feature-console-v2-conversation-records` | **Date**: 2026-12-14 | **Spec**: [#118](spec.md)
 
-**Input**: Issue #118, clarification rounds 1–5 and analysis decisions.
-Review revision 2026-12-15 requires new implementation approval.
+**Input**: Issue #118, clarification rounds 1–6 and analysis decisions.
+The [2026-12-20 delta](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7890677662)
+changes the delivery checkpoint, not the enabled contract or thresholds.
 
 ## Summary
 
@@ -13,6 +14,40 @@ container, separate from history and admission. Management gets a server-side
 client, not store access or screens. Two model summaries survive record expiry.
 See [decisions](research.md), [state and concurrency](data-model.md),
 [contract](contracts/conversation-records.openapi.json) and [validation](quickstart.md).
+
+### Inactive increment (FR-036, SC-011)
+
+**Enhanced**, because the enabled design stores operational metadata,
+adds runtime permissions and incurs storage and monitoring costs. Under
+Constitution v7 X/XI the reversible increment stays off everywhere.
+The following write/read and provisioning design describes the enabled
+target, not permission to deploy it.
+
+- Default `records_enabled` to false and explicitly disable it in `int`.
+  Reject invalid candidates before resource acquisition; do not silently
+  enable or replace a working configuration. Keep test voice audio and
+  display bindings independent. With metadata off, do not start a writer,
+  open a records client, execute an order projection or publish record
+  telemetry. Keep normal status and authorized disabled-read errors.
+- Preserve ordinary history and admission operations. Never originate
+  ordering metadata while off. Carry forward existing history markers
+  without advancement; do not erase unexpired predecessors or change
+  retention. Compare fresh and previously extended inputs, not flags alone.
+- Fresh off plans must omit the container/index, history procedure, runtime
+  role and assignment, and drop alert. Protect existing tracked instances
+  against destruction, including addresses from the unconditional design.
+  Scope protection to record resources, not shared containers or alerts.
+  A change that cannot preserve existing state must stop, not forget,
+  recreate, regrant or delete it. Before merge @marvinbuss must reconcile
+  actual and proposed state through an independently authorized process.
+  Mock plans cannot establish what is deployed.
+- Keep all existing CI and SDD checks and leave T065 open. Only once
+  [#287](https://github.com/PerfectThymeTech/allegro/issues/287) enforces
+  verified qualification and blocks alternate activation paths can the
+  enabled latency checkpoint move. No shared workflow or deployment
+  enforcement changes here. Require exact-revision results for every mode
+  on Windows and Linux, invalidate stale results, and require separate
+  environment/audience authorization. No trial or live action is approved.
 
 ## Technical Context
 
@@ -206,13 +241,14 @@ when traffic stops. Only committed updates survive restart (R5).
 
 ### Operations
 
-Provision `conversation-records` and role per R2; existing private endpoint,
+For authorized activation only, provision `conversation-records` and role per R2; existing private endpoint,
 TLS, Azure encryption and runtime region. Pass positive production/test
 TTLs (7,776,000 / 2,592,000 seconds) through environment inputs and
 `CALLER_RECORD_PRODUCTION_TTL_SECONDS`, `CALLER_RECORD_TEST_TTL_SECONDS`.
-History and evaluation TTLs never change. Deploy infrastructure first.
-Roll back client before runtime, drain writes, retain container and TTL;
-remove access only after drain. Do not destroy retained data as rollback.
+History and evaluation TTLs never change. Roll back consumers first, disable
+metadata on the compatible runtime, drain writes and preserve data, TTL,
+grants and existing resources. Block any destructive plan or incompatible
+reader. Do not switch runtime revisions if safe preservation is unproven.
 
 Extend route and telemetry allowlists with templates, never actual ids.
 Emit `conversation_record.write` and `conversation_record.read` with UTC
@@ -245,9 +281,11 @@ stateDiagram-v2
 
 ## Constitution Check
 
-Before research: existing Azure boundaries suffice; no exception requested.
-After design: evidence required below; resolve acceptance conflicts at
-analysis before approval. These are obligations, not completed tests.
+The v7 disabled-increment exception applies only with demonstrated inactivity.
+Independent PR reviews remain mandatory. Security/privacy, infrastructure
+and operations owners must record any deferred design reviews on the
+resulting revision before first activation or an affected live operation,
+whichever is earlier. These are obligations, not completed tests.
 
 | Principles | Design and verification |
 | --- | --- |

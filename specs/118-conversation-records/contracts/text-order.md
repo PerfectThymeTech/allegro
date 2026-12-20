@@ -3,6 +3,12 @@
 This is runtime-only metadata. Neither the public 1.0.0 projection nor the
 chat request, stream, error or completion contract changes.
 
+**Off mode:** no new admission order, saved order, goodbye marker or
+projection call. A normal conditional save of extended history preserves
+its existing markers. Keep the same caller-visible result, history writes,
+replay protection and expiry policy. The following rules govern enabled
+metadata recording; independent test audio never opts into this contract.
+
 1. **Admission.** In the existing conditional reservation, order text
    admissions by opaque conversation key. Carry the bounded predecessor
    information through release to cover failures and disconnects that

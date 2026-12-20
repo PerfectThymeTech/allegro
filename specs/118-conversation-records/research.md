@@ -171,3 +171,24 @@ so a history-only chain cannot account for all predecessors. A fixed grace
 period is not proof. Replacing a goodbye changes `_ts` and expiry even if
 the outcome is identical. A standalone frame parser cannot prove endpoint
 parity; recorder counters cannot independently verify their own accuracy.
+
+## R8. Inactivity is a release boundary, not a latency pass
+
+**Decision.** Apply the [approved delta](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7890677662)
+and keep [#287](https://github.com/PerfectThymeTech/allegro/issues/287) open.
+Prove fresh-off, upgrade and rollback behavior independently. Reject
+destructive transitions rather than treating disablement as deprovisioning.
+
+**Evidence.** At `cde8eb49` the `int` input enabled metadata and the data
+store and monitoring modules declared resources unconditionally. The
+runtime flag alone could not prevent those changes. `ci.py` still runs
+the full backend suite, including `test_paired_latency_and_caller_parity`;
+Ubuntu Native is required by Project checks. Windows qualification is
+also required by the accepted target regardless of workflow status.
+Existing latency failures remain failures. No deployed-state evidence was
+obtained in this offline session.
+
+**Rejected.** A documentation-only hold cannot prevent activation. Removing
+resources from a previously applied configuration can destroy data, revoke
+access or silently abandon managed state. Neither that approach nor changing
+the measurement boundary, budgets, test selection or audio flag is allowed.

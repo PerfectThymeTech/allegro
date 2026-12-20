@@ -6,6 +6,17 @@ application and browser environments in [development setup](../../docs/developme
 Use fake credentials, clock, models and shared conditional store from the
 test fixtures. No live caller, Azure credentials or production data.
 
+**Merge checks for FR-036 / SC-011.** Compare all checked-in environment
+inputs, defaults, unbound upgrades, invalid candidates and rollback against
+the prior configuration. Expect no metadata access, provider activity for
+records, new writes, grants, alert, store, projection or new cost. Preserve
+normal text history and admission updates and independent voice audio.
+Compare mock fresh-off and enabled plans; require a safe stop rather than
+deletion or replacement of previously managed records. A maintainer must
+separately reconcile existing state before merge. Do not infer absence from
+an empty mock. Keep all commands below, including T065, mandatory until
+the replacement is enforced under [#287](https://github.com/PerfectThymeTech/allegro/issues/287).
+
 ```bash
 uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
 uv run --directory code/backend --locked pytest tests/unit tests/contract tests/integration tests/load -k 'record or last_call or status or route_inventory'
@@ -137,7 +148,7 @@ uv run --project code/tools --locked python code/tools/scripts/verify_docs.py
 ```
 
 Require green application, tooling, Terraform and documentation checks.
-Inspect mock plans for partition/index/expiry, only runtime data access,
+Inspect enabled mock plans for partition/index/expiry, only runtime data access,
 private endpoints and the owned drop alert. Before production require
 reviewed Terraform plan, deployed RU/cost and latency evidence, failure and
 alert-delivery exercises, privacy/security review and rollback rehearsal.
