@@ -8,46 +8,42 @@ from typing import cast
 
 import reflex as rx
 
-from management_app.components.frame import SIDEBAR, gate
-from management_app.security import PAGE_ROUTES
+from management_app.components.frame import gate
+from management_app.components.icons import IconName, icon
+from management_app.page_registry import RELEASE, Registry
 from management_app.theme import var
 
-DESCRIPTIONS = {
-    "communities": "Shape communities, agents, handovers and tools, then publish.",
-    "test": "Run text and voice tests against the published configuration.",
-    "status": "See the connected Foundry service and the model deployments.",
-    "settings": "Choose the voice, reply length limit and idle timeout.",
-}
 
-
-def dashboard_content() -> rx.Component:
+def dashboard_content(registry: Registry = RELEASE) -> rx.Component:
     cards = [
         gate(
             "has_page",
             rx.link(
                 rx.vstack(
                     rx.hstack(
-                        rx.icon(icon, size=20, color=var("fg-2"), aria_hidden="true"),
-                        rx.text(label, weight="bold", size="4"),
+                        icon(cast(IconName, page.icon))
+                        if registry.v2
+                        else rx.icon(page.icon, size=20, color=var("fg-2"), aria_hidden="true"),
+                        rx.text(page.label, weight="bold", size="4"),
                         align="center",
                     ),
-                    rx.text(DESCRIPTIONS[page], color=var("fg-muted"), size="2"),
+                    rx.text(page.description, color=var("fg-muted"), size="2"),
                     spacing="2",
                     align="start",
                 ),
-                href=PAGE_ROUTES[page],
+                href=page.route,
                 display="block",
                 padding="16px",
                 border=f"1px solid {var('control-line')}",
                 border_radius=var("r-8"),
                 color=var("fg"),
                 text_decoration="none",
-                data_testid="dashboard-" + page,
+                data_testid="dashboard-" + page.id,
             ),
-            page=page,
+            page=page.id,
         )
-        for page, label, icon in SIDEBAR
-        if page != "dashboard"
+        for page in registry.pages
+        if page.route != "/"
     ]
     return cast(
         rx.Component,

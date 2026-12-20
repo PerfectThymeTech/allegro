@@ -7,6 +7,20 @@ import pytest
 from management_app.observability import Telemetry
 
 
+def test_page_event_allowlists_are_per_application():
+    from management_app.page_registry import LEGACY, V2
+
+    for registry, invalid in ((V2, "dashboard"), (LEGACY, "overview")):
+        telemetry = Telemetry("management", "local", registry=registry)
+        try:
+            for page in [*registry.routes, "login"]:
+                telemetry.record("ui.page_view", page=page, outcome="login")
+            with pytest.raises(ValueError, match="unsafe_event_value"):
+                telemetry.record("ui.page_view", page=invalid, outcome="shown")
+        finally:
+            telemetry.close()
+
+
 def test_test_alert_thresholds_are_bounded_correlated_and_content_free():
     clock, delivered = [0.0], []
     telemetry = Telemetry(

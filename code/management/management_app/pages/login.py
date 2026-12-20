@@ -14,7 +14,7 @@ from management_app.components.frame import LoginNotice, SignIn
 from management_app.theme import var
 
 
-def login_view() -> rx.Component:
+def login_view(route: str = "/") -> rx.Component:
     return cast(
         rx.Component,
         rx.center(
@@ -26,7 +26,7 @@ def login_view() -> rx.Component:
                     text_align="center",
                 ),
                 LoginNotice.create(),
-                SignIn.create(label="Sign in"),
+                SignIn.create(label="Sign in", route=route),
                 spacing="5",
                 align="center",
                 max_width="420px",

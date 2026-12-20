@@ -1,4 +1,11 @@
 locals {
+  shell_v2 = var.app_environment.application.shell_v2
+  shell_settings = local.shell_v2 == null ? {} : {
+    CALLER_ENVIRONMENT_CODE        = upper(var.environment.name)
+    CALLER_ENVIRONMENT_NAME        = local.shell_v2.environment_name
+    CALLER_ENVIRONMENT_DESCRIPTION = local.shell_v2.environment_description
+    CALLER_TENANT_DISPLAY_NAME     = local.shell_v2.tenant_display_name
+  }
   recording_settings = local.recordings == null ? {} : {
     CALLER_RECORDING_ACCOUNT     = local.recording_name
     CALLER_RECORDING_ENVIRONMENT = var.environment.name
@@ -99,7 +106,7 @@ module "management_app" {
   allowed_cidrs                = var.environment.public_access.allowed_cidrs
   tags                         = local.tags
 
-  settings = merge(local.recording_settings, {
+  settings = merge(local.recording_settings, local.shell_settings, {
     CALLER_MODE                    = "live"
     AZURE_CLIENT_ID                = module.management_identity.client_id
     CALLER_REVIEW_REFERENCE        = var.app_environment.application.review_reference

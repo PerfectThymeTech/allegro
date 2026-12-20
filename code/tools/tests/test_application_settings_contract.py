@@ -8,6 +8,12 @@ CONTRACT = ROOT / "specs/004-int-environment-setup/contracts/application-setting
 TERRAFORM = ROOT / "code/infra/terraform/app_environment/container_apps.tf"
 RECORDING_STORE = {"CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"}
 RECORDING_FLAG = "CALLER_TEST_RECORDING_ENABLED"
+SHELL_SETTINGS = {
+    "CALLER_ENVIRONMENT_CODE",
+    "CALLER_ENVIRONMENT_NAME",
+    "CALLER_ENVIRONMENT_DESCRIPTION",
+    "CALLER_TENANT_DISPLAY_NAME",
+}
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -38,7 +44,7 @@ def terraform_names(module: str) -> set[str]:
     assert merged is not None
     for local in re.findall(r"local\.(\w+)", merged.group(1)):
         optional = re.search(
-            rf"^  {local}\s*= local\.recordings == null \? \{{\}} : \{{(.*?)\n  \}}",
+            rf"^  {local}\s*= local\.(?:recordings|shell_v2) == null \? \{{\}} : \{{(.*?)\n  \}}",
             text,
             re.MULTILINE | re.DOTALL,
         )
@@ -76,9 +82,9 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
-    assert terraform_names("management_app") == expected | RECORDING_STORE
+    assert terraform_names("management_app") == expected | RECORDING_STORE | SHELL_SETTINGS
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | RECORDING_STORE
+    assert management == expected | RECORDING_STORE | SHELL_SETTINGS
     assert RECORDING_FLAG not in management
 
 

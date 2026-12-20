@@ -7,6 +7,7 @@ import secrets
 import ssl
 import time
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from ipaddress import ip_address
 from pathlib import Path
@@ -39,6 +40,7 @@ from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.observability import Telemetry
+from management_app.page_registry import RELEASE, V2, Badge
 from management_app.reflex_security import ReflexEventGuard
 from management_app.security import (
     EntraPolicy,
@@ -54,7 +56,7 @@ from management_app.security import (
 from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
-from management_app.settings import Settings
+from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
@@ -67,6 +69,24 @@ backend_path = Path(__file__).resolve().parents[3] / "code/backend"
 settings = Settings()
 if fixture["mode"] != "local" or settings.mode != "local":
     raise ValueError("test_identity_live_mode_prohibited")
+
+
+def unavailable_badge(principal: Principal) -> None:
+    raise RuntimeError("fixture_badge_unavailable")
+
+
+registry = RELEASE
+display = None
+if fixture.get("shell_v2") is not None:
+    display = Display(**fixture["shell_v2"])
+    providers = {
+        "overview": lambda principal: Badge("2", "warn", "2 warnings"),
+        "studio": lambda principal: None,
+        "channels": unavailable_badge,
+    }
+    registry = replace(
+        V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
+    )
 
 origin = fixture["origin"]
 fixture_namespace = uuid5(NAMESPACE_URL, fixture_path.resolve().as_uri())
@@ -171,10 +191,15 @@ api.include_router(
         audit=AuditService(repository=LocalAuditRepository()),
     )
 )
-test_telemetry = Telemetry("management", "local")
+test_telemetry = Telemetry("management", "local", registry=registry)
 api.include_router(
     create_auth_router(
-        identity=identity, oidc=FixtureOidc(), test_role=test_role, telemetry=test_telemetry
+        identity=identity,
+        oidc=FixtureOidc(),
+        test_role=test_role,
+        telemetry=test_telemetry,
+        registry=registry,
+        display=display,
     )
 )
 faults: dict[str, dict[str, float]] = {}
@@ -214,7 +239,6 @@ test_key = (
     if test_key_path.exists()
     else rsa.generate_private_key(public_exponent=65537, key_size=2048)
 )
-test_telemetry = Telemetry("management", "local")
 test_signer = TestPermitSigner(
     issuer=origin,
     audience="caller-browser-test-fixture",
@@ -411,14 +435,14 @@ async def fixture_status_mode(mode: str):
 @api.get("/_test/login/{name}")
 async def fixture_login(
     name: str,
-    target: str = "/communities",
+    target: str = "/studio" if registry.v2 else "/communities",
     roles: str = "editor+tester",
     session_seconds: int = 900,
     token_seconds: int = 3600,
 ):
     if name not in fixture["identities"]:
         raise HTTPException(404, "unknown_fixture_manager")
-    if management_security.return_path(target) is None and target != "/login":
+    if registry.return_path(target) is None and target != "/login":
         raise HTTPException(400, "unknown_fixture_target")
     if not 1 <= session_seconds <= 900 or not 1 <= token_seconds <= 7200:
         raise HTTPException(400, "invalid_fixture_expiry")
@@ -445,7 +469,9 @@ async def fixture_login(
     return response
 
 
-app = create_app(settings, editor=EditorServices(api=api, guard=guard, reviewed=reviewed))
+app = create_app(
+    settings, editor=EditorServices(api=api, guard=guard, reviewed=reviewed), registry=registry
+)
 app.add_page(gallery, route="/gallery", title="Component gallery | Allegro")
 
 
