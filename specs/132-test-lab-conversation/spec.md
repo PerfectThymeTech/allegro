@@ -2,227 +2,102 @@
 
 **Feature Branch**: `copilot/feature-console-v2-test-lab-conversation`
 
-**Issue**: [#132](https://github.com/PerfectThymeTech/allegro/issues/132) ·
-[Console v2 #176](https://github.com/PerfectThymeTech/allegro/issues/176), 2026-12-15 scope
+**Issue**: [#132](https://github.com/PerfectThymeTech/allegro/issues/132)
+(updated 2026-12-20 23:34 UTC) · [Console v2 #176](https://github.com/PerfectThymeTech/allegro/issues/176)
 
 **Created**: 2026-12-20
 
-**Status**: Draft
+**Status**: Draft · first merge only
 
-**Input**: Testers need to try the published experience by voice or text, see
-who replied and understand how a test ended, without mixing conversations.
+**Outcome**: In Console v2, testers use `/test` to try one voice or text
+conversation, follow the active agent and review how it ended. Changing
+channels means starting a new conversation, never continuing the old one.
 
-**Track**: Enhanced. Showing agent names to tester-only users and keeping
-transcripts visible after End affect sensitive data handling. Assess disclosure,
-failure, cost and recovery with affected domain owners before intent approval.
-This increment does not authorize activation.
+**Track**: Enhanced under Constitution v7. A read-only thread after End
+and possible tester-only name access need privacy review before intent
+approval. No new access, retention or activation is authorized by this draft.
 
-## User Scenarios & Testing *(mandatory)*
+## User Scenarios & Testing
 
-### User Story 1 - Try a text conversation (Priority: P1)
+### 1. Test by text without a microphone (P1)
 
-As a tester I want to ask a question and read the reply without opening my microphone.
+From an idle page, send a multiline message by keyboard. Verify one written
+reply, no microphone request and an updated current agent after handover.
+Scroll up during the reply: the view stays put and only the completed turn
+is announced.
 
-**Why this priority**: Text works even when audio is unavailable.
+### 2. Speak and control audio (P1)
 
-**Independent Test**: With microphone permission denied, send a multiline message
-and follow a formatted answer through a handover.
+Start Voice with simulated permission and speech. Check the spoken reply,
+transcripts and waveforms. Mute capture and playback separately. Repeat with
+permission denied: no voice ticket or call starts and Text still works.
 
-**Acceptance Scenarios**:
+### 3. Review an ending or start fresh (P1)
 
-1. **Given** a fresh or reloaded page, **when** I read the empty thread,
-   **then** nothing has connected and no prior conversation is visible.
-2. **Given** a valid first message, **when** I send it, **then** I see one Text
-   conversation, my trimmed message once and a written reply without audio.
-3. **Given** an earlier reply, **when** control passes to another agent, **then**
-   “Now with” changes but the earlier reply keeps its author and no turn is added.
-
----
-
-### User Story 2 - Talk and control my audio (Priority: P1)
-
-As a tester I want to hear and read a voice response and control what I send and hear.
-
-**Why this priority**: A caller test must respect microphone permission and privacy.
-
-**Independent Test**: Start Voice with synthetic speech, exercise each mute
-separately, then repeat with permission blocked.
-
-**Acceptance Scenarios**:
-
-1. **Given** voice is available, **when** I press the mic and grant access,
-   **then** I can speak, hear the answer and see both transcripts and clip durations.
-2. **Given** a live call, **when** I mute capture, **then** new speech is not
-   sent. **When** I mute replies instead, **then** I still see the answer.
-3. **Given** denied permission, **when** I try Voice, **then** no call starts,
-   the mic explains how to recover and I can still start Text.
-
----
-
-### User Story 3 - Finish or replace a test (Priority: P1)
-
-As a tester I want to review the ending, then start again without carrying over history.
-
-**Why this priority**: Overlapping tests consume scarce capacity and can mix private data.
-
-**Independent Test**: Exercise Text to Voice and Voice to Text, cancelling first,
-then confirming with delayed cleanup. Repeat after a service ending and a failure.
-
-**Acceptance Scenarios**:
-
-1. **Given** a live test, **when** I cancel replacement, **then** the same test,
-   thread, agent and running clock remain.
-2. **Given** confirmation, **when** cleanup is pending, **then** no new test
-   starts. **When** cleanup completes, **then** the chosen channel starts fresh.
-3. **Given** a manual or service ending, **when** cleanup completes, **then**
-   I see the final time and read-only thread. A failure instead explains what
-   went wrong and whether I can retry.
-
----
-
-### User Story 4 - Operate Test Lab without a mouse (Priority: P1)
-
-As a keyboard or screen-reader user I want to operate the session and follow replies once.
-
-**Why this priority**: Streaming fragments and global shortcuts can make a conversation unusable.
-
-**Independent Test**: Complete both journeys by keyboard in each theme, with
-reduced motion and assistive technology, including at narrow widths.
-
-**Acceptance Scenarios**:
-
-1. **Given** a reply arriving in pieces, **when** it completes, **then** I hear
-   one announcement. If I scrolled back, the view stays where I was reading.
-2. **Given** focus on the side-panel tabs, **when** I use arrow keys, **then**
-   the selected tab and its associated panel change without affecting the test.
-3. **Given** a live conversation, **when** I try the other channel's shortcut,
-   **then** it neither starts a second session nor interrupts the current one.
+In either channel, cancel a replacement and verify the same session continues.
+Confirm a replacement with cleanup delayed: the other channel starts only
+after cleanup. End the new test and verify its thread remains readable but
+accepts no input.
 
 ### Edge Cases
 
-- Check whitespace-only messages and trimmed multibyte input at 4,096 and
-  4,097 bytes. Invalid first input must not create a session.
-- Repeat Start, Send and End during startup or cleanup. Late permission,
-  transcript, audio or close events cannot affect a new attempt.
-- Exercise missing agent names, interrupted replies and a final goodbye.
-  Never substitute an identifier or invented name.
-- Check role loss, a second tab, full capacity, device loss, unsupported
-  output selection and leaving while permission is outstanding.
-- Exercise long threads and untrusted formatting. Preserve the existing
-  limits and safe failure behavior rather than retaining extra content.
+- Blank or oversized input cannot start a test. Check multibyte text just
+  at and above the limit.
+- Repeated starts, a second tab, late permission or events from a stopped
+  session cannot cause overlap or change the next conversation.
+- On timeout, failure or navigation, preserve the existing reason or recovery
+  notice. Pending cleanup is not a successful end.
 
-## Requirements *(mandatory)*
+## Requirements
 
 ### Functional Requirements
 
-- **FR-001**: In Console v2, `/test` MUST mark “Test Lab” current and require
-  both editor and tester, or tester alone when `TESTER_ONLY_TESTS` is enabled.
-  Others see “Role required”. The server MUST repeat this check for tickets,
-  connections and every data request, including agent names.
-- **FR-002**: Show “Test Lab” and “Start a voice or text session. See what
-  happens behind every turn.” End the header actions with a primary plus-icon
-  “New session”. Open and reload MUST NOT resume a session, issue a ticket,
-  access the microphone or contact a model.
-- **FR-003**: Initially show a neutral dot, “Not started” and “Type a message
-  or press the mic to start a session.” Hide “Now with”, mute controls and End.
-  The first valid send starts Text; the mic starts Voice. “New session” offers
-  Voice or Text before connecting. Show “Connecting…” until ready.
-- **FR-004**: Each conversation MUST have exactly one channel. Accept only
-  that channel's input, show only applicable controls and hints, and explain
-  accessibly that the other channel requires “New session”. Typing in Voice
-  cannot stop listening or send text. Mic and Space cannot start Voice in Text.
-  Never request or display a channel switch.
-- **FR-005**: Show a live dot, “Live”, monospaced elapsed time (mm:ss since
-  admission), a separator, one labelled Voice or Text chip with its icon and
-  right-aligned “Now with” and agent chip. Use the current agent's name from
-  the tested revision, never its ID or a draft. A handover changes only the
-  current name, not past replies or the thread. Tester-only access MUST NOT
-  reveal editor configuration.
-- **FR-006**: Label the text box “Message” with placeholder “Type a message”.
-  Enter or “Send” sends trimmed text; Shift + Enter inserts a newline. Disable
-  Send for blank input. Block over 4 KiB of UTF-8 with “Messages can be at most
-  4 KiB.” Accept exactly 4 KiB. Text replies are written only.
-- **FR-007**: Give the mic a name for its current action and exposed pressed
-  state. When voice input is available, Space outside text fields, buttons and
-  selects toggles the mic without scrolling or overriding focused controls.
-  While listening, show “Listening… speak now”, a pulse and a 12-bar wave.
-  Explain “Replies are spoken in voice turns”.
-- **FR-008**: In Voice, “Mute microphone” stops capture and “Mute replies”
-  silences local playback independently. Expose each pressed state. Neither
-  changes the remote session, agents, history or transcript delivery.
-  [NEEDS CLARIFICATION: How do the mic toggle and microphone mute interact?]
-- **FR-009**: Keep “Microphone”, “Output”, “Refresh devices” and “Choose
-  output device” where supported, with system default fallback.
-  [NEEDS CLARIFICATION: Where should testers find device controls?]
-  Obtain microphone permission before requesting a voice ticket. On denial
-  warn on the Voice option, disable the mic and explain “Microphone access is
-  blocked. Allow it in your browser to talk, or keep typing.” Keep Text available.
-- **FR-010**: Preserve [#122](https://github.com/PerfectThymeTech/allegro/issues/122)
-  before any mic start: only when available, disclose owner-only playback and
-  30-day deletion and offer “Record this session” off by default. Lock the choice
-  during startup and the call, show the accepted recording state, and clear the
-  choice between attempts. Unverified availability means no switch and no
-  recording. Live clips never depend on recording.
-- **FR-011**: Place agent bubbles left (avatar “A”, label “Allegro”) and
-  caller bubbles right (“You” for both). Show channel, elapsed time at the
-  turn and, for replies, the replying agent's name. Voice replies are spoken
-  and transcribed. Both voice speakers' bubbles show transcript, waveform from
-  local audio levels and monospaced duration in tenths of a second. The page
-  MUST NOT save audio or offer clip playback.
-- **FR-012**: Preserve the existing safe subset of Markdown for text replies,
-  with HTTPS links only. Treat all other input as inert text. Progress and
-  “Older parts of this conversation were condensed.” are quiet, unspoken
-  status rows, not replies.
-- **FR-013**: Expose “Conversation” as a polite live log. Announce each
-  completed turn once, never individual fragments or decorative avatars.
-  Follow new turns only when already at the bottom. Preserve the reading
-  position otherwise.
-- **FR-014**: The small danger “End” button with stop icon MUST stop media
-  promptly. Show “Ended” only after confirmed cleanup, freeze the final time
-  and keep the thread read-only until “New session” or leaving. Leaving stops
-  the test, discards local content and shows a notice on the next console page.
-- **FR-015**: During a live test, “New session” MUST ask “End this session and
-  start a new one?” with “Cancel” and “End and start new”. Cancel preserves
-  the current test. Confirmed replacement MUST wait for cleanup before a new
-  admission, even in the same channel. Use a new conversation ID, empty thread,
-  fresh clock and current publication without inheriting history or agent.
-- **FR-016**: Preserve the service goodbye and append the applicable status:
-  “The call ended because there was no response.”, “The call reached its time
-  limit and ended.” or “The call was ended by the service.” Keep the ended thread.
-- **FR-017**: On failure show “Failed” and an alert with the existing reason,
-  including “Work unavailable” or “Another test is active or an earlier test
-  is still being cleaned up”. When a slot is freed show “You can start a new
-  test in a few seconds.” Never imply unconfirmed cleanup succeeded.
-- **FR-018**: Above the thread show warning callouts for empty rules (“Platform
-  rules for voice are empty” or the text equivalent) and “Custom platform rules
-  have no handover rules. Handovers may be less accurate.” when applicable.
-- **FR-019**: Under “Behind the scenes”, provide arrow-navigable “Trace views”
-  tabs “Trace” and “Session”. Initially show “No turns yet. Talk or type to see
-  what happens behind each turn.” and “No session yet.” respectively.
-- **FR-020**: Follow #132's visual measurements and theme colors in light and
-  dark. Use a 24 px heading, 14 px card radii and gap, a 424 px panel and card
-  height of viewport minus top bar and 124 px (minimum 560 px). At 1180 px
-  and below stack the panel underneath with automatic height; below 768 px
-  use Menu. Keep bubbles at most 80% wide, avatars 30 px, waveforms 22 px,
-  mic 50 px, message and Send controls 42 px high and tabs 38 px high.
-- **FR-021**: Meet WCAG 2.2 AA, including full keyboard operation, visible
-  focus with at least 3:1 contrast on Message and text on chips. Reduced motion
-  MUST stop the live dot animation, listening pulse and wave.
-- **FR-022**: Maintain one active test per manager, at most five slots and
-  existing admission for each voice session and each text request. No overlap
-  during startup, cleanup, failure or retry. Preserve the ten-minute limit.
-- **FR-023**: Keep display content in volatile browser memory only (128 rows,
-  256 KiB aggregate, 64 KiB transcript). Keep permits, messages, transcripts
-  and audio out of page addresses, browser storage and server-backed page
-  state. Voice transcripts remain session-only; existing text history remains
-  owner-only for 30 days after the last turn. Preserve the text retention notice.
-  Record correlated start, end and failure events without content or secrets.
-- **FR-024**: Keep the v2 candidate off by default and in every deployment.
-  Verify unchanged legacy Test behavior on upgrade, missing or invalid settings
-  and rollback. Document Test Lab usage, endings, privacy and recovery with a
-  session flow diagram in the management and configuration guidance.
+- **FR-001 — Access.** Enforce editor plus tester on the server for the page,
+  permits, sockets and every data call. Allow tester alone only under
+  `TESTER_ONLY_TESTS`. Opening or reloading starts idle: no ticket, microphone
+  access, model contact or resumed session.
+- **FR-002 — Start.** The first valid send starts Text; an explicit mic action
+  starts Voice. **New session** offers both. Distinguish idle, connecting,
+  live, ended and failed. Only the selected channel accepts input. Neither
+  typing nor a shortcut may change channels or start a parallel test.
+- **FR-003 — Text.** Enter sends trimmed text, Shift+Enter adds a line and
+  Space in Message is text. Reject empty messages and those over 4 KiB UTF-8.
+  Keep replies written only and use the existing formatting allowlist.
+- **FR-004 — Voice.** Obtain mic permission before admission; explain denial
+  and keep Text available. Use a keyboard-accessible **Audio devices** popover
+  by the mic. Mic and microphone mute reflect one listening state, inversely.
+  Space toggles capture only when available and outside interactive controls.
+  Mute reply playback independently. Both mutes act locally without losing
+  transcripts. Show voice duration and waveforms from in-memory levels only.
+- **FR-005 — Attribution.** Show channel, elapsed time and current agent.
+  Follow handovers using authorized display names from the tested revision,
+  never raw IDs or editor configuration. Use a neutral label if unauthorized
+  or unavailable. Do not expand access without a human decision.
+  [NEEDS CLARIFICATION: May tester-only users receive any new agent names?]
+- **FR-006 — Conversation.** Distinguish caller and agent bubbles from
+  progress and service notices. Announce each completed turn once, not each
+  fragment. Follow new turns at the bottom; preserve position when reading back.
+- **FR-007 — End and replace.** Require confirmation to replace an active
+  test. Cancel preserves it. Stop media promptly and confirm cleanup before
+  showing ended or admitting a replacement with a fresh ID, empty thread and
+  no inherited agent or history. Keep the ended thread read-only until a new
+  session or departure. Preserve cleanup and notices on End, failure, timeout
+  and navigation; discard local content on departure.
+- **FR-008 — Limits and privacy.** Keep one active test per manager, five slots
+  total, ten minutes per session, 128 rows, 256 KiB per thread and 64 KiB of
+  transcript. Keep permits, audio and transcripts out of URLs, browser storage,
+  server-backed page state and logs. Voice transcripts stay session-only;
+  text history stays owner-only for 30 days after the last turn. Preserve
+  existing recording availability, disclosure and default-off consent before
+  each microphone start. No new storage or recording activation.
+- **FR-009 — Layout and access.** Meet WCAG 2.2 AA with keyboard operation,
+  visible focus, reduced motion and both themes. Keep the session bar, thread
+  and composer together. Place **Behind the scenes** beside them, below at
+  1180 px or less, with keyboard-accessible Trace and Session tabs and empty
+  states. Follow shell mobile navigation below 768 px. Screenshots illustrate
+  the layout, not exact dimensions, timing, copy or mixed-channel behavior.
 
-### Key Entities *(include if feature involves data)*
+### Key Entities
 
 - **Test session**: One tester's conversation, channel, tested revision, current
   agent, elapsed time and outcome. Cleanup determines when a new test is safe.
@@ -230,36 +105,31 @@ reduced motion and assistive technology, including at narrow widths.
   channel and time. A voice turn has a transcript and temporary level summary.
 - **Status or alert**: A progress, ending or failure message, never an extra turn.
 
-## Success Criteria *(mandatory)*
+## Success Criteria
 
 ### Measurable Outcomes
 
-- **SC-001**: In every role and tester-only setting combination, only authorized
-  testers can use Test Lab. Entry and reload produce zero starts or permission prompts.
-- **SC-002**: Both channel journeys complete by keyboard alone in both themes
-  at desktop, 1180 px, 768 px and 320 px. Every completed turn is announced
-  once; no fragment, avatar or handover is announced as a separate turn.
-- **SC-003**: In both replacement directions, cancellation preserves the test
-  and confirmation produces exactly one fresh conversation after cleanup.
-  No run overlaps sessions, leaks a prior turn or admits a sixth slot.
-- **SC-004**: After manual End and all three service endings, testers can read
-  the final thread and time but cannot send. After denied audio they can
-  complete a text test without reloading. Failures show the applicable recovery.
-- **SC-005**: At the message, thread and time limits, no run exceeds the
-  stated bounds or leaves private content in persistent page data or logs.
-  No recording choice survives a new attempt and no deployment enables v2.
+- **SC-001**: Role and boundary fixtures show zero unauthorized disclosures,
+  unintended starts or violations of the capacity, consent and content limits.
+- **SC-002**: Representative text and voice browser fixtures complete by
+  keyboard, including handover, both mutes, permission denial and text recovery.
+  Check both themes, reduced motion, responsive layout, scroll and exactly one
+  announcement per completed turn.
+- **SC-003**: In both replacement directions, cancellation preserves the
+  session and confirmation produces exactly one fresh test after cleanup.
+  Ending, failure, timeout and leaving show the appropriate notices with
+  no stale input, leaked media or overlap.
 
 ## Assumptions
 
-- Use the isolated v2 shell (#127), controls (#123), display components (#124)
-  and audio visuals (#128). The environment owner controls separate activation.
-  The written single-channel criteria supersede mixed-mode screenshots.
-- Preserve existing text and voice service contracts and feature 007's
-  browser-only mutes. Voice fragments carry timing, not an explicit completion
-  signal. Planning must demonstrate how to group and announce interrupted and
-  final speech without treating each fragment as a turn.
-- No switching, recaps, switch notices, cross-channel memory or new voice
-  transcript retention (#121). No turn telemetry (#125), new waveform primitives,
-  trace chips or details (#141), revision or voice pickers or Session details
-  (#142), dataset saving (#158), judging, replay or comparison (#159), or
-  simulated caller creation (#160). Later header actions precede “New session”.
+- Reuse the existing single-channel runtime, events and audio bridge with
+  #127, #123, #124 and #128. No new protocol. Switching within a conversation
+  (#121) is deferred, not a prerequisite.
+- For merge, update the Test Lab guide and affected browser checks. Use
+  isolated fixtures, not live calls or a device fleet. Verify the current
+  shell remains the default on upgrade, invalid or absent settings and rollback.
+  Keep v2 inactive everywhere until separate activation. The page owner
+  checks real devices and final visual fit before release.
+- Leave trace details (#141), revision and voice selection and Session content
+  (#142), dataset and simulated-caller actions (#158, #160), judges, replay
+  and comparison (#159), and telemetry (#125) to their own issues.

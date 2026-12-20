@@ -2,17 +2,13 @@
 feature: 132-test-lab-conversation
 gate: clarify
 round: 1
-status: open
+status: superseded
 ---
 
-# Open questions: clarify round 1
+# Superseded questions: original clarification draft
 
-Reply on [PR #294](https://github.com/PerfectThymeTech/allegro/pull/294) in
-one comment starting with `@copilot`. For example, to choose all recommendations:
-`@copilot Q1: A, Q2: A, Q3: A, Q4: A, Q5: A`.
-Use a letter, `yes` for the recommendation, or your own answer in five words
-or fewer for each question. These answers clarify the [draft](spec.md);
-they do not approve implementation.
+The [requested rewrite](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7896798002)
+supersedes these five questions. None was answered or counted as a completed round.
 
 ## Q1: Layout and audio devices
 

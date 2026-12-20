@@ -1,6 +1,6 @@
 # Specification Quality Checklist: Test Lab conversation
 
-**Purpose**: Validate completeness before planning.
+**Purpose**: Check the first merge against the 2026-12-20 revision of #132.
 **Created**: 2026-12-20
 **Feature**: [Test Lab conversation](../spec.md)
 
@@ -31,7 +31,8 @@
 
 ## Notes
 
-Before planning, resolve “How do the mic toggle and microphone mute interact?”
-(FR-008) and “Where should testers find device controls?” (FR-009). Confirm
-the issue's start, Space and agent-name choices against FR-003, FR-005,
-FR-007 and the pre-microphone disclosure in FR-010. Recheck after human answers.
+Before planning, resolve tester-only name visibility (FR-005) and confirm
+the reading order and responsive layout (FR-009). The current issue supplies
+the input and audio defaults; these are not answers to the prior questions.
+SC-001–SC-003 cover fixture evidence for merge. Real devices and final visual
+fit belong to the page owner's pre-release checks, not this merge.
