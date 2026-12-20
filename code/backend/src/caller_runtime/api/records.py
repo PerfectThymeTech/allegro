@@ -111,7 +111,7 @@ def create_router(
         except Exception:
             response = _error(503, "records_unavailable")
         telemetry = getattr(request.app.state, "telemetry", None)
-        if isinstance(telemetry, Telemetry):
+        if repository is not None and isinstance(telemetry, Telemetry):
             telemetry.record_event(
                 "read",
                 READ_REASONS.get(response.status_code, "unavailable"),

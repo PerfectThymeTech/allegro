@@ -66,9 +66,10 @@ class FakeCosmos:
 
 
 @pytest.fixture
-def clients(monkeypatch: pytest.MonkeyPatch) -> AzureClients:
+def clients(monkeypatch: pytest.MonkeyPatch, request) -> AzureClients:
     for name, value in complete().items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setenv("CALLER_RECORDS_ENABLED", getattr(request, "param", "false"))
     live = Settings().live()
     return AzureClients(live, credential_factory=FakeCredential, cosmos_factory=FakeCosmos)
 
@@ -104,6 +105,15 @@ def test_containers_come_from_the_configured_database_and_only_the_runtime_names
             asyncio.run(clients.container(forbidden))
 
 
+def test_disabled_records_cannot_acquire_a_client_or_projection(clients):
+    with pytest.raises(ValueError, match="container_not_allowed"):
+        asyncio.run(clients.container("conversation-records"))
+    with pytest.raises(ValueError, match="container_not_allowed"):
+        clients.history_scripts()
+    assert clients._records is None and not clients._cosmos.requested
+
+
+@pytest.mark.parametrize("clients", ["true"], indirect=True)
 def test_records_use_a_separate_identity_only_client_outside_readiness(clients: AzureClients):
     assert asyncio.run(clients.ready())
     assert clients._records is None
@@ -145,6 +155,7 @@ def test_the_real_clients_construct_with_their_async_transport(
 ) -> None:
     for name, value in complete().items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setenv("CALLER_RECORDS_ENABLED", "true")
     live = Settings().live()
 
     async def construct() -> None:

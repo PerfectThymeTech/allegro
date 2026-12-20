@@ -1,7 +1,7 @@
 """Management reads through the composed runtime, without starting a conversation."""
 
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.api import records
 from caller_runtime.domain.records import Facts, Handover, Record, Revision, ToolCall
+from caller_runtime.observability import Telemetry
 from tests.contract.test_record_schema import BASE, START, response_validator
 from tests.contract.test_record_schema import contract as contract
 from tests.contract.test_route_inventory import runtime
@@ -74,6 +75,36 @@ def check_error(response, status, code):
     assert response.status_code == status
     assert response.headers["cache-control"] == "no-store"
     assert response.json() == {"error": {"code": code}}
+
+
+def test_disabled_reads_preserve_auth_without_store_or_record_telemetry(
+    reviewed_runtime_options, signed_test_permit
+):
+    composed = runtime(reviewed_runtime_options, signed_test_permit[0])
+    composed._workload_identity = Workload()
+    app = FastAPI()
+    app.include_router(composed.router())
+    metrics = Mock()
+    telemetry = app.state.telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
+    try:
+        with TestClient(app, base_url="https://runtime.fixture.example") as client:
+            check_error(client.get(BASE), 401, "unauthorized")
+            check_error(client.get(BASE, headers=AUTH), 400, "invalid_request")
+            for path, params in (
+                (BASE, RANGE),
+                (BASE + "/aggregates", RANGE | {"bucket": "hour"}),
+                (BASE + "/live", {}),
+                (BASE + "/c1", {}),
+            ):
+                check_error(
+                    client.get(path, params=params, headers=AUTH), 503, "records_unavailable"
+                )
+        composed._container_factory.assert_not_awaited()
+        assert not telemetry.events and not telemetry.spans
+        metrics.record_duration.assert_not_called()
+        metrics.dependency_failure.assert_not_called()
+    finally:
+        telemetry.close()
 
 
 @pytest.mark.parametrize("path", [BASE, BASE + "/invalid.id"])

@@ -66,6 +66,8 @@ class AzureClients:
         return scripts
 
     def _record_database(self) -> Any:
+        if not self._settings.records_enabled:
+            raise ValueError("container_not_allowed")
         if self._closed:
             raise RuntimeError("clients_closed")
         if self._records is None:

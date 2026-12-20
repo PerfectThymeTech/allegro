@@ -570,6 +570,12 @@ the management **server**, using HTTPS and the same workload identity and role a
 `GET /v1/status`. A browser cookie or conversation permit is not sufficient. Responses use
 `Cache-Control: no-store`. The management client rejects redirects and invalid response shapes.
 
+With metadata recording off, authorization and validation still apply. Valid reads return
+`503 records_unavailable` without contacting the store or reporting a record-store failure.
+Status uses local observations only. Ordinary text saves retain existing order markers but
+introduce none. Invalid metadata configuration disables that feature with the fixed warning
+`record_settings_invalid`; it does not change independent voice audio or text history settings.
+
 ```mermaid
 sequenceDiagram
     accTitle: Management reads committed conversation metadata

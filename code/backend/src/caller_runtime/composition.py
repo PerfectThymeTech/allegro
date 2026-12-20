@@ -265,7 +265,7 @@ class ConversationRuntime:
         self._configuration_transport = configuration_transport
         self._capability_transport, self._text_transport = capability_transport, text_transport
         self._live_socket_factory = live_socket_factory
-        self._history_scripts = history_scripts
+        self._history_scripts = history_scripts if options.records_enabled else None
         self._credential: CredentialPort | None = None
         self._configuration: ConfigurationClient | None = None
         self.admission: TestAdmissionService | None = None

@@ -1,13 +1,15 @@
 """Frozen startup settings read from `CALLER_*` environment variables.
 
 Local mode never discovers live credentials and needs no other setting. Live mode needs every
-setting of the application-settings contract; a missing or invalid one stops the start with one
-fixed reason code and a message that never holds a value. Settings that would export content
+required setting of the application-settings contract; a missing or invalid one stops the start
+with a fixed reason code. Invalid optional metadata settings disable only that feature.
+Settings that would export content
 (`trace_include_content`) or enable unreviewed provider tracing fail validation instead of being
 ignored, and errors never echo their input.
 """
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 from typing import Literal, Self
@@ -42,6 +44,8 @@ ReasoningEffort = Literal["minimal", "low", "medium"]
 TRANSCRIPTION_WAIT_SECONDS = 0.5
 REASONING_EFFORT: ReasoningEffort = "low"
 VOICE_DELEGATION_UPDATES = False
+RECORD_PRODUCTION_TTL = 90 * 86400
+RECORD_TEST_TTL = 30 * 86400
 REASONING_EFFORTS: tuple[ReasoningEffort, ...] = ("minimal", "low", "medium")
 SECONDS = re.compile(r"[0-9](\.[0-9]{1,3})?")
 
@@ -200,8 +204,8 @@ class Settings(BaseSettings):
     cosmos_database: str | None = None
     text_history_ttl_seconds: str | None = None
     records_enabled: str = "false"
-    record_production_ttl_seconds: str = "7776000"
-    record_test_ttl_seconds: str = "2592000"
+    record_production_ttl_seconds: str = str(RECORD_PRODUCTION_TTL)
+    record_test_ttl_seconds: str = str(RECORD_TEST_TTL)
     management_endpoint: str | None = None
     management_audience: str | None = None
     text_endpoint: str | None = None
@@ -236,6 +240,19 @@ class Settings(BaseSettings):
             raise ValueError("realtime_tracing_destination_unsupported")
         return self
 
+    def _record_settings(self) -> tuple[bool, int, int]:
+        try:
+            if self.records_enabled not in ("false", "true"):
+                raise StartupError("settings_invalid")
+            return (
+                self.records_enabled == "true",
+                _record_ttl(self.record_production_ttl_seconds),
+                _record_ttl(self.record_test_ttl_seconds),
+            )
+        except StartupError:
+            logging.getLogger(__name__).warning("record_settings_invalid")
+            return False, RECORD_PRODUCTION_TTL, RECORD_TEST_TTL
+
     def live(self) -> LiveSettings:
         """Validate every live setting; raises `StartupError` with one fixed reason code."""
         client = _match(GUID, self.azure_client_id)
@@ -264,15 +281,16 @@ class Settings(BaseSettings):
                 raise StartupError("settings_invalid")
             if enabled and environment != "int":
                 raise StartupError("settings_invalid")
+        records, production_ttl, test_ttl = self._record_settings()
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
             cosmos_endpoint=_match(ORIGIN, self.cosmos_endpoint),
             cosmos_database=_match(DATABASE, self.cosmos_database),
             text_history_ttl_seconds=_number(self.text_history_ttl_seconds, 1, 2_592_000),
-            records_enabled=_switch(self.records_enabled, default=False),
-            record_production_ttl_seconds=_record_ttl(self.record_production_ttl_seconds),
-            record_test_ttl_seconds=_record_ttl(self.record_test_ttl_seconds),
+            records_enabled=records,
+            record_production_ttl_seconds=production_ttl,
+            record_test_ttl_seconds=test_ttl,
             management_endpoint=_match(ORIGIN, self.management_endpoint),
             management_audience=_match(GUID, self.management_audience),
             text_endpoint=_match(ORIGIN, self.text_endpoint),

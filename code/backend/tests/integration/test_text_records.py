@@ -4,6 +4,7 @@ import asyncio
 from copy import deepcopy
 from datetime import timedelta
 from time import monotonic_ns
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -51,6 +52,39 @@ def identifier(response):
     events = parse_sse(response.text)
     assert response.status_code == 200 and events[0][0] == "conversation"
     return events[0][1]["conversationId"]
+
+
+@pytest.mark.parametrize("extended", [False, True])
+def test_disabled_turns_preserve_history_and_prior_order_without_new_evidence(endpoint, extended):
+    endpoint.scripts.execute_stored_procedure = AsyncMock()
+    assert endpoint.runtime.records is None and endpoint.runtime.status.writer is None
+    key = identifier(endpoint.post(1))
+    original = endpoint.history.records[key]
+    assert "savedOrder" not in original and "goodbyeOrder" not in original
+    if extended:
+        original.update(savedOrder="b" * 32, goodbyeOrder="a" * 32)
+    endpoint.controls["wire_actions"] = [("handover_2", {})]
+    response = endpoint.post(2, conversationId=key)
+    assert identifier(response) == key and parse_sse(response.text)[-1][0] == "text.completed"
+    saved = endpoint.history.records[key]
+    assert saved["ttl"] == original["ttl"] == 2_592_000
+    assert saved["entries"][: len(original["entries"])] == original["entries"]
+    assert len(saved["entries"]) > len(original["entries"])
+    for field in ("savedOrder", "goodbyeOrder"):
+        assert (field in saved) is extended and saved.get(field) == original.get(field)
+    writes = [op for op, _, _ in endpoint.history.calls if op != "read"]
+    assert writes == ["create", "replace"]
+    for operation, _, options in endpoint.repository._container.calls:
+        if operation == "replace":
+            authority = options["body"]
+            assert "releasedTurns" not in authority and "orderGapUntil" not in authority
+            assert all("textOrder" not in slot for slot in authority["slots"])
+    assert endpoint.runtime.status.last_call("text")[0] == "success"
+    endpoint.scripts.execute_stored_procedure.assert_not_awaited()
+    assert not any(
+        event["event"].startswith("conversation_record.")
+        for event in endpoint.application.state.telemetry.events
+    )
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
