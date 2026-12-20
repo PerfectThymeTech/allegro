@@ -1,8 +1,8 @@
 ---
 feature: 288-distinguish-chart-series
 issue: 288
-awaiting: human
-clarify: in-progress
+awaiting: agent
+clarify: pending
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-20 — clarify round 1: 1 question posted on duplicate handling and the legend-to-table mapping
+- 2026-12-20 — Compact specification rewrite requested in [PR #293](https://github.com/PerfectThymeTech/allegro/pull/293#issuecomment-7896797987) at 555f8c8. Current #288 requires rejection before rendering and unchanged valid output. Reset clarify and all later gates; prior round 1 Q1 superseded without an answer. No implementation approval.

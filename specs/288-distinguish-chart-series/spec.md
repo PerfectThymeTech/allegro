@@ -8,76 +8,47 @@
 
 **Status**: Draft
 
-**Input**: [#288](https://github.com/PerfectThymeTech/allegro/issues/288) restores
-the link between the legend and accessible data in [#128, FR-003 and FR-004](../128-charts-audio-visuals/spec.md).
-Today, supplying two different counts under the same nonblank name repeats
-that name in both the legend and table. A reader cannot tell which count is which.
+**Track**: Compact. [#288](https://github.com/PerfectThymeTech/allegro/issues/288)
+is a small, reversible correction to [#128, FR-003 and FR-004](../128-charts-audio-visuals/spec.md)
+before product use. Only the existing synthetic gallery consumes the chart.
 
 ## User Scenarios & Testing
 
 ### User Story 1 - Identify each series by name (Priority: P1)
 
-As a reader using the keyboard or a screen reader, I need the same two
-distinct names in the legend and table so I can attribute each value without
-seeing a colour or remembering a column position.
+Today, two series named `Voice` produce identical legend entries and column
+headings. A keyboard or screen-reader user must be able to match each name
+to its counts without relying on colour or position.
 
-**Why this priority**: Readers could report a count for the wrong series
-even when the total is correct.
-
-**Independent Test**: Try the two duplicate pairs below with otherwise valid
-synthetic counts, then compare the gallery legend with the table using only the keyboard.
-
-**Acceptance Scenarios**:
-
-1. **Given** `Voice` and `Voice` with different line styles, **when** the owner
-   supplies the pair, **then** neither view presents two series called `Voice`.
-2. **Given** ` Voice` and `Voice `, **when** the owner supplies the pair,
-   **then** the same duplicate rule applies.
-3. **Given** the **Voice and text** gallery chart, **when** I focus **Show data**
-   and press Enter, **then** the table headings read **Time, Voice, Text, Total**.
-   The legend lists **Voice** (solid) then **Text** (dashed). At 16:00 I can
-   identify 63 Voice and 38 Text, matching the marked peak of 101.
-
-### Edge Cases
-
-- A blank or whitespace-only name remains invalid.
-- Equal counts do not make distinct names ambiguous. Tied combined peaks
-  still select the first maximum unless the owner selects another tied maximum.
+**Regression cases first**: With otherwise valid counts, reproduce the defect
+with `Voice` / `Voice` and ` Voice` / `Voice `. Both pairs must be rejected.
+Then verify the valid `Voice` / `Text` pair once in the existing gallery.
 
 ## Requirements
 
 ### Functional Requirements
 
-- **FR-001**: The stacked chart and its legend MUST treat names that match
-  after ignoring surrounding whitespace as duplicates. They MUST reject
-  the pair without echoing input or use distinct owner-approved names in
-  both views. Never invent names from colours or positions.
-- **FR-002**: For valid pairs, the legend and keyboard-accessible **Show data**
-  table MUST retain the supplied names, order and association with counts.
-- **FR-003**: The chart MUST preserve the solid lower and dashed upper line
-  cues and matching keys, each row's sum, and the dashed combined peak marker
-  with its time and total.
-
-### Key Entities
-
-- **Series**: An owner-named set of counts, one per time. The second series
-  stacks above the first; the total is their sum, not a third series.
+- **FR-001**: Reject names that match after trimming surrounding whitespace
+  before rendering either the legend or the table. Treat them like blank
+  names. Do not echo the input or invent replacements.
+- **FR-002**: Compare trimmed names only for validation. Keep valid names,
+  order and counts unchanged in the legend and keyboard-accessible table.
+- **FR-003**: Preserve stacking order, solid and dashed line cues, row totals
+  and the combined peak, including the existing rule for ties.
 
 ## Success Criteria
 
-### Measurable Outcomes
+- **SC-001**: Both regression tests fail on the original chart and pass
+  when it rejects the duplicate pair before either view renders.
+- **SC-002**: The header legend reads **Voice** (solid), **Text** (dashed).
+  Keyboard activation of **Show data** reveals and hides the named table
+  with accessible headings **Time, Voice, Text, Total** in that order.
+- **SC-003**: All 24 hours retain both counts and their sum. The dashed peak
+  marker still identifies 101 at 16:00 (63 Voice + 38 Text).
 
-- **SC-001**: Neither duplicate example produces an ambiguous legend or table.
-- **SC-002**: Both gallery legend names match the corresponding accessible
-  column headings in order. The keyboard reveals and hides the named table.
-- **SC-003**: All 24 hourly rows retain both counts and the correct sum;
-  the peak remains 101 at 16:00 and both line styles match their keys.
+## Scope and rollback
 
-## Assumptions
-
-- **Compact track**: This reversible pre-product correction uses synthetic
-  gallery data only. No new dependency, customer data, audio, product page,
-  rollout or accessibility deferral is in scope.
-- The Console v2 chart owner is accountable. The first consuming page owner
-  must verify #288 before adoption. If valid charts regress, revert the change
-  and keep product adoption blocked until the checks pass.
+The Console v2 chart owner delivers the fix. Keep other shared behaviour and
+existing checks intact. No real data, new dependencies, redesign, new gallery,
+pilot or rollout. If valid charts regress, revert the correction. The first
+consuming page owner must verify #288 before adoption (#176).

@@ -2,10 +2,13 @@
 feature: 288-distinguish-chart-series
 gate: clarify
 round: 1
-status: open
+status: superseded
 ---
 
-# Open questions: clarify round 1
+# Superseded questions: clarify round 1
+
+The rewrite from the current issue #288 supersedes this question without
+an answer. The issue now requires rejection before rendering.
 
 ## Q1: Duplicate names in the legend and table
 
@@ -19,6 +22,3 @@ Why it matters: Readers need to identify each count by name without relying on c
 | --- | --- |
 | A | Reject duplicates before displaying either view. Keep the solid Voice and dashed Text keys in the header and Time, Voice, Text, Total in the keyboard-accessible gallery table. |
 | B | Use two distinct owner-approved replacements in the same order in the header and table. Supply the names and which series each identifies; reject duplicates without an approved pair. |
-
-Reply on [PR #293](https://github.com/PerfectThymeTech/allegro/pull/293) with
-`@copilot Q1: A` (or `@copilot Q1: recommended`), or `@copilot Q1: B` with the names.
