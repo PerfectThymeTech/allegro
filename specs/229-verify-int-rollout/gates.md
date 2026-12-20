@@ -4,7 +4,7 @@ issue: 229
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -48,3 +48,4 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1: 1 question posted after the offline rewrite (22321a8). Report layout confirmation only; no prior answers inferred.
 - 2026-12-20 — clarify round 1: 1 answered, 0 deferred. [Maintainer Q1 A](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7896975446) confirms FR-005 layout only; no implementation approval.
 - 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 16/16 unchanged.
+- 2026-12-20 — plan created or updated: Compact offline replay only; unchanged delivery checks, no access or operational effects.
