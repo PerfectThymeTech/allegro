@@ -13,10 +13,10 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 13
+converge_passes: 14
 converge_gap_passes: 1
 review_rounds: 35
-updated: 2026-12-18
+updated: 2026-12-20
 ---
 
 # Gate ledger: 192-azure-synthetic-evaluation
@@ -285,3 +285,5 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — review round 33: 0 applied, 0 rejected, 9 escalated (triage round limit reached)
 - 2026-12-18 — review round 34: 0 applied, 0 rejected, 2 escalated
 - 2026-12-18 — review round 35: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
+- 2026-12-20 — T077/T081 integrated reconvergence on head 12d31cc against base 9a801999da5c652772969e59425e5663a849d1bf: 907 tools synthetic/terraform/validator tests passed, 50 backend synthetic contract tests passed, 26 Terraform synthetic tests passed, tools ci.py check passed 2024 tests with 5 skips, and the main-merged app shell/journey remained in the integrated tree; owner marvinbuss; no live operation, grant, publication or activation.
+- 2026-12-20 — converged after 14 passes; integrated tools, backend and Terraform checks green; publication unchanged and no activation.

@@ -2117,6 +2117,8 @@ def test_synthetic_disabled_increment_proof_inventory():
         assert required in quickstart
     assert "T069" in gates
     assert "#250" in gates and "#251" in gates
+
+
 def test_journey_runs_only_the_locked_suite_after_checkout_and_uv():
     source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     job = yaml.load(source, Loader=yaml.BaseLoader)["jobs"]["e2e"]
