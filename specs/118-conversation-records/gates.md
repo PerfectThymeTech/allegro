@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 6
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 4
 accepted_risks: 0
@@ -177,3 +177,4 @@ on the human's behalf.
 - 2026-12-20 — Clarify round 6: integrated the explicit 2026-12-20 maintainer answer in FR-036 and SC-003/011. One answered, none deferred as questions. Scope, compatibility, off-path behavior, visual structure, acceptance and ownership scanned; requirements checklist 16/16 unchanged.
 - 2026-12-20 — Clarify passed after 6 rounds: fresh scan of the maintainer decision left no scope questions. No earlier gate evidence is waived; unknown deployed state is a stop condition, not permission to remove or grant anything.
 - 2026-12-20 — Plan updated for FR-036/SC-011. Enhanced track: access, privacy and infrastructure cost. Disabled increment only: no new resources, grants, access, writes or cost; preserve existing state or stop. @marvinbuss owns the all-environment comparison and authorized state reconciliation before merge. Security/privacy, infrastructure and operations owners must record any deferred domain reviews against the revision before first activation or affected live action. #287 owns trusted CI/deployment enforcement and stays open; @marvinbuss owns qualification and separate activation authorization. No PR reviews deferred.
+- 2026-12-20 — Tasks updated: T067 and T068 are independent of the still-open T065, with required companion tests and no change to the 66 earlier task blocks. The existing merge requirements remain binding.
