@@ -1,29 +1,32 @@
 ---
 feature: 229-verify-int-rollout
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Answered question: clarify round 1 after the offline rewrite
+# Implementation approval: offline rollout report
 
-The [four original questions](https://github.com/PerfectThymeTech/allegro/blob/22321a8ac46474a77d8c02f87c41f1907bd178d5/specs/229-verify-int-rollout/questions.md)
-were superseded, not answered.
+The [layout answer](spec.md#clarifications) is recorded separately. Analysis
+found no unresolved issues. All 16 checklist items are complete.
 
-## Q1: Offline report layout
+## Q1: Approval to implement
 
-**Question:** How should the offline report show which revision differs from the reviewed image while keeping any later deployment failure visible at a glance? (FR-005)
+**Question:** Do you approve the spec, plan, and tasks for implementation?
 
-Why it matters: A reviewer should spot a stale recipient even at 1% traffic and never mistake matching images for a successful deployment.
+Why it matters: Approval starts implementation of the offline increment at
+[ca3e834](https://github.com/PerfectThymeTech/allegro/commit/ca3e834d2c1a819bb90d9dc983dd92f9ae3e38aa).
+Review the [spec](spec.md), [plan](plan.md), [report contract](contracts/report.md)
+and [five tasks](tasks.md). The main risks are false matches and unintended
+disclosure. Tests must prove binding, complete traffic coverage, redaction,
+failure visibility and unchanged delivery behavior.
 
-**Recommended:** Option A - Lead with the synthetic outcome, any later failure, candidate, run and time. Group a comparison table by app with one row per recipient so even a small traffic split is visible.
+**Recommended:** Option A for the offline checker, synthetic tests, redacted comparison table and guidance only. No live reads, access changes, workflow wiring, pilot, deployment, activation or merge.
 
 | Option | Description |
 | --- | --- |
-| A | Under the headline, show expected and serving images side by side with each safe revision label, traffic share, activity and health. |
-| B | Under the same headline, give each app its own section with the expected image first and stacked recipient entries for the observed image, safe label, traffic share, activity and health. |
+| A | Comment `@copilot approve` on [PR #292](https://github.com/PerfectThymeTech/allegro/pull/292) to start implementation. |
+| B | Comment `@copilot` with the changes you want before implementation. |
 
-Both layouts end with history, skipped probes, stable reason codes and next steps, in that order.
-
-**Answer:** [Q1: A](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7896975446)
-on 2026-12-20. This confirms the layout in FR-005 only, not implementation.
+Protected invocation, reader permissions, real historical evidence and the
+five-deployment pilot remain separate follow-ups before operational use.

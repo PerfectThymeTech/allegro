@@ -1,13 +1,13 @@
 ---
 feature: 229-verify-int-rollout
 issue: 229
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 16/16 unchanged.
 - 2026-12-20 — plan created or updated: Compact offline replay only; unchanged delivery checks, no access or operational effects.
 - 2026-12-20 — tasks created or updated: five sequential tasks, tests paired with changes. Baseline at 6a400bc: 238 tests passed across test_check_environment.py and test_terraform_delivery.py; not report implementation evidence.
+- 2026-12-20 — analyze passed after 1 pass; waiting for approval of ca3e834. All 7 requirements, 3 success criteria and 6 model fields mapped to 5 tasks. No unresolved findings, accepted risks or unchecked checklist items.
