@@ -4,7 +4,7 @@ issue: 287
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,4 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1 after rewrite 2d8fabb: 1 question posted for confirmation of the short runbook flow (FR-010). The revised issue defines the handoff, rehearsal and candidate identity. No answers, approvals or qualification recorded.
 - 2026-12-20 — clarify round 1 after rewrite: 1 answered, 0 deferred. [Q1: A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896975450) confirms FR-010 only. No implementation or operational approval.
 - 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Requirements checklist 16/16 before and after.
+- 2026-12-20 — plan created or updated: Enhanced design from fe2bb96, separate inactive checks and qualification, evidence contract and offline rehearsal. Independent reviews outstanding; no deferral.
