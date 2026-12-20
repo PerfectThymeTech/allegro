@@ -11,12 +11,12 @@ analyze_passes: 11
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Gate ledger: 226-ci-delivery-latency
@@ -279,3 +279,7 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-20 — Paused during T029 for maintainer-directed cloud review. CI maintainers must verify the exact repaired candidate, including full hosted checks, independent results, counts, scans, documentation render, workflow lint and inactivity against base. Earlier hosted results are not evidence for this revision. Keep T029 and convergence open pending this evidence, then obtain independent code and spec reviews. Retain all four deferrals and both #232 activation proofs.
 - 2026-12-20 — Resumed: T029 (Phase 7 only). Maintainer authorized local final verification and convergence, then independent cloud review. Q12, #232, four deferred reviews, operational holds and human merge remain binding. Verified full ancestry, contributor listener and both real Git entry points. No cloud writer active.
 - 2026-12-20 — Integrated main 4dea47ddc3e42cad5a846dc9fed4a03bad9bfdad (#283, #285) with e6f10196. Both testing-guide additions retained byte-for-byte. Windows: 619 passed, two symlink skips; strict module check and pins passed. [Previous verification](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7891212874) supplies isolated overhead and focused Linux evidence for identical tools tree 38b7111f943b2985ede373bc1582bb30a6390600 only. Prior CI does not qualify the combined candidate. Await fresh hosted evidence before T029 completion.
+- 2026-12-21 — T029, CI maintainers: head b6f3a6d34af4416246b08a17c7167a945381eb6f and [test merge e4a1a5ddae94a05056a8aa4c2be7f5d2afdb29c1](https://github.com/PerfectThymeTech/allegro/actions/runs/50659411656/job/156419372859) onto 4dea47ddc3e42cad5a846dc9fed4a03bad9bfdad share tree ce84afcd4874c07be169ff586b16b8b02d500e70. Base and candidate identical .github fc3438a515e697b2a56b6b94dc2d1aa8bf3b7f9e, infrastructure 3a96157c94d1660d1d5a3b1ea538657f97bd04f8 (int only), all normal callers, producers, package inputs, runners, permissions, secrets references and schedules. No new collection, access, provisioning, API, upload or execution path. Inactivity including invalid inputs, upgrades, rollback, quota fixture parity and six reporting repairs passed. Reused the above unchanged isolated Linux samples (18 success/failure observations, maximum 150.15 ms, Windows profile not a Windows host); not live integration evidence.
+- 2026-12-21 — T029 [Foundation attempt 1](https://github.com/PerfectThymeTech/allegro/actions/runs/50659411656/attempts/1): candidate history, Harness (471 tests, actionlint, pins in 25 files), Dependency review, journey (6), images (4 + 4, browser 360/768/1440, three images zero high/critical) and Terraform 1.17.2 (3 roots, 13 modules, 81 tests, configuration scan, Pester 34/34) passed. Native failed during minimatch advisory revalidation, so Project failed. [Retry](https://github.com/PerfectThymeTech/allegro/actions/runs/50659411656/attempts/2) reran native and [Project](https://github.com/PerfectThymeTech/allegro/actions/runs/50659411656/job/156427003688) successfully on the same test merge; successful siblings carried forward, not rerun.
+- 2026-12-21 — Native retry: tools 1654 passed / 4 skipped per invocation (not summed), backend 1154 passed / 1 warning; management and responsive shell passed without a printed count. Real failure probe exits 0/1/0 and cleanup passed. 323 documents verified, 113 Mermaid diagrams rendered. Python audits: 78 backend, 103 management, 68 tools packages, zero findings; frontend 316 packages, two existing approved minimatch exceptions, no new waiver. [SDD gates](https://github.com/PerfectThymeTech/allegro/actions/runs/50659411586), [SDD conflicts](https://github.com/PerfectThymeTech/allegro/actions/runs/50659406836), [Actions and Python CodeQL](https://github.com/PerfectThymeTech/allegro/actions/runs/50659407129) passed. Dispatch-only repository history and harness freshness skipped, not passes. Keep fresh checks on subsequent heads, independent code and spec reviews and maintainer merge required. Both #232 proofs, W1-W5 and the four Q12 review deadlines remain outstanding.
+- 2026-12-21 — Implementation complete: T029 verified the integrated offline tools revision; all 31 tasks checked.
