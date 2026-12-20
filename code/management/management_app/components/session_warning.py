@@ -19,10 +19,7 @@ from management_app.theme import var
 
 WARNING_SECONDS = 300
 WARNING_CODE = """
-function callerResign() {
-    window.location.assign("/auth/login?returnTo=" + encodeURIComponent(callerReturnPath()));
-}
-function CallerSessionWarning({warningSeconds = 300}) {
+function CallerSessionWarning({warningSeconds = 300, route}) {
     const session = useCallerSession();
     const [now, setNow] = useState(() => Date.now());
     const [busy, setBusy] = useState(false);
@@ -47,7 +44,7 @@ function CallerSessionWarning({warningSeconds = 300}) {
         setBusy(true);
         setFailed("");
         if (!renewable) {
-            callerResign();
+            window.location.assign("/auth/login?returnTo=" + encodeURIComponent(route));
             return;
         }
         fetch("/auth/session/extend", {
@@ -84,6 +81,7 @@ WARNING_CSS = f"""
 class SessionWarning(rx.Component):
     tag = "CallerSessionWarning"
     warning_seconds: rx.Var[int]
+    route: rx.Var[str]
 
     def add_imports(self) -> ImportDict:
         return {
@@ -97,10 +95,11 @@ class SessionWarning(rx.Component):
         return [_frame_code(), WARNING_CODE]
 
 
-def session_warning() -> rx.Component:
+def session_warning(route: str) -> rx.Component:
     return cast(
         rx.Component,
         rx.fragment(
-            rx.el.style(WARNING_CSS), SessionWarning.create(warning_seconds=WARNING_SECONDS)
+            rx.el.style(WARNING_CSS),
+            SessionWarning.create(warning_seconds=WARNING_SECONDS, route=route),
         ),
     )

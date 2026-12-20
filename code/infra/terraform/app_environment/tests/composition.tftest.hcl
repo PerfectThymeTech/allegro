@@ -265,8 +265,56 @@ run "reject_recording_outside_int" {
   expect_failures = [var.app_environment]
 }
 
+run "only_management_receives_a_complete_shell_binding" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, {
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  assert {
+    condition = alltrue([for key, value in {
+      CALLER_ENVIRONMENT_CODE        = "INT"
+      CALLER_ENVIRONMENT_NAME        = "Fixture environment"
+      CALLER_ENVIRONMENT_DESCRIPTION = "Isolated · test only"
+      CALLER_TENANT_DISPLAY_NAME     = "Fixture organization"
+    } : lookup(module.management_app.settings, key, null) == value && !contains(keys(module.runtime_app.settings), key)])
+    error_message = "The display binding belongs only to management and uses the environment code."
+  }
+}
+
+run "reject_malformed_display_binding" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, {
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Two\nlines"
+          tenant_display_name     = " "
+        }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
 run "settings_match_the_application_contract" {
   command = plan
+
+  assert {
+    condition = alltrue([
+      for key in concat(keys(module.management_app.settings), keys(module.runtime_app.settings)) :
+      !startswith(key, "CALLER_ENVIRONMENT_") && key != "CALLER_TENANT_DISPLAY_NAME"
+    ])
+    error_message = "Unbound upgrades must not add any display settings to either application."
+  }
 
   assert {
     condition     = module.runtime_app.settings["CALLER_MODE"] == "live" && module.management_app.settings["CALLER_MODE"] == "live"

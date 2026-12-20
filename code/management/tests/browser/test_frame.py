@@ -29,6 +29,13 @@ NAV = {
     "settings": "Settings",
 }
 USERS = ("frame-one", "frame-two", "frame-three")
+LONG_USER = "long-name-" * 6
+DISPLAY = {
+    "code": "TST",
+    "name": "Synthetic test",
+    "description": "Isolated browser fixture",
+    "tenant": "Fixture <North> " + "Organisation" * 12,
+}
 ROUTE_PAGES = {
     "/": "dashboard",
     "/communities": "communities",
@@ -44,6 +51,19 @@ def frame_host(editor_host_factory):
 
     with editor_host_factory(
         graph=configuration_graph_document(), identities=USERS, mode="local"
+    ) as host:
+        yield host
+
+
+@pytest.fixture(scope="module")
+def candidate_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=(*USERS, LONG_USER),
+        mode="local",
+        shell_v2=DISPLAY,
     ) as host:
         yield host
 
@@ -146,6 +166,377 @@ def test_deep_link_returns_to_the_requested_page_after_sign_in(browser: Browser,
     expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible(timeout=15000)
     assert urlsplit(page.url).path.rstrip("/") == "/status", page.url
     context.close()
+
+
+def assert_no_display_labels(page: Page) -> None:
+    text = page.locator("html").text_content() or ""
+    assert not any(label in text for label in DISPLAY.values())
+
+
+def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_host):
+    host = candidate_host
+    with browser.new_context(ignore_https_errors=True) as context:
+        answer_identity_provider(context, host, "frame-two:editor+tester")
+        page = context.new_page()
+        probes = []
+        page.on(
+            "request",
+            lambda request: probes.append(request.url) if "/auth/session?" in request.url else None,
+        )
+        sign_in = page.get_by_role("link", name="Sign in", exact=True)
+        for alias, target in (
+            ("/communities", "studio"),
+            ("/configuration", "studio"),
+            ("/configuration/communities/alpha", "studio"),
+            ("/configuration/test", "test"),
+            ("/settings", "channels"),
+        ):
+            probes.clear()
+            page.goto(host["ui"] + alias + "?old=1#discard")
+            expect(sign_in).to_have_attribute("href", "/auth/login?returnTo=%2F" + target)
+            expect(page).to_have_title("Allegro Console")
+            assert page.url.rstrip("/") == host["ui"] + "/" + target
+            assert probes == [host["ui"] + "/auth/session?page=" + target]
+            assert_no_display_labels(page)
+        sign_in.click()
+        expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+        expect(page).to_have_title("Channels · TST · Allegro Console")
+        breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
+        expect(breadcrumb).to_contain_text(DISPLAY["tenant"])
+        expect(page.locator(".caller-environment-card")).to_contain_text(DISPLAY["name"])
+        expect(page.locator(".caller-environment-card")).to_contain_text(DISPLAY["description"])
+        expect(page.locator(".caller-environment-pill")).to_have_text("TST")
+        nav = page.get_by_role("navigation", name="Main")
+        expect(nav.locator(".caller-nav-group")).to_have_text(["BUILD", "TEST", "OPERATE"])
+        expect(nav.locator(".allegro-badge")).to_have_text(["2"])
+        expect(nav.get_by_role("link", name="Overview, 2 warnings", exact=True)).to_be_visible()
+        for key, label, heading in (
+            ("overview", "Overview", "Welcome to Allegro"),
+            ("studio", "Agent Studio", "Community and Agent"),
+            ("channels", "Channels", "Settings"),
+            ("test", "Test Lab", "Test"),
+            ("status", "Status", "Status"),
+        ):
+            link = page.get_by_test_id("nav-" + key)
+            link.click()
+            expect(link).to_have_attribute("aria-current", "page")
+            expect(nav.locator("[aria-current]")).to_have_count(1)
+            expect(breadcrumb.locator("[aria-current=page]")).to_have_text(label)
+            expect(page).to_have_title(label + " · TST · Allegro Console")
+            expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+            if key == "overview":
+                expect(page.get_by_test_id("dashboard-studio")).to_have_attribute("href", "/studio")
+                expect(page.get_by_test_id("dashboard-channels")).to_have_attribute(
+                    "href", "/channels"
+                )
+
+
+def test_candidate_denied_destination_and_filtered_cards(browser: Browser, candidate_host):
+    with browser.new_context(ignore_https_errors=True) as context:
+        answer_identity_provider(context, candidate_host, "frame-one:tester")
+        page = context.new_page()
+        page.goto(candidate_host["ui"] + "/settings")
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        expect(page.get_by_role("heading", name="Role required")).to_be_visible()
+        assert urlsplit(page.url).path.rstrip("/") == "/channels"
+        expect(page.get_by_role("heading", name="Settings")).to_have_count(0)
+        assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
+        nav = page.get_by_role("navigation", name="Main")
+        expect(nav.locator(".caller-nav-group")).to_have_text(["OPERATE"])
+        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Status"])
+        page.get_by_test_id("nav-overview").click()
+        cards = page.get_by_test_id("dashboard-widgets").get_by_role("link")
+        expect(cards).to_have_count(1)
+        expect(cards).to_have_attribute("href", "/status")
+
+
+def test_candidate_expiry_clears_display_and_title(browser: Browser, candidate_host):
+    context, page = signed_in(browser, candidate_host, target="/studio", session_seconds=5)
+    try:
+        expect(page).to_have_title("Agent Studio · TST · Allegro Console")
+        wait_for_login(page, "expired=1", timeout=15000)
+        expect(page).to_have_title("Sign in | Allegro")
+        expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+        assert_no_display_labels(page)
+    finally:
+        context.close()
+
+
+def test_candidate_account_keyboard_and_logout(browser: Browser, candidate_host):
+    context, page = signed_in(browser, candidate_host, user=LONG_USER)
+    try:
+        trigger = page.get_by_role("button", name="Account menu")
+        expect(trigger).to_have_attribute("aria-expanded", "false")
+        expect(page.locator(".caller-avatar")).to_have_text("FL")
+        expect(page.locator(".caller-roles")).to_have_text("editor · tester")
+        assert page.locator(".caller-name").evaluate(
+            "el => el.scrollWidth > el.clientWidth && "
+            "getComputedStyle(el).textOverflow === 'ellipsis'"
+        )
+        expect(page.get_by_role("button", name="User Settings")).to_have_count(0)
+        trigger.press("Enter")
+        expect(page.locator(".caller-account")).to_have_attribute("aria-expanded", "true")
+        expect(page.get_by_role("menuitem")).to_have_text(["Profile", "Sign out"])
+        profile = page.get_by_role("menuitem", name="Profile")
+        expect(profile).to_be_focused()
+        page.keyboard.press("ArrowDown")
+        expect(page.get_by_role("menuitem", name="Sign out")).to_be_focused()
+        page.keyboard.press("ArrowUp")
+        expect(profile).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(trigger).to_be_focused()
+        page.keyboard.press("Space")
+        expect(profile).to_be_focused()
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Profile")
+        expect(dialog.get_by_test_id("profile-name")).to_have_text("Fixture " + LONG_USER)
+        expect(dialog.get_by_test_id("profile-account")).to_have_text(
+            LONG_USER + "@fixture.example"
+        )
+        expect(dialog.get_by_test_id("profile-roles")).to_have_text("editor · tester")
+        expect(dialog.locator("input, select, textarea")).to_have_count(0)
+        expect(dialog.get_by_role("button", name="Close")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(trigger).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(profile).to_be_focused()
+        page.keyboard.press("ArrowDown")
+        expect(page.get_by_role("menuitem", name="Sign out")).to_be_focused()
+        with page.expect_response("**/auth/logout") as logout:
+            page.keyboard.press("Enter")
+        assert logout.value.ok and logout.value.request.method == "POST"
+        assert logout.value.request.headers.get("x-csrf-token")
+        wait_for_login(page)
+        expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+        assert context.request.get(candidate_host["ui"] + "/auth/session").status == 401
+        assert_no_display_labels(page)
+        expect(page.locator("body")).not_to_contain_text(LONG_USER)
+    finally:
+        context.close()
+
+
+def test_candidate_extension_and_test_left_notice(browser: Browser, candidate_host):
+    from tests.browser.test_theme import REJECT_MEDIA
+
+    context, page = signed_in(browser, candidate_host, target="/test", session_seconds=290)
+    try:
+        warning = page.get_by_test_id("session-warning")
+        with page.expect_response("**/auth/session/extend") as extension:
+            warning.get_by_role("button", name="Stay signed in").click()
+        assert extension.value.ok
+        expect(warning).to_be_hidden()
+        expect(page.locator(".caller-name")).to_have_text("Fixture frame-one")
+        expect(page).to_have_title("Test Lab · TST · Allegro Console")
+        page.evaluate(REJECT_MEDIA)
+        page.get_by_role("button", name="Start published test", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("ready")
+        page.get_by_test_id("nav-overview").click()
+        expect(page.get_by_test_id("test-left-notice")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, candidate_host):
+    context, page = signed_in(
+        browser, candidate_host, target="/studio", session_seconds=290, token_seconds=290
+    )
+    answer_identity_provider(context, candidate_host, "frame-one:editor+tester")
+    try:
+        draft_outline(page, "alpha").click()
+        page.get_by_role("group", name="Community alpha", exact=True).get_by_label(
+            "Name", exact=True
+        ).fill("Studio draft")
+        expect(page.get_by_test_id("editor-status")).to_have_text("Unsaved")
+        with page.expect_request("**/auth/callback"):
+            page.get_by_role("button", name="Stay signed in").click()
+        expect(draft_outline(page, "Studio draft")).to_be_visible()
+        expect(page.get_by_test_id("session-warning")).to_have_count(0)
+        assert urlsplit(page.url).path.rstrip("/") == "/studio"
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host, theme):
+    from tests.browser.test_theme import (
+        OTHER,
+        expect_button,
+        expect_ring,
+        expect_shell_contrast,
+        expect_theme,
+        tab_to,
+    )
+
+    context, page = signed_in(browser, candidate_host)
+    try:
+        page.set_viewport_size({"width": 1440, "height": 800})
+        if theme == "dark":
+            page.get_by_test_id("theme-toggle").click()
+            page.reload(wait_until="networkidle")
+        expect_theme(page, theme)
+        nav = page.get_by_role("navigation", name="Main")
+        banner = page.get_by_role("banner")
+        main = page.get_by_role("main")
+        menu = page.get_by_role("button", name="Menu", exact=True)
+        account = page.get_by_role("button", name="Account menu")
+        overview = page.get_by_test_id("nav-overview")
+        skip = page.get_by_role("link", name="Skip to content")
+        expect(nav).to_have_css("width", "236px")
+        expect(nav).to_have_css("position", "sticky")
+        expect(banner).to_have_css("position", "sticky")
+        expect(main).to_have_css("padding", "18px 24px 20px")
+        page.keyboard.press("Tab")
+        expect(skip).to_be_focused()
+        expect(skip).to_be_in_viewport()
+        expect_ring(page)
+        page.keyboard.press("Enter")
+        expect(main).to_be_focused()
+        page.keyboard.press("Tab")
+        expect(page.get_by_test_id("dashboard-studio")).to_be_focused()
+        page.reload(wait_until="networkidle")
+        for target in (
+            skip,
+            nav.get_by_role("link", name="Allegro — Overview"),
+            page.locator(".caller-environment-card"),
+            overview,
+        ):
+            page.keyboard.press("Tab")
+            expect(target).to_be_focused()
+            expect_ring(page)
+        expect_shell_contrast(page)
+        page.set_viewport_size({"width": 1181, "height": 760})
+        expect(nav).to_have_css("width", "236px")
+        for width in (1180, 1100, 768):
+            page.set_viewport_size({"width": width, "height": 760})
+            expect(nav).to_have_css("width", "64px")
+            expect(overview).to_be_focused()
+            expect(overview).to_have_accessible_name("Overview, 2 warnings")
+            expect(overview.locator(".allegro-badge")).to_be_hidden()
+            expect(page.locator(".caller-name")).to_be_hidden()
+            expect(page.locator(".caller-avatar")).to_be_visible()
+            expect(nav.locator(".caller-nav-group").first).to_be_hidden()
+            expect(menu).to_be_hidden()
+        expect(page.get_by_role("tooltip")).to_have_text("Overview, 2 warnings")
+        page.get_by_test_id("nav-studio").hover()
+        expect(page.get_by_role("tooltip")).to_have_text("Agent Studio")
+        page.mouse.move(400, 300)
+        tab_to(page, account)
+        expect_ring(page)
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("menuitem", name="Profile")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(account).to_be_focused()
+        page.keyboard.press("Tab")
+        pill = page.locator(".caller-environment-pill")
+        expect(pill).to_be_focused()
+        expect(page.get_by_role("tooltip")).to_contain_text(DISPLAY["description"])
+        page.keyboard.press("Tab")
+        expect(page.get_by_test_id("theme-toggle")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect_button(page, OTHER[theme])
+        expect_theme(page, OTHER[theme])
+        pill.hover()
+        expect(page.get_by_role("tooltip")).to_contain_text(DISPLAY["name"])
+        page.mouse.move(400, 300)
+        page.set_viewport_size({"width": 767, "height": 760})
+        expect(nav).to_be_hidden()
+        expect(menu).to_be_visible()
+        page.set_viewport_size({"width": 360, "height": 500})
+        page.reload(wait_until="networkidle")
+        for target in (skip, menu, pill):
+            page.keyboard.press("Tab")
+            expect(target).to_be_focused()
+            expect_ring(page)
+        expect(page.locator(".caller-tenant")).to_be_hidden()
+        expect(banner.locator("[aria-current]")).to_have_text("Overview")
+        expect(pill).to_have_text("TST")
+        for target in (
+            menu,
+            pill,
+            banner.locator("[aria-current]"),
+            page.get_by_test_id("theme-toggle"),
+        ):
+            expect(target).to_be_in_viewport(ratio=1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Enter")
+        expect(menu).to_have_attribute("aria-expanded", "true")
+        expect(nav).to_be_visible()
+        expect(page.locator(".caller-name")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        tab_to(page, account)
+        page.keyboard.press("Space")
+        expect(page.get_by_role("menuitem", name="Profile")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(account).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(nav).to_be_hidden()
+        expect(menu).to_be_focused()
+        page.set_viewport_size({"width": 768, "height": 300})
+        expect(nav.get_by_role("link", name="Allegro — Overview")).to_be_focused()
+        assert nav.evaluate("el => el.scrollHeight > el.clientHeight")
+        page.set_viewport_size({"width": 360, "height": 640})
+        expect(menu).to_be_focused()
+        page.keyboard.press("Space")
+        tab_to(page, page.get_by_test_id("nav-status"))
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+        expect(nav).to_be_hidden()
+        expect(main).to_be_focused()
+        expect(banner.locator("[aria-current]")).to_have_text("Status")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_viewport_size({"width": 360, "height": 300})
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        expect(menu).to_be_in_viewport()
+        menu.click()
+        expect(nav.get_by_role("link", name="Allegro — Overview")).to_be_in_viewport()
+        page.set_viewport_size({"width": 1100, "height": 760})
+        account.click()
+        page.get_by_role("menuitem", name="Profile").click()
+        dialog = page.get_by_role("dialog", name="Profile")
+        expect(dialog.get_by_role("button", name="Close")).to_be_focused()
+        page.set_viewport_size({"width": 360, "height": 640})
+        page.keyboard.press("Escape")
+        expect(account).to_be_focused()
+        expect(account).to_be_in_viewport()
+    finally:
+        context.close()
+
+
+def test_rollback_restores_the_legacy_bookmark_and_permissions(
+    browser: Browser, frame_host, candidate_host
+):
+    from tests.unit.test_session_profile import LEGACY_PROFILE_FIELDS
+
+    with browser.new_context(ignore_https_errors=True) as context:
+        page = context.new_page()
+        for host, page_id, title in (
+            (frame_host, "settings", "Settings | Allegro"),
+            (candidate_host, "channels", "Channels · TST · Allegro Console"),
+            (frame_host, "settings", "Settings | Allegro"),
+        ):
+            origin = host["ui"]
+            assert context.request.get(origin + "/_test/login/frame-one").ok
+            with page.expect_response(origin + "/auth/session?page=" + page_id) as probe:
+                page.goto(origin + "/settings")
+            expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+            expect(page).to_have_title(title)
+            assert page.url.rstrip("/") == origin + "/" + page_id
+            profile = probe.value.json()
+            if host is candidate_host:
+                assert profile["tenantDisplayName"] == DISPLAY["tenant"]
+                assert "channels" in profile["pages"]
+            else:
+                assert_no_display_labels(page)
+                assert profile["pages"] == list(NAV)
+                assert visible_nav(page) == list(NAV.values())
+                assert set(profile) == LEGACY_PROFILE_FIELDS
+
+        assert context.request.get(frame_host["ui"] + "/_test/login/frame-two?roles=tester").ok
+        page.reload()
+        expect(page.get_by_role("heading", name="Role required")).to_be_visible()
+        assert visible_nav(page) == ["Dashboard", "Status"]
+        assert context.request.get(frame_host["ui"] + "/v2/configuration").status == 403
 
 
 def test_sign_in_reaches_the_first_page_quickly(browser: Browser, frame_host):

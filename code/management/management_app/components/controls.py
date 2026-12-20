@@ -6,6 +6,8 @@ import reflex as rx
 from reflex_base.event import EventHandler, EventSpec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
+from management_app.page_registry import BadgeVariant
+
 from .icons import IconName, fallback_icon
 from .icons import icon as design_icon
 
@@ -17,7 +19,6 @@ ButtonSize = Literal["default", "sm", "wide"]
 ChipVariant = Literal[
     "default", "voice", "text", "agent", "warn", "danger", "ok", "tool", "draft", "gating"
 ]
-BadgeVariant = Literal["default", "live", "warn", "ok", "draft"]
 StatusVariant = Literal["default", "live"]
 CompactSize = Literal["default", "sm"]
 
@@ -251,14 +252,18 @@ def chip(
     return _LabelFrame.create(rx.el.span(*marks, text, class_name=classes), caption=text)
 
 
-def count_badge(text: str | rx.Var[str], *, variant: BadgeVariant = "default") -> rx.Component:
-    """Show a count, with a decorative dot for live counts."""
-    _require_text(text)
+def count_badge_classes(variant: BadgeVariant) -> str:
     if variant not in get_args(BadgeVariant):
         raise ValueError("Unknown badge variant")
     family = {"live": "ok", "draft": "text"}.get(variant, variant)
+    return f"allegro-badge allegro-family-{family}"
+
+
+def count_badge(text: str | rx.Var[str], *, variant: BadgeVariant = "default") -> rx.Component:
+    """Show a count, with a decorative dot for live counts."""
+    _require_text(text)
     marks = [_dot()] if variant == "live" else []
-    classes = f"allegro-badge allegro-family-{family}"
+    classes = count_badge_classes(variant)
     return cast(rx.Component, rx.el.span(*marks, text, class_name=classes, tab_index=-1))
 
 

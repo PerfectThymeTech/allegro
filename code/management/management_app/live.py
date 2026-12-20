@@ -17,6 +17,7 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -41,9 +42,10 @@ from management_app.composition import (
     ManagementTestResources,
 )
 from management_app.models.capabilities import ApprovedCapabilities
+from management_app.page_registry import RELEASE, Registry
 from management_app.security import EntraPolicy
 from management_app.services.recordings import Recordings
-from management_app.settings import LiveSettings, Settings, StartupError
+from management_app.settings import Display, LiveSettings, Settings, StartupError
 
 REVIEW_EXCLUDED = frozenset(
     {
@@ -81,7 +83,7 @@ def reviewed_fingerprint(live: LiveSettings) -> str:
     """Fingerprint of the settings a reviewer can hold before the apply (research R-11)."""
     # Absent optional bindings must not invalidate previously reviewed deployments.
     manifest = {
-        name: value
+        name: asdict(value) if isinstance(value, Display) else value
         for name, value in live.non_secret().items()
         if name not in REVIEW_EXCLUDED and value is not None
     }
@@ -221,6 +223,7 @@ def build_resources(
 
         return ManagementResources(
             fingerprint=fingerprint,
+            display=live.display,
             configuration_container=clients.container("configuration"),
             audit_container=clients.container("configuration-audit"),
             recordings=recordings,
@@ -248,6 +251,7 @@ def build_resources(
 async def build_live_management(
     settings: Settings,
     *,
+    registry: Registry = RELEASE,
     credential_factory: Callable[..., Any] | None = None,
     cosmos_factory: Callable[..., Any] | None = None,
     http: httpx.AsyncClient | None = None,
@@ -256,7 +260,7 @@ async def build_live_management(
     """Compose the live management app, or raise `StartupError` with one fixed reason code."""
     from management_app.management_app import create_managed_app
 
-    live = settings.live()
+    live = settings.live(registry=registry)
     request = management_request(live)
     settings.require_fingerprint(reviewed_fingerprint(live))
     factories: dict[str, Any] = {}
@@ -270,6 +274,7 @@ async def build_live_management(
         resources = build_resources(live, clients, client, test_transport)
         return await create_managed_app(
             settings,
+            registry=registry,
             resources=resources,
             authority=ReviewedFingerprintAuthority(live, request),
             request=request,
