@@ -1,8 +1,8 @@
 ---
 feature: 229-verify-int-rollout
 issue: 229
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-20 — clarify round 1: 4 questions posted
 - 2026-12-20 — Specification rewrite requested in [PR #292](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7896798091) against revised #229 (2026-12-20 23:34 UTC): offline synthetic evidence only. Reset clarification and all downstream gates; prior round 1 questions superseded, not answered. No implementation or live approval.
+- 2026-12-20 — clarify round 1: 1 question posted after the offline rewrite (22321a8). Report layout confirmation only; no prior answers inferred.
