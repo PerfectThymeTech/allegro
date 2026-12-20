@@ -189,6 +189,38 @@ flowchart LR
     Error -->|Retry this area only| Load
 ```
 
+### Charts
+
+Import the following factories from `management_app.components`. The
+[display gallery](testing.md#display-gallery) demonstrates them with synthetic data only.
+Pass ordered lists, nonblank plain text and finite numbers (not booleans). Chart tones are
+`voice`, `text`, `agent`, `tool`, `muted` and `warn`, not arbitrary CSS. Treat `ValueError`
+as invalid data: show a safe error, not the input, a clamped value or fabricated samples.
+
+| Factory | What the owner supplies and what the user reads |
+| --- | --- |
+| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. |
+| `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
+| `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. |
+| `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |
+| `heatmap` | A table `name`, row labels, `(label, tone)` columns and a rectangular grid of nonnegative integer counts. Zero has a dashed outline and “No cases yet” as tooltip and accessible text. |
+| `confusion_matrix` | A table `name`, two judge rows and two people columns in matching outcome order, plus 2×2 counts. Diagonal cells say “agree”; other cells say “disagree”. |
+| `waterfall` | Ordered `WaterfallStep(label, start, duration, tone, nested)` intervals, `total_label`, positive `elapsed` and `unit`. Intervals must fit within elapsed time. Overlaps and zero durations are valid; nested work is labelled and indented, not added to elapsed time. |
+| `sequence_bar` | Consecutive `(label, duration, tone)` steps, `total_label` and `unit`. Durations are nonnegative with a positive sum. Dividers separate segments; the ordered legend retains zero steps. |
+| `clip_waveform` | Up to 120 normalised peaks in [0, 1], duration text, `voice` or `text` tone and optional `compact=True`. Each peak draws one bar; no peaks means duration only. |
+| `live_wave`, `typing_dots` | Explicit activity text. These indicators infer no state. The decorative shapes animate briefly with CSS only when motion is allowed. |
+
+Keep **Show data** outside the chart image. Enter or Space toggles the named table with
+every time, both counts and their sum. Resizing may hide intermediate ticks, never rows.
+Keep table headers and keyboard-scrollable regions intact. Page owners must verify their own
+layout, data, keyboard and screen-reader experience, reduced motion and contrast in both
+themes (4.5:1 text, 3:1 meaningful graphics against the painted background) before release.
+
+The waveform neither extracts peaks nor plays audio. Only use synthetic peaks in fixtures
+and public builds. Real peaks inherit the source audio's permissions, retention and deletion
+rules. Audio owners must enforce those rules before rendering. Never store peaks separately
+or include them in logs, telemetry, labels, errors or test reports, even on rejection.
+
 ## Design Tokens
 
 The console has a dark and a light theme. Every colour, gradient, shadow, font, radius, spacing
