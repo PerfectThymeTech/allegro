@@ -2,18 +2,17 @@
 feature: 132-test-lab-conversation
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: revised Test Lab, clarify round 1
+# Answered questions: revised Test Lab, clarify round 1
 
-Reply on [PR #294](https://github.com/PerfectThymeTech/allegro/pull/294).
-To accept both recommendations, comment `@copilot Q1: A, Q2: A`. You can
-change either letter or give a short alternative (up to five words each).
-This clarifies the [draft](spec.md); it does not approve implementation.
+[Q1: A, Q2: A](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7896975645)
+are recorded in the [specification](spec.md#clarifications). No implementation
+approval was given.
 
 The [five earlier questions](https://github.com/PerfectThymeTech/allegro/blob/6b2d34d6bf07513610f95c49c93fe63bca00cc8e/specs/132-test-lab-conversation/questions.md)
-were superseded without answers. Only the two questions below are open.
+were superseded without answers.
 
 ## Q1: Conversation layout
 

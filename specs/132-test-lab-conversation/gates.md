@@ -1,9 +1,9 @@
 ---
 feature: 132-test-lab-conversation
 issue: 132
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -47,3 +47,4 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1: 5 question(s) posted
 - 2026-12-20 — Specification rewrite requested in [PR #294](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7896798002) against [#132](https://github.com/PerfectThymeTech/allegro/issues/132) as updated 2026-12-20 23:34 UTC. Invalidated clarify through converge, cleared approval and superseded all five open questions from 91cd7d2 without answers. History, decisions and completed round counts retained.
 - 2026-12-20 — clarify round 1: 2 question(s) posted after fresh scan of 6b2d34d: confirm visual structure and decide tester-only name disclosure. No answers, new permissions or approval recorded.
+- 2026-12-20 — clarify round 1: 2 answered, 0 deferred. [@marvinbuss on PR #294](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7896975645) chose Q1 A and Q2 A against 3248555: panel right then below at ≤1180 px; no new tester disclosure. Clarification only.

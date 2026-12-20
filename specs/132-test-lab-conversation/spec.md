@@ -14,15 +14,26 @@ conversation, follow the active agent and review how it ended. Changing
 channels means starting a new conversation, never continuing the old one.
 
 **Track**: Enhanced under Constitution v7. A read-only thread after End
-and possible tester-only name access need privacy review before intent
-approval. No new access, retention or activation is authorized by this draft.
+needs privacy review before intent approval. No new access, retention or
+activation is authorized by this draft.
+
+## Clarifications
+
+### Session 2026-12-20
+
+[PR #294, revised round 1](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7896975645)
+clarifies the specification only.
+
+- Q: How should the conversation and side panel fit together? → A: Keep the bar, thread and composer together, with the panel on the right above 1180 px and below at 1180 px or less (Q1 A, FR-009).
+- Q: May tester-only users receive additional agent names? → A: No. Use an already authorized display name or a neutral agent label, never raw IDs or additional configuration (Q2 A, FR-005).
 
 ## User Scenarios & Testing
 
 ### 1. Test by text without a microphone (P1)
 
 From an idle page, send a multiline message by keyboard. Verify one written
-reply, no microphone request and an updated current agent after handover.
+reply, no microphone request and correct attribution after handover: an
+authorized name when available, otherwise a neutral label.
 Scroll up during the reply: the view stays put and only the completed turn
 is announced.
 
@@ -70,10 +81,10 @@ accepts no input.
   Mute reply playback independently. Both mutes act locally without losing
   transcripts. Show voice duration and waveforms from in-memory levels only.
 - **FR-005 — Attribution.** Show channel, elapsed time and current agent.
-  Follow handovers using authorized display names from the tested revision,
-  never raw IDs or editor configuration. Use a neutral label if unauthorized
-  or unavailable. Do not expand access without a human decision.
-  [NEEDS CLARIFICATION: May tester-only users receive any new agent names?]
+  On admission and handover, use the tested revision's display name only if
+  already authorized and available; otherwise use a neutral agent label.
+  Keep tester-only permissions unchanged. Never display raw IDs or supply
+  additional names or configuration to tester-only users.
 - **FR-006 — Conversation.** Distinguish caller and agent bubbles from
   progress and service notices. Announce each completed turn once, not each
   fragment. Follow new turns at the bottom; preserve position when reading back.
@@ -92,9 +103,10 @@ accepts no input.
   each microphone start. No new storage or recording activation.
 - **FR-009 — Layout and access.** Meet WCAG 2.2 AA with keyboard operation,
   visible focus, reduced motion and both themes. Keep the session bar, thread
-  and composer together. Place **Behind the scenes** beside them, below at
-  1180 px or less, with keyboard-accessible Trace and Session tabs and empty
-  states. Follow shell mobile navigation below 768 px. Screenshots illustrate
+  and composer together in that order. Place **Behind the scenes** on the
+  right above 1180 px and below the composer at 1180 px or less. Provide
+  keyboard-accessible Trace and Session tabs with empty states.
+  Follow shell mobile navigation below 768 px. Screenshots illustrate
   the layout, not exact dimensions, timing, copy or mixed-channel behavior.
 
 ### Key Entities
