@@ -2,10 +2,10 @@
 feature: 288-distinguish-chart-series
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 1
+# Clarification: round 1
 
 The [previous Q1](https://github.com/PerfectThymeTech/allegro/blob/01712a5a8d45ff7b67f2b6f037b96763735efe51/specs/288-distinguish-chart-series/questions.md)
 was superseded without an answer. Issue #288 requires rejection before rendering.
@@ -23,6 +23,6 @@ Why it matters: Readers should be able to match each series to its counts by nam
 | A | Confirm the unchanged layout and reading. |
 | B | Identify a mismatch in this description of the existing gallery. |
 
-Comment `@copilot Q2: A` or `@copilot Q2: B` with the correction on
-[PR #293](https://github.com/PerfectThymeTech/allegro/pull/293).
-This confirms the visual reading only, not approval to implement.
+**Answer:** [Q2: A](https://github.com/PerfectThymeTech/allegro/pull/293#issuecomment-7896975456)
+confirms the existing legend, accessible column order and combined peak.
+Clarification only; implementation is not approved.

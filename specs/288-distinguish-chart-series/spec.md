@@ -12,6 +12,12 @@
 is a small, reversible correction to [#128, FR-003 and FR-004](../128-charts-audio-visuals/spec.md)
 before product use. Only the existing synthetic gallery consumes the chart.
 
+## Clarifications
+
+### Session 2026-12-20
+
+- Q: Keep the current legend and table layout? → A: [Q2: A](https://github.com/PerfectThymeTech/allegro/pull/293#issuecomment-7896975456). Keep Voice (solid) then Text (dashed), the accessible reading order Time, Voice, Text, Total, and the combined peak.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Identify each series by name (Priority: P1)
@@ -31,8 +37,8 @@ Then verify the valid `Voice` / `Text` pair once in the existing gallery.
 - **FR-001**: Reject names that match after trimming surrounding whitespace
   before rendering either the legend or the table. Treat them like blank
   names. Do not echo the input or invent replacements.
-- **FR-002**: Compare trimmed names only for validation. Keep valid names,
-  order and counts unchanged in the legend and keyboard-accessible table.
+- **FR-002**: Compare trimmed names only for validation. Preserve valid names,
+  counts and accessible reading order across the legend and keyboard-accessible table.
 - **FR-003**: Preserve stacking order, solid and dashed line cues, row totals
   and the combined peak, including the existing rule for ties.
 
