@@ -1,0 +1,54 @@
+# Draft state and transitions
+
+All records are server-owned. Use versioned types and disjoint IDs in the
+management configuration partition. Reject unknown types, scope mismatches,
+duplicate keys, secrets, invalid shapes and oversized operations before commit.
+
+| Record | Fields and invariants |
+| --- | --- |
+| Draft | One deterministic key per environment, tenant and stable actor ID. Store immutable base revision ID and active ETag at capture, editable graph including conversation settings, target stamps, created time, absolute expiry and item ETag. Never use a display name, tab or email as the key. |
+| Change | Derived by comparing base and saved values. Key = kind plus stable item ID or settings path. Include add/edit/remove, title, summary, before/after, accessible label, actor and UTC last edit. Preserve stamps for unchanged differences; drop reverted ones. Persist only stamps and overlap keys alongside the graph, not a second copy of the diff. |
+| Command receipt | Unique operation ID bound to actor and expected version; fixed action, UTC time, outcome, correlation and revision reference. No values, names or free text. Limit to existing audit retention. Use the committed revision for publication audit. |
+
+**First save and races.** Load the live revision and owner version together for
+editing. An absent draft requires create-only, never upsert. Bind even an empty
+view to a short-lived server-issued version: rotate the owner's version on
+each mutation, retaining only an opaque concurrency marker after deletion until
+previous empty views expire. Reject expired tokens, never refresh stale inputs
+automatically. This is not a draft inactivity timeout. Check the version in the
+same batch as the write. For first save and update, serialize against publication
+with a partition-local version marker: every enabled publisher advances it in
+the live batch; the draft batch conditionally replaces it against the observed
+version. Read marker before live and reject inconsistent pairs. No draft command
+writes the live pointer. Block activation with any publisher bypassing this guard.
+
+**Compare and update.** Normalize defaults without flattening explicit overrides.
+Use Agent, Community, Handover (edge identity), Tool and Channel (including
+shared voice). Compare named fields, not list positions; treat an ordered value
+without stable subkeys as one field. For each field, including absence:
+
+| Mine, live relative to base | Result |
+| --- | --- |
+| Mine unchanged or mine equals live | Take live, no difference |
+| Only mine changed | Keep mine |
+| Divergent edits, competing adds or deletion versus edit | Require mine/live choice; resolve a deletion against the whole affected item |
+
+Recompute on the server, reject incomplete or extra choices, validate references
+and write the result against the new base only if both versions still match.
+Keep publish-only validation separate. A confirmed single discard restores only
+that key to base; reject dangling references rather than silently removing
+dependent work. Cancel is read-only. Whole discard or last difference removed
+deletes the working copy. Recompute remaining TTL from the original deadline
+on replacement; deny expired reads and writes even before Cosmos cleanup.
+
+**Publication and recovery.** In one batch create the numbered revision,
+conditionally replace active and security authority, advance the version markers,
+record the operation and conditionally delete the exact draft. Keep existing
+authority-only retry bounds. Failure rolls everything back. Local storage must
+provide equivalent atomicity. After a lost response resolve by operation ID;
+never repeat a mutation on an unknown outcome. Append audit from the committed
+receipt or `recover_publication` using stable IDs. Recover pending actions in
+bounded batches on subsequent use or via the management recovery procedure,
+including after discard. Preserve original audit deadlines on replay, acknowledge
+only verified appends and alert on backlog or mismatched duplicates. Never
+modify a draft during recovery.
