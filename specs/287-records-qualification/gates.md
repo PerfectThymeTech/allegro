@@ -1,8 +1,8 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: human
-clarify: in-progress
+awaiting: agent
+clarify: pending
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-20 — Enhanced: #287 controls trust in metadata activation. Runtime, infrastructure and security/privacy design reviews pending before intent approval. #118 at 5f12db663b11766a830586b8f1d9ea5ecf90cbf2: T065 still outstanding (https://github.com/PerfectThymeTech/allegro/actions/runs/50660490177/job/156322127012). Retain all merge checks until both replacements are enforced. No live operation authorized.
 - 2026-12-20 — clarify round 1: 4 question(s) posted
+- 2026-12-20 — Specification rewrite requested in [PR #291](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896798101) against [#287](https://github.com/PerfectThymeTech/allegro/issues/287) updated 2026-12-20 23:34 UTC. Reset clarify and all later gates; no approval. Superseded all four unanswered questions from 98b5b60 without counting a completed round. Preserve the approved timing change only: retain every check until both controls work on the integrated candidate. T065 remains open; any subsequent handoff requires #118 owner approval and a link.

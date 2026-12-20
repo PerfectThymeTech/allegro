@@ -2,14 +2,13 @@
 feature: 287-records-qualification
 gate: clarify
 round: 1
-status: open
+status: superseded
 ---
 
-# Open questions: clarify round 1
+# Superseded: original clarify round 1
 
-Reply on [PR #291](https://github.com/PerfectThymeTech/allegro/pull/291)
-with `@copilot` and one choice per question. These decisions do not authorize
-implementation, a live trial, deployment or activation.
+The [specification rewrite](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896798101)
+superseded these four questions. None were answered or counted as a completed round.
 
 ## Q1: Outstanding timing work
 
@@ -62,6 +61,3 @@ Why it matters: [Environments pin published images](../../docs/runbooks/image-pu
 | --- | --- |
 | A | Allow distinct revisions only with proof for that exact runtime image, source and deployment configuration together. |
 | B | Require a single source commit for runtime and deployment settings as well as proof of the exact image and configuration. |
-
-Use the option letters or `recommended` for each choice. Explain any
-alternative in the same comment.
