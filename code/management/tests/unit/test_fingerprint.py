@@ -8,7 +8,7 @@ import pytest
 from management_app.fingerprint import fingerprint_of, main
 from management_app.live import reviewed_fingerprint
 from management_app.settings import Settings, StartupError
-from tests.unit.test_live_settings import complete
+from tests.unit.test_live_settings import DISPLAY, complete, load
 
 SECRETS = ("CALLER_ENTRA_CLIENT_SECRET", "CALLER_SIGNING_KEY_PEM")
 
@@ -27,6 +27,30 @@ def test_the_tool_prints_the_value_the_app_computes(monkeypatch: pytest.MonkeyPa
         monkeypatch.setenv(name, value)
     expected = reviewed_fingerprint(Settings().live())
     assert fingerprint_of(reviewable()) == expected
+
+
+def test_v2_candidate_review_matches_startup_and_requires_an_explicit_complete_file(
+    monkeypatch, tmp_path, capsys
+):
+    from management_app.page_registry import V2
+
+    settings = load(monkeypatch, complete() | DISPLAY)
+    expected = reviewed_fingerprint(settings.live(registry=V2))
+    path = tmp_path / "candidate.json"
+    values = reviewable() | DISPLAY
+    path.write_text(json.dumps(values))
+    args = ["--shell-v2", "--settings", str(path)]
+    assert main(args) == 0
+    assert capsys.readouterr().out == expected + "\n"
+    assert expected != fingerprint_of(values)
+    for invalid in ("tst", "XYZ", 1, None):
+        path.write_text(json.dumps(values | {"CALLER_ENVIRONMENT_CODE": invalid}))
+        assert main(args) == 2
+        assert capsys.readouterr().out == ""
+    del values["CALLER_TENANT_DISPLAY_NAME"]
+    path.write_text(json.dumps(values))
+    assert main(args) == 2
+    assert capsys.readouterr().err == "settings_missing\n"
 
 
 def test_secrets_and_the_reviewed_value_in_the_input_change_nothing() -> None:

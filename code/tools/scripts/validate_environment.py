@@ -37,6 +37,7 @@ SECRET_VALUE = re.compile(
     r"-----BEGIN|AccountKey=|SharedAccessSignature|eyJ[A-Za-z0-9_-]{10,}\.|[A-Za-z0-9+/=]{40,}"
 )
 REVIEWED_FINGERPRINT = "app_environment.application.reviewed_fingerprint"
+SHELL_LABELS = {"environment_name", "environment_description", "tenant_display_name"}
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 LOCATION = re.compile(r"[a-z0-9]{3,30}")
 FOUNDRY_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]")
@@ -326,9 +327,24 @@ def check_evaluation(data: dict[str, Any], report: Report, file: str) -> None:
         report.error(file, path, "must_differ")
 
 
+def valid_shell_binding(binding: Any) -> bool:
+    return (
+        isinstance(binding, dict)
+        and binding.keys() == SHELL_LABELS
+        and all(
+            isinstance(label, str) and label and label == label.strip() and label.isprintable()
+            for label in binding.values()
+        )
+    )
+
+
 def check_app_environment(data: dict[str, Any], report: Report, file: str) -> None:
     get(data, "app_environment.resource_group_name", report, file)
     app = data["app_environment"]
+    application = app.get("application") if isinstance(app, dict) else None
+    if isinstance(application, dict) and "shell_v2" in application:
+        if not valid_shell_binding(application["shell_v2"]):
+            report.error(file, "app_environment.application.shell_v2", "invalid_format")
     if isinstance(app, dict) and "recordings" in app:
         setting = "app_environment.recordings"
         binding = get(data, setting, report, file, kinds=(dict,))

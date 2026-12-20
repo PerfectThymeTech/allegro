@@ -20,6 +20,8 @@ from uuid import uuid4
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from management_app.page_registry import RELEASE, Registry
+
 REASON_CODES = (
     "settings_missing",
     "settings_invalid",
@@ -52,6 +54,23 @@ class StartupError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class Display:
+    code: str
+    name: str
+    description: str
+    tenant: str
+
+    def __post_init__(self) -> None:
+        for value in (self.code, self.name, self.description, self.tenant):
+            if not value.strip():
+                raise StartupError("settings_missing")
+            if not value.isprintable() or value != value.strip():
+                raise StartupError("settings_invalid")
+        if self.code not in {"INT", "DEV", "TST", "PRD"}:
+            raise StartupError("settings_invalid")
+
+
+@dataclass(frozen=True)
 class LiveSettings:
     azure_client_id: str
     review_reference: str
@@ -78,6 +97,7 @@ class LiveSettings:
     signing_key_pem: str = field(repr=False)
     recording_account: str | None = None
     recording_environment: str | None = None
+    display: Display | None = field(default=None, repr=False)
 
     @property
     def recording_endpoint(self) -> str | None:
@@ -85,7 +105,7 @@ class LiveSettings:
             return None
         return f"https://{self.recording_account}.blob.core.windows.net"
 
-    def non_secret(self) -> dict[str, str | int | None]:
+    def non_secret(self) -> dict[str, str | int | Display | None]:
         """Every setting that is not a secret, for the reviewed-composition fingerprint."""
         return {
             name: value
@@ -158,6 +178,10 @@ class Settings(BaseSettings):
     signing_key_pem: SecretStr | None = Field(default=None, repr=False)
     recording_account: str | None = None
     recording_environment: str | None = None
+    environment_code: str | None = Field(default=None, repr=False)
+    environment_name: str | None = Field(default=None, repr=False)
+    environment_description: str | None = Field(default=None, repr=False)
+    tenant_display_name: str | None = Field(default=None, repr=False)
 
     @model_validator(mode="after")
     def validate_privacy(self) -> Self:
@@ -165,7 +189,7 @@ class Settings(BaseSettings):
             raise ValueError("trace_content_forbidden")
         return self
 
-    def live(self, *, reviewable: bool = False) -> LiveSettings:
+    def live(self, *, reviewable: bool = False, registry: Registry = RELEASE) -> LiveSettings:
         """Validate every live setting; raises `StartupError` with one fixed reason code.
 
         `reviewable` skips what a reviewer cannot hold before the apply (the review reference, the
@@ -199,6 +223,14 @@ class Settings(BaseSettings):
                 r"[a-z0-9]{3,24}", account
             ):
                 raise StartupError("settings_invalid")
+        display = None
+        if registry.v2:
+            display = Display(
+                code=self.environment_code or "",
+                name=self.environment_name or "",
+                description=self.environment_description or "",
+                tenant=self.tenant_display_name or "",
+            )
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
@@ -225,6 +257,7 @@ class Settings(BaseSettings):
             signing_key_pem=pem,
             recording_account=account,
             recording_environment=environment,
+            display=display,
         )
 
     def require_fingerprint(self, computed: str) -> None:

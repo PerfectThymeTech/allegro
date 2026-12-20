@@ -1570,11 +1570,15 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         == "uv run --project code/tools --locked python code/tools/scripts/test_images.py"
         for step in images["steps"]
     )
-    for job in (workflow["jobs"][name] for name in application):
-        node = next(
-            step for step in job["steps"] if step.get("uses", "").startswith("actions/setup-node@")
-        )
-        assert node["with"]["node-version"] == "24.22.3"
+    for name in application:
+        job = jobs[name]
+        if name != "e2e":
+            node = next(
+                step
+                for step in job["steps"]
+                if step.get("uses", "").startswith("actions/setup-node@")
+            )
+            assert node["with"]["node-version"] == "24.22.3"
         for step in job["steps"]:
             if "uses" in step:
                 assert re.fullmatch(r"[a-zA-Z0-9_/-]+@[0-9a-f]{40}", step["uses"])
@@ -1585,6 +1589,63 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
             assert not step.get("uses", "").startswith("actions/setup-python@")
     assert "secrets." not in source
     assert "id-token" not in source
+
+
+def test_journey_runs_only_the_locked_suite_after_checkout_and_uv():
+    source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    job = yaml.load(source, Loader=yaml.BaseLoader)["jobs"]["e2e"]
+    assert job["name"] == "In-process end-to-end journey"
+    assert len(job["steps"]) == 3
+    checkout, uv, journey = job["steps"]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"]["persist-credentials"] == "false"
+    assert uv["uses"].startswith("astral-sh/setup-uv@")
+    assert re.fullmatch(r"\d+\.\d+\.\d+", uv["with"]["version"])
+    assert (
+        journey["run"] == "uv run --project code/tools --locked python code/tools/scripts/ci.py e2e"
+    )
+    for step in job["steps"]:
+        assert "if" not in step and "continue-on-error" not in step
+
+
+@pytest.mark.parametrize("contents", [None, "malformed = ["])
+def test_journey_rejects_missing_or_invalid_lock(monkeypatch, tmp_path, capfd, contents):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import ci
+
+    project = tmp_path / "code/e2e"
+    project.mkdir(parents=True)
+    (project / "pyproject.toml").write_text(
+        '[project]\nname = "journey"\nversion = "0.1.0"\nrequires-python = ">=3.14"\n'
+    )
+    lock = project / "uv.lock"
+    if contents is not None:
+        lock.write_text(contents)
+    monkeypatch.setattr(ci, "ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["ci.py", "e2e"])
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    monkeypatch.delenv("UV_NO_SYNC", raising=False)
+    with pytest.raises(subprocess.CalledProcessError):
+        ci.main()
+    assert "uv.lock" in capfd.readouterr().err
+    assert (lock.read_text() if lock.exists() else None) == contents
+
+
+def test_journey_propagates_failure_of_full_locked_pytest_command(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import ci
+
+    def fail(command, **options):
+        assert command == tuple(
+            "uv run --directory code/e2e --locked python -m pytest -q --tb=short".split()
+        )
+        assert options["check"] is True
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(sys, "argv", ["ci.py", "e2e"])
+    monkeypatch.setattr(ci.subprocess, "run", fail)
+    with pytest.raises(subprocess.CalledProcessError):
+        ci.main()
 
 
 def test_native_documentation_steps_are_full_and_sequential() -> None:

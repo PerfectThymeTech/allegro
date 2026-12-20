@@ -29,6 +29,7 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 from opentelemetry.trace.status import Status, StatusCode
 
 from management_app.metrics import RECORDING_ROUTES
+from management_app.page_registry import RELEASE, Registry
 
 TEST_OPERATIONS = frozenset(
     {
@@ -112,7 +113,7 @@ EVENTS = (
     | TEST_OPERATIONS
     | frozenset(RECORDING_ACTIONS)
 )
-PAGES = frozenset({"login", "dashboard", "communities", "test", "status", "settings"})
+PAGES = frozenset({"login", *RELEASE.routes})
 RULES = frozenset(
     {
         "default_community",
@@ -244,11 +245,16 @@ class Telemetry:
         *,
         monotonic: Callable[[], float] = time.monotonic,
         alert_sink: Callable[[dict[str, str]], None] | None = None,
+        registry: Registry = RELEASE,
     ) -> None:
         if service not in {"caller-runtime", "management"} or mode not in {"local", "live"}:
             raise ValueError("invalid_telemetry_identity")
         self.service = service
         self.mode = mode
+        self._page_view = {
+            **UI_EVENTS["ui.page_view"],
+            "page": frozenset({"login", *registry.routes}),
+        }
         self._exporter = MemoryExporter()
         self._provider = TracerProvider(
             resource=Resource(
@@ -415,7 +421,7 @@ class Telemetry:
 
     def record(self, name: str, **fields: str) -> None:
         """A frontend event whose every field and value is from `UI_EVENTS`; no content."""
-        allowed = UI_EVENTS.get(name)
+        allowed = self._page_view if name == "ui.page_view" else UI_EVENTS.get(name)
         if allowed is None or fields.keys() != allowed.keys():
             raise ValueError("unsafe_event_name")
         if any(value not in allowed[key] for key, value in fields.items()):

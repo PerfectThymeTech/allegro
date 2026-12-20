@@ -199,6 +199,35 @@ remove a provisioned selection as a rollback shortcut. See the
 [storage boundary and recovery procedure](runbooks/evaluation.md).
 This does not enable recording, grant access or deploy a service.
 
+## Console v2 display settings
+
+The shipped frontend and server still use the legacy shell. Omit
+`app_environment.application.shell_v2` in every environment, including `int`.
+No tenant display name has been approved for integration. The legacy release
+ignores these settings, even if incomplete or invalid, and retains its existing
+fingerprint. Providing labels cannot activate the shell.
+
+For a separately authorized release, the environment owner must supply the
+entire `shell_v2` object in the environment variable file. Use nonempty,
+trimmed, printable text. Do not infer a tenant name from an ID or account.
+Terraform passes the following nonsecret settings only to management:
+
+| Source | Setting |
+| --- | --- |
+| Uppercase `environment.name` | `CALLER_ENVIRONMENT_CODE` |
+| `shell_v2.environment_name` | `CALLER_ENVIRONMENT_NAME` |
+| `shell_v2.environment_description` | `CALLER_ENVIRONMENT_DESCRIPTION` |
+| `shell_v2.tenant_display_name` | `CALLER_TENANT_DISPLAY_NAME` |
+
+To review a candidate without activating it, add all four settings to the
+[management fingerprint input](runbooks/application-live-mode.md#compute-the-management-fingerprint)
+and pass `--shell-v2` before `--settings FILE` to the fingerprint tool. Each
+value affects the hash. Never use the candidate hash with the legacy image.
+Stop on invalid inputs, a fingerprint mismatch or `settings-complete` drift.
+Keep the last working release serving, or restore the previous matching
+frontend/server image, settings and reviewed fingerprint together. Recheck
+the deployed settings and legacy sign-in routes before resuming.
+
 ## Test recording binding
 
 The disabled increment keeps every environment, including `int`, unbound. Preserve both

@@ -290,6 +290,36 @@ def test_a_failed_check_fails_the_run(case):
     assert report["result"] == "fail"
 
 
+def test_display_settings_match_only_the_bound_management_app(case):
+    module, world, _, build = case
+    context = build()
+    management = world[MANAGEMENT_ID]["properties"]["template"]["containers"][0]["env"]
+    runtime = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]
+    labels = {
+        "environment_name": "Fixture environment",
+        "environment_description": "Isolated · test only",
+        "tenant_display_name": "Fixture organization",
+    }
+    context.files["app_environment"]["application"] = {"shell_v2": labels}
+    assert module.settings_complete(context).status == "fail"
+    for key, value in {"environment_code": "INT", **labels}.items():
+        management.append({"name": "CALLER_" + key.upper(), "value": value})
+    assert module.settings_complete(context).status == "pass"
+    for item in management[-4:]:
+        value = item["value"]
+        item["value"] = SENTINEL
+        check = module.settings_complete(context)
+        assert check.status == "fail" and SENTINEL not in check.detail
+        item["value"] = value
+        runtime.append(item)
+        assert module.settings_complete(context).status == "fail"
+        runtime.pop()
+    del context.files["app_environment"]["application"]["shell_v2"]
+    assert module.settings_complete(context).status == "fail"
+    del management[-4:]
+    assert module.settings_complete(context).status == "pass"
+
+
 def test_recording_bindings_are_checked_even_while_capture_is_off(case):
     module, world, _, build = case
     context = build()
