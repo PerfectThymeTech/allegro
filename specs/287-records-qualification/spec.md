@@ -19,6 +19,12 @@ moves only **when** enabled caller latency must pass, not its limits.
 expose sensitive metadata. Affected owners independently review the design
 before intent approval.
 
+## Clarifications
+
+### Session 2026-12-20
+
+- Q: How should the runbook show the two decisions? → A: [Option A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896975450). Branch by merge or activation, with a shared stop and recovery path (FR-010).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Merge without activating (Priority: P1)
@@ -110,8 +116,11 @@ substituted image or approval for another audience.
 
 **Recovery**
 
-- **FR-010**: Show both decisions, owners, evidence and recovery in one
-  short runbook flow. On failure explain the refusal, stop promotion,
+- **FR-010**: In one short runbook diagram, branch on “Merge or activate?”
+  and identify each decision's owner and evidence. End the inactive merge
+  path at “Recording still off”. On the activation path, verify the exact
+  candidate before human authorization for the environment and audience.
+  Both paths share one stop and recovery step: explain the refusal, stop promotion,
   preserve state, correct or safely roll back and reverify. If enforcement
   is lost, restore the original merge requirement and block activation.
 

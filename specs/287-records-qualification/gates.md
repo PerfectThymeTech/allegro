@@ -1,9 +1,9 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -47,3 +47,5 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1: 4 question(s) posted
 - 2026-12-20 — Specification rewrite requested in [PR #291](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896798101) against [#287](https://github.com/PerfectThymeTech/allegro/issues/287) updated 2026-12-20 23:34 UTC. Reset clarify and all later gates; no approval. Superseded all four unanswered questions from 98b5b60 without counting a completed round. Preserve the approved timing change only: retain every check until both controls work on the integrated candidate. T065 remains open; any subsequent handoff requires #118 owner approval and a link.
 - 2026-12-20 — clarify round 1 after rewrite 2d8fabb: 1 question posted for confirmation of the short runbook flow (FR-010). The revised issue defines the handoff, rehearsal and candidate identity. No answers, approvals or qualification recorded.
+- 2026-12-20 — clarify round 1 after rewrite: 1 answered, 0 deferred. [Q1: A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896975450) confirms FR-010 only. No implementation or operational approval.
+- 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Requirements checklist 16/16 before and after.
