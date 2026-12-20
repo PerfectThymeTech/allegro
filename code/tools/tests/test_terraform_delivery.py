@@ -416,7 +416,7 @@ def evaluation_case(execution_case, monkeypatch, request):
             result.stdout = json.dumps(deliver.action_group)
         return result
 
-    def deliver(operation="plan", digest="", *, approve=True, preflight=False):
+    def deliver(operation="plan", digest="", *, approve=True, preflight=False, destroy=False):
         if approve:
             revision = (
                 f" run-control {RUN_CONTROL_SHA}"
@@ -435,12 +435,13 @@ def evaluation_case(execution_case, monkeypatch, request):
             )
         if preflight:
             return module.evaluation_guard(
-                inputs, values, operation, digest, runner, "terraform", False
+                inputs, values, operation, digest, runner, "terraform", destroy
             )
         return module.deliver(
             inputs,
             operation,
             expected_digest=digest,
+            destroy=destroy,
             values=values,
             runner=runner,
             protection_checker=lambda *args: None,
@@ -1054,13 +1055,88 @@ def test_preservation_requires_the_deployed_dispatch_binding(preservation_case, 
         assert not any(cmd[:2] == ["terraform", "plan"] for cmd in commands)
 
 
-@pytest.mark.parametrize("fault", ["none", "prior", "proposed", "audience"])
-def test_explicit_reviewed_release_rotation_promotes_delivery_revision(preservation_case, fault):
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+@pytest.mark.parametrize(
+    "fault",
+    ["grant", "scope", "principal", "network", "job", "unknown", "settings", "secret", "output"],
+)
+def test_rotation_rejects_unreviewed_changes(preservation_case, operation, fault):
+    import synthetic_plan
+    from synthetic_fixtures import RUN_CONTROL_SHA
+
+    deliver, commands, blobs, doc, status, *_ = preservation_case()
+    changes = {row["address"]: row["change"] for row in doc["resource_changes"]}
+    controller = changes[synthetic_plan.CONTROLLER]
+    old = synthetic_plan.CONTROL_IMAGE + "sha256:" + "e" * 64
+    controller["before"]["template"][0]["container"][0]["image"] = status["controller_image"] = old
+    controller["actions"] = ["update"]
+    env = controller["after"]["template"][0]["container"][0]["env"]
+    env[-1]["value"] = RUN_CONTROL_SHA
+    saved = deliver()["plan_sha256"] if operation == "apply" else ""
+    if fault == "unknown":
+        controller["after_unknown"] = {"identity": True}
+    elif fault == "secret":
+        env[-1]["secret_name"] = env[-1]["name"].lower()
+    elif fault == "output":
+        doc["output_changes"]["evaluation_services"]["actions"] = ["update"]
+    else:
+        address, field, value = {
+            "grant": ('azurerm_role_definition.synthetic["job"]', "permissions", ["extra"]),
+            "scope": ('azurerm_role_assignment.synthetic["model"]', "scope", "/other"),
+            "principal": ('azurerm_role_assignment.synthetic["state"]', "principal_id", "other"),
+            "network": (
+                'azurerm_cognitive_account.synthetic["model"]',
+                "public_network_access_enabled",
+                True,
+            ),
+            "job": (synthetic_plan.JOB, "identity", ["other"]),
+            "settings": ("azapi_resource.synthetic_storage[0]", "body", {"public": True}),
+        }[fault]
+        changes[address]["actions"] = ["update"]
+        changes[address]["after"][field] = value
+    with pytest.raises(ValueError, match="synthetic"):
+        deliver(operation, saved)
+    assert not any(cmd[:2] == ["terraform", "apply"] for cmd in commands)
+    assert not any(k.endswith("applied.json") for k in blobs)
+
+
+def test_destroy_cannot_enter_preservation(preservation_case):
+    deliver, commands, blobs, _, _, _, _, reads = preservation_case()
+    with pytest.raises(ValueError, match="^terraform_destroy_forbidden$"):
+        deliver(destroy=True)
+    assert not reads and not blobs
+    assert not any(cmd[:2] in (["terraform", "plan"], ["terraform", "apply"]) for cmd in commands)
+
+
+def test_reviewed_controller_image_only_rotation(preservation_case):
     import synthetic_plan
     from synthetic_fixtures import RUN_CONTROL_SHA
 
     deliver, _, blobs, doc, status, _, _, reads = preservation_case()
+    change = next(
+        row["change"]
+        for row in doc["resource_changes"]
+        if row["address"] == synthetic_plan.CONTROLLER
+    )
+    old = synthetic_plan.CONTROL_IMAGE + "sha256:" + "e" * 64
+    change["before"]["template"][0]["container"][0]["image"] = status["controller_image"] = old
+    change["actions"] = ["update"]
+    change["after"]["template"][0]["container"][0]["env"][-1]["value"] = RUN_CONTROL_SHA
+    plan = deliver()
+    assert deliver("apply", plan["plan_sha256"])["result"] == "terraform_plan_applied"
+    assert not reads and any(k.endswith("/applied.json") for k in blobs)
+
+
+@pytest.mark.parametrize(
+    "fault", ["none", "prior", "proposed", "audience", "job_scope", "fingerprint", "job_settings"]
+)
+def test_explicit_reviewed_release_rotation_promotes_delivery_revision(preservation_case, fault):
+    import synthetic_plan
+    from synthetic_fixtures import RUN_CONTROL_SHA
+
+    deliver, _, blobs, doc, status, proof, _, reads = preservation_case()
     status["release"]["digest"] = "sha256:" + "e" * 64
+    status["sizing_fingerprint"] = "d" * 64
     change = next(
         row["change"]
         for row in doc["resource_changes"]
@@ -1072,12 +1148,50 @@ def test_explicit_reviewed_release_rotation_promotes_delivery_revision(preservat
         status["release"]
     )
     env[-1]["value"] = RUN_CONTROL_SHA
+    job = next(
+        row["change"] for row in doc["resource_changes"] if row["address"] == synthetic_plan.JOB
+    )
+    job["actions"] = ["update"]
+    marker = next(
+        row["change"]
+        for row in doc["resource_changes"]
+        if row["address"] == "terraform_data.synthetic[0]"
+    )
+    marker["actions"] = ["update"]
+    marker["after_unknown"] = {"output": True}
+    for side in ("before", "after"):
+        release = status["release"] if side == "before" else json.loads(env[1]["value"])
+        fingerprint = (
+            status["sizing_fingerprint"]
+            if side == "before"
+            else proof["reviewed"]["sizing_fingerprint"]
+        )
+        marker[side]["input"] = fingerprint
+        if side == "before":
+            marker[side]["output"] = fingerprint
+        container = job[side]["template"][0]["container"][0]
+        container["image"] = release["image"] + "@" + release["digest"]
+        settings = {
+            "RELEASE": json.dumps(release),
+            "SIZING_FINGERPRINT": fingerprint,
+            "MODEL_PRIVATE_IP": "10.0.0.1",
+        }
+        container["env"] = [{"name": k, "value": v} for k, v in settings.items()]
+        if fault == "job_settings" and side == "after":
+            settings["MODEL_PRIVATE_IP"] = "10.0.0.2"
+        change[side]["template"][0]["container"][0]["env"].append(
+            {"name": "JOB_SETTINGS", "value": json.dumps(settings)}
+        )
+    if fault == "job_scope":
+        job["after"]["identity"] = ["other"]
+    if fault == "fingerprint":
+        marker["after"]["input"] = "e" * 64
     if fault == "audience":
         env.append({"name": "CONTROL_AUDIENCE", "value": "arbitrary-audience"})
     if fault != "none":
         side = "before" if fault == "prior" else "after"
         if fault in ("prior", "proposed"):
-            change[side]["template"][0]["container"][0]["env"][-1]["value"] = "8" * 40
+            change[side]["template"][0]["container"][0]["env"][2]["value"] = "8" * 40
         with pytest.raises(ValueError, match="synthetic_rotation_denied"):
             deliver()
         assert not blobs

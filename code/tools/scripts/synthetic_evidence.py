@@ -439,25 +439,18 @@ def _cost(sizing: Record, errors: Errors) -> None:
         errors.add(("sizing.cost_controls.residual_per_hour", "insufficient"))
 
 
-def profile_errors(release: Record, sizing: Record) -> Errors:
-    """Compare a verified release to its reviewed call budget without running candidate code."""
+def release_profile_errors(release: Record) -> Errors:
+    """Check profile invariants that do not depend on a deployment budget."""
     errors: Errors = set()
     fixture = Path(__file__).resolve().parents[1] / "synthetic_evaluation/fixture.json"
     smoke_hash = hashlib.sha256(fixture.read_bytes()).hexdigest()
     calls = release["expected_calls"]
-    scheduled = sizing["schedule"]["model_calls"]
-    ci = sizing["workloads"]["ci"]
-    if scheduled != calls["model"]:
-        errors.add(("sizing.schedule.model_calls", "mismatch"))
     if release["profile"] == "suite":
         if release["fixture_hash"] == smoke_hash:
             errors.add(("release.fixture_hash", "profile_mismatch"))
         expected = release["expected_counts"]
-        if expected["cases"] > scheduled or expected["checks"] < expected["cases"]:
+        if expected["cases"] > calls["model"] or expected["checks"] < expected["cases"]:
             errors.add(("release.expected_counts", "mismatch"))
-        for kind in ("detection", "pii"):
-            if calls[kind] > scheduled * ci["maxima"][kind + "_per_case"]:
-                errors.add((f"release.expected_calls.{kind}", "insufficient_budget"))
         return errors
     if release["profile"] != "smoke":
         return errors | {("release.profile", "invalid_format")}
@@ -467,6 +460,22 @@ def profile_errors(release: Record, sizing: Record) -> Errors:
         errors.add(("release.expected_counts", "mismatch"))
     if calls != {"model": 1, "detection": 1, "pii": 1}:
         errors.add(("release.expected_calls", "mismatch"))
+    return errors
+
+
+def profile_errors(release: Record, sizing: Record) -> Errors:
+    """Compare a verified release to its reviewed call budget without running candidate code."""
+    errors = release_profile_errors(release)
+    calls = release["expected_calls"]
+    scheduled = sizing["schedule"]["model_calls"]
+    ci = sizing["workloads"]["ci"]
+    if scheduled != calls["model"]:
+        errors.add(("sizing.schedule.model_calls", "mismatch"))
+    if release["profile"] == "suite":
+        for kind in ("detection", "pii"):
+            if calls[kind] > scheduled * ci["maxima"][kind + "_per_case"]:
+                errors.add((f"release.expected_calls.{kind}", "insufficient_budget"))
+        return errors
     # Match the worker's serialized model request plus framing, and its largest Language body.
     minimum = {
         "input_tokens": 142 + 64,

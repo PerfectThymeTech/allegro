@@ -124,6 +124,29 @@ def image(release):
     return manifest, blobs
 
 
+@pytest.mark.parametrize("fault", ["label", "hash", "calls", "counts", "suite_counts"])
+def test_matching_labels_cannot_override_profile_contract(publication, fault):
+    release = reviewed_release()
+    smoke = Path(__file__).parents[1] / "synthetic_evaluation/fixture.json"
+    if fault == "suite_counts":
+        release["expected_counts"]["checks"] = 1
+    else:
+        release["profile"] = "smoke"
+        if fault != "label":
+            release["fixture_hash"] = hashlib.sha256(smoke.read_bytes()).hexdigest()
+            if fault != "counts":
+                release["expected_counts"] = {"cases": 1, "checks": 3}
+            if fault != "calls":
+                release["expected_calls"] = {"model": 1, "detection": 1, "pii": 1}
+        if fault == "hash":
+            release["fixture_hash"] = "e" * 64
+    manifest, blobs = image(release)
+    with pytest.raises(ValueError, match="synthetic_publication_invalid"):
+        publication.verify_image(
+            release, github_responses()["artifact"], release.copy(), manifest, blobs.__getitem__
+        )
+
+
 @pytest.mark.parametrize(
     "fault",
     ["layer", "manifest", "tag", "artifact", "fixture", "profile", "missing", "scan", "none"],

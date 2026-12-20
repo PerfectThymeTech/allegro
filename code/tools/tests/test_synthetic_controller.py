@@ -511,6 +511,39 @@ def test_pending_cost_freezes_before_deadline(control, cancelled):
     assert len(state["charges"]) == 1
 
 
+@pytest.mark.parametrize("conflict", [False, True])
+def test_monitor_persists_threshold_crossed_between_reconcile_and_sample(
+    control, monkeypatch, conflict
+):
+    from synthetic_control import execution
+    from synthetic_protocol import digest
+
+    control.sizing["cost_controls"]["alert_threshold"] = 1.03
+    control.store.value["reviewed"] = digest(control.record)
+    control.start(control.binding)
+    control.clock[0] += 479
+    control.responses["execution"]["properties"]["status"] = "Running"
+
+    def sample(*_):
+        control.clock[0] += 1
+        if conflict:
+            control.cancel(control.binding)
+        return {}
+
+    monkeypatch.setattr(execution.Usage, "read", sample)
+    monkeypatch.setattr(execution.time, "sleep", Mock(side_effect=StopIteration))
+    with pytest.raises(StopIteration):
+        execution.monitor(control)
+    state, _, _ = control.store.read()
+    if conflict:
+        assert state["run"]["status"] == "fail" and state["run"]["stop_requested"]
+        control.reconcile()
+        assert control.store.value["frozen"]
+        return
+    assert state["frozen"] and state["exposure"] == pytest.approx(1.03)
+    assert state["run"]["status"] == "pending" and len(state["charges"]) == 1
+
+
 def test_unsettled_cost_never_ages_out(control, capsys):
     control.start(control.binding)
     control.responses["execution"]["properties"]["status"] = "Running"
@@ -980,6 +1013,34 @@ def test_direct_name_is_not_claimable_before_write_ack(control, monkeypatch):
     assert visible == [control.responses["start"]["id"]]
     run = control.store.value["run"]
     assert run["stop_requested"] and not run["challenge"] and not run["claim"]
+
+
+@pytest.mark.parametrize("phase", ["before", "sent", "second_callback", "uncertain"])
+def test_only_definitively_unsent_start_releases_cancelled_slot(control, phase):
+    from synthetic_control.admission import idle
+
+    arm = control.arm
+
+    def cancel(method, path, **kwargs):
+        if not path.endswith("/start"):
+            return arm(method, path, **kwargs)
+        if phase in ("sent", "second_callback"):
+            kwargs["before_start"]()
+        control.cancel(control.binding)
+        if phase == "uncertain":
+            control.store.value["run"]["uncertain"] = True
+        if phase != "sent":
+            kwargs["before_start"]()
+        raise TimeoutError()
+
+    control.arm = cancel
+    with pytest.raises(ValueError):
+        control.start(control.binding)
+    state = control.store.value
+    assert state["run"]["status"] == "fail"
+    assert state["run"]["cleanup"] == ("confirmed" if phase == "before" else "quarantined")
+    assert idle(state) == (phase == "before")
+    assert "terminated_at" not in state["run"]
 
 
 def test_unresolved_start_keeps_the_slot_across_restart(control):

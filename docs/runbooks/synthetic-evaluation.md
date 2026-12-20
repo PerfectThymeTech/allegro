@@ -106,6 +106,10 @@ production credentials.
 3. **Publisher:** require distribution approval. Verify provenance, manifest and layers
    without running the image. Match the OCI profile and fixture labels to the
    independently verified release; the image labels cannot select a profile.
+   Even matching labels must pass the profile checks: the smoke fixture
+   requires one case, three checks and one call per operation. A suite must
+   use a distinct fixture and consistent totals. These checks do not prove
+   the source checkout. Publication remains blocked without independent provenance.
    Verify Trivy database access; block on secrets, HIGH or
    CRITICAL findings or incomplete scans. Both JSON reports must match the image
    configuration digest and fit within 4 MiB each. Require an Alpine OS package
@@ -210,7 +214,10 @@ not evidence. Keep rejecting unreviewed changes and consumer grants.
    backlog cases separately using each workload's token, operation and document
    maxima, including abandoned requests. Sum both estimates and add the active
    replica, control and telemetry costs once. Reject a lower planned amount at
-   plan and apply. Separately account for residual hourly compute until exit,
+   plan and apply. Do not rely on a one-document price for inputs over
+   1,000 characters. The platform owner must reconcile the reviewed unit
+   rate and rounded text records before any affected plan or operation.
+   Separately account for residual hourly compute until exit,
    always-on controller, endpoints, storage and monitoring. Set currency,
    period, thresholds, recipients and escalation. Verify regional ingestion and action
    group delivery for failure, latency over 25 minutes from dispatch, dependency failure
@@ -219,7 +226,9 @@ not evidence. Keep rejecting unreviewed changes and consumer grants.
    original dispatch plus 1,800 seconds, not admission or log ingestion plus 1,800.
    The five-minute alert check flags a missing completion at or after that deadline.
    Only the controller's `completed` event for the same `execution_ref` counts.
-   Check the controller's minute heartbeat and the supervisor's provider-call samples:
+   If a heartbeat first detects a threshold breach, the controller conditionally
+   persists the freeze with the existing charge record. A failed write is not
+   a confirmed freeze. Check the heartbeat and supervisor's provider-call samples:
    `cpu_percent` is the change in CPU usage divided by elapsed quota; `memory_percent`
    is current usage relative to the container limit. Verify cgroup v2 samples and the
    configured percentage thresholds in the regional workspace; absent metrics are not
@@ -268,7 +277,9 @@ authorization and a request-specific GitHub OIDC grant to the controller, never 
 - While the job is running, report pending without a projection, even with a
   signed receipt. Require the exact named job and template, `Succeeded`, one
   matching replica and container, integer exit code zero, and consistent start
-  and end times bracketing the receipt. Recheck the same proof at confirmation.
+  and end times bracketing the receipt. Use the observed receipt time, not
+  the one-second early expiry margin, for ordering. Keep that margin on
+  deadline checks. Recheck the same proof at confirmation.
   Missing, changed or late proof cannot pass. A restart cannot resume unfinished
   work. Keep the slot until independent cleanup verifies the exit and no calls remain.
 - Require the caller to verify and confirm the matching projection and receive final
@@ -322,7 +333,9 @@ proof of shutdown.
 After acquiring the ARM identity and preparing the bodyless Start, the controller
 rechecks the exact reservation, fence and deadline, including at the HTTP/1.1
 header write after connection setup. A refusal before transmission
-records failure and definitive non-launch without inventing an exit time. Once
+records failure and definitive non-launch without inventing an exit time.
+Only the original owner with an intact reservation and no possibly sent
+request can attest to non-launch. Missing names alone prove nothing. Once
 dispatched, even a lost response must keep the slot closed.
 If the supervisor arrives before the controller records the Start execution ID,
 it can poll only for readiness within the reviewed startup budget. The controller

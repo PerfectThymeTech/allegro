@@ -173,8 +173,10 @@ class Controller:
         now: Callable[[], float],
         *,
         offline: StartObserver | None = None,
+        event_time: Callable[[], float] | None = None,
     ):
         self.store, self.arm, self.job, self.record, self.now = store, arm, job, record, now
+        self.event_time = event_time if event_time is not None else now
         self.offline = offline
         self.owner = reference()
         self.start_publication = Lock()
@@ -494,7 +496,7 @@ class Controller:
 
         def before_start() -> None:
             nonlocal attempted
-            attempted = False
+            require(not attempted)
             current, _ = self.read()
             require(current["fence"] == run["fence"] and encoded(current["run"]) == encoded(run))
             self.live(run)
@@ -535,6 +537,9 @@ class Controller:
                 require(
                     state["fence"] == run["fence"]
                     and current["binding"] == binding
+                    and current["start_owner"] == self.owner
+                    and not has_operation(current)
+                    and not current.get("uncertain")
                     and current["host_id"] is None
                     and not current["claim"]
                     and not current["pending_calls"]

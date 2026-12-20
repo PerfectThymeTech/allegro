@@ -13,12 +13,14 @@ from typing import Any
 
 import httpx
 from synthetic_evidence import DIGEST, HASH, valid_run_control
+from validate_environment import strict_object
 
 type Record = dict[str, Any]
 
 CONTROLLER = "azurerm_container_app.synthetic[0]"
 CONTROL_IMAGE = "ghcr.io/perfectthymetech/allegro/synthetic-control@"
 JOB = "azurerm_container_app_job.synthetic[0]"
+SIZING = "terraform_data.synthetic[0]"
 ENVIRONMENT = "module.container_app_environment.azurerm_container_app_environment.this"
 ROOT_DATA = frozenset(
     {
@@ -43,7 +45,7 @@ def owned_names(names: dict[str, str]) -> dict[str, str | None]:
     owned: dict[str, str | None] = {
         CONTROLLER: names["controller"],
         JOB: job,
-        "terraform_data.synthetic[0]": None,
+        SIZING: None,
         "azurerm_cognitive_deployment.synthetic[0]": "gpt-6-luna",
         "azapi_resource.synthetic_storage[0]": names["storage"],
         "azapi_resource.synthetic_container[0]": "admission",
@@ -274,34 +276,101 @@ def preserving_deployment(app: Record, status: Record) -> bool:
     )
 
 
+def _rotation_shape(
+    resource: Record, release: Record, image: str, fingerprint: str, revision: str | None
+) -> str:
+    """Mask only verified values, not the surrounding env entries or their secret references."""
+    if revision is not None and _dispatch_revision(resource, release) != revision:
+        raise ValueError("synthetic_rotation_mismatch")
+    shape = deepcopy(resource)
+    (template,) = shape["template"]
+    (container,) = template["container"]
+    if container.pop("image") != image:
+        raise ValueError("synthetic_rotation_mismatch")
+    env = {item["name"]: item for item in container["env"]}
+    if len(env) != len(container["env"]):
+        raise ValueError("synthetic_rotation_mismatch")
+    deployed = json.loads(env["RELEASE"].pop("value"), object_pairs_hook=strict_object)
+    if state_digest(deployed) != state_digest(release):
+        raise ValueError("synthetic_rotation_mismatch")
+    if revision is None:
+        if env["SIZING_FINGERPRINT"].pop("value") != fingerprint:
+            raise ValueError("synthetic_rotation_mismatch")
+    else:
+        env["RUN_CONTROL_SHA"].pop("value")
+        if "JOB_SETTINGS" in env:
+            settings = json.loads(env["JOB_SETTINGS"]["value"], object_pairs_hook=strict_object)
+            nested = json.loads(settings.pop("RELEASE"), object_pairs_hook=strict_object)
+            if (
+                state_digest(nested) != state_digest(release)
+                or settings.pop("SIZING_FINGERPRINT") != fingerprint
+            ):
+                raise ValueError("synthetic_rotation_mismatch")
+            env["JOB_SETTINGS"]["value"] = settings
+    return state_digest(shape)
+
+
 def verify_rotation(document: Record, app: Record, status: Record, revision: str) -> None:
-    """A changed frozen tuple must correspond to a reviewed controller update."""
-    (change,) = (
-        row["change"] for row in document["resource_changes"] if row["address"] == CONTROLLER
-    )
-    before = change["before"]
-    after = change["after"]
+    """Rotation cannot authorize another write merely because the allocation owns it."""
+    old, new = status["release"], app["synthetic_evaluation"]["release"]
+    prior_hash = status["sizing_fingerprint"]
+    approved_hash = app["synthetic_evaluation"]["sizing"]["fingerprint"]
+    expected = {
+        CONTROLLER: (
+            status["controller_image"],
+            CONTROL_IMAGE + app["synthetic_controller"]["digest"],
+        )
+    }
+    if state_digest(old) != state_digest(new):
+        expected[JOB] = (old["image"] + "@" + old["digest"], new["image"] + "@" + new["digest"])
+        expected[SIZING] = (prior_hash, approved_hash)
     if (
-        change["actions"] != ["update"]
-        or before["template"][0]["container"][0]["image"] != status["controller_image"]
-        or after["template"][0]["container"][0]["image"]
-        != CONTROL_IMAGE + app["synthetic_controller"]["digest"]
-        or _dispatch_revision(before, status["release"]) != status["run_control_sha"]
-        or _dispatch_revision(after, app["synthetic_evaluation"]["release"]) != revision
+        not HASH.fullmatch(prior_hash)
+        or document.get("errored") is not False
+        or document.get("complete") is not True
+        or document.get("action_invocations")
+        or not _known(document.get("proposed_unknown", {}))
+        or any(item["actions"] != ["no-op"] for item in document["output_changes"].values())
     ):
         raise ValueError("synthetic_rotation_mismatch")
-
-    before_exact = deepcopy(before)
-    after_exact = deepcopy(after)
-    for side in (before_exact, after_exact):
-        container = side["template"][0]["container"][0]
-        container.pop("image", None)
-        container["env"] = [
-            item
-            for item in container.get("env", [])
-            if item.get("name") not in ("RELEASE", "RUN_CONTROL_SHA")
-        ]
-    if before_exact != after_exact:
+    for row in document["resource_changes"]:
+        address, change = row["address"], row["change"]
+        if row.get("mode") == "data" or change["actions"] == ["no-op"]:
+            continue
+        if (
+            address not in expected
+            or change["actions"] != ["update"]
+            or change.get("replace_paths")
+        ):
+            raise ValueError("synthetic_rotation_mismatch")
+        before, after = expected.pop(address)
+        if address == SIZING:
+            # The marker mirrors the release-bound hash. Only its computed output can be unknown.
+            prior, planned = change["before"].copy(), change["after"].copy()
+            unknown = change["after_unknown"].copy()
+            output_unknown = unknown.pop("output", False)
+            if (
+                prior.pop("input") != before
+                or prior.pop("output") != before
+                or planned.pop("input") != after
+                or planned.pop("output", None) != (None if output_unknown is True else after)
+                or not _known(unknown)
+                or state_digest(prior) != state_digest(planned)
+            ):
+                raise ValueError("synthetic_rotation_mismatch")
+            continue
+        control = address == CONTROLLER
+        if not _known(change["after_unknown"]) or _rotation_shape(
+            change["before"],
+            old,
+            before,
+            prior_hash,
+            status["run_control_sha"] if control else None,
+        ) != _rotation_shape(
+            change["after"], new, after, approved_hash, revision if control else None
+        ):
+            raise ValueError("synthetic_rotation_mismatch")
+    if expected:
         raise ValueError("synthetic_rotation_mismatch")
 
 

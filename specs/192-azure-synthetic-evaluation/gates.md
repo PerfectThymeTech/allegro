@@ -1,7 +1,7 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 6
 plan: done
@@ -12,11 +12,11 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: converged
-converge_passes: 14
-converge_gap_passes: 1
+converge: in-progress
+converge_passes: 15
+converge_gap_passes: 2
 review_rounds: 35
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Gate ledger: 192-azure-synthetic-evaluation
@@ -287,3 +287,9 @@ live authorization or waiver is recorded here.
 - 2026-12-18 — review round 35: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
 - 2026-12-20 — T077/T081 integrated reconvergence on head 12d31cc against base 9a801999da5c652772969e59425e5663a849d1bf: 907 tools synthetic/terraform/validator tests passed, 50 backend synthetic contract tests passed, 26 Terraform synthetic tests passed, tools ci.py check passed 2024 tests with 5 skips, and the main-merged app shell/journey remained in the integrated tree; owner marvinbuss; no live operation, grant, publication or activation.
 - 2026-12-20 — converged after 14 passes; integrated tools, backend and Terraform checks green; publication unchanged and no activation.
+- 2026-12-21 — Local recovery for [approved offline batch](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7891711643) on 279a6e4c plus main 4dea47dd. [Cloud job](https://github.com/PerfectThymeTech/allegro/actions/runs/50660212429) failed to push. Reuse Enhanced intent 6ca46eab and existing deferrals per VII, IX-XI and XIV; T082 restores approved guards only. Retain round 36 rechecks, all human review obligations and both activation holds. Material pricing, trust and recovery decisions remain separate.
+- 2026-12-21 — T082 [rotation](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4981737044) and [profile](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4981737121): reproduced 18 accepted drift cases at plan/apply, a refused exact release change and five inconsistent profiles with matching OCI labels. Restrict rotation writes to the verified controller and, when the release changes, the exact job and release-bound sizing marker. Reject unrelated identities, grants, scopes, network, outputs, secret references and changed nested settings. Exercise image-only promotion and disabled destroy refusal. Share the smoke/suite invariant check without treating labels as provenance.
+- 2026-12-21 — T082 [receipt](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4981898212), [non-launch](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982851636) and [monitor](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4994079356): reproduced a 250 ms receipt-to-exit rejection, two false non-launch confirmations and loss of the freeze between reconcile and sampling. Separate the event clock from conservative expiry, retain the original deadline and joint exit checks, keep attempted sends sticky, require original ownership and no uncertainty, and conditionally store a newly detected threshold freeze. Stale sample writes cannot overwrite cancellation. No new persistence scheme or non-launch inference on restart.
+- 2026-12-21 — Checks on integrated sources: 950 selected tools pytest cases passed before finalizing the marker and additional test cases; final focused rerun 74 passed. Backend synthetic contracts 55 passed, including actual mocked ARM Stop transport (200/202/204 acknowledged, 400 refused, no implied exit); private Blob framing unchanged. Backend mypy 54 files, Ruff, strict modules, secrets, full-history publication and Terraform structure passed. Terraform 1.17.2 validate, 26 synthetic mocks and 107 native tests with --no-scan passed. Temporary duplicate-category vector rejected; shared test variables loaded. Preflight accepts the closed controller without run_control_sha, rejects supplied keys and delivery injects only after independent review.
+- 2026-12-21 — T077 refresh for #192 maintainer @marvinbuss versus [main](https://github.com/PerfectThymeTech/allegro/commit/4dea47ddc3e42cad5a846dc9fed4a03bad9bfdad): only int.tfvars.json and int state/bootstrap/app_environment backends, no overrides, all three effective inputs identical; matching .github tree fc3438a515e697b2a56b6b94dc2d1aa8bf3b7f9e, 26 workflows and unchanged runtime/management image inputs. Baseline, omitted, off and restored source: same 21 delivery command classes, three ordinary artifacts, evaluation calls forbidden. Five shared-state Terraform mock runs: omitted, explicit off and source rollback each 48 no-op changes, ordinary outputs unchanged, evaluation_services null or absent. No additional grant, privacy effect, provisioning, live write or cost in the disabled path. Repeat on changed inputs; check ordinary publisher controls before merge.
+- 2026-12-21 — Convergence pass 15: technical scope implemented. Hold for [one material decision](questions.md#q1-offline-cost-and-continuity-decisions). Both Python and Terraform accepted the same 0.44 for CI, backlog and combined 1000/1001-character vectors; do not rely on that estimate. A permissive same-fence snapshot replay lost cancellation on restart, not a demonstrated Blob rollback. Do not change the cost model or continuity authority without a human decision. Existing activation, exact OIDC, independent provenance and publication holds remain. Independent code/spec review, CI and human dispositions required.

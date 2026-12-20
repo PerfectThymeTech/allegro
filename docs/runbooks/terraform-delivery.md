@@ -192,6 +192,12 @@ is verified by the offline tests.
    retry a failed preservation check as a promotion. Only initial deployment
    or an explicitly reviewed, isolated release or controller image rotation
    can install a new dispatch revision. A later main commit alone cannot.
+   During rotation compare the exact controller update and, for a release
+   change, the job update. Match the approved images, release (including
+   the controller's copy of job settings), matching release-bound sizing
+   fingerprint and its Terraform marker, and dispatch revision. Reject
+   any other change, including roles, scopes, network settings, secret
+   references or outputs, at plan and again on the saved bytes.
 
    The private version 2 manifest binds `class: preserve` and `boundary_sha256`
    alongside the existing whole-configuration, run, checksum and expiry

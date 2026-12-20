@@ -237,15 +237,19 @@ def configure() -> Controller:
     }
     wall, tick = time.time(), time.monotonic()
 
-    def clock() -> float:
+    def event_time() -> float:
         actual, projected = time.time(), wall + (time.monotonic() - tick)
         require(abs(actual - projected) < 1)
-        return max(actual, projected) + 1
+        return max(actual, projected)
+
+    def clock() -> float:
+        # Advance expiry checks, never the observation ordered against ARM endTime.
+        return event_time() + 1
 
     revision = ENV["RUN_CONTROL_SHA"]
     require(REVISION.fullmatch(revision) and revision != release["control_sha"])
     record = {"release": release, "sizing": sizing, "run_control_sha": revision}
-    control = Controller(Blob(), arm, ENV["JOB_ID"], record, clock)
+    control = Controller(Blob(), arm, ENV["JOB_ID"], record, clock, event_time=event_time)
     container = {
         "name": "supervisor",
         "image": release["image"] + "@" + release["digest"],

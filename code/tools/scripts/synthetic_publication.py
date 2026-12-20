@@ -13,7 +13,14 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from synthetic_evidence import COMMIT, DIGEST, positive_int, structure_errors, valid_run_control
+from synthetic_evidence import (
+    COMMIT,
+    DIGEST,
+    positive_int,
+    release_profile_errors,
+    structure_errors,
+    valid_run_control,
+)
 from validate_environment import strict_object
 from verify_published_images import manifest
 
@@ -169,6 +176,7 @@ def verify_image(
         )
     else:
         require(not structure_errors({"mode": "retire", "release": release}))
+        require(not release_profile_errors(release))
     require(proof == release and sha(raw) == release["digest"] and len(raw) <= 65536)
     artifact_binding(release, artifact)
     document = json.loads(raw, object_pairs_hook=strict_object)

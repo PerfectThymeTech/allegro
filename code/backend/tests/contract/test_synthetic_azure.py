@@ -671,6 +671,117 @@ def test_only_deployment_can_initialize_the_frozen_slot(monkeypatch, fault):
 
 
 @pytest.mark.quick
+def test_receipt_precedes_subsecond_exit_without_extending_deadline(monkeypatch):
+    from datetime import UTC, datetime
+
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    monkeypatch.syspath_prepend(str(tools))
+    monkeypatch.syspath_prepend(str(tools / "tests"))
+    from synthetic_control import azure, execution
+    from synthetic_fixtures import (
+        RUN_CONTROL_SHA,
+        arm_responses,
+        fixed_clock,
+        synthetic_environment,
+    )
+
+    record = synthetic_environment()
+    sizing, release = record["sizing"], record["release"]
+    settings = {
+        "RELEASE": json.dumps(release),
+        "SIZING_FINGERPRINT": sizing["fingerprint"],
+        "SCHEDULE": json.dumps(sizing["schedule"]),
+        "WORKLOAD_LIMITS": json.dumps(sizing["workloads"]["ci"]),
+    }
+    monkeypatch.setattr(
+        azure,
+        "ENV",
+        {
+            **settings,
+            "ADMISSION": "frozen",
+            "JOB_SETTINGS": json.dumps(settings),
+            "RUN_CONTROL_SHA": RUN_CONTROL_SHA,
+            "COST_CONTROLS": json.dumps(sizing["cost_controls"]),
+            "JOB_ID": "job",
+            "JOB_IDENTITY": "identity",
+        },
+    )
+    clock = [fixed_clock(539.75).timestamp()]
+    monkeypatch.setattr(
+        azure, "time", SimpleNamespace(time=lambda: clock[0], monotonic=lambda: clock[0])
+    )
+    control = azure.configure()
+    arm = arm_responses()
+    deadline = fixed_clock(1800).timestamp()
+    binding = {"release": release, "requested_at": fixed_clock().timestamp(), "deadline": deadline}
+    run = {
+        "binding": binding,
+        "fence": 1,
+        "start_owner": control.owner,
+        "host_id": arm["start"]["id"],
+        "claim": {"hash": "a" * 64},
+        "receipt": None,
+        "status": "pending",
+        "cleanup": "held",
+        "stop_at": deadline,
+        "pending_calls": {},
+        "completed": release["expected_calls"],
+        "model_calls": release["expected_calls"]["model"],
+    }
+    control.operation_ack = control.operation_digest(run)
+    receipt = {
+        "binding": binding,
+        "fence": 1,
+        "fixture_hash": release["fixture_hash"],
+        "model_version": release["model_version"],
+        "counts": release["expected_counts"],
+        "checks": {"model": True, "detection": True, "pii": True},
+        "complete": True,
+        "verdict": "pass",
+    }
+    execution.finish(control, run, "receipt", receipt)
+    props = arm["execution"]["properties"]
+    props["status"] = "Succeeded"
+    clock[0] += 0.5
+    assert execution.successful_exit(run, props, control.now())[0] == fixed_clock(540).timestamp()
+    props["endTime"] = datetime.fromtimestamp(clock[0] - 0.6, UTC).isoformat()
+    with pytest.raises(ValueError):
+        execution.successful_exit(run, props, control.now())
+    clock[0] = deadline - 0.5
+    with pytest.raises(ValueError):
+        control.live(run)
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("status", [200, 202, 204, 400])
+def test_named_stop_uses_arm_transport(monkeypatch, status):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "tools"))
+    from synthetic_control import azure
+
+    events = []
+    path = "/jobs/fixture/executions/run-1/stop"
+    monkeypatch.setattr(azure, "ENV", {"JOB_ID": "/jobs/fixture"})
+    monkeypatch.setattr(azure, "identity", lambda _: "fixture")
+
+    async def transport(request):
+        assert request.url.host == "management.azure.com" and request.url.path == path
+        assert request.method == "POST" and not request.content
+        await request.extensions["trace"]("http11.send_request_headers.started", {})
+        return httpx.Response(status)
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(transport))
+    )
+    stop = partial(azure.arm, "POST", path, before_stop=lambda: events.append("checked"))
+    if status == 400:
+        with pytest.raises(ValueError):
+            stop()
+    else:
+        assert stop() == {}
+    assert events == ["checked"]
+
+
+@pytest.mark.quick
 def test_arm_start_checks_once_at_header_write(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "tools"))
     from synthetic_control import azure

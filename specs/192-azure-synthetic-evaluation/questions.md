@@ -1,11 +1,33 @@
 ---
 feature: 192-azure-synthetic-evaluation
-gate: analyze
-round: 10
-status: answered
+gate: converge
+round: 15
+status: open
 ---
 
 # Protected evaluation design decisions
+
+## Q1: Offline cost and continuity decisions
+
+**Question:** Approve A for both items below, or specify a different choice for either? This is a proposal for the next offline design revision, not a deployment or review disposition.
+
+**Recommended:** A. Price each workload by rounded Language text records and keep restart admission blocked unless independent continuity is proven. Retain the existing owner, privacy, review and activation controls.
+
+| Material decision | Evidence and proposed limit | Owner and checkpoint |
+| --- | --- | --- |
+| [Language billing](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4981898138) / [Python](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982477721) | Both validators accept 0.44 at 1,000 and 1,001 characters. The [approved formula](data-model.md#capacity-and-cost) counts documents, but [Azure](https://azure.microsoft.com/en-us/pricing/details/language/) bills started 1,000-character records per document. Define the rate per text record. Multiply both detection and PII by documents and the rounded-up record count separately for CI and backlog, including abandoned calls. With fixture prices, require 0.44 at 1,000; 0.54 for CI alone at 1,001, 0.50 for backlog alone, 0.60 for both. Reject one unit below each floor at both gates. Do not change call counts or residual pricing. | Platform cost owner: refresh evidence, sizing fingerprint and approval before any affected plan. No new spending authority. |
+| [Restart continuity](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982851556) / [non-launch](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982851636) | Real Blob doubles reject stale ETag/lease pairs. A store replaying an internally consistent earlier snapshot can lose a cancellation at the same fence; an in-process high-water counter cannot detect it after restart. Require deployment-owned, independently authenticated current-version evidence before restart admission. Without it, quarantine; permit only already-verified named cleanup. Model this offline, including same-fence rollback and loss of evidence. Never infer non-launch from a missing name. No new store, grant, boot repair or automatic reacquisition is approved. | Azure identity and delivery owners: settle the independent trust source and failure recovery in design before implementation and before lifting #250/#251. |
+
+**Alternative B:** Keep the affected path blocked and return a different
+bounded design. Do not accept the current price as sufficient or infer
+continuity. Reply once on [#193](https://github.com/PerfectThymeTech/allegro/pull/193)
+with `@copilot Q1: A` or specific instructions. Recheck affected design
+gates and deferrals before implementing a changed commitment.
+
+No proposed change to immutable OIDC subject, workflow SHA, exact request
+host, Entra audience, publication or independent build provenance. Keep
+both activation holds, all three deferred reviews, independent PR reviews,
+the independent #183 foundation and #252's exact-revision T033.
 
 ## Answered Q1: Revised offline design, T072–T077 and three review deferrals
 

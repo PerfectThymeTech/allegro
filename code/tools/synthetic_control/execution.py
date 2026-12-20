@@ -83,9 +83,10 @@ def finish(control: Controller, run: Record, operation: str, body: Record) -> No
         and run["model_calls"] == calls["model"] == control.sizing["schedule"]["model_calls"]
         and encoded(body) == encoded(expected)
     )
+    received = control.event_time()
     control.live(run)
     run["receipt"] = digest(body)
-    run["receipt_at"] = control.now()
+    run["receipt_at"] = received
 
 
 def fail(run: Record, now: float) -> None:
@@ -523,12 +524,18 @@ def monitor(control: Controller) -> None:
             reconcile(control)
             tick = time.monotonic()
             if tick >= next_sample:
-                state, _ = control.read()
+                state, tag = control.read()
                 metrics = usage.read(tick)
                 if not idle(state):
                     binding = state["run"]["binding"]
                     ref = binding["execution_ref"]
-                    account(state, control.sizing["cost_controls"], control.now())
+                    frozen = state["frozen"]
+                    if (
+                        not account(state, control.sizing["cost_controls"], control.now())
+                        and not frozen
+                    ):
+                        control.store.write(state, tag)
+                        signal(state["run"], "failure", period_exposure=state["exposure"])
                     metrics["period_exposure"] = state["exposure"]
                     if state["run"]["status"] == "pending":
                         metrics["elapsed_seconds"] = control.now() - binding["requested_at"]
