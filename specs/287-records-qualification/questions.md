@@ -2,62 +2,27 @@
 feature: 287-records-qualification
 gate: clarify
 round: 1
-status: superseded
+status: open
 ---
 
-# Superseded: original clarify round 1
+# Open question: clarify round 1 after the rewrite
 
-The [specification rewrite](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896798101)
-superseded these four questions. None were answered or counted as a completed round.
+The [four earlier questions](https://github.com/PerfectThymeTech/allegro/blob/2d8fabba08a17df775d348e2064697ee5fd4522f/specs/287-records-qualification/questions.md)
+were superseded, not answered. Only the visual decision below is open.
 
-## Q1: Outstanding timing work
+## Q1: One short runbook flow
 
-**Question:** Once both replacement controls are enforced, how should the inactive PR handle the still-open timing task T065? (FR-001)
+**Question:** Should the runbook diagram branch by action so readers can see at a glance that merging leaves recording off and activation needs a separate decision? (FR-010)
 
-Why it matters: The [merge check](../../.specify/extensions/agentic/scripts/python/gates.py#L342-L346) rejects every unchecked task, even if timing no longer blocks CI.
+Why it matters: A successful merge must not look like permission to enable recording.
 
-**Recommended:** Option A - Keep the existing merge rule and track the outstanding obligation explicitly under a separate activation issue. The owners of #118 must approve and record that change there; #287 cannot edit their tasks.
+**Recommended:** Option A - Start with “Merge or activate?” and split into two paths. End the merge path at “Still off”; show verification before human authorization on the activation path.
 
-| Option | Description |
+| Option | Layout for one diagram |
 | --- | --- |
-| A | After enforcement, require a human-approved handoff from #118 to a linked activation issue retaining T065's identity, owner, evidence and deadline. Never mark it passed on transfer. |
-| B | Keep T065 unchecked in #118 and keep that PR blocked until it passes, even after enforcement. |
+| A | Branch from the action to inactive merge proof or exact-candidate verification followed by authorization for the environment and audience. Route failures to a shared stop and recovery step. |
+| B | Stack two independent rows, merge above activation. Show each row's evidence, decision and recovery beside its outcome, with no arrow from merge to activation. |
 
-## Q2: Operator decision diagram
-
-**Question:** How should the runbook show which checks permit an inactive merge and which permit activation? (FR-010)
-
-Why it matters: An operator must see at a glance that a successful merge does not authorize recording.
-
-**Recommended:** Option A - Separate the two decisions visually and show the safe return to off.
-
-| Option | Description |
-| --- | --- |
-| A | Two parallel lanes: inactive merge proof and activation verification. Show the separate human decision after verification and failure arrows to stop or rollback. |
-| B | One top-to-bottom flow branching on intended effects, with independent stop, safe-off and authorized activation outcomes. |
-
-## Q3: Proving integration before the runtime merges
-
-**Question:** What should demonstrate that both controls work with the real conversation-records feature while its PR is still open? (FR-001)
-
-Why it matters: The [caller benchmark](https://github.com/PerfectThymeTech/allegro/blob/5f12db663b11766a830586b8f1d9ea5ecf90cbf2/code/backend/tests/load/test_record_capacity.py) and recording settings are not yet on the default branch, so fixtures alone cannot prove coverage.
-
-**Recommended:** Option A - Exercise both sides together offline without giving candidate code delivery credentials. This proves enforcement, not passing performance.
-
-| Option | Description |
-| --- | --- |
-| A | Require an isolated rehearsal against pinned revisions of both PRs, then confirm the enforced checks on the updated #182 candidate before moving timing. |
-| B | Require the runtime and benchmark to land first under all original checks; verify #287 against the landed revision before moving timing. |
-
-## Q4: Candidate identity
-
-**Question:** May the runtime image and deployment settings come from different commits if qualification covers their exact combination? (FR-007)
-
-Why it matters: [Environments pin published images](../../docs/runbooks/image-publishing.md#one-time-copy-of-the-int-tags), so checking the deployment commit alone can qualify the wrong runtime.
-
-**Recommended:** Option A - Identify both revisions and verify the actual image and settings together. This accommodates existing pins without letting evidence follow a changed candidate.
-
-| Option | Description |
-| --- | --- |
-| A | Allow distinct revisions only with proof for that exact runtime image, source and deployment configuration together. |
-| B | Require a single source commit for runtime and deployment settings as well as proof of the exact image and configuration. |
+Reply on [PR #291](https://github.com/PerfectThymeTech/allegro/pull/291)
+with `@copilot Q1: A` (recommended), `@copilot Q1: B` or a short alternative.
+This confirms the diagram only, not implementation or activation.
