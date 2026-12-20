@@ -2,10 +2,13 @@
 feature: 129-per-user-drafts
 gate: clarify
 round: 1
-status: open
+status: superseded
 ---
 
-# Open questions: clarify round 1
+# Superseded questions: original clarify round 1
+
+The [requested rewrite](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896798017)
+against the revised #129 superseded all five questions below. None was answered.
 
 Reply on [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290) with one
 comment starting with `@copilot`. Use a letter for each answer, `yes` for its

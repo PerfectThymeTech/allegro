@@ -31,8 +31,9 @@
 
 ## Notes
 
-This checks requirements coverage, not implementation. Before planning, resolve
-“How long are drafts retained” (FR-002), “When does an approver without editor
-rights gain read access?” (FR-003) and the classification of “communities,
-tools and global voice instructions” (FR-006). Confirm the proposed shell
-states and audit frequency in FR-008 and FR-018 against #129.
+This checks the first-merge requirements, not implementation. Resolve the
+“approved lifetime and role-loss policy” (FR-002), what others may learn about
+“an overlapping draft” (FR-003) and the single “accessible flow” (FR-006).
+Change kinds and per-save attribution are proposals, not prior answers.
+SC-001–003 and SC-005 cover merge evidence; SC-004 is owner qualification
+before activation, not a live benchmark for this PR.

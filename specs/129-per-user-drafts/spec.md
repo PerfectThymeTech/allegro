@@ -8,230 +8,150 @@
 
 **Status**: Draft
 
-**Input**: [#129](https://github.com/PerfectThymeTech/allegro/issues/129), part of Console v2 (#176).
-Editors need to resume work across devices and publish graph and settings edits together
-without overwriting a colleague's work or losing their own.
+**Input**: [#129](https://github.com/PerfectThymeTech/allegro/issues/129), revised 2026-12-20,
+part of Console v2 (#176). The first merge replaces two tab-local drafts with one
+management-owned draft per editor and environment. Editors can resume saved work
+and publish it together through the existing Console without building Releases.
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Resume one personal draft (Priority: P1)
+### User Story 1 - Resume and undo work (Priority: P1)
 
-As an editor, I want saved Studio and Channels edits to follow me, not a browser tab.
+As an editor, I want to resume both sets of edits and undo just the changes I choose.
 
 **Why this priority**: Signing out currently loses work, and each page publishes separately.
 
-**Independent Test**: Save on both pages at R13, end the session and reopen on another device.
+**Independent Test**: Save an agent edit and a channel setting at R13, sign out and
+resume on another device. Try reverting, discarding and saving from a stale tab.
 
 **Acceptance Scenarios**:
 
-1. **Given** no draft, **when** I save a Billing Desk voice addition and change the voice idle
-   timeout from 30 to 45 seconds, **then** both appear in one draft based on R13. Live stays R13.
-2. **Given** my session ends, **when** I sign back in, **then** both changes remain. A colleague
-   or my account in another environment sees neither change in their personal count.
-3. **Given** another tab saved first, **when** I save an older copy, **then** the save is refused,
-   the latest draft loads and I see “Your draft changed in another tab. It was reloaded.”
+1. Given both saves, when I sign back in, I see two changes against R13. My other
+   environment and another editor's personal summary show neither.
+2. Given a timeout changed from 30 to 45 seconds, saving 60 updates the same
+   change. Restoring 30 clears its marker. Discarding the remaining edit leaves live at R13.
+3. Given a newer save elsewhere, my stale save fails with guidance to reload the
+   current draft. The accepted edits survive.
 
----
+### User Story 2 - Reconcile and publish together (Priority: P1)
 
-### User Story 2 - Understand and undo changes (Priority: P1)
+As an editor, I want to review my saved changes without overwriting a colleague's work.
 
-As an editor, I want to see what differs from my base and undo only what I choose.
+**Why this priority**: Unpublished overlap is advisory, but publishing against an old base is unsafe.
 
-**Why this priority**: Counts must reflect outstanding changes, not how often I saved.
-
-**Independent Test**: Edit a timeout twice, restore its base value, then try both discard actions.
+**Independent Test**: Start two drafts at R13, publish one, then update and publish the other.
 
 **Acceptance Scenarios**:
 
-1. **Given** one changed timeout, **when** I save 60 seconds instead of 45, **then** the same
-   record shows “30 s → 60 s” and “~1”. Saving 30 removes it and its marker.
-2. **Given** two changes, **when** I confirm discarding one, **then** only that target returns
-   to its base and the pill reads “Draft R14 · 1 change”. Canceling discard changes nothing.
-3. **Given** four changes, **when** I confirm discarding the draft, **then** the entire draft
-   disappears, including its pill, button and badge. Neither live nor another draft changes.
+1. While both drafts change the same agent or setting, each owner sees a warning.
+   Once a colleague publishes R14, my provisional label advances to R15 and publication is blocked.
+2. Updating brings in unrelated live edits automatically. If two fields conflict,
+   choosing mine for one and live for the other keeps only my outstanding difference.
+3. Canceling confirmation leaves the draft intact. A successful review and publish
+   commits graph and settings together and clears only the published draft.
 
----
+### User Story 3 - Attribute saved actions safely (Priority: P1)
 
-### User Story 3 - Reconcile concurrent edits (Priority: P1)
+As an authorized auditor, I need to trace saved actions even after an edit is undone.
 
-As an editor, I want to know about overlapping work and decide which conflicting values to keep.
+**Why this priority**: Accountability must not expose prompts or settings.
 
-**Why this priority**: Another publication must not force me to discard my edits.
-
-**Independent Test**: Have two editors change the same agent, then publish one draft.
+**Independent Test**: Compare permitted audit metadata with the change count after a revert.
 
 **Acceptance Scenarios**:
 
-1. **Given** two drafts touching the same agent or setting, **when** either is read, **then**
-   both owners see the other author and affected targets, without a publication block.
-2. **Given** live advances to R14 with only unrelated edits, **when** I choose **Update draft**,
-   **then** the base becomes R14, live edits are included and only my differences remain counted.
-3. **Given** two conflicting fields, **when** I choose **Keep mine** for one and **Take R14**
-   for the other, **then** only now can I apply. The retained edit remains against R14; the
-   accepted live value no longer counts. Canceling leaves the old draft intact.
-
----
-
-### User Story 4 - Review and publish together (Priority: P1)
-
-As an editor, I want to publish exactly the saved changes I reviewed, from either page.
-
-**Why this priority**: Editors need a safe publication path before Releases ships.
-
-**Independent Test**: Review a draft containing graph and voice edits, cancel, then confirm.
-
-**Acceptance Scenarios**:
-
-1. **Given** live R13, **when** I review, **then** I see “Publishing creates revision R14.”,
-   the change count, unreachable and invalid communities, and any overlap warnings.
-2. **Given** changed voice instructions or platform rules, **when** I cancel the extra
-   confirmation, **then** nothing is published and the saved draft remains.
-3. **Given** a valid current draft and all confirmations, **when** I publish, **then** one
-   revision contains both sets of edits. My draft clears; colleagues on R13 now see an
-   update warning and a provisional R15, not a reserved R14.
-
----
-
-### User Story 5 - Trace edits without exposing content (Priority: P1)
-
-As an authorized auditor, I want to attribute saved actions even when a change is later undone.
-
-**Why this priority**: Unpublished configurations contain sensitive instructions.
-
-**Independent Test**: Compare the audit for repeated edits and a discard with the remaining changes.
-
-**Acceptance Scenarios**:
-
-1. **Given** I edit a field twice and discard it, **when** the draft audit is read, **then**
-   each saved action remains attributable even though the field no longer counts as changed.
-2. **Given** a different editor, **when** they inspect my draft, **then** they can read but
-   cannot edit, discard, update or publish it. A tester without edit rights cannot read it.
+1. Saving a change and restoring its base leaves no outstanding change, but both
+   actions remain attributable without recording either value.
+2. A non-owner cannot change or publish my work. A tester cannot retrieve draft prompts.
 
 ### Edge Cases
 
-- Concurrent first saves cannot create two personal drafts. A stale tab cannot recreate a
-  discarded or published draft, or erase a newer edit by discarding an old copy.
-- If live or the draft changes while choices or confirmation are open, reject the outdated
-  action and show the new state. Never silently accept choices against different values.
-- A deletion against an edit of the deleted item is a conflict, not an automatic deletion.
-  Never silently discard dependent edits or publish broken references.
-- A failed save must not claim success. If live already committed but audit recording is
-  pending, report the committed revision rather than invite a second publication.
+- Concurrent first saves cannot create duplicates. A stale tab cannot resurrect a discarded
+  or published draft. A failed save must not be reported as saved.
+- An edit against a live deletion requires a choice. If live or the draft changes during
+  resolution or review, refuse the stale action and let the editor refresh before retrying.
+- A committed revision with audit pending is a success. Recovery must not republish it,
+  duplicate its audit entry or delete newer work.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-- **FR-001**: The first accepted edit on Community and Agent or Settings MUST create one
-  durable draft per editor and environment based on the then-live revision. Both pages MUST
-  use that draft instead of separate publish and destructive reload paths. Calls never use drafts.
-- **FR-002**: Saved edits MUST survive sign-out, session expiry, restart and a device change.
-  Session warnings and login MUST distinguish saved edits (“Your session ended. Your draft
-  is saved.”) from unsaved input without revealing draft details before sign-in.
-  [NEEDS CLARIFICATION: How long are drafts retained, including after loss of editor rights?]
-- **FR-003**: Every draft operation MUST enforce current identity, environment, role,
-  ownership rules and protection against forged requests. Only the owning editor may write.
-  Other editors may inspect a draft and its audit; the environment's draft listing MUST
-  contain metadata only. Deny unauthorized signed-in callers with 403, including tester-only
-  users. [NEEDS CLARIFICATION: When does an approver without editor rights gain read access?]
-- **FR-004**: Every mutation MUST reject stale draft versions. Refused stale saves MUST reload
-  the current state with the notice in Story 1. Never overwrite another tab's accepted work.
-- **FR-005**: Comparing any two configurations MUST identify additions, removals and changed
-  fields consistently. A draft MUST show one record per changed target relative to its base,
-  refresh it on re-edit and remove it on restoration. Never count a colleague's live edits.
-- **FR-006**: Each record MUST identify kind, target, title, deterministic summary, difference
-  statistic, last edit time and author. Examples: “Billing Desk · voice addition” with “Added”
-  and “+2”, “Order Status → Tech Desk”, a replaced line “+1 −1”, or “Voice · idle timeout”
-  with “30 s → 45 s” and “~1”. Kinds include Agent, Handover and Channel.
-  [NEEDS CLARIFICATION: How should communities, tools and global voice instructions be classified?]
-- **FR-007**: The signed-in editor's markers MUST identify changed agents, communities,
-  handovers and settings with old and new values. Reading a colleague's draft MUST NOT
-  replace personal markers or counts.
-- **FR-008**: Refresh on page load and changes, not rapid polling. Only editors with personal
-  changes MUST see the dashed **Draft R14 · 4 changes** pill, rocket **Review and publish**
-  button and Releases **R14** badge. Use “1 change” for one. The number is always live plus
-  one, shared provisionally across drafts, never allocated by saving.
-- **FR-009**: Name the sidebar entry “Releases, draft R14, 4 changes” and hide the badge on
-  the icon rail at widths ≤1180 px. Below 768 px shorten the pill to “Draft R14” and show
-  the button icon only, retaining accessible names, count and update status.
-- **FR-010**: Follow the [issue's visual examples](https://github.com/PerfectThymeTech/allegro/issues/129)
-  in both themes. Place pill and button after search and before the separator and theme
-  control in reading and Tab order. Support click, Enter and Space, visible focus and text
-  alternatives to color. The pill opens Releases when available (#138), otherwise the
-  interim dialog. The button opens that dialog until #166.
-- **FR-011**: Confirm single-target restoration to base separately from whole-draft deletion.
-  For the latter ask “Discard your draft? All 4 changes are removed. The live revision stays
-  as it is.” with the actual count. Never change live or another draft on discard.
-- **FR-012**: On reading either draft, warn of other owners' unpublished changes to the
-  same agent or setting in this environment. Name each author and shared targets without
-  showing their values in the warning. Clear obsolete warnings and never block on them.
-- **FR-013**: If live differs from the base, show a warning dot and “Live revision changed.
-  Update your draft.” Block publishing until **Update draft** succeeds, including if live
-  changes between review and commit.
-- **FR-014**: Updating MUST combine non-overlapping edits automatically. For each conflicting
-  agent field, setting or other target, show both values and **Keep mine** / **Take R14**
-  with the actual live number. Enable **Apply** only after every choice. Apply together,
-  advance the base and recompute records and markers; never change live during update.
-- **FR-015**: The interim dialog MUST show the summary in Story 4 and disable **Publish now**
-  while stale. Preserve existing validation: invalid communities block, unreachable ones warn.
-  No release note or approval is required in this interim flow.
-- **FR-016**: For changed voice instructions or platform rules require “Publish changed
-  platform rules?” and “This can break voice or text behavior. Publish anyway?” with **Cancel**
-  and **Publish anyway**. Publication MUST require explicit confirmation for the reviewed changes.
-- **FR-017**: Publish the complete reviewed configuration only if its base is still live.
-  Assign the next revision exactly once at commit, remove only the published draft and
-  show “Published revision 14” with the actual number and “audit pending” when applicable.
-  A failed publication before commit MUST retain edits. Running conversations keep their revision.
-- **FR-018**: Record one metadata-only audit entry per saved change, discard, update or
-  publication, including author, time, action, draft, target and field as applicable. Provide
-  draft-scoped history with “You” for the actor and their name for other authorized readers.
-  Derive any descriptive values only from authorized configuration data, never from stored
-  audit content. A retry MUST NOT duplicate an entry.
-- **FR-019**: Keep drafts separate from live data and accessible only through management.
-  Operational logs MUST use fixed events with outcome and correlation identifier, never
-  prompts, setting text, change summaries, values or differences.
-- **FR-020**: Document the draft → update → publish flow, permissions, retention, operational
-  recovery and rollback in the configuration guide, management frontend, architecture,
-  configuration runbook and security guidance. Include a flow diagram.
+- **FR-001**: The first accepted save in Agent Studio (Community and Agent) or Channels
+  (Settings) starts one durable draft against the exact live revision. Both editors
+  restore the owner's saved work after sign-out, session expiry or a device change.
+- **FR-002**: Protect drafts as sensitive management data under current access and storage
+  rules. Never give the runtime draft access or delete drafts just because a role changes.
+  [NEEDS CLARIFICATION: Which approved lifetime and role-loss policy applies to saved drafts?]
+- **FR-003**: Enforce identity, editor role, ownership, environment and cross-site
+  request forgery (CSRF) checks on the server. Only the owning editor may change,
+  discard, update or publish a draft. Deny tester-only accounts access to prompts.
+  [NEEDS CLARIFICATION: What may other editors learn about an overlapping draft?]
+- **FR-004**: Reject stale writes with reload guidance. Require confirmation to restore
+  one target to base or discard the entire draft. Cancellation changes nothing;
+  neither discard changes live or another owner's work.
+- **FR-005**: Compare configurations consistently for additions, removals and edits.
+  Summarize each changed target once by kind, change, author and last edit time.
+  Recompute against the base on every save; remove reverted differences. The marker
+  contract supplies the owner's changed targets, before/after values and accessible text.
+- **FR-006**: Use the existing shell slots only for a nonempty personal draft. Show the
+  provisional next live number, count and **Review and publish**. Shorten the pill on
+  narrow screens without losing the accessible count or action. Show a badge only
+  when Releases exists. Refresh on load and change, not rapid polling.
+  [NEEDS CLARIFICATION: How should status, action and interim review form one accessible flow?]
+- **FR-007**: Warn both owners about unpublished overlap in the same environment without
+  blocking publication. When live advances, announce that an update is required and
+  block publishing. On update, merge independent edits automatically. For each conflict
+  show mine and live; apply only after every explicit choice. Cancel preserves the draft.
+  On success advance the base and recompute changes without modifying live.
+- **FR-008**: A small interim dialog summarizes the draft, provisional revision, warnings
+  and blockers. Preserve existing validation (unreachable communities warn, invalid
+  ones block) and explicit confirmation for changed voice instructions or platform rules.
+  Recheck the reviewed draft and exact live version at publication. Assign the revision
+  atomically, report the committed number and any pending audit, and remove the published
+  draft only after success. Retain work on rejection or failure before commit.
+- **FR-009**: Attribute saves, discards, updates and publication using existing audit
+  protections. Record action, actor, time, outcome and relevant identifiers only.
+  Neither audit nor logs may contain prompts, settings, summaries, differences or other content.
 
 ### Key Entities *(include if feature involves data)*
 
-- **Draft**: One owner's working graph and settings in an environment, with a base revision,
-  version and creation and last-edit times. Its provisional label is not its identity.
-- **Revision**: A committed configuration. The live revision may advance independently of a draft.
-- **Change record**: The current difference for a target, not the history of edits to it.
-- **Overlap**: Concurrent unpublished work by different owners. A **conflict** instead compares
-  the owner's edit with the change in live since the base.
-- **Audit entry**: Attribution of one saved action, independent of the current change count.
+- **Draft**: The owner's versioned graph and settings in one environment, distinct from
+  its committed base and today's live revision. Its provisional number reserves nothing.
+- **Change**: A target's current difference from base, distinct from the audit of saved actions.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: Across two editors, two environments and two devices, every accepted change
-  survives reauthentication with the correct owner, base, count and markers; no crossovers.
-- **SC-002**: In the concurrent-edit scenarios, no stale action overwrites work, no unresolved
-  conflict publishes, and each successful publication advances live by exactly one revision.
-- **SC-003**: Every saved action is attributable; no unauthorized read or write succeeds and
-  no sensitive test value appears in operational logs or audit records.
-- **SC-004**: Draft and count reads each finish in under 300 ms at the 95th percentile under
-  representative management usage, without rapid polling.
-- **SC-005**: All review, discard and conflict journeys are keyboard-completable in both
-  themes at desktop, rail and mobile widths. Meet WCAG 2.2 AA, including at least 4.5:1 text
-  contrast and 3:1 for meaningful graphics.
+- **SC-001**: Focused tests across two owners and environments show correct restoration,
+  counts and markers, zero unauthorized operations and no content in logs or audit.
+- **SC-002**: Focused tests of concurrent saves, conflict resolution, discard, failed
+  publication and recovery show no lost accepted edits, no unresolved conflict
+  published and exactly one revision per successful publish.
+- **SC-003**: Meet WCAG 2.2 AA. Demonstrate a representative keyboard-only journey from
+  draft status through update and review in both themes, with visible focus and announced state.
+- **SC-004**: Before activation, the feature owner qualifies reads and counts against the
+  proposed 300 ms p95 target under representative use. Live benchmarks are not a merge gate.
+- **SC-005**: Before merge, tests and configuration comparisons prove the feature is off
+  by default and in every environment. Absent or invalid settings, upgrade and rollback
+  preserve the current shell and publication path without new access, provisioning, writes or cost.
 
 ## Assumptions
 
-- The maintainer settled ownership, mandatory updates and advisory overlaps in #129.
-  Label, empty state, audit frequency and proposed copy follow its acceptance examples
-  pending clarification. Revision numbers, names and counts are illustrative.
-- This increment of #176 depends on the shell (#127) and shared controls and layouts
-  (#123, #124). Keep the new behavior inactive by default until separately authorized;
-  absent or invalid activation settings and rollback preserve existing workflows without
-  new access, provisioning, writes or costs.
-- **Enhanced track**: persisting sensitive prompts and allowing cross-editor reads changes
-  the privacy boundary. Planning must cover threats, failure, cost, retention and recovery,
-  with independent domain review before intent approval. No review deferral is assumed.
-- Excludes Releases history and rollback (#138), review, difference and audit lists (#154),
-  final approval and publication workflow (#166), marker rendering (#136, #137, #150),
-  Overview cards (#135, #173), draft testing (#142), search (#134) and notifications (#146).
+- **Settled in #129**: one draft per owner and environment, mandatory update on a stale
+  base and advisory unpublished overlaps. Reuse the shell and shared components (#127, #123, #124).
+- **Proposed defaults, not approvals**: Agent, Handover, Channel, Community and Tool,
+  with shared voice edits under Channel; one audit entry per accepted save including
+  a return to base. “Draft R14 · 4 changes”, wording and dimensions are illustrative.
+- **Policy proposals**: limit draft content to the owning editor, with only an overlap
+  warning for peers. Revoke access immediately on role loss. Retain until publication
+  or discard within approved retention limits. Neither broader access nor longer
+  retention is authorized; no approver role is introduced here.
+- **Enhanced track (v7)**: durable sensitive data requires threat, failure, cost and
+  recovery analysis. Identify any new storage or permissions and obtain applicable
+  independent domain reviews before intent approval. No deferral, activation or rollout
+  is authorized. Update affected behavior, data contracts and recovery guidance together.
+- Keep the comparison reusable by #138. Releases history (#138), full review UI (#154),
+  new validation and approval (#166), page-specific markers (#136, #137, #150), draft
+  testing (#142), search (#134) and notifications (#146) remain separate.

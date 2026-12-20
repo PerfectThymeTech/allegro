@@ -1,8 +1,8 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: human
-clarify: in-progress
+awaiting: agent
+clarify: pending
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-20 — clarify round 1: 5 questions posted
+- 2026-12-20 — Specification rewrite requested in [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896798017) against #129 as revised 2026-12-20 23:34 UTC. Reset clarify and all later gates; superseded the five unanswered questions from 951fa9e. Preserved owner scope, mandatory updates and advisory overlaps. No decisions inferred or implementation approved.
