@@ -2,23 +2,27 @@
 feature: 288-distinguish-chart-series
 gate: clarify
 round: 1
-status: superseded
+status: open
 ---
 
-# Superseded questions: clarify round 1
+# Open questions: clarify round 1
 
-The rewrite from the current issue #288 supersedes this question without
-an answer. The issue now requires rejection before rendering.
+The [previous Q1](https://github.com/PerfectThymeTech/allegro/blob/01712a5a8d45ff7b67f2b6f037b96763735efe51/specs/288-distinguish-chart-series/questions.md)
+was superseded without an answer. Issue #288 requires rejection before rendering.
 
-## Q1: Duplicate names in the legend and table
+## Q2: Confirm the existing Voice/Text layout
 
-**Question:** When two series names match after ignoring surrounding whitespace, should the chart reject the pair or show owner-approved replacement names in both the header legend and the matching “Show data” columns? (FR-001)
+**Question:** Should the header legend still show Voice (solid) then Text (dashed), matching the “Show data” columns Time, Voice, Text, Total? (FR-002)
 
-Why it matters: Readers need to identify each count by name without relying on colour or position.
+Why it matters: Readers should be able to match each series to its counts by name alone.
 
-**Recommended:** Option A - Reject the pair, just as for blank names. The chart cannot infer what each series means, and valid charts keep their existing layout.
+**Recommended:** Option A - This is the existing gallery layout. At 16:00, Voice 63 and Text 38 still add up to the marked peak of 101.
 
 | Option | Description |
 | --- | --- |
-| A | Reject duplicates before displaying either view. Keep the solid Voice and dashed Text keys in the header and Time, Voice, Text, Total in the keyboard-accessible gallery table. |
-| B | Use two distinct owner-approved replacements in the same order in the header and table. Supply the names and which series each identifies; reject duplicates without an approved pair. |
+| A | Confirm the unchanged layout and reading. |
+| B | Identify a mismatch in this description of the existing gallery. |
+
+Comment `@copilot Q2: A` or `@copilot Q2: B` with the correction on
+[PR #293](https://github.com/PerfectThymeTech/allegro/pull/293).
+This confirms the visual reading only, not approval to implement.
