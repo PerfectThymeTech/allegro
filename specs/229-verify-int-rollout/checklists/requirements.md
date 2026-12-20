@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Read-only evidence for an `int` rollout
+# Specification Quality Checklist: Offline rollout evidence for `int`
 
 **Purpose**: Validate specification completeness before planning.
 **Created**: 2026-12-20
@@ -6,7 +6,7 @@
 
 ## Content Quality
 
-- [x] No implementation design beyond the issue's access and reuse constraints
+- [x] Scope limited to the offline checker, redacted report, synthetic tests and guidance
 - [x] Focused on maintainer and reviewer needs
 - [x] Written for non-technical stakeholders
 - [x] All mandatory sections completed
@@ -26,12 +26,13 @@
 
 - [x] Each functional requirement has acceptance criteria
 - [x] User scenarios cover the primary flows
-- [x] Pilot targets distinguish live results from synthetic evidence
+- [x] Live access, protected invocation, real history and pilot results are not merge criteria
 - [x] No implementation design prescribed
 
 ## Notes
 
-Story 1 and SC-001 cover FR-003–004. Story 2 and SC-002–003 cover FR-001–002,
-FR-005–006 and the access limits in FR-008. Story 3 and SC-003 cover FR-007.
-SC-004 measures FR-009 only after separate authorization under FR-008.
-This checklist assesses the draft, not implementation readiness or live results.
+Story 1 and SC-001 cover the shared selector, traffic, health, pagination and
+rollout deadline (FR-003–004). Story 2 and SC-001–003 cover revision binding,
+redaction, report order, failure visibility and interpretation (FR-001, FR-005–007).
+SC-002 covers offline isolation (FR-002) across both stories. These checks assess
+the draft, not implementation or live results.

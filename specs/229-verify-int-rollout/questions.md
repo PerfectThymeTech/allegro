@@ -2,14 +2,13 @@
 feature: 229-verify-int-rollout
 gate: clarify
 round: 1
-status: open
+status: superseded
 ---
 
-# Open questions: clarify round 1
+# Superseded questions: original clarify round 1
 
-Reply on [PR #292](https://github.com/PerfectThymeTech/allegro/pull/292) in one
-comment starting with `@copilot`. Use the option letters or `yes` to accept a
-recommendation. These answers do not authorize implementation, Azure access or a pilot.
+The [requested rewrite](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7896798091)
+of #229 superseded all four questions on 2026-12-20. None was answered or counted as a completed round.
 
 ## Q1: Scope of this pull request
 
