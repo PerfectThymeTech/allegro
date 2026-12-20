@@ -1,9 +1,9 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,5 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1: 5 questions posted
 - 2026-12-20 — Specification rewrite requested in [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896798017) against #129 as revised 2026-12-20 23:34 UTC. Reset clarify and all later gates; superseded the five unanswered questions from 951fa9e. Preserved owner scope, mandatory updates and advisory overlaps. No decisions inferred or implementation approved.
 - 2026-12-20 — clarify round 1: 3 questions posted after rewrite fa040b6 (overlap disclosure, retention and role loss, single shell-to-review flow). Awaiting fresh answers; no prior answers applied.
+- 2026-12-20 — clarify round 1: 3 answered, 0 deferred by @marvinbuss in [the rewritten batch](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896975436) (A/A/A). Clarification only, not intent approval.
+- 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 16/16. Enforcing current role and binding the approved retention rule require design evidence; no new permission, duration or approval inferred.

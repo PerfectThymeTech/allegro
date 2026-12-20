@@ -2,18 +2,17 @@
 feature: 129-per-user-drafts
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 1 after the #129 rewrite
+# Answered questions: clarify round 1 after the #129 rewrite
 
 The [original five questions](https://github.com/PerfectThymeTech/allegro/blob/fa040b679a5c51ffada08c89280f84e79a9a0ed4/specs/129-per-user-drafts/questions.md)
-were superseded, not answered. No round has been completed. Answer only this batch.
+were superseded, not answered.
 
-Reply on [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290) in one
-comment starting with `@copilot`. Use a letter or `yes` for the recommendation
-for each question. For example, `@copilot Q1: A, Q2: A, Q3: A` accepts all
-three recommendations. These answers do not approve implementation or activation.
+[Maintainer response](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896975436):
+Q1: A, Q2: A, Q3: A. Recorded in the [specification](spec.md#clarifications).
+Clarification only; no implementation, activation, deployment or merge approval.
 
 ## Q1: Draft privacy and overlap warnings
 
