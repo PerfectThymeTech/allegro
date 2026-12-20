@@ -1,13 +1,13 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Requirements checklist 16/16 before and after.
 - 2026-12-20 — plan created or updated: Enhanced design from fe2bb96, separate inactive checks and qualification, evidence contract and offline rehearsal. Independent reviews outstanding; no deferral.
 - 2026-12-20 — tasks created or updated: nine unchecked tasks; integrated proof required before cutover.
+- 2026-12-20 — analyze pass 1: 2 findings posted as questions against 1f1f47d (A1 HIGH: effective caller audience; U1 HIGH: pinned measurement producer). All 10 FRs and 4 SCs mapped to nine tasks. No risks accepted. Independent runtime, infrastructure/delivery and security/privacy design reviews pending before intent approval. T065 remains outstanding.

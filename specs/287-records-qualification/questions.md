@@ -1,28 +1,52 @@
 ---
 feature: 287-records-qualification
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Answered: clarify round 1 after the rewrite
+# Open questions: analysis pass 1
 
-The [four earlier questions](https://github.com/PerfectThymeTech/allegro/blob/2d8fabba08a17df775d348e2064697ee5fd4522f/specs/287-records-qualification/questions.md)
-were superseded, not answered.
+The [runbook answer](https://github.com/PerfectThymeTech/allegro/blob/1f1f47d55857cabe02445aaae43ec0bd72c6205f/specs/287-records-qualification/questions.md)
+is recorded in [FR-010](spec.md#clarifications). The four pre-rewrite
+questions remain superseded. These two new decisions concern the
+[design at 1f1f47d](https://github.com/PerfectThymeTech/allegro/tree/1f1f47d55857cabe02445aaae43ec0bd72c6205f/specs/287-records-qualification).
 
-## Q1: One short runbook flow
+Reply on #291 in one comment, for example `@copilot Q1: A, Q2: A`.
+This resolves design findings only. Independent runtime, infrastructure
+and security/privacy design reviews are still needed before intent approval.
 
-**Question:** Should the runbook diagram branch by action so readers can see at a glance that merging leaves recording off and activation needs a separate decision? (FR-010)
+## Q1: Scope of the activation decision
 
-Why it matters: A successful merge must not look like permission to enable recording.
+**Question:** How should delivery determine which callers the owner's authorization must cover? (A1, HIGH; FR-009, T008)
 
-**Recommended:** Option A - Start with “Merge or activate?” and split into two paths. End the merge path at “Still off”; show verification before human authorization on the activation path.
+Why it matters: [#182 sets one switch for the runtime](https://github.com/PerfectThymeTech/allegro/blob/d758e53f30de6b06092bdccb173afb2cfc8a76c3/code/infra/terraform/app_environment/container_apps.tf#L47-L57).
+The [candidate record](data-model.md) names an audience but not its source.
+A dispatch label or token audience does not prove which callers are affected.
 
-| Option | Layout for one diagram |
+**Recommended:** Option A: Require authorization for the entire verified reach of the target runtime. Deny a narrower or unknown scope.
+
+| Option | Design change |
 | --- | --- |
-| A | Branch from the action to inactive merge proof or exact-candidate verification followed by authorization for the environment and audience. Route failures to a shared stop and recovery step. |
-| B | Stack two independent rows, merge above activation. Show each row's evidence, decision and recovery beside its outcome, with no arrow from merge to activation. |
+| A | Bind the effective runtime and its reviewed routing scope to the candidate and decision in the model and contract. Test narrower approvals, unknown routes and routing drift at plan and apply in T008. |
+| B | Deny activation on shared runtimes entirely. Require independent proof of an already isolated target and bind its full audience in T008. No new isolation infrastructure here. |
+| Short | Propose another enforceable rule in ten words or fewer. |
 
-**Answer:** [A, confirmed on PR #291](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896975450).
-Both paths share stop and recovery. Clarification only, not implementation
-approval or operational authorization.
+## Q2: Pinned benchmark handoff
+
+**Question:** How should the two PRs supply the per-side samples required for the offline rehearsal? (U1, HIGH; FR-005–007, T007/T009)
+
+Why it matters: [The pinned benchmark](https://github.com/PerfectThymeTech/allegro/blob/d758e53f30de6b06092bdccb173afb2cfc8a76c3/code/backend/tests/load/test_record_capacity.py#L1130-L1162)
+prints deltas and spread, not the [required measurements](contracts/qualification.md).
+The plan assumes an exporter, but T007 has no pinned producer to test against.
+Fixtures alone cannot demonstrate integration.
+
+**Recommended:** Option A: Have the #118 owner supply a reviewed test-only exporter on #182 before T007 integration. Keep both original timing assertions and all correctness checks.
+
+| Option | Design change |
+| --- | --- |
+| A | Make a pinned producer revision and matching contract tests explicit prerequisites in the plan, T007 and T009. Develop the verifier with fixtures meanwhile; neither PR needs to merge first. |
+| B | Have #287 own a test-only adapter against a reviewed result interface exposed by #118. Add adapter tests and pin that interface before T007; do not copy the workload or parse logs. |
+| Short | Propose another verified sample source in ten words or fewer. |
+
+Neither option qualifies a candidate, moves the current gate or completes T065.
