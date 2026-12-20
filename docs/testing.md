@@ -131,8 +131,10 @@ all-ref report and separate `--windows` replays out of candidate evidence.
 future work. Never infer a smaller suite from missing records.
 
 Replay uses half-open UTC windows. A quota stop or missing page leaves a
-gap, not a zero. Supply the retained inputs again at the same cutoff to
-reconcile overlaps and late retries. Reject malformed or expired slices
+gap, not a zero. Supply prior slices to resume at the first unresolved
+run. `pending_signals` distinguishes interrupted independent-check reads
+from missing job data. A retry after the cutoff cannot replace frozen
+results. Reject malformed or expired slices
 (14 days), unexpected origins and mismatched workflows. The tests neither
 upload slices nor schedule reports. Keep only sanitized evidence, not raw
 responses, logs, credentials or caller content.
@@ -161,6 +163,10 @@ not SDD. Manual runs are diagnostic. A completed failure is a timing signal,
 not a pass. A missing, ambiguous, stale, skipped or cancelled signal leaves
 required latency unavailable; never substitute the Project timestamp.
 Keep earlier attempts in runner cost, counting each execution ID once.
+Do not borrow required results from an earlier attempt or a later event
+on the same head. For dispatch, `checkout` records the observed SHA per
+job: the selected head for ordinary jobs and the resolved test merge for
+candidate history. These observations are not validation receipts.
 
 **Proposed W3 (candidate validation).** The [receipt replay](../code/tools/tests/test_ci_delivery.py)
 requires a fresh full run for every ready transition, including a second
@@ -257,7 +263,10 @@ though candidate history still fails at 19 seconds in both views.
 
 Check the compared/start counts and exclusions before interpreting a match.
 Missing outcomes, cancellations and overlapping spans leave history visible
-but cannot establish savings or agreement. Historical required Windows
+but cannot establish savings or agreement. Missing required signals also
+exclude a comparison; a skipped dispatch-only repository-history job on a PR
+does not. Keep integration work fixed and report unmatched failures without
+guessing a saving or exposing unrecognized labels. Historical required Windows
 legs count; separate nightly and manual Windows runs never do. Fixture
 results do not establish pilot coverage or justify changing validation.
 

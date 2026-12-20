@@ -8,11 +8,13 @@ import re
 import statistics
 import time
 import zipfile
+import zlib
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
+from itertools import chain
 
 from ci_observe import ACTIONS, JOBS, PHASES, _unique, _valid_phase, decode
 
@@ -112,6 +114,7 @@ class Job:
     observation_reason: str | None
     cache: str = "unknown"
     phases: list[dict] = field(default_factory=list)
+    checkout: str | None = None
 
     @property
     def leg(self) -> str:
@@ -233,6 +236,8 @@ def _job(raw: dict, run_created: str | None, workflow: str, repository: str) -> 
             name, os = "unknown", "unknown"
     elif label == "Candidate package history":
         name, os = "history", "ubuntu-24.04"
+    elif label == "Repository package history":
+        name, os = "repository-history", "ubuntu-24.04"
     elif label == "Windows validation (windows-2022)" or (
         repository == REPOSITORY and label == "Candidate history"
     ):
@@ -308,6 +313,7 @@ def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]
         row["check_run_url"] for row in rows.values() if isinstance(row.get("check_run_url"), str)
     )
     matched = []
+    dispatch = run.event == "workflow_dispatch"
     for row in rows.values():
         url = row.get("check_run_url")
         if not isinstance(url, str) or not url.startswith(prefix):
@@ -320,6 +326,8 @@ def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]
             continue
         job = run.attempts[row["run_attempt"]].jobs[row["id"]]
         notice = decode(notices) if references[url] == 1 else None
+        # On dispatch only candidate history resolves the PR test merge. Other jobs use HEAD.
+        expected = run.head if dispatch and job.name != "history" else run.tested
         if (
             not notice
             or not job.started_at
@@ -330,14 +338,21 @@ def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]
             or notice["event"] != run.event
             or notice["head"] != run.head
             or notice.get("base") != run.base
-            or (run.tested and notice["tested"] != run.tested)
+            or (expected and notice["tested"] != expected)
+            or (dispatch and job.name == "history" and notice["tested"] == run.head)
         ):
             job.observation_reason = "invalid"
             continue
         matched.append((job, notice))
     if not matched:
         return
-    identities = {(p["tested"], p["action"], p.get("draft")) for _, p in matched}
+    identities = {
+        (p["tested"], p["action"], p.get("draft"))
+        for job, p in matched
+        if not dispatch or job.name == "history"
+    }
+    if dispatch and not identities:
+        identities.add((run.tested or run.head, "workflow_dispatch", None))
     if len(identities) != 1:
         run.candidate_reason = "invalid"
         for job, _ in matched:
@@ -345,6 +360,7 @@ def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]
         return
     run.tested, run.action, run.draft = identities.pop()
     for job, notice in matched:
+        job.checkout = notice["tested"]
         job.cache = notice["cache"]
         job.phases = notice["phases"]
         job.observation_reason = None
@@ -589,7 +605,7 @@ def _sdd(reader, run, until, cutoff):
         )
         if (
             not match
-            or int(match[2]) != check.get("id")
+            or not _positive(check.get("id"))
             or check.get("name") != "SDD gates"
             or check.get("app", {}).get("slug") != "github-actions"
             or check["head_sha"] != run.head
@@ -599,8 +615,12 @@ def _sdd(reader, run, until, cutoff):
         source = reader.once(f"actions/runs/{match[1]}")
         created = _clock(source.get("created_at"))
         completed = _clock(check.get("completed_at"))
+        attempt = source.get("run_attempt")
         if (
             source["id"] != int(match[1])
+            or not _positive(attempt)
+            or not _positive(check.get("run_attempt", 1))
+            or check.get("run_attempt", 1) != attempt
             or source["path"] != ".github/workflows/sdd-gates.yml"
             or source["event"] != run.event
             or source["head_sha"] != run.head
@@ -609,11 +629,20 @@ def _sdd(reader, run, until, cutoff):
             or (run.pr and [pr["number"] for pr in source["pull_requests"]] != [run.pr])
         ):
             continue
-        matches[check["id"]] = (
+        # A check-run ID is not the Actions job ID in details_url.
+        observation = (
             (completed, _outcome(check))
-            if (completed and created <= completed <= cutoff and check["status"] == "completed")
+            if (
+                completed
+                and created <= completed <= cutoff
+                and check["status"] == "completed"
+                and source.get("status") == "completed"
+                and source.get("conclusion") == check.get("conclusion")
+            )
             else (None, None)
         )
+        if matches.setdefault(check["id"], observation) != observation:
+            return
     if len(matches) == 1:
         run.sdd_completed_at, run.sdd_conclusion = next(iter(matches.values()))
 
@@ -647,12 +676,9 @@ def _signals(run):
         run.exclusion = run.conclusion or "unfinished"
         return
     ends = []
+    latest = run.attempts[len(run.attempts)]
     for name in ("project", "harness", "dependency-review"):
-        # Partial retries can retain a previous result, but never choose between duplicates.
-        for attempt in reversed(run.attempts.values()):
-            results = [j for j in attempt.jobs.values() if j.name == name]
-            if results:
-                break
+        results = [j for j in latest.jobs.values() if j.name == name]
         if len(results) != 1:
             run.exclusion = name
             return
@@ -696,6 +722,19 @@ def _read_run(reader, raw, result, inventories):
         if n < len(run.attempts):
             earlier.append(reader.get(path))
         pages[n] = reader.pages(path + "/jobs", "jobs")
+    for record in chain(earlier, chain.from_iterable(pages.values())):
+        for item in (record, *(record.get("steps") or [])):
+            if any(
+                _clock(item.get(key)) and item[key] > result.cutoff
+                for key in (
+                    "created_at",
+                    "started_at",
+                    "completed_at",
+                    "updated_at",
+                    "run_started_at",
+                )
+            ):
+                raise Incomplete
     result.runs[run.id] = normalize_run(raw, pages, earlier=earlier, **options)
     for jobs in pages.values():
         for job in jobs:
@@ -710,8 +749,9 @@ def _read_run(reader, raw, result, inventories):
                 annotations[int(check)] = reader.pages(f"check-runs/{check}/annotations")
     run = normalize_run(raw, pages, earlier=earlier, annotations=annotations, **options)
     result.runs[run.id] = run
-    if run.tested:
-        blob = reader.once(f"contents/.github/workflows/{reader.workflow}", ref=run.tested)
+    revision = run.head if run.event == "workflow_dispatch" else run.tested
+    if revision:
+        blob = reader.once(f"contents/.github/workflows/{reader.workflow}", ref=revision)
         if reader.repository == REPOSITORY and blob.get("path") != raw["path"]:
             raise Incomplete
         _inventory(run, blob["sha"], inventories)
@@ -730,6 +770,32 @@ class Slice:
     unfinished: list[int] = field(default_factory=list)
     cursor: int | None = None
     schema: int = 1
+    pending_signals: list[int] = field(default_factory=list)
+
+
+def _at_cutoff(reader, raw, cutoff):
+    """Walk back a retry chain without reading jobs from a future attempt."""
+    number = raw["run_attempt"]
+    if not _positive(number) or number > 1000 or not _positive(raw["id"]):
+        raise Incomplete
+    current = raw
+    while _clock(current.get("updated_at")) and current["updated_at"] > cutoff:
+        if number == 1:
+            raise Incomplete
+        number -= 1
+        current = reader.get(f"actions/runs/{raw['id']}/attempts/{number}")
+        if (
+            current.get("run_attempt") != number
+            or not _matches_source(current, reader.repository, reader.workflow)
+            or any(
+                current[k] != raw[k]
+                for k in ("id", "workflow_id", "event", "head_sha", "created_at")
+            )
+        ):
+            raise Incomplete
+    if not _clock(current.get("updated_at")):
+        raise Incomplete
+    return current
 
 
 def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
@@ -743,6 +809,8 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
     if reader.workflow == WINDOWS:
         inventories = {}
     cache = {}
+    resume = None
+    frozen = {}
     for old in sorted(previous, key=lambda s: s.cutoff):
         if (
             old.repository == reader.repository
@@ -750,11 +818,18 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
             and old.cutoff <= cutoff
             and _seconds(old.cutoff, cutoff) < 14 * 86400
         ):
+            same_window = (old.start, old.end) == (start, end)
+            if same_window:
+                resume = old.cursor
+            gaps = set(old.gaps)
+            pending = set(old.pending_signals)
             for key, run in old.runs.items():
-                if key in old.unfinished:
+                if f"run:{key}" in gaps and key not in pending:
                     cache.pop(key, None)
                 else:
                     cache[key] = run
+                    if same_window and old.cutoff == cutoff and key not in pending:
+                        frozen[key] = run
     errors = (Incomplete, ValueError, TypeError, KeyError, AttributeError, IndexError)
     try:
         records = reader.discover(start, end)
@@ -766,49 +841,88 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
     windows = {}
     for raw in reversed(records):
         key = raw.get("event"), raw.get("head_sha")
-        later, next_id = following.get(key, (cutoff, None))
+        # A later occurrence outside this slice cannot lend its independent check.
+        later, next_id = following.get(key, (end, None))
         if later == raw["created_at"] and next_id is not None:
             windows[next_id] = later
         windows[raw["id"]] = later
         following[key] = raw["created_at"], raw["id"]
+    if resume is not None:
+        index = next((n for n, r in enumerate(records) if r["id"] == resume), 0)
+        records = records[index:] + records[:index]
     for raw in sorted(records, key=lambda r: r["id"] in cache):
         i = raw["id"]
+        refreshing = False
         try:
             if not start <= raw["created_at"] < end or not _matches_source(
                 raw, reader.repository, reader.workflow
             ):
                 raise Incomplete
             old = cache.get(i)
-            if (
+            pulls = raw.get("pull_requests") or []
+            pr = pulls[0] if raw["event"] == "pull_request" and len(pulls) == 1 else {}
+            same_run = (
                 old
                 and old.event == raw["event"]
                 and old.head == raw["head_sha"]
                 and old.workflow_id == raw["workflow_id"]
                 and old.created_at == raw["created_at"]
+                and old.pr == pr.get("number")
+                and old.base == _sha((pr.get("base") or {}).get("sha"))
+            )
+            frozen_retry = (
+                same_run
+                and frozen.get(i) is old
+                and raw["updated_at"] > cutoff
+                and raw["run_attempt"] > len(old.attempts)
+            )
+            if not frozen_retry:
+                raw = _at_cutoff(reader, raw, cutoff)
+            unchanged = frozen_retry or (
+                same_run
+                and old.conclusion is not None
                 and len(old.attempts) == raw["run_attempt"]
                 and old.conclusion == raw["conclusion"]
                 and old.attempts[len(old.attempts)].updated_at == raw["updated_at"]
-            ):
+            )
+            if unchanged:
                 run = deepcopy(old)
                 _inventory(run, run.workflow_sha, inventories)
-            elif raw["updated_at"] > cutoff:
-                raise Incomplete
             else:
                 run = _read_run(reader, raw, result, inventories)
             result.runs[i] = run
-            if run.event in ("pull_request", "merge_group") and run.conclusion != "cancelled":
+            # During a quota continuation, reuse completed lookups at this exact cutoff.
+            # A fresh pass still refreshes independent signals even for unchanged runs.
+            resumed = (
+                (resume is not None or frozen_retry)
+                and unchanged
+                and frozen.get(i) is old
+                and (not run.sdd_completed_at or run.sdd_completed_at < windows[i])
+            )
+            if (
+                not resumed
+                and run.event in ("pull_request", "merge_group")
+                and run.conclusion != "cancelled"
+            ):
+                refreshing = True
                 _sdd(reader, run, windows[i], cutoff)
+                refreshing = False
             _signals(run)
             if not run.conclusion or run.exclusion == "sdd":
                 result.unfinished.append(i)
         except errors:
             if i in result.runs:
                 _signals(result.runs[i])
+                if refreshing:
+                    # Independent checks can be retried without paying for settled jobs again.
+                    result.pending_signals.append(i)
             result.gaps.append(f"run:{i}" if _positive(i) else "invalid")
             if _positive(i):
                 result.cursor = result.cursor or i
                 result.unfinished.append(i)
     result.runs = dict(sorted(result.runs.items(), key=lambda item: (item[1].created_at, item[0])))
+    result.unfinished.sort()
+    result.pending_signals.sort()
     return result
 
 
@@ -844,12 +958,17 @@ def read_artifact(content, artifact, source, repository, cutoff):
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             (entry,) = archive.infolist()
-            if entry.filename != "delivery.json" or entry.file_size > MAX_SLICE:
+            if (
+                entry.filename != "delivery.json"
+                or entry.file_size > MAX_SLICE
+                or entry.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+            ):
                 raise ValueError("Invalid reporting archive")
             with archive.open(entry) as stream:
-                return load_slice(stream.read(MAX_SLICE + 1), repository=repository, cutoff=cutoff)
-    except zipfile.BadZipFile, RuntimeError, OSError:
+                payload = stream.read(MAX_SLICE + 1)
+    except zipfile.BadZipFile, RuntimeError, OSError, EOFError, ValueError, zlib.error:
         raise ValueError("Invalid reporting archive") from None
+    return load_slice(payload, repository=repository, cutoff=cutoff)
 
 
 def dump_slice(data: Slice) -> bytes:
@@ -920,11 +1039,16 @@ def _restore_run(values, repository):
         )
         jobs = {}
         for key, row in attempt.jobs.items():
+            # Older v1 slices predate explicit per-job checkout observations.
+            row.setdefault("checkout", None)
             job = _record(Job, row)
+            _require(job.checkout is None or _sha(job.checkout))
             _require(_positive(job.id) and str(job.id) == key and job.id not in seen)
             seen.add(job.id)
             _require(
-                (job.name, job.os) in JOBS.values() or (job.name, job.os) == ("unknown", "unknown")
+                (job.name, job.os) in JOBS.values()
+                or (job.name, job.os)
+                in (("unknown", "unknown"), ("repository-history", "ubuntu-24.04"))
             )
             _require(job.cache in ("hit", "miss", "partial", "not-applicable", "unknown"))
             _require(
@@ -951,7 +1075,9 @@ def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
     """Decode only the closed numeric and enumerated schema; never extract files."""
     _require(len(content) <= MAX_SLICE)
     try:
-        data = _record(Slice, json.loads(content, object_pairs_hook=_unique))
+        values = json.loads(content, object_pairs_hook=_unique)
+        values.setdefault("pending_signals", [])
+        data = _record(Slice, values)
         _require(data.workflow in (FOUNDATION, WINDOWS))
         _require(data.repository == repository and type(data.schema) is int and data.schema == 1)
         _require(all(_clock(t) for t in (data.start, data.end, data.cutoff, cutoff)))
@@ -962,6 +1088,11 @@ def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
         )
         _require(data.cursor is None or _positive(data.cursor))
         _require(isinstance(data.unfinished, list) and all(_positive(i) for i in data.unfinished))
+        _require(
+            isinstance(data.pending_signals, list)
+            and all(_positive(i) for i in data.pending_signals)
+            and set(data.pending_signals) <= set(data.unfinished)
+        )
         _require(
             isinstance(data.gaps, list)
             and all(
@@ -1013,7 +1144,18 @@ def _metric(samples, comparable):
 def _executed(run):
     for attempt in run.attempts.values():
         for job in attempt.jobs.values():
+            if _not_applicable(run, job):
+                continue
             yield attempt.number, job
+
+
+def _not_applicable(run, job):
+    return (
+        job.name == "repository-history"
+        and run.event != "workflow_dispatch"
+        and job.conclusion == "skipped"
+        and job.execution_s in (None, 0)
+    )
 
 
 def _cost(runs):
@@ -1074,7 +1216,7 @@ def _summarize(runs, incomplete):
             and set(r.required)
             <= {
                 j.leg
-                for _, j in _executed(r)
+                for j in r.attempts[len(r.attempts)].jobs.values()
                 if j.conclusion in ("success", "failure", "timed_out")
             }
             for r in group
@@ -1141,58 +1283,41 @@ def _summarize(runs, incomplete):
 
 
 _VARIABLE = {
-    "native": {"quick", "browser", "docs"},
+    "native": {"quick", "browser", "docs", "integration"},
     "images": {"images"},
     "terraform": {"terraform"},
     "e2e": {"journey"},
 }
 
 
-def _span_problem(job, spans):
-    """Only disjoint, job-relative leaves are subtractable. All other time stays fixed."""
+def _span_problem(job, span, last):
+    """Only disjoint, job-relative leaves are subtractable."""
+    if not isinstance(span, dict) or span.keys() != {"bucket", "start_ms", "end_ms", "failures"}:
+        return "invalid-span"
+    bucket, start, end = span["bucket"], span["start_ms"], span["end_ms"]
     if (
-        job.execution_s is None
-        or job.reason
-        or job.conclusion not in ("success", "failure", "timed_out")
+        type(start) is not int
+        or type(end) is not int
+        or not 0 <= start < end <= job.execution_s * 1000
     ):
+        return "invalid-span"
+    if start < last:
+        return "overlap"
+    if type(span["failures"]) is not int or not 0 <= span["failures"] < 2**31:
         return "unknown-outcome"
-    if not isinstance(spans, list) or (not spans and job.name in _VARIABLE):
-        return "missing-span"
-    last = 0
-    failed = False
-    for span in spans:
-        if not isinstance(span, dict) or span.keys() != {
-            "bucket",
-            "start_ms",
-            "end_ms",
-            "failures",
-        }:
-            return "invalid-span"
-        bucket, start, end = span["bucket"], span["start_ms"], span["end_ms"]
-        if not isinstance(bucket, str) or (
-            bucket != "fixed" and bucket not in _VARIABLE.get(job.name, ())
-        ):
-            return "invalid-span"
-        if (
-            type(start) is not int
-            or type(end) is not int
-            or not 0 <= start < end <= job.execution_s * 1000
-        ):
-            return "invalid-span"
-        if start < last:
-            return "overlap"
-        if type(span["failures"]) is not int or not 0 <= span["failures"] < 2**31:
-            return "unknown-outcome"
-        failed |= span["failures"] > 0
-        last = end
-    if spans and failed != (job.conclusion != "success"):
-        return "unknown-outcome"
+    if not isinstance(bucket, str) or (
+        bucket != "fixed" and bucket not in _VARIABLE.get(job.name, ())
+    ):
+        return "unmatched"
     return None
 
 
 def _shadow_run(run, observations):
     from ci_impact import BUCKETS, FALLBACKS, VERSION, Selection
 
+    # Re-derive signal eligibility from the matched evidence, not cached report totals.
+    run = replace(run)
+    _signals(run)
     cost = _cost([run])
     row = dict(
         run=run.id,
@@ -1257,31 +1382,61 @@ def _shadow_run(run, observations):
         if attempt.reason or attempt.conclusion not in ("success", "failure", "timed_out"):
             row["exclusion"] = row["exclusion"] or "unknown-outcome"
         for job in attempt.jobs.values():
+            if _not_applicable(run, job):
+                continue
             if job.id in seen or (
                 job.name in (*_VARIABLE, "history") and job.leg not in run.required
             ):
                 return row | {"exclusion": "identity"}
             seen.add(job.id)
-            parts = spans.get(job.id, [] if job.name not in _VARIABLE else None)
-            problem = _span_problem(job, parts)
+            parts = spans.get(job.id, [])
             offset = _seconds(run.created_at, job.started_at)
-            if problem or offset is None:
-                row["exclusion"] = row["exclusion"] or problem or "unknown-outcome"
+            if (
+                offset is None
+                or job.execution_s is None
+                or job.reason
+                or job.conclusion not in ("success", "failure", "timed_out")
+            ):
+                row["exclusion"] = row["exclusion"] or "unknown-outcome"
+                if job.conclusion in ("failure", "timed_out") and job.name != "project":
+                    row["failures"]["unmatched"] += 1
                 continue
+            if not isinstance(parts, list) or (not parts and job.name in _VARIABLE):
+                row["exclusion"] = row["exclusion"] or "missing-span"
+                if job.conclusion != "success":
+                    row["failures"]["unmatched"] += 1
+                continue
+            if any(
+                step.id in ("audit", "image-audit", "scan") and step.outcome != "success"
+                for step in job.steps
+            ):
+                row["exclusion"] = row["exclusion"] or "unknown-outcome"
             if not parts and job.conclusion != "success" and job.name != "project":
                 # A fixed failure with no phase detail is timed at job completion.
                 row["failures"]["fixed"] += 1
                 actual.append(offset + job.execution_s)
                 projected.append(offset + job.execution_s)
-            prior_ms = 0
+            prior_ms = last = 0
+            failed = False
             for part in parts:
+                problem = _span_problem(job, part, last)
+                if problem:
+                    row["exclusion"] = row["exclusion"] or problem
+                    if problem == "unmatched":
+                        last = part["end_ms"]
+                        if part["failures"]:
+                            failed = True
+                            row["failures"]["unmatched"] += part["failures"]
+                    continue
+                last = part["end_ms"]
                 bucket = part["bucket"]
                 omitted = (
-                    bucket != "fixed"
+                    bucket not in ("fixed", "integration")
                     and "full" not in selection.buckets
                     and bucket not in selection.buckets
                 )
                 if count := part["failures"]:
+                    failed = True
                     row["failures"][bucket] += count
                     actual.append(offset + part["end_ms"] / 1000)
                     if omitted:
@@ -1290,6 +1445,10 @@ def _shadow_run(run, observations):
                         projected.append(offset + (part["end_ms"] - prior_ms) / 1000)
                 if omitted:
                     prior_ms += part["end_ms"] - part["start_ms"]
+            if parts and failed != (job.conclusion != "success"):
+                row["exclusion"] = row["exclusion"] or "unknown-outcome"
+                if not failed:
+                    row["failures"]["unmatched"] += 1
             removed_ms += prior_ms
     if run.sdd_conclusion in ("failure", "timed_out"):
         failure = _seconds(run.created_at, run.sdd_completed_at)
@@ -1298,6 +1457,8 @@ def _shadow_run(run, observations):
         actual.append(failure)
         projected.append(failure)
         row["failures"]["fixed"] += 1
+    if run.required_s is None:
+        row["exclusion"] = row["exclusion"] or run.exclusion or "missing-signal"
     if row["exclusion"]:
         return row
     if run.conclusion != "success" and not actual:

@@ -1,7 +1,9 @@
 """Offline replay of Foundation run and per-attempt job responses."""
 
+import io
 import json
 import re
+import zipfile
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -519,7 +521,7 @@ def shadow_fixture(delivery, blob=COMBINED, *, run_id=103):
     add("Linux image health and browser smoke", 8, 60, [span("images", 5, 25)])
     add("Terraform tests, structure and security scan", 5, 60, [span("terraform", 5, 25)])
     add("In-process end-to-end journey", 6, 60, [span("journey", 0, 20)])
-    add("Harness checks", 4, 12, [])
+    add("Harness checks", 4, 4, [])
     legs = CORE
     if NATIVE_WINDOWS in RECEIPT_SLOTS[blob]:
         add("Native checks (windows-2022)", 5, 60, [span("quick", 0, 10, 1)])
@@ -527,6 +529,9 @@ def shadow_fixture(delivery, blob=COMBINED, *, run_id=103):
     if HISTORY in RECEIPT_SLOTS[blob]:
         add("Candidate package history", 1, 18, [span("fixed", 0, 18, 1)])
         legs += ("history",)
+    add("Dependency review", 4, 4, [])
+    add("Project checks", 70, 4, [])
+    jobs[-1]["conclusion"] = "failure"
     run = delivery.normalize_run(
         raw,
         {1: jobs},
@@ -537,6 +542,9 @@ def shadow_fixture(delivery, blob=COMBINED, *, run_id=103):
     )
     run.draft = True
     run.action = "opened"
+    run.sdd_completed_at = stamp(75)
+    run.sdd_conclusion = "success"
+    delivery._signals(run)
     data = delivery.Slice(REPO, START, END, END, runs={run_id: run})
     evidence = dict(
         head=run.head,
@@ -558,7 +566,12 @@ def test_shadow_fixture_has_independent_cost_and_failure_oracles(delivery, blob)
     evidence = observations[103, 1]
     assert evidence["selection"].buckets == ("docs",)
     assert jobs.keys() == evidence["spans"].keys()
-    assert {job.leg for job in jobs.values()} == {*run.required, "harness"}
+    assert {job.leg for job in jobs.values()} == {
+        *run.required,
+        "harness",
+        "dependency-review",
+        "project",
+    }
     windows = NATIVE_WINDOWS in RECEIPT_SLOTS[blob]
     history = HISTORY in RECEIPT_SLOTS[blob]
     assert sum(j.execution_s for j in jobs.values()) == 252 + 60 * windows + 18 * history
@@ -711,6 +724,88 @@ def test_shadow_excludes_separate_windows_and_non_drafts(delivery):
     data, inputs = shadow_fixture(delivery)
     data.runs[103].draft = False
     assert not delivery.report(data, shadow=inputs)["shadow"]["runs"]
+
+
+@pytest.mark.parametrize("missing", ["sdd", "harness", "dependency-review", "project"])
+def test_shadow_requires_all_independent_results_even_with_known_misses(delivery, missing):
+    data, inputs = shadow_fixture(delivery)
+    run = data.runs[103]
+    if missing == "sdd":
+        run.sdd_completed_at = run.sdd_conclusion = None
+    else:
+        job = next(j for j in run.attempts[1].jobs.values() if j.name == missing)
+        job.conclusion = "skipped"
+    # Even a previously computed latency cannot stand in for the actual signal.
+    assert run.required_s is not None
+    shadow = delivery.report(data, shadow=inputs)["shadow"]
+    row = shadow["runs"][0]
+    assert row["exclusion"] and row["projected_minutes"] is None
+    assert row["misses"] == {"quick": 2}
+    assert shadow["cohorts"][0]["compared"] == 0
+
+
+def test_shadow_ignores_only_the_inapplicable_dispatch_history_job(delivery):
+    data, inputs = shadow_fixture(delivery)
+    run = data.runs[103]
+    job = delivery._job(
+        dict(
+            id=9999,
+            name="Repository package history",
+            conclusion="skipped",
+            created_at=run.created_at,
+            started_at=run.created_at,
+            completed_at=run.created_at,
+        ),
+        run.created_at,
+        delivery.FOUNDATION,
+        REPO,
+    )
+    run.attempts[1].jobs[job.id] = job
+    row = delivery.report(data, shadow=inputs)["shadow"]["runs"][0]
+    assert row["exclusion"] is None
+    assert row["projected_minutes"] == pytest.approx(185 / 60)
+    assert row["actual_first_failure_s"] == 19
+    assert delivery.load_slice(delivery.dump_slice(data), repository=REPO, cutoff=END) == data
+    job.name = "unknown"
+    assert delivery.report(data, shadow=inputs)["shadow"]["runs"][0]["exclusion"]
+
+
+def test_unmatched_integration_failure_stays_visible_without_false_savings(delivery):
+    data, inputs = shadow_fixture(delivery, UBUNTU)
+    job = data.runs[103].attempts[1].jobs[10303]
+    job.conclusion = "failure"
+    # The measured journey portion passed, but another integration check failed.
+    row = delivery.report(data, shadow=inputs)["shadow"]["runs"][0]
+    assert row["failures"]["unmatched"] == 1 and row["misses"] == {"quick": 2}
+    assert row["projected_minutes"] is None and row["would_miss"] is None
+    assert row["exclusion"] == "unknown-outcome"
+
+
+def test_shadow_preserves_separate_integration_failure_and_skipped_audit(delivery):
+    data, inputs = shadow_fixture(delivery, UBUNTU)
+    spans = inputs[103, 1]["spans"][10300]
+    spans[-1]["failures"] = 0
+    spans.append(dict(bucket="integration", start_ms=41000, end_ms=44000, failures=1))
+    row = delivery.report(data, shadow=inputs)["shadow"]["runs"][0]
+    assert row["failures"] == {"quick": 2, "integration": 1}
+    assert row["misses"] == {"quick": 2} and not row["would_miss"]
+    assert row["projected_first_failure_s"] == 29
+    data.runs[103].attempts[1].jobs[10300].steps.append(
+        delivery.Step("audit", 1, None, None, "skipped", None, "unavailable")
+    )
+    row = delivery.report(data, shadow=inputs)["shadow"]["runs"][0]
+    assert row["projected_minutes"] is None and row["misses"] == {"quick": 2}
+
+
+def test_shadow_keeps_known_misses_when_a_sibling_span_is_unmatched(delivery):
+    data, inputs = shadow_fixture(delivery, UBUNTU)
+    parts = inputs[103, 1]["spans"][10300]
+    parts.append(dict(bucket="not-a-known-fixture", start_ms=45000, end_ms=46000, failures=3))
+    row = delivery.report(data, shadow=inputs)["shadow"]["runs"][0]
+    assert row["exclusion"] and row["projected_minutes"] is None
+    assert row["misses"] == {"quick": 2}
+    assert row["failures"] == {"quick": 2, "docs": 1, "unmatched": 3}
+    assert "not-a-known-fixture" not in json.dumps(row)
 
 
 def test_shadow_aggregates_only_eligible_runs_in_matching_inventories(delivery):
@@ -977,6 +1072,94 @@ def test_independent_results_and_first_failure(delivery):
     assert runs[105].required_s is None and runs[105].exclusion == "cancelled"
 
 
+def test_narrow_window_never_borrows_the_next_same_head_event(delivery):
+    history = History()
+    page = history.checks["3" * 40]
+    page["check_runs"].pop()  # Only the later ready event has an independent result.
+    page["total_count"] = 1
+    data = delivery.collect(
+        delivery.Reader(REPO, history), START, "2026-12-16T12:05:00Z", cutoff=END
+    )
+    run = data.runs[103]
+    assert 104 not in data.runs and run.project_s == 120
+    assert run.required_s is None and run.exclusion == "sdd"
+
+
+def test_final_attempt_cannot_borrow_old_project_or_other_required_results(delivery):
+    history = History()
+    run = collect(delivery, history).runs[101]
+    assert run.project_s == 2790 and run.required_s is None and run.exclusion == "harness"
+    history.jobs["101/2"]["jobs"].pop()
+    history.jobs["101/2"]["total_count"] -= 1
+    run = collect(delivery, history).runs[101]
+    assert run.project_s is run.required_s is None and run.exclusion == "project"
+    assert run.first_failure_s == 2390
+
+
+def test_check_id_is_not_a_job_id_and_stale_sdd_attempt_is_not_current(delivery):
+    history = History()
+    check = history.checks["3" * 40]["check_runs"][0]
+    check["id"] = 99999
+    assert collect(delivery, history).runs[104].required_s == 180
+    history.details["503"]["run_attempt"] = 2
+    assert collect(delivery, history).runs[104].required_s is None
+    check["run_attempt"] = 2
+    assert collect(delivery, history).runs[104].required_s == 180
+
+
+def test_repeated_check_identity_with_conflicting_results_is_not_evidence(delivery):
+    history = History()
+    page = history.checks["3" * 40]
+    page["check_runs"].append(dict(page["check_runs"][0], conclusion="failure"))
+    page["total_count"] += 1
+    page["check_runs"].reverse()
+    assert collect(delivery, history).runs[104].required_s is None
+
+
+def test_cache_cannot_reassign_a_run_to_another_pr(delivery):
+    history = History()
+    prior = collect(delivery, history)
+    history.runs[1]["pull_requests"][0]["number"] = 8
+    run = collect(delivery, history, previous=[prior]).runs[104]
+    assert run.pr == 8 and run.required_s is None
+
+
+def test_dispatch_joins_head_jobs_and_resolved_merge_history_without_swapping_them(delivery):
+    raw = dict(History().runs[2], event="workflow_dispatch", pull_requests=[])
+    jobs = History().jobs["103/1"]["jobs"]
+    native, history = jobs[0], jobs[7]
+    history["check_run_url"] = native["check_run_url"].replace("3011", "3018")
+    annotations = {}
+    for job, name, tested in ((native, "native", raw["head_sha"]), (history, "history", "4" * 40)):
+        payload = dict(
+            run=103,
+            attempt=1,
+            job=name,
+            os="ubuntu-24.04",
+            head=raw["head_sha"],
+            tested=tested,
+            event="workflow_dispatch",
+            action="workflow_dispatch",
+            cache="unknown",
+            phases=[],
+        )
+        annotations[job["id"]] = [
+            dict(title="delivery-v1", annotation_level="notice", message=json.dumps(payload))
+        ]
+    run = delivery.normalize_run(raw, {1: jobs}, repository=REPO, annotations=annotations)
+    assert run.tested == "4" * 40 and run.candidate_reason is None
+    assert run.attempts[1].jobs[3011].checkout == raw["head_sha"]
+    assert run.attempts[1].jobs[3018].checkout == run.tested
+    for key, wrong in ((3011, "4" * 40), (3018, raw["head_sha"])):
+        bad = deepcopy(annotations)
+        notice = bad[key][0]
+        notice["message"] = json.dumps(json.loads(notice["message"]) | {"tested": wrong})
+        run = delivery.normalize_run(
+            raw, {1: jobs}, repository=REPO, annotations=bad, tested="4" * 40
+        )
+        assert run.attempts[1].jobs[key].observation_reason == "invalid"
+
+
 @pytest.mark.parametrize(
     "defect", ["old", "other-pr", "workflow", "app", "duplicate", "skipped", "pending"]
 )
@@ -1057,6 +1240,103 @@ def test_partial_read_is_explicit_and_resumable(delivery):
     assert len(history.calls) == 2 and partial.gaps
     assert "incomplete" in delivery.markdown(delivery.report(partial)).lower()
     assert not collect(delivery, history, previous=[partial]).gaps
+
+
+@pytest.mark.parametrize("advance", [False, True])
+def test_quota_passes_progress_past_unresolved_independent_checks(delivery, advance):
+    history = burst(10)
+    for raw in history.runs:
+        raw.update(
+            event="pull_request", pull_requests=[{"number": 7}], head_sha=f"{raw['id']:040x}"
+        )
+    prior = []
+    for hour in range(8):
+        history.calls.clear()
+        cutoff = f"2026-12-21T0{hour}:00:00Z" if advance else END
+        data = delivery.collect(
+            delivery.Reader(REPO, history, limit=12), START, END, cutoff=cutoff, previous=prior
+        )
+        assert len(history.calls) <= 12
+        prior = [delivery.load_slice(delivery.dump_slice(data), repository=REPO, cutoff=cutoff)]
+        if not data.gaps:
+            break
+    assert not data.gaps and data.cursor is None
+    assert len(data.runs) == len(data.unfinished) == 10
+    reference = delivery.collect(delivery.Reader(REPO, history), START, END, cutoff=cutoff)
+    assert delivery.report(data) == delivery.report(reference)
+
+
+def test_post_cutoff_retry_preserves_frozen_observations(delivery):
+    history = History()
+    original = collect(delivery, history)
+    raw = history.runs[3]
+    history.details["102/attempts/1"] = raw.copy()
+    raw.update(run_attempt=2, conclusion="failure", updated_at="2026-12-22T00:00:00Z")
+    for prior in ([original], []):
+        frozen = collect(delivery, history, previous=prior)
+        assert frozen == original
+        assert "actions/runs/102/attempts/2/jobs" not in history.calls
+    history.jobs["102/2"] = {"total_count": 0, "jobs": []}
+    later = delivery.collect(
+        delivery.Reader(REPO, history),
+        START,
+        END,
+        cutoff="2026-12-23T00:00:00Z",
+        previous=[original],
+    )
+    assert later.runs[102].retries == 1 and later.runs[102].conclusion == "failure"
+    assert original.runs[102].retries == 0
+
+
+def test_post_cutoff_retry_does_not_leak_earlier_attempt_job_clocks(delivery):
+    history = History()
+    raw = history.runs[3]
+    history.details["102/attempts/1"] = raw.copy()
+    raw.update(run_attempt=2, updated_at="2026-12-22T00:00:00Z")
+    history.jobs["102/1"]["jobs"][-1]["completed_at"] = "2026-12-22T00:00:00Z"
+    frozen = collect(delivery, history)
+    assert "run:102" in frozen.gaps
+    assert "2026-12-22" not in delivery.dump_slice(frozen).decode()
+
+
+def test_gap_resume_does_not_mask_a_new_same_head_occurrence(delivery):
+    history = History()
+    history.checks["3" * 40]["check_runs"].pop()
+    history.checks["3" * 40]["total_count"] = 1
+    ready = history.runs.pop(1)
+    prior = collect(delivery, history)
+    assert prior.runs[103].required_s == 780
+    prior.cursor = 105
+    prior.gaps = ["run:105"]
+    prior.unfinished = [105]
+    history.runs.append(ready)
+    resumed = collect(delivery, history, previous=[prior])
+    assert resumed.runs[103].required_s is None and resumed.runs[104].required_s == 180
+
+
+def test_bad_deflate_stream_has_a_fixed_archive_error(delivery):
+    data = collect(delivery, History())
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("delivery.json", delivery.dump_slice(data))
+    content = stream.getvalue()
+    source = dict(
+        id=44,
+        repository={"full_name": REPO},
+        event="schedule",
+        head_branch="main",
+        path=".github/workflows/ci-delivery.yml",
+        status="completed",
+        conclusion="success",
+    )
+    artifact = dict(
+        created_at=END, expired=False, size_in_bytes=len(content), workflow_run={"id": 44}
+    )
+    assert delivery.read_artifact(content, artifact, source, REPO, END) == data
+    broken = bytearray(content)
+    broken[30 + len("delivery.json")] |= 6  # Reserved DEFLATE block type.
+    with pytest.raises(ValueError, match="^Invalid reporting archive$"):
+        delivery.read_artifact(bytes(broken), artifact, source, REPO, END)
 
 
 def test_quota_recovery_matches_on_demand_across_landed_digests(delivery, capsys):
