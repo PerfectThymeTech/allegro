@@ -2,13 +2,13 @@
 feature: 229-verify-int-rollout
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 1 after the offline rewrite
+# Answered question: clarify round 1 after the offline rewrite
 
 The [four original questions](https://github.com/PerfectThymeTech/allegro/blob/22321a8ac46474a77d8c02f87c41f1907bd178d5/specs/229-verify-int-rollout/questions.md)
-were superseded, not answered. Only the question below is active.
+were superseded, not answered.
 
 ## Q1: Offline report layout
 
@@ -25,5 +25,5 @@ Why it matters: A reviewer should spot a stale recipient even at 1% traffic and 
 
 Both layouts end with history, skipped probes, stable reason codes and next steps, in that order.
 
-Reply on [PR #292](https://github.com/PerfectThymeTech/allegro/pull/292) with
-`@copilot Q1: A` (recommended) or `@copilot Q1: B`. This confirms layout only, not implementation.
+**Answer:** [Q1: A](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7896975446)
+on 2026-12-20. This confirms the layout in FR-005 only, not implementation.

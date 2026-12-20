@@ -16,6 +16,12 @@ changes no live behavior, permissions or handling of real deployment data.
 traffic. The first merge checks synthetic observations and produces a redacted
 report a maintainer can interpret and an agent can cite. It cannot certify a live deployment.
 
+## Clarifications
+
+### Session 2026-12-20
+
+- Q: How should the offline report highlight mismatches without hiding later failures? → A: [Option A](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7896975446): outcome and failures first, then a comparison table grouped by app with one row per recipient.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Find a stale rollout (Priority: P1)
@@ -78,9 +84,10 @@ outcome in a fixture. Include synthetic private markers on success and failure.
   traffic retries. Never restart it per check, page or app. Fail on persistent
   stale traffic, failed rollout, denied or incomplete reads, malformed or
   contradictory evidence. Do not retry a wrong template as rollout lag.
-- **FR-005**: Lead with the synthetic outcome, candidate, deployment run and
-  time. Keep any later deployment failure visible there. Group expected and
-  observed images, traffic, activity and health by app and recipient. Follow
+- **FR-005**: Lead with the synthetic outcome, any later deployment failures,
+  candidate, deployment run and time. Group the comparison table by app, one
+  row per recipient. Show the safe revision label, expected and serving images
+  side by side, traffic share, activity and health. Follow
   with history, skipped probes, stable reason codes and diagnostic next steps.
   Distinguish absent history from an explicit zero and incomplete evidence from a mismatch.
 - **FR-006**: Use validated public image references and safe labels for distinct
