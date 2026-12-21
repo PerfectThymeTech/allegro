@@ -1120,9 +1120,15 @@ def test_check_id_is_not_a_job_id_and_stale_sdd_attempt_is_not_current(delivery)
     check = history.checks["3" * 40]["check_runs"][0]
     check["id"] = 99999
     assert collect(delivery, history).runs[104].required_s == 180
+    assert "run_attempt" not in check
+    job = history.jobs["503/1"]["jobs"][0]
     history.details["503"]["run_attempt"] = 2
+    history.jobs["503/2"] = {"total_count": 1, "jobs": [dict(job, id=5032, run_attempt=2)]}
     assert collect(delivery, history).runs[104].required_s is None
-    check["run_attempt"] = 2
+    check["details_url"] = check["details_url"].replace("5031", "5032")
+    assert collect(delivery, history).runs[104].required_s == 180
+    history.jobs["503/2"]["jobs"] = [job]  # A job retained from attempt 1 is still current.
+    check["details_url"] = check["details_url"].replace("5032", "5031")
     assert collect(delivery, history).runs[104].required_s == 180
 
 
@@ -1198,6 +1204,8 @@ def test_stale_or_ambiguous_sdd_never_falls_back_to_project(delivery, defect):
             dict(checks[0], id=5041, details_url=checks[0]["details_url"].replace("5031", "5041"))
         )
         history.checks["3" * 40]["total_count"] += 1
+        jobs = history.jobs["503/1"]["jobs"]
+        jobs.append(dict(jobs[0], id=5041))
     if defect in ("skipped", "pending"):
         checks[0]["conclusion"] = None if defect == "pending" else defect
     run = collect(delivery, history).runs[104]
@@ -1224,8 +1232,9 @@ def test_split_quota_week_overlap_recovery_and_late_retry(delivery):
     history.saturated = True
     history.remaining -= 250
     partial = collect(delivery, history)
-    assert 0 < len(partial.runs) < 416 and partial.gaps and history.remaining >= 50
+    assert len(partial.runs) == 416 and partial.gaps and history.remaining >= 50
     assert partial.cursor and partial.unfinished
+    assert all(r.created_at and r.conclusion == "success" for r in partial.runs.values())
     original = history.runs[0].copy()
     history.details["1000/attempts/1"] = original
     history.runs[0].update(run_attempt=2, updated_at="2026-12-17T12:00:00Z")
@@ -1305,6 +1314,42 @@ def test_post_cutoff_retry_preserves_frozen_observations(delivery):
     )
     assert later.runs[102].retries == 1 and later.runs[102].conclusion == "failure"
     assert original.runs[102].retries == 0
+
+
+def test_interrupted_detail_reads_keep_the_discovered_run(delivery):
+    class Failing(History):
+        def __call__(self, path, params):
+            if path == "actions/runs/102/attempts/1/jobs":
+                raise OSError("private")
+            return super().__call__(path, params)
+
+    data = collect(delivery, Failing())
+    run = data.runs[102]
+    assert "run:102" in data.gaps and 102 in data.unfinished
+    assert (run.event, run.created_at, run.conclusion) == (
+        "push",
+        "2026-12-16T10:00:00Z",
+        "success",
+    )
+    assert run.attempts[1].reason == "unavailable" and run.required_s is None
+    report = delivery.report(data)
+    assert report["incomplete"] and sum(c["starts"] for c in report["cohorts"]) == 5
+
+
+def test_first_attempt_spanning_the_cutoff_keeps_only_its_creation(delivery):
+    history = History()
+    history.runs[3].update(conclusion="failure", updated_at="2026-12-21T00:30:00Z")
+    data = collect(delivery, history)
+    run = data.runs[102]
+    assert "run:102" in data.gaps and (run.created_at, run.conclusion) == (
+        "2026-12-16T10:00:00Z",
+        None,
+    )
+    assert run.exclusion == "unfinished" and run.attempts[1].updated_at is None
+    assert not run.attempts[1].jobs and "actions/runs/102/attempts/1/jobs" not in history.calls
+    saved = delivery.dump_slice(data)
+    assert "2026-12-21T00:30" not in saved.decode()
+    assert delivery.load_slice(saved, repository=REPO, cutoff=END) == data
 
 
 def test_post_cutoff_retry_does_not_leak_earlier_attempt_job_clocks(delivery):

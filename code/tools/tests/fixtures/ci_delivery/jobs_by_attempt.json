@@ -79,5 +79,17 @@
       {"id": 4019, "run_id": 104, "run_attempt": 1, "name": "Project checks", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:11:41Z", "started_at": "2026-12-16T12:11:50Z", "completed_at": "2026-12-16T12:12:00Z"}
     ]
   },
-  "105/1": {"total_count": 0, "jobs": []}
+  "105/1": {"total_count": 0, "jobs": []},
+  "501/1": {
+    "total_count": 1,
+    "jobs": [{"id": 5011, "run_id": 501, "run_attempt": 1, "name": "SDD gates", "status": "completed", "conclusion": "success"}]
+  },
+  "502/1": {
+    "total_count": 1,
+    "jobs": [{"id": 5021, "run_id": 502, "run_attempt": 1, "name": "SDD gates", "status": "completed", "conclusion": "success"}]
+  },
+  "503/1": {
+    "total_count": 1,
+    "jobs": [{"id": 5031, "run_id": 503, "run_attempt": 1, "name": "SDD gates", "status": "completed", "conclusion": "success"}]
+  }
 }

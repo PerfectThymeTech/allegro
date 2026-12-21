@@ -192,7 +192,8 @@ all-ref report and separate `--windows` replays out of candidate evidence.
 future work. Never infer a smaller suite from missing records.
 
 Replay uses half-open UTC windows. A quota stop or missing page leaves a
-gap, not a zero. Supply prior slices to resume at the first unresolved
+gap, not a zero, and the discovered run keeps its identity and creation
+time (and its outcome when settled by the cutoff). Supply prior slices to resume at the first unresolved
 run. `pending_signals` distinguishes interrupted independent-check reads
 from missing job data. A retry after the cutoff cannot replace frozen
 results. Reject malformed or expired slices

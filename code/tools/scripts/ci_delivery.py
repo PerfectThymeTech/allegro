@@ -593,6 +593,20 @@ class Reader:
         return list({r["id"]: r for r in rows}.values())
 
 
+def _current_job(reader, run_id, attempt, job_id):
+    """Check runs carry no attempt: a stale check's job is absent from the current attempt."""
+    path = f"actions/runs/{run_id}/attempts/{attempt}/jobs"
+    if path not in reader.cache:
+        reader.cache[path] = reader.pages(path, "jobs")
+    return any(
+        job.get("id") == job_id
+        and job.get("run_id") == run_id
+        and _positive(job.get("run_attempt"))
+        and job["run_attempt"] <= attempt
+        for job in reader.cache[path]
+    )
+
+
 def _sdd(reader, run, until, cutoff):
     run.sdd_completed_at = run.sdd_conclusion = None
     if until <= run.created_at or not run.head or (run.event == "pull_request" and not run.pr):
@@ -622,8 +636,8 @@ def _sdd(reader, run, until, cutoff):
         if (
             source["id"] != int(match[1])
             or not _positive(attempt)
-            or not _positive(check.get("run_attempt", 1))
-            or check.get("run_attempt", 1) != attempt
+            or attempt > 1000
+            or not _current_job(reader, source["id"], attempt, int(match[2]))
             or source["path"] != ".github/workflows/sdd-gates.yml"
             or source["event"] != run.event
             or source["head_sha"] != run.head
@@ -709,7 +723,7 @@ def _signals(run: Run) -> None:
     run.required_s = _seconds(run.created_at, max(signal_ends))
 
 
-def _read_run(reader, raw, result, inventories):
+def _options(reader, raw, inventories):
     options = {
         "repository": reader.repository,
         "workflow": reader.workflow,
@@ -718,7 +732,23 @@ def _read_run(reader, raw, result, inventories):
     if reader.workflow == WINDOWS:
         # The separate native workflow checks out its event SHA, never a PR test merge.
         options["tested"] = raw["head_sha"]
+    return options
+
+
+def _partial(reader, raw, cutoff, inventories):
+    """Identity and creation only; nothing the provider changed after cutoff."""
+    if not _clock(raw.get("updated_at")) or raw["updated_at"] > cutoff:
+        raw = dict(
+            raw, run_attempt=1, status=None, conclusion=None, updated_at=None, run_started_at=None
+        )
+    return normalize_run(raw, {}, **_options(reader, raw, inventories))
+
+
+def _read_run(reader, raw, result, inventories):
+    options = _options(reader, raw, inventories)
     run = normalize_run(raw, {}, **options)
+    # Keep the discovered identity, creation time and outcome if detail reads stop.
+    result.runs[run.id] = run
     pages, earlier, annotations = {}, [], {}
     for n in run.attempts:
         path = f"actions/runs/{run.id}/attempts/{n}"
@@ -882,6 +912,7 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
                 and raw["run_attempt"] > len(cached.attempts)
             )
             if not frozen_retry:
+                result.runs[i] = _partial(reader, raw, cutoff, inventories)
                 raw = _at_cutoff(reader, raw, cutoff)
             unchanged = frozen_retry or (
                 cached is not None
