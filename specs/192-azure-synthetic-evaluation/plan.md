@@ -16,7 +16,7 @@ process, not the [ordinary deployment checks](quickstart.md#protected-deployment
 
 | Stage | Dependency and outcome |
 | --- | --- |
-| Build and test | T001–T082 are prior work. Only after a human approves the [pass 15 delta](#pass-15-offline-delta), T083–T087 and review timing, implement the disabled corrections using simulated APIs, clocks and mocked providers. No live tenant, published digest, workflow merge, T033 or T046 needed. |
+| Build and test | T001–T082 are prior work. Only after a human approves the [pass 15 delta](#pass-15-offline-delta), T083–T089 and review timing, implement the disabled corrections using simulated APIs, clocks and mocked providers. No live tenant, published digest, workflow merge, T033 or T046 needed. |
 | Merge disabled | Prove the [inactivity and rollback matrix](quickstart.md#disabled-increment-proof) against the final candidate and current base. Require convergence, passing checks, independent code and spec reviews, resolution of findings and human merge. No approval here authorizes merge. |
 | First affected operation | Before any evaluation publication, affected live planning, provisioning, deployment, qualification or activation, whichever comes first, complete all deferred reviews on the resulting revision and resolve findings. Obtain separate human authorization for each action. |
 | Deliver | Shared workflow wiring needs its own reviewed PR under XIII. Test the caller contract here; do not depend on that PR to finish default-off code. Before use require the merged trusted caller and merged helpers. Before deployment a second authorized user reviews actual controller code, separate pinned promotion, external exposure and effective scoped rights. This review is outstanding. |
@@ -208,7 +208,7 @@ overrides, and workspace-wide result reads expose unrelated logs. See
 
 ### Pass 15 offline delta
 
-The [two answers](spec.md#session-2026-12-21) settle the design direction
+The [clarifications](spec.md#session-2026-12-21) settle the design direction
 only. No changes to environment inputs, issuance of privileges, real
 authentication wiring, shared workflows or operations. No merge check moves.
 
@@ -235,12 +235,32 @@ authentication wiring, shared workflows or operations. No merge check moves.
    write. A conflicting name cannot replace the stored target, suppress its
    eligible Stop or release the slot. Verify exact Stop and no resend after
    uncertain transmission.
-4. **Profile boundary.** Preserve the reviewed suite protocol and smoke-only
-   worker. Require profile-to-target agreement before simulated publication;
-   refuse absent or mismatched target evidence. Positive suite cases use
-   separate offline doubles only. #252 owns the real evaluator and exact
-   live T033. Do not introduce a suite implementation, rely on OCI labels
-   as provenance or reject the suite contract globally.
+4. **Smoke admission.** Require `smoke` in this worker's configuration,
+   Terraform precondition, publisher, promotion and launch checks. Reject
+   `suite` even with matching metadata. Preserve the generic receipt protocol
+   with isolated doubles, not a switch or alternate deployable target.
+   Only #252 can introduce the separately reviewed real suite and live T033.
+5. **Preservation.** Extend the authenticated baseline, not the caller's
+   inputs. Require exact root data inventory and typed values to agree with
+   independent observations, prior and planned views and each reported
+   change before deriving or rechecking the saved-plan boundary. Invalidate
+   older preservation proofs; do not repurpose ordinary delivery or relax
+   whole-configuration review.
+6. **Configuration.** Replace whole-subtree exemptions with validation of
+   exact schema paths. Scan unknown and malformed members recursively even
+   on structural failure. Keep errors content-free. This is an offline
+   refusal path, not a new telemetry channel.
+7. **Interrupted Stop.** Separate durable unsent intent from possible
+   transmission under the existing conditional write and fence. Consume
+   send eligibility before I/O. The transport may restore it only with
+   positive proof of zero bytes and no future send for that attempt.
+   Prefer quarantining an unsent request to risking duplicate delivery.
+   See [the recovery contract](contracts/evaluation.md#restart-admission-and-cleanup).
+
+Keep permissions, including Language actions, unchanged. Independent provider
+evidence and owner review are prerequisites to any change. No new proof
+source, network call or automatic migration. Roll back inactive code only;
+old or uncertain proofs and Stop state must remain blocked, never rewritten.
 
 **Recovery and owners.** Keep admission frozen on proof loss or stale pricing.
 The platform cost owner must replace the rate evidence; Azure identity and

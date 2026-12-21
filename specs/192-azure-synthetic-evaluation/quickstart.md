@@ -167,7 +167,7 @@ intact in production and only explicitly injected offline proof sources:
   expect only named cleanup. Restart mid-resolution with intact, missing or
   uncertain state. Check the 12-read and 60-second caps, earlier work cutoff,
   wrong job, swapped handle, redirects, conflicting names and no admission
-  on ambiguity. Exercise both smoke and reviewed suite control paths.
+  on ambiguity. Exercise smoke admission and isolated suite receipt doubles only.
 - Plan a no-op and a reviewed pinned app image update over a frozen idle
   allocation. Read all six outputs from a mock consumer without grants.
   Recheck the exact saved plan at apply. Independently mutate inventory,
@@ -212,10 +212,29 @@ an unrelated attempt, repeated reply, lost Stop acknowledgement and a
 replacement fence. Expect no wrong-target Stop, duplicate transmission,
 premature release or new verdict.
 
-Pair the real smoke worker with an attempted suite binding and reject it.
-Check both target substitutions and missing evidence before simulated
-publication and promotion. Exercise suite counts and settlements using
-only a distinct reviewed double; no live suite, token or registry access.
+Interrupt Stop before handoff, after checkpoint with proven zero bytes,
+during a partial write and after send with lost response. Restart and race
+two reconcilers. Expect exactly one transmission for proven unsent cases
+with current ownership, none further for uncertain or acknowledged delivery,
+stale attempts, lost checkpoint acknowledgement or replacement. No unlock.
+
+Reject even a consistent suite binding at each smoke gate independently:
+configuration, mock Terraform plan and apply, archive, promotion and dispatch.
+Check missing evidence and swapped targets. Keep a positive smoke control.
+Exercise suite counts and settlements only with a distinct reviewed double;
+no live suite, token or registry access.
+
+For each allowed root read, substitute the same value in prior, planned and
+change entries while holding the authenticated baseline fixed. Refuse at
+plan and independently at apply. Repeat with changed observation, omitted
+proof, type drift, extra, duplicate, missing, unknown and deferred data.
+Retain authenticated no-op and pinned application-only update controls.
+
+In each settings group inject benign and sensitive-looking synthetic markers
+in unknown names, values, nested lists, malformed objects and lookalike
+reference paths. Assert structural refusal plus appropriate scan categories,
+no marker in text, structured diagnostics or exceptions, and no effect.
+Valid reviewed references, hashes and counts still pass.
 Repeat the disabled proof on the final integrated revision.
 
 ## Disabled increment proof

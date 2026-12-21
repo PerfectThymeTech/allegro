@@ -40,15 +40,17 @@ hosted Terraform caller, normal image publishing or ordinary PR CI.
    unreviewed merge SHA. Recheck before build, publication and start, including
    after waiting for reviewers. Do not trust PR labels or comment text.
 3. `prepare`: verify checkout HEAD, no persisted credentials. Build the fixed
-   target selected by the reviewed manifest (independent smoke or #252
-   synthetic application, never a dispatch-supplied path or command)
+   smoke target selected by the reviewed manifest (never a
+   dispatch-supplied path or command)
    from that SHA with a reviewed digest-pinned base and
    bounded context. The #192 smoke target must reject `suite`; never infer
    support from profile labels, a hash or an accepted mock receipt. Only
    the separately reviewed #252 suite target could satisfy `suite`. Without
    independent evidence binding target, profile, revision, fixture, calls
    and artifact digest, refuse publication and promotion. No live proof
-   adapter or suite image is supplied here.
+   adapter or suite image is supplied here. Require `smoke` at configuration,
+   Terraform plan and saved-plan apply, archive validation, promotion and
+   before dispatch/Start, even for a correctly signed suite manifest.
    No Azure/OIDC, secrets, writable repository or packages
    permissions, privileged cache reuse or host mounts for candidate code. Pass a
    single bounded immutable OCI artifact to a clean publisher by exact workflow
@@ -122,6 +124,16 @@ For a deployment:
   replacement or creation. Never relax general delete protection, run a root
   destroy for this purpose, or use retirement to evade evidence checks on writes.
 
+### Configuration validation
+
+Validate `app_environment.synthetic_evaluation` and `synthetic_controller`
+against closed schemas. Inspect unknown names and their entire values,
+including nested objects and lists, even after a shape error. Exempt only
+individually validated references, digests and counts at exact known paths,
+never lookalikes under another key. Reject unknowns even if benign. Report
+fixed problem codes at the nearest known field only; do not emit arbitrary
+keys, values, excerpts or raw exceptions in any output.
+
 ### Preservation-only saved plans
 
 **Proposed offline contract, not a new deployment input.** Trusted delivery
@@ -139,6 +151,14 @@ preservation proof cannot fall back to a permissive class.
    values or actions, deferred work, imports, moves, deposed objects,
    replacements, deletes, creates, changed data dependencies and mixed changes.
    Unknown effective access is a refusal even if every resource says `no-op`.
+   At both gates require authenticated `Plan.root_data` for the applicable
+   bootstrap remote state, runtime identity lookup and runtime identity
+   resource data reads. Compare the exact set and type-preserving values
+   against fresh independent evidence, both plan views and every corresponding
+   read/no-op before and after value. Refuse unknown, missing, duplicate,
+   added or deferred reads. Do this **before** computing the boundary from
+   the verified snapshot. Never authenticate a value by hashing the plan
+   twice. Reject legacy unbound proofs, including at saved-plan apply.
 2. Allow a proven no-op, or only in-place `update` at
    `module.runtime_app.azurerm_container_app.this` and/or
    `module.management_app.azurerm_container_app.this`. For each, require the
@@ -372,6 +392,18 @@ value cannot attest their own currency.
    execution exit checks. No host, an idle-looking restore or a restart
    cannot establish non-launch. No lease acquisition, repair, enumeration,
    new access, persisted credentials or automatic retries.
+6. For an eligible named Stop, persist unsent intent before handing off
+   to transport. Atomically recheck the exact attempt, owner, target and
+   fence and record possible delivery **before** the first possible byte.
+   Only the writer with confirmed success may send. A terminal pre-write
+   failure may conditionally restore unsent status only when transport
+   positively proves no bytes escaped and that sender cannot continue.
+   A trace event, timeout, lost write acknowledgement or missing response
+   alone proves nothing. Crashes in the handoff window, partial writes and
+   ambiguous outcomes remain quarantined without resend. On recovery only
+   independently current unsent evidence for the same verified target can
+   authorize one fenced send. No rival, no Start or work retry, no release
+   from Stop acknowledgement. Retain exit and pending-work checks.
 
 ### Work cutoff and cleanup
 

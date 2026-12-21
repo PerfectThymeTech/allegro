@@ -120,7 +120,10 @@ source PR number, independent review ID, workflow path and trusted control
 SHA, build run ID and attempt, artifact ID and checksum, reviewed `smoke` or
 `suite` profile, fixture/suite hash, expected case and check counts and exact
 model, detection and PII call totals, image repository, scan result and model
-version. Profile selection comes from the independently reviewed manifest;
+version. Only `smoke` is admissible for the #192 worker at every gate.
+`suite` describes the shared receipt protocol for isolated doubles and a
+future separately reviewed #252 target, not a configuration option here.
+Profile selection comes from the independently reviewed manifest;
 the protected publisher binds it and the fixture to the image and release.
 The reviewed sizing binds the schedule to those call totals. Use
 lowercase full 40-hex Git SHAs and `sha256:` plus 64 lowercase hex digits
@@ -162,6 +165,13 @@ Compare the same canonical snapshot against authenticated fresh observations
 at both checks. Observation freshness and provenance are verified separately
 from the stable digest. Missing, extra, stale, ambiguous or unreadable evidence
 denies preservation. A plan alone cannot establish external state.
+
+`Plan.root_data` is the protected, independently reviewed map of relevant
+root read addresses to exact typed values, included in both reviewed and
+freshly observed snapshots and bound by `Plan.boundary_sha256`. Its expected
+membership is determined independently of the plan, within `ROOT_DATA`.
+An empty map requires proven absence; omission is not an empty map.
+Keep raw values in protected evidence only, never logs or manifest.
 
 ## Restart continuity
 
@@ -214,6 +224,14 @@ for direct and asynchronous starts. No new persistence authority is selected.
 `Execution.cleanup`, `Execution.terminated_at`, `Execution.pending_calls`; `Result.binding`, `Result.fixture_hash`,
 `Result.model_version`, `Result.counts`, `Result.checks`, `Result.complete`,
 `Result.verdict`.
+
+`Execution.stop_attempt` identifies a single cleanup attempt for the
+original job, run, verified host, owner and fence. `Execution.stop_delivery`
+is `unsent` (positively established), `possibly_sent` (including interrupted
+handoff), or `acknowledged` (not proof of exit). Only current `unsent` can
+be consumed once by conditional transition. Neither a local cache nor an
+old, inconsistent or missing checkpoint proves an interrupted Stop unsent.
+Never reset delivery on restart, late binding or duplicate cancellation.
 
 ```mermaid
 stateDiagram-v2

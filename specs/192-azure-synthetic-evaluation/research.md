@@ -18,7 +18,10 @@ where superseded by the [pass 15 delta](plan.md#pass-15-offline-delta).
 | [Restart](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982851556) / [non-launch](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982851636) | T072 checks paired lease/ETag. T082 keeps attempted sends sticky and requires original ownership for definitive non-launch. `Controller.read` starts with `high_water = 0`; a permissive double can replay an older internally consistent same-fence snapshot missing a cancellation. This is not evidence of an Azure rollback. | Preserve those fixes. Require independent current-state evidence even for idle recovery. Same-slot metadata, a larger fence or a bare digest cannot rule out consistent replay. No automatic repair. |
 | [Operation acknowledgement](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4995730841) | `write_operation` and direct Start acknowledge only after the write returns. `owns_start` requires the original process. Existing tests deny a lost acknowledgement and restarted claims. That is intentional; work must not resume. | Distinguish verified durable binding for cleanup from process-local permission to work. A new process cannot derive work authority from a visible host ID. Add current/stale/lost proof cases for direct and asynchronous recovery. |
 | [Conflicting late execution](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4995730871) | `complete_read` quarantines a different name but the already-bound branch does not retire a matching in-flight marker. `stop_due` refuses while that marker exists. The existing conflict test checks retained identity and quarantine, not Stop delivery with the marker still present. | Cover the outstanding marker explicitly. Retire only the matching attempt; request one fenced Stop of the verified original name, never the conflicting one. A different outstanding attempt remains protected. |
-| [Suite versus smoke](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4995730894) | T082 rejects inconsistent counts, fixture hashes and profiles even with matching labels. The shipped Dockerfile, `worker` and `supervisor.result` are smoke-only. The reviewed-suite test constructs a signed receipt using doubles, not a running suite image. | Keep two distinct reviewed targets. Require negative cross-target coverage and fail closed before publication or promotion without independent target evidence. The real suite belongs to #252, not #192 or #183. Labels are not trusted build provenance. |
+| [Suite versus smoke](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4995730894) | T082 rejects inconsistent counts, fixture hashes and profiles even with matching labels. The shipped Dockerfile, `worker` and `supervisor.result` are smoke-only. The [Terraform condition](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4996683381) admits both profiles. | Only smoke can pass this worker's gates. Suite receipts from isolated doubles do not demonstrate a runnable image. #252 owns actual suite execution. |
+| [Preserved reads](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4996438167) | `synthetic_plan._check_values` checks membership in `ROOT_DATA`; `preservation_digest` compares plan views, not an independent data snapshot. | A common substitution can agree with itself. Bind the exact reviewed inventory and current values before deriving the boundary, not just the allowlist or the two plan digests. |
+| [Unknown members](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4996438193) | `validate_environment.scan_secrets` skips both objects; `_check` in `synthetic_evidence` reports unknown members without walking their contents. | Reject and scan recursively. Whole-object exemptions miss content; emitting unknown paths can disclose input. Use validated leaf exemptions and known parent locations. |
+| [Interrupted Stop](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4996545303) | `before_stop` clears the process-local unsent set after a successful checkpoint. `http11.send_request_headers.started` in `synthetic_protocol` is not proof of transmission or its absence. | Retain durable eligibility only before handoff or with positive final non-send proof. A blanket retry after a lost response could send twice; an unconditional permanent refusal loses a provably unsent request. |
 
 **Offline evidence, not qualification.** At the assessed head, 39 existing
 focused tools cases passed (pricing baselines, original Start, acknowledgement,
@@ -50,12 +53,11 @@ can be promoted, while retaining a separate **simulated** suite contract.
 It does not approve a second evaluator or a live build record.
 
 Keep the [Language data action](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7899646718)
-with identity owners, [root data proof and secret checking](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7899987620)
-with delivery/security and [Stop delivery uncertainty](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4996545303)
-with controller owners for separate evidence and disposition. Retiring a
-completed **observation** marker does not change the **Stop transmission**
-checkpoint or allow retry after ambiguous delivery. No review is dismissed
-by this design. Unresolved findings remain merge blockers.
+unchanged pending independent provider evidence and identity-owner review.
+The additional offline directions cover delivery, configuration and named
+cleanup, not approval of their implementation. Retiring a completed
+**observation** marker cannot reset the **Stop transmission** checkpoint.
+No review is dismissed by this design. Unresolved findings remain merge blockers.
 
 ## Disabled increment assessment
 
