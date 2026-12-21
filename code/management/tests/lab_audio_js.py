@@ -369,8 +369,8 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         if (this.departed) this.purge();
         const replacement = this.replacement;
         this.replacement = null;
-        if (replacement && code === "stopped" && cleanupStatus === "complete" &&
-            this.canChoose()) void this.startFresh(replacement);
+        if (replacement && (code === "stopped" || !!SERVER_ENDS[code]) &&
+            cleanupStatus === "complete" && this.canChoose()) void this.startFresh(replacement);
     }
 
     report(status, code, cleanupStatus) {
