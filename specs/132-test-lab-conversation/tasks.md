@@ -64,3 +64,7 @@ and browser tests overlap, so serialize commits; parallelize only read-only
 case preparation (US1 markup/input, US2 timing/media, US3 cleanup/focus).
 Demonstrate Text first, then Voice, then replacement. All three and the
 cross-cutting evidence are required for merge; none authorizes rollout.
+
+## Phase 7: Convergence
+
+- [ ] T012 [US3] Preserve the service ending reason when the thread cannot fit another notice per FR-007, FR-008 and SC-003 (partial). First reproduce the missing reason in `tests/browser/test_test_lab.py` with a confirmed service ending at 128 rows and with insufficient space in the 256 KiB budget. In `tests/lab_audio_js.py` and, if needed, `tests/lab_page.py`, show the existing public reason once even when a status row cannot fit, without changing the shared engine. Check + Test: the bounded read-only thread, goodbye and final time survive, no turn is reannounced, ordinary endings do not duplicate the reason, and replacement or departure clears it.

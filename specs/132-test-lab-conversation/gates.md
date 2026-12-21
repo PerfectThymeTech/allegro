@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-21
 ---
@@ -95,3 +95,4 @@ on the human's behalf.
 - 2026-12-21 — T010 · Settings/entry point/frame tests: 148 → 157 → 148 passed. Eight matching browser checks passed on each leg (sign-in, aliases, roles, Text, Stop and departure). Default RELEASE = LEGACY; plain V2, including synthetic INT, retained the published console without fixture opt-in. Missing/partial/invalid/valid labels and mismatched reviews exercised with existing safe refusals or baseline console. Local comparisons only; repeat on packaging/base change. Independent PR reviews and CI remain merge gates; #299 domain decisions still required before activation or affected live work.
 - 2026-12-21 — T011: verified 323 documents and rendered all 113 Mermaid diagrams. Checked the three guides distinguish shipped Stop from fixture End, describe cleanup, retry, privacy and rollback without activation steps, and assign actual device and screen-reader checks to the page owner before release.
 - 2026-12-21 — implementation complete
+- 2026-12-21 — Convergence pass 1 at 438fd5c4: checked FR-001–009, SC-001–003, three journeys and T001–T011. F1 (high, partial): status() rejects a service ending notice at the row or byte limit; finish() catches it while the fixture keeps the thread and shows only Ended. Appended T012 for a fixture-only regression and bounded fallback.
