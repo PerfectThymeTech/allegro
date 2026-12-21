@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 15
 converge_gap_passes: 0
-review_rounds: 47
+review_rounds: 48
 updated: 2026-12-21
 ---
 
@@ -350,3 +350,4 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — T084 implemented (d4b42b83): restart continuity witness required for admission, unfreeze, cancellation markers and foreign unfinished runs; quarantine once per version; no deployed verifier until #250. Evidence: tools controller+control suite 238 passed; backend test_synthetic_azure.py 55 passed; mutation probes (proof check disabled -> 16 Azure faults fail; deny gate removal, escalation dedupe and late recheck each caught).
 - 2026-12-21 — review round 47: 0 applied, 0 rejected, 4 escalated (triage round limit reached)
 - 2026-12-21 — T085 done (0fdf3bb5): only the matching read retires its marker; persisted Stop attempt/delivery with conditional possibly_sent checkpoint, one send across restart and racing reconcilers, zero-byte proof restores unsent, other interruptions quarantine without resend. Evidence: tools controller+control 254 passed, backend synthetic contract 57 passed, terraform_delivery 320 passed, publication/worker/evidence/static/docs 678 passed (1 static-check flake passed alone); new tests fail on prior code (19 cases); mutation probes killed: bound retire, stop_due possibly_sent, handed_off guard, any-marker match, zero-byte raise.
+- 2026-12-21 — review round 48: 0 applied, 0 rejected, 2 escalated (triage round limit reached; Start acknowledgement and interrupted named Stop)
