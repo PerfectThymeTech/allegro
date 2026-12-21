@@ -1353,10 +1353,17 @@ def test_post_cutoff_retry_preserves_frozen_observations(delivery):
     original = collect(delivery, history)
     raw = history.runs[3]
     history.details["102/attempts/1"] = raw.copy()
-    raw.update(run_attempt=2, conclusion="failure", updated_at="2026-12-22T00:00:00Z")
+    raw.update(
+        run_attempt=2,
+        conclusion="failure",
+        run_started_at="2026-12-21T00:00:01Z",
+        updated_at="2026-12-22T00:00:00Z",
+    )
     for prior in ([original], []):
+        history.calls.clear()
         frozen = collect(delivery, history, previous=prior)
         assert frozen == original
+        assert ("actions/runs/102/attempts/1" in history.calls) == (not prior)
         assert "actions/runs/102/attempts/2/jobs" not in history.calls
     history.jobs["102/2"] = {"total_count": 0, "jobs": []}
     later = delivery.collect(
@@ -1368,6 +1375,53 @@ def test_post_cutoff_retry_preserves_frozen_observations(delivery):
     )
     assert later.runs[102].retries == 1 and later.runs[102].conclusion == "failure"
     assert original.runs[102].retries == 0
+
+
+@pytest.mark.parametrize("cached", [False, True])
+@pytest.mark.parametrize("started", ["2026-12-20T23:59:59Z", END, None])
+def test_retry_not_proven_to_start_after_cutoff_is_unfinished(delivery, cached, started):
+    history = History()
+    original = collect(delivery, history)
+    assert original.runs[102].conclusion == "success" and original.runs[102].required_s
+    raw = history.runs[3]
+    history.details["102/attempts/1"] = raw.copy()
+    raw.update(
+        run_attempt=2,
+        conclusion="failure",
+        run_started_at=started,
+        updated_at="2026-12-21T00:01:00Z",
+    )
+    if cached:
+        saved = delivery.dump_slice(original)
+        original = delivery.load_slice(saved, repository=REPO, cutoff=END)
+    history.calls.clear()
+
+    data = collect(delivery, history, previous=[original] if cached else [])
+    run = data.runs[102]
+    assert 102 in data.unfinished and "run:102" in data.gaps
+    assert run.conclusion is None and run.required_s is None and run.exclusion == "unfinished"
+    assert not any(path.startswith("actions/runs/102/") for path in history.calls)
+    assert delivery.load_slice(delivery.dump_slice(data), repository=REPO, cutoff=END) == data
+
+
+def test_frozen_slice_does_not_skip_an_intervening_retry_spanning_cutoff(delivery):
+    history = History()
+    original = collect(delivery, history)
+    raw = history.runs[3]
+    history.details["102/attempts/1"] = raw.copy()
+    history.details["102/attempts/2"] = dict(
+        raw, run_attempt=2, run_started_at=END, updated_at="2026-12-21T00:01:00Z"
+    )
+    raw.update(
+        run_attempt=3, run_started_at="2026-12-21T00:02:00Z", updated_at="2026-12-21T00:03:00Z"
+    )
+    history.calls.clear()
+
+    data = collect(delivery, history, previous=[original])
+    assert 102 in data.unfinished and data.runs[102].required_s is None
+    assert [path for path in history.calls if path.startswith("actions/runs/102/")] == [
+        "actions/runs/102/attempts/2"
+    ]
 
 
 def test_interrupted_detail_reads_keep_the_discovered_run(delivery):
@@ -1492,10 +1546,15 @@ def test_post_cutoff_retry_does_not_leak_earlier_attempt_job_clocks(delivery):
     history = History()
     raw = history.runs[3]
     history.details["102/attempts/1"] = raw.copy()
-    raw.update(run_attempt=2, updated_at="2026-12-22T00:00:00Z")
+    raw.update(
+        run_attempt=2,
+        run_started_at="2026-12-21T00:00:01Z",
+        updated_at="2026-12-22T00:00:00Z",
+    )
     history.jobs["102/1"]["jobs"][-1]["completed_at"] = "2026-12-22T00:00:00Z"
     frozen = collect(delivery, history)
     assert "run:102" in frozen.gaps
+    assert "actions/runs/102/attempts/1/jobs" in history.calls
     assert "2026-12-22" not in delivery.dump_slice(frozen).decode()
 
 

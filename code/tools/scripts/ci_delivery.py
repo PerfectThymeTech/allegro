@@ -895,8 +895,14 @@ class Slice:
     pending_signals: list[int] = field(default_factory=list)
 
 
+def _retry_after_cutoff(raw: dict[str, object], cutoff: str) -> bool:
+    started = _clock(raw.get("run_started_at"))
+    updated = _clock(raw.get("updated_at"))
+    return bool(started and updated and cutoff < started <= updated)
+
+
 def _at_cutoff(reader: Reader, raw: dict[str, object], cutoff: str) -> dict[str, object]:
-    """Walk back a retry chain without reading jobs from a future attempt."""
+    """Skip only attempts with a proven start after cutoff."""
     number = raw["run_attempt"]
     if type(number) is not int or not 1 <= number <= 1000 or not _positive(raw["id"]):
         raise Incomplete
@@ -907,7 +913,7 @@ def _at_cutoff(reader: Reader, raw: dict[str, object], cutoff: str) -> dict[str,
             raise Incomplete
         if updated <= cutoff:
             return current
-        if number == 1:
+        if number == 1 or not _retry_after_cutoff(current, cutoff):
             raise Incomplete
         number -= 1
         current = reader.get(f"actions/runs/{raw['id']}/attempts/{number}")
@@ -1005,8 +1011,10 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
             frozen_retry = (
                 cached is not None
                 and frozen.get(i) is cached
-                and raw["updated_at"] > cutoff
-                and raw["run_attempt"] > len(cached.attempts)
+                # With intervening attempts, check each start before reusing the slice.
+                and type(raw["run_attempt"]) is int
+                and raw["run_attempt"] == len(cached.attempts) + 1 <= 1000
+                and _retry_after_cutoff(raw, cutoff)
             )
             if not frozen_retry:
                 result.runs[i] = _partial(reader, raw, cutoff, inventories)
