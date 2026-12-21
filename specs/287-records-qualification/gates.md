@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 7
+analyze_passes: 8
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -63,3 +63,4 @@ on the human's behalf.
 - 2026-12-21 — analyze pass 5 on 917a4bc: 5 findings (1 HIGH, 1 MEDIUM, 3 LOW); all pass-4 findings resolved. Applied as technical corrections: H1 an absent runtime is not enabled (fresh environments and bootstrap-first stay unblocked); M1 the stop step rejects pending reviews and cancels queued runs in the environment group, never a running apply; L1 N4 wording carried into research.md and the T008 runbook list; L2 every root, including state, rechecks the audience while enabled; L3 unreadable reach while enabled enters the stop path and identity changes follow a confirmed derived-off delivery.
 - 2026-12-21 — analyze pass 6 on f6f376b: 1 finding (R1 HIGH, regression from the pass-5 baseline wording); all pass-5 findings resolved. Applied as a technical correction: a run carrying the current decision compares the audience with its qualification and authorization, and after apply with its own saved plan; only runs without a decision use the most recent on-apply baseline. T008 tests first activation, re-activation with a new audience and a later bootstrap.
 - 2026-12-21 — analyze pass 7 on 4d96bee: 2 findings (F1 MEDIUM regression from R1, F2 MEDIUM); R1 resolved. Applied as technical corrections: F1 an enabled redelivery must also match the baseline, so audience changes go through a stop and re-activation from off (FR-009); F2 the baseline is the most recent apply job that reached terraform apply, counted only if it recorded on and fully succeeded, and a failed enabling apply enters the stop path. T008 and quickstart cover both.
+- 2026-12-21 — analyze pass 8 on 734b2c7: 4 findings (2 MEDIUM, 2 LOW); F1 and F2 resolved. Applied as technical corrections, consolidating one enabled-state and baseline rule in plan, contract and data model: A1 every app_environment post-apply check confirms the derived setting serves all traffic and a stop completes only on that confirmation; A2 each run binds its baseline at plan from earlier runs only and confirms no other apply intervened; A3 an on-apply that didn't fully succeed counts as enabled; A4 permit-key rotation while enabled returns recording to off.

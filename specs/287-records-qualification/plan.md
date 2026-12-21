@@ -108,22 +108,30 @@ computes the return-to-off proof from a speculative enabled plan it never
 applies and publishes the content-free summary; (3) the owner's separate
 dispatch selects that summary and rechecks everything at plan and before
 apply. Each apply's private manifest records the derived setting and the
-audience fingerprint. An environment is *enabled* while its runtime's live
-setting is on, read through delivery's existing access in every run. A
-runtime absent from a readable `app_environment` state and from the live
-read is not enabled; a failed read, or a runtime in state that can't be
-read, counts as enabled. A run carrying the current matching decision (an
-enabling or redelivery run) compares the audience with its qualification and
-authorization at plan and before apply, and with its own saved-plan manifest
-after apply; if the environment is already enabled it must also match the
+audience fingerprint.
+
+*Enabled state and baseline.* An environment is *enabled* while its
+runtime's live setting is on, or while the most recent `app_environment`
+apply job that reached `terraform apply` recorded on and didn't fully
+succeed. Delivery reads the live setting with its existing access in every
+run. A runtime absent from a readable `app_environment` state and from the
+live read is not enabled; a failed read counts as enabled. At plan each run
+resolves its *baseline* from earlier runs only and binds it into its saved
+plan: the manifest of the most recent earlier `app_environment` apply job
+that reached `terraform apply`, found through Actions run metadata, counted
+only if it recorded on and the whole job, including the post-apply check,
+succeeded. Before apply delivery confirms that no other apply job has
+reached `terraform apply` since. A run carrying the current matching
+decision (enabling or redelivery) compares the audience at plan and before
+apply with its qualification, authorization and, if already enabled, the
 baseline, so audience changes go through a stop and a re-activation from
-off. Every other run (`state`, `bootstrap`, and `app_environment` runs that
-derive off) compares with the baseline only. The baseline is the manifest of
-the most recent `app_environment` apply job that reached `terraform apply`,
-found through Actions run metadata. It counts only if it recorded on and the
-whole job, including the post-apply check, succeeded; otherwise there is
-none. While enabled, no baseline means mismatch, and a failed enabling apply
-ends with `drift` and enters the stop path.
+off; after apply it compares with its own manifest. Every other run
+(`state`, `bootstrap`, and `app_environment` runs that derive off) compares
+with the baseline only. While enabled, no baseline means mismatch, and a
+failed enabling apply ends with `drift` and enters the stop path. After
+every `app_environment` apply the post-apply check confirms that the active
+revision runs the derived setting (and, when on, the authorized digest) with
+all traffic; otherwise the run ends with `drift`.
 
 **Safe return to off (FR-004, FR-010).** Plan the candidate's enabled and off
 configurations against the same current state. Refuse activation with `state`
@@ -139,8 +147,9 @@ the code and no apply. The stop is a derived-off delivery of `main`; if other ch
 `main` are refused, it is a reviewed commit restoring the candidate's
 configuration with the setting off. The runbook's stop step first rejects
 pending deployment reviews and cancels queued runs in that environment's
-concurrency group, never a running apply, then dispatches the stop, confirms
-it reached apply and re-dispatches it if not. #182's single switch, which also
+concurrency group, never a running apply, then dispatches the stop. The stop
+is complete only when its post-apply check confirms the off revision serves
+all traffic; otherwise the runbook re-dispatches it or escalates. #182's single switch, which also
 provisions `prevent_destroy` resources and grants, is refused until its owner
 separates provisioning from the runtime setting (follow-up F2). #287 doesn't
 change #182.
@@ -226,8 +235,9 @@ resolved above. Nonblocking notes, by review (R runtime, D delivery, S security)
   S-N7 the deployment identity is a listed caller.
 - **Plan notes:** R-N6 and S-N6 above. D-N3: the configuration fingerprint
   covers both the variable slice (`configuration_sha256`) and the runtime's
-  effective settings. Plan-time unknowns deny, so permit-key rotation while
-  enabled needs a new decision or returns recording to off.
+  effective settings. Plan-time unknowns deny, and a permit key is a reach
+  source, so rotating one while enabled returns recording to off; resume by
+  re-activation from off.
 - **Follow-ups (owner @marvinbuss):** F1 (R-N1): the #118 owner adds a #118
   task for the test-only exporter and its contract tests, reviewed by a
   runtime reviewer other than its author, before T007. F2 (D-B1): the #118

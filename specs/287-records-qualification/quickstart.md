@@ -37,6 +37,8 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | Activation-candidate commit (one environment, digest pin) without a current matching decision | All required checks still run; delivery derives off; unrelated `app_environment` and `bootstrap` deliveries proceed |
    | While enabled: add a group or service principal assignment, a previous permit key, a wider CIDR, or an NSG, route or DNS change, including during an apply; or the Graph read fails | Every checkpoint of any root ends with `drift` or `authorization` and enters the stop path: `app_environment` plans off and applies it, or refuses before apply; `state` and `bootstrap` refuse |
    | An on-apply that partly fails or whose post-apply check fails | Environment counts as enabled with no baseline; `state` and `bootstrap` refuse and the stop path applies |
+   | A stop whose apply fails or whose off revision doesn't take all traffic | Ends with `drift`; the stop isn't complete; the runbook re-dispatches or escalates |
+   | Enabled redelivery with the same audience | Passes its post-apply check and becomes the next baseline |
    | A failed read of the live runtime setting | Counts as enabled; rechecks run against the baseline |
    | Enabled redelivery selecting a summary whose audience differs from the baseline | Derives off; zero enabling effects; audience changes need a stop and re-activation from off |
    | Fresh environment or removed `app_environment` (runtime absent from readable state and live read) | Not enabled; `bootstrap` and `state` proceed normally |

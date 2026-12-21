@@ -80,19 +80,22 @@ of five signed deltas. Reject inconsistent summaries or any median over
   it before ending with any refusal code, even if audience resolution failed;
   otherwise end with the code and no apply. Never refuse that return to off
   for audience reasons.
-- An environment is enabled while its runtime's live setting is on, read
-  through delivery's existing access in every run. A runtime absent from a
-  readable `app_environment` state and from the live read is not enabled; a
-  failed read, or a runtime in state that can't be read, counts as enabled.
-  A run carrying the current matching decision compares the audience with its
-  qualification and authorization at plan and before apply, and with its own
-  saved-plan manifest after apply; if the environment is already enabled it
-  must also match the baseline. Every other run compares with the baseline
-  only. The baseline is the manifest of the most recent `app_environment`
-  apply job that reached `terraform apply`, found through Actions run
-  metadata; it counts only if it recorded on and the whole job, including the
-  post-apply check, succeeded. While enabled, no baseline means mismatch, and
-  a failed enabling apply ends with `drift` and enters the stop path. At plan and
+- An environment is enabled while its runtime's live setting is on, or while
+  the most recent `app_environment` apply job that reached `terraform apply`
+  recorded on and didn't fully succeed. Delivery reads the live setting with
+  its existing access in every run. A runtime absent from a readable
+  `app_environment` state and from the live read is not enabled; a failed
+  read counts as enabled. At plan each run resolves its baseline from earlier
+  runs only and binds it into its saved plan: the manifest of the most recent
+  earlier `app_environment` apply job that reached `terraform apply`, found
+  through Actions run metadata, counted only if it recorded on and the whole
+  job, including the post-apply check, succeeded. Before apply confirm no
+  other apply job has reached `terraform apply` since. A run carrying the
+  current matching decision compares the audience at plan and before apply
+  with its qualification, authorization and, if already enabled, the
+  baseline; after apply with its own manifest. Every other run compares with
+  the baseline only. While enabled, no baseline means mismatch, and a failed
+  enabling apply ends with `drift` and enters the stop path. At plan and
   immediately before apply of every delivery of any root to an environment
   that is enabled or being enabled,
   independently resolve every reach source in the activation policy from the
@@ -114,10 +117,11 @@ of five signed deltas. Reject inconsistent summaries or any median over
   every root shares one concurrency group per environment with `queue: max`,
   and while the
   checked-in setting is on the identity script refuses role and assignment
-  changes for that environment. After an enabling apply confirm the active
-  revision runs the authorized digest and setting with all traffic and
-  recompute the audience fingerprint; a mismatch enters the stop path with
-  `drift`.
+  changes for that environment. After every `app_environment` apply confirm
+  the active revision runs the derived setting (and, when on, the authorized
+  digest) with all traffic, and after an enabling apply recompute the
+  audience fingerprint; a mismatch ends with `drift` and enters the stop
+  path. A stop is complete only on that confirmation.
   Deny unsupported direct, reusable, alternate and legacy routes. Normal
   plan/apply protection still applies. No qualification needed for proven
   absent/off or safe return to off. Never infer safety from the flag alone.
