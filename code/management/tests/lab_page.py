@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import reflex as rx
 
+from management_app.components.audio_visuals import clip_waveform
 from management_app.components.control_selection import Choice, tabs
 from management_app.components.controls import button, chip, icon_button, status_dot
 from management_app.components.display import card, page_header
@@ -115,6 +116,8 @@ def _audio_devices() -> rx.Component:
 def _conversation() -> rx.Component:
     return card(
         _session_bar(),
+        # Clone the shared clip styling in the browser; levels never enter Reflex state.
+        rx.el.div(clip_waveform([1], "0.0 s"), id="test-clip", hidden=True),
         rx.foreach(Console.rule_notices, lambda notice: inline_notice("warning", notice)),
         rx.el.div(
             empty_state(

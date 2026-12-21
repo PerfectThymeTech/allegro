@@ -4,7 +4,7 @@ import json
 import re
 
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import Error, expect
 
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.conftest import configuration_graph_document
@@ -16,7 +16,15 @@ pytestmark = pytest.mark.browser
 def lab_host(editor_host_factory):
     with editor_host_factory(
         graph=configuration_graph_document(),
-        identities=("frame-one", "lab-click", "lab-role", "lab-denied", "lab-late", "lab-voice"),
+        identities=(
+            "frame-one",
+            "lab-click",
+            "lab-role",
+            "lab-denied",
+            "lab-late",
+            "lab-voice",
+            "lab-clock",
+        ),
         mode="local",
         shell_v2=DISPLAY,
         test_lab=True,
@@ -232,13 +240,14 @@ def test_lab_permission_locks_consent_and_disposes_late_tracks(voice_page):
     expect(choice).to_be_disabled()
     expect(page.locator("#test-status")).to_have_text("Connecting…")
     page.get_by_role("region", name="Conversation").press("Space")
-    page.evaluate("""() => {
+    # Check the reset synchronously: pagehide can unmount the authorized controls.
+    assert choice.evaluate("""choice => {
         window.dispatchEvent(new Event("pagehide"));
         media.resolve({getTracks: () => [{stop: () => media.stopped++}]});
+        return choice.ariaChecked === "false";
     }""")
     page.wait_for_function("media.stopped === 1")
     assert page.evaluate("media.requests === 1 && !media.tickets.length")
-    expect(page.locator("#test-record")).to_have_attribute("aria-checked", "false")
 
 
 @pytest.mark.parametrize("voice_page", ["lab-late"], indirect=True)
@@ -321,3 +330,122 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
     )
     page.get_by_test_id("nav-overview").click()
     page.wait_for_function("media.stopped === 1")
+
+
+@pytest.fixture(scope="module")
+def clip_markup(browser, lab_host):
+    context, page = signed_in(browser, lab_host, user="lab-clock", target="/test")
+    try:
+        return page.locator("#test-clip").evaluate("clip => clip.outerHTML")
+    finally:
+        context.close()
+
+
+@pytest.fixture
+def voice_clock(page, clip_markup):
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+    from tests.lab_audio_js import LAB_CODE
+
+    page.set_content('<div id="test-messages"></div><div id="test-completion"></div>' + clip_markup)
+    page.add_script_tag(content=BUDGET_CODE + ENGINE_CODE + LAB_CODE)
+    page.clock.install(time="2029-12-31T23:59:59Z")
+    page.clock.pause_at("2030-01-01T00:00:00Z")
+    page.evaluate("""() => {
+        window.lab = createLabEngine({begin: () => {}, control: () => {}});
+        lab.mode = 'speech'; lab.terminal = false; lab.outputMuted = true;
+        lab.snapshot = {status: 'ready', mode: 'speech', sessionId: 'fixture', generation: 1};
+        window.spoken = [];
+        new MutationObserver(records => {
+            for (const r of records) for (const n of r.addedNodes) spoken.push(n.textContent);
+        }).observe(document.getElementById('test-completion'), {childList: true});
+        let sequence = 1;
+        window.receive = (type, fields) => lab.message(JSON.stringify({
+            type, sequence: ++sequence, sessionId: 'fixture', generation: 1, ...fields
+        }), lab.epoch);
+        window.words = (speaker, fragment, start_ms, end_ms) =>
+            receive('transcript.delta', {speaker, fragment, start_ms, end_ms});
+    }""")
+    return page
+
+
+def test_lab_voice_deadline_ignores_blank_status_audio_and_handover(voice_clock):
+    page = voice_clock
+    page.evaluate("words('assistant', 'First', 100, 600)")
+    page.clock.run_for(500)
+    page.evaluate("""() => {
+        receive('history.condensed', {});
+        words('assistant', ' reply', 0, 3400);
+    }""")
+    page.clock.run_for(999)
+    page.evaluate("""() => {
+        words('user', '  ', 0, 9999);
+        receive('agent.changed', {agentId: 'next', communityId: null});
+        const frame = new ArrayBuffer(11), view = new DataView(frame);
+        view.setUint8(0, 1); view.setUint32(1, 1); view.setUint32(5, 1);
+        view.setInt16(9, -16384, true);
+        lab.budget.receive(frame);
+    }""")
+    assert page.evaluate("spoken") == []
+    page.clock.run_for(1)
+    assert page.evaluate("spoken") == ["Allegro: First reply"]
+    clip = page.locator("article [data-clip]")
+    assert clip.inner_text() == "3.4 s"
+    assert clip.locator('[aria-hidden="true"] > span').evaluate("bar => bar.style.height") == "50%"
+    assert page.locator("article").count() == 1
+    page.evaluate("words('assistant', 'Later', 3400, 3600)")
+    page.clock.run_for(2000)
+    assert page.evaluate("spoken") == ["Allegro: First reply", "Allegro: Later"]
+    assert clip.last.inner_text() == "0.2 s"
+    assert clip.last.locator('[aria-hidden="true"]').count() == 0
+
+
+@pytest.mark.parametrize("gap", [1000, 1500])
+def test_lab_late_timer_speaker_change_and_end_never_repeat(voice_clock, gap):
+    page = voice_clock
+    page.evaluate(
+        """gap => {
+        window.setTimeout = callback => { window.late = callback; return 1; };
+        let now = 0;
+        performance.now = () => now;
+        words('user', 'One', 0, 400);
+        const stale = late;
+        now = gap;
+        words('user', 'Two', 500, 600);
+        stale();
+        words('assistant', 'Goodbye', 700, 1500);
+        receive('ended', {code: 'ended_by_server', cleanupStatus: 'complete',
+            correlationId: 'fixture-end'});
+        late();
+    }""",
+        gap,
+    )
+    assert page.evaluate("spoken") == ["You: One", "You: Two", "Allegro: Goodbye"]
+    assert page.locator("article").count() == 3
+    assert page.locator("[data-kind=status]").count() == 1
+
+
+def test_lab_departure_suppresses_unfinished_voice(voice_clock):
+    page = voice_clock
+    page.evaluate("""() => {
+        window.setTimeout = callback => { window.late = callback; return 1; };
+        words('user', 'Discard', 10, 500);
+        const stale = late;
+        lab.leave();
+        stale();
+    }""")
+    page.clock.run_for(2000)
+    assert page.evaluate("spoken") == []
+    assert page.locator("#test-messages").inner_text() == ""
+
+
+def test_lab_voice_limit_counts_overhead_before_rendering(voice_clock):
+    page = voice_clock
+    page.evaluate("""() => {
+        for (let i = 0; i < 15; i++) words('user', 'x'.repeat(4096), 0, 100);
+        words('user', 'x'.repeat(4096 - 'You: '.length), 100, 200);
+    }""")
+    assert page.evaluate("lab.transcriptBytes") == 65536
+    with pytest.raises(Error, match="volatile_content_limit"):
+        page.evaluate("words('user', '!', 200, 300)")
+    assert "!" not in page.locator("#test-messages").inner_text()
+    assert page.evaluate("spoken") == []

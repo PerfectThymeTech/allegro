@@ -1101,6 +1101,54 @@ def test_console_state_accepts_a_server_side_end(code):
     control.start("speech")
 
 
+def test_lab_peaks_only_measure_accepted_pcm_and_compact_without_retaining_frames():
+    import shutil
+    import subprocess
+
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+    from tests.lab_audio_js import LAB_CODE
+
+    node = shutil.which("node")
+    assert node is not None, "prepared_node_required"
+    scenario = """
+const assert = require("node:assert/strict");
+const document = {getElementById: () => null};
+const engine = createLabEngine({});
+const budget = engine.budget;
+const input = new ArrayBuffer(960);
+new DataView(input).setInt16(958, -32768, true);
+assert.equal(budget.capture(input, 1, 99), null);
+assert.deepEqual(budget.peaks.user, []);
+budget.credit(6000, 0);
+assert.ok(budget.grant());
+assert.ok(budget.capture(input, 1, 1));
+new DataView(input).setInt16(958, 0, true);
+assert.deepEqual(budget.peaks.user, [1]);
+engine.outputMuted = true;
+for (let i = 1; i <= 260; i++) {
+    const raw = new ArrayBuffer(13), view = new DataView(raw);
+    view.setUint8(0, 1); view.setUint32(1, 1); view.setUint32(5, i);
+    view.setInt16(11, i === 1 ? -16384 : 8192, true);
+    assert.ok(budget.receive(raw));
+    assert.ok(budget.played(i, 1));
+    assert.ok(budget.peaks.assistant.length <= 120);
+}
+assert.equal(budget.peaks.assistant[0], 0.5);
+assert.equal(budget.peaks.assistant.at(-1), 0.25);
+assert.ok(budget.peaks.assistant.every(Number.isFinite));
+assert.equal(budget.playbackBytes, 0);
+engine.purge();
+assert.deepEqual(budget.peaks, {user: [], assistant: []});
+"""
+    subprocess.run(
+        [node],
+        input=BUDGET_CODE + ENGINE_CODE + LAB_CODE + scenario,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+
+
 def test_browser_ended_rule_takes_the_four_codes_and_keeps_the_goodbye():
     import shutil
     import subprocess

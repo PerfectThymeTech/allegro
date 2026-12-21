@@ -2,7 +2,37 @@
 
 # Reflex emits child component code before its parent's engine declaration.
 LAB_CODE = r"""
+const createLabBudget = () => new class extends CallerAudioBudget {
+    peaks = {user: [], assistant: []};
+
+    measure(speaker, pcm) {
+        const samples = new DataView(pcm), bars = this.peaks[speaker];
+        let peak = 0;
+        for (let i = 0; i < samples.byteLength; i += 2)
+            peak = Math.max(peak, Math.abs(samples.getInt16(i, true)));
+        if (bars.length === 120) {
+            for (let i = 0; i < 60; i++) bars[i] = Math.max(bars[2*i], bars[2*i + 1]);
+            bars.length = 60;
+        }
+        bars.push(peak / 32768);
+    }
+
+    capture(pcm, generation, captureEpoch) {
+        const frame = super.capture(pcm, generation, captureEpoch);
+        if (frame) this.measure("user", pcm);
+        return frame;
+    }
+
+    receive(raw) {
+        const frame = super.receive(raw);
+        if (frame) this.measure("assistant", frame.pcm);
+        return frame;
+    }
+}();
+
 const createLabEngine = events => new class CallerLabEngine extends CallerTestEngine {
+    budget = createLabBudget();
+
     canStart() {
         return !this.detached && this.terminal && (!this.snapshot.status ||
             (!this.snapshot.sessionId && this.snapshot.cleanupStatus === "complete"));
@@ -110,6 +140,7 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
     }
 
     purge() {
+        this.discardVoice();
         super.purge();
         clearInterval(this.elapsedTimer);
         this.admittedAt = null;
@@ -168,18 +199,88 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         this.element("completion")?.replaceChildren(line);
     }
 
+    clip(turn) {
+        const clip = this.element("clip").firstElementChild.cloneNode(true);
+        clip.dataset.clip = "true";
+        clip.lastElementChild.textContent = ((turn.end - turn.start) / 1000).toFixed(1) + " s";
+        const bars = clip.firstElementChild, peaks = this.budget.peaks[turn.speaker];
+        if (!peaks.length) bars.remove();
+        else {
+            const width = peaks.length * 4.5 - 2;
+            bars.style.width = width + "px";
+            bars.style.gap = `min(2px, ${200 / width}%)`;
+            bars.style.gridTemplateColumns = `repeat(${peaks.length}, minmax(0, 1fr))`;
+            bars.replaceChildren(...peaks.map(peak => {
+                const bar = bars.firstElementChild.cloneNode();
+                bar.style.height = peak * 100 + "%";
+                return bar;
+            }));
+            peaks.length = 0;
+        }
+        turn.body.after(clip);
+    }
+
+    closeVoice() {
+        const turn = this.openVoice;
+        if (!turn) return;
+        this.openVoice = this.fragmentRow = this.fragmentSpeaker = null;
+        clearTimeout(this.voiceTimer);
+        this.renderThread(() => this.clip(turn));
+        this.announce(turn.body);
+    }
+
+    discardVoice() {
+        clearTimeout(this.voiceTimer);
+        this.openVoice = this.fragmentRow = this.fragmentSpeaker = null;
+        this.budget.peaks.user.length = this.budget.peaks.assistant.length = 0;
+    }
+
+    scheduleVoice(turn) {
+        const epoch = this.epoch;
+        const check = () => {
+            if (!this.current(epoch) || this.detached || this.openVoice !== turn) return;
+            const remaining = turn.deadline - performance.now();
+            if (remaining > 0) this.voiceTimer = setTimeout(check, Math.ceil(remaining));
+            else this.closeVoice();
+        };
+        clearTimeout(this.voiceTimer);
+        check();
+    }
+
     append(speaker, text, identifier = null) {
+        const voice = this.mode === "speech";
+        const now = performance.now();
+        if (voice) {
+            if (!text.trim()) return;
+            if (this.openVoice && (speaker !== this.openVoice.speaker ||
+                now >= this.openVoice.deadline)) this.closeVoice();
+            // Status rows reset the legacy caption pointer, not the displayed turn.
+            if (this.openVoice) {
+                this.fragmentRow = this.openVoice.body;
+                this.fragmentSpeaker = speaker;
+            }
+        }
         this.renderThread(thread => {
             super.append(speaker, text, identifier);
             const body = this.fragmentRow ||
                 (identifier ? this.reply.get(identifier) : thread.lastElementChild);
             if (body.parentElement === thread) this.bubble(body, speaker);
-            if (this.mode === "text" && speaker === "user") this.announce(body);
+            if (voice) this.openVoice = {...this.openVoice, speaker, body, deadline: now + 1000};
+            else if (speaker === "user") this.announce(body);
         });
     }
 
     message(raw, epoch) {
+        const previous = this.openVoice;
         super.message(raw, epoch);
+        // append receives only speaker and text. Read timing only for an accepted delta.
+        if (this.openVoice && this.openVoice !== previous) {
+            const {start_ms, end_ms} = JSON.parse(raw);
+            const turn = this.openVoice;
+            turn.start = Math.min(turn.start ?? start_ms, start_ms);
+            turn.end = Math.max(turn.end ?? end_ms, end_ms);
+            this.scheduleVoice(turn);
+        }
         // Only validated text.completed events enter the two-entry formatting cache.
         for (const body of this.completed.values()) this.announce(body);
     }
@@ -194,6 +295,18 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
 
     status(text, prefix) {
         this.renderThread(() => super.status(text, prefix));
+    }
+
+    stop(code = "stopped") {
+        if (code === "stopped") this.closeVoice();
+        this.discardVoice();
+        super.stop(code);
+    }
+
+    finish(code, cleanupStatus) {
+        if (code === "stopped" || SERVER_ENDS[code]) this.closeVoice();
+        this.discardVoice();
+        super.finish(code, cleanupStatus);
     }
 
     report(status, code, cleanupStatus) {
@@ -213,6 +326,7 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
 
     leave() {
         this.firstSend = null;
+        this.discardVoice();
         this.stop();
         this.resetRecording();
         this.purge();
