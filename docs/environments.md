@@ -188,6 +188,48 @@ If either check fails, investigate the reported app and reason or roll back. Whe
 serving revision and full reference from the `images-running` pass detail as described in
 [Verify the deployment](runbooks/image-publishing.md#verify-the-deployment).
 
+### Offline rollout report for `int`
+
+Use the [report command](../code/tools/scripts/rollout_report.py) to practice interpreting a
+rollout **without Azure access**. From the repository root, with the
+[prepared tools environment](development-setup.md#locked-python-preparation), run:
+
+```sh
+uv run --project code/tools --no-sync python code/tools/scripts/rollout_report.py --case stale
+```
+
+The command accepts one built-in case, not a file, target or image override. It prints Markdown.
+The `stale` example deliberately exits 1: runtime R2 still receives 1% on `v1.0.0` instead of
+`v2.0.0` at the shared five-minute deadline. Compare the **full** references side by side,
+including the repository and tag or digest. Each row represents one recipient. R1, R2 and M1
+are local labels, not Azure names. An unavailable serving image is not the configured image.
+
+| Case | Exit | What to look for |
+| --- | --- | --- |
+| `healthy`, `recovered` | 0 | Both apps match. Recovery shows only the final split, not earlier stale rows. |
+| `no-history` | 0 | Current traffic matches. History is unknown; only an explicit zero-weight row establishes 0% for that revision. |
+| `stale`, `pull-failed` | 1 | Find `image_mismatch` on the affected share or `pull_failed` on a revision. |
+| `partial`, `denied` | 1 | `incomplete` or `denied` means the affected app has no usable comparison. |
+| `wrong-run` | 1 | `binding_invalid` withholds attribution. Do not cite this as a candidate result. |
+| `later-failure` | 1 | `later_failure` overrides matching images. Investigate the later check. |
+
+The replay compares each app template with its pin on every read, including during the health
+wait. A wrong template fails with `image_mismatch` and no recipient rows for that app, even if a
+later sample matches. It is never treated as rollout lag.
+
+Missing, unknown or extra arguments return 2 and print fixed usage on stderr. For a failed
+observation, use the report's reason codes and next steps. For `inactive` or `unhealthy`, check
+the simulated activity and health; for `invalid_evidence`, check the fixture for conflicting
+reads, bad weights or pagination errors. Correct the fixture and rerun offline. If output is
+misleading or exposes unexpected data, stop sharing it and revert the report and capture changes.
+No environment rollback or permission change is needed.
+
+When citing a result, include **synthetic**, the case, candidate, run and attempt, UTC observation
+time, headline and any later failure. Keep the affected app, local label, traffic share and reason
+together. The clock and control-plane observations are simulated. Functional and private probes
+are **not run**. A pass proves neither a live deployment nor a working user journey or private
+connection. It does not replace the deployment checks above.
+
 ## Console v2 display settings
 
 Legacy remains the default everywhere, including `int`. Leave both
