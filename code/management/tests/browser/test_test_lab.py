@@ -33,6 +33,11 @@ def lab_host(editor_host_factory):
             "lab-missing",
             "lab-display",
             "lab-private",
+            *(
+                f"lab-race-{code}-{cleanup}"
+                for code in ("inactivity", "time_limit", "ended_by_server")
+                for cleanup in ("complete", "pending")
+            ),
         ),
         mode="local",
         shell_v2=DISPLAY,
@@ -575,6 +580,103 @@ def test_lab_new_session_serializes_replacement_and_requires_fresh_consent(voice
         ["speech", True, 1],
         ["text", False, 1],
     ]
+
+
+@pytest.mark.parametrize(
+    ("voice_page", "code", "cleanup"),
+    [
+        (f"lab-race-{code}-{cleanup}", code, cleanup)
+        for code in ("inactivity", "time_limit", "ended_by_server")
+        for cleanup in ("complete", "pending")
+    ],
+    indirect=["voice_page"],
+)
+def test_lab_server_end_after_replacement_stop_starts_once_after_cleanup(voice_page, code, cleanup):
+    page = voice_page
+    install_synthetic_microphone(page)
+    # The service can end the call while the tester's stop is in flight. Hold
+    # the stop receipt, then deliver it as that normal server end, twice.
+    page.evaluate(
+        """([code, cleanupStatus]) => {
+        media.identities = [];
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function(value) {
+            if (this.url.endsWith('/v1/console/sessions') && typeof value === 'string' &&
+                JSON.parse(value).type === 'authenticate') {
+                const deliver = this.onmessage;
+                this.onmessage = event => {
+                    if (typeof event.data === 'string') {
+                        const message = JSON.parse(event.data);
+                        if (message.type === 'ready') media.identities.push(message.sessionId);
+                        if (message.type === 'ended') {
+                            const data = JSON.stringify({...message, code, cleanupStatus});
+                            media.release = () => {
+                                deliver(new MessageEvent('message', {data}));
+                                deliver(new MessageEvent('message', {data}));
+                            };
+                            return;
+                        }
+                    }
+                    deliver(event);
+                };
+            }
+            return send.call(this, value);
+        };
+    }""",
+        [code, cleanup],
+    )
+    new = page.get_by_role("button", name="New session")
+    dialog = page.get_by_role("dialog")
+    status = page.locator("#test-status")
+    message = page.get_by_label("Message", exact=True)
+    thread = page.locator("#test-messages")
+    message.fill("Previous thread")
+    message.press("Enter")
+    expect(status).to_have_text("Live")
+    expect(thread).to_contain_text("Synthetic shared reply")
+    message.fill("Previous draft")
+    new.click()
+    dialog.get_by_role("radio", name="Text").check()
+    dialog.get_by_role("button", name="End and start new").click()
+    page.wait_for_function("!!media.release")
+    expect(status).to_have_text("Stopping…")
+    expect(new).to_be_disabled()
+    page.wait_for_timeout(750)
+    assert page.evaluate("[media.tickets.length, media.identities.length]") == [1, 1]
+    # Read the view in the receipt's own task: the purge precedes any fresh start.
+    released = page.evaluate("""() => {
+        media.release();
+        const thread = document.querySelector('#test-messages');
+        return [thread.querySelectorAll('article').length,
+            thread.textContent.includes('Previous thread'),
+            document.querySelector('#test-completion').textContent,
+            document.querySelector('#test-text').value];
+    }""")
+    assert released == [0, False, "", ""]
+    if cleanup == "pending":
+        expect(status).to_have_text("Cleanup pending")
+        expect(new).to_be_disabled()
+        # A pending end may keep only its public reason row, never earlier turns.
+        expect(thread.locator("article")).to_have_count(0)
+        expect(page.locator("#test-completion")).to_be_empty()
+    else:
+        expect(status).to_have_text("Live")
+        expect(message).to_be_focused()
+        # Only the fresh session's greeting, with fresh consent.
+        expect(thread.locator('[data-speaker="assistant"]')).to_have_count(1)
+        expect(thread.locator('[data-speaker="user"]')).to_have_count(0)
+        expect(page.locator("#test-error-hint")).to_be_empty()
+        expect(page.locator("#test-record")).to_have_attribute("aria-checked", "false")
+    expect(thread).not_to_contain_text("Previous thread")
+    expect(message).to_have_value("")
+    page.wait_for_timeout(750)
+    sessions = 1 if cleanup == "pending" else 2
+    assert page.evaluate("[media.identities.length, new Set(media.identities).size]") == [
+        sessions,
+        sessions,
+    ]
+    assert page.evaluate("media.tickets") == [["text", False, 0]] * sessions
+    assert page.evaluate("media.requests") == 0
 
 
 @pytest.mark.parametrize("voice_page", ["lab-device"], indirect=True)
