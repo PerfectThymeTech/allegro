@@ -1,12 +1,12 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 4
 plan: done
 tasks: done
-analyze: pending
+analyze: passed
 analyze_passes: 7
 accepted_risks: 0
 approval: pending
@@ -151,3 +151,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — analyze pass 6 answers applied (Q1-Q6 A, issuecomment-7919638217): draft_api runs only teardown; teardown auto-advances the clock under a 10 s real-time harness watchdog; ManualClock plumbing in T018; draft_store finalizer teardown; sink.offline switch with named marked tests; plan, research, data-model, quickstart, T018 and T019 updated; plan and tasks done again
 - 2026-12-21 — analyze pass 7 at 4f706a09: 0 blocking findings; 5 nonblocking notes. Corrected plan and T018/T019 wording (reopen() path, two more teardown_pending tests, watchdog example, draft_store builder, clock defaults) and recorded the notes in plan.md; tasks, analyze and approval reset to pending
 - 2026-12-21 — tasks done again after the pass 7 corrections; T016-T021 unchecked
+- 2026-12-21 — analyze pass 7 confirmed clean at 459a5d26 (0 blocking findings, delta recheck clean); analyze passed after 7 pass(es); waiting for the independent FR-009 security review, then approval
