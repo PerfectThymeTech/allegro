@@ -1,5 +1,6 @@
 """Replay fixed synthetic int rollout observations without accessing a deployment."""
 
+import sys
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -25,6 +26,17 @@ PAGE_TWO = APPS["runtime"] + "/revisions?next=2"
 WINDOW = 300
 REPOSITORY = "ghcr.io/perfectthymetech/allegro"
 OLD_IMAGE = f"{REPOSITORY}/runtime:v1.0.0"
+ACTIONS = {
+    "binding_invalid": "Compare the candidate, run, attempt, pins and observation times.",
+    "image_mismatch": "Compare the full reviewed pin with the template and affected traffic share.",
+    "pull_failed": "Check the simulated pull failure against the reviewed image pin.",
+    "incomplete": "Check for missing pages or named revision reads before retrying.",
+    "denied": "Check which simulated read was denied. Do not change Azure permissions.",
+    "invalid_evidence": "Check the fixture for malformed or conflicting revision data and weights.",
+    "unhealthy": "Inspect the simulated health and running state of the affected revision.",
+    "inactive": "Check why the simulated traffic split includes an inactive revision.",
+    "later_failure": "Investigate the later check. Matching images cannot clear its failure.",
+}
 
 
 @dataclass(frozen=True)
@@ -263,6 +275,10 @@ class Result:
     capture: checker.RolloutCapture
     failures: dict[str, str]
 
+    @classmethod
+    def unavailable(cls, reason: str) -> Result:
+        return cls(None, None, None, False, False, checker.RolloutCapture(), {"case": reason})
+
     @property
     def passed(self) -> bool:
         return (
@@ -284,7 +300,7 @@ def evaluate(case: Case) -> Result:
     try:
         replay = Replay(case)
     except ValueError:
-        return Result(None, None, None, False, False, capture, {"case": "binding_invalid"})
+        return Result.unavailable("binding_invalid")
 
     binding = case.binding
     apps = {key: {"name": key, "id": path} for key, path in APPS.items()}
@@ -328,3 +344,161 @@ def evaluate(case: Case) -> Result:
         capture,
         replay.failures,
     )
+
+
+def state_label(value: bool | None, positive: str, negative: str) -> str:
+    if type(value) is not bool:
+        return "unavailable"
+    return positive if value else negative
+
+
+def recipient_row(
+    app: str, label: str, expected: str, row: checker.RecipientEvidence
+) -> tuple[str, list[str]]:
+    codes = [code for code in ("inactive", "unhealthy", "image_mismatch") if code in row.reasons]
+    if "ErrImagePull" in row.reasons or "ImagePullBackOff" in row.reasons:
+        codes.append("pull_failed")
+    if "revisions_unreadable" in row.reasons or (row.reasons and not codes):
+        codes.append("invalid_evidence")
+    allowed = (expected, OLD_IMAGE) if app == "runtime" else (expected,)
+    image = f"`{row.image}`" if row.image in allowed else "unavailable"
+    valid_weight = type(row.weight) is int and 1 <= row.weight <= 100
+    share = f"{row.weight}%" if valid_weight else "unavailable"
+    active = state_label(row.active, "yes", "no")
+    health = state_label(row.healthy, "healthy", "unhealthy")
+    if not codes and (
+        not valid_weight
+        or row.image != expected
+        or row.active is not True
+        or row.healthy is not True
+    ):
+        codes.append("invalid_evidence")
+    return (
+        f"| {app} | {label} | `{expected}` | {image} | {share} | {active} | {health} |",
+        codes,
+    )
+
+
+def render(name: str, result: Result) -> tuple[str, int]:
+    """Project only reviewed metadata, fixed messages and validated recipient fields."""
+    if name not in CASES:
+        raise ValueError("binding_invalid")
+    binding = Binding(name)
+    observed = result.observed
+    bound = (
+        isinstance(result.binding, Binding)
+        and result.binding.matches(binding)
+        and type(observed) is datetime
+        and observed.tzinfo is UTC
+        and binding.start <= observed <= binding.start + timedelta(seconds=WINDOW)
+        and result.later_failure is (name == "later-failure")
+    )
+    issues: list[tuple[str, str]] = []
+    if not bound:
+        invalid = result.failures.get("case") == "invalid_evidence"
+        issues.append(("case", "invalid_evidence" if invalid else "binding_invalid"))
+    elif result.later_failure:
+        issues.append(("deployment", "later_failure"))
+
+    rows = []
+    missing = []
+    history = []
+    apps = (("runtime", "R", binding.runtime), ("management", "M", binding.management))
+    for app, prefix, pin in apps:
+        evidence = result.capture.images.get(app) if bound and app not in result.failures else None
+        latest = result.capture.latest.get(app) if bound else None
+        zeros = evidence.zero_weight_count if evidence else None
+        historical = "unknown"
+        if zeros is not None:
+            if type(zeros) is not int or zeros < 0:
+                issues.append((app, "invalid_evidence"))
+            elif zeros > 0:
+                historical = "0% (explicit zero-weight revision observed)"
+        history.append(f"- {app}: {historical}")
+        if not evidence or not evidence.recipients:
+            expected = f"`{pin}`" if bound else "unavailable"
+            missing.append(f"- {app}: expected {expected}; serving unavailable")
+        if not bound:
+            continue
+        if app in result.failures:
+            reason = result.failures[app]
+            issues.append((app, reason if reason in ACTIONS else "invalid_evidence"))
+            continue
+        if latest is None or evidence is None:
+            issues.append((app, "incomplete"))
+            continue
+        for state in (latest, evidence.latest_diagnostic):
+            if state is not None and state.healthy is not True:
+                pull = state.reason in ("ImagePullBackOff", "ErrImagePull")
+                issues.append((f"{app} latest", "pull_failed" if pull else "unhealthy"))
+        if evidence.template_matches is False:
+            issues.append((f"{app} template", "image_mismatch"))
+        elif not evidence.recipients or evidence.template_matches is not True or zeros is None:
+            issues.append((app, "incomplete"))
+        for index, row in enumerate(evidence.recipients, 1):
+            label = f"{prefix}{index}"
+            line, codes = recipient_row(app, label, pin, row)
+            rows.append(line)
+            issues.extend((f"{app} {label}", code) for code in codes)
+
+    if not result.passed and not issues:
+        issues.append(("case", "invalid_evidence"))
+    later = "FAILED" if result.later_failure else "no failure"
+    candidate = f"`{binding.candidate}`" if bound else "unavailable"
+    run = f"{binding.run} (attempt {binding.attempt})" if bound else "unavailable"
+    time = observed.strftime("%Y-%m-%dT%H:%M:%SZ") if bound else "unavailable"
+    lines = [
+        f"# Synthetic rollout: {'FAIL' if issues else 'PASS'}",
+        "",
+        f"- Later check: {later if bound else 'unavailable'}",
+        f"- Case: `{name}`",
+        f"- Candidate: {candidate}",
+        f"- Run: {run}",
+        f"- Observed: {time}",
+        "",
+        "| App | Revision | Expected image | Serving image | Traffic | Active | Health |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+        *rows,
+        "",
+        *missing,
+        *([""] if missing else []),
+        "## History",
+        "",
+        *history,
+        "",
+        "## Skipped probes",
+        "",
+        "- Functional checks: not run",
+        "- Private probes: not run",
+        "",
+        "## Reason codes",
+        "",
+    ]
+    lines.extend(f"- {scope}: `{code}`" for scope, code in dict.fromkeys(issues))
+    if not issues:
+        lines.append("None.")
+    lines.extend(["", "## Next steps", ""])
+    for code in dict.fromkeys(code for _, code in issues):
+        lines.append(f"- `{code}`: {ACTIONS[code]}")
+    if not issues:
+        lines.append("Cite only as a synthetic observation, not proof of a live deployment.")
+    return "\n".join(lines), int(bool(issues))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 2 or args[0] != "--case" or args[1] not in CASES:
+        print("Usage: rollout_report.py --case NAME", file=sys.stderr)
+        return 2
+    name = args[1]
+    try:
+        text, status = render(name, evaluate(make_case(name)))
+    except Exception:
+        # Never emit exception text or a partially rendered report.
+        text, status = render(name, Result.unavailable("invalid_evidence"))
+    print(text)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

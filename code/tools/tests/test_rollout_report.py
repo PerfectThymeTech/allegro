@@ -406,3 +406,197 @@ def test_replay_rejects_non_rollout_operations(report):
         replay.graph("/path")
     with pytest.raises(NotImplementedError):
         replay.arm_post(report.APPS["runtime"], report.VERSION, {})
+
+
+MARKER = "private-marker|`<script>\n::warning::"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["--case"],
+        ["healthy"],
+        ["--case", MARKER],
+        ["--case=healthy"],
+        ["--case", "healthy", "--case", "stale"],
+        ["--case", "healthy", MARKER],
+        ["--target", "healthy"],
+        ["--case", "../../private"],
+        ["--help"],
+    ],
+)
+def test_cli_rejects_non_fixed_arguments_without_echoing_or_reading(
+    report, args, capsys, caplog, monkeypatch
+):
+    monkeypatch.setattr(report, "make_case", lambda _: pytest.fail("unexpected replay"))
+    assert report.main(args) == 2
+    assert capsys.readouterr() == ("", "Usage: rollout_report.py --case NAME\n")
+    assert not caplog.records
+
+
+def test_report_groups_recipients_and_labels_the_stale_share(report):
+    case = report.make_case("stale")
+    text, status = report.render("stale", report.evaluate(case))
+    assert status == 1
+    header = "| App | Revision | Expected image | Serving image | Traffic | Active | Health |"
+    headline, comparison = text.split(header)
+    assert headline.startswith("# Synthetic rollout: FAIL")
+    assert "Case: `stale`" in headline and f"Candidate: `{case.binding.candidate}`" in headline
+    assert "Run: 229 (attempt 2)" in headline and "2026-01-01T00:05:00Z" in headline
+    rows, rest = comparison.split("## History")
+    runtime, management = case.binding.runtime, case.binding.management
+    assert rows.strip().splitlines()[1:] == [
+        f"| runtime | R1 | `{runtime}` | `{runtime}` | 99% | yes | healthy |",
+        f"| runtime | R2 | `{runtime}` | `{report.OLD_IMAGE}` | 1% | yes | healthy |",
+        f"| management | M1 | `{management}` | `{management}` | 100% | yes | healthy |",
+    ]
+    assert (
+        rest.index("## Skipped probes")
+        < rest.index("## Reason codes")
+        < rest.index("## Next steps")
+    )
+    assert "runtime R2: `image_mismatch`" in rest
+
+
+@pytest.mark.parametrize(
+    ("name", "code"),
+    [
+        ("healthy", None),
+        ("recovered", None),
+        ("no-history", None),
+        ("stale", "image_mismatch"),
+        ("pull-failed", "pull_failed"),
+        ("partial", "incomplete"),
+        ("denied", "denied"),
+        ("wrong-run", "binding_invalid"),
+        ("later-failure", "later_failure"),
+    ],
+)
+def test_cli_output_and_exit_codes(report, name, code, capsys, caplog):
+    assert report.main(["--case", name]) == (1 if code else 0)
+    text, err = capsys.readouterr()
+    assert not err and not caplog.records
+    assert text.startswith("# Synthetic rollout: " + ("FAIL" if code else "PASS"))
+    assert "Functional checks: not run" in text and "Private probes: not run" in text
+    assert all(value not in text for value in ("runtime--", "management--", "/subscriptions/"))
+    reasons, steps = text.split("## Reason codes")[1].split("## Next steps")
+    if code:
+        assert f"`{code}`" in reasons and f"`{code}`: {report.ACTIONS[code]}" in steps
+    if name == "wrong-run":
+        assert report.Binding(name).candidate not in text
+        assert "Run: unavailable" in text and "ghcr.io" not in text
+    elif name in ("partial", "denied"):
+        assert "| runtime |" not in text and "| management | M1 |" in text
+        assert f"runtime: expected `{report.Binding(name).runtime}`; serving unavailable" in text
+        assert "runtime: unknown" in text
+    elif name == "no-history":
+        assert "runtime: unknown" in text and "management: unknown" in text
+    else:
+        assert "runtime: 0%" in text and "management: 0%" in text
+    if name in ("healthy", "recovered", "later-failure"):
+        assert text.count("| runtime |") == 2 and report.OLD_IMAGE not in text
+    if name == "later-failure":
+        assert text.index("Later check: FAILED") < text.index("Candidate:")
+        assert "image_mismatch" not in text
+
+
+@pytest.mark.parametrize("reason", ["inactive", "unhealthy", "invalid_evidence"])
+def test_recipient_or_app_failure_has_a_fixed_action(report, reason):
+    case = report.make_case("healthy")
+    page = case.samples[0, report.PAGE_TWO].body
+    if reason == "invalid_evidence":
+        page["value"] = MARKER
+    else:
+        fields = {"active": False} if reason == "inactive" else {"healthState": "Unhealthy"}
+        page["value"][0]["properties"].update(fields)
+        named = report.APPS["runtime"] + "/revisions/runtime--2"
+        case.samples[0, named].body["properties"].update(fields)
+    text, status = report.render("healthy", report.evaluate(case))
+    assert status == 1 and MARKER not in text
+    assert f"`{reason}`: {report.ACTIONS[reason]}" in text
+
+
+@pytest.mark.parametrize("problem", ["ignored", "binding", "private-image", "exception"])
+def test_cli_never_discloses_untrusted_observations_or_failures(
+    report, problem, monkeypatch, capsys, caplog
+):
+    case = report.make_case("healthy")
+    for (_, path), sample in case.samples.items():
+        sample.body["settings"] = MARKER
+        if path == report.PAGE_TWO:
+            row = sample.body["value"][0]
+            row["name"] = "runtime--private-marker"
+            row["properties"]["runningStateDetails"] = MARKER
+            if problem == "private-image":
+                container = row["properties"]["template"]["containers"][0]
+                container["image"] = "ghcr.io/private-marker/runtime:internal"
+    if problem == "binding":
+        case = replace(case, binding=replace(case.binding, candidate=MARKER))
+
+    def fixture(_):
+        if problem == "exception":
+            raise RuntimeError(MARKER)
+        return case
+
+    monkeypatch.setattr(report, "make_case", fixture)
+    assert report.main(["--case", "healthy"]) == (0 if problem == "ignored" else 1)
+    text, err = capsys.readouterr()
+    assert not err and not caplog.records
+    assert "private-marker" not in text and "<script>" not in text
+    if problem == "private-image":
+        assert "| unavailable | 1% |" in text and "image_mismatch" in text
+    if problem == "exception":
+        assert "invalid_evidence" in text and "Traceback" not in text
+        assert "Case: `healthy`" in text and "Private probes: not run" in text
+
+
+@pytest.mark.parametrize("field", ["image", "weight", "active", "healthy", "reasons"])
+def test_renderer_withholds_unsafe_fields_even_from_a_passing_result(report, field):
+    result = report.evaluate(report.make_case("healthy"))
+    rows = result.capture.images["runtime"].recipients
+    rows[0] = replace(rows[0], **{field: (MARKER,) if field == "reasons" else MARKER})
+    text, status = report.render("healthy", result)
+    assert status == 1 and "invalid_evidence" in text and "private-marker" not in text
+
+
+@pytest.mark.parametrize("field", ["binding", "time", "history", "failure", "later"])
+def test_renderer_rejects_untrusted_metadata_and_diagnostics(report, field):
+    result = report.evaluate(report.make_case("healthy"))
+    if field == "binding":
+        result.binding = replace(result.binding, candidate=MARKER)
+    elif field == "time":
+        result.observed = MARKER
+    elif field == "history":
+        result.capture.images["runtime"].zero_weight_count = MARKER
+    elif field == "failure":
+        result.failures["runtime"] = MARKER
+    else:
+        result.later_failure = None
+    text, status = report.render("healthy", result)
+    assert status == 1 and text.startswith("# Synthetic rollout: FAIL")
+    assert "private-marker" not in text
+    if field in ("binding", "time", "later"):
+        assert "binding_invalid" in text and "| runtime |" not in text
+    if field == "failure":
+        assert "runtime: expected" in text and "runtime: unknown" in text
+
+
+def test_template_mismatch_does_not_supply_a_serving_image(report):
+    case = report.make_case("healthy")
+    app = case.samples[0, report.APPS["runtime"]].body
+    app["properties"]["template"]["containers"][0]["image"] = report.OLD_IMAGE
+    text, status = report.render("healthy", report.evaluate(case))
+    assert status == 1 and "runtime template: `image_mismatch`" in text
+    assert "| runtime |" not in text and report.OLD_IMAGE not in text
+    assert f"runtime: expected `{case.binding.runtime}`; serving unavailable" in text
+
+
+@pytest.mark.parametrize("field", ["active", "healthy", "image"])
+def test_inconsistent_success_cannot_print_a_passing_headline(report, field):
+    result = report.evaluate(report.make_case("healthy"))
+    rows = result.capture.images["runtime"].recipients
+    rows[0] = replace(rows[0], **{field: report.OLD_IMAGE if field == "image" else False})
+    text, status = report.render("healthy", result)
+    assert status == 1 and text.startswith("# Synthetic rollout: FAIL")
+    assert "runtime R1: `invalid_evidence`" in text
