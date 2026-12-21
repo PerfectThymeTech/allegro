@@ -7,7 +7,7 @@ clarify_rounds: 4
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 6
+analyze_passes: 7
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -149,3 +149,5 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — clarify round 4: 1 answered (analyze pass 6 Q6 A, recorded in Session 2026-12-21 clarifications), 0 deferred
 - 2026-12-21 — clarify passed after 4 round(s); fresh scan of the amended FR-009 teardown bullet and SC-006 found no remaining questions. Checklist 16/16 revalidated. The draft_api schedule narrowing (pass 6 Q1 A) is a plan decision, like pass 4 Q5 B
 - 2026-12-21 — analyze pass 6 answers applied (Q1-Q6 A, issuecomment-7919638217): draft_api runs only teardown; teardown auto-advances the clock under a 10 s real-time harness watchdog; ManualClock plumbing in T018; draft_store finalizer teardown; sink.offline switch with named marked tests; plan, research, data-model, quickstart, T018 and T019 updated; plan and tasks done again
+- 2026-12-21 — analyze pass 7 at 4f706a09: 0 blocking findings; 5 nonblocking notes. Corrected plan and T018/T019 wording (reopen() path, two more teardown_pending tests, watchdog example, draft_store builder, clock defaults) and recorded the notes in plan.md; tasks, analyze and approval reset to pending
+- 2026-12-21 — tasks done again after the pass 7 corrections; T016-T021 unchecked

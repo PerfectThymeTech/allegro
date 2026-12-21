@@ -128,10 +128,10 @@ and not thread-safe.
 - **`draft_api`** in `tests/contract/test_drafts.py` runs no startup or
   periodic pass. Its tests already use the partition from the main thread
   through `asyncio.run`, and from a second TestClient's portal loop through
-  `reopen()`. The lifespan shutdown of the FastAPI app the fixture creates
+  `reopen()` in `tests/integration/test_drafts.py`. The lifespan shutdown of the FastAPI app the fixture creates
   runs only teardown (the final pass and the count) on the TestClient's portal
   loop. By then the test body has ended and every other client has closed.
-  `reopen()` starts no task. The modules that reuse `draft_api` inherit this:
+  The app that `reopen()` builds starts no task and runs no teardown. The modules that reuse `draft_api` inherit this:
   `tests/integration/test_drafts.py`, `tests/integration/test_audit_privacy.py`,
   `tests/integration/test_configuration_publication.py` and
   `tests/integration/test_configuration_persistence.py`. This narrows the
@@ -384,9 +384,13 @@ outcome with the test's expectation. No task outlives the host.
 - **Real-time watchdog.** The fixture harness, not the task, wraps teardown in
   a real-time watchdog, `TEARDOWN_WATCHDOG_SECONDS = 10`, a harness constant.
   It is the only reader of real time. If teardown has not finished when it
-  fires, for example because a double blocks the thread or the clock never
-  becomes due, the harness emits `teardown_unknown`, fails the test and still
-  disposes of the data.
+  fires, the harness emits `teardown_unknown`, fails the test and still
+  disposes of the data. A stall that awaits the clock or an unresolved future
+  never reaches the watchdog, because auto-advance fires the clock's `timeout`.
+  The watchdog catches a teardown that keeps the loop busy without ever
+  waiting on the clock, for example a `sleep(0)` loop, so auto-advance never
+  sees every waiter blocked on the clock. No double blocks the thread, which
+  would stop the watchdog too.
 - **In-process fixtures** run this teardown and fail their own finalizer:
   - `draft_api` at lifespan shutdown on the portal loop, after the test body
     and every other client have finished. It has no periodic task, so step 1
@@ -412,9 +416,15 @@ outcome with the test's expectation. No task outlives the host.
   - `test_two_reviewers_update_and_publish_once_even_with_pending_audit` in
     `test_configuration_publication.py` switches its final outage to
     `sink.offline` and carries the marker;
-  - the `malformed` and `foreign` fault tests in `test_audit_privacy.py`
-    carry the marker, because their receipts stay in `conflict` until their
-    deadline;
+  - `test_pending_receipts_fail_closed_without_logging_content` in
+    `test_audit_privacy.py` carries the marker for all three faults: the
+    `malformed` and `foreign` receipts stay in `conflict` until their
+    deadline, and the `expired` case edits only the stored receipt's
+    deadline, so its index entry still counts;
+  - `test_overlap_is_scoped_and_never_includes_expired_keys` in
+    `test_drafts.py` carries the marker: its receipts for another tenant and
+    environment fail the host's identity binding as `conflict`, and their
+    deadline outlives the test's one-hour advance;
   - `test_restart_recovers_only_owner_receipts_without_touching_newer_work`
     in `test_drafts.py` stays unmarked: it delivers all five receipts before
     its last outage and tears down clean.
@@ -537,7 +547,7 @@ user on the scenario's loop ([pass 6 Q1 A](https://github.com/PerfectThymeTech/a
 | 8 | Outage for the whole window | No attempt starts after `floor(deadline) − t`. With the index up, `at_risk` fires in the last 720 s; with it down, each failed snapshot emits `unavailable`. No TTL is renewed and nothing is claimed after deletion. |
 | 9 | Deadline edge | With less than `t` left before `floor(deadline)`, no attempt starts, including when the raw deadline still leaves `t`. An attempt started with exactly `t` left completes, and its acknowledgement is accepted. A host-recovered publish fetches no configuration graph, and a malformed revision yields `conflict` without acknowledgement. A receipt committed before `a` is delivered by `a + 360 s` when `a + 360 s = floor(deadline) − t`, the latest window the guarantee covers. |
 | 10 | Concurrency | Both hosts share one partition and one audit sink on one event loop. A pass that runs concurrently with owner recovery, or with the other host's pass, produces one record and one acknowledgement. |
-| 11 | Teardown | Sink up: `teardown_clean`. Sink down through `sink.offline`: `teardown_pending`, and the test fails unless it carries the `teardown_pending` marker. A marked test that tears down clean also fails. Index down: `teardown_unknown`, and the test fails, marker or not. A double that never lets teardown finish trips the 10 s real-time watchdog, which reports `teardown_unknown` and fails the test. The data is disposed of in every case, within 64 s of clock time, in `draft_api` at lifespan shutdown on the portal loop, in `draft_store` both inside the scenario's context and from its finalizer when the scenario never entered it, and in the recovery fixtures. |
+| 11 | Teardown | Sink up: `teardown_clean`. Sink down through `sink.offline`: `teardown_pending`, and the test fails unless it carries the `teardown_pending` marker. A marked test that tears down clean also fails. Index down: `teardown_unknown`, and the test fails, marker or not. A double that keeps the loop busy without waiting on the clock trips the 10 s real-time watchdog, which reports `teardown_unknown` and fails the test. The data is disposed of in every case, within 64 s of clock time, in `draft_api` at lifespan shutdown on the portal loop, in `draft_store` both inside the scenario's context and from its finalizer when the scenario never entered it, and in the recovery fixtures. |
 | 12 | Isolation and live parity | User reads do no cross-owner work. Their responses keep the same shape and owner data, excluding the fresh `operation` value. Alerts contain no content, actor or owner. Live composition has no task and no cap. The invariants are enforced, and the disabled-parity matrix still passes. |
 | 13 | Per-receipt timing | On the manual clock, advanced in steps of at most `P`, with the sink down for the whole 3600 s window, every receipt records at least nine attempts, no gap above 360 s and no attempt after its cutoff. |
 
@@ -566,3 +576,28 @@ FR-009 recovery is split as follows:
 
 Exercise through `code/management/tests/` and document editing, boundaries
 and recovery in `docs/` alongside implementation.
+
+### Nonblocking implementation notes (analyze pass 7)
+
+Analyze pass 7 found no blocking findings. These notes guide implementation
+and need no decision:
+
+- **`Environment.now`** stays readable as a datetime, because existing tests
+  use `env.now.date()`, `env.now + timedelta(...)` and `env.now.isoformat()`.
+  Make it a property derived from the `ManualClock`, never a separate field,
+  so that auto-advance keeps `now` and `clock()` in step.
+- **Clock defaults.** The clock argument added to `SyntheticPartition` and
+  `ContainerDouble` has a default, because many non-draft tests build
+  `ContainerDouble()` without arguments.
+- **`draft_store` builds the task** through `compose_synthetic_drafts`, like
+  every other fixture, so the threat model's "only `compose_synthetic_drafts`
+  builds it" stays true. It depends on `draft_access` and passes a throwaway
+  `FastAPI()` app that is never served.
+- **Failing from lifespan shutdown.** `draft_api` records the teardown outcome
+  and asserts it against the marker after its `with TestClient(...)` block,
+  so the failure never depends on how the TestClient reports a lifespan
+  error.
+- **Auto-advance idleness.** The harness can detect idleness by yielding to
+  the loop until no ready callbacks remain while clock waiters exist, then
+  advancing to the earliest due time. The in-memory doubles never wait on
+  anything else.
