@@ -133,7 +133,10 @@ with the baseline only. While enabled, no baseline means mismatch, and a
 failed enabling apply ends with `drift` and enters the stop path. After
 every `app_environment` apply the post-apply check confirms that the active
 revision runs the derived setting (and, when on, the authorized digest) with
-all traffic; otherwise the run ends with `drift`.
+all traffic; otherwise the run ends with `drift`. While enabled, a plan-only
+`expect_no_changes` run passes and reports `records-off-pending` when its
+only change is exactly the proven return-to-off difference; any other change
+fails as today, so drift checks keep working while recording is on.
 
 **Safe return to off (FR-004, FR-010).** Plan the candidate's enabled and off
 configurations against the same current state. Refuse activation with `state`
@@ -194,7 +197,8 @@ group per environment with `queue: max`, so no other repository writer runs
 between the apply-time check and apply and no queued run is cancelled. While the
 checked-in setting is on, the identity script refuses role and assignment
 changes for that environment. The runbook orders any identity change only
-after a derived-off delivery is confirmed live. A change to the policy
+after a reviewed commit turns that checked-in setting off and its delivery
+is confirmed live. A change to the policy
 file invalidates evidence and decisions.
 
 ### Cutover and recovery (FR-001, FR-010)

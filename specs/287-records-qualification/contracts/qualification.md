@@ -123,7 +123,10 @@ of five signed deltas. Reject inconsistent summaries or any median over
   the active revision runs the derived setting (and, when on, the authorized
   digest) with all traffic, and after an enabling apply recompute the
   audience fingerprint; a mismatch ends with `drift` and enters the stop
-  path. A stop is complete only on that confirmation.
+  path. A stop is complete only on that confirmation. While enabled, a
+  plan-only `expect_no_changes` run passes with `records-off-pending` when its
+  only change is exactly the proven return-to-off difference; any other change
+  fails as today.
   Deny unsupported direct, reusable, alternate and legacy routes. Normal
   plan/apply protection still applies. No qualification needed for proven
   absent/off or safe return to off. Never infer safety from the flag alone.

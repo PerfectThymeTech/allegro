@@ -39,6 +39,7 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | An on-apply that partly fails or whose post-apply check fails | Environment counts as enabled with no baseline; `state` and `bootstrap` refuse and the stop path applies |
    | A stop whose apply fails or whose off revision doesn't take all traffic | Ends with `drift`; still enabled while an on revision serves traffic, so `state` and `bootstrap` refuse; the runbook re-dispatches or escalates |
    | Enabled redelivery with the same audience | Passes its post-apply check and becomes the next baseline |
+   | Plan-only `expect_no_changes` run while enabled | Passes with `records-off-pending` if the only change is the proven return-to-off difference; any other change fails |
    | A failed read of the live runtime setting | Counts as enabled; rechecks run against the baseline |
    | Enabled redelivery selecting a summary whose audience differs from the baseline | Derives off; zero enabling effects; audience changes need a stop and re-activation from off |
    | Fresh environment or removed `app_environment` (runtime absent from readable state and live read) | Not enabled; `bootstrap` and `state` proceed normally |

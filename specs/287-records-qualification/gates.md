@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 9
+analyze_passes: 10
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -65,3 +65,4 @@ on the human's behalf.
 - 2026-12-21 — analyze pass 7 on 4d96bee: 2 findings (F1 MEDIUM regression from R1, F2 MEDIUM); R1 resolved. Applied as technical corrections: F1 an enabled redelivery must also match the baseline, so audience changes go through a stop and re-activation from off (FR-009); F2 the baseline is the most recent apply job that reached terraform apply, counted only if it recorded on and fully succeeded, and a failed enabling apply enters the stop path. T008 and quickstart cover both.
 - 2026-12-21 — analyze pass 8 on 734b2c7: 4 findings (2 MEDIUM, 2 LOW); F1 and F2 resolved. Applied as technical corrections, consolidating one enabled-state and baseline rule in plan, contract and data model: A1 every app_environment post-apply check confirms the derived setting serves all traffic and a stop completes only on that confirmation; A2 each run binds its baseline at plan from earlier runs only and confirms no other apply intervened; A3 an on-apply that didn't fully succeed counts as enabled; A4 permit-key rotation while enabled returns recording to off.
 - 2026-12-21 — analyze pass 9 on 4b0be3e: 2 findings (M1 MEDIUM, L1 LOW); A1-A4 resolved, no regressions. Applied as technical corrections: M1 the live setting is on when the template or any revision with traffic has it on, or revisions are unreadable or inconsistent, so a failed stop stays enabled; L1 T008 adds the exact-message queue ignore for terraform-deploy.yml in .github/actionlint.yaml, with the shared-group test as substitute check.
+- 2026-12-21 — analyze pass 10 on 1160f99 (after merging main beb80d5): 3 findings (D1 MEDIUM, D2 LOW, D3 LOW); M1 and L1 resolved; main's evaluation storage, check_environment and specs/295 changes add no reach source, records resource or conflicting activation path. Applied: D1 option A as a technical correction keeping Constitution VIII drift checks working (a plan-only expect_no_changes run while enabled passes with records-off-pending only when its sole change is the proven return-to-off difference; owner may instead choose documentation-only B); D2 identity changes wait for a reviewed commit turning the checked-in setting off and its confirmed delivery; D3 verify_docs.py for docs changes.
