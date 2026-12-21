@@ -6,10 +6,16 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.responses import JSONResponse
 
 from management_app.adapters.draft_repository import DraftConflict
-from management_app.api.configuration import ERROR_CODES, problem, read_graph
+from management_app.api.configuration import (
+    CONFIRMATION_HEADER,
+    ERROR_CODES,
+    problem,
+    publication_condition,
+    read_graph,
+)
 from management_app.observability import sanitize_correlation_id
 from management_app.services.configuration_publication import ConfigurationRejected
-from management_app.services.drafts import DraftService
+from management_app.services.drafts import COMMON, DraftService
 
 
 def create_router(service: DraftService) -> APIRouter:
@@ -26,11 +32,20 @@ def create_router(service: DraftService) -> APIRouter:
                 command = await read_graph(request) if request.method == "PUT" else None
                 if request.url.path.endswith("/review"):
                     body, pending = await service.review(scope), False
+                elif command is not None and command.get("action") == "publish":
+                    if command.keys() != COMMON:
+                        raise ValueError("invalid_command")
+                    body, pending = await service.publish(
+                        scope,
+                        command,
+                        if_match=publication_condition(request),
+                        confirmed=request.headers.getlist(CONFIRMATION_HEADER) == ["confirmed"],
+                    )
                 else:
                     body, pending = await service.execute(scope, command)
                 headers = {"ETag": body["liveEtag"], "X-Correlation-ID": correlation}
-                if pending:
-                    headers["X-Audit-Status"] = "pending"
+                if pending or "publishedRevision" in body:
+                    headers["X-Audit-Status"] = "pending" if pending else "recorded"
                 response = JSONResponse(body, headers=headers)
         except HTTPException as error:
             response = problem(
@@ -39,7 +54,9 @@ def create_router(service: DraftService) -> APIRouter:
         except DraftConflict:
             response = problem(409, correlation)
         except ConfigurationRejected as rejected:
-            response = problem(422, correlation, rejected.issues)
+            large = {"configuration_too_large", "publication_too_large"}
+            status = 413 if any(i["code"] in large for i in rejected.issues) else 422
+            response = problem(status, correlation, rejected.issues)
         except ValueError:
             response = problem(422, correlation)
         except TimeoutError:

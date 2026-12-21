@@ -8,6 +8,61 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
+from tests.contract.test_drafts import command, headers, publish
+from tests.contract.test_drafts import draft_access as draft_access
+from tests.contract.test_drafts import draft_api as draft_api
+from tests.unit.test_security import security as security
+from tests.unit.test_security import signing_key as signing_key
+
+
+def test_two_reviewers_update_and_publish_once_even_with_pending_audit(draft_api, monkeypatch):
+    client, access, sink = draft_api
+    auth, peer = headers(access), headers(access, 1)
+    path = "/draft/v1"
+    for session, timeout in ((auth, 45), (peer, 55)):
+        base = client.get(path, headers=session).json()
+        save = command(base, conversationSettings={"idleTimeoutSeconds": timeout})
+        assert client.put(path, headers=session, json=save).status_code == 200
+    first = client.get(path + "/review", headers=auth).json()
+    old = client.get(path + "/review", headers=peer).json()
+    assert first["overlaps"] and publish(client, auth, first).json()["publishedRevision"] == 2
+    assert publish(client, peer, old).status_code == 409
+    stale = client.get(path + "/review", headers=peer).json()
+    assert stale["updateRequired"] and publish(client, peer, stale).status_code == 409
+    choices = dict.fromkeys(stale["conflicts"], "mine")
+    update = command(stale, action="update", choices=choices)
+    result = client.put(path, headers=peer, json=update)
+    assert result.status_code == 200
+    assert publish(client, peer, result.json()).status_code == 409
+    fresh = client.get(path + "/review", headers=peer).json()
+
+    async def offline(**kwargs):
+        raise RuntimeError("private")
+
+    monkeypatch.setattr(sink, "create_item", offline)
+    published = publish(client, peer, fresh)
+    assert published.headers["X-Audit-Status"] == "pending"
+    assert published.json()["publishedRevision"] == 3
+    assert publish(client, peer, fresh).status_code == 409
+    active = client.get(path, headers=auth).json()
+    assert active["graph"]["conversationSettings"] == {"idleTimeoutSeconds": 55}
+    assert not client.get(path, headers=peer).json()["changes"]
+
+
+def test_review_warns_for_unreachable_but_blocks_missing_description(draft_api):
+    client, access, _ = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    for description in ("", "Valid"):
+        view = client.get(path, headers=auth).json()
+        graph = view["graph"]
+        graph["communities"][0].update(routable=False, routingDescription=description)
+        assert client.put(path, headers=auth, json=command(view, graph=graph)).status_code == 200
+        review = client.get(path + "/review", headers=auth).json()
+        assert review["unreachable"] == ["community-alpha"]
+        assert bool(review["blockers"]) == (not description)
+        assert publish(client, auth, review).status_code == (200 if description else 422)
+
 
 def test_v2_publication_keeps_atomic_authority_and_full_hash(publication_store, graph_v2):
     from management_app.adapters.configuration_repository import graph_document

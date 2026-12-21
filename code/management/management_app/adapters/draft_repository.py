@@ -224,6 +224,89 @@ class DraftRepository:
             self._version(key, owner_tag, stored.etag, int(now)),
         )
 
+    def _receipt(
+        self,
+        view: DraftView,
+        operation: str,
+        action: Literal["draft.save", "draft.discard", "draft.update", "draft.publish"],
+        revision_id: str,
+        now: datetime,
+    ) -> DraftReceipt:
+        return DraftReceipt(
+            operation_id=operation,
+            actor_ref=view.scope.actor_id,
+            expected_version=view.version,
+            action=action,
+            timestamp=now,
+            outcome="success",
+            correlation_id=str(uuid4()),
+            revision_id=revision_id,
+            audit_deadline=now + timedelta(seconds=self.audit_seconds),
+        )
+
+    def _mutation(
+        self, view: DraftView, receipt: DraftReceipt, item: Document | None
+    ) -> list[BatchOperation]:
+        key = owner_key(view.scope)
+        owner = {"id": "draft-owner-v1-" + key, "organizationId": "default", "ttl": VIEW_SECONDS}
+        operations = [conditional(owner, view.owner_tag)]
+        if item is not None:
+            operations.append(conditional(item, view.item_tag))
+        elif view.item_tag is not None:
+            operations.append(("delete", ("draft-v1-" + key,), {"if_match_etag": view.item_tag}))
+        else:
+            raise ValueError("empty_draft")
+        outbox = {
+            "id": "draft-command-v1-" + receipt.operation_id,
+            "organizationId": "default",
+            "owner": key,
+            "receipt": receipt.model_dump(mode="json"),
+            "ttl": self.audit_seconds,
+        }
+        operations.append(("create", (outbox,)))
+        return operations
+
+    async def publish(
+        self, view: DraftView, operation: str, *, recheck: Callable[[DraftScope], None]
+    ) -> Publication:
+        def check() -> None:
+            recheck(view.scope)
+            self.check_version(view, view.version, reviewed=True)
+            if (
+                not view.stamps
+                or view.created is None
+                or view.base_etag != view.live[1]
+                or self.clock() >= view.created.timestamp() + self.lifetime
+            ):
+                raise DraftConflict
+
+        now = datetime.fromtimestamp(self.clock(), UTC)
+        receipt = self._receipt(view, operation, "draft.publish", view.base["id"], now)
+
+        def consume(revision_id: str) -> list[BatchOperation]:
+            check()
+            return self._mutation(
+                view, receipt.model_copy(update={"revision_id": revision_id}), None
+            )
+
+        check()
+        try:
+            publication = await self.writer.publish_reviewed(
+                view.graph,
+                actor_id=view.scope.actor_id,
+                if_match=view.live[1],
+                marker_tag=view.marker_tag,
+                consume=consume,
+            )
+        except RuntimeError:
+            # The configuration writer masks adapter exceptions. Revalidate the lease
+            # to distinguish a revoked session or expired review from a store failure.
+            check()
+            raise
+        if publication is None:
+            raise DraftConflict
+        return publication
+
     async def commit(
         self,
         view: DraftView,
@@ -248,23 +331,10 @@ class DraftRepository:
         changes = compare(
             view.base, graph, actor=scope.actor_id, now=now, previous=view.graph, stamps=view.stamps
         )
-        receipt = DraftReceipt(
-            operation_id=operation,
-            actor_ref=scope.actor_id,
-            expected_version=view.version,
-            action=action,
-            timestamp=now,
-            outcome="success",
-            correlation_id=str(uuid4()),
-            revision_id=view.base["id"],
-            audit_deadline=now + timedelta(seconds=self.audit_seconds),
-        )
-        owner = {"id": "draft-owner-v1-" + key, "organizationId": "default", "ttl": VIEW_SECONDS}
-        operations: list[BatchOperation] = [
-            conditional(marker(view.live[0]["id"]), view.marker_tag),
-            conditional(owner, view.owner_tag),
-        ]
+        receipt = self._receipt(view, operation, action, view.base["id"], now)
+        operations = [conditional(marker(view.live[0]["id"]), view.marker_tag)]
         identifier = "draft-v1-" + key
+        item = None
         if changes:
             item = {
                 "id": identifier,
@@ -282,19 +352,7 @@ class DraftRepository:
             }
             if len(encoded(item)) + 256 > SNAPSHOT_LIMIT:
                 raise ValueError("draft_too_large")
-            operations.append(conditional(item, view.item_tag))
-        elif view.item_tag is not None:
-            operations.append(("delete", (identifier,), {"if_match_etag": view.item_tag}))
-        else:
-            raise ValueError("empty_draft")
-        outbox = {
-            "id": "draft-command-v1-" + operation,
-            "organizationId": "default",
-            "owner": key,
-            "receipt": receipt.model_dump(mode="json"),
-            "ttl": self.audit_seconds,
-        }
-        operations.append(("create", (outbox,)))
+        operations.extend(self._mutation(view, receipt, item))
         if len(encoded(operations)) + 4096 >= BATCH_LIMIT:
             raise ValueError("draft_batch_too_large")
         if recheck is not None:

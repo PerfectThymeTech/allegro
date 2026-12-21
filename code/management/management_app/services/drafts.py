@@ -6,10 +6,11 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
-from management_app.adapters.audit_repository import DraftAuditRepository
+from management_app.adapters.audit_repository import CosmosAuditRepository, DraftAuditRepository
 from management_app.adapters.configuration_repository import Document, graph_document
 from management_app.adapters.draft_repository import DraftConflict, DraftRepository, DraftView
 from management_app.security import DraftAccess, DraftScope
+from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.configuration_validation import (
     GRAPH_FIELDS,
@@ -119,6 +120,41 @@ class DraftService:
             "blockers": blockers,
             "confirmations": unconfirmed_platform_changes(view.graph, view.live[0]),
         }
+
+    async def publish(
+        self, scope: DraftScope, command: Document, *, if_match: str, confirmed: bool
+    ) -> tuple[Document, bool]:
+        if command.keys() != COMMON or not all(isinstance(v, str) for v in command.values()):
+            raise ValueError("invalid_command")
+        view = await self.repository.load(scope)
+        self.repository.check_version(view, command["version"], reviewed=True)
+        if (
+            command["liveEtag"] != if_match
+            or if_match != view.live[1]
+            or view.base_etag != if_match
+        ):
+            raise DraftConflict
+        if not confirmed:
+            issues = self.repository.writer.validator.confirmation_issues(view.graph, view.live[0])
+            if issues:
+                raise ConfigurationRejected(issues)
+        revision, etag = await self.repository.publish(
+            replace(view, version=command["version"]),
+            command["operation"],
+            recheck=self.access.recheck,
+        )
+        audit = AuditService(
+            repository=CosmosAuditRepository(
+                container=self.audit.container, retention_seconds=self.repository.audit_seconds
+            )
+        )
+        pending = False
+        try:
+            await audit.recover_publication(revision)
+        except Exception:
+            pending = True
+        self.access.recheck(scope)
+        return {"publishedRevision": revision["revisionNumber"], "liveEtag": etag}, pending
 
     async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
         view = await self.repository.load(scope)

@@ -16,6 +16,33 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from management_app.adapters.configuration_repository import SyntheticPartition
+from tests.contract.test_drafts import command, headers, publish
+from tests.contract.test_drafts import draft_access as draft_access
+from tests.contract.test_drafts import draft_api as draft_api
+from tests.unit.test_security import security as security
+from tests.unit.test_security import signing_key as signing_key
+
+
+@pytest.mark.parametrize("failure", [0, 1, 2, 3, 4, 5, 6, "size"])
+def test_reviewed_publication_rolls_back_every_operation(draft_api, failure, monkeypatch):
+    from management_app.adapters import configuration_repository
+
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put(path, headers=auth, json=save).status_code == 200
+    review = client.get(path + "/review", headers=auth).json()
+    store = access.authority.container
+    before = copy.deepcopy(store.items)
+    if failure == "size":
+        monkeypatch.setattr(configuration_repository, "BATCH_LIMIT", 1)
+    else:
+        store.fail_operation = failure
+    assert publish(client, auth, review).status_code == (413 if failure == "size" else 503)
+    assert store.items == before and len(sink.documents) == 1
+
 
 US2_REAL_COSMOS_PROFILE = {
     "profileId": "us2-real-cosmos-v1",

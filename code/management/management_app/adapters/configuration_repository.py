@@ -13,6 +13,7 @@ import copy
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -519,9 +520,9 @@ class CosmosConfigurationRepository:
                     except CosmosBatchOperationError as error:
                         if error.status_code == 412 and error.error_index == 2:
                             continue
-                        if error.status_code == 412 and (
-                            error.error_index == 1
-                            or (len(operations) > 3 and error.error_index == 3)
+                        if (error.status_code == 412 and error.error_index == 1) or (
+                            error.status_code in (409, 412)
+                            and 3 <= error.error_index < len(operations)
                         ):
                             return None
                         raise
@@ -616,6 +617,27 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         super().__init__(container=container, validator=validator)
         container.guarded = True
         self._observed: ContextVar[tuple[str, str] | None] = ContextVar("observed", default=None)
+        self._consume: ContextVar[Callable[[str], list[BatchOperation]] | None] = ContextVar(
+            "consume", default=None
+        )
+
+    async def publish_reviewed(
+        self,
+        graph: Document,
+        *,
+        actor_id: str,
+        if_match: str,
+        marker_tag: str,
+        consume: Callable[[str], list[BatchOperation]],
+    ) -> Publication | None:
+        # Preserve the original conditions across authority-only retries.
+        observed = self._observed.set((if_match, marker_tag))
+        pending = self._consume.set(consume)
+        try:
+            return await self.publish(graph, if_match=if_match, actor_id=actor_id)
+        finally:
+            self._consume.reset(pending)
+            self._observed.reset(observed)
 
     async def _revision_item(self, identifier: str) -> Document | None:
         if not re.fullmatch(r"revision-[0-9a-f]{32}", identifier):
@@ -674,6 +696,15 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
             if not observed or len(pointer) != 3 or pointer[2]["if_match_etag"] != observed[0]:
                 raise RuntimeError("publication_read_required")
             operations.append(("replace", (MARKER, value), {"if_match_etag": observed[1]}))
+            consume = self._consume.get()
+            if consume is not None:
+                operations.extend(consume(value["revisionId"]))
         if len(encoded(operations)) + 4096 >= BATCH_LIMIT:
-            raise ValueError("publication_too_large")
+            raise ConfigurationRejected(
+                [
+                    self.validator.detector.issue(
+                        "configuration", "publication_too_large", "batch_bytes"
+                    )
+                ]
+            )
         return await super()._publication_batch(operations)

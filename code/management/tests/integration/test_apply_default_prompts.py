@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+from dataclasses import replace
 
 import pytest
 
@@ -9,15 +10,20 @@ from tests.integration.test_drafts import draft_store as draft_store
 from tests.integration.test_drafts import edit, operation
 
 
+@pytest.mark.parametrize("action", ["save", "update", "publish"])
 @pytest.mark.parametrize("maintenance_first", [True, False])
-def test_maintenance_and_first_save_share_one_marker(
-    draft_store, configuration_graph, maintenance_first
+def test_maintenance_and_draft_commands_share_one_marker(
+    draft_store, configuration_graph, maintenance_first, action
 ):
     from management_app.adapters.audit_repository import LocalAuditRepository
-    from management_app.adapters.configuration_repository import GuardedConfigurationRepository
+    from management_app.adapters.configuration_repository import (
+        GuardedConfigurationRepository,
+        graph_document,
+    )
     from management_app.adapters.draft_repository import DraftConflict
     from management_app.services.apply_default_prompts import apply_default_prompts
     from management_app.services.audit import AuditService
+    from management_app.services.draft_changes import reconcile
 
     repo, scope, env = draft_store
     records = LocalAuditRepository()
@@ -35,24 +41,53 @@ def test_maintenance_and_first_save_share_one_marker(
 
         writer = Maintenance(repo.writer.container, repo.writer.validator)
         view = await repo.load(scope)
+        if action != "save":
+            await repo.commit(view, edit(view), operation(env), "draft.save")
+            if action == "update":
+                changed = copy.deepcopy(configuration_graph)
+                changed["agents"][3]["name"] = "New name"
+                await repo.writer.read_active()
+                initial = await repo.writer.publish(changed, if_match=initial[1], actor_id="other")
+            view = await repo.load(scope)
+            view = replace(view, version=repo.review_version(view, int(env.clock())))
+
+        async def commit():
+            if action == "publish":
+                return await repo.publish(view, operation(env), recheck=lambda _: None)
+            if action == "update":
+                graph, _ = reconcile(view.base, view.graph, view.live[0], {})
+                updated = replace(view, base=view.live[0], base_etag=view.live[1])
+                return await repo.commit(updated, graph, operation(env), "draft.update")
+            return await repo.commit(view, edit(view), operation(env), "draft.save")
+
+        number = initial[0]["revisionNumber"]
         task = asyncio.create_task(apply_default_prompts(writer, audit))
         await asyncio.wait_for(observed.wait(), 2)
         if maintenance_first:
             proceed.set()
-            assert await task == 2
+            assert await task == number + 1
             before = copy.deepcopy(writer.container.items)
             with pytest.raises(DraftConflict):
-                await repo.commit(view, edit(view), operation(env), "draft.save")
-            assert writer.container.items == before and not (await repo.load(scope)).stamps
+                await commit()
+            assert writer.container.items == before
+            reloaded = await repo.load(scope)
+            assert reloaded.stamps == view.stamps and reloaded.live[1] != view.live[1]
         else:
-            await repo.commit(view, edit(view), operation(env), "draft.save")
+            await commit()
             proceed.set()
             with pytest.raises(RuntimeError, match="configuration_conflict"):
                 await task
-            assert not records.records and await writer.read_active() == initial
-            assert await apply_default_prompts(writer, audit) == 2
+            assert not records.records
+            if action == "publish":
+                number += 1
+                assert not (await repo.load(scope)).stamps
+            else:
+                assert await writer.read_active() == initial
+            assert await apply_default_prompts(writer, audit) == number + 1
             saved = await repo.load(scope)
-            assert saved.graph == edit(view) and saved.base == initial[0]
+            if action != "publish":
+                assert saved.graph == edit(replace(view, graph=graph_document(initial[0])))
+                assert saved.base == initial[0]
         assert len(records.records) == 1
         assert await apply_default_prompts(writer, audit) is None
 

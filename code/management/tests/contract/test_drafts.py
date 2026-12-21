@@ -58,6 +58,79 @@ def command(view, **fields):
     }
 
 
+def publish(client, auth, review, **extra):
+    return client.put(
+        "/draft/v1",
+        headers={"If-Match": review["liveEtag"]} | auth,
+        json=command(review, action="publish", **extra),
+    )
+
+
+def test_publish_requires_exact_review_and_explicit_sensitive_confirmation(draft_api):
+    from management_app.api.configuration import CONFIRMATION_HEADER
+
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    empty = client.get(path, headers=auth).json()
+    settings = {"voiceInstructions": "Reviewed voice", "voicePlatformRules": "Reviewed rules"}
+    saved = client.put(path, headers=auth, json=command(empty, conversationSettings=settings))
+    review = client.get(path + "/review", headers=auth).json()
+    assert set(review["confirmations"]) == set(settings)
+    assert publish(client, auth, saved.json()).status_code == 409
+    assert publish(client, auth, review, graph=empty["graph"]).status_code == 422
+    assert publish(client, auth, review).status_code == 422
+    confirmed = auth | {CONFIRMATION_HEADER: "confirmed"}
+    request = command(review, action="publish")
+    assert client.put(path, headers=confirmed, json=request).status_code == 428
+    for value, status in (("*", 422), ('"old"', 409), ('"one", "two"', 422)):
+        assert publish(client, confirmed | {"If-Match": value}, review).status_code == status
+    assert len(sink.documents) == 1
+    store = access.authority.container
+    store.authority_conflict = True
+    result = publish(client, confirmed, review)
+    assert result.status_code == 200 and result.json()["publishedRevision"] == 2
+    assert result.headers["X-Audit-Status"] == "recorded"
+    assert store.items["security-authority"]["admissionSequence"] == 1
+    assert publish(client, confirmed, review).status_code == 409
+    assert not client.get(path, headers=auth).json()["changes"]
+    assert len(sink.documents) == 2
+    assert (
+        sink.documents["audit-" + store.items["active"]["revisionId"]]["action"]
+        == "configuration.publish"
+    )
+
+
+def test_publish_rechecks_entitlement_at_commit_and_retains_draft(draft_api, monkeypatch):
+    client, access, _ = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    empty = client.get(path, headers=auth).json()
+    save = command(empty, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put(path, headers=auth, json=save).status_code == 200
+    review = client.get(path + "/review", headers=auth).json()
+    decisions = iter([True, True, False])
+    monkeypatch.setattr(access.authority, "authorized", lambda _: next(decisions, False))
+    assert publish(client, auth, review).status_code in (401, 403)
+    assert len(access.authority.container.batches) == 2
+
+
+def test_later_save_invalidates_review_without_losing_newer_work(draft_api):
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    base = client.get(path, headers=auth).json()
+    save = command(base, conversationSettings={"idleTimeoutSeconds": 45})
+    saved = client.put(path, headers=auth, json=save).json()
+    review = client.get(path + "/review", headers=auth).json()
+    newer = command(saved, conversationSettings={"idleTimeoutSeconds": 55})
+    assert client.put(path, headers=auth, json=newer).status_code == 200
+    assert publish(client, auth, review).status_code == 409
+    current = client.get(path, headers=auth).json()
+    assert current["revisionNumber"] == 1 and current["changes"][0]["after"] == 55
+    assert len(sink.documents) == 2
+
+
 def test_review_only_intersects_saved_targets_and_warning_failure_is_advisory(
     draft_api, monkeypatch
 ):
