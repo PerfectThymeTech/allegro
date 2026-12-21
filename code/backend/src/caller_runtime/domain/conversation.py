@@ -539,7 +539,10 @@ class TestAuthority(Metadata):
                 )
         gap = previous.order_gap_until
         if len(recent) > 100:
-            gap = recent[-101].until
+            # Rows may be unsorted: keep the latest expiry of the prior gap and every evicted row.
+            gap = max(t.until for t in recent[:-100])
+            if previous.order_gap_until:
+                gap = max(gap, previous.order_gap_until)
         if not recent and not gap and not self.released_turns and self.order_gap_until is None:
             return self
         return self.model_copy(

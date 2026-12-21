@@ -124,6 +124,39 @@ def test_reservation_orders_after_the_largest_unexpired_matching_predecessor(exp
     assert prepared.document() == expected.model_dump(mode="json", by_alias=True)
 
 
+@pytest.mark.parametrize("prior_gap, expected", [(721, 721), (705, 720), (None, 720)])
+def test_overflow_keeps_the_latest_gap_across_unsorted_evicted_rows(prior_gap, expected):
+    from caller_runtime.adapters.admission_repository import _AuthorityBody
+
+    rows = [
+        {"key": "chat", "nonce": f"{i + 1:032x}", "until": at(expiry)}
+        for i, expiry in enumerate((720, 710))
+    ]
+    rows += [{"key": "other", "nonce": f"{i:032x}", "until": at(722)} for i in range(200, 298)]
+    released = [
+        slot_document(
+            sessionId=f"text-slot-{i}",
+            actorKey=f"{i + 1:064x}",
+            mode="text",
+            textOrder={"key": "chat", "nonce": f"{i + 900:032x}", "predecessors": []},
+        )
+        for i in range(2)
+    ]
+    changes = {"releasedTurns": rows}
+    if prior_gap is not None:
+        changes["orderGapUntil"] = at(prior_gap)
+    previous = authority(released, **changes)
+    current = authority().with_releases(previous)
+    prepared = _AuthorityBody.prepare(previous).transition(authority())
+    assert prepared.model == current
+    assert len(current.released_turns) == 100
+    assert current.order_gap_until == START + timedelta(seconds=expected)
+    for second in (711, expected - 0.5):
+        assert current.next_order("chat", START + timedelta(seconds=second)).predecessors is None
+    after = current.next_order("chat", START + timedelta(seconds=expected))
+    assert after.predecessors == (f"{900:032x}", f"{901:032x}")
+
+
 def test_release_window_tracks_the_first_expiry_even_for_unsorted_rows():
     from caller_runtime.adapters.admission_repository import _AuthorityBody
 
