@@ -1,13 +1,13 @@
 ---
 feature: 132-test-lab-conversation
 issue: 132
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,5 @@ on the human's behalf.
 - 2026-12-21 — Plan updated; tasks, analysis and approval reset. Enhanced (X–XI), proposal only: unlike shared code, the synthetic test host and candidate are outside release packages, use no live data and can be removed without migration. Before merge require [tests and configuration comparisons](quickstart.md#inactivity-before-merge) for every registry and environment including the int shell, missing/invalid settings, upgrade and rollback, unchanged effects and verified teardown.
 - 2026-12-21 — No deferral granted. Only with explicit fixture intent approval could the independent privacy/security owner (visibility, consent and purge) and independent management page owner (access, cleanup, replacement and rollback) review later. Test Lab page owner tracks both resulting-revision decisions and blocker resolution in [#299 under #132](https://github.com/PerfectThymeTech/allegro/issues/299) before first activation or any affected live operation, whichever comes first. If isolation or reversal is uncertain, require reviews before approval; stop on changed evidence. PR reviews remain mandatory.
 - 2026-12-21 — Tasks updated for c02a04d: 11 stable IDs, all unchecked. Pin release baselines before fixture opt-in, confine candidate code to tests, require negative controls, package and environment comparisons and rollback evidence before merge.
+- 2026-12-21 — Analyze passed after 2 passes; waiting for approval. Revision 1517320: 9/9 FR, 3/3 SC, 10/10 constrained fields covered across 11 unchecked tasks; checklist 16/16. No unresolved findings or accepted risks. This checks design consistency, not inactivity, domain review or qualification. The spec’s pre-approval review rule stands unless the human explicitly grants the proposed X exception for this fixture only.
+- 2026-12-21 — Pass 2 Q1 open for design 1517320: one fixture intent and explicit deferral decision. A bare approval is not deferral. No approver, implementation, live binding, recording, deployment, activation or merge authorized.

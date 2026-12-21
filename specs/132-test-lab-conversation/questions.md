@@ -1,48 +1,55 @@
 ---
 feature: 132-test-lab-conversation
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Implementation decision: Test Lab conversation
+# Test Lab: fixture-only intent and review timing
 
-[Q1 B](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897505061)
-requested a revised design only. The prior proposal below is superseded;
-no implementation approval or deferral was granted.
+[Pass 1 Q1 B](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897505061)
+requested changes only. Pass 2 found no unresolved design findings at
+[1517320](https://github.com/PerfectThymeTech/allegro/commit/1517320553b36d49ce33b76c5732f80c24e93d16).
+The [checklist](checklists/requirements.md) is complete (16/16).
+**No review is deferred. No implementation has started.**
 
-The [clarifications](spec.md#clarifications), including [round 2 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897162907),
-are complete. Analysis of [b11eec0](https://github.com/PerfectThymeTech/allegro/commit/b11eec0ea84572f2d4a6c04587d66c039d5e7479)
-found no unresolved findings. The [requirements checklist](checklists/requirements.md)
-has 16 of 16 items checked; none of the 11 implementation tasks has started.
+## Q1: One bounded decision
 
-## Q1: Bounded implementation approval
+**Question:** Do you approve implementing only the synthetic fixture at
+1517320 and explicitly defer both independent domain design reviews under
+Constitution X, requiring completion before first activation or any affected
+live operation, whichever comes first?
 
-**Question:** Do you approve the spec, plan, and tasks for implementation?
+**Recommended:** A only for the reversible, test-only design. If isolation
+or rollback is uncertain, choose B and retain both reviews before approval.
 
-Why it matters: Approval starts implementation automatically. It does not
-authorize activation, deployment, recording, release or merge.
+**Intent:** The [spec](spec.md), [plan](plan.md#constitution-check) and
+[11 tasks](tasks.md) cover three keyboard journeys: Text, simulated Voice
+and safe replacement. One channel per session. Announce new words once
+after one second without new text or sooner on speaker change or end.
+Use only authorized names or a neutral label. Stop media promptly; require
+confirmed cleanup for End or replacement. Keep only the authorized read-only
+ended view and purge on replacement, departure or revocation.
 
-**Recommended:** Obtain independent privacy, security and management page
-owner reviews of b11eec0 before approving. The ended thread stays readable
-in the authorized view until replacement or departure.
+**Exception proposed:** The opt-in local host and candidate stay outside
+release packages. Before merge require [inactivity proof](quickstart.md#inactivity-before-merge)
+for every shipped registry and environment, including the `int` shell,
+through upgrade and rollback. CI and independent PR reviews are not deferred.
+Stop and reassess if the boundary changes.
 
-Review its lifetime, access, recording consent and cleanup against the
-[plan](plan.md#constitution-check).
-
-The [spec](spec.md), [contract](contracts/test-lab.md) and [tasks](tasks.md)
-cover an isolated v2 fixture, one channel per conversation and the existing
-runtime. The one-second voice rule changes only the display. No new tester
-access, history, persistence or production binding is included.
+If deferred, the independent privacy/security and management page owners
+must review the resulting revision and resolve blockers **before** either
+trigger, including affected live planning, provisioning, deployment or
+qualification. Record decisions and redacted evidence in
+[#299 under #132](https://github.com/PerfectThymeTech/allegro/issues/299).
+No live binding, recording, new retention, deployment, activation, release
+or merge is authorized by this decision.
 
 | Option | Description |
 | --- | --- |
-| A | Approve the bounded design and start implementation after the Enhanced prerequisites are met. |
-| B | Request changes and describe them. Implementation stays blocked. |
+| A | `@copilot approve 1517320 fixture only; explicitly defer both domain reviews as proposed in #299 and pass 2 Q1` — starts fixture implementation. |
+| B | `@copilot pass 2 Q1: B` — retain pre-approval reviews or describe changes. Implementation stays blocked. |
 
-On [PR #294](https://github.com/PerfectThymeTech/allegro/pull/294), comment
-`@copilot approve b11eec0` with links to the review decisions, or
-`@copilot Q1: B` with the requested changes. No review or deferral has been
-recorded. A [Constitution X](../../.specify/memory/constitution.md#x-specification-before-code)
-deferral would require explicit human authorization with rationale, owners,
-deferred reviews, inactivity proof plan and a linked page activation issue.
+Reply once on [PR #294](https://github.com/PerfectThymeTech/allegro/pull/294).
+A bare approval does not defer reviews. Without explicit deferral, link
+both independent decisions on the revision before approving.
