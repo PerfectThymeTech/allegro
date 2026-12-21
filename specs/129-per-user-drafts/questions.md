@@ -2,7 +2,7 @@
 feature: 129-per-user-drafts
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Intent approval after analysis pass 3
@@ -11,8 +11,9 @@ status: open
 
 **Question:** Do you approve the spec, plan and 13 tasks at 8b45fce for the disposable synthetic host only, with explicit Constitution X deferrals for identity/security, data/privacy and management/platform design reviews? All three reviews remain due before first activation or any affected live operation, whichever comes first.
 
-Approval would start implementation. **Neither implementation nor deferral
-is approved yet.** The [proposal](https://github.com/PerfectThymeTech/allegro/commit/8b45fce38c02372833e96771268df18ca42f5e78)
+**Answered A:** [@marvinbuss approved the synthetic-only increment and explicitly
+deferred the three design reviews](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897677535)
+on 2026-12-21. The [approved revision](https://github.com/PerfectThymeTech/allegro/commit/8b45fce38c02372833e96771268df18ca42f5e78)
 covers one owner-only draft per environment across both editors, restore and
 discard, accessible change review, conflict-safe update and publication, and
 metadata-only audit. No Releases work, shipped opt-in, live binding, real
@@ -24,7 +25,7 @@ data, permission or retention change, deployment, activation or merge.
   including maintenance races, unchanged shipped behavior and operation counts
   by default and in every environment, and fixture cleanup. Stop if isolation
   or reversibility is uncertain.
-- **If deferred:** the Console drafts owner tracks the [three independent
+- **Deferred reviews:** the Console drafts owner tracks the [three independent
   decisions](plan.md#isolation-and-review-checkpoints) in [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
   Each review, evidence and blocker resolution must cover the exact resulting
   revision before the deadline above, including before affected live planning,

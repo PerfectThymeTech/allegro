@@ -1,7 +1,7 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -37,14 +37,15 @@ on the human's behalf.
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 | `review_rounds` | Rounds of automated review triage on the pull request (decisions are in the PR's triage summary comments) |
 
-## Enhanced review proposal — not approved
+## Enhanced review decision — synthetic host only
 
-**Constitution X reassessment:** eligible for a human deferral decision only
-because the pre-production increment runs solely on a disposable synthetic
+**Constitution X–XI:** [@marvinbuss approved](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897677535)
+the spec, plan and T001–T013 at [8b45fce](https://github.com/PerfectThymeTech/allegro/commit/8b45fce38c02372833e96771268df18ca42f5e78)
+only for the reversible pre-production increment in the disposable synthetic
 host. No shipped opt-in, live binding, real data, privilege or retention change,
 provisioning or migration. Destroy the fixture and revert the revision to undo.
 Stop on live effects or uncertain isolation or rollback; require evidence,
-independent review and renewed approval. No deferral or implementation approved.
+independent review and renewed approval. No deployment, activation or merge authorized.
 
 **Before merge (not deferred):** the Console drafts owner must attach
 revision-specific [shared-writer race results](quickstart.md#maintenance-races)
@@ -55,11 +56,10 @@ environment through upgrade and rollback, zero extra operations or live effects,
 and teardown. This proof is pending. CI, independent PR reviews and publication
 checks remain mandatory.
 
-**Proposed design review deferrals only:** identity/security (revocation and
+**Explicitly deferred independent design reviews:** identity/security (revocation and
 isolation), data/privacy (deletion, retention, backups and audit recovery) and
 management/platform (all writers, mixed versions, rollback, capacity and cost).
-Unless explicitly deferred with intent, these independent reviews precede it.
-If deferred, the Console drafts owner keeps [#298](https://github.com/PerfectThymeTech/allegro/issues/298)
+The Console drafts owner keeps [#298](https://github.com/PerfectThymeTech/allegro/issues/298)
 open after merge and links each independent reviewer, exact resulting revision,
 decision, [required evidence](plan.md#isolation-and-review-checkpoints) without
 sensitive content and resolution of blockers **before first activation or any
@@ -87,3 +87,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — Analysis pass 2 Q1 A at 09e76ff5: [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897505028) supplied [#298](https://github.com/PerfectThymeTech/allegro/issues/298), verified open under #129. Plan updated with accountable owners and evidence; reopened tasks, analysis and approval. Only the isolated reversible host is a candidate under X. No deferral, implementation or live action approved.
 - 2026-12-21 — Revalidated all 13 unchecked tasks after the handoff update. T005/T009 cover every writer and T013 covers disabled parity through rollback. No task or scope change. Existing maintenance and persistence suites: 43 passed; not implementation or live evidence.
 - 2026-12-21 — Analyze passed after 3 passes on [8b45fce](https://github.com/PerfectThymeTech/allegro/commit/8b45fce38c02372833e96771268df18ca42f5e78). A1 resolved by the verified #298 handoff and conditional X proposal; A2 remains covered by T005/T009. 14/14 mapped, 16/16 checklist items, no unresolved findings or accepted risks. Awaiting one explicit intent and review-timing decision. No deferrals granted; all 13 tasks and merge evidence pending.
+- 2026-12-21 — approved for implementation by @marvinbuss in [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897677535): synthetic-only spec, plan and T001–T013 at 8b45fce38c02372833e96771268df18ca42f5e78, checklist 16/16. Explicit X deferral of identity/security, data/privacy and management/platform design reviews to #298 under the decision above. No other deferrals or live authorization.
