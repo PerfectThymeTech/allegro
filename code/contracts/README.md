@@ -122,7 +122,7 @@ release uncertain capacity after cancellation, transport failure or ambiguous 5x
 copy of the [approved 1.0.0 contract](../../specs/118-conversation-records/contracts/conversation-records.openapi.json).
 It defines four HTTPS reads under `GET /v1/conversation-records`: the collection,
 `/{id}`, `/aggregates` and `/live`. Publishing the contract does not enable the routes.
-Management's server uses the same workload ****** as `GET /v1/status`, never a
+Management's server uses the same workload identity as `GET /v1/status`, never a
 browser session, conversation permit or direct store access. Validate responses against
 the closed schemas, reject redirects and unexpected fields, and do not cache responses.
 Treat `400` as invalid input, `401`/`403` as access failures, `404` as unknown or expired
