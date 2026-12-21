@@ -1,52 +1,35 @@
 ---
 feature: 287-records-qualification
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Answered: analysis pass 1
+# Implementation decision after analysis pass 2
 
-The [runbook answer](https://github.com/PerfectThymeTech/allegro/blob/1f1f47d55857cabe02445aaae43ec0bd72c6205f/specs/287-records-qualification/questions.md)
-is recorded in [FR-010](spec.md#clarifications). The four pre-rewrite
-questions remain superseded. These two new decisions concern the
-[design at 1f1f47d](https://github.com/PerfectThymeTech/allegro/tree/1f1f47d55857cabe02445aaae43ec0bd72c6205f/specs/287-records-qualification).
+The [pass 1 answers](https://github.com/PerfectThymeTech/allegro/blob/766dcd4a7f7eb16bbcb4122b7246ee7c11da2b28/specs/287-records-qualification/questions.md)
+resolve A1 and U1. Neither answer approves implementation.
 
-[Maintainer answers on PR #291](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7897162613):
-**Q1: A, Q2: A**. Design decisions only. Independent runtime, infrastructure
-and security/privacy design reviews are still needed before intent approval.
+## Required independent reviews
 
-## Q1: Scope of the activation decision
+Before approval, each affected owner must record their independent decision
+on [design 766dcd4](https://github.com/PerfectThymeTech/allegro/tree/766dcd4a7f7eb16bbcb4122b7246ee7c11da2b28/specs/287-records-qualification)
+on PR #291, including owner, revision, scope, evidence and any blockers.
+All three are pending. Resolve blockers before proceeding.
 
-**Question:** How should delivery determine which callers the owner's authorization must cover? (A1, HIGH; FR-009, T008)
+- **Runtime:** caller boundaries, loss and parity checks, unchanged latency assertions and the pinned #182 exporter handoff for T007 and T009.
+- **Infrastructure/delivery:** trustworthy image and configuration binding, complete routing inventory, every apply path, drift checks and safe rollback.
+- **Security/privacy:** evidence provenance, content-free reports and explicit authorization covering the full verified runtime audience.
 
-Why it matters: [#182 sets one switch for the runtime](https://github.com/PerfectThymeTech/allegro/blob/d758e53f30de6b06092bdccb173afb2cfc8a76c3/code/infra/terraform/app_environment/container_apps.tf#L47-L57).
-The [candidate record](data-model.md) names an audience but not its source.
-A dispatch label or token audience does not prove which callers are affected.
+## Q1: Implementation decision
 
-**Recommended:** Option A: Require authorization for the entire verified reach of the target runtime. Deny a narrower or unknown scope.
+**Question:** After the independent runtime, infrastructure/delivery and security/privacy reviews are recorded and blockers resolved, do you approve the spec, plan and tasks at 766dcd4 for implementation?
 
-| Option | Design change |
+Why it matters: Approval starts implementation of the two controls. It does
+not move a required check, complete T065, qualify a candidate or authorize
+live testing, deployment, activation, release or merge.
+
+| Option | Comment on PR #291 |
 | --- | --- |
-| A | Bind the effective runtime and its reviewed routing scope to the candidate and decision in the model and contract. Test narrower approvals, unknown routes and routing drift at plan and apply in T008. |
-| B | Deny activation on shared runtimes entirely. Require independent proof of an already isolated target and bind its full audience in T008. No new isolation infrastructure here. |
-| Short | Propose another enforceable rule in ten words or fewer. |
-
-## Q2: Pinned benchmark handoff
-
-**Question:** How should the two PRs supply the per-side samples required for the offline rehearsal? (U1, HIGH; FR-005–007, T007/T009)
-
-Why it matters: [The pinned benchmark](https://github.com/PerfectThymeTech/allegro/blob/d758e53f30de6b06092bdccb173afb2cfc8a76c3/code/backend/tests/load/test_record_capacity.py#L1130-L1162)
-prints deltas and spread, not the [required measurements](contracts/qualification.md).
-The plan assumes an exporter, but T007 has no pinned producer to test against.
-Fixtures alone cannot demonstrate integration.
-
-**Recommended:** Option A: Have the #118 owner supply a reviewed test-only exporter on #182 before T007 integration. Keep both original timing assertions and all correctness checks.
-
-| Option | Design change |
-| --- | --- |
-| A | Make a pinned producer revision and matching contract tests explicit prerequisites in the plan, T007 and T009. Develop the verifier with fixtures meanwhile; neither PR needs to merge first. |
-| B | Have #287 own a test-only adapter against a reviewed result interface exposed by #118. Add adapter tests and pin that interface before T007; do not copy the workload or parse logs. |
-| Short | Propose another verified sample source in ten words or fewer. |
-
-Neither option qualifies a candidate, moves the current gate or completes T065.
+| A | After the reviews, `@copilot approve` with links to the decisions. |
+| B | `@copilot Q1: B` and describe the requested changes. |

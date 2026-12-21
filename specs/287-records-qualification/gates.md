@@ -1,13 +1,13 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,4 @@ on the human's behalf.
 - 2026-12-20 — analyze pass 1: 2 findings posted as questions against 1f1f47d (A1 HIGH: effective caller audience; U1 HIGH: pinned measurement producer). All 10 FRs and 4 SCs mapped to nine tasks. No risks accepted. Independent runtime, infrastructure/delivery and security/privacy design reviews pending before intent approval. T065 remains outstanding.
 - 2026-12-21 — Analysis pass 1: [@marvinbuss answered Q1: A and Q2: A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7897162613). A1: bind full verified runtime reach at plan and apply; deny unknown or narrower scope and routing drift. U1: fixtures for T006 only; require a reviewed #182 test-only exporter pin and matching passing contract tests for T007 and T009. Plan updated; reset downstream gates for reanalysis. No approval, qualification or change to required checks.
 - 2026-12-21 — Updated T006–T009 for both decisions, retaining all nine IDs and unchecked tasks. Repeat analysis on the revised design.
+- 2026-12-21 — analyze passed after 2 passes; waiting for approval. [Design 766dcd4](https://github.com/PerfectThymeTech/allegro/tree/766dcd4a7f7eb16bbcb4122b7246ee7c11da2b28/specs/287-records-qualification): A1 and U1 resolved by the recorded human decisions. No unresolved findings or accepted risks; 14/14 FRs and SCs mapped, checklist 16/16. Independent runtime, infrastructure/delivery and security/privacy owner reviews of this revision required before implementation approval. No review deferral, exporter evidence, qualification or operational authorization recorded. T065 outstanding.
