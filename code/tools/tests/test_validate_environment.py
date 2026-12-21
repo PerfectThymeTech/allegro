@@ -640,6 +640,10 @@ def test_unknown_synthetic_keys_and_categories_are_not_echoed(base):
     record["release"]["untrusted_token"] = "untrusted_value"
     record["evidence"][0]["category"] = "untrusted_category"
     record["sizing"]["workloads"]["ci"]["untrusted_override"] = 1
+    record["sizing"]["workloads"]["ci"]["untrusted_nested"] = {
+        "password": "nested-secret-marker",
+        "children": [{"api_key": "nested-second-secret-marker"}],
+    }
     mutate(base, EVALUATION, record)
     errors = validator.validate("int", base=base).errors
     assert "untrusted" not in json.dumps(errors)
@@ -648,3 +652,5 @@ def test_unknown_synthetic_keys_and_categories_are_not_echoed(base):
         f"{EVALUATION}.evidence",
         f"{EVALUATION}.sizing.workloads.ci",
     }
+    assert {e["problem"] for e in errors} >= {"secret_like_key"}
+    assert "nested-secret-marker" not in json.dumps(errors)

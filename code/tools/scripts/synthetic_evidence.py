@@ -170,11 +170,24 @@ ENABLED = {
 }
 
 
+def _walk_unknown(value: Any, path: str) -> None:
+    """Walk unknown containers for separate secret scanning; do not disclose or diagnose leaves."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_path = f"{path}.{key}" if path else key
+            _walk_unknown(child, child_path)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _walk_unknown(child, f"{path}[{index}]")
+
+
 def _check(value: Any, schema: Any, path: str, errors: Errors) -> None:
     """Visit declared keys only: neither input values nor unexpected keys enter diagnostics."""
     if isinstance(schema, dict) and isinstance(value, dict):
-        if value.keys() - schema.keys():
+        for key in value.keys() - schema.keys():
+            child = f"{path}.{key}" if path else key
             errors.add((path, "unknown_key"))
+            _walk_unknown(value[key], child)
         for key, rule in schema.items():
             child = f"{path}.{key}" if path else key
             if key not in value:

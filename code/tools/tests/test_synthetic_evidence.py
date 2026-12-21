@@ -145,6 +145,18 @@ def test_missing_category_does_not_hide_other_stale_or_insufficient_inputs(evide
     }
 
 
+def test_unknown_nested_members_retain_only_the_closed_parent_error(evidence):
+    record = synthetic_environment()
+    record["sizing"]["workloads"]["ci"]["nested"] = {
+        "password": "nested-secret-marker",
+        "children": [{"api_key": "nested-second-secret-marker"}],
+    }
+    errors = evidence.structure_errors(record)
+    assert ("sizing.workloads.ci", "unknown_key") in errors
+    assert "nested-secret-marker" not in repr(errors)
+    assert "nested-second-secret-marker" not in repr(errors)
+
+
 @pytest.mark.parametrize("mode", ["off", "retire"])
 def test_only_an_enabled_record_can_satisfy_provisioning_inputs(evidence, mode):
     record = {"mode": mode}
