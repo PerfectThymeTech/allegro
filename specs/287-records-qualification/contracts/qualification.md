@@ -54,28 +54,40 @@ of five signed deltas. Reject inconsistent summaries or any median over
   immutable secret version references, not secret values. Unknowns deny.
   Actions artifacts identify the run, not the job: job attribution relies on
   the reviewed protected workflow, unique artifact names and every job succeeding.
-- Verification publishes a content-free summary identifying that result,
+- A plan-only `app_environment` dispatch of the candidate commit
+  (`apply_changes=false`, deriving off) is the verification run. It verifies
+  the qualification, resolves the audience, computes the return-to-off proof
+  from a speculative enabled plan it never applies and publishes a
+  content-free summary identifying that result,
   candidate, environment and full runtime audience. Only a subsequent protected app-environment dispatch
   by the activation owner explicitly selecting activation, that result and
   matching target counts. Check the numeric actor ID against the activation
   policy, `triggering_actor` equal to `actor`, original event,
   first attempt and event time against completion, not a supplied username.
   Bind the decision to the reviewed inputs and private plan. Reject replay.
-  No new activation input may itself switch the feature on.
+  No input may itself switch the feature on; dispatch inputs only select a
+  verified result and target.
 - The enabling route is a reviewed `main` commit setting the runtime setting
   on with a digest pin for one environment. Delivery derives the effective
   setting: on only with a verified result, a current matching decision for
-  this attempt and a matching audience, otherwise off. Bind it into the saved
-  plan. Before authorization, refuse with `state` unless the enabling plan
-  changes only the runtime setting in place, creating, importing, deleting or
-  granting no records resource, and the candidate's off configuration plans no
-  change against current state. Never refuse that return to off.
-- At plan and immediately before apply of every `app_environment` and
+  this attempt and a matching audience, otherwise off. Bind it and the
+  audience fingerprint into the saved-plan manifest. Return-to-off proof:
+  plan the candidate's enabled and off configurations against the same
+  current state; refuse with `state` unless they differ only by the runtime
+  setting changing in place and neither deletes, imports, hits
+  `prevent_destroy`, or creates or grants a records resource. When the
+  derived setting is off, apply it before ending with any refusal code, even
+  if audience resolution failed. Never refuse that return to off for
+  audience reasons.
+- An environment is enabled when its last successful `app_environment` apply
+  recorded the setting on and the post-apply check confirmed it. At plan and
+  immediately before apply of every `app_environment` and
   `bootstrap` delivery to an environment that is enabled or being enabled,
   independently resolve every reach source in the activation policy from the
   saved plan, Terraform state and the existing Graph `Application.Read.All`
   read. Compare the runtime identity and canonical audience fingerprint to the
-  qualification and authorization and bind both to the saved plan. A token
+  qualification, the authorization and the last enabled apply's manifest, and
+  bind both to the saved plan. A token
   audience or dispatch label is not routing evidence. Deny incomplete,
   unreadable or unknown reach (`authorization`). On any mismatch, including a
   subset, an added assignment or previous permit key, or routing drift with
@@ -86,11 +98,12 @@ of five signed deltas. Reject inconsistent summaries or any median over
   against them. Revalidate evidence, decision, saved plan, state and target
   immediately before any enabling apply, including changes retaining enabled
   state. Require exclusive writer control and drift protection through apply:
-  `app_environment` and `bootstrap` share one concurrency group per
-  environment, and while the checked-in setting is on the identity script
-  refuses role and assignment changes for that environment. After an enabling
-  apply confirm the active revision runs the authorized digest and setting
-  with all traffic; a mismatch enters the stop path.
+  every root shares one concurrency group per environment, and while the
+  checked-in setting is on the identity script refuses role and assignment
+  changes for that environment. After an enabling apply confirm the active
+  revision runs the authorized digest and setting with all traffic and
+  recompute the audience fingerprint; a mismatch enters the stop path with
+  `drift`.
   Deny unsupported direct, reusable, alternate and legacy routes. Normal
   plan/apply protection still applies. No qualification needed for proven
   absent/off or safe return to off. Never infer safety from the flag alone.

@@ -57,8 +57,8 @@ it off after activation can't plan. Refuse combined provisioning/activation
 and destructive disablement; don't remove protection to make rollback pass.
 
 **Decision:** Make a proven return to off an activation precondition. The
-enabling plan may change only the runtime setting in place, and the off
-configuration must plan no change against current state. That refuses #182's
+candidate's enabled and off configurations, planned against the same current
+state, may differ only by the runtime setting changing in place. That refuses #182's
 single switch until provisioning is a separate inactive step (plan F2), and
 leaves the inverse of the one setting as an emergency stop that no control
 refuses. Live staging remains a prerequisite for any actual activation, not

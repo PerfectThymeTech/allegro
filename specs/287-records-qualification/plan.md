@@ -87,7 +87,8 @@ its correctness checks or either timing assertion with fixture results.
    full caller reach against the routing scope bound to the qualified
    candidate and owner decision. Unknown reach, narrower approval or
    routing drift blocks delivery. Keep environment reviews and post-apply checks.
-   No new enable switch or activation input.
+   No input switches recording on by itself; the owner's dispatch inputs only
+   select a verified result and target.
 
 **Enabling route (FR-003, FR-008).** Activation starts from a reviewed `main`
 commit that sets the runtime setting on and pins the image digest for one
@@ -100,14 +101,32 @@ Other deliveries therefore proceed with recording off rather than blocking,
 and any delivery to an enabled environment without a new decision returns it
 to off. Never turn a refusal into an enabling apply.
 
-**Safe return to off (FR-004, FR-010).** Refuse activation with `state` when
-the enabling plan creates, imports, deletes or grants any records resource,
-or when the candidate's off configuration plans any change against current
-state. The enabling change is then one in-place runtime setting, and its
-inverse is the emergency stop: never refused, never qualified. #182's single
-switch, which also provisions `prevent_destroy` resources and grants, is
-refused until its owner separates provisioning from the runtime setting
-(follow-up F2). #287 doesn't change #182.
+The sequence is: (1) the protected qualification run; (2) a plan-only
+`app_environment` dispatch of the candidate commit (`apply_changes=false`,
+which derives off) verifies the qualification, resolves the audience,
+computes the return-to-off proof from a speculative enabled plan it never
+applies and publishes the content-free summary; (3) the owner's separate
+dispatch selects that summary and rechecks everything at plan and before
+apply. Each apply's private manifest records the derived setting and the
+audience fingerprint. An environment is *enabled* when its last successful
+`app_environment` apply recorded the setting on and the post-apply check
+confirmed it.
+
+**Safe return to off (FR-004, FR-010).** Plan the candidate's enabled and off
+configurations against the same current state. Refuse activation with `state`
+unless the two plans differ only by the runtime setting changing in place,
+and neither deletes, imports, hits `prevent_destroy`, or creates or grants a
+records resource. This holds for a first activation with an image change, an
+enabled upgrade or rollback and a redelivery with a new decision. The off
+change is then the emergency stop: never qualified, and never refused for
+audience reasons. When the derived setting is off, `app_environment` applies
+it before ending with `drift` or `authorization`, even if audience resolution
+failed. The stop is a derived-off delivery of `main`; if other changes on
+`main` are refused, it is a reviewed commit restoring the candidate's
+configuration with the setting off. #182's single switch, which also
+provisions `prevent_destroy` resources and grants, is refused until its owner
+separates provisioning from the runtime setting (follow-up F2). #287 doesn't
+change #182.
 
 **Fixed audience (FR-008, FR-009).** `.github/records-activation.json`,
 covered by CODEOWNERS and owned by @marvinbuss, pins the activation owner's
@@ -124,14 +143,21 @@ numeric GitHub ID and lists every reach source per environment:
 Delivery resolves these from the saved plan, Terraform state and the existing
 Graph `Application.Read.All` read (as `check_environment.py` does) and hashes
 them canonically. Unreadable or unlisted reach denies `authorization`. The
-audience is fixed at group granularity: it covers current and future members.
+audience is fixed at the granularity of assigned groups and principals: it
+covers current and future group members and the federated subjects that
+`Set-DeploymentFederation.ps1` adds to a listed identity, which the owner's
+decision confirms.
 While an environment is enabled or being enabled, every `app_environment` and
-`bootstrap` plan and apply recomputes it. At `app_environment` plan a mismatch
-derives recording off and the run ends with `drift` after applying it; before
-apply a mismatch refuses the saved enabling plan, and the next run plans off.
-`bootstrap` refuses with `drift`.
-Both roots share an environment-wide concurrency group, so no other
-repository writer runs between the apply-time check and apply. While the
+`bootstrap` plan and apply recomputes it against the fingerprint in the last
+enabled apply's manifest, and the post-apply check recomputes it once more.
+At `app_environment` plan a mismatch derives recording off and the run ends
+with `drift` after applying it; before apply a mismatch refuses the saved
+enabling plan, and the next run plans off. `bootstrap` refuses with `drift`;
+a checked-in on setting that was delivered off doesn't block it. A post-apply
+mismatch enters the stop path with `drift`.
+Every root (`state`, `bootstrap`, `app_environment`) shares one concurrency
+group per environment, so no other repository writer runs between the
+apply-time check and apply. While the
 checked-in setting is on, the identity script refuses role and assignment
 changes for that environment; return to off first. A change to the policy
 file invalidates evidence and decisions.
