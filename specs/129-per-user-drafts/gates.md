@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Gate ledger: 129-per-user-drafts
@@ -49,3 +49,4 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1: 3 answered, 0 deferred by @marvinbuss in [the rewritten batch](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896975436) (A/A/A). Clarification only, not intent approval.
 - 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 16/16. Enforcing current role and binding the approved retention rule require design evidence; no new permission, duration or approval inferred.
 - 2026-12-20 — plan created or updated: Enhanced (v7 X), disabled across environments. Independent domain review evidence required before intent; no deferral or live authority assumed.
+- 2026-12-21 — tasks created or updated: 13 unchecked tasks, tests paired with behavior. No implementation approval.
