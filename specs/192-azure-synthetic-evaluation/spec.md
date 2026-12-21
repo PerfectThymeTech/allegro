@@ -55,6 +55,20 @@ qualification. Each action still needs separate authorization.
 
 ## Clarifications
 
+### Session 2026-12-21
+
+[Pass 15, Q1 A for both](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897123265)
+at `637b070a` refines the following commitments. The
+[continuation](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897448995)
+requires a revised proposal, not implementation.
+
+- Q: What is a billable Language unit? → A: Each started 1,000-character
+  text record **within each document**, separately for detection and PII,
+  for both CI and backlog. Include abandoned calls. Preserve call limits.
+- Q: What permits restart admission? → A: Independent authenticated proof
+  that the protected state is current. Otherwise quarantine, allowing only
+  already-verified named cleanup. No new access or recovery by assumption.
+
 ### Session 2026-12-18
 
 Maintainer decisions for the disabled revision, subject to fresh design
@@ -238,6 +252,10 @@ evidence, the plan or apply is refused before any resource is created.
     intact. Invalid input fails before effects. No new live processing,
     disclosure, permissions, infrastructure, publication, writes or charges
     result. Uncertainty about isolation or reversibility blocks deferral.
+12. **Given** independent CI and backlog document bounds, **When** either
+    crosses 1,000 characters, **Then** its Language record count increases
+    for every affected document and operation. Plan and saved-plan apply
+    reject any estimate below the recomputed joint minimum.
 
 ---
 
@@ -296,6 +314,14 @@ refused without any Azure execution.
     the usual checks only while live. After revocation use the name only to
     stop and reconcile. Ambiguity or lost continuity closes admission across
     restarts without relaunch, enumeration, inferred identity or late success.
+12. **Given** a restarted controller and an apparently idle slot, **When**
+    the snapshot is stale even at the same fence, or independent proof is
+    unavailable, **Then** no new run, work, unfreeze or reuse is permitted.
+    A fresh verified idle state permits only the usual admission checks.
+13. **Given** a verified execution and a conflicting late reply, **When**
+    the matching observation completes, **Then** never replace the name,
+    grant work or clear quarantine. Request cleanup only for the original
+    verified execution, never a rival or a replacement.
 
 ---
 
@@ -420,6 +446,10 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   owner MUST review resource limits, priced exposure for both CI and the
   application backlog including abandoned calls and pending work,
   alert thresholds, recipients and escalation. Alerts are not a billing cap.
+  Count started 1,000-character records **per document**, independently for
+  each Language operation and workload. Never pool documents or refund
+  abandoned work. Revalidate the dated unit price, sizing and joint floor
+  at both protected gates. Request limits and residual charges are unchanged.
   Application-only delivery MUST retain whole-configuration review, owner
   approval, exact saved-plan identity, lock, expiry, freeze and positive idle
   checks. Neither offline fix lifts #250 or #251. Activation and new admission
@@ -509,6 +539,12 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   Only deployment may establish the initial non-expiring admission lock
   on new, unused state. Missing or uncertain ownership MUST block admission;
   never initialize or reacquire the lock on startup or recovery.
+  Before restart admission require independent authenticated evidence that
+  the exact state version and contents are current, including same-fence
+  cancellations. Lost continuity means quarantine even for apparent idle
+  state. Permit only already-verified, still-fenced named cleanup. An
+  acknowledgement never transfers authority to run or resume work. Missing
+  execution identity is not proof that launch did not occur.
   The deadline is 1,800 seconds from the original run request, including
   queueing and startup, independent of GitHub availability. Expired starts
   MUST be refused. By expiry the application MUST permanently fail unfinished
@@ -611,6 +647,10 @@ and operation. Never report them from offline tests or require them to build.
   Earlier expiry or changed assumptions override that window. Even with
   valid evidence, 0 applies proceed without plan review and platform-owner
   confirmation.
+  Under the two-workload fixture the exact floors at CI/backlog lengths
+  1,000/1,000, 1,001/1,000, 1,000/1,001 and 1,001/1,001 are respectively
+  0.44, 0.54, 0.50 and 0.60. Accept equality and reject each floor less
+  0.000001 at both gates. These are offline test amounts, not actual prices.
 - **SC-003**: A reviewed, unmerged revision can run by verified digest.
   No unreviewed SHA is built. 100 % of requests with a changed SHA lacking
   fresh review, a mismatched digest, missing environment approval or an
@@ -634,6 +674,9 @@ and operation. Never report them from offline tests or require them to build.
   Offline cancellation, expiry and restart cases permit 0 additional Starts
   and 0 new claims; late identification targets only the bound execution for
   cleanup. Unresolved cases permit 0 slot reuse.
+  Zero admissions from unverified restart state, including same-fence
+  rollback. A matching completed observation with a conflicting name must
+  not strand the verified Stop intent or cause a second Stop transmission.
 - **SC-005**: The smoke fixture passes end to end for a reviewed revision.
   For both successful and failed runs, GitHub receives only FR-021 fields,
   no underlying results or Azure logs leave Sweden Central, and no sample

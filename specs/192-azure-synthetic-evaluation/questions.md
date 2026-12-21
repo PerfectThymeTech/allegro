@@ -2,12 +2,22 @@
 feature: 192-azure-synthetic-evaluation
 gate: converge
 round: 15
-status: open
+status: answered
 ---
 
 # Protected evaluation design decisions
 
-## Q1: Offline cost and continuity decisions
+## Answered convergence pass 15
+
+### Q1: Offline cost and continuity decisions
+
+**Answer:** [@marvinbuss selected A for both](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897123265)
+at `637b070a` (convergence pass 15). Price each started 1,000-character
+record per document for both workloads, including abandoned calls. Require
+independent authenticated proof of current state before restart admission.
+If uncertain, quarantine and allow only already-verified named cleanup.
+The [continuation](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897448995)
+authorizes design and regression planning only, not implementation.
 
 **Question:** Approve A for both items below, or specify a different choice for either? This is a proposal for the next offline design revision, not a deployment or review disposition.
 
