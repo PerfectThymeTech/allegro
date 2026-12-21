@@ -201,6 +201,25 @@ def _seconds(start: str | None, end: str | None) -> float | None:
     return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
 
 
+def _job_intervals(
+    run_created: str | None, created: str | None, start: str | None, end: str | None
+) -> tuple[float | None, float | None, bool]:
+    """Queue and execution seconds, or neither when the known clocks are out of order."""
+    known = [clock for clock in (run_created, created, start, end) if clock]
+    if known != sorted(known):
+        return None, None, False
+    return _seconds(created, start), _seconds(start, end), True
+
+
+def _step_ms(
+    before: str | None, after: str | None, start: str | None, end: str | None
+) -> tuple[int | None, bool]:
+    """Elapsed milliseconds, and whether the step escapes its job's interval."""
+    outside = bool((before and start and before < start) or (after and end and after > end))
+    seconds = None if outside else _seconds(before, after)
+    return (None if seconds is None else int(seconds * 1000)), outside
+
+
 def _steps(rows: list[dict], start: str | None, end: str | None) -> list[Step]:
     counts = Counter()
     steps = []
@@ -208,12 +227,11 @@ def _steps(rows: list[dict], start: str | None, end: str | None) -> list[Step]:
         name = STEPS.get(row.get("name"), "unknown")
         counts[name] += 1
         before, after = _clock(row.get("started_at")), _clock(row.get("completed_at"))
-        seconds = _seconds(before, after)
+        elapsed, outside = _step_ms(before, after, start, end)
         reason = None
-        if (before and start and before < start) or (after and end and after > end):
-            seconds = None
+        if outside:
             reason = "invalid"
-        elif seconds is None:
+        elif elapsed is None:
             reason = (
                 "invalid" if row.get("started_at") and row.get("completed_at") else "unavailable"
             )
@@ -224,7 +242,7 @@ def _steps(rows: list[dict], start: str | None, end: str | None) -> list[Step]:
                 before,
                 after,
                 _outcome(row),
-                None if seconds is None else int(seconds * 1000),
+                elapsed,
                 reason,
             )
         )
@@ -247,16 +265,13 @@ def _job(raw: dict, run_created: str | None, workflow: str, repository: str) -> 
         name, os = "unknown", "unknown"
     fields = ("created_at", "started_at", "completed_at")
     created, start, end = clocks = tuple(_clock(raw.get(key)) for key in fields)
-    queue, execution = _seconds(created, start), _seconds(start, end)
-    known = [clock for clock in (run_created, *clocks) if clock]
+    queue, execution, ordered = _job_intervals(run_created, *clocks)
     reason = None
-    if known != sorted(known) or any(
+    if not ordered or any(
         raw.get(key) is not None and clock is None
         for key, clock in zip(fields, clocks, strict=True)
     ):
         reason = "invalid"
-        if known != sorted(known):
-            queue = execution = None
     elif not start:
         reason = "not-started"
     elif not end:
@@ -1095,6 +1110,12 @@ def _restore_run(values, repository):
                 in (("unknown", "unknown"), ("repository-history", "ubuntu-24.04"))
             )
             _require(job.cache in ("hit", "miss", "partial", "not-applicable", "unknown"))
+            # Durations are derived facts: rederive them so a slice cannot outlast its clocks.
+            queue, execution, ordered = _job_intervals(
+                run.created_at, job.created_at, job.started_at, job.completed_at
+            )
+            _require((job.queue_s, job.execution_s) == (queue, execution))
+            _require(ordered or job.reason == "invalid")
             _require(
                 isinstance(job.phases, list)
                 and len(job.phases) <= 32
@@ -1110,6 +1131,17 @@ def _restore_run(values, repository):
                     for s in job.steps
                 )
             )
+            for step in job.steps:
+                elapsed, outside = _step_ms(
+                    step.started_at, step.completed_at, job.started_at, job.completed_at
+                )
+                _require(step.elapsed_ms == elapsed)
+                if outside or (elapsed is None and step.started_at and step.completed_at):
+                    _require(step.reason == "invalid")
+                elif elapsed is None:
+                    _require(step.reason in ("invalid", "unavailable"))
+                else:
+                    _require(step.reason is None)
             jobs[job.id] = job
         attempt.jobs = jobs
         attempts[n] = attempt

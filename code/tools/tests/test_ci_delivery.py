@@ -1525,6 +1525,41 @@ def test_slice_rejects_duplicate_phases_and_post_cutoff_clocks(delivery):
             delivery.load_slice(mutated(change), repository=REPO, cutoff=later)
 
 
+def test_slice_durations_must_match_their_own_clocks(delivery):
+    data = collect(delivery, History())
+    job = data.runs[101].attempts[1].jobs[1011]
+    assert job.execution_s and job.steps and job.steps[0].elapsed_ms == 60_000
+
+    def mutated(change):
+        values = json.loads(delivery.dump_slice(data))
+        change(values["runs"]["101"]["attempts"]["1"]["jobs"]["1011"])
+        return json.dumps(values).encode()
+
+    def execution(row):
+        row["execution_s"] = 3600
+
+    def queue(row):
+        row["queue_s"] = (row["queue_s"] or 0) + 600
+
+    def unavailable(row):
+        row["execution_s"] = None
+
+    def step(row):
+        row["steps"][0]["elapsed_ms"] += 3_600_000
+
+    def hidden_step(row):
+        row["steps"][0]["elapsed_ms"], row["steps"][0]["reason"] = None, "invalid"
+
+    def escaping_step(row):
+        row["steps"][0]["started_at"] = row["created_at"]
+
+    restored = delivery.load_slice(mutated(lambda row: None), repository=REPO, cutoff=END)
+    assert restored == data
+    for change in (execution, queue, unavailable, step, hidden_step, escaping_step):
+        with pytest.raises(ValueError):
+            delivery.load_slice(mutated(change), repository=REPO, cutoff=END)
+
+
 def test_phase_longer_than_its_job_is_rejected_without_losing_provider_facts(delivery):
     history = History()
     notices = response("annotations_by_check")
