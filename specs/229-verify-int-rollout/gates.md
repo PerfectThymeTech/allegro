@@ -70,3 +70,6 @@ on the human's behalf.
 - 2026-12-21 — implementation complete
 - 2026-12-21 — Convergence pass 1: two synthetic false passes (FR-003–004, SC-001). T006: recovered returned 0 at 300s despite a failed latest pull at 0% with matching 99/1 traffic. T007: initial unhealthy named reads with weight -1 or 101 returned 0 after a healthy retry at 10s. Appended Phase 6 under the existing offline approval.
 - 2026-12-21 — paused in converge after pass 1: Phase 5 done; T006–T007 wait for a fresh implementation session
+- 2026-12-21 — resumed: T006 after 8cc7fdc
+- 2026-12-21 — implement session: T006–T007 (Phase 6: Convergence)
+- 2026-12-21 — T006: both deadline regressions first exited 0. With the final named read absent, the captured zero-weight latest failure now exits 1 with pull_failed or unhealthy and both matching 99/1 rows intact. All 341 quickstart tests passed, including healthy recovery and capture parity; Ruff and strict tools module checks passed.

@@ -378,6 +378,28 @@ def test_failed_latest_at_zero_does_not_invalidate_diagnostic_image_match(report
     assert [row.weight for row in result.capture.images["runtime"].recipients] == [99, 1]
 
 
+@pytest.mark.parametrize(("detail", "code"), [("ErrImagePull", "pull_failed"), (None, "unhealthy")])
+def test_final_retry_preserves_failed_latest_at_zero(report, detail, code):
+    case = report.make_case("recovered")
+    collection = report.APPS["runtime"] + "/revisions"
+    latest, other = case.samples[300, collection].body["value"]
+    latest["properties"].update(trafficWeight=0, healthState="Unhealthy", runningState="Failed")
+    if detail:
+        latest["properties"]["runningStateDetails"] = detail
+    other["properties"]["trafficWeight"] = 99
+    del case.samples[300, collection + "/runtime--1"]
+
+    result = report.evaluate(case)
+    text, status = report.render("recovered", result)
+    assert status == 1 and f"runtime latest: `{code}`" in text
+    assert not result.passed and not result.health_ok and result.images_ok
+    assert result.observed == case.binding.start + timedelta(seconds=300)
+    assert text.count("| runtime |") == 2
+    pin = case.binding.runtime
+    for label, share in (("R1", 99), ("R2", 1)):
+        assert f"| runtime | {label} | `{pin}` | `{pin}` | {share}% | yes | healthy |" in text
+
+
 def test_registry_case_equivalence_keeps_a_reviewed_public_reference(report):
     case = report.make_case("healthy")
     row = case.samples[0, report.PAGE_TWO].body["value"][0]

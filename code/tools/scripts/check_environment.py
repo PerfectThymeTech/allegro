@@ -699,6 +699,9 @@ def observe_image(context: Context, key: str) -> ImageObservation:
             serving = snapshot.serving
             if evidence is not None:
                 evidence.zero_weight_count = snapshot.zero_weight_count
+                latest_reason = snapshot.latest_failure or snapshot.latest_state_fallback
+                if latest_reason:
+                    evidence.latest_diagnostic = LatestHealth(False, latest_reason)
         if not serving:
             reason = "revisions_unreadable" if snapshot is None else "no_serving_revision"
             problems.append(f"configured {image}, {reason}")

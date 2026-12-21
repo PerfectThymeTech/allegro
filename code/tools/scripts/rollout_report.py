@@ -318,10 +318,13 @@ def evaluate(case: Case) -> Result:
     )
     health = checker.revisions_healthy(context)
     images = checker.images_running(context)
+    health_ok = health.status == "pass"
     for key, evidence in capture.images.items():
         if key in replay.failures:
             capture.images[key] = checker.ImageEvidence()
             continue
+        if evidence.latest_diagnostic is not None and not evidence.latest_diagnostic.healthy:
+            health_ok = False
         if evidence.template_matches is None or (
             evidence.template_matches and not evidence.recipients
         ):
@@ -339,7 +342,7 @@ def evaluate(case: Case) -> Result:
         binding,
         binding.start + timedelta(seconds=replay.clock()),
         case.later_failure,
-        health.status == "pass",
+        health_ok,
         images.status == "pass",
         capture,
         replay.failures,
