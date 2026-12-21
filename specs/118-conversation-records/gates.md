@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 29
+review_rounds: 32
 updated: 2026-12-21
 ---
 
@@ -188,3 +188,4 @@ on the human's behalf.
 - 2026-12-21 — Both locked ci.py check runs passed the static, types and Terraform stages but did not finish green: a smoke subprocess exited in the first run; failure-gate and management-observation subprocesses timed out in the second. All 47 smoke cases and all five grouped affected cases passed separately with unchanged limits. Hosted Native job 156322127012 at 5f12db66: 1917 passed, only T065 failed in five modes. Local approval scope ends at T067/T068 for independent cloud review; T065 remains open, #287 is not enforced, no CI change, activation or merge authorized.
 - 2026-12-21 — review round 29: 0 applied, 0 rejected, 3 escalated (r4971507660: triage: apply recheck blocked, no passing Project checks on the head and local tests denied; r4995627139: overflow gap fix committed per r4995660477, unverified because local tests denied, kept open; r4995668238: triage round limit reached, T065 still open)
 - 2026-12-21 — review round 30: 0 applied, 0 rejected, 1 escalated (r4995668238: carried out @marvinbuss instruction r4995859011; T065 stays open and merge-blocking pending both-platform requalification; no gate status changed)
+- 2026-12-21 — review round 32: 0 applied, 0 rejected, 2 escalated (r5006352944 and r5006353023: triage round limit reached; both module README links miss the rollback runbook by one parent directory)
