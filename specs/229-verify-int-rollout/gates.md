@@ -63,3 +63,4 @@ on the human's behalf.
 - 2026-12-21 — resumed: T004 after 73ae92d
 - 2026-12-21 — implement session: T004 (Phase 4: US2 — Cite the right result safely)
 - 2026-12-21 — T004: 32 initial tests failed without CLI/rendering. Additional tests exposed unsafe history, exception fallback and contradictory rows; 339 quickstart tests now pass, including 95 report tests. Manually verified all nine synthetic commands: healthy, recovered and no-history returned 0, six failures returned 1, and invalid input returned 2 with fixed usage. Later failure stayed visible; private markers withheld. Guide links, 10 documentation checks, Ruff and strict tools modules passed. No live evidence.
+- 2026-12-21 — paused after T004: Phase 4 done
