@@ -24,12 +24,17 @@ from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from management_app.adapters.audit_repository import AuditContainer, CosmosAuditRepository
+from management_app.adapters.audit_repository import (
+    AuditContainer,
+    CosmosAuditRepository,
+    DraftAuditRepository,
+)
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.configuration_repository import (
     ContainerPort,
     CosmosConfigurationRepository,
 )
+from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.mcp import McpTransport
 from management_app.adapters.public_tools import (
     PublicReadTransport,
@@ -43,6 +48,7 @@ from management_app.adapters.test_session_client import TestSessionClient, Workl
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
+from management_app.api.drafts import create_router as draft_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
 from management_app.api.runtime_configuration import create_router as runtime_router
@@ -52,8 +58,9 @@ from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, Registry
-from management_app.reflex_security import ReflexEventGuard
+from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.security import (
+    DraftAccess,
     EntraPolicy,
     IdentityService,
     OidcFlow,
@@ -69,12 +76,34 @@ from management_app.services.bootstrap import bootstrap
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.drafts import DraftService
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.test_console import ConsoleServices
+
+
+def compose_synthetic_drafts(
+    api: FastAPI, access: DraftAccess, repository: DraftRepository, sink: AuditContainer
+) -> DraftEventGuard:
+    """Only the owned test fixture supplies a disposable partition and synthetic authority."""
+    if (
+        not isinstance(repository, DraftRepository)
+        or not isinstance(access, DraftAccess)
+        or not callable(getattr(sink, "create_item", None))
+        or not callable(getattr(sink, "read_item", None))
+        or any(
+            getattr(route, "path", "") in {"/v2/configuration", "/draft/v1"} for route in api.routes
+        )
+    ):
+        raise ValueError("isolated_draft_host_required")
+    audit = DraftAuditRepository(
+        container=sink, retention_seconds=repository.audit_seconds, clock=repository.clock
+    )
+    api.include_router(draft_router(DraftService(access, repository, audit)))
+    return DraftEventGuard(access=access)
 
 
 class ManagementTestRequest(BaseModel):

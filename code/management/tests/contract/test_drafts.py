@@ -1,10 +1,12 @@
 """Synthetic draft access requires a bound browser session and current editor grant."""
 
+import asyncio
 from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from fastapi import HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.testclient import TestClient
 
 from management_app.reflex_security import DraftEventGuard
 from management_app.security import COOKIE, DraftAccess
@@ -19,6 +21,93 @@ def draft_access(security, draft_environments):
     environment, _ = draft_environments
     identity.sessions.clock = environment.clock
     return DraftAccess(identity=identity, authority=environment)
+
+
+@pytest.fixture
+def draft_api(draft_access, configuration_graph, validator):
+    from management_app.adapters.configuration_repository import GuardedConfigurationRepository
+    from management_app.adapters.draft_repository import DraftRepository
+    from management_app.composition import compose_synthetic_drafts
+    from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+    env = draft_access.authority
+    writer = GuardedConfigurationRepository(env.container, validator)
+    asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
+    repo = DraftRepository(writer, env.clock, 3600, 86400)
+    sink = AuditContainerDouble()
+    app = FastAPI()
+    guard = compose_synthetic_drafts(app, draft_access, repo, sink)
+    assert guard.access is draft_access
+    with TestClient(app, base_url=ORIGIN) as client:
+        yield client, draft_access, sink
+    sink.documents.clear()
+
+
+def headers(access, index=0):
+    ticket = access.identity.sessions.issue(access.authority.owners[index])
+    return {"Cookie": f"{COOKIE}={ticket.cookie}", "Origin": ORIGIN, "X-CSRF-Token": ticket.csrf}
+
+
+def command(view, **fields):
+    return {
+        "operation": view["operation"],
+        "version": view["version"],
+        "liveEtag": view["liveEtag"],
+        "action": "save",
+        **fields,
+    }
+
+
+def test_closed_draft_commands_recheck_authority_and_never_publish(draft_api, configuration_graph):
+    client, access, sink = draft_api
+    auth = headers(access)
+    view = client.get("/draft/v1", headers=auth).json()
+    assert view["changes"] == [] and view["nextRevision"] == 2
+    assert (
+        client.put("/v2/configuration", headers=auth, json=configuration_graph).status_code == 404
+    )
+    assert client.get("/draft/v1?owner=other", headers=auth).status_code == 403
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+    for extra in (
+        {"owner": "other"},
+        {"environment": "other"},
+        {"graph": configuration_graph},
+        {"action": "publish"},
+        {"confirmed": True},
+        {"operation": "wrong"},
+        {"conversationSettings": {"unknown": "private"}},
+        {
+            "conversationSettings": {
+                "voiceInstructions": "Bearer " + "synthetic-sensitive-candidate"
+            }
+        },
+    ):
+        result = client.put("/draft/v1", headers=auth, json=save | extra)
+        assert result.status_code == 422
+        assert "private" not in result.text and "sensitive-candidate" not in result.text
+    for extra in ({"liveEtag": "*"}, {"version": "0" * 32}):
+        assert client.put("/draft/v1", headers=auth, json=save | extra).status_code == 409
+    for extra in (
+        {"Origin": "https://other.invalid"},
+        {"X-CSRF-Token": "wrong"},
+        {"Authorization": "Bearer " + "runtime"},
+    ):
+        assert client.put("/draft/v1", headers=auth | extra, json=save).status_code == 403
+    assert not sink.documents and len(access.authority.container.batches) == 1
+    access.authority.revoke(access.authority.owners[0])
+    assert client.put("/draft/v1", headers=auth, json=save).status_code == 403
+    assert client.get("/draft/v1", headers=auth).status_code == 401
+
+
+def test_duplicate_keys_and_cross_owner_versions_cannot_create_a_draft(draft_api):
+    client, access, sink = draft_api
+    first, peer = headers(access), headers(access, 1)
+    view = client.get("/draft/v1", headers=first).json()
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put("/draft/v1", headers=peer, json=save).status_code == 409
+    duplicate = b'{"action":"save","action":"discard"}'
+    assert client.put("/draft/v1", headers=first, content=duplicate).status_code == 422
+    assert not sink.documents and len(access.authority.container.batches) == 1
 
 
 def request_for(ticket, method="GET", *, origin=ORIGIN, query=b"", extra=()):

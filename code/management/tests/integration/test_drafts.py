@@ -15,6 +15,67 @@ from management_app.adapters.configuration_repository import (
 )
 from management_app.adapters.draft_repository import DraftConflict, DraftRepository
 from management_app.security import DraftScope
+from tests.contract.test_drafts import command, headers
+from tests.contract.test_drafts import draft_access as draft_access
+from tests.contract.test_drafts import draft_api as draft_api
+from tests.unit.test_security import security as security
+from tests.unit.test_security import signing_key as signing_key
+
+
+def test_two_editors_restore_discard_and_audit_only_accepted_work(draft_api):
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    empty = client.get(path, headers=auth).json()
+    graph = copy.deepcopy(empty["graph"])
+    graph.pop("conversationSettings", None)
+    graph["agents"][3]["prompt"] = "Owner private prompt"
+    first = command(empty, graph=graph)
+    result = client.put(path, headers=auth, json=first)
+    assert result.status_code == 200 and result.headers["cache-control"] == "private, no-store"
+    assert client.put(path, headers=auth, json=first).status_code == 409
+    second = command(result.json(), conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put(path, headers=auth, json=second).status_code == 200
+    assert client.get(path, headers=headers(access, 1)).json()["changes"] == []
+    auth = headers(access)
+    saved = client.get(path, headers=auth).json()
+    assert saved["graph"]["agents"][3]["prompt"] == "Owner private prompt"
+    assert saved["graph"]["conversationSettings"]["idleTimeoutSeconds"] == 45
+    agent, setting = saved["changes"]
+    assert agent["before"] != agent["after"] and agent["title"] in agent["label"]
+    assert setting["kind"] == "Channel"
+    discard = command(saved, action="discard", target=agent["key"], confirm=agent["key"])
+    for extra in ({"confirm": "all"}, {"target": "other", "confirm": "other"}):
+        assert client.put(path, headers=auth, json=discard | extra).status_code == 422
+    one = client.put(path, headers=auth, json=discard).json()
+    assert one["changes"] == [setting]
+    assert one["graph"]["agents"] == empty["graph"]["agents"]
+    clear = command(one, action="discard", target="all", confirm="all")
+    cleared = client.put(path, headers=auth, json=clear).json()
+    assert cleared["graph"] == empty["graph"] and not cleared["changes"]
+    assert cleared["liveEtag"] == empty["liveEtag"]
+    assert len(sink.documents) == 4 and "Owner private prompt" not in repr(sink.documents)
+
+
+@pytest.mark.parametrize("method", ["GET", "PUT"])
+def test_revocation_before_commit_or_before_return(draft_api, monkeypatch, method):
+    client, access, sink = draft_api
+    auth = headers(access)
+    view = client.get("/draft/v1", headers=auth).json()
+    env = access.authority
+    original = env.container.read_item
+
+    async def revoke_on_read(**kwargs):
+        env.revoke(env.owners[0])
+        return await original(**kwargs)
+
+    monkeypatch.setattr(env.container, "read_item", revoke_on_read)
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+    result = client.request(
+        method, "/draft/v1", headers=auth, json=save if method == "PUT" else None
+    )
+    assert result.status_code == 403 and not sink.documents
+    assert len(env.container.batches) == 1
 
 
 @pytest.fixture(params=["local", "double"])

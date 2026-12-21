@@ -1,0 +1,131 @@
+"""Save one editor section or restore a confirmed target, never a client-selected owner."""
+
+import copy
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from management_app.adapters.audit_repository import DraftAuditRepository
+from management_app.adapters.configuration_repository import Document, graph_document
+from management_app.adapters.draft_repository import DraftConflict, DraftRepository, DraftView
+from management_app.security import DraftAccess, DraftScope
+from management_app.services.configuration_publication import ConfigurationRejected
+from management_app.services.configuration_validation import GRAPH_FIELDS
+from management_app.services.draft_changes import COLLECTIONS, compare
+
+COMMON = {"operation", "version", "liveEtag", "action"}
+
+
+def restore(view: DraftView, target: str) -> Document:
+    if not view.stamps:
+        raise ValueError("empty_draft")
+    if target == "all":
+        return graph_document(view.base)
+    if target not in view.stamps:
+        raise ValueError("unknown_target")
+    graph = copy.deepcopy(view.graph)
+    _, collection, identifier = target.split(":", 2)
+    if collection == "conversationSettings":
+        settings = graph.setdefault(collection, {})
+        original = view.base.get(collection) or {}
+        if identifier in original:
+            settings[identifier] = original[identifier]
+        else:
+            settings.pop(identifier)
+        if not settings:
+            graph.pop(collection)
+    else:
+        _, field = COLLECTIONS[collection]
+        rows = graph[collection]
+        index = next((i for i, row in enumerate(rows) if row[field] == identifier), len(rows))
+        original_row = next(
+            (row for row in view.base[collection] if row[field] == identifier), None
+        )
+        rows[index : index + 1] = [original_row] if original_row else []
+    return graph
+
+
+def section(view: DraftView, command: Document) -> Document:
+    if command.keys() == COMMON | {"graph"}:
+        graph = command["graph"]
+        if not isinstance(graph, dict) or graph.keys() != GRAPH_FIELDS - {"conversationSettings"}:
+            raise ValueError("invalid_graph_section")
+        if "conversationSettings" in view.graph:
+            graph = graph | {"conversationSettings": view.graph["conversationSettings"]}
+        return graph
+    if command.keys() == COMMON | {"conversationSettings"}:
+        settings = command["conversationSettings"]
+        if isinstance(settings, dict):
+            return view.graph | {"conversationSettings": settings}
+    raise ValueError("invalid_section")
+
+
+@dataclass(frozen=True, slots=True)
+class DraftService:
+    access: DraftAccess
+    repository: DraftRepository
+    audit: DraftAuditRepository
+
+    def response(self, view: DraftView) -> Document:
+        now = datetime.fromtimestamp(self.repository.clock(), UTC)
+        changes = compare(
+            view.base,
+            view.graph,
+            actor=view.scope.actor_id,
+            now=now,
+            previous=view.graph,
+            stamps=view.stamps,
+        )
+        return {
+            "graph": view.graph,
+            "version": view.version,
+            "operation": f"{now.date()}-{uuid4().hex}",
+            "base": view.base["id"],
+            "revisionNumber": view.base["revisionNumber"],
+            "nextRevision": view.live[0]["revisionNumber"] + 1,
+            "liveEtag": view.live[1],
+            "updateRequired": view.base_etag != view.live[1],
+            "changes": [
+                asdict(c) | {"edited_at": c.edited_at.isoformat(), "label": c.label}
+                for c in changes
+            ],
+        }
+
+    async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
+        view = await self.repository.load(scope)
+        pending = False
+        if command is not None:
+            if not all(isinstance(command.get(key), str) for key in COMMON):
+                raise ValueError("invalid_command")
+            self.repository.check_version(view, command["version"])
+            if command["liveEtag"] != view.live[1]:
+                raise DraftConflict
+            view = replace(view, version=command["version"])
+            if command["action"] == "save":
+                graph = section(view, command)
+            elif (
+                command["action"] == "discard"
+                and command.keys() == COMMON | {"target", "confirm"}
+                and isinstance(command["target"], str)
+                and command["target"] == command["confirm"]
+            ):
+                graph = restore(view, command["target"])
+            else:
+                raise ValueError("invalid_command")
+            issues = self.repository.writer.validator.validate(graph, previous_revision=view.base)
+            if issues:
+                raise ConfigurationRejected(issues)
+            receipt = await self.repository.commit(
+                view,
+                graph,
+                command["operation"],
+                "draft.save" if command["action"] == "save" else "draft.discard",
+                recheck=self.access.recheck,
+            )
+            try:
+                await self.audit.append(receipt)
+            except Exception:
+                pending = True
+            view = await self.repository.load(scope)
+        self.access.recheck(scope)
+        return self.response(view), pending
