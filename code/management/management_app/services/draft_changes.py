@@ -65,7 +65,11 @@ def _ordinary(graph: Document) -> dict[str, str]:
 
 
 def _layout(live: Document, mine: Document, result: Document) -> Document:
-    """Keep live positions; drop or move only those of nodes the resolved graph removes or moves."""
+    """Keep live positions; drop or move only those of nodes the resolved graph removes or moves.
+
+    A resolved node that has no live position, such as one the draft added or one kept with
+    "Use mine" after live deleted it, keeps its saved position.
+    """
     layout: Document = copy.deepcopy(live["layout"])
     kept = {community["communityId"] for community in result["communities"]}
     removed = {community["communityId"] for community in live.get("communities", [])} - kept
@@ -79,12 +83,20 @@ def _layout(live: Document, mine: Document, result: Document) -> Document:
         rows[community] = [row for row in rows[community] if row["nodeId"] not in changed]
         if not rows[community]:
             del rows[community]
-    own = mine.get("layout", {}).get("agentsByCommunity", {})
-    for agent in sorted(changed & after.keys()):
+    # A resolved node with no live position keeps its saved one; a live position always wins.
+    saved = mine.get("layout", {})
+    placed = {row["nodeId"] for positions in rows.values() for row in positions}
+    own = saved.get("agentsByCommunity", {})
+    for agent in sorted(after.keys() - placed):
         community = after[agent]
         position = next((row for row in own.get(community, []) if row["nodeId"] == agent), None)
         if position is not None:
             rows.setdefault(community, []).append(copy.deepcopy(position))
+    shown = {row["nodeId"] for row in layout["communities"]}
+    for row in saved.get("communities", []):
+        if row["nodeId"] in kept - shown:
+            layout["communities"].append(copy.deepcopy(row))
+            shown.add(row["nodeId"])
     return layout
 
 

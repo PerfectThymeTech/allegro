@@ -631,6 +631,43 @@ def test_update_drops_the_position_of_an_agent_the_draft_deleted(draft_api, vali
     assert updated["layout"]["communities"] == live["layout"]["communities"]
 
 
+def test_update_keeps_the_saved_position_of_an_agent_the_draft_added(
+    draft_api, validator, graph_v2
+):
+    client, access, _ = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    writer = GuardedConfigurationRepository(access.authority.container, validator)
+
+    async def publish_live(graph):
+        _, etag = await writer.read_active()
+        published, _ = await writer.publish(graph, if_match=etag, actor_id="manager")
+        stored_by_earlier_release(writer.container, published["id"], layout=graph["layout"])
+
+    asyncio.run(publish_live(graph_v2))
+    base = client.get(path, headers=auth).json()
+    mine = copy.deepcopy(base["graph"])
+    peer = next(agent for agent in mine["agents"] if agent["agentId"] == "agent-alpha-peer")
+    mine["agents"].append(peer | {"agentId": "agent-added", "name": "Added"})
+    position = {"nodeId": "agent-added", "x": 480, "y": 120}
+    mine["layout"]["agentsByCommunity"]["community-alpha"].append(position)
+    assert client.put(path, headers=auth, json=command(base, graph=mine)).status_code == 200
+    live = copy.deepcopy(base["graph"]) | {"conversationSettings": {"idleTimeoutSeconds": 60}}
+    live["layout"]["agentsByCommunity"]["community-alpha"][0].update(x=900, y=900)
+    asyncio.run(publish_live(live))
+    review = client.get(path + "/review", headers=auth).json()
+    assert review["updateRequired"] and not review["conflicts"]
+    response = client.put(path, headers=auth, json=command(review, action="update", choices={}))
+    assert response.status_code == 200
+    updated = response.json()["graph"]
+    assert updated["conversationSettings"] == {"idleTimeoutSeconds": 60}
+    assert updated["layout"]["agentsByCommunity"] == {
+        "community-alpha": [*live["layout"]["agentsByCommunity"]["community-alpha"], position]
+    }
+    assert updated["layout"]["communities"] == live["layout"]["communities"]
+    assert [change["kind"] for change in response.json()["changes"]] == ["Agent"]
+
+
 def test_overlap_is_scoped_and_never_includes_expired_keys(draft_store, configuration_graph):
     repo, scope, env = draft_store
 

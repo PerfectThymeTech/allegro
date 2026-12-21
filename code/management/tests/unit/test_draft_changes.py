@@ -150,6 +150,52 @@ def test_reconcile_reconciles_layout_only_for_deleted_or_moved_nodes(graph_v2):
     }
 
 
+def test_reconcile_keeps_saved_positions_of_resolved_nodes_without_a_live_position(graph_v2):
+    from management_app.services.draft_changes import reconcile
+
+    mine, live = copy.deepcopy(graph_v2), copy.deepcopy(graph_v2)
+    mine["agents"].append({**mine["agents"][3], "agentId": "agent-added", "name": "Added"})
+    mine["communities"].append(
+        {**mine["communities"][1], "communityId": "community-gamma", "name": "gamma"}
+    )
+    mine["agents"].append(
+        {**mine["agents"][4], "agentId": "agent-gamma", "communityId": "community-gamma"}
+    )
+    mine["communities"][-1]["entryAgentId"] = "agent-gamma"
+    mine["layout"]["communities"].append({"nodeId": "community-gamma", "x": 480, "y": 0})
+    own = mine["layout"]["agentsByCommunity"]
+    own["community-alpha"].append({"nodeId": "agent-added", "x": 30, "y": 70})
+    own["community-alpha"][0].update(x=11, y=11)
+    own["community-gamma"] = [{"nodeId": "agent-gamma", "x": 5, "y": 5}]
+    mine["agents"][3]["prompt"] = "kept with mine"
+    live["agents"] = [a for a in live["agents"] if a["agentId"] != "agent-alpha"]
+    live["communities"][0]["entryAgentId"] = "agent-alpha-peer"
+    live["relationships"] = []
+    live["layout"]["agentsByCommunity"]["community-alpha"] = [
+        {"nodeId": "agent-alpha-peer", "x": 700, "y": 70}
+    ]
+    live["conversationSettings"] = {"idleTimeoutSeconds": 60}
+
+    result, conflicts = reconcile(graph_v2, mine, live, {"Agent:agents:agent-alpha": "mine"})
+    assert set(conflicts) == {"Agent:agents:agent-alpha"}
+    assert result["conversationSettings"] == {"idleTimeoutSeconds": 60}
+    assert result["layout"] == {
+        "communities": [*live["layout"]["communities"], mine["layout"]["communities"][-1]],
+        "agentsByCommunity": {
+            "community-alpha": [
+                {"nodeId": "agent-alpha-peer", "x": 700, "y": 70},
+                {"nodeId": "agent-added", "x": 30, "y": 70},
+                {"nodeId": "agent-alpha", "x": 11, "y": 11},
+            ],
+            "community-gamma": [{"nodeId": "agent-gamma", "x": 5, "y": 5}],
+        },
+    }
+    unplaced = copy.deepcopy(result) | {"layout": live["layout"]}
+    assert compare(live, result, actor="owner", now=NOW) == compare(
+        live, unplaced, actor="owner", now=NOW
+    )
+
+
 def test_duplicate_targets_and_unzoned_stamps_fail_closed(configuration_graph):
     with pytest.raises(ValueError):
         compare({}, configuration_graph, actor="owner", now=NOW.replace(tzinfo=None))
