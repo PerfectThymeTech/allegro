@@ -55,3 +55,6 @@ on the human's behalf.
 - 2026-12-21 — implement session: T001 (Phase 2: Foundation — capture without changing delivery)
 - 2026-12-21 — T001: 238 baseline tests passed. Five new scenarios failed before capture existed. Checker and delivery suites now pass 244 tests, including six capture parity cases comparing Check details, request order, sleeps and deadline. Covered later-page split failure, explicit zeros, conflicting named reads and replacement on recovery, partial pages and template mismatch. Ruff lint/format and strict tools module checks passed. Synthetic only.
 - 2026-12-21 — paused after T001: Phase 2 done
+- 2026-12-21 — resumed: T002 after 66bd4ce1
+- 2026-12-21 — implement session: T002–T003 (Phase 3: US1 — Find a stale rollout)
+- 2026-12-21 — T002: tests first exposed missing replay, then sample replacement and non-integer run acceptance. All 266 quickstart tests passed after implementation, including 22 binding and isolation tests. Strict tools module findings: 0; Ruff checks passed. No external reads or downloads.
