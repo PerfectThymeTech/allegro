@@ -1943,7 +1943,11 @@ def _assert_synthetic_handoff(bodies):
         ), name
 
     spec = active["spec"]
-    assert "#252 owns its separate design approval" in spec
+    # Each ownership clause is bound to its own section, so retargeting either fails.
+    smoke = spec.partition("**FR-022**:")[2].partition("**FR-023**")[0]
+    assert "#252 owns real suite execution and its separate review" in smoke
+    assumptions = spec.partition("## Assumptions ")[2].partition(" ## ")[0]
+    assert "#252 owns its separate design approval and live evidence" in assumptions
     reuse = spec.partition("**FR-002**:")[2].partition("**FR-003**")[0]
     assert "#252 MUST reuse their outputs" in reuse
     handover = spec.partition("**FR-024**:")[2].partition("##")[0]
@@ -2061,7 +2065,12 @@ def test_synthetic_handoff_keeps_the_live_suite_on_the_reviewed_revision(handoff
         ("spec", "exact independently", "previously"),
         ("spec", "A mock #252 consumer", "A mock #183 consumer"),
         ("spec", "**SC-008**: The #252", "**SC-008**: The #183"),
-        ("spec", "#252 owns", "#183 owns"),
+        ("spec", "#252 owns real suite", "#183 owns real suite"),
+        (
+            "spec",
+            "#252 owns its separate design approval",
+            "#183 owns its separate design approval",
+        ),
         ("plan", "#252 depends on both #119 and #192", "#183 depends on live T033"),
         ("plan", "Both #250 and #251", "Only #251"),
         ("plan", "Both #250 and #251", "Only #250"),
