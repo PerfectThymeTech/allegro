@@ -8,7 +8,7 @@ import pytest
 from management_app.fingerprint import fingerprint_of, main
 from management_app.live import reviewed_fingerprint
 from management_app.settings import Settings, StartupError
-from tests.unit.test_live_settings import DISPLAY, complete, load
+from tests.unit.test_live_settings import DISPLAY, INT_SHELL, complete, load
 
 SECRETS = ("CALLER_ENTRA_CLIENT_SECRET", "CALLER_SIGNING_KEY_PEM")
 
@@ -27,6 +27,18 @@ def test_the_tool_prints_the_value_the_app_computes(monkeypatch: pytest.MonkeyPa
         monkeypatch.setenv(name, value)
     expected = reviewed_fingerprint(Settings().live())
     assert fingerprint_of(reviewable()) == expected
+
+
+def test_review_requires_explicit_flag_even_with_deployment_selector(monkeypatch, tmp_path, capsys):
+    values = reviewable() | INT_SHELL
+    path = tmp_path / "review.json"
+    path.write_text(json.dumps(values))
+    expected = reviewed_fingerprint(load(monkeypatch, complete() | INT_SHELL).live())
+    assert main(["--shell-v2", "--settings", str(path)]) == 0
+    assert capsys.readouterr().out == expected + "\n"
+    assert main(["--settings", str(path)]) == 0
+    assert capsys.readouterr().out == fingerprint_of(reviewable()) + "\n"
+    assert expected != fingerprint_of(values)
 
 
 def test_v2_candidate_review_matches_startup_and_requires_an_explicit_complete_file(

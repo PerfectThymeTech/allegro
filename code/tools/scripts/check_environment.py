@@ -23,7 +23,14 @@ from urllib.parse import unquote_plus, urlsplit
 
 import httpx
 from ci import ROOT
-from validate_environment import APP_NAME, DIGEST, SHELL_LABELS, TAG, valid_shell_binding
+from validate_environment import (
+    APP_NAME,
+    DIGEST,
+    SHELL_LABELS,
+    TAG,
+    valid_management_shell,
+    valid_shell_binding,
+)
 from websockets.sync.client import connect as websocket_connect
 
 ENVIRONMENTS = ROOT / "code/infra/environments"
@@ -32,6 +39,14 @@ GRAPH = "https://graph.microsoft.com/v1.0"
 ARM = "https://management.azure.com"
 REVISION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 READY_REVISION_STATES = ("Running", "RunningAtMaxScale", "Processing")
+SUPPORTED_RUNNING_STATES = (
+    *READY_REVISION_STATES,
+    "Stopped",
+    "Failed",
+    "Degraded",
+    "Activating",
+    "ActivationFailed",
+)
 MAX_REVISION_PAGES = 100
 IMAGE_REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+"
 IMAGE_REFERENCE = re.compile(
@@ -155,6 +170,38 @@ class Check:
 
 
 @dataclass
+class LatestHealth:
+    healthy: bool = False
+    reason: str = "no revision"
+
+
+@dataclass(frozen=True)
+class RecipientEvidence:
+    image: str | None
+    weight: int
+    active: bool | None
+    healthy: bool | None
+    reasons: tuple[str, ...]
+
+
+@dataclass
+class ImageEvidence:
+    template_matches: bool | None = None
+    # None until the selector has validated the entire collection.
+    zero_weight_count: int | None = None
+    recipients: list[RecipientEvidence] = field(default_factory=list)
+    latest_diagnostic: LatestHealth | None = None
+
+
+@dataclass
+class RolloutCapture:
+    """Opt-in evidence for offline replay, separate from delivery check output."""
+
+    latest: dict[str, LatestHealth] = field(default_factory=dict)
+    images: dict[str, ImageEvidence] = field(default_factory=dict)
+
+
+@dataclass
 class Context:
     environment: str
     manifest: dict[str, Any]
@@ -170,6 +217,7 @@ class Context:
     connect: Callable[..., Any] = websocket_connect
     results: list[Check] = field(default_factory=list)
     rollout_deadline: float | None = field(default=None, init=False)
+    capture: RolloutCapture | None = field(default=None, repr=False)
 
 
 def api_version(resource_id: str) -> str:
@@ -230,14 +278,20 @@ def settings_complete(context: Context) -> Check:
     environment = context.files.get("app_environment", {})
     binding = environment.get("recordings")
     application = environment.get("application", {})
-    display_keys = {"CALLER_" + key.upper() for key in SHELL_LABELS | {"environment_code"}}
-    display = {}
+    if not valid_management_shell(application, context.environment):
+        return failed("settings-complete", "management", "invalid management shell selection")
+    shell_keys = {
+        "CALLER_" + key.upper() for key in SHELL_LABELS | {"environment_code", "management_shell"}
+    }
+    shell = {}
     if "shell_v2" in application:
         labels = application["shell_v2"]
         if not valid_shell_binding(labels):
             return failed("settings-complete", "management", "invalid shell display settings")
-        display = {"CALLER_" + key.upper(): value for key, value in labels.items()}
-        display["CALLER_ENVIRONMENT_CODE"] = context.environment.upper()
+        shell = {"CALLER_" + key.upper(): value for key, value in labels.items()}
+        shell["CALLER_ENVIRONMENT_CODE"] = context.environment.upper()
+    if application.get("management_shell") == "v2":
+        shell["CALLER_MANAGEMENT_SHELL"] = "v2"
     for name, app in apps(context).items():
         resource = fetch(context, app["id"])
         if resource is None:
@@ -245,9 +299,9 @@ def settings_complete(context: Context) -> Check:
             continue
         containers = resource["properties"]["template"]["containers"]
         env = {item["name"]: item for item in containers[0].get("env", [])}
-        actual = {key: env[key].get("value") for key in display_keys & env.keys()}
-        if actual != (display if name == "management" else {}):
-            problems.append(f"{name}: shell display settings do not match")
+        actual = {key: env[key].get("value") for key in shell_keys & env.keys()}
+        if actual != (shell if name == "management" else {}):
+            problems.append(f"{name}: shell settings do not match")
         recording_keys = {
             "CALLER_RECORDING_ACCOUNT",
             "CALLER_RECORDING_ENVIRONMENT",
@@ -315,14 +369,7 @@ def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
     reasons = []
     if health in ("Healthy", "Unhealthy", "None", "Unknown"):
         reasons.append(health)
-    if running in (
-        *READY_REVISION_STATES,
-        "Stopped",
-        "Failed",
-        "Degraded",
-        "Activating",
-        "ActivationFailed",
-    ):
+    if running in SUPPORTED_RUNNING_STATES:
         reasons.append(running)
     return healthy, "/".join(reasons) or "unknown"
 
@@ -334,6 +381,7 @@ def revision_state(
     *,
     listed_failure: str | None = None,
     listed_state_fallback: str | None = None,
+    evidence: LatestHealth | None = None,
 ) -> tuple[bool, str]:
     if properties is None:
         properties = app_properties(context, app["id"])
@@ -343,10 +391,13 @@ def revision_state(
     revision = fetch_revision(context, app["id"], latest)
     state = object_at(revision, "properties")
     if listed_failure is not None:
-        return False, f"{latest}: {revision_reason(state) or listed_failure}"
-    healthy, reason = revision_health(state)
-    if not healthy and listed_state_fallback is not None:
-        reason = revision_reason(state) or listed_state_fallback
+        healthy, reason = False, revision_reason(state) or listed_failure
+    else:
+        healthy, reason = revision_health(state)
+        if not healthy and listed_state_fallback is not None:
+            reason = revision_reason(state) or listed_state_fallback
+    if evidence is not None:
+        evidence.healthy, evidence.reason = healthy, reason
     return healthy, f"{latest}: {reason}"
 
 
@@ -376,8 +427,10 @@ def revisions_healthy(context: Context) -> Check:
     detail = {}
     while pending:
         for name, app in list(pending.items()):
-            healthy, reason = revision_state(context, app)
-            detail[name] = reason
+            latest = None
+            if context.capture is not None:
+                latest = context.capture.latest[name] = LatestHealth()
+            healthy, detail[name] = revision_state(context, app, evidence=latest)
             if healthy:
                 del pending[name]
         if not pending or not wait_for_rollout(context, deadline):
@@ -486,6 +539,7 @@ class RevisionSnapshot:
     serving: dict[str, dict[str, Any]]
     latest_failure: str | None
     latest_state_fallback: str | None
+    zero_weight_count: int
 
 
 def serving_revisions(context: Context, app_id: str, latest: object) -> RevisionSnapshot | None:
@@ -537,7 +591,12 @@ def serving_revisions(context: Context, app_id: str, latest: object) -> Revision
 
     if total_weight not in (0, 100):
         return None
-    return RevisionSnapshot(dict(sorted(serving.items())), latest_failure, latest_state_fallback)
+    return RevisionSnapshot(
+        dict(sorted(serving.items())),
+        latest_failure,
+        latest_state_fallback,
+        len(names) - len(serving),
+    )
 
 
 @dataclass
@@ -547,7 +606,12 @@ class ImageObservation:
 
 
 def observe_recipient(
-    revision: str, state: dict[str, Any], expected: str, named: dict[str, Any], configured: str
+    revision: str,
+    state: dict[str, Any],
+    expected: str,
+    named: dict[str, Any],
+    configured: str,
+    evidence: ImageEvidence | None = None,
 ) -> ImageObservation:
     actual = template_image(state)
     named_image = template_image(named)
@@ -578,6 +642,16 @@ def observe_recipient(
     mismatch = conflict or (observed is not None and not image_matches(expected, observed))
     if mismatch:
         causes.append("image_mismatch")
+    if evidence is not None:
+        evidence.recipients.append(
+            RecipientEvidence(
+                image=None if conflict else actual,
+                weight=state["trafficWeight"],
+                active=active if isinstance(active, bool) else None,
+                healthy=healthy if isinstance(state.get("healthState"), str) else None,
+                reasons=tuple(causes),
+            )
+        )
     if not causes:
         return ImageObservation("pass", f"{revision} {actual}")
     if conflict:
@@ -595,6 +669,10 @@ def observe_recipient(
 
 
 def observe_image(context: Context, key: str) -> ImageObservation:
+    evidence = None
+    if context.capture is not None:
+        # Replace even on early failure: never carry recipients across attempts.
+        evidence = context.capture.images[key] = ImageEvidence()
     app = object_at(context.manifest, "container_apps", key)
     name, app_id = app.get("name"), app.get("id")
     expected = expected_image(context, key)
@@ -622,7 +700,10 @@ def observe_image(context: Context, key: str) -> ImageObservation:
     snapshot = None
     serving = {}
     terminal = True
-    if image is None or not image_matches(expected, image):
+    matches = image_matches(expected, image) if image is not None else None
+    if evidence is not None:
+        evidence.template_matches = matches
+    if image is None or not matches:
         problems.append(
             f"configured {image}, template_mismatch" if image else "template_unreadable"
         )
@@ -630,6 +711,11 @@ def observe_image(context: Context, key: str) -> ImageObservation:
         snapshot = serving_revisions(context, app_id, latest)
         if snapshot is not None:
             serving = snapshot.serving
+            if evidence is not None:
+                evidence.zero_weight_count = snapshot.zero_weight_count
+                latest_reason = snapshot.latest_failure or snapshot.latest_state_fallback
+                if latest_reason:
+                    evidence.latest_diagnostic = LatestHealth(False, latest_reason)
         if not serving:
             reason = "revisions_unreadable" if snapshot is None else "no_serving_revision"
             problems.append(f"configured {image}, {reason}")
@@ -637,7 +723,7 @@ def observe_image(context: Context, key: str) -> ImageObservation:
         terminal = not serving
         for revision, state in serving.items():
             completed, named = serving_detail(context, app_id, revision, state)
-            recipient = observe_recipient(revision, completed, expected, named, image)
+            recipient = observe_recipient(revision, completed, expected, named, image, evidence)
             if recipient.status == "pass":
                 references.append(f"{name} {recipient.detail}")
             else:
@@ -647,12 +733,16 @@ def observe_image(context: Context, key: str) -> ImageObservation:
     if not problems:
         return ImageObservation("pass", "; ".join(references))
     if not isinstance(latest, str) or latest not in serving:
+        diagnostic = None
+        if evidence is not None:
+            diagnostic = evidence.latest_diagnostic = LatestHealth()
         healthy, reason = revision_state(
             context,
             app,
             properties,
             listed_failure=snapshot.latest_failure if snapshot else None,
             listed_state_fallback=snapshot.latest_state_fallback if snapshot else None,
+            evidence=diagnostic,
         )
         if not healthy:
             problems.append(reason)

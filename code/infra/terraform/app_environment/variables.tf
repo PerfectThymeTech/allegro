@@ -243,6 +243,7 @@ variable "app_environment" {
       voice                   = string
       live_region             = string
       text_history_ttl        = optional(number, 86400)
+      management_shell        = optional(string, "legacy")
       shell_v2 = optional(object({
         environment_name        = string
         environment_description = string
@@ -307,6 +308,14 @@ variable "app_environment" {
       ), false
     )
     error_message = "Synthetic delivery requires separate pinned evaluator and controller releases."
+  }
+
+  validation {
+    condition = var.app_environment.application.management_shell == "legacy" || (
+      var.app_environment.application.management_shell == "v2" &&
+      var.environment.name == "int" && var.app_environment.application.shell_v2 != null
+    )
+    error_message = "management_shell must be legacy or v2; v2 requires int and the complete shell_v2 group."
   }
 
   validation {
