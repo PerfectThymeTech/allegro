@@ -64,7 +64,7 @@ def test_draft_ack_requires_exact_duplicate_and_keeps_deadline(
 
 @pytest.mark.parametrize("fault", ["expired", "foreign", "malformed"])
 def test_pending_receipts_fail_closed_without_logging_content(
-    draft_api, monkeypatch, caplog, fault
+    draft_api, monkeypatch, caplog, validator, fault
 ):
     client, access, sink = draft_api
     env = access.authority
@@ -92,6 +92,17 @@ def test_pending_receipts_fail_closed_without_logging_content(
     assert result.status_code == 200 and result.headers["X-Audit-Status"] == "pending"
     assert not sink.documents and not item.get("acknowledged")
     assert "draft.audit" in caplog.text and PRIVATE_VALUE not in caplog.text + result.text
+
+    from management_app.adapters.configuration_repository import GuardedConfigurationRepository
+    from management_app.adapters.draft_repository import DraftReceiptConflict, DraftRepository
+
+    host = DraftRepository(
+        GuardedConfigurationRepository(env.container, validator), env.clock, 3600, 86400
+    )
+    (entry,) = asyncio.run(env.container.pending_snapshot())
+    with pytest.raises(DraftReceiptConflict) as rejected:
+        asyncio.run(host.host_command(env.environment_ref, env.owners[0].tenant_id, entry))
+    assert PRIVATE_VALUE not in repr(rejected.value) and not item.get("acknowledged")
 
 
 @pytest.fixture

@@ -13,6 +13,7 @@ import copy
 import hashlib
 import json
 import re
+import time
 from collections import OrderedDict
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -39,7 +40,12 @@ from management_app.models.permissions import (
     PermissionConflict,
     RevocationRequest,
 )
-from management_app.services.audit import AuditRecord, revocation_record, validate_retention
+from management_app.services.audit import (
+    AuditRecord,
+    publication_record,
+    revocation_record,
+    validate_retention,
+)
 from management_app.services.configuration_publication import (
     ConfigurationRejected as ConfigurationRejected,
 )
@@ -537,6 +543,17 @@ class CosmosConfigurationRepository:
 
 MARKER = "draft-publication-v1"
 COMMAND_PREFIX = "draft-command-v1-"
+PENDING_CAPACITY = 24
+REVISION_ID = re.compile(r"^revision-[0-9a-f]{32}$")
+
+
+@dataclass(frozen=True)
+class PendingEntry:
+    """Metadata-only index entry: owner digest, operation ID and stored audit deadline."""
+
+    owner: str
+    operation: str
+    deadline: float
 
 
 @dataclass
@@ -544,12 +561,13 @@ class SyntheticPartition:
     """Disposable, single-partition local storage. Never wraps a client or live container."""
 
     items: dict[str, Document] = field(default_factory=dict, repr=False)
+    clock: Callable[[], float] = field(default=time.time, repr=False)
     guarded: bool = field(default=False, init=False)
     initialized: bool = field(default=False, init=False)
     setup: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
     version_key: bytes = field(default_factory=lambda: uuid4().bytes, init=False, repr=False)
-    pending_receipts: dict[str, OrderedDict[str, None]] = field(
+    pending_receipts: dict[str, OrderedDict[str, float]] = field(
         default_factory=dict, init=False, repr=False
     )
 
@@ -560,10 +578,56 @@ class SyntheticPartition:
             raise CosmosResourceNotFoundError(status_code=404)  # type: ignore[no-untyped-call]
         return copy.deepcopy(self.items[item])
 
+    def _prune(self) -> int:
+        """Drop index entries at or past their deadline (`floor` cutoff, as receipts expire)."""
+        now = int(self.clock())
+        removed = 0
+        for owner in list(self.pending_receipts):
+            pending = self.pending_receipts[owner]
+            for key in [key for key, deadline in pending.items() if int(deadline) <= now]:
+                del pending[key]
+                removed += 1
+            if not pending:
+                del self.pending_receipts[owner]
+        return removed
+
+    async def pending_count(self) -> int:
+        async with self._lock:
+            self._prune()
+            return sum(len(pending) for pending in self.pending_receipts.values())
+
+    async def pending_snapshot(self, limit: int = PENDING_CAPACITY) -> list[PendingEntry]:
+        async with self._lock:
+            self._prune()
+            entries = [
+                PendingEntry(owner, key.removeprefix(COMMAND_PREFIX), deadline)
+                for owner, pending in self.pending_receipts.items()
+                for key, deadline in pending.items()
+            ]
+        entries.sort(key=lambda entry: (entry.deadline, entry.operation))
+        return entries[: max(limit, 0)]
+
+    async def revision_metadata(self, identifier: str) -> Document | None:
+        """Committed revision metadata only; never fetches or validates the configuration graph."""
+        if not isinstance(identifier, str) or not REVISION_ID.fullmatch(identifier):
+            return None
+        item = self.items.get(identifier)
+        if not isinstance(item, dict) or item.get("id") != identifier:
+            return None
+        metadata = {key: item.get(key) for key in ("id", "createdAt", "createdBy")}
+        if not all(isinstance(value, str) for value in metadata.values()):
+            return None
+        try:
+            publication_record(metadata)
+        except KeyError, TypeError, ValueError:
+            return None
+        return metadata
+
     async def execute_item_batch(
         self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
     ) -> list[Document]:
         async with self._lock:
+            self._prune()
             ids = {
                 args[0]["id"] if action == "create" else args[0]
                 for action, args, *_ in batch_operations
@@ -575,15 +639,19 @@ class SyntheticPartition:
                 partition_key=partition_key,
                 retry_write=retry_write,
             )
-            # Model an owner-scoped pending index under the same lock as the synthetic batch.
+            # Model a metadata-only pending index under the same lock as the synthetic batch.
             for key in ids:
                 if key.startswith(COMMAND_PREFIX):
                     item = self.items[key]
                     pending = self.pending_receipts.setdefault(item["owner"], OrderedDict())
                     if item.get("acknowledged"):
                         pending.pop(key, None)
+                        if not pending:
+                            del self.pending_receipts[item["owner"]]
                     else:
-                        pending[key] = None
+                        pending[key] = datetime.fromisoformat(
+                            item["receipt"]["audit_deadline"]
+                        ).timestamp()
             return results
 
     async def _batch(

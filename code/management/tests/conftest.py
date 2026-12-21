@@ -222,7 +222,7 @@ def draft_environments():
         def __init__(self, reference):
             self.environment_ref = reference
             self.owners = owners
-            self.container = ContainerDouble()
+            self.container = ContainerDouble(clock=self.clock)
             self.now = start
             self.grants = {(owner.tenant_id, owner.actor_id) for owner in owners}
 

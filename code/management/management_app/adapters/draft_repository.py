@@ -19,6 +19,7 @@ from management_app.adapters.configuration_repository import (
     BatchOperation,
     Document,
     GuardedConfigurationRepository,
+    PendingEntry,
     Publication,
     graph_document,
     marker,
@@ -36,6 +37,10 @@ OVERLAP_SCAN_LIMIT = 1024
 
 class DraftConflict(Exception):
     """Reload before attempting another command."""
+
+
+class DraftReceiptConflict(Exception):
+    """A pending index entry does not bind to one valid, unexpired receipt of its owner."""
 
 
 class StoredDraft(ConfigurationModel):
@@ -79,10 +84,12 @@ class DraftView:
     version: str
 
 
+def owner_digest(environment_ref: str, tenant_id: str, actor_id: str) -> str:
+    return hashlib.sha256(encoded([environment_ref, tenant_id, actor_id])).hexdigest()
+
+
 def owner_key(scope: DraftScope) -> str:
-    return hashlib.sha256(
-        encoded([scope.environment_ref, scope.tenant_id, scope.actor_id])
-    ).hexdigest()
+    return owner_digest(scope.environment_ref, scope.tenant_id, scope.actor_id)
 
 
 def namespace(scope: DraftScope) -> str:
@@ -274,6 +281,33 @@ class DraftRepository:
             receipt.remaining_ttl(self.clock(), self.audit_seconds)
         except ValueError, TypeError:
             raise RuntimeError("invalid_draft_receipt") from None
+        return stored
+
+    async def host_command(
+        self, environment_ref: str, tenant_id: str, entry: PendingEntry
+    ) -> StoredCommand:
+        """Read one indexed receipt for host recovery; binds the stored owner to its actor."""
+        identifier = COMMAND_PREFIX + entry.operation
+        item = await self.writer._read(identifier)
+        if item is None:
+            raise RuntimeError("draft_receipt_unavailable")
+        try:
+            stored = StoredCommand.model_validate_json(encoded(item))
+            receipt = stored.receipt
+            owner = owner_digest(environment_ref, tenant_id, str(receipt.actor_ref))
+            if (
+                stored.id != identifier
+                or receipt.operation_id != entry.operation
+                or receipt.outcome != "success"
+                or stored.ttl > self.audit_seconds
+                or stored.owner != owner
+                or entry.owner != owner
+                or entry.deadline != receipt.audit_deadline.timestamp()
+            ):
+                raise ValueError
+            receipt.remaining_ttl(self.clock(), self.audit_seconds)
+        except ValueError, TypeError:
+            raise DraftReceiptConflict from None
         return stored
 
     async def acknowledge(self, stored: StoredCommand) -> None:

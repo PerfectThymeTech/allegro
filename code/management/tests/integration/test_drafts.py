@@ -461,7 +461,7 @@ def test_fresh_regrant_after_revocation(draft_api, validator, expired):
 @pytest.fixture(params=["local", "double"])
 def draft_store(request, validator, draft_environments):
     env = draft_environments[0]
-    container = env.container if request.param == "double" else SyntheticPartition()
+    container = env.container if request.param == "double" else SyntheticPartition(clock=env.clock)
     writer = GuardedConfigurationRepository(container, validator)
     owner = env.owners[0]
     scope = DraftScope(env.environment_ref, owner.tenant_id, owner.actor_id, "session")
@@ -606,6 +606,34 @@ def edit(view):
     graph = copy.deepcopy(view.graph)
     graph["agents"][0]["prompt"] += " edited"
     return graph
+
+
+def test_owner_recovery_stays_scoped_while_the_index_records_deadlines(
+    draft_store, configuration_graph
+):
+    repo, scope, env = draft_store
+    container = repo.writer.container
+    peer = replace(scope, actor_id=env.owners[1].actor_id)
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        mine = []
+        for _ in range(3):
+            view = await repo.load(scope)
+            mine.append(operation(env))
+            await repo.commit(view, edit(view), mine[-1], "draft.save")
+        view = await repo.load(peer)
+        theirs = operation(env)
+        await repo.commit(view, edit(view), theirs, "draft.save")
+        assert repo.pending(scope, 2) == (mine[:2], True)
+        assert repo.pending(scope, 8) == ([mine[1], mine[2], mine[0]], False)
+        assert repo.pending(peer, 8) == ([theirs], False)
+        assert await container.pending_count() == 4
+        env.advance(timedelta(seconds=repo.audit_seconds))
+        assert await container.pending_count() == 0
+        assert repo.pending(scope, 8) == repo.pending(peer, 8) == ([], False)
+
+    asyncio.run(scenario())
 
 
 def test_owner_versions_survive_delete_and_deadlines_do_not_slide(draft_store, configuration_graph):

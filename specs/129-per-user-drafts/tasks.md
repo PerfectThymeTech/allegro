@@ -102,7 +102,7 @@ pending count or any unknown count but still alerts and disposes of the data
 recovery. Each task ships its own documentation, so no push leaves an alert
 without a runbook row.
 
-- [ ] T016 [US3] Test first in the new `tests/integration/test_draft_recovery.py` and in `tests/integration/test_drafts.py`. Then, in `SyntheticPartition` in `management_app/adapters/configuration_repository.py` and in `management_app/adapters/draft_repository.py`, add the following (FR-009):
+- [X] T016 [US3] Test first in the new `tests/integration/test_draft_recovery.py` and in `tests/integration/test_drafts.py`. Then, in `SyntheticPartition` in `management_app/adapters/configuration_repository.py` and in `management_app/adapters/draft_repository.py`, add the following (FR-009):
   - the audit deadline in each pending-index entry;
   - pruning of expired entries under the batch lock;
   - a global count of unexpired entries;
