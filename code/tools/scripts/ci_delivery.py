@@ -309,6 +309,13 @@ def _executions(run: Run, pages: Mapping[int, list[dict]]) -> dict[int, dict]:
     return unique
 
 
+def _phases_fit(job: Job, phases: list[dict]) -> bool:
+    """A phase cannot outlast its job; provider clocks have one-second precision."""
+    return job.execution_s is None or all(
+        p["elapsed_ms"] <= (job.execution_s + 1) * 1000 for p in phases
+    )
+
+
 def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]) -> None:
     """Bind via provider check IDs, never fetch a supplied URL or trust a job title alone."""
     prefix = f"https://api.github.com/repos/{run.repository}/check-runs/"
@@ -343,6 +350,7 @@ def _join(run: Run, rows: dict[int, dict], annotations: Mapping[int, list[dict]]
             or notice.get("base") != run.base
             or (expected and notice["tested"] != expected)
             or (dispatch and job.name == "history" and notice["tested"] == run.head)
+            or not _phases_fit(job, notice["phases"])
         ):
             job.observation_reason = "invalid"
             continue
@@ -1091,6 +1099,8 @@ def _restore_run(values, repository):
                 isinstance(job.phases, list)
                 and len(job.phases) <= 32
                 and all(_valid_phase(p) and p["id"] in PHASES[job.name] for p in job.phases)
+                and len({(p["id"], p["ordinal"]) for p in job.phases}) == len(job.phases)
+                and _phases_fit(job, job.phases)
             )
             _require(isinstance(job.steps, list))
             job.steps = [_record(Step, s) for s in job.steps]
@@ -1105,6 +1115,18 @@ def _restore_run(values, repository):
         attempts[n] = attempt
     run.attempts = attempts
     return run
+
+
+def _clocks(run: Run):
+    yield run.created_at
+    yield run.sdd_completed_at
+    for attempt in run.attempts.values():
+        yield attempt.started_at
+        yield attempt.updated_at
+        for job in attempt.jobs.values():
+            yield from (job.created_at, job.started_at, job.completed_at)
+            for step in job.steps:
+                yield from (step.started_at, step.completed_at)
 
 
 def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
@@ -1147,6 +1169,8 @@ def load_slice(content: bytes, *, repository: str, cutoff: str) -> Slice:
             if data.workflow == WINDOWS:
                 _require(run.event in ("schedule", "workflow_dispatch") and run.required is None)
             _require(str(run.id) == key and data.start <= run.created_at < data.end)
+            # A frozen slice never holds what the provider recorded after its cutoff.
+            _require(all(clock is None or clock <= data.cutoff for clock in _clocks(run)))
             runs[run.id] = run
         data.runs = runs
         return data

@@ -1499,6 +1499,54 @@ def test_slice_rejects_untrusted_expired_or_malformed_records(delivery):
             delivery.load_slice(saved, repository=repo, cutoff=cutoff)
 
 
+def test_slice_rejects_duplicate_phases_and_post_cutoff_clocks(delivery):
+    data = collect(delivery, History())
+    assert data.runs[103].attempts[1].jobs[3011].phases
+    later = "2026-12-28T00:00:00Z"
+
+    def mutated(change):
+        values = json.loads(delivery.dump_slice(data))
+        change(values["runs"]["103"])
+        return json.dumps(values).encode()
+
+    def duplicate(run):
+        phases = run["attempts"]["1"]["jobs"]["3011"]["phases"]
+        phases.append(dict(phases[0]))
+
+    def future_job(run):
+        run["attempts"]["1"]["jobs"]["3011"]["completed_at"] = "2026-12-21T00:00:01Z"
+
+    def future_sdd(run):
+        run["sdd_completed_at"] = "2026-12-21T00:00:01Z"
+
+    assert delivery.load_slice(mutated(lambda run: None), repository=REPO, cutoff=later) == data
+    for change in (duplicate, future_job, future_sdd):
+        with pytest.raises(ValueError):
+            delivery.load_slice(mutated(change), repository=REPO, cutoff=later)
+
+
+def test_phase_longer_than_its_job_is_rejected_without_losing_provider_facts(delivery):
+    history = History()
+    notices = response("annotations_by_check")
+    notice = json.loads(notices["3011"][0]["message"])
+    notice["phases"][0]["elapsed_ms"] = 3_600_000
+    notices["3011"][0]["message"] = json.dumps(notice)
+
+    def read(path, params):
+        if path == "check-runs/3011/annotations":
+            history.remaining -= 1
+            return notices["3011"], history.remaining
+        return history(path, params)
+
+    job = collect(delivery, read).runs[103].attempts[1].jobs[3011]
+    assert (job.observation_reason, job.phases, job.cache) == ("invalid", [], "unknown")
+    assert (job.execution_s, job.conclusion) == (60, "success")
+    values = json.loads(delivery.dump_slice(collect(delivery, History())))
+    values["runs"]["103"]["attempts"]["1"]["jobs"]["3011"]["phases"][0]["elapsed_ms"] = 61_001
+    with pytest.raises(ValueError):
+        delivery.load_slice(json.dumps(values).encode(), repository=REPO, cutoff=END)
+
+
 def test_inventory_and_cohorts_are_revision_event_and_platform_specific(delivery):
     history = History()
     historical = collect(delivery, history, inventories={("a" * 40, "push"): delivery.BASELINE})
