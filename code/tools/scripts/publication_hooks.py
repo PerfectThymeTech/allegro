@@ -63,21 +63,37 @@ def wrapper(path: Path) -> bytes:
     return MARKER + script.encode()
 
 
-def current(path: Path) -> bool | None:
-    """Return None without a guard, else whether the guard matches this installer's wrapper."""
+def snapshot(path: Path) -> tuple[int, int, bytes]:
+    """Return the hook's device, inode and exact bytes, read from the file the path names."""
+    with path.open("rb") as hook:
+        status = os.fstat(hook.fileno())
+        content = hook.read()
+    entry = os.lstat(path)
+    require((entry.st_dev, entry.st_ino) == (status.st_dev, status.st_ino))
+    return status.st_dev, status.st_ino, content
+
+
+def inspect_hook(path: Path) -> tuple[bool | None, tuple[int, int, bytes] | None]:
+    """Return the guard state with the snapshot of the guard it judged, if any."""
     prior = listener(path)
     for entry in (path, prior):
         require(not entry.is_symlink() and not entry.is_junction())
         if entry.exists():
             require(entry.is_file() and entry.stat().st_nlink == 1 and os.access(entry, os.X_OK))
     if path.exists():
-        content = path.read_bytes()
+        seen = snapshot(path)
+        content = seen[2]
         if content.startswith(MARKER):
             # A guard whose listener disappeared or appeared can't be refreshed safely.
             require(content.endswith(f' {chaining(path)} "$@"\n'.encode()))
-            return content == wrapper(path)
+            return content == wrapper(path), seen
     require(not prior.exists())
-    return None
+    return None, None
+
+
+def current(path: Path) -> bool | None:
+    """Return None without a guard, else whether the guard matches this installer's wrapper."""
+    return inspect_hook(path)[0]
 
 
 def installed(path: Path) -> bool:
@@ -91,7 +107,8 @@ def install(directory: Path, wrap: bool = True) -> None:
     if wrap:
         directory.mkdir(exist_ok=True)
         require(bool(directory.stat().st_mode & 0o222) and os.access(directory, os.W_OK))
-    states = {name: current(directory / name) for name in HOOKS}
+    inspected = {name: inspect_hook(directory / name) for name in HOOKS}
+    states = {name: state for name, (state, _) in inspected.items()}
     pending = [name for name, state in states.items() if state is False or (wrap and state is None)]
     for name in pending:
         path = directory / name
@@ -110,6 +127,10 @@ def install(directory: Path, wrap: bool = True) -> None:
                     require(prior.samefile(path))
                 # Replace only a backed-up listener or a stale guard; create new hooks exclusively.
                 if preserve or states[name] is False:
+                    if not preserve:
+                        # Another installer may have replaced the stale guard since inspection;
+                        # fail closed rather than overwrite a listener that has no backup.
+                        require(snapshot(path) == inspected[name][1])
                     temporary.replace(path)
                 else:
                     os.link(temporary, path)

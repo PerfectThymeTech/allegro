@@ -938,3 +938,41 @@ def test_partially_guarded_setup_hooks_fail_closed(repository):
     head = oid(repository)
     run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
     assert oid(repository) == head
+
+
+@pytest.mark.parametrize("change", ["listener", "copy", "edited"])
+def test_stale_guard_upgrade_fails_closed_on_a_concurrent_change(monkeypatch, tmp_path, change):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / GUARD.parent))
+    import publication_hooks
+
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    for name in ("pre-commit", "pre-push"):
+        path = hooks / name
+        # Wrappers installed before the guard named their directory are stale.
+        path.write_bytes(publication_hooks.wrapper(path).replace(b" hooks alone ", b" alone "))
+        path.chmod(0o755)
+    raced = hooks / "pre-commit"
+    stale = raced.read_bytes()
+    untouched = (hooks / "pre-push").read_bytes()
+    replacement = stale if change == "copy" else b"#!/bin/sh\nexit 17\n"
+    inspect_hook = publication_hooks.inspect_hook
+
+    def race(path):
+        result = inspect_hook(path)
+        if path == raced:
+            if change == "edited":
+                raced.write_bytes(replacement)
+            else:
+                staged = hooks / "staged"
+                staged.write_bytes(replacement)
+                staged.chmod(0o755)
+                staged.replace(raced)
+        return result
+
+    monkeypatch.setattr(publication_hooks, "inspect_hook", race)
+    with pytest.raises(ValueError):
+        publication_hooks.install(hooks)
+    assert raced.read_bytes() == replacement
+    assert (hooks / "pre-push").read_bytes() == untouched
+    assert sorted(entry.name for entry in hooks.iterdir()) == ["pre-commit", "pre-push"]
