@@ -343,6 +343,24 @@ def test_dispatch_never_defaults_to_publisher(hosted, caller, monkeypatch, promo
 
 
 @pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
+@pytest.mark.parametrize("fault", ["suite", "profile", "missing", "fixture", "counts", "calls"])
+def test_dispatch_refuses_unreviewed_profile_before_token(
+    hosted, caller, evaluation_case, monkeypatch, fault
+):
+    from synthetic_evidence import sizing_fingerprint
+    from synthetic_fixtures import substitute
+
+    *_, run, routes, _ = hosted
+    record = evaluation_case[3]
+    monkeypatch.setattr(caller, "oidc", lambda *_: pytest.fail("credential requested"))
+    record["release"] = substitute(record["release"], fault)
+    subscription = record["evidence"][0]["value_or_ref"]["subscription_id"]
+    record["sizing"]["fingerprint"] = sizing_fingerprint(record, subscription)
+    assert run()["status"] == "fail"
+    assert not routes
+
+
+@pytest.mark.parametrize("evaluation_case", ["http"], indirect=True)
 @pytest.mark.parametrize(
     "fault",
     [
@@ -599,10 +617,14 @@ def test_hosted_adapters(hosted, fault):
         "override",
         "review",
         "queue",
+        "suite",
+        "missing",
         "none",
     ],
 )
 def test_only_original_approved_dispatch(caller, fault):
+    from synthetic_fixtures import substitute
+
     record = synthetic_environment()
     run = github_responses()["dispatch"]
     inputs = {"operation": "run", "pr": 101, "sha": record["release"]["source_sha"]}
@@ -624,6 +646,9 @@ def test_only_original_approved_dispatch(caller, fault):
         inputs["command"] = "override"
     elif fault == "review":
         record["release"]["digest"] = "sha256:" + "0" * 64
+    elif fault in ("suite", "missing"):
+        record["release"] = substitute(record["release"], fault)
+        approval = caller.approval_key(run, record)
     now = fixed_clock(1800 if fault == "queue" else 200).timestamp()
     if fault == "none":
         grant = caller.grant(run, inputs, record, approval, now, RUN_CONTROL_SHA)
@@ -695,7 +720,7 @@ def test_only_timely_joint_confirmation_passes(caller, fault, capsys):
 
 
 @pytest.fixture
-def promoted_profile(caller, evaluation_case, control, monkeypatch, request):
+def promoted_profile(caller, evaluation_case, control, monkeypatch):
     import synthetic_plan
     import synthetic_publication as publication
     from synthetic_evidence import sizing_fingerprint
@@ -705,15 +730,7 @@ def promoted_profile(caller, evaluation_case, control, monkeypatch, request):
     delivery, deliver, commands, record, proof, status, plan_data, _ = evaluation_case
     github = github_responses()
     release, sizing = record["release"], record["sizing"]
-    if getattr(request, "param", "smoke") == "suite":
-        release.update(
-            profile="suite",
-            fixture_hash="e" * 64,
-            expected_counts={"cases": 2, "checks": 7},
-            expected_calls={"model": 2, "detection": 3, "pii": 2},
-        )
-    else:
-        assert release["fixture_hash"] == hashlib.sha256(worker.FIXTURE.read_bytes()).hexdigest()
+    assert release["fixture_hash"] == hashlib.sha256(worker.FIXTURE.read_bytes()).hexdigest()
     publication.review(release, github)
     manifest, layers = image(release)
     proof["release"] = release.copy()
@@ -896,17 +913,21 @@ def test_offline_smoke_journey(
     assert sentinel not in str(capsys.readouterr())
 
 
-@pytest.mark.parametrize("promoted_profile", ["suite"], indirect=True)
 @pytest.mark.parametrize("fault", [None, "fixture", "profile", "counts", "settlements"])
 @pytest.mark.parametrize("pending", [False, True])
-def test_offline_reviewed_suite_promotion_to_verdict(
-    promoted_profile, control, fault, pending, request
-):
+def test_isolated_suite_receipt_double_to_verdict(control, fault, pending, request):
+    """No #192 gate admits a suite: this double only keeps the shared receipt protocol."""
+    from synthetic_fixtures import suite_release
+
     from synthetic_control import execution
     from synthetic_protocol import Signer, digest, summary
 
-    binding, _, _ = promoted_profile
-    release = binding["release"]
+    release = suite_release()
+    control.record["release"] = release
+    control.record["sizing"]["schedule"]["model_calls"] = release["expected_calls"]["model"]
+    control.store.value["reviewed"] = digest(control.record)
+    control.responses["execution"]["properties"]["status"] = "Running"
+    binding = {**control.binding, "release": release}
     if pending:
         adapter = request.getfixturevalue("original")
     control.start(binding)

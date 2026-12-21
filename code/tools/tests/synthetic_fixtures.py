@@ -1,13 +1,40 @@
 """In-memory examples only. Never load environment settings, evidence or live API responses."""
 
 import hashlib
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from unittest.mock import Mock
 
 import httpx
 
 RUN_CONTROL_SHA = "9" * 40
+FIXTURE = Path(__file__).resolve().parents[1] / "synthetic_evaluation/fixture.json"
+# Each substitution, and a missing profile, must be refused at every #192 gate.
+SUBSTITUTIONS = {
+    "suite": {
+        "profile": "suite",
+        "fixture_hash": "e" * 64,
+        "expected_counts": {"cases": 2, "checks": 7},
+        "expected_calls": {"model": 2, "detection": 3, "pii": 2},
+    },
+    "profile": {"profile": "suite"},
+    "fixture": {"fixture_hash": "e" * 64},
+    "counts": {"expected_counts": {"cases": 2, "checks": 7}},
+    "calls": {"expected_calls": {"model": 1, "detection": 3, "pii": 1}},
+    "source_sha": {"source_sha": "f" * 40},
+    "digest": {"digest": "sha256:" + "f" * 64},
+}
+# Configuration refuses these alone; well-formed SHA and digest substitutions need a proof.
+REFUSED = {
+    "suite": "release.profile",
+    "profile": "release.profile",
+    "missing": "release.profile",
+    "fixture": "release.fixture_hash",
+    "counts": "release.expected_counts",
+    "calls": "release.expected_calls",
+}
 
 
 def protected_promotion(variables, manifest_bytes):
@@ -71,6 +98,7 @@ def fixed_clock(seconds: int = 0) -> datetime:
 
 
 def reviewed_release() -> dict[str, Any]:
+    """The only admissible #192 profile: the reviewed smoke fixture and its exact totals."""
     return {
         "repository_id": 1430241032,
         "source_sha": "a" * 40,
@@ -83,14 +111,32 @@ def reviewed_release() -> dict[str, Any]:
         "attempt": 1,
         "artifact_id": 104,
         "checksum": "sha256:" + "d" * 64,
-        "profile": "suite",
-        "fixture_hash": "e" * 64,
-        "expected_counts": {"cases": 2, "checks": 6},
-        "expected_calls": {"model": 2, "detection": 2, "pii": 2},
+        "profile": "smoke",
+        "fixture_hash": hashlib.sha256(FIXTURE.read_bytes()).hexdigest(),
+        "expected_counts": {"cases": 1, "checks": 3},
+        "expected_calls": {"model": 1, "detection": 1, "pii": 1},
         "image": "ghcr.io/perfectthymetech/allegro/synthetic-evaluation",
         "scan": "passed",
         "model_version": "2026-09-22",
     }
+
+
+def substitute(release: dict[str, Any], fault: str) -> dict[str, Any]:
+    release = deepcopy(release)
+    if fault == "missing":
+        del release["profile"]
+    else:
+        release.update(deepcopy(SUBSTITUTIONS[fault]))
+    return release
+
+
+def substituted_release(fault: str) -> dict[str, Any]:
+    return substitute(reviewed_release(), fault)
+
+
+def suite_release() -> dict[str, Any]:
+    """A shared-protocol receipt binding for isolated doubles; never a #192 configuration."""
+    return substituted_release("suite")
 
 
 def combined_sizing() -> dict[str, Any]:

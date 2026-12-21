@@ -228,6 +228,12 @@ def configure() -> Controller:
     settings = decoded(ENV["JOB_SETTINGS"])
     release = decoded(ENV["RELEASE"])
     require(ENV["ADMISSION"] == "frozen" and decoded(settings["RELEASE"]) == release)
+    # The fixture is not in this image; the publisher and delivery bind its hash.
+    require(
+        release.get("profile") == "smoke"
+        and release.get("expected_counts") == {"cases": 1, "checks": 3}
+        and release.get("expected_calls") == {"model": 1, "detection": 1, "pii": 1}
+    )
     limits = decoded(ENV["COST_CONTROLS"])
     sizing = {
         "cost_controls": limits,

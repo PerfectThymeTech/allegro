@@ -6,7 +6,13 @@ import re
 from pathlib import Path
 
 import pytest
-from synthetic_fixtures import github_responses, reviewed_release
+from synthetic_fixtures import (
+    REFUSED,
+    SUBSTITUTIONS,
+    github_responses,
+    reviewed_release,
+    substituted_release,
+)
 
 
 @pytest.fixture
@@ -103,7 +109,7 @@ def image(release):
                     **(
                         {
                             "allegro.fixture": release["fixture_hash"],
-                            "allegro.profile": release["profile"],
+                            "allegro.profile": release.get("profile"),
                         }
                         if "fixture_hash" in release
                         else {}
@@ -124,27 +130,44 @@ def image(release):
     return manifest, blobs
 
 
-@pytest.mark.parametrize("fault", ["label", "hash", "calls", "counts", "suite_counts"])
+@pytest.mark.parametrize("fault", REFUSED)
 def test_matching_labels_cannot_override_profile_contract(publication, fault):
-    release = reviewed_release()
-    smoke = Path(__file__).parents[1] / "synthetic_evaluation/fixture.json"
-    if fault == "suite_counts":
-        release["expected_counts"]["checks"] = 1
-    else:
-        release["profile"] = "smoke"
-        if fault != "label":
-            release["fixture_hash"] = hashlib.sha256(smoke.read_bytes()).hexdigest()
-            if fault != "counts":
-                release["expected_counts"] = {"cases": 1, "checks": 3}
-            if fault != "calls":
-                release["expected_calls"] = {"model": 1, "detection": 1, "pii": 1}
-        if fault == "hash":
-            release["fixture_hash"] = "e" * 64
+    release = substituted_release(fault)
     manifest, blobs = image(release)
     with pytest.raises(ValueError, match="synthetic_publication_invalid"):
         publication.verify_image(
             release, github_responses()["artifact"], release.copy(), manifest, blobs.__getitem__
         )
+
+
+@pytest.mark.parametrize("fault", [*SUBSTITUTIONS, "missing"])
+def test_published_smoke_proof_cannot_be_substituted(publication, fault):
+    proof = reviewed_release()
+    manifest, blobs = image(proof)
+    release = substituted_release(fault)
+    if fault != "digest":
+        release["digest"] = proof["digest"]
+    with pytest.raises(ValueError, match="synthetic_publication_invalid"):
+        publication.verify_image(
+            release, github_responses()["artifact"], proof, manifest, blobs.__getitem__
+        )
+
+
+@pytest.mark.parametrize("fault", ["none", *REFUSED, "source_sha"])
+def test_recheck_refuses_unreviewed_profile_before_review(publication, fault):
+    data = github_responses()
+    release = reviewed_release() if fault == "none" else substituted_release(fault)
+    api = {
+        "pulls/101": data["pull"],
+        "pulls/101/reviews?per_page=100&page=1": data["reviews"],
+        "collaborators/fixture-reviewer/permission": data["permission"],
+        "commits/" + release["source_sha"]: data["commit"],
+    }
+    if fault == "none":
+        publication.recheck(api.__getitem__, release)
+    else:
+        with pytest.raises(ValueError, match="synthetic_publication_invalid"):
+            publication.recheck(api.__getitem__, release)
 
 
 @pytest.mark.parametrize(
@@ -167,7 +190,7 @@ def test_verify_bytes_and_trusted_publisher_binding(publication, fault):
     elif fault == "fixture":
         release["fixture_hash"] = "1" * 64
     elif fault == "profile":
-        release["profile"] = proof["profile"] = "smoke"
+        release["profile"] = proof["profile"] = "suite"
     elif fault == "missing":
         proof.clear()
     elif fault == "scan":

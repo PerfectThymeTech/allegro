@@ -99,16 +99,20 @@ production credentials.
    Exclude the PR and commit authors by account ID. Recheck before build, publication
    and execution. A changed SHA needs fresh review, build and promotion.
 2. **Build job:** verify checkout HEAD without persisted credentials. Use the fixed
-   synthetic target selected by the independently reviewed manifest (`smoke` or
-   `suite`), pinned bases and bounded context. No Azure, package write, secrets
+   synthetic target selected by the independently reviewed manifest (`smoke`),
+   pinned bases and bounded context. No Azure, package write, secrets
    or shared writable cache. Transfer one immutable Linux/amd64 OCI archive by run,
    attempt, artifact ID and checksum to a clean trusted publisher.
 3. **Publisher:** require distribution approval. Verify provenance, manifest and layers
    without running the image. Match the OCI profile and fixture labels to the
    independently verified release; the image labels cannot select a profile.
-   Even matching labels must pass the profile checks: the smoke fixture
-   requires one case, three checks and one call per operation. A suite must
-   use a distinct fixture and consistent totals. These checks do not prove
+   Only the reviewed smoke profile is admissible: its fixture hash, one case,
+   three checks and one call per operation. Publication review, image
+   verification, Terraform delivery at plan and apply, Terraform validation,
+   dispatch and the controller each refuse a suite, a missing profile or a
+   substituted fixture, count or call total. A suite receipt exists only in
+   isolated protocol doubles; #252's suite needs its own separately reviewed
+   target. These checks do not prove
    the source checkout. Publication remains blocked without independent provenance.
    Verify Trivy database access; block on secrets, HIGH or
    CRITICAL findings or incomplete scans. Both JSON reports must match the image

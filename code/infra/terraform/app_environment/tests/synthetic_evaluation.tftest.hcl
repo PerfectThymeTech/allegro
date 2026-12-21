@@ -102,12 +102,12 @@ variables {
       scan            = "passed"
       source_sha      = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       digest          = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-      profile         = "suite"
-      fixture_hash    = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      profile         = "smoke"
+      fixture_hash    = "63d920904e8cd55ffaf6ea3d5af310ed21eaa61eafc3317234905aaf9ae45e8f" # pragma: allowlist secret (public fixture.json SHA-256)
       image           = "ghcr.io/perfectthymetech/allegro/synthetic-evaluation"
       model_version   = "2026-09-22"
-      expected_counts = { cases = 1, checks = 1 }
-      expected_calls  = { model = 2, detection = 2, pii = 2 }
+      expected_counts = { cases = 1, checks = 3 }
+      expected_calls  = { model = 1, detection = 1, pii = 1 }
     }
     sizing = {
       workloads = {
@@ -124,9 +124,9 @@ variables {
       }
       reserve       = { rpm = 1, tpm = 1000, detection_rpm = 1, pii_rpm = 1, requests_per_second = 1, tokens_per_second = 1000, detection_per_second = 1, pii_per_second = 1 }
       fingerprint   = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-      schedule      = { model_calls = 2, approval_seconds = 300, queue_seconds = 60, startup_seconds = 60, verification_seconds = 30, cancellation_margin_seconds = 30, evaluation_seconds = 120, backlog_cases = 3, backlog_drain_seconds = 60 }
+      schedule      = { model_calls = 1, approval_seconds = 300, queue_seconds = 60, startup_seconds = 60, verification_seconds = 30, cancellation_margin_seconds = 30, evaluation_seconds = 120, backlog_cases = 3, backlog_drain_seconds = 60 }
       prices        = { observed = formatdate("YYYY-MM-DD", timestamp()), currency = "USD", per_thousand_tokens = 0.01, per_language_transaction = 0.01, per_cpu_second = 0.001, per_gib_second = 0.001, control_per_run = 0.01, telemetry_per_run = 0.01, standing_per_hour = 0.5 }
-      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.44, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD", recipient = "owner@example.invalid", escalation = "escalation@example.invalid" }
+      cost_controls = { cpu = 0.5, memory_gib = 1, replicas = 1, timeout_seconds = 1800, planned_run = 0.38, residual_per_hour = 5.9, alert_threshold = 10, period_hours = 24, currency = "USD", recipient = "owner@example.invalid", escalation = "escalation@example.invalid" }
     }
     evidence = [for category, payload in {
       model = {
@@ -699,6 +699,57 @@ run "reject_ci_only_sizing" {
   expect_failures = [terraform_data.synthetic[0]]
 }
 
+run "reject_suite_profile" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, {
+        release = merge(var.evaluation.release, { profile = "suite", expected_counts = { cases = 2, checks = 7 }, expected_calls = { model = 2, detection = 3, pii = 2 } })
+        sizing  = merge(var.evaluation.sizing, { schedule = merge(var.evaluation.sizing.schedule, { model_calls = 2 }) })
+      })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_relabelled_smoke_profile" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { release = merge(var.evaluation.release, { profile = "suite" }) })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_substituted_smoke_counts" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { release = merge(var.evaluation.release, { expected_counts = { cases = 2, checks = 7 } }) })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
+run "reject_substituted_smoke_calls" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, { release = merge(var.evaluation.release, { expected_calls = { model = 1, detection = 3, pii = 1 } }) })
+    })
+  }
+  expect_failures = [terraform_data.synthetic[0]]
+}
+
 run "reject_joint_overcommit" {
   command = plan
   variables {
@@ -734,7 +785,7 @@ run "reject_underpriced_application_backlog" {
     app_environment = merge(var.app_environment, {
       synthetic_controller = var.control
       synthetic_evaluation = merge(var.evaluation, { sizing = merge(var.evaluation.sizing, {
-        cost_controls = merge(var.evaluation.sizing.cost_controls, { planned_run = 0.439999 })
+        cost_controls = merge(var.evaluation.sizing.cost_controls, { planned_run = 0.379999 })
       }) })
     })
   }
@@ -760,7 +811,7 @@ run "language_records_ci_1001" {
               maxima = merge(var.evaluation.sizing.workloads.ci.maxima, { document_chars = 1001 })
             })
           })
-          cost_controls = merge(var.evaluation.sizing.cost_controls, { planned_run = 0.54 })
+          cost_controls = merge(var.evaluation.sizing.cost_controls, { planned_run = 0.43 })
         })
       })
     })

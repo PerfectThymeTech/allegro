@@ -143,7 +143,7 @@ RELEASE = {
     "control_sha": COMMIT,
     "digest": DIGEST,
     "checksum": DIGEST,
-    "profile": re.compile("smoke|suite"),
+    "profile": re.compile("smoke"),
     "fixture_hash": HASH,
     "expected_counts": counts("cases", "checks"),
     "expected_calls": counts("model", "detection", "pii"),
@@ -332,6 +332,8 @@ def structure_errors(record: Any) -> Errors:
         _check(record, {"mode": "retire", "release": RELEASE}, "", errors)
     elif mode == "enabled":
         _check(record, ENABLED, "", errors)
+        if not any(field == "release" or field.startswith("release.") for field, _ in errors):
+            errors |= release_profile_errors(record["release"])
         names = record.get("names")
         if isinstance(names, dict):
             for key in NAMES:
@@ -497,25 +499,16 @@ def _cost(sizing: Record, errors: Errors) -> None:
 
 
 def release_profile_errors(release: Record) -> Errors:
-    """Check profile invariants that do not depend on a deployment budget."""
+    """Admit only the reviewed smoke fixture; suite receipts exist for isolated doubles only."""
+    if release["profile"] != "smoke":
+        return {("release.profile", "invalid_format")}
     errors: Errors = set()
     fixture = Path(__file__).resolve().parents[1] / "synthetic_evaluation/fixture.json"
-    smoke_hash = hashlib.sha256(fixture.read_bytes()).hexdigest()
-    calls = release["expected_calls"]
-    if release["profile"] == "suite":
-        if release["fixture_hash"] == smoke_hash:
-            errors.add(("release.fixture_hash", "profile_mismatch"))
-        expected = release["expected_counts"]
-        if expected["cases"] > calls["model"] or expected["checks"] < expected["cases"]:
-            errors.add(("release.expected_counts", "mismatch"))
-        return errors
-    if release["profile"] != "smoke":
-        return errors | {("release.profile", "invalid_format")}
-    if release["fixture_hash"] != smoke_hash:
+    if release["fixture_hash"] != hashlib.sha256(fixture.read_bytes()).hexdigest():
         errors.add(("release.fixture_hash", "unsupported_fixture"))
     if release["expected_counts"] != {"cases": 1, "checks": 3}:
         errors.add(("release.expected_counts", "mismatch"))
-    if calls != {"model": 1, "detection": 1, "pii": 1}:
+    if release["expected_calls"] != {"model": 1, "detection": 1, "pii": 1}:
         errors.add(("release.expected_calls", "mismatch"))
     return errors
 
@@ -523,16 +516,10 @@ def release_profile_errors(release: Record) -> Errors:
 def profile_errors(release: Record, sizing: Record) -> Errors:
     """Compare a verified release to its reviewed call budget without running candidate code."""
     errors = release_profile_errors(release)
-    calls = release["expected_calls"]
     scheduled = sizing["schedule"]["model_calls"]
     ci = sizing["workloads"]["ci"]
-    if scheduled != calls["model"]:
+    if scheduled != release["expected_calls"]["model"]:
         errors.add(("sizing.schedule.model_calls", "mismatch"))
-    if release["profile"] == "suite":
-        for kind in ("detection", "pii"):
-            if calls[kind] > scheduled * ci["maxima"][kind + "_per_case"]:
-                errors.add((f"release.expected_calls.{kind}", "insufficient_budget"))
-        return errors
     # Match the worker's serialized model request plus framing, and its largest Language body.
     minimum = {
         "input_tokens": 142 + 64,

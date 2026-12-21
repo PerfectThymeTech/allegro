@@ -125,6 +125,7 @@ def github(client: httpx.Client, token: str) -> Fetch:
 
 def recheck(fetch: Fetch, release: Record) -> None:
     require(not structure_errors({"mode": "retire", "release": release}))
+    require(not release_profile_errors(release))
     path = f"pulls/{release['pr']}"
     reviews = pages(fetch, path + "/reviews")
     selected = [r for r in reviews if r["id"] == release["review_id"]]

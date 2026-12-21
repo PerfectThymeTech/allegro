@@ -10,7 +10,15 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from synthetic_fixtures import fixed_clock, portable_timer, redaction_sentinels, reviewed_release
+from synthetic_fixtures import (
+    REFUSED,
+    combined_sizing,
+    fixed_clock,
+    portable_timer,
+    redaction_sentinels,
+    reviewed_release,
+    substituted_release,
+)
 from test_synthetic_controller import control as control
 
 
@@ -773,6 +781,26 @@ def test_complete_scoring_returns_exactly_once(supervisor, worker):
         "detection": True,
         "pii": True,
     }
+
+
+@pytest.mark.parametrize("fault", [None, *REFUSED])
+def test_worker_evaluates_only_the_reviewed_smoke_profile(supervisor, worker, monkeypatch, fault):
+    monkeypatch.setenv("MODEL_DEPLOYMENT", "gpt-6-luna")
+    monkeypatch.setenv("LANGUAGE", "en")
+    sizing = combined_sizing()
+    schedule = {**sizing["schedule"], "model_calls": 1}
+    release = reviewed_release() if fault is None else substituted_release(fault)
+    binding = {"release": release, "execution_ref": "a" * 32}
+    checks = {"model": True, "detection": True, "pii": True}
+    if fault is None:
+        worker.smoke_limit(release, sizing["workloads"]["ci"], schedule)
+        assert supervisor.result(binding, 1, checks)["fixture_hash"] == release["fixture_hash"]
+        return
+    with pytest.raises((ValueError, KeyError)):
+        worker.smoke_limit(release, sizing["workloads"]["ci"], schedule)
+    if fault in ("suite", "profile", "missing", "counts"):
+        with pytest.raises((ValueError, KeyError)):
+            supervisor.result(binding, 1, checks)
 
 
 def test_no_partial_receipt_or_sample_telemetry(supervisor, capsys):

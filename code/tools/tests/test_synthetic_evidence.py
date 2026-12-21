@@ -4,12 +4,13 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from synthetic_fixtures import fixed_clock, synthetic_environment
+from synthetic_fixtures import REFUSED, fixed_clock, substituted_release, synthetic_environment
 
 TODAY = fixed_clock().date()
 SUBSCRIPTION = "00000000-0000-4000-8000-000000000002"
 NESTED_SENTINEL = "synthetic-nested-value-never-printed"
 SECOND_NESTED_SENTINEL = "synthetic-second-nested-value-never-printed"
+SUITE = ("suite", "profile", "missing")
 
 
 @pytest.fixture
@@ -165,6 +166,21 @@ def test_only_an_enabled_record_can_satisfy_provisioning_inputs(evidence, mode):
     if mode == "retire":
         record["release"] = synthetic_environment()["release"]
     assert evidence.evidence_errors(record, SUBSCRIPTION, today=TODAY) == {("mode", "not_enabled")}
+
+
+@pytest.mark.parametrize("fault", REFUSED)
+def test_configuration_admits_only_the_reviewed_smoke_profile(evidence, fault):
+    record = synthetic_environment()
+    record["release"] = substituted_release(fault)
+    refused = {REFUSED[fault]}
+    assert {field for field, _ in evidence.structure_errors(record)} == refused
+    assert refused <= {field for field, _ in check(evidence, record)}
+    # Retirement still refuses any suite, but a later fixture change must not block cleanup.
+    retired = evidence.structure_errors({"mode": "retire", "release": record["release"]})
+    assert {field for field, _ in retired} == (refused if fault in SUITE else set())
+    # Publication and delivery also call the helper on proofs, so it refuses any non-smoke alone.
+    if fault != "missing":
+        assert {f for f, _ in evidence.release_profile_errors(record["release"])} == refused
 
 
 def test_missing_duplicate_and_catalogue_only_evidence_is_itemized(evidence):

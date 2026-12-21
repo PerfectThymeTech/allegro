@@ -685,41 +685,59 @@ def test_verified_smoke_must_fit_before_provisioning(
     assert not any(c[:2] == ["terraform", operation] for c in commands)
 
 
-@pytest.mark.parametrize("fault", ["smoke_fixture", "schedule", "language_budget"])
-def test_suite_profile_cannot_bypass_reviewed_fixture_or_budget(
-    evaluation_case, execution_case, fault
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+@pytest.mark.parametrize("fault", ["suite", "profile", "missing", "fixture", "counts", "calls"])
+def test_delivery_admits_only_the_reviewed_smoke_profile(
+    evaluation_case, execution_case, operation, fault
 ):
     from dataclasses import replace
 
     from synthetic_evidence import sizing_fingerprint
-    from synthetic_fixtures import reviewed_release
+    from synthetic_fixtures import REFUSED, substituted_release
 
     module, deliver, commands, record, proof, *_ = evaluation_case
-    smoke_hash = record["release"]["fixture_hash"]
-    record["release"] = reviewed_release()
-    sizing = record["sizing"]
-    sizing["schedule"]["model_calls"] = 2
-    if fault == "smoke_fixture":
-        record["release"]["fixture_hash"] = smoke_hash
-        field = "release.fixture_hash"
-    elif fault == "schedule":
-        sizing["schedule"]["model_calls"] = 1
-        field = "sizing.schedule.model_calls"
-    else:
-        record["release"]["expected_calls"]["detection"] = 5
-        field = "release.expected_calls.detection"
-    _, inputs, *_ = execution_case
-    sizing["fingerprint"] = sizing_fingerprint(
+    plan = deliver()["plan_sha256"] if operation == "apply" else ""
+    commands.clear()
+    _, inputs, _, _, blobs, _ = execution_case
+    record["release"] = substituted_release(fault)
+    # Even a schedule sized for the substitute cannot make it admissible.
+    record["sizing"]["schedule"]["model_calls"] = record["release"]["expected_calls"]["model"]
+    record["sizing"]["fingerprint"] = sizing_fingerprint(
         record, inputs.variables["environment"]["subscription_id"]
     )
     proof.update(
         release=record["release"].copy(),
         reviewed_configuration=replace(inputs, environment="int").fingerprint,
     )
+    if operation == "apply":
+        name = next(key for key in blobs if key.endswith("manifest.json"))
+        manifest = json.loads(blobs[name])
+        manifest["configuration_sha256"] = proof["reviewed_configuration"]
+        blobs[name] = json.dumps(manifest).encode()
     with pytest.raises(module.EvidenceError) as denied:
-        deliver()
-    assert field in {item["field"] for item in denied.value.findings}
-    assert not any(c[:2] == ["terraform", "plan"] for c in commands)
+        deliver(operation, plan)
+    assert REFUSED[fault] in {item["field"] for item in denied.value.findings}
+    assert not any(c[:2] == ["terraform", operation] for c in commands)
+
+
+@pytest.mark.parametrize("operation", ["plan", "apply"])
+@pytest.mark.parametrize("fault", ["proof", "suite", "fixture", "source_sha", "digest"])
+def test_delivery_refuses_a_proof_for_another_release(
+    evaluation_case, monkeypatch, operation, fault
+):
+    from synthetic_fixtures import substituted_release
+
+    module, deliver, commands, _, proof, *_ = evaluation_case
+    plan = deliver()["plan_sha256"] if operation == "apply" else ""
+    commands.clear()
+    if fault == "proof":
+        monkeypatch.setattr(module, "evaluation_publication", lambda *args: {})
+    else:
+        proof["release"] = substituted_release(fault)
+    # The guard masks the release mismatch, like any other private refusal.
+    with pytest.raises(ValueError, match="synthetic_delivery_denied"):
+        deliver(operation, plan)
+    assert not any(c[:2] == ["terraform", operation] for c in commands)
 
 
 def test_evaluation_delivery_binds_plan_and_never_activates(evaluation_case):

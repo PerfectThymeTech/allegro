@@ -744,6 +744,7 @@ def test_receipt_precedes_subsecond_exit_without_extending_deadline(monkeypatch)
 
     record = synthetic_environment()
     sizing, release = record["sizing"], record["release"]
+    sizing["schedule"]["model_calls"] = release["expected_calls"]["model"]
     settings = {
         "RELEASE": json.dumps(release),
         "SIZING_FINGERPRINT": sizing["fingerprint"],
@@ -807,6 +808,44 @@ def test_receipt_precedes_subsecond_exit_without_extending_deadline(monkeypatch)
     clock[0] = deadline - 0.5
     with pytest.raises(ValueError):
         control.live(run)
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("fault", [None, "suite", "profile", "missing", "counts", "calls"])
+def test_controller_configures_only_the_reviewed_smoke_profile(monkeypatch, fault):
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    monkeypatch.syspath_prepend(str(tools))
+    monkeypatch.syspath_prepend(str(tools / "tests"))
+    from synthetic_control import azure
+    from synthetic_fixtures import RUN_CONTROL_SHA, substitute, synthetic_environment
+
+    record = synthetic_environment()
+    sizing = record["sizing"]
+    release = substitute(record["release"], fault) if fault else record["release"]
+    settings = {
+        "RELEASE": json.dumps(release),
+        "SIZING_FINGERPRINT": sizing["fingerprint"],
+        "SCHEDULE": json.dumps(sizing["schedule"]),
+        "WORKLOAD_LIMITS": json.dumps(sizing["workloads"]["ci"]),
+    }
+    monkeypatch.setattr(
+        azure,
+        "ENV",
+        {
+            **settings,
+            "ADMISSION": "frozen",
+            "JOB_SETTINGS": json.dumps(settings),
+            "RUN_CONTROL_SHA": RUN_CONTROL_SHA,
+            "COST_CONTROLS": json.dumps(sizing["cost_controls"]),
+            "JOB_ID": "job",
+            "JOB_IDENTITY": "identity",
+        },
+    )
+    if fault is None:
+        assert azure.configure().record["release"] == release
+        return
+    with pytest.raises(ValueError, match="synthetic_request_refused"):
+        azure.configure()
 
 
 @pytest.mark.quick
