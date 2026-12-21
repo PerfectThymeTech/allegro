@@ -53,7 +53,23 @@ def restore(view: DraftView, target: str) -> Document:
             (row for row in view.base[collection] if row[field] == identifier), None
         )
         rows[index : index + 1] = [original_row] if original_row else []
+        if collection == "agents":
+            restore_position(graph, view.base, identifier)
     return graph
+
+
+def restore_position(graph: Document, base: Document, identifier: str) -> None:
+    """Return only this agent's saved position to base; other layout edits stay."""
+    positions = graph["layout"]["agentsByCommunity"]
+    original = base["layout"]["agentsByCommunity"]
+    for community in list(positions):
+        positions[community] = [row for row in positions[community] if row["nodeId"] != identifier]
+        if not positions[community] and community not in original:
+            del positions[community]
+    for community, rows in original.items():
+        for index, row in enumerate(rows):
+            if row["nodeId"] == identifier:
+                positions.setdefault(community, []).insert(index, copy.deepcopy(row))
 
 
 def section(view: DraftView, command: Document) -> Document:
@@ -196,10 +212,12 @@ class DraftService:
         return result, pending
 
     async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
-        view = await self.repository.load(scope)
         if command is None:
+            # Deliver committed receipts before load() can clean up an expired draft.
             pending = await self._recover(scope)
+            view = await self.repository.load(scope)
         else:
+            view = await self.repository.load(scope)
             if not all(isinstance(command.get(key), str) for key in COMMON):
                 raise ValueError("invalid_command")
             self.repository.check_version(

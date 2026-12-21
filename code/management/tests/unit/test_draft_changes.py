@@ -114,3 +114,24 @@ def test_duplicate_targets_and_unzoned_stamps_fail_closed(configuration_graph):
     configuration_graph["agents"].append(configuration_graph["agents"][0])
     with pytest.raises(ValueError):
         compare({}, configuration_graph, actor="owner", now=NOW)
+
+
+def test_discarding_an_agent_restores_only_its_base_position(graph_v2):
+    from types import SimpleNamespace
+
+    from management_app.services.drafts import restore
+
+    graph = copy.deepcopy(graph_v2)
+    alpha = graph["layout"]["agentsByCommunity"]["community-alpha"]
+    alpha.reverse()
+    alpha[0].update(x=500, y=60)
+    alpha[1].update(x=90, y=90)
+    graph["agents"][3]["prompt"] = "moved and edited"
+    key = "Agent:agents:agent-alpha"
+    restored = restore(SimpleNamespace(stamps={key: NOW}, base=graph_v2, graph=graph), key)
+    assert restored["agents"][3] == graph_v2["agents"][3]
+    assert restored["layout"]["agentsByCommunity"]["community-alpha"] == [
+        {"nodeId": "agent-alpha", "x": 0, "y": 0},
+        {"nodeId": "agent-alpha-peer", "x": 500, "y": 60},
+    ]
+    assert restored["layout"]["communities"] == graph["layout"]["communities"]

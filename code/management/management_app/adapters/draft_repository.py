@@ -295,6 +295,11 @@ class DraftRepository:
         revision_id: str,
         now: datetime,
     ) -> DraftReceipt:
+        # A view issued before UTC midnight must reload: the operation ID fixes the audit day.
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}-[0-9a-f]{32}", operation) and not operation.startswith(
+            now.date().isoformat() + "-"
+        ):
+            raise DraftConflict
         return DraftReceipt(
             operation_id=operation,
             actor_ref=view.scope.actor_id,
@@ -364,9 +369,9 @@ class DraftRepository:
                 consume=consume,
             )
         except RuntimeError:
-            # The configuration writer masks adapter exceptions. Revalidate the lease
-            # to distinguish a revoked session or expired review from a store failure.
-            check()
+            # The configuration writer masks adapter exceptions. Reauthorize the owner, but
+            # reconcile a possible commit even if the review or draft expired meanwhile.
+            recheck(view.scope)
             stored = await self.command(view.scope, operation)
             if expected is None or stored.receipt != receipt:
                 raise DraftConflict from None

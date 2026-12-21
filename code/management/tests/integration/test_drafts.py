@@ -27,11 +27,11 @@ from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
 
 
-def reopen(access, validator, sink):
+def reopen(access, validator, sink, lifetime=3600):
     env = access.authority
     writer = GuardedConfigurationRepository(env.container, validator)
     app = FastAPI()
-    compose_synthetic_drafts(app, access, DraftRepository(writer, env.clock, 3600, 86400), sink)
+    compose_synthetic_drafts(app, access, DraftRepository(writer, env.clock, lifetime, 86400), sink)
     return TestClient(app, base_url=ORIGIN)
 
 
@@ -187,6 +187,47 @@ def test_lost_publish_response_after_another_writer_advances_live(
         assert sink.documents["audit-" + committed]["revision_id"] == committed
 
 
+@pytest.mark.parametrize("revoked", [False, True])
+def test_lost_publish_reply_reauthorizes_without_the_expired_review_window(
+    draft_api, monkeypatch, revoked
+):
+    client, access, sink = draft_api
+    env = access.authority
+    store = env.container
+    auth = headers(access)
+    path = "/draft/v1"
+    base = client.get(path, headers=auth).json()
+    save = command(base, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put(path, headers=auth, json=save).status_code == 200
+    review = client.get(path + "/review", headers=auth).json()
+    env.advance(timedelta(seconds=600))
+    auth = headers(access)
+    original = store.execute_item_batch
+    committed = []
+
+    async def expire_then_lose_response(**kwargs):
+        result = await original(**kwargs)
+        if len(result) != 7:
+            return result
+        env.advance(timedelta(seconds=301))
+        if revoked:
+            env.revoke(env.owners[0])
+        committed.append(copy.deepcopy(store.items))
+        raise TimeoutError("lost after commit")
+
+    monkeypatch.setattr(store, "execute_item_batch", expire_then_lose_response)
+    documents = copy.deepcopy(sink.documents)
+    result = publish(client, auth, review)
+    (snapshot,) = committed
+    if revoked:
+        assert result.status_code == 403 and "publishedRevision" not in result.text
+        assert store.items == snapshot and sink.documents == documents
+        return
+    assert result.status_code == 200 and result.json() == {"publishedRevision": 2}
+    assert result.headers["X-Audit-Status"] == "recorded"
+    assert not any(key.startswith("draft-v1-") for key in store.items)
+
+
 def test_slow_acknowledgement_does_not_turn_a_commit_into_a_failed_save(draft_api, monkeypatch):
     from management_app.services import drafts
 
@@ -301,6 +342,120 @@ def test_revocation_before_commit_or_before_return(draft_api, monkeypatch, metho
     )
     assert result.status_code == 403 and not sink.documents
     assert len(env.container.batches) == 1
+
+
+def test_authorized_read_delivers_pending_receipts_before_expired_draft_cleanup(
+    draft_api, validator, monkeypatch
+):
+    _, access, sink = draft_api
+    env = access.authority
+    path = "/draft/v1"
+
+    async def unavailable(**kwargs):
+        raise RuntimeError
+
+    with reopen(access, validator, sink, lifetime=600) as client:
+        auth = headers(access)
+        view = client.get(path, headers=auth).json()
+        with monkeypatch.context() as patch:
+            patch.setattr(sink, "create_item", unavailable)
+            save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+            result = client.put(path, headers=auth, json=save)
+        assert result.headers["X-Audit-Status"] == "pending" and not sink.documents
+        env.advance(timedelta(seconds=601))
+        auth = headers(access)
+        assert client.get(path, headers=auth).status_code in (200, 409)
+        assert [row["action"] for row in sink.documents.values()] == ["draft.save"]
+        assert not any(key.startswith("draft-v1-") for key in env.container.items)
+        assert not client.get(path, headers=auth).json()["changes"]
+
+
+def test_discarding_an_added_agent_removes_only_its_layout_position(draft_api):
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+    graph = copy.deepcopy(view["graph"])
+    graph["agents"].append({**graph["agents"][3], "agentId": "agent-added", "name": "Added"})
+    graph["agents"][4]["prompt"] = "Unrelated owner change"
+    graph["layout"]["agentsByCommunity"] = {
+        "community-alpha": [
+            {"nodeId": "agent-alpha", "x": 10, "y": 20},
+            {"nodeId": "agent-added", "x": 240, "y": 0},
+        ]
+    }
+    saved = client.put(path, headers=auth, json=command(view, graph=graph))
+    assert saved.status_code == 200
+    key = "Agent:agents:agent-added"
+    discard = command(saved.json(), action="discard", target=key, confirm=key)
+    result = client.put(path, headers=auth, json=discard)
+    assert result.status_code == 200
+    restored = result.json()
+    assert [change["key"] for change in restored["changes"]] == ["Agent:agents:agent-beta"]
+    assert "agent-added" not in [agent["agentId"] for agent in restored["graph"]["agents"]]
+    assert restored["graph"]["layout"]["agentsByCommunity"] == {
+        "community-alpha": [{"nodeId": "agent-alpha", "x": 10, "y": 20}]
+    }
+
+
+def test_views_issued_before_utc_midnight_conflict_and_reload(draft_api):
+    client, access, sink = draft_api
+    env = access.authority
+    env.owners = tuple(
+        replace(owner, expires_at=owner.expires_at + 2 * 86400) for owner in env.owners
+    )
+    path = "/draft/v1"
+    env.advance(timedelta(hours=23, minutes=55))
+    auth = headers(access)
+    view = client.get(path, headers=auth).json()
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+    saved = client.put(path, headers=auth, json=save).json()
+    review = client.get(path + "/review", headers=auth).json()
+    env.advance(timedelta(minutes=6))
+    before, documents = copy.deepcopy(env.container.items), copy.deepcopy(sink.documents)
+    again = command(saved, conversationSettings={"idleTimeoutSeconds": 50})
+    for result in (client.put(path, headers=auth, json=again), publish(client, auth, review)):
+        assert result.status_code == 409
+    assert env.container.items == before and sink.documents == documents
+    reloaded = client.get(path, headers=auth).json()
+    assert reloaded["operation"].startswith(f"{env.now.date()}-")
+    fresh = command(reloaded, conversationSettings={"idleTimeoutSeconds": 50})
+    assert client.put(path, headers=auth, json=fresh).status_code == 200
+    receipts = sorted(row["timestamp"][:10] for row in sink.documents.values())
+    assert receipts == ["2030-01-01", "2030-01-02"]
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_fresh_regrant_after_revocation(draft_api, validator, expired):
+    _, access, sink = draft_api
+    env = access.authority
+    owner = env.owners[0]
+    path = "/draft/v1"
+    with reopen(access, validator, sink, lifetime=600) as client:
+        old = headers(access)
+        view = client.get(path, headers=old).json()
+        save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+        saved = client.put(path, headers=old, json=save).json()
+        live = client.get(path, headers=old).json()["liveEtag"]
+        env.revoke(owner)
+        assert client.get(path, headers=old).status_code == 403
+        assert any(key.startswith("draft-v1-") for key in env.container.items)
+        if expired:
+            env.advance(timedelta(seconds=601))
+        env.grants.add((owner.tenant_id, owner.actor_id))
+        fresh = headers(access)
+        first = client.get(path, headers=fresh)
+        assert client.get(path, headers=old).status_code in (401, 403)
+        if expired:
+            assert first.status_code in (200, 409)
+            empty = client.get(path, headers=fresh).json()
+            assert not empty["changes"] and empty["liveEtag"] == live
+            assert "conversationSettings" not in empty["graph"]
+            assert not any(key.startswith("draft-v1-") for key in env.container.items)
+        else:
+            assert first.status_code == 200
+            assert first.json()["changes"] == saved["changes"]
+            assert first.json()["graph"] == saved["graph"]
 
 
 @pytest.fixture(params=["local", "double"])
