@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from typing import Literal
 from uuid import uuid4
 
@@ -28,6 +29,7 @@ from management_app.services.configuration_validation import BATCH_LIMIT, SNAPSH
 from management_app.services.draft_changes import compare
 
 VIEW_SECONDS = 900
+OVERLAP_SCAN_LIMIT = 1024
 
 
 class DraftConflict(Exception):
@@ -123,10 +125,15 @@ class DraftRepository:
             raise DraftConflict
 
     def overlaps(self, view: DraftView) -> list[str]:
+        if not view.stamps:
+            return []
         own, group = owner_key(view.scope), namespace(view.scope)
         now = self.clock()
         matches: set[str] = set()
-        for item in self.writer.container.items.values():
+        deadline = monotonic() + 0.1
+        for index, item in enumerate(self.writer.container.items.values()):
+            if index >= OVERLAP_SCAN_LIMIT or monotonic() >= deadline:
+                raise TimeoutError("draft_overlap_unavailable")
             if (
                 item.get("kind") == "draft-v1"
                 and item["namespace"] == group
@@ -134,6 +141,8 @@ class DraftRepository:
                 and datetime.fromisoformat(item["expires"]).timestamp() > now
             ):
                 matches.update(view.stamps.keys() & item["stamps"].keys())
+                if len(matches) == len(view.stamps):
+                    break
         return sorted(matches)
 
     async def load(self, scope: DraftScope) -> DraftView:

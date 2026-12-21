@@ -134,7 +134,7 @@ def test_later_save_invalidates_review_without_losing_newer_work(draft_api):
 def test_review_only_intersects_saved_targets_and_warning_failure_is_advisory(
     draft_api, monkeypatch
 ):
-    from management_app.adapters.draft_repository import DraftRepository
+    from management_app.adapters import draft_repository
 
     client, access, _ = draft_api
     path = "/draft/v1"
@@ -153,12 +153,10 @@ def test_review_only_intersects_saved_targets_and_warning_failure_is_advisory(
     assert access.authority.owners[1].actor_id not in result.text
     assert result.headers["cache-control"] == "private, no-store"
 
-    def unavailable(*args):
-        raise RuntimeError("private")
-
-    monkeypatch.setattr(DraftRepository, "overlaps", unavailable)
+    monkeypatch.setattr(draft_repository, "OVERLAP_SCAN_LIMIT", 1)
     body = client.get(review, headers=auth).json()
     assert body["overlapUnavailable"] and not body["blockers"] and not body["overlaps"]
+    assert publish(client, auth, body).status_code == 200
 
 
 def test_closed_draft_commands_recheck_authority_and_never_publish(draft_api, configuration_graph):

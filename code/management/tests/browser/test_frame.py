@@ -376,6 +376,8 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         expect_theme(page, theme)
         nav = page.get_by_role("navigation", name="Main")
         banner = page.get_by_role("banner")
+        expect(banner.get_by_role("button", name="Review and publish")).to_have_count(0)
+        expect(banner.locator("#draft-pill")).to_have_count(0)
         main = page.get_by_role("main")
         menu = page.get_by_role("button", name="Menu", exact=True)
         account = page.get_by_role("button", name="Account menu")

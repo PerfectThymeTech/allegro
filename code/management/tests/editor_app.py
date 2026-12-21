@@ -87,6 +87,16 @@ if fixture.get("shell_v2") is not None:
     registry = replace(
         V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
     )
+    if fixture.get("synthetic_drafts") is True:
+        releases = replace(
+            V2.pages[0],
+            id="releases",
+            route="/releases",
+            label="Releases",
+            access="editor",
+            legacy=None,
+        )
+        registry = replace(registry, pages=(*registry.pages, releases))
 
 origin = fixture["origin"]
 fixture_namespace = uuid5(NAMESPACE_URL, fixture_path.resolve().as_uri())

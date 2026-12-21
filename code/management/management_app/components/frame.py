@@ -12,13 +12,14 @@ the page background, text colour and font come from the token stylesheet's body 
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 from typing import Any, cast, get_args
 
 import reflex as rx
 from reflex.event import EventHandler
 from reflex.vars.object import ObjectVar
+from reflex_base.constants import MemoizationDisposition, MemoizationMode
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.brand import brand_mark
@@ -28,7 +29,7 @@ from management_app.components.icons import IconName
 from management_app.components.icons import icon as design_icon
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
-from management_app.page_registry import RELEASE, BadgeVariant, Page, Registry
+from management_app.page_registry import DRAFT_BADGE_PAGE, RELEASE, BadgeVariant, Page, Registry
 from management_app.security import PAGE_ROUTES
 from management_app.theme import BREAKPOINT_RAIL_PX, NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
@@ -281,10 +282,12 @@ BADGE_CLASSES = {variant: count_badge_classes(variant) for variant in get_args(B
 NAV_CODE = (
     f"const callerBadgeClasses = {json.dumps(BADGE_CLASSES)};"
     + """
-function CallerNavLink({page, route, label, current, children}) {
+function CallerNavLink({page, route, label, current, children, draftRevision}) {
     const session = useCallerSession();
     if (!session?.pages.includes(page)) return null;
-    const badge = session.badges?.[page];
+    const badge = draftRevision
+        ? {text: draftRevision, variant: "draft", accessibleText: "Draft " + draftRevision}
+        : session.badges?.[page];
     const name = badge ? `${label}, ${badge.accessibleText}` : label;
     return createElement(ShellTooltip, {content: name},
         createElement(ShellLink, {
@@ -515,11 +518,14 @@ class Environment(_TooltipComponent):
 
 
 class NavLink(_TooltipComponent):
+    # A stateful badge must not move the link away from the page's callerSessionStore.
+    _memoization_mode = MemoizationMode(disposition=MemoizationDisposition.NEVER)
     tag = "CallerNavLink"
     page: rx.Var[str]
     route: rx.Var[str]
     label: rx.Var[str]
     current: rx.Var[bool]
+    draft_revision: rx.Var[str]
 
     def add_imports(self) -> ImportDict:
         return {"react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)]}
@@ -670,7 +676,9 @@ def _environment(*, card: bool) -> rx.Component:
     )
 
 
-def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
+def _shell_sidebar(
+    registry: Registry, current: str, revision: str | rx.Var[str] | None = None
+) -> rx.Component:
     from management_app.components.profile import account_card
 
     home = registry.pages[0]
@@ -692,6 +700,7 @@ def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
                 route=page.route,
                 label=page.label,
                 current=page.id == current,
+                draft_revision=revision if page.id == DRAFT_BADGE_PAGE else None,
             )
             for page in pages
         )
@@ -797,8 +806,18 @@ def frame(
     current = next((entry for entry in registry.pages if entry.id == page), None)
     if current is None:
         raise ValueError("unknown_page")
+    review = None
+    revision = None
+    if personal and registry.v2:
+        from management_app.components.draft_review import review_panel, triggers
+        from management_app.state.drafts import DraftState
+
+        draft, publish = triggers(page)
+        slots = replace(slots, draft=draft, publish=publish)
+        review = review_panel(page)
+        revision = DraftState.revision
     chrome = (
-        (_shell_sidebar(registry, page), _shell_header(current, slots))
+        (_shell_sidebar(registry, page, revision), _shell_header(current, slots))
         if registry.v2
         else (_top_bar(page), _sidebar(page))
     )
@@ -831,6 +850,7 @@ def frame(
                 rx.box(
                     *chrome,
                     rx.el.main(
+                        review,
                         LeaveNotice.create(),
                         gate(
                             "role_required",
