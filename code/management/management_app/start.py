@@ -9,16 +9,27 @@ can enter the files. Precompressed siblings are regenerated so a client never ge
 """
 
 import gzip
+import hashlib
+import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
+
+from pydantic import ValidationError
+
+from management_app.page_registry import Registry
+from management_app.settings import Settings, StartupError
 
 ORIGIN = re.compile(r"https?://[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:[0-9]{1,5})?")
 SUFFIXES = {".js", ".html", ".json", ".txt", ".xml", ".map"}
 APP = Path("/app")
 BAKED = APP / "baked-api-url"
-CLIENT = APP / ".web" / "build" / "client"
+EXPORTS = APP / "frontends"
+WEB = APP / ".web"
+CLIENT = WEB / "build" / "client"
+PREPARED = "_ALLEGRO_PREPARED_FRONTEND"
 SERVER = (
     "/app/.venv/bin/granian",
     "--interface",
@@ -34,6 +45,78 @@ SERVER = (
     "--factory",
     "management_app.management_app:create_app_from_environment",
 )
+
+
+def _manifest(root: Path, name: str) -> str:
+    files = {}
+    if root.is_symlink():
+        raise ValueError("frontend_export_invalid")
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            raise ValueError("frontend_export_invalid")
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise ValueError("frontend_export_invalid")
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256")
+        files[path.relative_to(root).as_posix()] = digest.hexdigest()
+    if not {"build/client/index.html", "routes.json", "reflex.json"} <= files.keys():
+        raise ValueError("frontend_export_invalid")
+    return json.dumps({"registry": name, "files": files}, sort_keys=True)
+
+
+def package_frontend(registry: Registry, web: Path = WEB, exports: Path = EXPORTS) -> None:
+    """Build only: check Reflex's actual route inventory, including aliases and its 404."""
+    expected = {"404", "login"}
+    for route in (*registry.routes.values(), *registry.redirects):
+        expected.add(route.lstrip("/") or "index")
+    routes = json.loads((web / "routes.json").read_text(encoding="utf-8"))
+    if not isinstance(routes, list) or sorted(routes) != sorted(expected):
+        raise ValueError("frontend_routes_invalid")
+    name = "v2" if registry.v2 else "legacy"
+    root = exports / name
+    root.mkdir(parents=True)
+    shutil.copytree(web / "build", root / "build", symlinks=True)
+    for metadata in ("routes.json", "reflex.json"):
+        shutil.copyfile(web / metadata, root / metadata)
+    (exports / f"{name}.json").write_text(_manifest(root, name), encoding="utf-8")
+
+
+def prepare_frontend(registry: Registry, exports: Path = EXPORTS, web: Path = WEB) -> None:
+    """Verify the immutable export before replacing the entire writable Reflex tree."""
+    name = "v2" if registry.v2 else "legacy"
+    root = exports / name
+    manifest = (exports / f"{name}.json").read_text(encoding="utf-8")
+    if web.is_symlink() or _manifest(root, name) != manifest:
+        raise ValueError("frontend_export_invalid")
+    if web.exists():
+        for entry in web.iterdir():
+            if entry.is_symlink() or not entry.is_dir():
+                entry.unlink()
+            else:
+                shutil.rmtree(entry)
+    shutil.copytree(root, web, dirs_exist_ok=True)
+
+
+def _active_identity(registry: Registry) -> str:
+    manifest = _manifest(WEB, "v2" if registry.v2 else "legacy")
+    return hashlib.sha256(manifest.encode()).hexdigest()
+
+
+def require_frontend(registry: Registry) -> None:
+    """Bind the factory to the verified, origin-rewritten tree across the server exec."""
+    prepared = os.environ.get(PREPARED)
+    if prepared is None and not registry.v2 and not EXPORTS.exists():
+        return  # Native legacy development has no packaged frontend.
+    try:
+        if os.environ.get("REFLEX_WEB_WORKDIR") == str(WEB) and prepared == _active_identity(
+            registry
+        ):
+            return
+    except OSError, ValueError:
+        pass
+    raise StartupError("settings_invalid")
 
 
 def socket_origin(origin: str) -> str:
@@ -79,8 +162,21 @@ def apply(root: Path = CLIENT, baked_file: Path = BAKED, target: str | None = No
 
 
 def main() -> None:
+    os.environ.pop("CALLER_FRONTEND_EXPORT", None)
+    os.environ["REFLEX_WEB_WORKDIR"] = str(WEB)
+    try:
+        registry = Settings().release_registry()
+    except StartupError, ValidationError:
+        print("settings_invalid", file=sys.stderr)
+        raise SystemExit(2) from None
+    try:
+        prepare_frontend(registry)
+    except OSError, ValueError:
+        print("frontend_export_invalid", file=sys.stderr)
+        raise SystemExit(2) from None
     try:
         apply()
+        os.environ[PREPARED] = _active_identity(registry)
     except Exception:
         print("frontend_origin_invalid", file=sys.stderr)
         raise SystemExit(2) from None

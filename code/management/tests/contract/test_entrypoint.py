@@ -3,7 +3,7 @@
 import asyncio
 from pathlib import Path
 from typing import Any
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -14,9 +14,9 @@ from management_app.live import (
     reviewed_fingerprint,
 )
 from management_app.management_app import create_app_from_environment, export_app
-from management_app.page_registry import V2
+from management_app.page_registry import LEGACY, V2
 from management_app.settings import Settings, StartupError
-from tests.unit.test_live_settings import DISPLAY, complete, load
+from tests.unit.test_live_settings import DISPLAY, INT_SHELL, complete, load
 
 # Reviewed fingerprint of the original, unbound synthetic configuration.
 UNBOUND_FINGERPRINT = (
@@ -113,6 +113,130 @@ def test_local_mode_keeps_the_existing_shell(monkeypatch: pytest.MonkeyPatch) ->
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("CALLER_RECORDING_ENVIRONMENT", "int")
     assert not isinstance(create_app_from_environment(), LiveManagementApplication)
+
+
+@pytest.mark.parametrize("selected", [LEGACY, V2])
+def test_container_and_factory_must_agree_before_serving(monkeypatch, tmp_path, selected):
+    from management_app import start
+
+    web = tmp_path / ".web"
+    monkeypatch.setattr(start, "WEB", web)
+    monkeypatch.setattr(start, "EXPORTS", tmp_path)
+    monkeypatch.setenv(start.PREPARED, "")
+    monkeypatch.setenv("REFLEX_WEB_WORKDIR", str(web))
+    monkeypatch.setattr(start.os, "execv", lambda *_: None)
+    monkeypatch.setattr(start, "apply", lambda: 0)
+
+    def prepare(registry):
+        assert registry is selected
+        (web / "build/client").mkdir(parents=True)
+        (web / "build/client/index.html").write_text("synthetic")
+        (web / "reflex.json").write_text("{}")
+        (web / "routes.json").write_text("[]")
+
+    monkeypatch.setattr(start, "prepare_frontend", prepare)
+    values = complete() | INT_SHELL
+    if not selected.v2:
+        del values["CALLER_MANAGEMENT_SHELL"]
+    load(monkeypatch, values)
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        create_app_from_environment()
+    start.main()
+    assert isinstance(create_app_from_environment().__wrapped__, LiveManagementApplication)
+    monkeypatch.setenv("CALLER_MANAGEMENT_SHELL", "legacy" if selected.v2 else "v2")
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        create_app_from_environment()
+    load(monkeypatch, values)
+    (web / "build/client/index.html").write_text("changed")
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        create_app_from_environment()
+
+
+@pytest.mark.parametrize("selected,review", [("v2", LEGACY), ("legacy", V2)])
+def test_mixed_review_fails_before_azure_clients(monkeypatch, selected, review):
+    values = complete() | INT_SHELL | {"CALLER_MANAGEMENT_SHELL": selected}
+    values["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(values, registry=review)
+    clients = Mock()
+    monkeypatch.setattr("management_app.live.AzureClients", clients)
+    with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+        asyncio.run(build_live_management(load(monkeypatch, values)))
+    clients.assert_not_called()
+
+
+def release(selected: str | None, review: Any) -> dict[str, str]:
+    values = complete() | DISPLAY | {"CALLER_ENVIRONMENT_CODE": "INT"}
+    if selected is not None:
+        values["CALLER_MANAGEMENT_SHELL"] = selected
+    values["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(values, registry=review)
+    return values
+
+
+def doubles(injected: bool) -> dict[str, Any]:
+    if not injected:
+        return {}
+    return {"credential_factory": Mock(), "cosmos_factory": Mock(), "http": AsyncMock()}
+
+
+@pytest.mark.parametrize("injected", [False, True], ids=["selected", "doubles"])
+@pytest.mark.parametrize("selected,override", [(None, V2), ("legacy", V2), ("v2", LEGACY)])
+def test_registry_override_cannot_switch_a_release(monkeypatch, selected, override, injected):
+    values = release(selected, override)
+    clients = Mock(side_effect=AssertionError("opened clients"))
+    monkeypatch.setattr("management_app.live.AzureClients", clients)
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        asyncio.run(
+            build_live_management(load(monkeypatch, values), registry=override, **doubles(injected))
+        )
+    clients.assert_not_called()
+
+
+@pytest.mark.parametrize("injected", [False, True], ids=["selected", "doubles"])
+@pytest.mark.parametrize(
+    "selected,override,expected",
+    [
+        (None, None, LEGACY),
+        (None, LEGACY, LEGACY),
+        ("legacy", None, LEGACY),
+        ("legacy", LEGACY, LEGACY),
+        ("v2", None, V2),
+        ("v2", V2, V2),
+    ],
+)
+def test_a_matching_registry_composes_the_frozen_release(
+    monkeypatch, selected, override, expected, injected
+):
+    values = release(selected, expected)
+    composed = []
+
+    async def create_managed_app(settings: Settings, *, registry: Any, **_: Any) -> Any:
+        composed.append(registry)
+        raise StartupError("store_unavailable")
+
+    clients = Mock(return_value=AsyncMock())
+    monkeypatch.setattr("management_app.live.AzureClients", clients)
+    monkeypatch.setattr("management_app.live.build_resources", Mock())
+    monkeypatch.setattr("management_app.management_app.create_managed_app", create_managed_app)
+    with pytest.raises(StartupError, match="^store_unavailable$"):
+        asyncio.run(
+            build_live_management(load(monkeypatch, values), registry=override, **doubles(injected))
+        )
+    assert composed == [expected]
+    clients.assert_called_once()
+
+
+def test_invalid_shell_refuses_start_before_export_or_server(monkeypatch, capsys):
+    from management_app import start
+
+    load(monkeypatch, complete() | INT_SHELL | {"CALLER_ENVIRONMENT_CODE": "TST"})
+    monkeypatch.setenv("REFLEX_WEB_WORKDIR", "unused")
+    prepare = Mock()
+    monkeypatch.setattr(start, "prepare_frontend", prepare)
+    monkeypatch.setattr(start.os, "execv", lambda *_: pytest.fail("server started"))
+    with pytest.raises(SystemExit) as stopped:
+        start.main()
+    assert stopped.value.code == 2
+    assert capsys.readouterr().err == "settings_invalid\n"
+    prepare.assert_not_called()
 
 
 @pytest.mark.parametrize(

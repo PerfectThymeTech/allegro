@@ -551,10 +551,16 @@ optional short session and token lifetimes), answers the sign-in redirect itself
 status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 `/v2/configuration` and `/v1/status` (`/_test/fault`). These routes exist only in the fixture host.
 
+The browser host selects its own registry. To check the deployed selection path separately,
+`tests/integration/test_live_composition.py` starts the management factory with a synthetic
+`INT` release, a matching review and fake Azure clients. It checks the five session pages for
+each role combination and the tester-only policy, denied configuration reads, anonymous
+responses and page-view telemetry. Neither suite is evidence of a live rollout.
+
 | File | Covers |
 |------|--------|
 | `test_shell.py` | Login page without a session |
-| `test_frame.py` | Legacy and [isolated v2](management-frontend.md#console-v2-candidate) hosts: bookmarks, sign-in returns, roles, session renewal, keyboard account flow and responsive navigation in both themes |
+| `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): five bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |

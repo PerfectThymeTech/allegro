@@ -158,7 +158,7 @@ safe-outputs:
     # agent_assignment.reasoning_effort, which GitHub ignores for now (the
     # session runs at the model's default effort); kept so it applies once
     # GitHub honors it.
-    model: gpt-6.3-astra
+    model: claude-opus-5.5
     reasoning-effort: high
     custom-instructions: "Run /speckit-agentic-start #${{ github.event.issue.number }}. Follow the human-gated SDD process in docs/process.md: post clarify and analyze questions on the pull request and stop whenever a human must answer."
     required-labels: [sdd:ready]

@@ -43,7 +43,7 @@ output "environment_manifest" {
       module.data_store_endpoint.id,
       module.secret_store_endpoint.id,
       module.model_endpoint.id,
-    ], module.recording_endpoint[*].id)
+    ], module.recording_endpoint[*].id, module.evaluation_endpoint[*].id)
     identity = {
       tenant_id                = var.environment.tenant_id
       management_app_client_id = var.app_environment.identity.management_app_client_id
