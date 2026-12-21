@@ -22,7 +22,7 @@ from fastapi import FastAPI
 
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.configuration import SCHEMA_VERSION, GraphPosition
-from management_app.reflex_security import ReflexEventGuard
+from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.services.configuration_validation import (
     GRAPH_FIELDS,
     relationship_rule,
@@ -31,6 +31,10 @@ from management_app.services.configuration_validation import (
 from management_app.services.draft_changes import Change, compare
 
 Document = dict[str, Any]
+
+
+def personal_drafts(services: object) -> bool:
+    return isinstance(services, EditorServices) and isinstance(services.guard, DraftEventGuard)
 
 
 @dataclass(frozen=True, slots=True)

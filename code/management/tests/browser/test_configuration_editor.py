@@ -14,6 +14,57 @@ EDITORS = ("manager-one", "manager-two", "manager-three")
 
 
 @pytest.fixture(scope="module")
+def draft_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=EDITORS,
+        mode="local",
+        synthetic_drafts=True,
+    ) as host:
+        yield host
+
+
+def test_save_restore_across_editors_and_discard_one(browser: Browser, draft_host):
+    context, page = open_editor(browser, draft_host)
+    try:
+        outline(page, "agent-alpha (Custom, Entry)").click()
+        page.locator("#agent-alpha-prompt").fill("Synthetic saved draft")
+        page.get_by_role("button", name="Save draft").click()
+        expect(page.get_by_test_id("editor-status")).to_have_text("Draft saved")
+        expect(page.get_by_test_id("saved-changes")).to_contain_text("Agent: agent-alpha")
+        page.goto(draft_host["ui"] + "/settings")
+        page.get_by_label("Idle timeout (seconds)", exact=True).fill("55")
+        page.get_by_role("button", name="Save draft").click()
+        expect(page.get_by_test_id("settings-status")).to_have_text("Draft saved")
+        expect(page.get_by_test_id("saved-changes")).to_contain_text("2 saved changes")
+        page.get_by_role("button", name="Sign out", exact=True).click()
+        expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
+        assert context.request.get(draft_host["management"] + "/auth/session").status == 401
+    finally:
+        context.close()
+    device = browser.new_context(ignore_https_errors=True)
+    try:
+        page = device.new_page()
+        page.goto(draft_host["ui"] + "/_test/login/manager-one?target=/communities")
+        outline(page, "agent-alpha (Custom, Entry)").click()
+        expect(page.locator("#agent-alpha-prompt")).to_have_value("Synthetic saved draft")
+        discard = page.get_by_role("button", name="Discard Agent: agent-alpha", exact=False)
+        discard.click()
+        page.get_by_role("button", name="Cancel", exact=True).click()
+        expect(page.get_by_test_id("saved-changes")).to_contain_text("2 saved changes")
+        discard.click()
+        page.get_by_role("button", name="Confirm discard").click()
+        expect(page.locator("#agent-alpha-prompt")).to_have_value("Synthetic approved prompt")
+        page.goto(draft_host["ui"] + "/settings")
+        expect(page.get_by_label("Idle timeout (seconds)", exact=True)).to_have_value("55")
+        expect(page.get_by_test_id("saved-changes")).to_contain_text("1 saved change")
+    finally:
+        device.close()
+
+
+@pytest.fixture(scope="module")
 def editor_host(editor_host_factory):
     from tests.conftest import configuration_graph_document
 

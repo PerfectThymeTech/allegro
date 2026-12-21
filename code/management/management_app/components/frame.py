@@ -17,6 +17,8 @@ from itertools import groupby
 from typing import Any, cast, get_args
 
 import reflex as rx
+from reflex.event import EventHandler
+from reflex.vars.object import ObjectVar
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.brand import brand_mark
@@ -105,14 +107,14 @@ function CallerSignIn({label, route = "/"}) {
         href, className: "caller-button caller-button-primary", "data-testid": "sign-in"
     }, label);
 }
-function CallerLoginNotice() {
+function CallerLoginNotice({expiredMessage}) {
     const [message, setMessage] = useState("");
     useEffect(() => {
         const query = new URLSearchParams(window.location.search);
         if (query.get("signin") === "failed") {
             setMessage("Sign-in did not complete. Try again.");
         } else if (query.get("expired") === "1") {
-            setMessage("Your session ended. Unpublished changes were discarded.");
+            setMessage(expiredMessage || "Your session ended. Unpublished changes were discarded.");
         }
     }, []);
     if (!message) return null;
@@ -426,6 +428,60 @@ def _frame_code() -> str:
     return FRAME_CODE % {"login": LOGIN_ROUTE}
 
 
+def saved_changes(page: str, disabled: bool | rx.Var[bool]) -> rx.Component:
+    from management_app.state.drafts import DraftState
+
+    def discard(target: str | rx.Var[str], label: str | rx.Var[str]) -> rx.Component:
+        return cast(
+            rx.Component,
+            rx.alert_dialog.root(
+                rx.alert_dialog.trigger(rx.button(label, variant="outline", disabled=disabled)),
+                rx.alert_dialog.content(
+                    rx.alert_dialog.title(label),
+                    rx.alert_dialog.description(
+                        "Restore the saved selection to its base? Live stays unchanged."
+                    ),
+                    rx.hstack(
+                        rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                        rx.alert_dialog.action(
+                            rx.button(
+                                "Confirm discard",
+                                on_click=cast(EventHandler, DraftState.discard)(page, target),
+                            )
+                        ),
+                        justify="end",
+                    ),
+                ),
+            ),
+        )
+
+    def row(change: ObjectVar[dict[str, str]]) -> rx.Component:
+        return discard(change["key"], "Discard " + change["label"])
+
+    count = cast(Any, DraftState.markers).length()
+    return cast(
+        rx.Component,
+        rx.vstack(
+            rx.cond(DraftState.notice != "", rx.text(DraftState.notice, role="status")),
+            rx.cond(
+                count > 0,
+                rx.vstack(
+                    rx.text(
+                        count.to(str) + rx.cond(count == 1, " saved change", " saved changes"),
+                        role="status",
+                    ),
+                    rx.foreach(DraftState.markers, row),
+                    discard("all", "Discard whole draft"),
+                    data_testid="saved-changes",
+                    align="start",
+                    width="100%",
+                ),
+            ),
+            width="100%",
+        ),
+    )
+
+
 class _FrameComponent(rx.Component):
     def add_imports(self) -> ImportDict:
         return {
@@ -493,6 +549,7 @@ class SignIn(_FrameComponent):
 
 class LoginNotice(_FrameComponent):
     tag = "CallerLoginNotice"
+    expired_message: rx.Var[str]
 
 
 class SignOut(_FrameComponent):
@@ -731,6 +788,7 @@ def frame(
     registry: Registry = RELEASE,
     slots: HeaderSlots = HeaderSlots(),
     flush: bool = False,
+    personal: bool = False,
 ) -> rx.Component:
     """The whole page for `page`: gate, login, no access, role required or the frame."""
     from management_app.components.session_warning import session_warning
@@ -753,7 +811,7 @@ def frame(
             else None,
             SessionProbe.create(page=page, title_stem=current.title if registry.v2 else ""),
             gate("loading", _loading()),
-            gate("anonymous", login_view(current.route)),
+            gate("anonymous", login_view(current.route, personal=personal)),
             gate(
                 "no_access",
                 rx.center(

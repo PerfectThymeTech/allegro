@@ -36,7 +36,7 @@ from management_app.services.default_prompts import (
     ROUTING_PROMPT,
     WELCOME_PROMPT,
 )
-from management_app.state.editor_draft import Document, EditorDraft, EditorServices
+from management_app.state.editor_draft import Document, EditorDraft, EditorServices, personal_drafts
 from management_app.theme import NODE_STYLES, var
 
 COMMUNITY_WIDTH, AGENT_WIDTH, AGENT_HEIGHT, GAP = 340, 150, 64, 60
@@ -646,8 +646,8 @@ class ConfigurationEditorState(rx.State):
     @rx.event
     async def enter_view(self) -> AsyncIterator[None]:
         try:
-            self._services()
-            if self._draft is None:
+            services = self._services()
+            if self._draft is None or (personal_drafts(services) and not self.dirty):
                 async for _update in cast(EventHandler, ConfigurationEditorState.load).fn(self):
                     yield
             if not self.authorized or self._draft is None:
@@ -799,10 +799,17 @@ class ConfigurationEditorState(rx.State):
         try:
             services = self._services()
             sid, token = self.router.session.session_id, self.router.session.client_token
-            response = await services.request(sid, token, "GET")
+            personal = personal_drafts(services)
+            response = await services.request(
+                sid, token, "GET", path="/draft/v1" if personal else "/v2/configuration"
+            )
             if response.status_code != 200:
                 raise ValueError("configuration_unavailable")
             body = response.json()
+            if personal:
+                from management_app.state.drafts import DraftState
+
+                body = (await self.get_state(DraftState))._remember("studio", body)
             self._draft = EditorDraft.from_revision(
                 body, response.headers["ETag"], reviewed=services.reviewed
             )
@@ -862,8 +869,15 @@ class ConfigurationEditorState(rx.State):
             return
         try:
             draft = self._editing()
+            services = self._services()
+            personal = personal_drafts(services)
             submitted_graph = copy.deepcopy(draft.graph)
-            if self._settings:
+            if personal:
+                from management_app.state.drafts import DraftState
+
+                saved = await self.get_state(DraftState)
+                submitted_graph = saved._save("studio", graph=submitted_graph)
+            elif self._settings:
                 # Settings have their own draft; the If-Match keeps this copy current.
                 submitted_graph["conversationSettings"] = copy.deepcopy(self._settings)
             submitted_generation = self.generation
@@ -871,7 +885,6 @@ class ConfigurationEditorState(rx.State):
             submitted_etag = draft.etag
             self.busy = True
             self.status = "Saving"
-            services = self._services()
             yield
             response = await services.request(
                 self.router.session.session_id,
@@ -879,6 +892,7 @@ class ConfigurationEditorState(rx.State):
                 "PUT",
                 graph=submitted_graph,
                 etag=submitted_etag,
+                path="/draft/v1" if personal else "/v2/configuration",
             )
             current_draft = self._editing()
             if current_draft._identity != submitted_identity:
@@ -887,6 +901,8 @@ class ConfigurationEditorState(rx.State):
             draft = current_draft
             if response.status_code == 200:
                 body = response.json()
+                if personal:
+                    body = saved._remember("studio", body)
                 if self.generation == submitted_generation:
                     draft.committed(body, response.headers["ETag"])
                     warned = {item["communityId"] for item in body.get("warnings", [])}
@@ -895,8 +911,11 @@ class ConfigurationEditorState(rx.State):
                         for row in body.get("communities", [])
                         if row["communityId"] in warned
                     ]
-                    self.status = f"Published revision {body.get('revisionNumber', '')}" + (
-                        "; unreachable: " + ", ".join(blocked) if blocked else ""
+                    self.status = (
+                        "Draft saved"
+                        if personal
+                        else f"Published revision {body.get('revisionNumber', '')}"
+                        + ("; unreachable: " + ", ".join(blocked) if blocked else "")
                     )
                     if response.headers.get("X-Audit-Status") == "pending":
                         self.status += "; audit pending"
@@ -920,6 +939,12 @@ class ConfigurationEditorState(rx.State):
                     + "."
                     + "".join(" " + text for text in self._description_messages(self.errors))
                 )
+                if personal:
+                    self.error = (
+                        "Draft changed. Reload the saved draft to retry. Unsaved edits retained."
+                        if draft.conflict
+                        else "Save refused. Check your edits."
+                    )
                 self.status = "Unsaved"
             self.generation += 1
         except Exception:

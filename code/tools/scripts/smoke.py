@@ -266,6 +266,7 @@ def _running_configuration_editor(
     identities: tuple[str, ...],
     mode: str,
     shell_v2: dict[str, str] | None = None,
+    synthetic_drafts: bool = False,
     privacy_marker: str = "",
     phase: Phase | None = None,
 ) -> Iterator[dict]:
@@ -300,6 +301,7 @@ def _running_configuration_editor(
             json.dumps(
                 {
                     "mode": mode,
+                    "synthetic_drafts": synthetic_drafts,
                     "shell_v2": shell_v2,
                     "graph": graph,
                     "identities": identities,

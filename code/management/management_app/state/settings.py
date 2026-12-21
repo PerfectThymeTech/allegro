@@ -18,7 +18,7 @@ from reflex_base.registry import RegistrationContext
 from management_app.api.configuration import CONFIRMATION_HEADER
 from management_app.services import default_prompts
 from management_app.services.configuration_validation import GRAPH_FIELDS
-from management_app.state.editor_draft import EditorServices
+from management_app.state.editor_draft import EditorServices, personal_drafts
 
 Document = dict[str, Any]
 IDLE_RANGE = (30, 120)
@@ -217,7 +217,8 @@ class SettingsState(rx.State):
         yield
         try:
             keep = self.dirty and bool(self._revision)
-            revision = await self._get("/v2/configuration")
+            personal = personal_drafts(self._services())
+            revision = await self._get("/draft/v1" if personal else "/v2/configuration")
             if revision.status_code != 200:
                 raise ValueError("configuration_unavailable")
             status = await self._get("/v1/status")
@@ -225,6 +226,11 @@ class SettingsState(rx.State):
                 raise ValueError("status_unavailable")
             if not keep:
                 self._revision = revision.json()
+                if personal:
+                    from management_app.state.drafts import DraftState
+
+                    saved = await self.get_state(DraftState)
+                    self._revision = saved._remember("settings", self._revision)
                 self._etag = revision.headers["ETag"]
                 self.notice_revision = 0
             runtime = status.json().get("status")
@@ -336,7 +342,8 @@ class SettingsState(rx.State):
         if self.field_errors:
             return
         stored = self._revision.get("conversationSettings") or {}
-        if not confirmed and needs_confirmation(self._overrides, stored):
+        personal = personal_drafts(self._services())
+        if not personal and not confirmed and needs_confirmation(self._overrides, stored):
             # "This can break voice or text behavior. Publish anyway?"
             self.confirm_open = True
             return
@@ -361,6 +368,12 @@ class SettingsState(rx.State):
         )
         if settings:
             graph["conversationSettings"] = settings
+        if personal:
+            from management_app.state.drafts import DraftState
+
+            saved = await self.get_state(DraftState)
+            graph = saved._save("settings", conversationSettings=settings)
+            submitted = self._inputs()
         self.busy = True
         yield
         try:
@@ -369,12 +382,18 @@ class SettingsState(rx.State):
                 self.router.session.client_token,
                 "PUT",
                 graph=graph,
+                path="/draft/v1" if personal else "/v2/configuration",
                 etag=self._etag,
                 headers={CONFIRMATION_HEADER: "confirmed"} if confirmed else None,
             )
             if response.status_code == 200:
                 self._revision = response.json()
                 self._etag = response.headers["ETag"]
+                if personal:
+                    self._revision = saved._remember("settings", self._revision)
+                    if self._inputs() != submitted:
+                        self.message = "Newer edits are unsaved."
+                        return
                 self.dirty, self.notice_revision = False, 0
                 self._overrides = text_overrides(self._revision.get("conversationSettings") or {})
                 self._quiet = stored_quiet(self._revision.get("conversationSettings") or {})
@@ -383,11 +402,22 @@ class SettingsState(rx.State):
                 ) is True
                 self._show_texts()
                 self.message = (
-                    f"Published revision {self._revision.get('revisionNumber', '')}. "
-                    "The settings apply to conversations started from now on; "
-                    "running conversations keep their values."
+                    "Draft saved"
+                    if personal
+                    else (
+                        f"Published revision {self._revision.get('revisionNumber', '')}. "
+                        "The settings apply to conversations started from now on; "
+                        "running conversations keep their values."
+                    )
                 )
+                if personal and response.headers.get("X-Audit-Status") == "pending":
+                    self.message += "; audit pending"
             elif response.status_code == 409:
+                if personal:
+                    self.conflict = (
+                        "Draft changed. Reload to replace unsaved settings with the saved draft."
+                    )
+                    return
                 current = await self._get("/v2/configuration")
                 number = current.json().get("revisionNumber", "") if current.is_success else ""
                 self.conflict = (
@@ -405,11 +435,27 @@ class SettingsState(rx.State):
                             else "This value is not allowed."
                         )
                 self.field_errors = refused
-                self.message = "Publishing refused."
+                self.message = (
+                    "Save refused. Check your settings." if personal else "Publishing refused."
+                )
         except Exception:
-            self.message = "Publishing unavailable. Your settings are kept."
+            self.message = (
+                "Save unavailable. Unsaved settings retained."
+                if personal
+                else "Publishing unavailable. Your settings are kept."
+            )
         finally:
             self.busy = False
+
+    def _inputs(self) -> tuple[Any, ...]:
+        return (
+            self.voice,
+            self.max_tokens,
+            self.idle,
+            dict(self._overrides),
+            self._quiet,
+            self.announce_changes,
+        )
 
     @rx.event
     async def check_revision(self) -> None:
@@ -432,6 +478,8 @@ class SettingsState(rx.State):
     async def reload(self) -> AsyncIterator[None]:
         """Take the newer revision: keep unpublished settings, refresh unchanged ones."""
         self.notice_revision = 0
+        if personal_drafts(self._services()):
+            self.dirty = False
         if self.dirty:
             await cast(EventHandler, SettingsState.rebase).fn(self)
             return

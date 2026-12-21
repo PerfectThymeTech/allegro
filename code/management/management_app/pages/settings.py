@@ -12,7 +12,7 @@ import reflex as rx
 from reflex.event import EventHandler
 
 from management_app.components.configuration_graph import Interval
-from management_app.components.frame import frame, page_content
+from management_app.components.frame import frame, page_content, saved_changes
 from management_app.pages.community_agent import NOTICE_SECONDS
 from management_app.state.settings import IDLE_RANGE, SettingsState
 from management_app.theme import var
@@ -175,14 +175,18 @@ def _confirmation() -> rx.Component:
     )
 
 
-def settings_content() -> rx.Component:
+def settings_content(*, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.vstack(
             rx.heading("Settings", size="7"),
-            Interval.create(seconds=NOTICE_SECONDS, on_tick=SettingsState.check_revision),
+            None
+            if personal
+            else Interval.create(seconds=NOTICE_SECONDS, on_tick=SettingsState.check_revision),
             rx.text(
-                "Changes are published as a new revision and apply to conversations started "
+                "Save settings to your personal draft. Live stays unchanged."
+                if personal
+                else "Changes are published as a new revision and apply to conversations started "
                 "after publication; running conversations keep their values.",
                 color=var("fg-muted"),
             ),
@@ -193,6 +197,9 @@ def settings_content() -> rx.Component:
                 content=rx.cond(
                     SettingsState.error == "",
                     rx.vstack(
+                        saved_changes("settings", SettingsState.busy | SettingsState.dirty)
+                        if personal
+                        else None,
                         rx.cond(
                             SettingsState.read_only,
                             rx.callout(
@@ -229,7 +236,11 @@ def settings_content() -> rx.Component:
                             rx.hstack(
                                 rx.text(SettingsState.conflict),
                                 rx.button(
-                                    "Reload", on_click=SettingsState.rebase, variant="outline"
+                                    "Reload",
+                                    on_click=SettingsState.reload
+                                    if personal
+                                    else SettingsState.rebase,
+                                    variant="outline",
                                 ),
                                 role="alert",
                                 data_testid="settings-conflict",
@@ -389,9 +400,11 @@ def settings_content() -> rx.Component:
                         ),
                         rx.hstack(
                             rx.button(
-                                "Publish settings",
+                                "Save draft" if personal else "Publish settings",
                                 on_click=SettingsState.publish,
-                                disabled=SettingsState.read_only,
+                                disabled=SettingsState.read_only | ~SettingsState.dirty
+                                if personal
+                                else SettingsState.read_only,
                                 loading=SettingsState.busy,
                             ),
                             rx.text(
@@ -400,7 +413,7 @@ def settings_content() -> rx.Component:
                             align="center",
                             spacing="3",
                         ),
-                        _confirmation(),
+                        None if personal else _confirmation(),
                         spacing="4",
                         width="100%",
                     ),

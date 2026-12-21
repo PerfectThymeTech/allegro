@@ -14,7 +14,7 @@ from management_app.components.frame import LoginNotice, SignIn
 from management_app.theme import var
 
 
-def login_view(route: str = "/") -> rx.Component:
+def login_view(route: str = "/", *, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.center(
@@ -25,7 +25,11 @@ def login_view(route: str = "/") -> rx.Component:
                     color=var("fg-muted"),
                     text_align="center",
                 ),
-                LoginNotice.create(),
+                LoginNotice.create(
+                    expired_message="Your session ended. Only saved draft changes are kept."
+                )
+                if personal
+                else LoginNotice.create(),
                 SignIn.create(label="Sign in", route=route),
                 spacing="5",
                 align="center",
@@ -44,7 +48,7 @@ def login_view(route: str = "/") -> rx.Component:
     )
 
 
-def login_page() -> rx.Component:
+def login_page(*, personal: bool = False) -> rx.Component:
     from management_app.components.frame import (
         FRAME_CSS,
         Redirect,
@@ -58,8 +62,8 @@ def login_page() -> rx.Component:
         rx.box(
             rx.el.style(FRAME_CSS),
             SessionProbe.create(page=""),
-            gate("loading", login_view()),
-            gate("anonymous", login_view()),
+            gate("loading", login_view(personal=personal)),
+            gate("anonymous", login_view(personal=personal)),
             gate(
                 "no_access",
                 rx.center(

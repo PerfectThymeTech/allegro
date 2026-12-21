@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
+from tests.browser.test_configuration_editor import draft_host as draft_host
 
 pytestmark = pytest.mark.browser
 
@@ -59,6 +60,38 @@ def open_page(browser: Browser, host: dict, user: str, path: str = "/settings"):
 
 def voice(page: Page):
     return page.get_by_label("Voice", exact=True)
+
+
+def test_stale_settings_save_reload_and_confirm_whole_discard(browser: Browser, draft_host):
+    first, page = open_page(browser, draft_host, "manager-two")
+    second, stale = open_page(browser, draft_host, "manager-two")
+    try:
+        label = "Idle timeout (seconds)"
+        stale.get_by_label(label, exact=True).fill("65")
+        page.get_by_label(label, exact=True).fill("50")
+        page.get_by_role("button", name="Save draft").click()
+        expect(page.get_by_test_id("settings-status")).to_have_text("Draft saved")
+        stale.get_by_role("button", name="Save draft").click()
+        expect(stale.get_by_role("alert")).to_contain_text("Reload")
+        expect(stale.get_by_label(label, exact=True)).to_have_value("65")
+        stale.get_by_role("button", name="Reload", exact=True).click()
+        expect(stale.get_by_label(label, exact=True)).to_have_value("50")
+        expect(stale.get_by_test_id("saved-changes")).to_contain_text("Channel: Idle timeout")
+        stale.get_by_role("button", name="Discard whole draft").click()
+        stale.get_by_role("button", name="Confirm discard").click()
+        expect(stale.get_by_test_id("saved-changes")).to_have_count(0)
+        expect(stale.get_by_label(label, exact=True)).not_to_have_value("50")
+    finally:
+        first.close()
+        second.close()
+    anonymous = browser.new_page(ignore_https_errors=True)
+    try:
+        anonymous.goto(draft_host["ui"] + "/login?expired=1")
+        expect(anonymous.get_by_role("alert")).to_have_text(
+            "Your session ended. Only saved draft changes are kept."
+        )
+    finally:
+        anonymous.close()
 
 
 def test_voice_drop_down_lists_the_catalog_grouped_by_language(browser: Browser, runtime_up):
