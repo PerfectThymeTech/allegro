@@ -16,3 +16,23 @@ not evidence of implementation or live qualification.
 Source paths above are under `code/management/` (application modules under
 `management_app/`). Preserve [recording controls](../../docs/configuration-guide.md#optional-test-recording)
 and [the existing formatting allowlist](../../docs/library-decisions.md).
+
+## Fixture isolation
+
+At `4dea47d`, [the local runner](../../code/tools/scripts/smoke.py) and
+[editor host](../../code/management/tests/editor_app.py) reject non-local
+mode. The runner gives the same disposable fixture to export and server.
+Require an explicit true test-only input plus valid synthetic v2 settings;
+missing or false keeps the original binding, malformed or incompatible
+opt-in fails closed. Never select by shell, environment, URL, role or client.
+
+The [wheel](../../code/management/pyproject.toml) packages `management_app`;
+the [image context](../../code/management/.dockerignore) excludes tests and
+the [build](../../code/management/Dockerfile) exports the application without
+the test host. The earlier lazy factory and shared engine edits would ship
+even if unselected. Instead, compose the existing `LiveAudio.add_custom_code`
+inputs in the test component and specialize only that engine instance's
+presentation. Keep the original console's Stop and purge behavior intact.
+This supports proposing Constitution X for the fixture, not for a live page.
+Recheck packaging, selectors and the [environment baseline](../../docs/environments.md#console-v2-display-settings)
+at the actual merge revision; a shell change is not proof of page isolation.

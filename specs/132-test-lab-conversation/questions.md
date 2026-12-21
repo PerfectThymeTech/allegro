@@ -2,10 +2,14 @@
 feature: 132-test-lab-conversation
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation decision: Test Lab conversation
+
+[Q1 B](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897505061)
+requested a revised design only. The prior proposal below is superseded;
+no implementation approval or deferral was granted.
 
 The [clarifications](spec.md#clarifications), including [round 2 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897162907),
 are complete. Analysis of [b11eec0](https://github.com/PerfectThymeTech/allegro/commit/b11eec0ea84572f2d4a6c04587d66c039d5e7479)

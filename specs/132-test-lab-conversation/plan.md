@@ -4,7 +4,9 @@
 
 ## Summary
 
-Deliver a separately testable `/test` page, **not a release switch**.
+Deliver `/test` only in a disposable local fixture, **not in a shipped build**.
+The separate qualification and activation issue [#299](https://github.com/PerfectThymeTech/allegro/issues/299)
+is a child of #132 and stays open after this increment.
 The management page owner owns the three journeys in [SC-001–003](spec.md#measurable-outcomes).
 This is the first Test Lab increment of [#176](https://github.com/PerfectThymeTech/allegro/issues/176)
 (2026-12-15 revision, wave 2). Reuse the shell (#127), controls (#123),
@@ -18,6 +20,8 @@ with pytest, Playwright and the existing engine tests. No new dependencies,
 API, store, infrastructure or model behavior. Each start uses the currently
 published revision. The browser owns the [volatile view](data-model.md);
 the [contract](contracts/test-lab.md) describes user and event boundaries.
+In this diagram all identities, media and conversations are synthetic;
+the existing relay talks only to the local runtime double.
 
 ```mermaid
 flowchart LR
@@ -37,11 +41,33 @@ this is the existing test tool, not a production call path.
 
 ## Constitution Check
 
-**Pre-design: Enhanced (II, X, XI).** Keeping an ended transcript visible
-changes sensitive data handling, even without persistence. Independent
-privacy/security and management page owners must review this design's
-display lifetime, authorization, recording and cleanup before human intent
-approval. No deferral assumed. No implementation or operational authorization.
+**Enhanced (II, X, XI).** Keeping an ended transcript visible changes
+sensitive data handling, even without persistence. Independent domain
+reviews remain due before intent approval unless a human explicitly
+defers both with approval of this exact fixture-only design. **No review
+is deferred now.**
+
+**Disabled increment proposal.** Only the reversible synthetic fixture is
+eligible: [the test host and candidate are excluded from delivery](research.md#fixture-isolation).
+No shipped registry, shared engine or environment changes. Removing the
+fixture needs no migration. The [inactivity checks](quickstart.md#inactivity-before-merge)
+are mandatory before merge, not evidence already obtained. If isolation or
+rollback is uncertain, retain pre-approval reviews. If evidence changes,
+stop affected work until reviews, proof and renewed approval cover it.
+
+If explicitly deferred, the Test Lab page owner must link both independent
+decisions in [#299](https://github.com/PerfectThymeTech/allegro/issues/299)
+against the **resulting revision**, with reviewers, redacted evidence and
+blocker resolutions, before first activation or any affected live operation,
+whichever comes first (including planning, provisioning, deployment or
+qualification). Reassess changes to that revision.
+
+- **Privacy/security owner:** review post-End visibility, purge on replacement,
+  departure, cached navigation or revocation, tester-only disclosure, consent,
+  media disposal, jurisdiction and absence of new retention, logs or exports.
+- **Management page owner independent of implementation:** review authorization
+  on every entry point, stale callbacks, cleanup receipts, failure recovery,
+  safe replacement and the isolation and rollback comparisons.
 
 **After design:** No exception needed for planning. Preserve the existing
 Azure, role, relay, storage and monitoring boundaries (I–VIII, XV–XVI).
@@ -61,7 +87,8 @@ before merge (XIII–XV). No model, tool or routing changes (XVIII).
 
 Rollback: remove the fixture binding and revert the candidate change; verify
 the previous `/test` and matched export/server pair. No migration. The
-environment owner must separately authorize any future activation; #295
+page needs a separately reviewed binding and separate human authorization
+for any live checks and for the exact release, environment and audience. #295
 does not activate this page. Before exposure the page owner verifies real
 devices, actual screen-reader output, WCAG 2.2 AA and visual fit (XVII);
 privacy and operations owners verify consent, jurisdiction, access, service
@@ -71,15 +98,15 @@ limits, monitoring and recovery for the target. No live action in this PR.
 
 Under `code/management/`, following the [research](research.md):
 
-- `tests/editor_app.py`: in the existing local v2 copy only, bind `test`
-  to `management_app/pages/test_lab.py` and `TestConsoleState.enter_view`.
-  Preserve the role, route, alias, frame and notices. Keep `pages/test_console.py`
-  and its shipped bindings intact.
-- `management_app/components/live_audio.py` and `live_audio_js.py`: reuse
-  `LiveAudio`, the validated engine and worklet. Supply candidate-only
-  presentation and event bindings in `components/test_lab_js.py` via
-  the page's component, not a URL or browser setting. Preserve default
-  engine behavior and `ConsoleSnapshot`. No separate transport.
+- `tests/editor_app.py`: only for an explicit local fixture opt-in from
+  `code/tools/scripts/smoke.py`, copy `V2` and replace the `test` binding
+  with `tests/lab_page.py` content and `TestConsoleState.enter_view` for
+  both export and serving. Preserve role, route, alias, frame and notices.
+- `tests/lab_page.py` and `tests/lab_audio_js.py`: extend `LiveAudio` in
+  the fixture only. Reuse the unchanged engine, budget and worklet with
+  a per-mount presentation adapter. Preserve validation, transport,
+  `ConsoleSnapshot` and cleanup. No global patches or production imports
+  of tests. If shared changes are needed, stop and reassess before editing.
 - `tests/{unit,contract,browser}/`: compare legacy, plain v2 and synthetic
   Test Lab. Update `docs/configuration-guide.md`, `docs/management-frontend.md`
   and `docs/testing.md` with the feature, not as activation instructions.
