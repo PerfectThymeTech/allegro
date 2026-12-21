@@ -1,13 +1,13 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 4
+analyze: in-progress
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -141,3 +141,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — clarify round 3: 1 answered (analyze pass 4 Q7 A, recorded in Session 2026-12-21), 0 deferred
 - 2026-12-21 — clarify passed after 3 round(s); fresh scan found no remaining questions
 - 2026-12-21 — plan and tasks updated for analyze pass 4 answers (issuecomment-7913126359: Q1-Q4, Q6, Q8, Q9 A; Q5 B) and pass 5 F5 A, F6 A (issuecomment-7917280370); Q7 A recorded as clarification
+- 2026-12-21 — analyze pass 5: 8 finding(s) posted as questions (2 HIGH, 6 MEDIUM; independent read-only review by Claude Opus 5.5, verified against code)
