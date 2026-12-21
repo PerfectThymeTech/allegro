@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 2
+converge_passes: 3
 converge_gap_passes: 1
 review_rounds: 1
 updated: 2026-12-21
@@ -104,3 +104,5 @@ on the human's behalf.
 - 2026-12-21 — Convergence pass 2 at a1d1639a: F1 closed. No remaining gaps across FR-001–009, SC-001–003, three journeys and T001–T012. Repeated Check and Test passed; CodeQL found no Python alerts. T010 isolation evidence remains applicable (base 4dea47dd, no packaging or environment change). CI and independent PR reviews required before merge; both deferred reviews in #299 remain due before activation or affected live work.
 - 2026-12-21 — converged after 2 passes; tests green
 - 2026-12-21 — review round 1: 1 applied, 0 rejected, 0 escalated
+- 2026-12-21 — review fixes a13e8f28 (neutral Agent attribution unless authorized; stale names cleared in bar, bubbles and announcements) and 80c82947 (T009 server-ended replacement race), merged main 598b3461 in 010ae84e. Local Windows: tests/browser/test_test_lab.py 37/37 passed; mutation reverting the SERVER_ENDS replacement restart failed the 3 complete-cleanup race cases as expected; test_test_console_formatting.py 25/25 passed; ci.py check hooks all passed, code/tools/tests 1247 passed and 1 load-timing flake (test_real_renderer_deadline_reaps_hanging_launcher_and_child) passed twice on isolated rerun; verify_docs 333 documents, 113 diagrams passed. Full ci.py test left to PR CI.
+- 2026-12-21 — converged after 3 pass(es); tests green
