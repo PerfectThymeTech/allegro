@@ -54,3 +54,4 @@ on the human's behalf.
 - 2026-12-21 — approved for implementation by @marvinbuss [on PR #292](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7897162623) at ca3e834d2c1a819bb90d9dc983dd92f9ae3e38aa: offline-only spec, plan and T001–T005; preserve delivery behavior. No Azure reads, access or workflow changes, pilot, deployment, activation or merge.
 - 2026-12-21 — implement session: T001 (Phase 2: Foundation — capture without changing delivery)
 - 2026-12-21 — T001: 238 baseline tests passed. Five new scenarios failed before capture existed. Checker and delivery suites now pass 244 tests, including six capture parity cases comparing Check details, request order, sleeps and deadline. Covered later-page split failure, explicit zeros, conflicting named reads and replacement on recovery, partial pages and template mismatch. Ruff lint/format and strict tools module checks passed. Synthetic only.
+- 2026-12-21 — paused after T001: Phase 2 done
