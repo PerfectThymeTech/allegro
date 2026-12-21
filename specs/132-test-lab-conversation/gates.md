@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 1
 accepted_risks: 0
@@ -58,3 +58,4 @@ on the human's behalf.
 - 2026-12-21 — Analyze pass 1 at bb3260d: [@marvinbuss Q1 B](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897505061) requests design changes only. Reopen analysis for a reversible synthetic fixture and proposed review timing. No intent approval or deferral; spec and clarification decisions unchanged.
 - 2026-12-21 — Plan updated; tasks, analysis and approval reset. Enhanced (X–XI), proposal only: unlike shared code, the synthetic test host and candidate are outside release packages, use no live data and can be removed without migration. Before merge require [tests and configuration comparisons](quickstart.md#inactivity-before-merge) for every registry and environment including the int shell, missing/invalid settings, upgrade and rollback, unchanged effects and verified teardown.
 - 2026-12-21 — No deferral granted. Only with explicit fixture intent approval could the independent privacy/security owner (visibility, consent and purge) and independent management page owner (access, cleanup, replacement and rollback) review later. Test Lab page owner tracks both resulting-revision decisions and blocker resolution in [#299 under #132](https://github.com/PerfectThymeTech/allegro/issues/299) before first activation or any affected live operation, whichever comes first. If isolation or reversal is uncertain, require reviews before approval; stop on changed evidence. PR reviews remain mandatory.
+- 2026-12-21 — Tasks updated for c02a04d: 11 stable IDs, all unchecked. Pin release baselines before fixture opt-in, confine candidate code to tests, require negative controls, package and environment comparisons and rollback evidence before merge.
