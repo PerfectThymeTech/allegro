@@ -2,18 +2,18 @@
 feature: 287-records-qualification
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 1
+# Answered: analysis pass 1
 
 The [runbook answer](https://github.com/PerfectThymeTech/allegro/blob/1f1f47d55857cabe02445aaae43ec0bd72c6205f/specs/287-records-qualification/questions.md)
 is recorded in [FR-010](spec.md#clarifications). The four pre-rewrite
 questions remain superseded. These two new decisions concern the
 [design at 1f1f47d](https://github.com/PerfectThymeTech/allegro/tree/1f1f47d55857cabe02445aaae43ec0bd72c6205f/specs/287-records-qualification).
 
-Reply on #291 in one comment, for example `@copilot Q1: A, Q2: A`.
-This resolves design findings only. Independent runtime, infrastructure
+[Maintainer answers on PR #291](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7897162613):
+**Q1: A, Q2: A**. Design decisions only. Independent runtime, infrastructure
 and security/privacy design reviews are still needed before intent approval.
 
 ## Q1: Scope of the activation decision

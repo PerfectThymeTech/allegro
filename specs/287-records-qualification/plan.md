@@ -56,6 +56,12 @@ maintainer; mocks cannot establish it. No exemption if unavailable.
 
 ### Qualification and activation (US2, FR-005–009)
 
+**#182 handoff:** T006 can develop the verifier against offline fixtures.
+T007 and T009 both require the #118 owner’s reviewed test-only exporter
+and passing matching contract tests at the same pinned #182 commit.
+Neither PR must merge first. Never parse logs or replace the benchmark,
+its correctness checks or either timing assertion with fixture results.
+
 1. `.github/workflows/images.yml` retains the runtime digest receipt after
    existing publish checks. `.github/workflows/records-qualification.yml`
    runs on protected main by explicit request. Isolate native measurement
@@ -70,8 +76,11 @@ maintainer; mocks cannot establish it. No exemption if unavailable.
    explicit activation decision from the owner **after** successful verification.
    `.github/workflows/terraform-deploy.yml` passes its binding to
    `code/tools/scripts/terraform_delivery.py`. Check before enabling plans,
-   inspect effective effects at plan and recheck the saved plan immediately
-   before apply. Keep independent environment reviews and post-apply checks.
+   compare the planned effects and recheck the saved plan immediately
+   before apply. At both checks independently verify the target runtime's
+   full caller reach against the routing scope bound to the qualified
+   candidate and owner decision. Unknown reach, narrower approval or
+   routing drift blocks delivery. Keep environment reviews and post-apply checks.
    No new enable switch; all checked-in settings remain off.
 
 ### Cutover and recovery (FR-001, FR-010)

@@ -2,6 +2,12 @@
 
 ## Producer → verifier (FR-005–007)
 
+Pin the reviewed #182 test-only exporter and its contract tests by full
+commit SHA. The tests must show that the report matches the paired
+benchmark's per-side measurements and outcomes below, without suppressing
+either timing assertion. Missing, skipped, failed or mismatched contract
+tests block integration. Never reconstruct samples from log output.
+
 Use versioned, bounded JSON, one result per native job. Require exactly
 the [candidate fields](../data-model.md), OS, runner and
 Python versions, locked dependency and workload revisions, timer resolution,
@@ -39,12 +45,20 @@ of five signed deltas. Reject inconsistent summaries or any median over
   independently. Include non-secret resource and identity bindings and
   immutable secret version references, not secret values. Unknowns deny.
 - Verification publishes a content-free summary identifying that result,
-  candidate and target. Only a subsequent protected app-environment dispatch
+  candidate, environment and full runtime audience. Only a subsequent protected app-environment dispatch
   by the activation owner explicitly selecting activation, that result and
   matching target counts. Check authenticated actor identity, original event,
   first attempt and event time against completion, not a supplied username.
   Bind the decision to the reviewed inputs and private plan. Reject replay.
   No new activation input may itself switch the feature on.
+- At plan and immediately before apply, independently reconstruct the full
+  audience from the reviewed route inventory, effective routing and planned
+  changes for the target runtime. Compare the runtime identity and canonical
+  route and caller-group fingerprint to the qualification and authorization
+  and bind both to the saved plan. A token audience or dispatch label is not
+  routing evidence. Deny incomplete or unknown reach, any scope mismatch
+  (including a subset) or routing drift even if group names are unchanged.
+  Reverify and obtain a new decision after a change.
 - Check reviewed inputs before planning, then compare actual plan effects
   against them. Revalidate evidence, decision, saved plan, state and target
   immediately before any enabling apply, including changes retaining enabled

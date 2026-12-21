@@ -13,12 +13,13 @@ counts logical losses, not failed write attempts. [Full CI](../../code/tools/scr
 runs the backend suite without a marker filter. Dropping the test, parsing
 its printed summary or using the quick tier would lose evidence.
 
-**Decision:** Reuse that test, with a test-only result interface agreed with
-the #118 owner. Keep timing assertions on by default. Because the test is
-absent on this branch, its owner must connect the interface on the runtime
-side before integrated proof. Do not copy the workload here, patch tests at
-run time or infer readiness from missing files. A synthetic pass demonstrates
-the decision logic only.
+**Decision:** [Pass 1, Q2](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7897162613)
+assigns the test-only exporter and matching contract tests to #118 on #182.
+The inspected `d758e53` prints summaries; it is not the required producer
+pin. T006 can use fixtures, but T007 and T009 need the reviewed revision
+and test evidence in the [rehearsal](quickstart.md). Keep both timing
+assertions. Do not copy or patch the workload or infer readiness from
+missing files. A synthetic pass demonstrates the decision logic only.
 
 ## Bind the deployed image, not just the checkout
 

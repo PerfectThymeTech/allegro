@@ -5,10 +5,12 @@ disposable offline checkout with prepared locked tools and backend
 environments, synthetic inputs and fake Actions, registry and Terraform
 interfaces. No cloud credentials, live state, publishing or apply.
 
-1. Record full reviewed #182 and #291 SHAs and the resulting integrated tree
-   ID in the PR. Use the actual combined sources and reviewed test adapter.
-   Missing adapter, unresolved conflict or changed pin means stop. Do not
-   execute PR code in trusted delivery.
+1. For T007 and again for T009, record the full #182 and #291 SHAs and
+   integrated tree ID in the PR. Link the review of #182's test-only exporter
+   and the passing [contract tests](contracts/qualification.md) at that exact
+   #182 pin. Check the combined sources against that pin. Missing proof,
+   unresolved conflict or a changed pin stops integration. Do not execute
+   PR code in trusted delivery.
 2. From that root run the planned checks on the combined tree:
 
    ```sh
@@ -27,6 +29,7 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | Invalid setting, unknown state, destructive diff, changed grant, parity or loss mismatch | Block; no mutation |
    | Valid fixture exactly at both limits | All 20 groups pass offline; no activation without subsequent matching owner authorization |
    | Change one sample group, job, digest, revision, policy or target; skip a required check | Reject; no substitution by fixture, tag or old approval |
+   | At plan and again before apply: omit a route, authorize only a subset, or change a route without changing its audience label | Deny with zero effects; only exact verified coverage of the full runtime audience can pass |
    | Every route, enabled upgrade or rollback, replay and drift after review | Only the verified, then authorized, unchanged simulated plan reaches fake apply; zero effects on refusal |
    | Missing control or integrated proof | Keep original timing requirement, stop promotion and reverify |
 

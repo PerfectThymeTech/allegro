@@ -1,7 +1,7 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Gate ledger: 287-records-qualification
@@ -52,3 +52,5 @@ on the human's behalf.
 - 2026-12-20 — plan created or updated: Enhanced design from fe2bb96, separate inactive checks and qualification, evidence contract and offline rehearsal. Independent reviews outstanding; no deferral.
 - 2026-12-20 — tasks created or updated: nine unchecked tasks; integrated proof required before cutover.
 - 2026-12-20 — analyze pass 1: 2 findings posted as questions against 1f1f47d (A1 HIGH: effective caller audience; U1 HIGH: pinned measurement producer). All 10 FRs and 4 SCs mapped to nine tasks. No risks accepted. Independent runtime, infrastructure/delivery and security/privacy design reviews pending before intent approval. T065 remains outstanding.
+- 2026-12-21 — Analysis pass 1: [@marvinbuss answered Q1: A and Q2: A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7897162613). A1: bind full verified runtime reach at plan and apply; deny unknown or narrower scope and routing drift. U1: fixtures for T006 only; require a reviewed #182 test-only exporter pin and matching passing contract tests for T007 and T009. Plan updated; reset downstream gates for reanalysis. No approval, qualification or change to required checks.
+- 2026-12-21 — Updated T006–T009 for both decisions, retaining all nine IDs and unchecked tasks. Repeat analysis on the revised design.
