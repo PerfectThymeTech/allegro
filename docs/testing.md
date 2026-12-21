@@ -277,12 +277,26 @@ optional short session and token lifetimes), answers the sign-in redirect itself
 status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 `/v2/configuration` and `/v1/status` (`/_test/fault`). These routes exist only in the fixture host.
 
-This host must never start the planned personal draft attribution recovery
+This host never starts the personal draft attribution recovery
 ([FR-009](../specs/129-per-user-drafts/plan.md#fr-009-synthetic-attribution-recovery)).
 `running_configuration_editor` in `code/tools/scripts/smoke.py` stops the host by force, so a final
 recovery pass or teardown result could never be reported, and its synthetic data is in memory and
-ends with the process. The design runs recovery and its teardown checks only in the in-process draft
-fixtures under `code/management/tests/`.
+ends with the process. Recovery and its teardown checks run only in the in-process draft fixtures
+under `code/management/tests/`:
+
+- The recovery fixtures in `tests/integration/test_draft_recovery.py` run the full schedule: a
+  scenario enters `harness.hosted()` on its own `asyncio.run` loop, and teardown runs when the block
+  exits, so its assertions sit inside the block.
+- `draft_api` in `tests/contract/test_drafts.py` never starts the schedule. Its lifespan shutdown
+  runs only teardown, on the `TestClient` portal loop.
+- `draft_store` in `tests/integration/test_drafts.py` runs teardown inside the scenario when it
+  enters `hosted()`, and otherwise from the fixture's finalizer on a fresh loop. A scenario that
+  starts the schedule without completing teardown fails.
+- Teardown must end `teardown_clean`, or `teardown_pending` for a test marked
+  `@pytest.mark.teardown_pending`; `teardown_unknown` always fails. The synthetic data is disposed
+  of in every case. Fixture-owned audit sinks fail through teardown with their `offline` switch,
+  never with `monkeypatch`. The [runbook](runbooks/configuration-updates.md#fixture-teardown)
+  describes the outcomes and the watchdog.
 
 The browser host selects its own registry. To check the deployed selection path separately,
 `tests/integration/test_live_composition.py` starts the management factory with a synthetic

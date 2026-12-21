@@ -1,5 +1,6 @@
 """FR-009 host recovery on the disposable partition: synthetic records only, no Azure resources."""
 
+import ast
 import asyncio
 import copy
 import json
@@ -13,6 +14,7 @@ from uuid import uuid4
 import pytest
 from azure.cosmos.exceptions import CosmosBatchOperationError
 from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 from management_app.adapters.audit_repository import DisposableAuditSink
 from management_app.adapters.configuration_repository import (
@@ -35,8 +37,16 @@ from management_app.security import DraftAccess, DraftScope
 from management_app.services.draft_recovery import RecoveryParameters
 from management_app.services.drafts import DraftService
 from tests.conftest import ManualClock
+from tests.contract.test_drafts import (
+    ORIGIN,
+    TEARDOWN_CLOCK_SECONDS,
+    TeardownHarness,
+    draft_host,
+    expects_pending,
+    hosted,
+    request_for,
+)
 from tests.contract.test_drafts import draft_access as draft_access
-from tests.contract.test_drafts import request_for
 from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -345,16 +355,22 @@ def test_capacity_is_never_exceeded_under_concurrent_batches(recovery_store):
 
 @dataclass(eq=False)
 class RecoverySink(AuditContainerDouble, DisposableAuditSink):
-    """A disposable sink on the scenario's clock. A stalled create awaits an unresolved future."""
+    """A disposable sink on the scenario's clock. A stalled create awaits an unresolved future.
+
+    `offline` refuses creates outright and, unlike `monkeypatch`, lasts through teardown.
+    """
 
     manual: ManualClock | None = None
     down: bool = False
+    offline: bool = False
     stalled: set = field(default_factory=set)
     interleave: bool = False
     creates: list = field(default_factory=list)
 
     async def create_item(self, *, body, retry_write):
         self.creates.append((self.manual.now(), body.get("operation_id")))
+        if self.offline:
+            raise RuntimeError("synthetic audit sink offline")
         if self.interleave:
             await asyncio.sleep(0)
         if self.down or body.get("operation_id") in self.stalled:
@@ -365,11 +381,23 @@ class RecoverySink(AuditContainerDouble, DisposableAuditSink):
 
 
 @pytest.fixture
-def recovery_host(recovery_store, draft_access):
+def recovery_host(request, recovery_store, draft_access):
+    """The full schedule: the scenario enters `harness.hosted()`; teardown runs on its exit."""
     repo, env, scopes = recovery_store
+    container = repo.writer.container
     sink = RecoverySink(manual=env.manual)
+
+    def dispose():
+        container.items.clear()
+        container.pending_receipts.clear()
+        sink.documents.clear()
+
     drafts = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual)
-    return drafts.recovery, repo, env, scopes, sink
+    harness = TeardownHarness(
+        drafts.recovery, env.manual, dispose, expect_pending=expects_pending(request)
+    )
+    yield hosted((drafts.recovery, repo, env, scopes, sink), harness)
+    harness.finalize()
 
 
 def record_attempts(repo, env, monkeypatch):
@@ -409,6 +437,7 @@ def test_revoked_owner_receipt_is_delivered_by_the_host_without_reads(
     recovery_host, draft_access, monkeypatch, caplog
 ):
     recovery, repo, env, scopes, sink = recovery_host
+    harness = recovery_host.harness
     owner = env.owners[0]
     request = request_for(draft_access.identity.sessions.issue(owner))
     assert draft_access.require(request).actor_id == owner.actor_id
@@ -428,17 +457,17 @@ def test_revoked_owner_receipt_is_delivered_by_the_host_without_reads(
         with monkeypatch.context() as patch:
             for name in ("require", "require_session", "recheck"):
                 patch.setattr(DraftAccess, name, forbidden)
-            recovery.start()
-            await env.manual.run_until(int(entry.deadline) - 400)
-            assert not sink.documents and not acknowledged(repo, operation)
-            sink.down = False
-            await env.manual.run_for(P + B)
-            await stop(recovery)
+            async with harness.hosted():
+                await env.manual.run_until(int(entry.deadline) - 400)
+                assert not sink.documents and not acknowledged(repo, operation)
+                sink.down = False
+                await env.manual.run_for(P + B)
+                assert acknowledged(repo, operation)
+                (record,) = sink.documents.values()
+                assert record["actor_ref"] == owner.actor_id
+                assert record["operation_id"] == operation
+                assert reads and all(read == COMMAND_PREFIX + operation for read in reads)
         assert not calls
-        assert acknowledged(repo, operation)
-        (record,) = sink.documents.values()
-        assert record["actor_ref"] == owner.actor_id and record["operation_id"] == operation
-        assert reads and all(read == COMMAND_PREFIX + operation for read in reads)
 
     asyncio.run(scenario())
     with pytest.raises(HTTPException) as denied:
@@ -451,6 +480,7 @@ async def fill(repo, scopes, env, count):
     return [await save(repo, scopes[n % 2], env, n) for n in range(count)]
 
 
+@pytest.mark.teardown_pending
 def test_stalled_attempts_end_the_pass_on_time_and_keep_the_schedule(
     recovery_host, monkeypatch, caplog
 ):
@@ -472,17 +502,17 @@ def test_stalled_attempts_end_the_pass_on_time_and_keep_the_schedule(
 
         attempts.clear()
         origin = env.clock()
-        recovery.start()
-        await env.manual.run_until(origin + P - 1)
-        assert [when - origin for when, _ in attempts] == list(range(0, 48, 2))
-        await env.manual.run_until(origin + P)
-        assert attempts[PENDING_CAPACITY][0] == origin + P
-        await stop(recovery)
+        async with recovery_host.harness.hosted():
+            await env.manual.run_until(origin + P - 1)
+            assert [when - origin for when, _ in attempts] == list(range(0, 48, 2))
+            await env.manual.run_until(origin + P)
+            assert attempts[PENDING_CAPACITY][0] == origin + P
 
     asyncio.run(scenario())
     assert "overrun" not in reasons(caplog)
 
 
+@pytest.mark.teardown_pending
 def test_pass_overrun_is_cut_at_the_budget_and_skipped_ticks_alert(
     recovery_host, monkeypatch, caplog
 ):
@@ -518,21 +548,21 @@ def test_pass_overrun_is_cut_at_the_budget_and_skipped_ticks_alert(
         attempts.clear()
         origin = env.clock()
         recovery._task = None
-        recovery.start()
-        await env.manual.settle()
-        env.advance(timedelta(seconds=700))
-        await env.manual.settle()
-        assert reasons(caplog).count("overrun") == 2
-        count = len(attempts)
-        await env.manual.run_until(origin + 3 * P - 1)
-        assert len(attempts) == count
-        await env.manual.run_until(origin + 3 * P)
-        assert len(attempts) == count + 1
-        await stop(recovery)
+        async with recovery_host.harness.hosted():
+            await env.manual.settle()
+            env.advance(timedelta(seconds=700))
+            await env.manual.settle()
+            assert reasons(caplog).count("overrun") == 2
+            count = len(attempts)
+            await env.manual.run_until(origin + 3 * P - 1)
+            assert len(attempts) == count
+            await env.manual.run_until(origin + 3 * P)
+            assert len(attempts) == count + 1
 
     asyncio.run(scenario())
 
 
+@pytest.mark.teardown_pending
 @pytest.mark.parametrize("poison", ["owner", "index"])
 def test_poisoned_head_conflicts_and_the_rest_are_delivered(recovery_host, caplog, poison):
     recovery, repo, env, scopes, sink = recovery_host
@@ -574,13 +604,12 @@ def test_append_without_acknowledgement_is_acknowledged_next_pass_once(recovery_
 
         monkeypatch.setattr(repo, "acknowledge", acknowledge)
         origin = env.clock()
-        recovery.start()
-        await env.manual.run_until(origin + P - 1)
-        assert len(sink.documents) == 1 and not acknowledged(repo, operation)
-        await env.manual.run_until(origin + P)
-        await stop(recovery)
-        assert len(sink.documents) == 1 and acknowledged(repo, operation)
-        assert len(sink.creates) == 2
+        async with recovery_host.harness.hosted():
+            await env.manual.run_until(origin + P - 1)
+            assert len(sink.documents) == 1 and not acknowledged(repo, operation)
+            await env.manual.run_until(origin + P)
+            assert len(sink.documents) == 1 and acknowledged(repo, operation)
+            assert len(sink.creates) == 2
 
     asyncio.run(scenario())
 
@@ -592,14 +621,14 @@ def test_new_host_attempts_a_full_backlog_at_start_without_blocking(recovery_hos
         await fill(repo, scopes, env, PENDING_CAPACITY)
         attempts = record_attempts(repo, env, monkeypatch)
         origin = env.clock()
-        task = recovery.start()
-        assert not task.done() and not attempts
-        await env.manual.settle()
-        assert len(attempts) == PENDING_CAPACITY
-        assert {when for when, _ in attempts} == {origin}
-        assert len(sink.documents) == PENDING_CAPACITY
-        assert await repo.writer.container.pending_count() == 0
-        await stop(recovery)
+        async with recovery_host.harness.hosted() as started:
+            task = started._task
+            assert not task.done() and not attempts
+            await env.manual.settle()
+            assert len(attempts) == PENDING_CAPACITY
+            assert {when for when, _ in attempts} == {origin}
+            assert len(sink.documents) == PENDING_CAPACITY
+            assert await repo.writer.container.pending_count() == 0
 
     asyncio.run(scenario())
 
@@ -616,26 +645,27 @@ def test_outage_for_the_whole_window_never_claims_delivery_after_the_cutoff(
         ttl = container.items[COMMAND_PREFIX + operation]["ttl"]
         sink.down = True
         attempts = record_attempts(repo, env, monkeypatch)
-        recovery.start()
-        await env.manual.run_until(entry.deadline + P)
-        assert attempts and max(when for when, _ in attempts) <= int(entry.deadline) - T
-        assert not sink.documents and not acknowledged(repo, operation)
-        assert container.items[COMMAND_PREFIX + operation]["ttl"] == ttl
-        at_risk = [event for event in draft_events(caplog) if event["reason_code"] == "at_risk"]
-        assert len(at_risk) >= 2 and all(event["count"] == 1 for event in at_risk)
-        assert all("correlation_id" not in event for event in at_risk)
+        async with recovery_host.harness.hosted():
+            await env.manual.run_until(entry.deadline + P)
+            assert attempts and max(when for when, _ in attempts) <= int(entry.deadline) - T
+            assert not sink.documents and not acknowledged(repo, operation)
+            assert container.items[COMMAND_PREFIX + operation]["ttl"] == ttl
+            at_risk = [e for e in draft_events(caplog) if e["reason_code"] == "at_risk"]
+            assert len(at_risk) >= 2 and all(event["count"] == 1 for event in at_risk)
+            assert all("correlation_id" not in event for event in at_risk)
 
-        async def unavailable(limit):
-            raise RuntimeError("synthetic index outage")
+            async def unavailable(limit):
+                raise RuntimeError("synthetic index outage")
 
-        monkeypatch.setattr(container, "pending_snapshot", unavailable)
-        await env.manual.run_for(P)
-        await stop(recovery)
+            with monkeypatch.context() as patch:
+                patch.setattr(container, "pending_snapshot", unavailable)
+                await env.manual.run_for(P)
+            assert reasons(caplog)[-1] == "unavailable"
 
     asyncio.run(scenario())
-    assert reasons(caplog)[-1] == "unavailable"
 
 
+@pytest.mark.teardown_pending
 def test_deadline_edge_start_rule_and_metadata_only_publish(recovery_host, monkeypatch, caplog):
     recovery, repo, env, scopes, sink = recovery_host
     container = repo.writer.container
@@ -669,7 +699,9 @@ def test_attempt_with_exactly_the_timeout_left_is_delivered(recovery_host):
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("revision", ["committed", "malformed"])
+@pytest.mark.parametrize(
+    "revision", ["committed", pytest.param("malformed", marks=pytest.mark.teardown_pending)]
+)
 def test_host_recovered_publish_reads_only_revision_metadata(
     recovery_host, monkeypatch, caplog, revision
 ):
@@ -710,6 +742,7 @@ def test_host_recovered_publish_reads_only_revision_metadata(
     asyncio.run(scenario())
 
 
+@pytest.mark.teardown_pending
 def test_receipt_behind_stallers_is_delivered_within_the_guaranteed_gap(recovery_host, monkeypatch):
     recovery, repo, env, scopes, sink = recovery_host
     container = repo.writer.container
@@ -725,17 +758,16 @@ def test_receipt_behind_stallers_is_delivered_within_the_guaranteed_gap(recovery
         sink.stalled = {*stallers, last}
         env.advance(timedelta(seconds=(recovered - committed) % P))
         attempts = record_attempts(repo, env, monkeypatch)
-        recovery.start()
-        await env.manual.run_until(recovered + 2 * PENDING_CAPACITY)
-        assert [when for when, op in attempts if op == last][-1] == recovered + 46
-        sink.stalled.discard(last)
-        await env.manual.run_until(recovered + 360)
-        await stop(recovery)
-        assert acknowledged(repo, last)
-        assert [when for when, op in attempts if op == last][-1] == recovered + P + 46
-        assert not any(acknowledged(repo, operation) for operation in stallers)
-        assert all(acknowledged(repo, op) is False for op in stallers)
-        assert container.items[COMMAND_PREFIX + last]["ttl"] < AUDIT_SECONDS
+        async with recovery_host.harness.hosted():
+            await env.manual.run_until(recovered + 2 * PENDING_CAPACITY)
+            assert [when for when, op in attempts if op == last][-1] == recovered + 46
+            sink.stalled.discard(last)
+            await env.manual.run_until(recovered + 360)
+            assert acknowledged(repo, last)
+            assert [when for when, op in attempts if op == last][-1] == recovered + P + 46
+            assert not any(acknowledged(repo, operation) for operation in stallers)
+            assert all(acknowledged(repo, op) is False for op in stallers)
+            assert container.items[COMMAND_PREFIX + last]["ttl"] < AUDIT_SECONDS
 
     asyncio.run(scenario())
 
@@ -782,20 +814,19 @@ def test_every_receipt_is_retried_within_the_gap_until_its_cutoff(recovery_host,
         attempts = record_attempts(repo, env, monkeypatch)
         origin = env.clock()
         committed = {await save(repo, scopes[0], env): origin}
-        recovery.start()
-        for offset in (100, 250):
-            await env.manual.run_until(origin + offset)
-            committed[await save(repo, scopes[1], env, offset)] = env.clock()
-        while env.clock() < origin + AUDIT_SECONDS + P:
-            await env.manual.run_until(env.clock() + P)
-        await stop(recovery)
-        for operation, at in committed.items():
-            times = [when for when, op in attempts if op == operation]
-            cutoff = int(at + AUDIT_SECONDS)
-            assert len(times) >= 9 and max(times) <= cutoff - T
-            gaps = [b - a for a, b in zip([at, *times], times, strict=False)]
-            assert max(gaps) <= P + B
-        assert not sink.documents
+        async with recovery_host.harness.hosted():
+            for offset in (100, 250):
+                await env.manual.run_until(origin + offset)
+                committed[await save(repo, scopes[1], env, offset)] = env.clock()
+            while env.clock() < origin + AUDIT_SECONDS + P:
+                await env.manual.run_until(env.clock() + P)
+            for operation, at in committed.items():
+                times = [when for when, op in attempts if op == operation]
+                cutoff = int(at + AUDIT_SECONDS)
+                assert len(times) >= 9 and max(times) <= cutoff - T
+                gaps = [b - a for a, b in zip([at, *times], times, strict=False)]
+                assert max(gaps) <= P + B
+            assert not sink.documents
 
     asyncio.run(scenario())
 
@@ -958,6 +989,153 @@ def test_lost_acknowledgement_race_without_an_acknowledgement_stays_pending(
 
     asyncio.run(scenario())
     assert reasons(caplog) == ["pending"]
+
+
+def teardown_host(recovery_store, draft_access, *, expect_pending):
+    repo, env, scopes = recovery_store
+    container = repo.writer.container
+    sink = RecoverySink(manual=env.manual)
+
+    def dispose():
+        container.items.clear()
+        container.pending_receipts.clear()
+        sink.documents.clear()
+
+    recovery = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual).recovery
+    harness = TeardownHarness(recovery, env.manual, dispose, expect_pending=expect_pending)
+    return harness, sink
+
+
+def disposed(repo, sink):
+    container = repo.writer.container
+    return not container.items and not container.pending_receipts and not sink.documents
+
+
+@pytest.mark.parametrize(
+    ("fault", "marked", "outcome"),
+    [
+        ("none", False, "teardown_clean"),
+        ("none", True, "teardown_clean"),
+        ("offline", False, "teardown_pending"),
+        ("offline", True, "teardown_pending"),
+        ("stalled", True, "teardown_pending"),
+        ("index", False, "teardown_unknown"),
+        ("index", True, "teardown_unknown"),
+    ],
+)
+def test_teardown_outcome_fails_unless_expected_and_always_disposes(
+    recovery_store, draft_access, monkeypatch, caplog, fault, marked, outcome
+):
+    caplog.set_level(logging.INFO, logger="management.events")
+    repo, env, scopes = recovery_store
+    container = repo.writer.container
+    harness, sink = teardown_host(recovery_store, draft_access, expect_pending=marked)
+
+    async def unavailable(*args):
+        raise RuntimeError("synthetic index outage")
+
+    async def scenario():
+        await save(repo, scopes[0], env)
+        sink.offline = fault == "offline"
+        sink.down = fault == "stalled"
+        with monkeypatch.context() as patch:
+            if fault == "index":
+                patch.setattr(container, "pending_snapshot", unavailable)
+                patch.setattr(container, "pending_count", unavailable)
+            async with harness.hosted():
+                pass
+
+    asyncio.run(scenario())
+    assert harness.outcome == outcome
+    assert reasons(caplog)[-1] == outcome
+    assert disposed(repo, sink)
+    assert 0 <= harness.elapsed <= TEARDOWN_CLOCK_SECONDS
+    if outcome == ("teardown_pending" if marked else "teardown_clean"):
+        harness.verify()
+    else:
+        with pytest.raises(pytest.fail.Exception):
+            harness.verify()
+
+
+def test_a_busy_teardown_trips_the_real_time_watchdog(recovery_store, draft_access, monkeypatch):
+    import tests.contract.test_drafts as harness_module
+
+    assert harness_module.TEARDOWN_WATCHDOG_SECONDS == 10
+    repo, env, scopes = recovery_store
+    container = repo.writer.container
+    harness, sink = teardown_host(recovery_store, draft_access, expect_pending=True)
+
+    async def busy():
+        # Keeps the loop busy without ever waiting on the clock, so auto-advance never fires.
+        while True:  # noqa: ASYNC110 - the busy loop is the double
+            await asyncio.sleep(0)
+
+    async def scenario():
+        await save(repo, scopes[0], env)
+        with monkeypatch.context() as patch:
+            patch.setattr(harness_module, "TEARDOWN_WATCHDOG_SECONDS", 0.2)
+            patch.setattr(container, "pending_count", busy)
+            async with harness.hosted():
+                pass
+
+    asyncio.run(scenario())
+    assert harness.outcome == "teardown_unknown"
+    assert disposed(repo, sink)
+    assert harness.recovery._task is None or harness.recovery._task.done()
+    with pytest.raises(pytest.fail.Exception):
+        harness.verify()
+
+
+def test_finalizer_tears_down_a_scenario_that_never_started(recovery_store, draft_access):
+    repo, env, scopes = recovery_store
+    harness, sink = teardown_host(recovery_store, draft_access, expect_pending=False)
+    asyncio.run(save(repo, scopes[0], env))
+    harness.finalize()
+    assert not harness.entered and harness.outcome == "teardown_clean"
+    assert len(sink.documents) == 0 and disposed(repo, sink)
+
+
+def test_finalizer_fails_a_schedule_started_without_teardown(recovery_store, draft_access):
+    repo, env, scopes = recovery_store
+    harness, sink = teardown_host(recovery_store, draft_access, expect_pending=False)
+
+    async def scenario():
+        harness.recovery.start()
+        await asyncio.sleep(0)
+
+    asyncio.run(scenario())
+    with pytest.raises(pytest.fail.Exception, match="without completing teardown"):
+        harness.finalize()
+    assert harness.outcome == "teardown_clean" and disposed(repo, sink)
+
+
+def test_draft_api_runs_only_teardown_on_the_portal_loop(
+    draft_access, configuration_graph, validator
+):
+    app, sink, harness = draft_host(
+        draft_access, configuration_graph, validator, expect_pending=False
+    )
+    with TestClient(app, base_url=ORIGIN):
+        assert harness.recovery._task is None and harness.outcome is None
+    assert harness.recovery._task is None
+    assert harness.outcome == "teardown_clean" and harness.loop is not None
+    assert harness.loop.is_closed()
+    assert not draft_access.authority.container.items and not sink.documents
+    harness.verify()
+
+
+def test_the_browser_host_never_starts_recovery():
+    source = (Path(__file__).parents[1] / "editor_app.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    called = {
+        node.func.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    attributes = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    assert "compose_synthetic_drafts" in source
+    assert not {"start", "teardown", "run_pass"} & called
+    assert "recovery" not in attributes
 
 
 def test_every_draft_alert_reason_has_a_runbook_row():

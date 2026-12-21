@@ -62,6 +62,7 @@ def test_draft_ack_requires_exact_duplicate_and_keeps_deadline(
     assert record["ttl"] == 86400 - 1 and len(sink.documents) == 1 + publication
 
 
+@pytest.mark.teardown_pending
 @pytest.mark.parametrize("fault", ["expired", "foreign", "malformed"])
 def test_pending_receipts_fail_closed_without_logging_content(
     draft_api, monkeypatch, caplog, validator, fault

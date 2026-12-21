@@ -6,8 +6,11 @@ from dataclasses import replace
 
 import pytest
 
+from tests.contract.test_drafts import draft_access as draft_access
 from tests.integration.test_drafts import draft_store as draft_store
 from tests.integration.test_drafts import edit, operation
+from tests.unit.test_security import security as security
+from tests.unit.test_security import signing_key as signing_key
 
 
 @pytest.mark.parametrize("action", ["save", "update", "publish"])

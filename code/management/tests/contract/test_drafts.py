@@ -1,6 +1,7 @@
 """Synthetic draft access requires a bound browser session and current editor grant."""
 
 import asyncio
+import contextlib
 from dataclasses import replace
 from datetime import timedelta
 
@@ -23,32 +24,169 @@ def draft_access(security, draft_environments):
     return DraftAccess(identity=identity, authority=environment)
 
 
-@pytest.fixture
-def draft_api(draft_access, configuration_graph, validator):
+# The harness constant and its only reader of real time (FR-009 teardown).
+TEARDOWN_WATCHDOG_SECONDS = 10
+TEARDOWN_CLOCK_SECONDS = 2 + 60 + 2
+
+
+class OfflineSwitch:
+    """A fixture-owned audit sink's outage switch; unlike `monkeypatch`, it lasts to teardown."""
+
+    offline = False
+
+    def check_offline(self):
+        if self.offline:
+            raise RuntimeError("synthetic audit sink offline")
+
+
+def _idle(loop):
+    now = loop.time()
+    return not loop._ready and not any(
+        not handle.cancelled() and handle.when() <= now for handle in loop._scheduled
+    )
+
+
+class TeardownHarness:
+    """Runs a fixture's FR-009 teardown, disposes of its data and checks the expected outcome.
+
+    While teardown runs, the manual clock jumps to its earliest due time whenever the loop has
+    nothing else to do. A teardown that keeps the loop busy without waiting on the clock is cut
+    off by the real-time watchdog, which reports `teardown_unknown`.
+    """
+
+    def __init__(self, recovery, manual, dispose, *, expect_pending):
+        self.recovery = recovery
+        self.manual = manual
+        self.dispose = dispose
+        self.expect_pending = expect_pending
+        self.entered = False
+        self.outcome = None
+        self.count = None
+        self.elapsed = None
+        self.loop = None
+
+    @contextlib.asynccontextmanager
+    async def hosted(self):
+        """Start the schedule on the scenario's loop; teardown runs on exit."""
+        self.entered = True
+        self.recovery.start()
+        try:
+            yield self.recovery
+        finally:
+            await self.teardown()
+
+    async def teardown(self):
+        from management_app.observability import draft_alert
+
+        loop = self.loop = asyncio.get_running_loop()
+        started = self.manual.now()
+        task = loop.create_task(self.recovery.teardown())
+        try:
+            async with asyncio.timeout(TEARDOWN_WATCHDOG_SECONDS):
+                while not task.done():
+                    await asyncio.sleep(0)
+                    if _idle(loop) and (due := self.manual.next_due()) is not None:
+                        self.manual.advance(max(due - self.manual.now(), 0))
+            self.outcome, self.count = task.result()
+        except TimeoutError:
+            draft_alert("teardown_unknown")
+            self.outcome = "teardown_unknown"
+            unfinished = {t for t in (task, self.recovery._task) if t is not None and not t.done()}
+            for pending in unfinished:
+                pending.cancel()
+            if unfinished:
+                await asyncio.wait(unfinished, timeout=TEARDOWN_WATCHDOG_SECONDS)
+        except Exception:
+            draft_alert("teardown_unknown")
+            self.outcome = "teardown_unknown"
+        finally:
+            self.elapsed = self.manual.now() - started
+            self.dispose()
+
+    def finalize(self):
+        """The fixture's finalizer: tear down on a fresh loop if no scenario did, then verify."""
+        task = self.recovery._task
+        unfinished = task is not None and self.outcome is None
+        if self.outcome is None:
+            self.recovery._task = None
+            asyncio.run(self.teardown())
+        if unfinished:
+            pytest.fail("draft recovery started without completing teardown")
+        self.verify()
+
+    def verify(self):
+        expected = "teardown_pending" if self.expect_pending else "teardown_clean"
+        if self.outcome != expected:
+            pytest.fail(f"draft teardown ended {self.outcome}, expected {expected}")
+        if self.elapsed > TEARDOWN_CLOCK_SECONDS:
+            pytest.fail(f"draft teardown took {self.elapsed} s of clock time")
+
+
+def expects_pending(request):
+    return request.node.get_closest_marker("teardown_pending") is not None
+
+
+class HostedFixture(tuple):
+    """A fixture's usual tuple, which also carries its teardown harness."""
+
+    harness: TeardownHarness
+
+
+def hosted(values, harness):
+    result = HostedFixture(values)
+    result.harness = harness
+    return result
+
+
+def draft_host(access, configuration_graph, validator, *, expect_pending):
+    """The `draft_api` app: its lifespan shutdown runs only teardown, on the portal loop."""
     from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import GuardedConfigurationRepository
     from management_app.adapters.draft_repository import DraftRepository
     from management_app.composition import compose_synthetic_drafts
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 
-    env = draft_access.authority
+    env = access.authority
     writer = GuardedConfigurationRepository(env.container, validator)
     asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
     repo = DraftRepository(writer, env.clock, 3600, 86400)
 
-    class DraftSink(AuditContainerDouble, DisposableAuditSink):
+    class DraftSink(AuditContainerDouble, DisposableAuditSink, OfflineSwitch):
         async def create_item(self, *, body, retry_write):
+            self.check_offline()
             created = await super().create_item(body=body, retry_write=retry_write)
             self.documents[body["id"]]["_ts"] = int(env.clock())
             return created
 
     sink = DraftSink()
-    app = FastAPI()
-    drafts = compose_synthetic_drafts(app, draft_access, repo, sink, env.manual)
-    assert drafts.guard.access is draft_access
+
+    def dispose():
+        env.container.items.clear()
+        env.container.pending_receipts.clear()
+        getattr(env.container, "batches", []).clear()
+        sink.documents.clear()
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_):
+        yield
+        await harness.teardown()
+
+    app = FastAPI(lifespan=lifespan)
+    drafts = compose_synthetic_drafts(app, access, repo, sink, env.manual)
+    assert drafts.guard.access is access
+    harness = TeardownHarness(drafts.recovery, env.manual, dispose, expect_pending=expect_pending)
+    return app, sink, harness
+
+
+@pytest.fixture
+def draft_api(request, draft_access, configuration_graph, validator):
+    app, sink, harness = draft_host(
+        draft_access, configuration_graph, validator, expect_pending=expects_pending(request)
+    )
     with TestClient(app, base_url=ORIGIN) as client:
-        yield client, draft_access, sink
-    sink.documents.clear()
+        yield hosted((client, draft_access, sink), harness)
+    # Checked here, not in the lifespan, so a failure never depends on how TestClient reports it.
+    harness.verify()
 
 
 def headers(access, index=0):
@@ -489,6 +627,7 @@ def fill_pending(container, clock, count, owner="synthetic-owner"):
     )
 
 
+@pytest.mark.teardown_pending
 def test_capacity_refuses_every_mutation_once_without_reconciling(
     draft_api, validator, monkeypatch, caplog
 ):

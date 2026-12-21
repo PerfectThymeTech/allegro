@@ -151,7 +151,7 @@ without a runbook row.
   - Existing tests that use `Environment.clock` and `Environment.advance` still pass unchanged.
 
   **Docs**: links resolve, the diagram renders, and every new alert reason has a runbook row.
-- [ ] T019 [US3] Test regression 11 first. Then run the task and its teardown in the in-process draft fixtures only:
+- [X] T019 [US3] Test regression 11 first. Then run the task and its teardown in the in-process draft fixtures only:
   - the fixtures in `tests/integration/test_draft_recovery.py` run the startup pass, the periodic passes and teardown, through an async context that the scenario enters inside its own `asyncio.run`;
   - `draft_api` in `tests/contract/test_drafts.py` starts no task and runs only teardown (the final pass and the count) at the lifespan shutdown of the FastAPI app it creates, on the TestClient's portal loop, after the test body and every other client have finished; the app that `reopen()` in `tests/integration/test_drafts.py` builds starts no task and runs no teardown;
   - `draft_store` in `tests/integration/test_drafts.py` gets its own audit sink and the same async context, and builds the task through `compose_synthetic_drafts` with `draft_access` and an unserved `FastAPI()` app; if a scenario never entered it, the finalizer runs teardown in its own `asyncio.run` after the scenario's loop has closed; the finalizer fails a test that started the task without completing teardown;

@@ -15,7 +15,8 @@ from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
 
 
-def test_two_reviewers_update_and_publish_once_even_with_pending_audit(draft_api, monkeypatch):
+@pytest.mark.teardown_pending
+def test_two_reviewers_update_and_publish_once_even_with_pending_audit(draft_api):
     client, access, sink = draft_api
     auth, peer = headers(access), headers(access, 1)
     path = "/draft/v1"
@@ -36,10 +37,7 @@ def test_two_reviewers_update_and_publish_once_even_with_pending_audit(draft_api
     assert publish(client, peer, result.json()).status_code == 409
     fresh = client.get(path + "/review", headers=peer).json()
 
-    async def offline(**kwargs):
-        raise RuntimeError("private")
-
-    monkeypatch.setattr(sink, "create_item", offline)
+    sink.offline = True
     published = publish(client, peer, fresh)
     assert published.headers["X-Audit-Status"] == "pending"
     assert published.json()["publishedRevision"] == 3

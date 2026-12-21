@@ -9,7 +9,8 @@ ETag. It never uses `access`, reads a draft, owner marker or configuration graph
 session or TTL. Alerts carry fixed reason codes and at most a count.
 
 Only `compose_synthetic_drafts` builds this, over a `SyntheticPartition`; live composition never
-does, and nothing here starts the task.
+does, and nothing here starts the task. The in-process fixtures that start it, or that run only
+its teardown, end it through `teardown`.
 """
 
 import asyncio
@@ -35,6 +36,7 @@ from management_app.observability import draft_alert
 RETENTION_MINIMUM = 3600
 
 Outcome = Literal["delivered", "conflict", "pending", "skipped"]
+TeardownOutcome = Literal["teardown_clean", "teardown_pending", "teardown_unknown"]
 
 
 class RecoveryClock(Protocol):
@@ -129,6 +131,7 @@ class DraftRecovery:
         self.tenant_id = tenant_id
         self.parameters = parameters
         self._task: asyncio.Task[None] | None = None
+        self.torn_down = False
 
     async def _attempt(self, entry: PendingEntry) -> Outcome:
         # The store's cutoff is floor(deadline); the attempt's timeout keeps every call before it.
@@ -213,15 +216,45 @@ class DraftRecovery:
 
     def start(self) -> asyncio.Task[None]:
         """Start the schedule on the running loop without waiting for the first pass."""
-        if self._task is not None:
+        if self._task is not None or self.torn_down:
             raise RuntimeError("draft_recovery_started")
         self._task = asyncio.get_running_loop().create_task(self.run())
         return self._task
+
+    async def teardown(self) -> tuple[TeardownOutcome, int | None]:
+        """Stop the schedule, run one final pass and read the pending count: at most `t + B + t`.
+
+        Emits `teardown_clean`, `teardown_pending` with the count, or `teardown_unknown` when the
+        schedule would not stop or the count is unreadable. Disposal belongs to the fixture that
+        owns the partition and sink, and the task can never start again.
+        """
+        if self.torn_down:
+            raise RuntimeError("draft_recovery_torn_down")
+        self.torn_down = True
+        if not await self.cancel():
+            draft_alert("teardown_unknown")
+            return "teardown_unknown", None
+        await self.run_pass()
+        try:
+            async with self.clock.timeout(self.parameters.attempt):
+                count = await self.partition.pending_count()
+        except Exception:
+            draft_alert("teardown_unknown")
+            return "teardown_unknown", None
+        if count == 0:
+            draft_alert("teardown_clean")
+            return "teardown_clean", 0
+        draft_alert("teardown_pending", count=min(count, self.parameters.capacity))
+        return "teardown_pending", count
 
     async def cancel(self) -> bool:
         """Cancel the schedule; True once it has stopped within one attempt timeout."""
         task = self._task
         if task is None:
+            return True
+        if task.done():
+            if not task.cancelled():
+                task.exception()
             return True
         task.cancel()
         try:

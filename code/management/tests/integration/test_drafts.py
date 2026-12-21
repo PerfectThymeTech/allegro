@@ -131,7 +131,16 @@ def test_lost_commit_response_reconciles_by_operation_without_repeating_write(
     assert attempts == [4, 7] and len(sink.documents) == 2
 
 
-@pytest.mark.parametrize("fault", [None, "audit", "receipt", "missing", "mismatch"])
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        *(
+            pytest.param(fault, marks=pytest.mark.teardown_pending)
+            for fault in ("audit", "receipt", "missing", "mismatch")
+        ),
+    ],
+)
 def test_lost_publish_response_after_another_writer_advances_live(
     draft_api, validator, monkeypatch, fault
 ):
@@ -164,11 +173,7 @@ def test_lost_publish_response_after_another_writer_advances_live(
             store.items[revision["id"]]["createdBy"] = "other"
         raise TimeoutError("lost after commit")
 
-    async def unavailable(**kwargs):
-        raise RuntimeError
-
-    if fault == "audit":
-        monkeypatch.setattr(sink, "create_item", unavailable)
+    sink.offline = fault == "audit"
     monkeypatch.setattr(store, "execute_item_batch", advance_then_lose_response)
     result = publish(client, auth, review)
     (committed,) = attempts
@@ -462,7 +467,16 @@ def test_fresh_regrant_after_revocation(draft_api, validator, expired):
 
 
 @pytest.fixture(params=["local", "double"])
-def draft_store(request, validator, draft_environments):
+def draft_store(request, validator, draft_environments, draft_access):
+    from management_app.adapters.audit_repository import DisposableAuditSink
+    from tests.contract.test_drafts import (
+        OfflineSwitch,
+        TeardownHarness,
+        expects_pending,
+        hosted,
+    )
+    from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
     env = draft_environments[0]
     container = (
         env.container
@@ -472,11 +486,26 @@ def draft_store(request, validator, draft_environments):
     writer = GuardedConfigurationRepository(container, validator)
     owner = env.owners[0]
     scope = DraftScope(env.environment_ref, owner.tenant_id, owner.actor_id, "session")
-    try:
-        yield DraftRepository(writer, env.clock, 3600, 86400), scope, env
-    finally:
+    repo = DraftRepository(writer, env.clock, 3600, 86400)
+
+    class StoreSink(AuditContainerDouble, DisposableAuditSink, OfflineSwitch):
+        async def create_item(self, *, body, retry_write):
+            self.check_offline()
+            return await super().create_item(body=body, retry_write=retry_write)
+
+    sink = StoreSink()
+
+    def dispose():
         container.items.clear()
         container.pending_receipts.clear()
+        sink.documents.clear()
+
+    drafts = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual)
+    harness = TeardownHarness(
+        drafts.recovery, env.manual, dispose, expect_pending=expects_pending(request)
+    )
+    yield hosted((repo, scope, env), harness)
+    harness.finalize()
 
 
 def operation(env):
@@ -668,6 +697,7 @@ def test_update_keeps_the_saved_position_of_an_agent_the_draft_added(
     assert [change["kind"] for change in response.json()["changes"]] == ["Agent"]
 
 
+@pytest.mark.teardown_pending
 def test_overlap_is_scoped_and_never_includes_expired_keys(draft_store, configuration_graph):
     repo, scope, env = draft_store
 
