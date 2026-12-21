@@ -176,7 +176,7 @@ def private_host(url: str, ip: str, kind: str, answers: list[str] | None = None)
         "language": "cognitiveservices.azure.com",
         "blob": "blob.core.windows.net",
     }[kind]
-    require(re.fullmatch(r"https://[a-z0-9][a-z0-9-]{1,62}\." + re.escape(suffix), url))
+    require(re.fullmatch(r"https://[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\." + re.escape(suffix), url))
     host = url[8:]
     address = ipaddress.IPv4Address(ip)
     require(

@@ -33,11 +33,26 @@ def supervisor(worker):
     ("account", "suffix"),
     [("model", "openai.azure.com"), ("language", "cognitiveservices.azure.com")],
 )
-@pytest.mark.parametrize("length", [63, 64])
+@pytest.mark.parametrize("length", [1, 2, 63, 64])
 def test_synthetic_account_label_boundary_with_matching_dns(worker, account, suffix, length):
     host = "a" * length + "." + suffix
     args = ("https://" + host, "10.0.0.1", account, ["10.0.0.1"])
-    if length == 63:
+    if length in (2, 63):
+        assert worker.private_host(*args) == host
+    else:
+        with pytest.raises(ValueError, match="^synthetic_request_refused$"):
+            worker.private_host(*args)
+
+
+@pytest.mark.parametrize(
+    ("account", "suffix"),
+    [("model", "openai.azure.com"), ("language", "cognitiveservices.azure.com")],
+)
+@pytest.mark.parametrize(("label", "valid"), [("a-b", True), ("a-", False), ("-a", False)])
+def test_synthetic_account_label_ends_are_alphanumeric(worker, account, suffix, label, valid):
+    host = label + "." + suffix
+    args = ("https://" + host, "10.0.0.1", account, ["10.0.0.1"])
+    if valid:
         assert worker.private_host(*args) == host
     else:
         with pytest.raises(ValueError, match="^synthetic_request_refused$"):
