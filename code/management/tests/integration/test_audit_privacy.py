@@ -8,6 +8,91 @@ from uuid import uuid4
 
 import pytest
 
+from tests.contract.test_drafts import command, headers, publish
+from tests.contract.test_drafts import draft_access as draft_access
+from tests.contract.test_drafts import draft_api as draft_api
+from tests.unit.test_security import security as security
+from tests.unit.test_security import signing_key as signing_key
+
+
+@pytest.mark.parametrize("publication", [False, True])
+def test_draft_ack_requires_exact_duplicate_and_keeps_deadline(
+    draft_api, monkeypatch, caplog, publication
+):
+    client, access, sink = draft_api
+    env = access.authority
+    auth = headers(access)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+    if publication:
+        assert client.put(path, headers=auth, json=save).status_code == 200
+        view = client.get(path + "/review", headers=auth).json()
+    original = env.container.execute_item_batch
+
+    async def fail_ack(**kwargs):
+        if len(kwargs["batch_operations"]) == 1:
+            raise RuntimeError(PRIVATE_VALUE)
+        return await original(**kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(env.container, "execute_item_batch", fail_ack)
+        response = (
+            publish(client, auth, view)
+            if publication
+            else client.put(path, headers=auth, json=save)
+        )
+        assert response.status_code == 200 and response.headers["X-Audit-Status"] == "pending"
+    identifier = "draft-command-v1-" + view["operation"]
+    pending = env.container.items[identifier]
+    record = list(sink.documents.values())[-1]
+    assert record["_ts"] == int(env.clock())
+    actor = record["actor_ref"]
+    record["actor_ref"] = PRIVATE_VALUE
+    env.advance(timedelta(minutes=2))
+    assert client.get(path, headers=auth).headers["X-Audit-Status"] == "pending"
+    assert env.container.items[identifier] == pending
+    assert "conflict" in caplog.text and PRIVATE_VALUE not in caplog.text
+    assert pending["receipt"]["correlation_id"] in caplog.text
+    record["actor_ref"] = actor
+    assert "X-Audit-Status" not in client.get(path, headers=auth).headers
+    acknowledged = env.container.items[identifier]
+    assert acknowledged["acknowledged"] and acknowledged["ttl"] == 86400 - 120
+    assert acknowledged["receipt"] == pending["receipt"]
+    assert record["ttl"] == 86400 and len(sink.documents) == 1 + publication
+
+
+@pytest.mark.parametrize("fault", ["expired", "foreign", "malformed"])
+def test_pending_receipts_fail_closed_without_logging_content(
+    draft_api, monkeypatch, caplog, fault
+):
+    client, access, sink = draft_api
+    env = access.authority
+    auth = headers(access)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+
+    async def offline(**kwargs):
+        raise RuntimeError(PRIVATE_VALUE)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sink, "create_item", offline)
+        save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+        assert client.put(path, headers=auth, json=save).status_code == 200
+    item = env.container.items["draft-command-v1-" + view["operation"]]
+    if fault == "expired":
+        item["receipt"]["audit_deadline"] = (env.now + timedelta(seconds=1)).isoformat()
+        env.advance(timedelta(seconds=2))
+    elif fault == "foreign":
+        item["receipt"]["actor_ref"] = env.owners[1].actor_id
+    else:
+        item["receipt"]["summary"] = PRIVATE_VALUE
+    caplog.clear()
+    result = client.get(path, headers=auth)
+    assert result.status_code == 200 and result.headers["X-Audit-Status"] == "pending"
+    assert not sink.documents and not item.get("acknowledged")
+    assert "draft.audit" in caplog.text and PRIVATE_VALUE not in caplog.text + result.text
+
 
 @pytest.fixture
 def draft_receipt(draft_environments):

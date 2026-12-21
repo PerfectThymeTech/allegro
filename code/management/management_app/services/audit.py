@@ -104,6 +104,23 @@ def validate_retention(seconds: int) -> None:
         raise ValueError("reviewed_audit_retention_required")
 
 
+def publication_record(committed_revision: Document) -> AuditRecord:
+    try:
+        revision_id = committed_revision["id"]
+        return AuditRecord(
+            id="audit-" + revision_id,
+            timestamp=datetime.fromisoformat(committed_revision["createdAt"]),
+            action="configuration.publish",
+            outcome="success",
+            actor_ref=committed_revision["createdBy"],
+            revision_id=revision_id,
+            correlation_id=revision_id,
+            reason_code="revision_committed",
+        )
+    except KeyError, TypeError, ValueError:
+        raise ValueError("invalid_committed_revision_metadata") from None
+
+
 def revocation_record(authority: Document) -> AuditRecord:
     value = PermissionAuthority.model_validate_json(json.dumps(authority))
     if value.policy_version < 2:
@@ -132,21 +149,7 @@ class AuditService:
             raise RuntimeError("audit_store_unavailable") from None
 
     async def recover_publication(self, committed_revision: Document) -> bool:
-        try:
-            revision_id = committed_revision["id"]
-            record = AuditRecord(
-                id="audit-" + revision_id,
-                timestamp=datetime.fromisoformat(committed_revision["createdAt"]),
-                action="configuration.publish",
-                outcome="success",
-                actor_ref=committed_revision["createdBy"],
-                revision_id=revision_id,
-                correlation_id=revision_id,
-                reason_code="revision_committed",
-            )
-        except KeyError, TypeError, ValueError:
-            raise ValueError("invalid_committed_revision_metadata") from None
-        return await self.record(record)
+        return await self.record(publication_record(committed_revision))
 
     async def recover_security(self, committed_record: Document) -> bool:
         try:

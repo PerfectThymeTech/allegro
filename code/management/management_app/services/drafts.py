@@ -1,16 +1,19 @@
 """Save one editor section or restore a confirmed target, never a client-selected owner."""
 
+import asyncio
 import copy
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
-from management_app.adapters.audit_repository import CosmosAuditRepository, DraftAuditRepository
+from fastapi import HTTPException
+
+from management_app.adapters.audit_repository import AuditIdentityConflict, DraftAuditRepository
 from management_app.adapters.configuration_repository import Document, graph_document
 from management_app.adapters.draft_repository import DraftConflict, DraftRepository, DraftView
+from management_app.observability import draft_alert
 from management_app.security import DraftAccess, DraftScope
-from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.configuration_validation import (
     GRAPH_FIELDS,
@@ -20,6 +23,8 @@ from management_app.services.draft_changes import COLLECTIONS, compare, reconcil
 from management_app.services.graph_view import unreachable
 
 COMMON = {"operation", "version", "liveEtag", "action"}
+RECOVERY_LIMIT = 8
+DELIVERY_SECONDS = 2
 
 
 def restore(view: DraftView, target: str) -> Document:
@@ -71,6 +76,47 @@ class DraftService:
     access: DraftAccess
     repository: DraftRepository
     audit: DraftAuditRepository
+
+    async def _deliver(self, scope: DraftScope, operation: str) -> bool:
+        correlation = None
+        try:
+            async with asyncio.timeout(DELIVERY_SECONDS):
+                stored = await self.repository.command(scope, operation)
+                if stored.acknowledged:
+                    return True
+                receipt = stored.receipt
+                correlation = receipt.correlation_id
+                revision = None
+                if receipt.action == "draft.publish":
+                    revision = await self.repository.writer.read_revision(receipt.revision_id)
+                    if revision is None:
+                        raise AuditIdentityConflict()
+                self.access.recheck(scope)
+                await self.audit.append(receipt, revision=revision)
+                self.access.recheck(scope)
+                await self.repository.acknowledge(stored)
+                return True
+        except AuditIdentityConflict:
+            draft_alert("conflict", correlation)
+        except HTTPException:
+            raise
+        except Exception:
+            draft_alert("pending", correlation)
+        return False
+
+    async def _recover(self, scope: DraftScope) -> bool:
+        operations, pending = self.repository.pending(scope, RECOVERY_LIMIT)
+        try:
+            async with asyncio.timeout(1):
+                for operation in operations:
+                    self.access.recheck(scope)
+                    if not await self._deliver(scope, operation):
+                        pending = True
+        except TimeoutError:
+            pending = True
+        if pending:
+            draft_alert("backlog")
+        return pending
 
     def response(self, view: DraftView) -> Document:
         now = datetime.fromtimestamp(self.repository.clock(), UTC)
@@ -143,23 +189,15 @@ class DraftService:
             command["operation"],
             recheck=self.access.recheck,
         )
-        audit = AuditService(
-            repository=CosmosAuditRepository(
-                container=self.audit.container, retention_seconds=self.repository.audit_seconds
-            )
-        )
-        pending = False
-        try:
-            await audit.recover_publication(revision)
-        except Exception:
-            pending = True
+        pending = not await self._deliver(scope, command["operation"])
         self.access.recheck(scope)
         return {"publishedRevision": revision["revisionNumber"], "liveEtag": etag}, pending
 
     async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
         view = await self.repository.load(scope)
-        pending = False
-        if command is not None:
+        if command is None:
+            pending = await self._recover(scope)
+        else:
             if not all(isinstance(command.get(key), str) for key in COMMON):
                 raise ValueError("invalid_command")
             self.repository.check_version(
@@ -202,10 +240,7 @@ class DraftService:
                 action,
                 recheck=self.access.recheck,
             )
-            try:
-                await self.audit.append(receipt)
-            except Exception:
-                pending = True
+            pending = not await self._deliver(scope, receipt.operation_id)
             view = await self.repository.load(scope)
         self.access.recheck(scope)
         return self.response(view), pending

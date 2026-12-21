@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 from time import monotonic
 from typing import Literal
 from uuid import uuid4
@@ -14,6 +15,7 @@ from azure.cosmos.exceptions import CosmosBatchOperationError
 from pydantic import Field
 
 from management_app.adapters.configuration_repository import (
+    COMMAND_PREFIX,
     BatchOperation,
     Document,
     GuardedConfigurationRepository,
@@ -49,6 +51,16 @@ class StoredDraft(ConfigurationModel):
     created: datetime
     expires: datetime
     ttl: int = Field(gt=0)
+    etag: str = Field(alias="_etag", pattern=r'^"[^"]+"$')
+
+
+class StoredCommand(ConfigurationModel):
+    id: str
+    organizationId: Literal["default"]
+    owner: str
+    receipt: DraftReceipt
+    ttl: int = Field(gt=0)
+    acknowledged: bool = False
     etag: str = Field(alias="_etag", pattern=r'^"[^"]+"$')
 
 
@@ -233,6 +245,48 @@ class DraftRepository:
             self._version(key, owner_tag, stored.etag, int(now)),
         )
 
+    def pending(self, scope: DraftScope, limit: int) -> tuple[list[str], bool]:
+        index = self.writer.container.pending_receipts.get(owner_key(scope))
+        if not index:
+            return [], False
+        keys = list(islice(index, limit))
+        # Rotate even if the first delivery consumes the whole recovery budget.
+        index.move_to_end(keys[0])
+        return [key.removeprefix(COMMAND_PREFIX) for key in keys], len(index) > limit
+
+    async def command(self, scope: DraftScope, operation: str) -> StoredCommand:
+        identifier = COMMAND_PREFIX + operation
+        item = await self.writer._read(identifier)
+        if item is None:
+            raise RuntimeError("draft_receipt_unavailable")
+        try:
+            stored = StoredCommand.model_validate_json(encoded(item))
+            receipt = stored.receipt
+            if (
+                stored.id != identifier
+                or stored.owner != owner_key(scope)
+                or receipt.actor_ref != scope.actor_id
+                or receipt.operation_id != operation
+                or receipt.outcome != "success"
+                or stored.ttl > self.audit_seconds
+            ):
+                raise ValueError
+            receipt.remaining_ttl(self.clock(), self.audit_seconds)
+        except ValueError, TypeError:
+            raise RuntimeError("invalid_draft_receipt") from None
+        return stored
+
+    async def acknowledge(self, stored: StoredCommand) -> None:
+        ttl = stored.receipt.remaining_ttl(self.clock(), self.audit_seconds)
+        item = stored.model_dump(mode="json", exclude={"etag"}) | {"acknowledged": True, "ttl": ttl}
+        responses = await self.writer.container.execute_item_batch(
+            batch_operations=[conditional(item, stored.etag)],
+            partition_key="default",
+            retry_write=0,
+        )
+        if len(responses) != 1 or not isinstance(responses[0].get("eTag"), str):
+            raise RuntimeError("invalid_draft_acknowledgement")
+
     def _receipt(
         self,
         view: DraftView,
@@ -266,7 +320,7 @@ class DraftRepository:
         else:
             raise ValueError("empty_draft")
         outbox = {
-            "id": "draft-command-v1-" + receipt.operation_id,
+            "id": COMMAND_PREFIX + receipt.operation_id,
             "organizationId": "default",
             "owner": key,
             "receipt": receipt.model_dump(mode="json"),
@@ -293,10 +347,10 @@ class DraftRepository:
         receipt = self._receipt(view, operation, "draft.publish", view.base["id"], now)
 
         def consume(revision_id: str) -> list[BatchOperation]:
+            nonlocal receipt
             check()
-            return self._mutation(
-                view, receipt.model_copy(update={"revision_id": revision_id}), None
-            )
+            receipt = receipt.model_copy(update={"revision_id": revision_id})
+            return self._mutation(view, receipt, None)
 
         check()
         try:
@@ -311,7 +365,12 @@ class DraftRepository:
             # The configuration writer masks adapter exceptions. Revalidate the lease
             # to distinguish a revoked session or expired review from a store failure.
             check()
-            raise
+            stored = await self.command(view.scope, operation)
+            if stored.receipt != receipt:
+                raise DraftConflict from None
+            publication, _ = await self.writer.observe()
+            if publication[0]["id"] != receipt.revision_id:
+                raise DraftConflict from None
         if publication is None:
             raise DraftConflict
         return publication
@@ -374,4 +433,9 @@ class DraftRepository:
             if error.status_code in (409, 412):
                 raise DraftConflict from None
             raise RuntimeError("draft_store_unavailable") from None
+        except OSError, RuntimeError:
+            if recheck is not None:
+                recheck(scope)
+            if (await self.command(scope, operation)).receipt != receipt:
+                raise DraftConflict from None
         return receipt

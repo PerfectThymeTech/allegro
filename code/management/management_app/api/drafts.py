@@ -13,7 +13,7 @@ from management_app.api.configuration import (
     publication_condition,
     read_graph,
 )
-from management_app.observability import sanitize_correlation_id
+from management_app.observability import draft_alert, sanitize_correlation_id
 from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.drafts import COMMON, DraftService
 
@@ -48,6 +48,8 @@ def create_router(service: DraftService) -> APIRouter:
                     headers["X-Audit-Status"] = "pending" if pending else "recorded"
                 response = JSONResponse(body, headers=headers)
         except HTTPException as error:
+            if error.status_code in (401, 403):
+                draft_alert("denied")
             response = problem(
                 error.status_code if error.status_code in ERROR_CODES else 503, correlation
             )

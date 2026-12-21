@@ -7,6 +7,8 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from management_app.adapters.configuration_repository import (
     MARKER,
@@ -14,12 +16,175 @@ from management_app.adapters.configuration_repository import (
     SyntheticPartition,
 )
 from management_app.adapters.draft_repository import DraftConflict, DraftRepository
+from management_app.composition import compose_synthetic_drafts
 from management_app.security import DraftScope
-from tests.contract.test_drafts import command, headers
+from tests.contract.test_drafts import command, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
 from tests.contract.test_drafts import draft_api as draft_api
+from tests.unit.test_security import ORIGIN
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
+
+
+def reopen(access, validator, sink):
+    env = access.authority
+    writer = GuardedConfigurationRepository(env.container, validator)
+    app = FastAPI()
+    compose_synthetic_drafts(app, access, DraftRepository(writer, env.clock, 3600, 86400), sink)
+    return TestClient(app, base_url=ORIGIN)
+
+
+@pytest.mark.parametrize("finish", ["discard", "publish"])
+def test_restart_recovers_only_owner_receipts_without_touching_newer_work(
+    draft_api, validator, monkeypatch, finish, caplog
+):
+    client, access, sink = draft_api
+    env = access.authority
+    auth = headers(access)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+    private = "synthetic unpublished prompt"
+    graph = copy.deepcopy(view["graph"])
+    graph["agents"][3]["prompt"] = private
+
+    async def unavailable(**kwargs):
+        raise RuntimeError(private)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sink, "create_item", unavailable)
+        for edit_graph in (graph, view["graph"], graph):
+            result = client.put(path, headers=auth, json=command(view, graph=edit_graph))
+            assert result.headers["X-Audit-Status"] == "pending"
+            view = result.json()
+            assert len(view["changes"]) == (edit_graph is graph)
+        if finish == "publish":
+            review = client.get(path + "/review", headers=auth).json()
+            result = publish(client, auth, review)
+            assert result.json()["publishedRevision"] == 2
+            assert publish(client, auth, review).status_code == 409
+        else:
+            discard = command(view, action="discard", target="all", confirm="all")
+            result = client.put(path, headers=auth, json=discard)
+        assert result.headers["X-Audit-Status"] == "pending"
+        empty = client.get(path, headers=auth).json()
+        assert not empty["changes"]
+        newer = command(empty, conversationSettings={"voiceInstructions": "private voice"})
+        saved = client.put(path, headers=auth, json=newer).json()
+    assert not sink.documents and "draft.audit" in caplog.text
+
+    def work():
+        return {k: v for k, v in env.container.items.items() if not k.startswith("draft-command-")}
+
+    before = copy.deepcopy(work())
+    env.advance(timedelta(minutes=5))
+    with reopen(access, validator, sink) as restarted:
+        assert restarted.get(path, headers=headers(access, 1)).status_code == 200
+        assert not sink.documents
+        assert restarted.get(path, headers=headers(access)).json()["changes"] == saved["changes"]
+        assert len(sink.documents) == 5
+        actions = [row["action"] for row in sink.documents.values()]
+        assert actions.count("draft.save") == 4
+        assert ("configuration.publish" if finish == "publish" else "draft.discard") in actions
+        assert {row["actor_ref"] for row in sink.documents.values()} == {env.owners[0].actor_id}
+        assert {row["ttl"] for row in sink.documents.values()} == {86400 - 300}
+        assert work() == before
+        batches = len(env.container.batches)
+        monkeypatch.setattr(sink, "create_item", unavailable)
+        assert "X-Audit-Status" not in restarted.get(path, headers=auth).headers
+        assert len(env.container.batches) == batches
+        denied = restarted.put(path, headers=auth | {"X-CSRF-Token": "wrong"}, json=newer)
+        assert denied.status_code == 403
+    for sentinel in (private, "private voice", "voiceInstructions"):
+        assert sentinel not in repr(sink.documents) + caplog.text + denied.text
+
+
+def test_lost_commit_response_reconciles_by_operation_without_repeating_write(
+    draft_api, monkeypatch
+):
+    client, access, sink = draft_api
+    store = access.authority.container
+    original = store.execute_item_batch
+    auth = headers(access)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+    attempts = []
+
+    async def lose_response(**kwargs):
+        result = await original(**kwargs)
+        if len(result) > 1:
+            attempts.append(len(result))
+            raise TimeoutError("lost after commit")
+        return result
+
+    monkeypatch.setattr(store, "execute_item_batch", lose_response)
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put(path, headers=auth, json=save).status_code == 200
+    review = client.get(path + "/review", headers=auth).json()
+    result = publish(client, auth, review)
+    assert result.json()["publishedRevision"] == 2
+    assert result.headers["X-Audit-Status"] == "recorded"
+    assert publish(client, auth, review).status_code == 409
+    assert attempts == [4, 7] and len(sink.documents) == 2
+
+
+def test_slow_acknowledgement_does_not_turn_a_commit_into_a_failed_save(draft_api, monkeypatch):
+    from management_app.services import drafts
+
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+
+    async def stall(*args):
+        await asyncio.Event().wait()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(drafts, "DELIVERY_SECONDS", 0.1)
+        patch.setattr(DraftRepository, "acknowledge", stall)
+        response = client.put(path, headers=auth, json=save)
+        assert response.status_code == 200 and response.headers["X-Audit-Status"] == "pending"
+    recovered = client.get(path, headers=auth)
+    assert recovered.json()["changes"] == response.json()["changes"]
+    assert "X-Audit-Status" not in recovered.headers and len(sink.documents) == 1
+
+
+def test_recovery_batch_is_bounded_and_drains_on_later_loads(draft_api, monkeypatch, caplog):
+    from management_app.services.drafts import RECOVERY_LIMIT
+
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+
+    async def offline(**kwargs):
+        raise RuntimeError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sink, "create_item", offline)
+        for n in range(RECOVERY_LIMIT + 1):
+            save = command(view, conversationSettings={"idleTimeoutSeconds": 45 + n % 2})
+            view = client.put(path, headers=auth, json=save).json()
+    caplog.clear()
+    original = sink.create_item
+    failures = set()
+
+    async def block_first_batch(**kwargs):
+        operation = kwargs["body"]["operation_id"]
+        if len(failures) < RECOVERY_LIMIT or operation in failures:
+            failures.add(operation)
+            raise RuntimeError
+        return await original(**kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sink, "create_item", block_first_batch)
+        assert client.get(path, headers=auth).headers["X-Audit-Status"] == "pending"
+        assert len(failures) == RECOVERY_LIMIT and not sink.documents
+        assert "backlog" in caplog.text
+        assert client.get(path, headers=auth).headers["X-Audit-Status"] == "pending"
+        assert len(sink.documents) == 1
+    assert "X-Audit-Status" not in client.get(path, headers=auth).headers
+    assert len(sink.documents) == RECOVERY_LIMIT + 1
 
 
 def test_two_editors_restore_discard_and_audit_only_accepted_work(draft_api):
@@ -89,13 +254,14 @@ def draft_store(request, validator, draft_environments):
         yield DraftRepository(writer, env.clock, 3600, 86400), scope, env
     finally:
         container.items.clear()
+        container.pending_receipts.clear()
 
 
 def operation(env):
     return f"{env.now.date()}-{uuid4().hex}"
 
 
-def test_review_requires_complete_fresh_choices_and_preserves_live(draft_api, validator):
+def test_review_requires_complete_fresh_choices_and_preserves_live(draft_api, validator, caplog):
     client, access, sink = draft_api
     auth = headers(access)
     path = "/draft/v1"
@@ -127,6 +293,11 @@ def test_review_requires_complete_fresh_choices_and_preserves_live(draft_api, va
     assert updated["changes"][0]["after"] == 45
     assert asyncio.run(writer.read_active()) == live
     assert len(sink.documents) == 2
+    assert {record["action"] for record in sink.documents.values()} == {
+        "draft.save",
+        "draft.update",
+    }
+    assert "idleTimeoutSeconds" not in caplog.text + repr(sink.documents)
 
 
 def test_update_cannot_leave_a_dangling_agent(draft_api, validator):

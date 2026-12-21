@@ -15,7 +15,12 @@ from typing import Protocol
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from management_app.adapters.configuration_repository import COSMOS_METADATA, Document
-from management_app.services.audit import AuditRecord, DraftReceipt, validate_retention
+from management_app.services.audit import (
+    AuditRecord,
+    DraftReceipt,
+    publication_record,
+    validate_retention,
+)
 from management_app.services.configuration_validation import encoded
 
 
@@ -84,16 +89,27 @@ class DraftAuditRepository:
         self._retention = retention_seconds
         self._clock = clock
 
-    async def append(self, receipt: DraftReceipt) -> bool:
+    async def append(self, receipt: DraftReceipt, *, revision: Document | None = None) -> bool:
         receipt = DraftReceipt.model_validate(receipt)
         now = self._clock()
         ttl = receipt.remaining_ttl(now, self._retention)
-        document = receipt.model_dump(mode="json") | {
-            "id": receipt.audit_id,
-            "organizationId": "default",
-            "dayBucket": receipt.timestamp.date().isoformat(),
-            "ttl": ttl,
-        }
+        if revision is None:
+            document = receipt.model_dump(mode="json") | {
+                "id": receipt.audit_id,
+                "organizationId": "default",
+            }
+            timestamp = receipt.timestamp
+        else:
+            record = publication_record(revision)
+            if (
+                receipt.action != "draft.publish"
+                or record.actor_ref != receipt.actor_ref
+                or record.revision_id != receipt.revision_id
+            ):
+                raise AuditIdentityConflict()
+            document = record.model_dump(mode="json", by_alias=True)
+            timestamp = record.timestamp
+        document.update(dayBucket=timestamp.date().isoformat(), ttl=ttl)
         try:
             stored = await _create_or_read(self.container, document)
         except Exception:

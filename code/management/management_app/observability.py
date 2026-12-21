@@ -218,6 +218,26 @@ def sanitize_correlation_id(value: str | None) -> str:
     return uuid4().hex
 
 
+def draft_alert(reason: str, correlation: str | None = None) -> None:
+    """Report synthetic audit failures without request fields, target IDs or exception data."""
+    if reason not in {"pending", "backlog", "conflict", "denied"}:
+        raise ValueError("unsafe_draft_reason")
+    context = trace.get_current_span().get_span_context()
+    event = {
+        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "severity": "ERROR",
+        "service": "management",
+        "environment": "local",
+        "event": "draft.audit",
+        "outcome": "failure",
+        "reason_code": reason,
+        "correlation_id": sanitize_correlation_id(correlation),
+        "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
+        "span_id": format(context.span_id, "016x") if context.is_valid else "",
+    }
+    logging.getLogger("management.events").error(json.dumps(event))
+
+
 class MemoryExporter(SpanExporter):
     def __init__(self) -> None:
         self._spans: deque[ReadableSpan] = deque(maxlen=512)

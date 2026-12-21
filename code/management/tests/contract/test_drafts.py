@@ -34,7 +34,14 @@ def draft_api(draft_access, configuration_graph, validator):
     writer = GuardedConfigurationRepository(env.container, validator)
     asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
     repo = DraftRepository(writer, env.clock, 3600, 86400)
-    sink = AuditContainerDouble()
+
+    class DraftSink(AuditContainerDouble):
+        async def create_item(self, *, body, retry_write):
+            created = await super().create_item(body=body, retry_write=retry_write)
+            self.documents[body["id"]]["_ts"] = int(env.clock())
+            return created
+
+    sink = DraftSink()
     app = FastAPI()
     guard = compose_synthetic_drafts(app, draft_access, repo, sink)
     assert guard.access is draft_access
@@ -112,7 +119,10 @@ def test_publish_rechecks_entitlement_at_commit_and_retains_draft(draft_api, mon
     decisions = iter([True, True, False])
     monkeypatch.setattr(access.authority, "authorized", lambda _: next(decisions, False))
     assert publish(client, auth, review).status_code in (401, 403)
-    assert len(access.authority.container.batches) == 2
+    batches = access.authority.container.batches
+    assert [len(batch) for batch in batches] == [4, 4, 1]
+    assert batches[-1][0][1][0] == "draft-command-v1-" + save["operation"]
+    assert batches[-1][0][1][1]["acknowledged"] is True
 
 
 def test_later_save_invalidates_review_without_losing_newer_work(draft_api):

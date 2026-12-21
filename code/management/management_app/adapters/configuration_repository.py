@@ -13,6 +13,7 @@ import copy
 import hashlib
 import json
 import re
+from collections import OrderedDict
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -535,6 +536,7 @@ class CosmosConfigurationRepository:
 
 
 MARKER = "draft-publication-v1"
+COMMAND_PREFIX = "draft-command-v1-"
 
 
 @dataclass
@@ -547,6 +549,9 @@ class SyntheticPartition:
     setup: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
     version_key: bytes = field(default_factory=lambda: uuid4().bytes, init=False, repr=False)
+    pending_receipts: dict[str, OrderedDict[str, None]] = field(
+        default_factory=dict, init=False, repr=False
+    )
 
     async def read_item(
         self, *, item: str, partition_key: str, initial_headers: dict[str, str]
@@ -565,11 +570,21 @@ class SyntheticPartition:
             }
             if self.guarded and "active" in ids and MARKER not in ids:
                 raise RuntimeError("unguarded_publication")
-            return await self._batch(
+            results = await self._batch(
                 batch_operations=batch_operations,
                 partition_key=partition_key,
                 retry_write=retry_write,
             )
+            # Model an owner-scoped pending index under the same lock as the synthetic batch.
+            for key in ids:
+                if key.startswith(COMMAND_PREFIX):
+                    item = self.items[key]
+                    pending = self.pending_receipts.setdefault(item["owner"], OrderedDict())
+                    if item.get("acknowledged"):
+                        pending.pop(key, None)
+                    else:
+                        pending[key] = None
+            return results
 
     async def _batch(
         self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int

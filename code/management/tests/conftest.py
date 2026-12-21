@@ -244,6 +244,7 @@ def draft_environments():
     finally:
         for environment in environments:
             environment.container.items.clear()
+            environment.container.pending_receipts.clear()
             environment.container.batches.clear()
             environment.grants.clear()
 

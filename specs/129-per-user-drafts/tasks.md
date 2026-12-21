@@ -62,7 +62,7 @@ reviews and publishes R15 exactly once (SC-002–003).
 Checkpoint: save then revert leaves two attributable actions and zero changes;
 recovery after a lost response never repeats publication (SC-001–002).
 
-- [ ] T011 [US3] Inject outages and content sentinels in `tests/integration/test_audit_privacy.py` and `tests/integration/test_drafts.py`; complete bounded pending-receipt recovery, acknowledgement and safe diagnostics in `management_app/services/drafts.py`, `management_app/adapters/draft_repository.py`, `management_app/services/audit.py` and `management_app/observability.py` (FR-003, FR-009).
+- [X] T011 [US3] Inject outages and content sentinels in `tests/integration/test_audit_privacy.py` and `tests/integration/test_drafts.py`; complete bounded pending-receipt recovery, acknowledgement and safe diagnostics in `management_app/services/drafts.py`, `management_app/adapters/draft_repository.py`, `management_app/services/audit.py` and `management_app/observability.py` (FR-003, FR-009).
   **Test**: save, revert, discard, update, denial and publish expose metadata only. Restart and retry recover once after discard or publication without extending retention, republishing or deleting newer work.
 
 ## Phase 6: Cross-cutting verification
