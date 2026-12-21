@@ -32,6 +32,14 @@ GRAPH = "https://graph.microsoft.com/v1.0"
 ARM = "https://management.azure.com"
 REVISION_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 READY_REVISION_STATES = ("Running", "RunningAtMaxScale", "Processing")
+SUPPORTED_RUNNING_STATES = (
+    *READY_REVISION_STATES,
+    "Stopped",
+    "Failed",
+    "Degraded",
+    "Activating",
+    "ActivationFailed",
+)
 MAX_REVISION_PAGES = 100
 IMAGE_REPOSITORY = r"[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9][A-Za-z0-9._-]*)+"
 IMAGE_REFERENCE = re.compile(
@@ -348,14 +356,7 @@ def revision_health(state: dict[str, Any]) -> tuple[bool, str]:
     reasons = []
     if health in ("Healthy", "Unhealthy", "None", "Unknown"):
         reasons.append(health)
-    if running in (
-        *READY_REVISION_STATES,
-        "Stopped",
-        "Failed",
-        "Degraded",
-        "Activating",
-        "ActivationFailed",
-    ):
+    if running in SUPPORTED_RUNNING_STATES:
         reasons.append(running)
     return healthy, "/".join(reasons) or "unknown"
 

@@ -321,7 +321,9 @@ def test_invalid_pagination_or_weight_discards_partial_recipients(report, proble
     )
 
 
-@pytest.mark.parametrize("problem", ["missing", "denied", "malformed", "conflict", "wrong-name"])
+@pytest.mark.parametrize(
+    "problem", ["missing", "denied", "malformed", "conflict", "wrong-name", "running-state"]
+)
 def test_invalid_named_evidence_cannot_be_hidden_by_a_later_healthy_sample(report, problem):
     case = report.make_case("healthy")
     path = report.APPS["runtime"] + "/revisions/runtime--1"
@@ -334,6 +336,8 @@ def test_invalid_named_evidence_cannot_be_hidden_by_a_later_healthy_sample(repor
         del sample.body["properties"]["healthState"]
     elif problem == "conflict":
         sample.body["properties"]["trafficWeight"] = 100
+    elif problem == "running-state":
+        sample.body["properties"]["runningState"] = "not-a-valid-running-state"
     else:
         sample.body["name"] = "runtime--0"
     result = report.evaluate(case)

@@ -197,7 +197,10 @@ class Replay:
                 "healthState" in fields
                 and fields["healthState"] not in ("Healthy", "Unhealthy", "Unknown", "None")
             )
-            or ("runningState" in fields and not isinstance(fields["runningState"], str))
+            or (
+                "runningState" in fields
+                and fields["runningState"] not in checker.SUPPORTED_RUNNING_STATES
+            )
             or (checker.revision_reason(state) and checker.revision_health(state)[0])
         ):
             raise ValueError
