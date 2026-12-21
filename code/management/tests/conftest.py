@@ -6,7 +6,9 @@ import json
 import os
 import sys
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -202,6 +204,48 @@ def capability_graph_document() -> dict:
 @pytest.fixture
 def capability_graph() -> dict:
     return capability_graph_document()
+
+
+@pytest.fixture
+def draft_environments():
+    from management_app.security import Principal
+    from tests.integration.test_configuration_persistence import ContainerDouble
+    from tests.unit.test_security import TENANT
+
+    start = datetime(2030, 1, 1, tzinfo=UTC)
+    expiry = int((start + timedelta(hours=1)).timestamp())
+    owners = tuple(
+        Principal(str(uuid4()), TENANT, expiry, ("Configuration.Manager",)) for _ in range(2)
+    )
+
+    class Environment:
+        def __init__(self, reference):
+            self.environment_ref = reference
+            self.owners = owners
+            self.container = ContainerDouble()
+            self.now = start
+            self.grants = {(owner.tenant_id, owner.actor_id) for owner in owners}
+
+        def authorized(self, principal):
+            return (principal.tenant_id, principal.actor_id) in self.grants
+
+        def revoke(self, principal):
+            self.grants.discard((principal.tenant_id, principal.actor_id))
+
+        def clock(self):
+            return self.now.timestamp()
+
+        def advance(self, duration):
+            self.now += duration
+
+    environments = Environment("draft-fixture-one"), Environment("draft-fixture-two")
+    try:
+        yield environments
+    finally:
+        for environment in environments:
+            environment.container.items.clear()
+            environment.container.batches.clear()
+            environment.grants.clear()
 
 
 @pytest.fixture(scope="session")

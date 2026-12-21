@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -88,3 +88,5 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — Revalidated all 13 unchecked tasks after the handoff update. T005/T009 cover every writer and T013 covers disabled parity through rollback. No task or scope change. Existing maintenance and persistence suites: 43 passed; not implementation or live evidence.
 - 2026-12-21 — Analyze passed after 3 passes on [8b45fce](https://github.com/PerfectThymeTech/allegro/commit/8b45fce38c02372833e96771268df18ca42f5e78). A1 resolved by the verified #298 handoff and conditional X proposal; A2 remains covered by T005/T009. 14/14 mapped, 16/16 checklist items, no unresolved findings or accepted risks. Awaiting one explicit intent and review-timing decision. No deferrals granted; all 13 tasks and merge evidence pending.
 - 2026-12-21 — approved for implementation by @marvinbuss in [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897677535): synthetic-only spec, plan and T001–T013 at 8b45fce38c02372833e96771268df18ca42f5e78, checklist 16/16. Explicit X deferral of identity/security, data/privacy and management/platform design reviews to #298 under the decision above. No other deferrals or live authorization.
+- 2026-12-21 — implement session: T001 (Phase 1: Setup)
+- 2026-12-21 — T001: 98 targeted management tests passed in the disposable workspace (composition, entry point, persistence, default prompts). Two synthetic owners and stores; isolated revocation, clock and reopen checks. Ordinary composition: nine application pages, 12 API paths, both draft reads absent, no new async Cosmos client, two three-operation batches for bootstrap and publish, no write on stale retry. T005/T009 and T013 evidence remains mandatory.

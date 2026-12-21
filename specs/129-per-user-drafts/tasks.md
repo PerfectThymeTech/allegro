@@ -21,7 +21,7 @@ Checks from [Project checks](../../.github/workflows/ci.yml) and the
 
 ## Phase 1: Setup
 
-- [ ] T001 Extend `tests/conftest.py` and `tests/integration/test_management_composition.py` with synthetic owners, two isolated environments, a revocable authority and a controllable clock. Capture the existing shell and publication baseline without draft dependencies (SC-005).
+- [X] T001 Extend `tests/conftest.py` and `tests/integration/test_management_composition.py` with synthetic owners, two isolated environments, a revocable authority and a controllable clock. Capture the existing shell and publication baseline without draft dependencies (SC-005).
   **Test**: ordinary composition exposes only existing routes and creates no draft clients.
 
 ## Phase 2: Foundations
