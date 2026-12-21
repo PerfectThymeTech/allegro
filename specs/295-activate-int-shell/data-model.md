@@ -2,7 +2,10 @@
 
 One revision binds an immutable management image, shell choice, nonsecret
 settings and reviewed fingerprint. No new account, session field or persistent
-record. A request cannot change that binding.
+record. A request cannot change that binding. The table defines the optional
+string `application.management_shell` within `app_environment`. The existing
+`application.shell_v2` group remains separate; its fields and the derived
+environment code follow the [display contract](../127-app-shell-v2/contracts/shell.md).
 
 | Proposed selection | Required inputs | Serving result |
 | --- | --- | --- |
