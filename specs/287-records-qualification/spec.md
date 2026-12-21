@@ -40,6 +40,14 @@ FR-003, FR-004, FR-008, FR-009 and SC-004 now carry them.
   production-representative qualification before activation. #182's owner
   records the #118 amendment; T007 and T009 integrate only a #182 pin that
   carries it (FR-006, FR-009).
+- Q: How may the mandatory production-representative qualification turn
+  recording on without itself being an activation? → A: Option A (analysis
+  P2, answered by @marvinbuss in the live session). Only in an isolated test
+  deployment under Constitution VIII (isolated state, synthetic data, no
+  caller audience, cleanup demonstrated), created by the workflow the
+  activation policy names, never in a checked-in environment; it binds to
+  the candidate's digest and configuration fingerprint as inputs (FR-008,
+  FR-009).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -150,9 +158,13 @@ substituted image or approval for another audience.
   Neither merge, publication, general deployment approval nor passing
   evidence substitutes for that decision. Before authorization, also require
   a passing production-representative qualification of the same candidate
-  (published image digest and effective configuration) against the same
-  limits; it is a live operation needing its own prior authorization and
-  reviews, and missing or unverifiable evidence refuses activation. Record independent reviews and applicable
+  (published image digest and effective configuration fingerprint, taken as
+  inputs) against the same limits; it is a live operation needing its own
+  prior authorization and reviews, and missing or unverifiable evidence
+  refuses activation. That run is not an activation: it may turn recording on
+  only in an isolated test deployment (Constitution VIII: isolated state,
+  synthetic data, no caller audience, cleanup demonstrated) created by the
+  workflow the activation policy names, never in a checked-in environment. Record independent reviews and applicable
   live checks separately, with owner, target and revision. Any affected live
   operation or trial requires its own prior authorization and applicable reviews.
 

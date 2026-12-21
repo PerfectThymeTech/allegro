@@ -2,7 +2,7 @@
 feature: 287-records-qualification
 gate: analyze
 round: 12
-status: open
+status: answered
 ---
 
 # Open questions: analyze round 12

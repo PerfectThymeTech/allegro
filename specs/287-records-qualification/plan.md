@@ -263,5 +263,8 @@ resolved above. Nonblocking notes, by review (R runtime, D delivery, S security)
   the production-representative qualification run (environment, workload,
   result schema and its own authorization and reviews) and, in one reviewed
   change, adds its format-specific verifier, tests, protected workflow and
-  activation-policy entry before first activation. #287 builds only the
-  refuse-only gate and its interface.
+  activation-policy entry before first activation. Per the [Q1 answer](spec.md#session-2026-12-21)
+  that workflow may turn recording on only in an isolated test deployment
+  (Constitution VIII), never a checked-in environment, binding the
+  candidate's digest and configuration fingerprint as inputs. #287 builds
+  only the refuse-only gate and its interface.
