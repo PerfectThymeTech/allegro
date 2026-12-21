@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -54,3 +54,5 @@ on the human's behalf.
 - 2026-12-21 — Approved for implementation by @marvinbuss in [Q3](https://github.com/PerfectThymeTech/allegro/pull/293#issuecomment-7897162763) at 96bf8ab2b71b7e8d40ed753eebb26d1f61249a91: T001–T002 only. Reproduce duplicate acceptance first, reject matching trimmed names and preserve original valid labels and accessible gallery. No product adoption, activation or merge.
 - 2026-12-21 — implement session: T001–T002 (Phase 1: US1 — Identify each series by name)
 - 2026-12-21 — T001 before fix: quick passed 936 backend tests and reported an unclassified management failure (new test not yet indexed). Isolated chart suite: only the four duplicate cases failed (no ValueError from either factory for identical or padded names); 126 passed, including original display text. Direct calls confirmed all four were accepted.
+- 2026-12-21 — T002: 130 chart tests passed, including duplicates, original text, combined peaks and ties. Quick and full suites passed (936 and 1,154 backend tests respectively, plus management). Unchanged test_traffic_gallery verified solid Voice then dashed Text, Enter/Space disclosure, Time/Voice/Text/Total headings, 24 rows and sums, and the dashed peak at 16:00 (63 + 38 = 101). Manual checks preserved case and internal spacing.
+- 2026-12-21 — implementation complete

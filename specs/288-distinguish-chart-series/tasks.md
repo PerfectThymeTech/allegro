@@ -13,7 +13,7 @@ setup or parallel work. Use the [prepared test runner](quickstart.md).
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
   ([testing guide](../../docs/testing.md)). Only duplicate cases should fail
   because no error is raised. T002 must restore green.
-- [ ] T002 [US1] Enforce [Series.name](data-model.md) in `legend` in
+- [X] T002 [US1] Enforce [Series.name](data-model.md) in `legend` in
   `code/management/management_app/components/charts.py` per the [contract](contracts/chart.md).
   Preserve [Series.tone and Series.counts](data-model.md) and document the
   rejection rule in `docs/management-frontend.md`. Rerun T001's quick check:
