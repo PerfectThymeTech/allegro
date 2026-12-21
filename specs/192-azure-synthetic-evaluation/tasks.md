@@ -15,12 +15,13 @@ Consumer T033 and T046 refer to historical model work, not this list's
 telemetry and scanner tasks. Completed tasks record prior work only; the
 new offline phases require fresh approval and are mandatory before merge.
 
-**Enhanced, Constitution v6:** prior approval covered T060–T071 only.
-Fresh approval must cover the revised design, T072–T077 and
+**Enhanced, Constitution v7:** T001–T082 record earlier work. The
+[pass 15 answer](spec.md#session-2026-12-21) is not approval to implement.
+Fresh approval must cover the revised offline delta, T083–T087 and
 [all three proposed review deferrals](gates.md#proposed-review-deferral)
 or follow completed independent reviews. The proposal does not lift #250
 or #251, change prior approvals, or authorize publication or live operations.
-T069 must establish [the full inactivity proof](quickstart.md#disabled-increment-proof)
+T087 must repeat [the full inactivity proof](quickstart.md#disabled-increment-proof)
 before merge. Any active effect or uncertainty about isolation or reversibility
 stops work and requires independent owner reviews before fresh approval.
 
@@ -239,3 +240,25 @@ workflow, publication or activation.
 ## Phase 21: Convergence
 
 - [X] T082 Reproduce and repair the approved offline batch: restrict rotation to exact reviewed template changes in `code/tools/scripts/synthetic_plan.py`, check profile invariants before archive acceptance, distinguish receipt time from expiry, retain the existing conditional freeze and definitive non-launch rules. Exercise delivery, publication, controller and backend ARM doubles at both boundaries, including negative cases. Record checks and separate material decisions in ledger history; no authority, pricing model, storage protocol or activation change (FR-002/005/015/016/019/020, SC-003/004/007).
+
+## Phase 22: US1 – Price started Language records (P1)
+
+Only after renewed human approval. Execute T083–T087 in order, one green
+commit per task, regression first within each task. Shared fixtures and
+recovery state preclude parallel pushes. Use the [offline commands](quickstart.md#offline-after-implementation)
+and [pass 15 cases](quickstart.md#pass-15-regressions) below. For every
+documentation change also run `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py`
+from the native CI job; require valid links, titles and rendered diagrams.
+Record observed evidence in ledger history or `research.md`, never here.
+
+- [ ] T083 [US1] First reproduce the four CI/backlog vectors and multi-document rounding in `code/tools/tests/{synthetic_fixtures,test_synthetic_evidence,test_terraform_delivery}.py` and `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl`. Correct `code/tools/scripts/synthetic_evidence.py` and the root `synthetic_evaluation.tf` together per [data-model.md: Sizing.maxima, Sizing.prices, Sizing.prices.per_language_transaction, Sizing.schedule, Sizing.cost_controls, Sizing.fingerprint](data-model.md#capacity-and-cost); update `docs/runbooks/synthetic-evaluation.md`. Run quickstart tools pytest and mocked Terraform tests: exact 0.44/0.54/0.50/0.60 floors pass, each one millionth below fails; both delivery gates reject stale unit evidence, abandoned calls receive no discount and residual and call limits do not change (FR-004/005, US1/AC12, SC-002).
+
+## Phase 23: US2 – Prove restart state and isolate cleanup (P1)
+
+- [ ] T084 [US2] After T083, reproduce same-fence cancellation rollback and visible-but-unacknowledged direct and async writes in `code/tools/tests/test_synthetic_controller.py` and `code/backend/tests/contract/test_synthetic_azure.py`. In `code/tools/synthetic_control/{admission,execution,azure}.py` enforce [data-model.md: Continuity.scope, Continuity.version, Continuity.state_digest, Continuity.freshness, Execution.operation_ack](data-model.md#restart-continuity) with an injected offline verifier only. Update `docs/runbooks/terraform-delivery.md`. Both quickstart pytest commands must show only independently current idle state reaches ordinary checks, no stale, lost or replayed proof permits admission, no recovered work or inferred non-launch, and only already-verified fenced named cleanup on uncertainty (FR-016/019/020, US2/AC12, SC-003/004).
+- [ ] T085 [US2] After T084, exercise conflicting late replies with an outstanding marker, unrelated attempt, stale fence, duplicates and lost Stop acknowledgement in `code/tools/tests/test_synthetic_controller.py` and `code/backend/tests/contract/test_synthetic_azure.py`. Update `code/tools/synthetic_control/{execution,admission}.py` per [data-model.md: Execution.operation, Execution.host_id, Execution.fence, Execution.cleanup](data-model.md#execution-and-result) and `docs/runbooks/synthetic-evaluation.md`. Both quickstart pytest commands must show only a matching completed read retires its marker; quarantine persists, original verified host gets the eligible named Stop once, no rival Stop, replay, resumed claim or changed verdict (FR-016/019/020, US2/AC13, SC-004).
+- [ ] T086 [US2] After T085, add cross-target regressions in `code/tools/tests/{test_synthetic_publication,test_synthetic_worker,test_synthetic_control,test_terraform_delivery}.py` and `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl`. Enforce the proposed offline profile-to-target guard in `code/tools/scripts/{synthetic_publication,synthetic_evidence,terraform_delivery}.py` against [data-model.md: Release.profile, Release.source_sha, Release.digest, Release.fixture_hash, Release.expected_counts, Release.expected_calls](data-model.md#reviewed-revision); document the distinction in `docs/runbooks/synthetic-evaluation.md`. Run quickstart tools pytest and mocked Terraform tests: refuse absent proof, substitutions and any suite on the smoke image before simulated publication or promotion, preserve the separate mock suite path. No real evaluator, build provenance service or grant (FR-015/016/018/022/024, SC-003/005/008).
+
+## Phase 24: US3 – Recheck the disabled handoff (P2)
+
+- [ ] T087 [US3] After T086, repeat T068/T069/T077/T081 with `code/tools/tests/{test_static_checks,test_terraform_delivery,test_synthetic_control}.py`, `code/backend/tests/contract/test_synthetic_azure.py` and `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl`. Run all quickstart offline commands and compare the integrated head to current main: unchanged defaults, invalid-input refusal, upgrade and rollback, no new live effects, #250/#251 holds and #183 independence with #252 live T033 intact. Link tested revisions, owner and evidence in `specs/192-azure-synthetic-evaluation/gates.md`; reconverge and obtain independent reviews. No publication or live verification (FR-001/023/024, SC-001–SC-008).

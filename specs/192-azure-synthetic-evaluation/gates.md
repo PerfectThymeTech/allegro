@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 7
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 10
 accepted_risks: 0
@@ -39,7 +39,18 @@ on the human's behalf.
 
 ## Proposed review deferral
 
-**Renewed deferral explicitly approved, reviews outstanding.** On 2026-12-18
+**Pass 15 delta: decision pending.** [Q1 A for both](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897123265)
+settled pricing and restart intent for design work only. T083–T087 require
+one fresh human decision including the three review deferrals below. No
+owner has been deemed to have reviewed the new design. Keep the approved
+scope, deadlines and holds for unchanged work. This proposal adds no live
+path, privileges or persistence. Revert only the inactive sources, never
+restore a stale slot or price. Repeat [the disabled matrix](quickstart.md#disabled-increment-proof)
+on the resulting head and current base before merge; any active effect or
+uncertainty about isolation or reversibility requires stopping and returning
+to prior review. [Rounds 37–43](#history) remain recorded, not resolved.
+
+**Previous scope: deferral explicitly approved, reviews outstanding.** On 2026-12-18
 @marvinbuss [approved](questions.md) the [revised design](https://github.com/PerfectThymeTech/allegro/tree/6ca46eabddc6baef0bfdf7d975611de7fcbddf2c/specs/192-azure-synthetic-evaluation)
 and T072–T077 for disabled offline work with all three reviews deferred until
 after implementation and merge, before first activation or any affected live
@@ -62,6 +73,16 @@ live state changes. This preliminary assessment is **not** final merge proof.
 | Azure platform/identity | Azure platform owner for `int` | [#250](https://github.com/PerfectThymeTech/allegro/issues/250): authenticate the one operation, verify identity scope, cleanup, recovery and cost controls |
 | Terraform delivery/networking | Protected `app_environment` delivery owner | [#251](https://github.com/PerfectThymeTech/allegro/issues/251): verify frozen proof, state and access continuity, network isolation, DNS and rollback |
 | Evaluation/privacy | Evaluation privacy owner for the model increment | [#252](https://github.com/PerfectThymeTech/allegro/issues/252): verify synthetic-only inputs, regional handling, content-free reporting and independent live qualification gates |
+
+For this delta the platform cost owner must verify the per-record rate,
+both workloads and current sizing before any affected plan. Azure identity
+and delivery owners must approve the independent trust source and recovery
+protocol before any real implementation of that source. The publication
+owner must establish independent build and profile-to-target evidence before
+distribution. All three independent design reviews and resolution of findings
+remain due before the first affected publication, live operation or activation,
+whichever comes first. Neither routine distribution policy nor offline mocks
+lift any explicit hold.
 
 Before merge, the #192 maintainer must link the tested head, base, all
 environment comparisons and passing T069 evidence for defaults, absent and
@@ -303,3 +324,4 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — review round 41: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
 - 2026-12-21 — review round 42: 0 applied, 0 rejected, 1 escalated (round limit reached)
 - 2026-12-21 — review round 43: 0 applied, 0 rejected, 2 escalated
+- 2026-12-21 — Preserved local 7c0ee4fc and all remote rounds 37–43 through 14baff49; their delta was ledger-only. T083–T087 proposed, none ticked: pricing, current-state proof and acknowledgement, late conflict cleanup, target/profile checks, integrated disabled proof. No review disposition. Prior T001–T082 unchanged.

@@ -165,6 +165,23 @@ denies preservation. A plan alone cannot establish external state.
 
 ## Restart continuity
 
+```mermaid
+flowchart TD
+    Boot[Restart with admission closed] --> Read[Read existing leased slot]
+    Read --> Compare{Current version and full state match?}
+    Proof[Independent authenticated deployment evidence] --> Compare
+    Compare -->|Yes| Idle{Confirmed idle?}
+    Idle -->|Yes| Gates[Recheck all ordinary gates and holds]
+    Idle -->|No| Revoke[No resumed work or new claim]
+    Compare -->|Missing or uncertain| Hold[Quarantine without repairing state]
+    Hold --> Named{Already verified name and safe current fence?}
+    Revoke --> Named
+    Named -->|Yes| Stop[Only eligible named cleanup]
+    Named -->|No| Owner[Retain slot and escalate]
+    Stop --> Exit[Require corroborated exit and settled calls]
+    Exit -->|Continuity or conflict unresolved| Owner
+```
+
 `Continuity.scope` identifies the protected deployment version, environment,
 controller identity, job, slot and promoted release. `Continuity.version`
 binds the authoritative latest generation, exact Blob ETag and lease identity.
@@ -172,7 +189,10 @@ binds the authoritative latest generation, exact Blob ETag and lease identity.
 any derived transitions: fence, owners, used dispatches and cancellations,
 freeze, charges, rate history, operation and attempt, host, pending calls,
 receipt, decision and cleanup. `Continuity.freshness` binds this verifier's
-one-use challenge and bounded validity. Require all four from an independent,
+one-use challenge and bounded validity. For offline tests require an exact
+challenge match and `issued_at <= now < expires_at` on the trusted clock,
+including at the fenced transition. No reusable startup boolean or offline
+fixture may select a live path. Require all four from an independent,
 deployment-owned authenticated observation, never from the slot or caller.
 These are logical offline inputs, not new secrets, stored fields or a live API.
 

@@ -40,6 +40,23 @@ and Entra audience. Keep existing refusals, publication holds and review
 requirements. The evaluation/privacy owner retains [#252](https://github.com/PerfectThymeTech/allegro/issues/252)
 target implementation, privacy evidence and exact-revision live T033.
 
+**Incoming triage, rounds 37–43.** These rounds added ledger history only,
+not code fixes. [Round 37](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7898121146),
+[round 38](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7898632405)
+and [round 43](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7901030594)
+raise the same target mismatch at worker, supervisor and Terraform boundaries.
+The proposed common rule is to deny a suite on the smoke target before it
+can be promoted, while retaining a separate **simulated** suite contract.
+It does not approve a second evaluator or a live build record.
+
+Keep the [Language data action](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7899646718)
+with identity owners, [root data proof and secret checking](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7899987620)
+with delivery/security and [Stop delivery uncertainty](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4996545303)
+with controller owners for separate evidence and disposition. Retiring a
+completed **observation** marker does not change the **Stop transmission**
+checkpoint or allow retry after ambiguous delivery. No review is dismissed
+by this design. Unresolved findings remain merge blockers.
+
 ## Disabled increment assessment
 
 Preliminary comparison on 2026-12-17: `cb6f69e0` against `04be7209`.
