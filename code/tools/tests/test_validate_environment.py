@@ -478,6 +478,8 @@ def test_the_management_role_name_is_required(base):
 
 
 EVALUATION = "app_environment.synthetic_evaluation"
+NESTED_SENTINEL = "synthetic-nested-value-never-printed"
+SECOND_NESTED_SENTINEL = "synthetic-second-nested-value-never-printed"
 
 
 @pytest.mark.parametrize("account", ["model", "language"])
@@ -500,6 +502,17 @@ def test_synthetic_account_label_boundary_before_provisioning(base, account, len
     with pytest.raises(terraform_delivery.EvidenceError) as refusal:
         terraform_delivery.load_inputs("int", "app_environment", "tfplans", directory=base)
     assert label not in str(refusal.value.findings)
+
+
+@pytest.mark.parametrize("account", ["model", "language"])
+@pytest.mark.parametrize(("label", "valid"), [("a", False), ("ab", True), ("a-", False)])
+def test_synthetic_short_account_labels_and_ends(base, account, label, valid):
+    record = synthetic_environment()
+    record["names"][account] = label
+    mutate(base, EVALUATION, record)
+    errors = validator.validate("int", base=base).errors
+    expected = [] if valid else [(f"{EVALUATION}.names.{account}", "invalid_format")]
+    assert [(e["setting"], e["problem"]) for e in errors] == expected
 
 
 @pytest.mark.parametrize("mode", ["off", "enabled", "retire"])
@@ -641,8 +654,8 @@ def test_unknown_synthetic_keys_and_categories_are_not_echoed(base):
     record["evidence"][0]["category"] = "untrusted_category"
     record["sizing"]["workloads"]["ci"]["untrusted_override"] = 1
     record["sizing"]["workloads"]["ci"]["untrusted_nested"] = {
-        "password": "nested-secret-marker",
-        "children": [{"api_key": "nested-second-secret-marker"}],
+        "password": NESTED_SENTINEL,
+        "children": [{"api_key": SECOND_NESTED_SENTINEL}],
     }
     mutate(base, EVALUATION, record)
     errors = validator.validate("int", base=base).errors
@@ -653,4 +666,5 @@ def test_unknown_synthetic_keys_and_categories_are_not_echoed(base):
         f"{EVALUATION}.sizing.workloads.ci",
     }
     assert {e["problem"] for e in errors} >= {"secret_like_key"}
-    assert "nested-secret-marker" not in json.dumps(errors)
+    assert NESTED_SENTINEL not in json.dumps(errors)
+    assert SECOND_NESTED_SENTINEL not in json.dumps(errors)

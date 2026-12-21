@@ -961,8 +961,12 @@ def test_preservation_rejects_root_data_not_in_authenticated_snapshot(
     row = {
         "address": address,
         "mode": "data",
-        "change": {"actions": ["read"], "before": observed[address], "after": observed[address],
-                   "after_unknown": {}},
+        "change": {
+            "actions": ["read"],
+            "before": observed[address],
+            "after": observed[address],
+            "after_unknown": {},
+        },
     }
     doc["resource_changes"].append(row)
     for view_name, view in (

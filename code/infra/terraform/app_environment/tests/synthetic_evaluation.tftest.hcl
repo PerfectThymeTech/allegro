@@ -748,11 +748,12 @@ run "language_records_ci_1001" {
     app_environment = merge(var.app_environment, {
       synthetic_controller = var.control
       synthetic_evaluation = merge(var.evaluation, {
-        evidence = [for item in var.evaluation.evidence :
-          item.category == "language" ? merge(item, {
+        evidence = concat(
+          [for item in var.evaluation.evidence : item if item.category != "language"],
+          [for item in var.evaluation.evidence : merge(item, {
             value_or_ref = merge(item.value_or_ref, { document_chars = 1001 })
-          }) : item
-        ],
+          }) if item.category == "language"]
+        ),
         sizing = merge(var.evaluation.sizing, {
           workloads = merge(var.evaluation.sizing.workloads, {
             ci = merge(var.evaluation.sizing.workloads.ci, {
@@ -765,7 +766,7 @@ run "language_records_ci_1001" {
     })
   }
   assert {
-    condition = local.cost_per_case.ci >= 0.11 && local.cost_per_case.ci <= 0.110001
+    condition     = local.cost_per_case.ci >= 0.11 && local.cost_per_case.ci <= 0.110001
     error_message = "CI document cost must round a 1,001-character text to two detection and PII records per call."
   }
 }

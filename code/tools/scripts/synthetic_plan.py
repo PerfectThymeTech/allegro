@@ -407,7 +407,8 @@ def preservation_revision(
         or type(proof["valid_until"]) not in (int, float)
         or not 0 < proof["observed_at"] <= now < proof["valid_until"]
         or not math.isfinite(proof["valid_until"])
-        or not baseline.keys() <= {
+        or not baseline.keys()
+        <= {
             "lineage",
             "serial",
             "resources",
@@ -418,8 +419,17 @@ def preservation_revision(
             "sizing_fingerprint",
             "root_data",
         }
-        or not {"lineage", "serial", "resources", "outputs", "dependencies", "release",
-                "controller_digest", "sizing_fingerprint"} <= baseline.keys()
+        or not {
+            "lineage",
+            "serial",
+            "resources",
+            "outputs",
+            "dependencies",
+            "release",
+            "controller_digest",
+            "sizing_fingerprint",
+        }
+        <= baseline.keys()
         or ("root_data" in baseline and not isinstance(baseline["root_data"], dict))
         or not isinstance(baseline["lineage"], str)
         or not baseline["lineage"].strip()

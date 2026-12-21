@@ -195,14 +195,18 @@ def secret_like(value: str) -> bool:
 
 def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
     def synthetic_setting(setting_path: str) -> str:
-        prefix = EVALUATION if setting_path.startswith(EVALUATION) else (
-            "app_environment.synthetic_controller"
-            if setting_path.startswith("app_environment.synthetic_controller")
-            else None
+        prefix = (
+            EVALUATION
+            if setting_path.startswith(EVALUATION)
+            else (
+                "app_environment.synthetic_controller"
+                if setting_path.startswith("app_environment.synthetic_controller")
+                else None
+            )
         )
         if prefix is None:
             return setting_path
-        remainder = setting_path[len(prefix):].lstrip(".")
+        remainder = setting_path[len(prefix) :].lstrip(".")
         parts = remainder.split(".")
         if parts[:2] == ["sizing", "workloads"] and len(parts) >= 3:
             return f"{prefix}.sizing.workloads.{parts[2]}"
@@ -210,15 +214,18 @@ def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
             return f"{prefix}.{parts[0]}"
         return prefix
 
-    synthetic = (
-        path.startswith(EVALUATION)
-        or path.startswith("app_environment.synthetic_controller")
+    synthetic = path.startswith(EVALUATION) or path.startswith(
+        "app_environment.synthetic_controller"
     )
     if isinstance(value, dict):
         for key, child in value.items():
             child_path = f"{path}.{key}" if path else key
             if SECRET_KEY.search(key) and key not in SECRET_KEY_ALLOWED:
-                report.error(file, synthetic_setting(child_path) if synthetic else child_path, "secret_like_key")
+                report.error(
+                    file,
+                    synthetic_setting(child_path) if synthetic else child_path,
+                    "secret_like_key",
+                )
             scan_secrets(child, child_path, report, file)
     elif isinstance(value, list):
         for index, child in enumerate(value):
@@ -231,10 +238,7 @@ def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
             or (
                 synthetic
                 and path.rsplit(".", 1)[-1] in SYNTHETIC_HASH_FIELDS
-                and (
-                    SHA256_HEX.fullmatch(value)
-                    or re.fullmatch(r"sha256:[0-9a-f]{64}", value)
-                )
+                and (SHA256_HEX.fullmatch(value) or re.fullmatch(r"sha256:[0-9a-f]{64}", value))
             )
             or (
                 synthetic
