@@ -2,17 +2,22 @@
 feature: 129-per-user-drafts
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
-# Open question: analysis pass 2
+# Answered question: analysis pass 2
+
+[Maintainer response](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897505028)
+at `09e76ff5`: Q1 A links [#298](https://github.com/PerfectThymeTech/allegro/issues/298)
+under #129. This supplies the handoff, not review evidence, a deferral or
+implementation approval.
 
 Design [2a39d6b](https://github.com/PerfectThymeTech/allegro/commit/2a39d6b51ddd8b674882ca3b576ce7aff5c5ce45)
 isolates the owner journey in a disposable test host. A2 is resolved in the
 [shared marker protocol](data-model.md#shared-publication-marker) and T005/T009:
 every enabled publisher participates, including default prompt maintenance.
 
-## Q1: Review timing for the synthetic increment
+### Pass 2 Q1: Review timing for the synthetic increment
 
 **Question:** Should we link draft activation work for a later v7 deferral decision, or complete the independent design reviews before intent approval? (A1, HIGH)
 

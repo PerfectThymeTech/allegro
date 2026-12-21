@@ -1,12 +1,12 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -39,27 +39,33 @@ on the human's behalf.
 
 ## Enhanced review proposal — not approved
 
-Only synthetic, disposable stores and test-host bindings are proposed. No
-shipped selector, live provider, real draft data, permissions, retention
-change or migration. Undo by reverting the revision. Before merge the feature
-owner must attach [disabled parity evidence](quickstart.md#disabled-parity-matrix)
-for every environment including upgrade and rollback, plus fixture cleanup.
-No deferral of that proof, CI, independent PR reviews or publication checks.
+**Constitution X reassessment:** eligible for a human deferral decision only
+because the pre-production increment runs solely on a disposable synthetic
+host. No shipped opt-in, live binding, real data, privilege or retention change,
+provisioning or migration. Destroy the fixture and revert the revision to undo.
+Stop on live effects or uncertain isolation or rollback; require evidence,
+independent review and renewed approval. No deferral or implementation approved.
 
-**Activation handoff missing:** the Console draft owner must link an issue
-for binding and qualifying personal drafts under [#176](https://github.com/PerfectThymeTech/allegro/issues/176).
-The roadmap and [shell-only #295](https://github.com/PerfectThymeTech/allegro/issues/295)
-do not cover draft activation. Until linked, the v7 X exception is unavailable.
+**Before merge (not deferred):** the Console drafts owner must attach
+revision-specific [shared-writer race results](quickstart.md#maintenance-races)
+(T005/T009, including default prompt maintenance against first save and update)
+and [disabled parity comparisons](quickstart.md#disabled-parity-matrix) (T013)
+to this ledger or PR #290. Cover defaults, absent/invalid settings and every
+environment through upgrade and rollback, zero extra operations or live effects,
+and teardown. This proof is pending. CI, independent PR reviews and publication
+checks remain mandatory.
 
-**Conditional proposal only:** with a linked issue and demonstrated design
-isolation, a human may explicitly defer the [listed design reviews](plan.md#isolation-and-review-checkpoints)
-with intent approval: identity/security (revocation and access), data/privacy
-(lifetime, backups and audit), management/platform (writers, rollback and cost).
-Each independent owner must record a revision-specific decision and resolve
-findings before first activation or any affected live operation, whichever
-comes first. Otherwise require reviews before intent. Uncertain isolation,
-irreversibility or a new effect blocks affected work pending evidence, review
-and renewed approval. The environment owner authorizes any live action separately.
+**Proposed design review deferrals only:** identity/security (revocation and
+isolation), data/privacy (deletion, retention, backups and audit recovery) and
+management/platform (all writers, mixed versions, rollback, capacity and cost).
+Unless explicitly deferred with intent, these independent reviews precede it.
+If deferred, the Console drafts owner keeps [#298](https://github.com/PerfectThymeTech/allegro/issues/298)
+open after merge and links each independent reviewer, exact resulting revision,
+decision, [required evidence](plan.md#isolation-and-review-checkpoints) without
+sensitive content and resolution of blockers **before first activation or any
+affected live operation, whichever comes first**, including planning,
+provisioning, deployment or qualification. Reassess changes. The environment
+owner must authorize live actions separately; #298 is not authorization.
 
 ## Accepted risks
 
@@ -78,3 +84,5 @@ and renewed approval. The environment owner authorizes any live action separatel
 - 2026-12-21 — Analysis pass 1 answered by @marvinbuss [Q1 B, Q2 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897217742). Narrowed plan to synthetic-only and made version coordination repository-wide. Reopened tasks, analysis and approval; no implementation, live action, access, retention duration or deferral approved.
 - 2026-12-21 — Tasks revised after pass 1: T005/T009 include default prompt maintenance, marker initialization, conflict reload and disabled parity. T006 isolates composition, T013 compares every environment through rollback. Retained 13 unchecked tasks.
 - 2026-12-21 — Analyze pass 2 on 2a39d6b: 1 finding posted as a question. A2 resolved in the design and T005/T009. A1 HIGH remains: link draft activation for a later explicit X decision or supply independent decisions before intent. 14/14 requirements and criteria mapped, 13 tasks, no accepted risks or approvals. Existing maintenance and persistence baseline: 43 tests passed, not proof of future inactivity or races.
+- 2026-12-21 — Analysis pass 2 Q1 A at 09e76ff5: [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897505028) supplied [#298](https://github.com/PerfectThymeTech/allegro/issues/298), verified open under #129. Plan updated with accountable owners and evidence; reopened tasks, analysis and approval. Only the isolated reversible host is a candidate under X. No deferral, implementation or live action approved.
+- 2026-12-21 — Revalidated all 13 unchecked tasks after the handoff update. T005/T009 cover every writer and T013 covers disabled parity through rollback. No task or scope change. Existing maintenance and persistence suites: 43 passed; not implementation or live evidence.

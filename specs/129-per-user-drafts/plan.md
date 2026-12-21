@@ -53,35 +53,45 @@ role, URL or stored marker can opt in. Never attach draft support to live
 resources. A partial test binding fails before use, not back to unguarded
 publication. See the [shared writer protocol](data-model.md#shared-publication-marker).
 
-**Before intent (X–XI):** independent decisions on the proposed design are
-required unless a human explicitly defers the following reviews with bounded
-intent approval. Only the isolated, reversible increment is a candidate.
-The [ledger](gates.md) records the missing activation handoff. No exception
-is in force. If isolation or rollback is uncertain, stop affected work;
-require evidence closing the gap, independent review and renewed approval.
+**Intent proposal (X–XI):** the disabled increment qualifies for consideration
+because only the disposable test host can exercise it. Shipped entry points
+cannot opt in and reverting the revision requires no live migration or cleanup.
+The [activation handoff (#298)](https://github.com/PerfectThymeTech/allegro/issues/298)
+is open under #129. It grants no approval. The three independent design reviews
+below remain due before intent unless explicitly deferred with human approval
+of this synthetic-only increment.
+Stop if isolation or reversibility becomes uncertain or a live effect appears;
+require evidence, independent review and renewed approval before proceeding.
 
 | Independent owner | Evidence required on the resulting revision if deferred |
 | --- | --- |
-| Identity/security | Authoritative immediate revocation including open sessions, role and owner isolation, denial of runtime and tester reads, no privilege expansion |
+| Identity/security | Authoritative immediate revocation including open sessions, actor/tenant/environment isolation, denial of runtime and tester reads, no privilege expansion |
 | Data/privacy | Applicable approved lifetime, deletion including overlap metadata, backup/residency treatment, audit minimization, retention and recovery |
-| Management/platform | Atomicity across every writer, safe initialization and mixed-version exclusion, rollback, bounded cost, capacity and monitoring |
+| Management/platform | Atomicity across every writer including default prompt maintenance, marker initialization and mixed-version exclusion, rollback, bounded cost, capacity and monitoring |
 
-The Console draft owner must link a draft-specific activation issue and
-record each decision and resolution **before first activation or any affected
-live operation, whichever comes first**, including live planning, provisioning,
-deployment or qualification. The environment owner separately authorizes
-the exact revision, environment and audience. No such work is part of #129.
+The Console drafts owner keeps #298 open after merge. If deferred, each
+independent owner must review the resulting design **before first activation
+or any affected live operation, whichever comes first**, including live
+planning, provisioning, deployment or qualification. By that same deadline,
+the drafts owner must link each reviewer, exact resulting revision, decision,
+non-sensitive evidence and blocker resolution in #298. Reassess on changes.
 
-**Before merge:** the feature owner must supply the [parity evidence](quickstart.md)
-for IX and SC-001–003/005. Undo by reverting the application revision; no live
-cleanup. Block on drift, missing tests or new effects. No deferral of CI,
-independent code and spec reviews, or publication controls (XIV–XV).
+**Before merge (IX, SC-001–003/005):** the drafts owner must attach results
+for the exact candidate to PR #290 or the [ledger](gates.md). T005/T009 must
+prove [shared-writer safety](quickstart.md#maintenance-races) in both commit
+orders. T013 must prove [disabled parity](quickstart.md#disabled-parity-matrix)
+by default and in every environment through upgrade and rollback, including
+invalid settings, zero extra operations and verified fixture teardown. Block
+on drift, missing tests or new effects. Neither this proof nor CI, independent
+code and spec reviews or publication controls (XIV–XV) can be deferred.
 
-**Before activation:** separate human authorization and reviewed live bindings
-are required. The feature owner must qualify representative reads/counts
+**Before exposure (#298 only):** the drafts owner links the parity and rollback
+results, separate approval for any live binding, and evidence of conflict handling,
+content-free logs and recovery without lost edits. Qualify representative reads/counts
 (proposed p95 ≤300 ms), overlap query cost, partition capacity, bounded retries,
 monitoring and recovery. Verify actual isolation, expiry including backups,
-revocation and WCAG 2.2 AA. Do not equate simulations with live proof.
+revocation and WCAG 2.2 AA. The environment owner separately authorizes the
+exact release, environment and audience. No simulation authorizes live work.
 
 ## Project Structure
 
