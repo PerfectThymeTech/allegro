@@ -359,7 +359,11 @@ secret:
   thread that someone else resolved, so it's flagged instead of reopened. A
   resolved thread with a decision that triage hasn't carried out yet (any
   but `triage: reject`) also counts as unresolved, until a triage reply
-  follows it (#109).
+  follows it (#109). The step also logs count evidence: timeline page sizes
+  (a short page before the last one raises a warning, as lock events may be
+  missing), the latest triage lock times, and for each counted thread its
+  root, pending decision, last triage reply and waiting escalation comment
+  IDs and the decision cutoff. It never logs comment bodies or logins.
 - While a thread waits on a person but `sdd:needs-input` isn't set (no event
   runs `SDD gates` when Copilot resolves a thread, or a dispatch was lost),
   the sweep refreshes `SDD gates`, which sets the label and mentions the
