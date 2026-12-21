@@ -414,6 +414,33 @@ def check_model(data: dict[str, Any], report: Report, file: str) -> None:
         report.error(file, f"{prefix}.text.deployment", "must_differ")
 
 
+def check_evaluation(data: dict[str, Any], report: Report, file: str) -> None:
+    prefix = "app_environment.evaluation"
+    app = data["app_environment"]
+    if app.get("evaluation") is None:
+        return
+    node = get(data, prefix, report, file, kinds=(dict,))
+    if node is None:
+        return
+    if get(data, "environment.name", report, file) != "int":
+        report.error(file, prefix, "invalid_format")
+    if get(data, "environment.location", report, file) != "swedencentral":
+        report.error(file, "environment.location", "invalid_format")
+    if node.keys() - {"storage_account"}:
+        report.error(file, prefix, "unknown_key")
+    path = f"{prefix}.storage_account"
+    account = get(data, path, report, file)
+    recordings = app.get("recordings")
+    if account is None:
+        return
+    if not STORAGE_NAME.fullmatch(account):
+        report.error(file, path, "invalid_format")
+    elif account == get(data, "state.storage_account_name", report, file) or (
+        isinstance(recordings, dict) and account == recordings.get("account_name")
+    ):
+        report.error(file, path, "must_differ")
+
+
 def valid_shell_binding(binding: Any) -> bool:
     return (
         isinstance(binding, dict)
@@ -484,6 +511,8 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
         if value is not None and not value.strip():
             report.error(file, f"app_environment.identity.roles.{role}", "missing")
     check_model(data, report, file)
+    if isinstance(data["app_environment"], dict):
+        check_evaluation(data, report, file)
     get(data, "app_environment.data_store.name", report, file)
     get(data, "app_environment.secret_store.name", report, file)
     key_id = get(data, "app_environment.signing_key.key_id", report, file)
@@ -606,6 +635,11 @@ def global_values(variables: dict[str, Any] | None) -> dict[str, str]:
             "account_name",
         ),
         "app_environment.data_store.name": ("app_environment", "data_store", "name"),
+        "app_environment.evaluation.storage_account": (
+            "app_environment",
+            "evaluation",
+            "storage_account",
+        ),
         "app_environment.secret_store.name": ("app_environment", "secret_store", "name"),
         "app_environment.model.account_name": ("app_environment", "model", "account_name"),
     }
@@ -627,7 +661,10 @@ def check_uniqueness(
         entries.update({f"state_key.{k}": v for k, v in results[env]["keys"].items()})
         for setting, value in entries.items():
             namespace = setting.split(".")[0] if setting.startswith("state_key") else setting
-            if setting == "app_environment.recordings.account_name":
+            if setting in (
+                "app_environment.recordings.account_name",
+                "app_environment.evaluation.storage_account",
+            ):
                 namespace = "state.storage_account_name"
             marker = (namespace, value)
             owner = seen.get(marker)

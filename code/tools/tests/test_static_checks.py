@@ -3386,7 +3386,7 @@ def test_terraform_check_uses_validate_and_mocked_tests_only(terraform_checks, m
     terraform_checks.check()
     names = [arguments[0] for arguments in calls]
     assert names[0] == "fmt"
-    assert names[1:] == ["validate", "test"] * (len(terraform_checks.ROOTS) + 13)
+    assert names[1:] == ["validate", "test"] * (len(terraform_checks.ROOTS) + 14)
     assert terraform_checks.ROOTS[-1] == terraform_checks.BASE / "app_environment"
 
 
