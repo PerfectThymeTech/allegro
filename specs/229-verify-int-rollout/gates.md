@@ -59,3 +59,4 @@ on the human's behalf.
 - 2026-12-21 — implement session: T002–T003 (Phase 3: US1 — Find a stale rollout)
 - 2026-12-21 — T002: tests first exposed missing replay, then sample replacement and non-integer run acceptance. All 266 quickstart tests passed after implementation, including 22 binding and isolation tests. Strict tools module findings: 0; Ruff checks passed. No external reads or downloads.
 - 2026-12-21 — T003: 298 quickstart tests passed (54 replay, 244 checker/delivery). Tests first exposed the absent evaluator, then registry-case projection and a malformed read lost on retry. Verified one context with 290s health + 10s traffic and checked all nine internal case results manually: only healthy, recovered and no-history passed. Partial/denied discarded rows, wrong-run withheld attribution, later-failure failed despite matching images. Ruff and strict tools module checks passed. No CLI or live verification.
+- 2026-12-21 — paused after T003: Phase 3 done
