@@ -39,6 +39,7 @@ class StoredDraft(ConfigurationModel):
     organizationId: Literal["default"]
     kind: Literal["draft-v1"]
     owner: str
+    namespace: str
     base_id: str = Field(pattern=r"^revision-[0-9a-f]{32}$")
     base_etag: str = Field(pattern=r'^"[^"]+"$')
     graph: ConfigurationGraph
@@ -70,6 +71,10 @@ def owner_key(scope: DraftScope) -> str:
     ).hexdigest()
 
 
+def namespace(scope: DraftScope) -> str:
+    return hashlib.sha256(encoded([scope.environment_ref, scope.tenant_id])).hexdigest()
+
+
 def conditional(document: Document, tag: str | None) -> BatchOperation:
     if tag is None:
         return ("create", (document,))
@@ -99,15 +104,37 @@ class DraftRepository:
         digest = hmac.digest(self.writer.container.version_key, data, "sha256")
         return f"{issued:08x}" + digest.hex()[:24]
 
-    def check_version(self, view: DraftView, version: str) -> None:
+    def review_version(self, view: DraftView, issued: int) -> str:
+        key = "review:" + owner_key(view.scope) + view.live[1]
+        return self._version(key, view.owner_tag, view.item_tag, issued)
+
+    def check_version(self, view: DraftView, version: str, *, reviewed: bool = False) -> None:
         if not re.fullmatch("[0-9a-f]{32}", version):
             raise DraftConflict
         issued = int(version[:8], 16)
-        expected = self._version(owner_key(view.scope), view.owner_tag, view.item_tag, issued)
+        expected = (
+            self.review_version(view, issued)
+            if reviewed
+            else self._version(owner_key(view.scope), view.owner_tag, view.item_tag, issued)
+        )
         if not 0 <= self.clock() - issued < VIEW_SECONDS or not hmac.compare_digest(
             version, expected
         ):
             raise DraftConflict
+
+    def overlaps(self, view: DraftView) -> list[str]:
+        own, group = owner_key(view.scope), namespace(view.scope)
+        now = self.clock()
+        matches: set[str] = set()
+        for item in self.writer.container.items.values():
+            if (
+                item.get("kind") == "draft-v1"
+                and item["namespace"] == group
+                and item["owner"] != own
+                and datetime.fromisoformat(item["expires"]).timestamp() > now
+            ):
+                matches.update(view.stamps.keys() & item["stamps"].keys())
+        return sorted(matches)
 
     async def load(self, scope: DraftScope) -> DraftView:
         key = owner_key(scope)
@@ -148,6 +175,7 @@ class DraftRepository:
             if (
                 stored.id != "draft-v1-" + key
                 or stored.owner != key
+                or stored.namespace != namespace(scope)
                 or stored.created.utcoffset() != timedelta(0)
                 or stored.expires != stored.created + timedelta(seconds=self.lifetime)
                 or stored.created.timestamp() > now
@@ -201,11 +229,11 @@ class DraftRepository:
         view: DraftView,
         graph: Document,
         operation: str,
-        action: Literal["draft.save", "draft.discard"],
+        action: Literal["draft.save", "draft.discard", "draft.update"],
         *,
         recheck: Callable[[DraftScope], None] | None = None,
     ) -> DraftReceipt:
-        self.check_version(view, view.version)
+        self.check_version(view, view.version, reviewed=action == "draft.update")
         scope = view.scope
         key = owner_key(scope)
         if self.writer.validator.validate(graph, previous_revision=view.base):
@@ -243,6 +271,7 @@ class DraftRepository:
                 "organizationId": "default",
                 "kind": "draft-v1",
                 "owner": key,
+                "namespace": namespace(scope),
                 "base_id": view.base["id"],
                 "base_etag": view.base_etag,
                 "graph": graph,

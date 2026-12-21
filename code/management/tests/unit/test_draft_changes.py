@@ -11,6 +11,35 @@ from management_app.state.editor_draft import EditorDraft
 NOW = datetime(2030, 1, 1, tzinfo=UTC)
 
 
+def test_reconcile_named_fields_atomic_lists_additions_and_deletions(graph_v2):
+    from management_app.services.draft_changes import reconcile
+
+    mine, live = copy.deepcopy(graph_v2), copy.deepcopy(graph_v2)
+    mine["agents"][3]["prompt"] = "personal"
+    live["agents"][3]["name"] = "published"
+    mine["agents"][4]["name"] = live["agents"][4]["name"] = "same"
+    mine["agents"].pop()
+    live["agents"][-1]["prompt"] = "keep?"
+    mine["relationships"][0]["allowedContextFields"] = ["request_summary"]
+    live["relationships"][0]["allowedContextFields"] = ["transfer_reason"]
+    mine["conversationSettings"] = {"idleTimeoutSeconds": 42}
+    live["conversationSettings"] = {"idleTimeoutSeconds": 45}
+    live["agents"].reverse()
+    _, conflicts = reconcile(graph_v2, mine, live)
+    assert set(conflicts) == {
+        "Agent:agents:agent-alpha-peer",
+        "Handover:relationships:alpha-handover/allowedContextFields",
+        "Channel:conversationSettings:idleTimeoutSeconds",
+    }
+    assert conflicts["Agent:agents:agent-alpha-peer"]["mine"] is None
+    result, _ = reconcile(graph_v2, mine, live, dict.fromkeys(conflicts, "mine"))
+    assert result["conversationSettings"] == mine["conversationSettings"]
+    assert result["relationships"] == mine["relationships"]
+    assert len(result["agents"]) == len(mine["agents"])
+    assert result["agents"][1] == mine["agents"][3] | {"name": "published"}
+    assert len(compare(live, result, actor="owner", now=NOW)) == 4
+
+
 def test_each_target_supports_add_edit_and_remove(graph_v2, capability_graph):
     graph_v2.update(
         tools=capability_graph["tools"],

@@ -3,6 +3,7 @@
 import copy
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import uuid4
 
 from management_app.adapters.audit_repository import DraftAuditRepository
@@ -10,8 +11,12 @@ from management_app.adapters.configuration_repository import Document, graph_doc
 from management_app.adapters.draft_repository import DraftConflict, DraftRepository, DraftView
 from management_app.security import DraftAccess, DraftScope
 from management_app.services.configuration_publication import ConfigurationRejected
-from management_app.services.configuration_validation import GRAPH_FIELDS
-from management_app.services.draft_changes import COLLECTIONS, compare
+from management_app.services.configuration_validation import (
+    GRAPH_FIELDS,
+    unconfirmed_platform_changes,
+)
+from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
+from management_app.services.graph_view import unreachable
 
 COMMON = {"operation", "version", "liveEtag", "action"}
 
@@ -91,24 +96,63 @@ class DraftService:
             ],
         }
 
+    async def review(self, scope: DraftScope) -> Document:
+        view = await self.repository.load(scope)
+        body = self.response(view)
+        conflicts: Document = {}
+        if body["updateRequired"]:
+            _, conflicts = reconcile(view.base, view.graph, view.live[0])
+        try:
+            overlaps = self.repository.overlaps(view)
+        except Exception:
+            overlaps = None
+        blockers = self.repository.writer.validator.validate(
+            view.graph, previous_revision=view.live[0], publishing=True
+        )
+        self.access.recheck(scope)
+        return body | {
+            "version": self.repository.review_version(view, int(self.repository.clock())),
+            "conflicts": conflicts,
+            "overlaps": overlaps or [],
+            "overlapUnavailable": overlaps is None,
+            "unreachable": unreachable(view.graph),
+            "blockers": blockers,
+            "confirmations": unconfirmed_platform_changes(view.graph, view.live[0]),
+        }
+
     async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
         view = await self.repository.load(scope)
         pending = False
         if command is not None:
             if not all(isinstance(command.get(key), str) for key in COMMON):
                 raise ValueError("invalid_command")
-            self.repository.check_version(view, command["version"])
+            self.repository.check_version(
+                view, command["version"], reviewed=command["action"] == "update"
+            )
             if command["liveEtag"] != view.live[1]:
                 raise DraftConflict
             view = replace(view, version=command["version"])
+            action: Literal["draft.save", "draft.discard", "draft.update"]
             if command["action"] == "save":
+                action = "draft.save"
                 graph = section(view, command)
+            elif (
+                command["action"] == "update"
+                and command.keys() == COMMON | {"choices"}
+                and isinstance(command["choices"], dict)
+                and view.stamps
+                and view.base_etag != view.live[1]
+            ):
+                action = "draft.update"
+                graph, _ = reconcile(view.base, view.graph, view.live[0], command["choices"])
+                view = replace(view, base=view.live[0], base_etag=view.live[1])
             elif (
                 command["action"] == "discard"
                 and command.keys() == COMMON | {"target", "confirm"}
                 and isinstance(command["target"], str)
                 and command["target"] == command["confirm"]
             ):
+                action = "draft.discard"
                 graph = restore(view, command["target"])
             else:
                 raise ValueError("invalid_command")
@@ -119,7 +163,7 @@ class DraftService:
                 view,
                 graph,
                 command["operation"],
-                "draft.save" if command["action"] == "save" else "draft.discard",
+                action,
                 recheck=self.access.recheck,
             )
             try:

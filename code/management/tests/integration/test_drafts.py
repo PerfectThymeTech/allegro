@@ -95,6 +95,89 @@ def operation(env):
     return f"{env.now.date()}-{uuid4().hex}"
 
 
+def test_review_requires_complete_fresh_choices_and_preserves_live(draft_api, validator):
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    writer = GuardedConfigurationRepository(access.authority.container, validator)
+    base = client.get(path, headers=auth).json()
+    save = command(base, conversationSettings={"idleTimeoutSeconds": 45})
+    saved = client.put(path, headers=auth, json=save).json()
+    graph = base["graph"] | {"conversationSettings": {"idleTimeoutSeconds": 60}}
+    graph["agents"][3]["name"] = "Live"
+
+    async def advance():
+        _, etag = await writer.read_active()
+        return await writer.publish(graph, if_match=etag, actor_id="manager")
+
+    live = asyncio.run(advance())
+    review = client.get(path + "/review", headers=auth).json()
+    target = saved["changes"][0]["key"]
+    assert review["conflicts"] == {target: {"mine": 45, "live": 60}}
+    update = command(review, action="update", choices={target: "mine"})
+    before = copy.deepcopy(writer.container.items)
+    for bad in ({}, {target: "other"}, {target: "live", "extra": "mine"}):
+        assert client.put(path, headers=auth, json=update | {"choices": bad}).status_code == 422
+    for bad in ({"liveEtag": base["liveEtag"]}, {"version": saved["version"]}):
+        assert client.put(path, headers=auth, json=update | bad).status_code == 409
+    assert writer.container.items == before and len(sink.documents) == 1
+    updated = client.put(path, headers=auth, json=update).json()
+    assert not updated["updateRequired"] and updated["base"] == live[0]["id"]
+    assert updated["graph"]["agents"][3]["name"] == "Live"
+    assert updated["changes"][0]["after"] == 45
+    assert asyncio.run(writer.read_active()) == live
+    assert len(sink.documents) == 2
+
+
+def test_update_cannot_leave_a_dangling_agent(draft_api, validator):
+    client, access, _ = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    base = client.get(path, headers=auth).json()
+    mine = copy.deepcopy(base["graph"])
+    mine["agents"].append(mine["agents"][3] | {"agentId": "new-member", "name": "New"})
+    assert client.put(path, headers=auth, json=command(base, graph=mine)).status_code == 200
+    writer = GuardedConfigurationRepository(access.authority.container, validator)
+
+    async def remove_community():
+        _, etag = await writer.read_active()
+        live = base["graph"]
+        live["agents"].pop(3)
+        live["communities"].pop(0)
+        assert await writer.publish(live, if_match=etag, actor_id="manager")
+
+    asyncio.run(remove_community())
+    review = client.get(path + "/review", headers=auth).json()
+    assert review["updateRequired"] and not review["conflicts"]
+    before = copy.deepcopy(writer.container.items)
+    update = command(review, action="update", choices={})
+    assert client.put(path, headers=auth, json=update).status_code == 422
+    assert writer.container.items == before
+
+
+def test_overlap_is_scoped_and_never_includes_expired_keys(draft_store, configuration_graph):
+    repo, scope, env = draft_store
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        for other in (
+            scope,
+            replace(scope, tenant_id="other"),
+            replace(scope, environment_ref="x"),
+        ):
+            view = await repo.load(other)
+            await repo.commit(view, edit(view), operation(env), "draft.save")
+        owner = await repo.load(scope)
+        assert not repo.overlaps(owner)
+        peer = await repo.load(replace(scope, actor_id=env.owners[1].actor_id))
+        await repo.commit(peer, edit(peer), operation(env), "draft.save")
+        assert repo.overlaps(owner) == list(owner.stamps)
+        env.advance(timedelta(hours=1))
+        assert not repo.overlaps(owner)
+
+    asyncio.run(scenario())
+
+
 def edit(view):
     graph = copy.deepcopy(view.graph)
     graph["agents"][0]["prompt"] += " edited"

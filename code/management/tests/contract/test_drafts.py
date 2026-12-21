@@ -58,6 +58,36 @@ def command(view, **fields):
     }
 
 
+def test_review_only_intersects_saved_targets_and_warning_failure_is_advisory(
+    draft_api, monkeypatch
+):
+    from management_app.adapters.draft_repository import DraftRepository
+
+    client, access, _ = draft_api
+    path = "/draft/v1"
+    auth, peer = headers(access), headers(access, 1)
+    for session, settings in (
+        (auth, {"idleTimeoutSeconds": 45}),
+        (peer, {"idleTimeoutSeconds": 50, "voiceInstructions": "Private peer text"}),
+    ):
+        save = command(client.get(path, headers=session).json(), conversationSettings=settings)
+        assert client.put(path, headers=session, json=save).status_code == 200
+    review = path + "/review"
+    assert client.get(review + "?target=anything", headers=auth).status_code == 403
+    result = client.get(review, headers=auth)
+    assert result.json()["overlaps"] == ["Channel:conversationSettings:idleTimeoutSeconds"]
+    assert "Private peer text" not in result.text
+    assert access.authority.owners[1].actor_id not in result.text
+    assert result.headers["cache-control"] == "private, no-store"
+
+    def unavailable(*args):
+        raise RuntimeError("private")
+
+    monkeypatch.setattr(DraftRepository, "overlaps", unavailable)
+    body = client.get(review, headers=auth).json()
+    assert body["overlapUnavailable"] and not body["blockers"] and not body["overlaps"]
+
+
 def test_closed_draft_commands_recheck_authority_and_never_publish(draft_api, configuration_graph):
     client, access, sink = draft_api
     auth = headers(access)

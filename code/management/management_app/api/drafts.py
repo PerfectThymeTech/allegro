@@ -16,6 +16,7 @@ def create_router(service: DraftService) -> APIRouter:
     router = APIRouter()
 
     @router.get("/draft/v1")
+    @router.get("/draft/v1/review")
     @router.put("/draft/v1")
     async def draft(request: Request) -> JSONResponse:
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
@@ -23,7 +24,10 @@ def create_router(service: DraftService) -> APIRouter:
             async with asyncio.timeout(10):
                 scope = service.access.require(request)
                 command = await read_graph(request) if request.method == "PUT" else None
-                body, pending = await service.execute(scope, command)
+                if request.url.path.endswith("/review"):
+                    body, pending = await service.review(scope), False
+                else:
+                    body, pending = await service.execute(scope, command)
                 headers = {"ETag": body["liveEtag"], "X-Correlation-ID": correlation}
                 if pending:
                     headers["X-Audit-Status"] = "pending"

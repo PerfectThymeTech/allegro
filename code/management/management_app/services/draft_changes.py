@@ -56,6 +56,58 @@ def _words(name: str) -> str:
     return re.sub(r"(?<!^)([A-Z])", r" \1", name).lower()
 
 
+def reconcile(
+    base: Document, mine: Document, live: Document, choices: Document | None = None
+) -> tuple[Document, Document]:
+    """Preview without choices; applying requires exactly one decision per divergent field."""
+    original, saved, current = targets(base), targets(mine), targets(live)
+    conflicts: Document = {}
+    missing = object()
+
+    def resolve(key: str, old: Any, own: Any, published: Any) -> Any:
+        if own == old or own == published:
+            return published
+        if published == old:
+            return own
+        conflicts[key] = {
+            "mine": None if own is missing else own,
+            "live": None if published is missing else published,
+        }
+        return own if choices and choices.get(key) == "mine" else published
+
+    result: Document = {name: [] for name in COLLECTIONS}
+    result.update(schemaVersion=live["schemaVersion"], layout=live["layout"])
+    for key in dict.fromkeys((*current, *saved, *original)):
+        old, own, published = original.get(key), saved.get(key), current.get(key)
+        _, collection, identifier = key.split(":", 2)
+        if collection == "conversationSettings":
+            setting = resolve(key, old, own, published)
+            if setting is not None:
+                result.setdefault(collection, {})[identifier] = setting
+            continue
+        if old is None or own is None or published is None:
+            row = resolve(key, old, own, published)
+        else:
+            row = {}
+            for name in sorted(old.keys() | own.keys() | published.keys()):
+                value = resolve(
+                    f"{key}/{name}",
+                    old.get(name, missing),
+                    own.get(name, missing),
+                    published.get(name, missing),
+                )
+                if value is not missing:
+                    row[name] = value
+        if row is not None:
+            result[collection].append(row)
+    if choices is not None and (
+        choices.keys() != conflicts.keys()
+        or any(v not in ("mine", "live") for v in choices.values())
+    ):
+        raise ValueError("invalid_draft_choices")
+    return result, conflicts
+
+
 def compare(
     base: Document,
     graph: Document,
