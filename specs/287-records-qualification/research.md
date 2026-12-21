@@ -21,6 +21,24 @@ and test evidence in the [rehearsal](quickstart.md). Keep both timing
 assertions. Do not copy or patch the workload or infer readiness from
 missing files. A synthetic pass demonstrates the decision logic only.
 
+## Use the amended #118 budget
+
+On 2026-12-21 @marvinbuss accepted the #182 recommendation. The amendment
+sets **3 ms** per turn, keeps 0.1 ms per frame and
+the load, reliability, loss and parity rules, and makes production-representative
+qualification mandatory before activation. Whether #182 meets the new
+budget stays #182's evidence; it doesn't change these controls.
+
+**Decision:** The verifier uses 3,000,000 ns per turn; for integer
+nanosecond deltas `d / 1e6 <= 3` exactly when `d <= 3_000_000`, so it still
+decides like #118. The harness qualification runs on GitHub-hosted runners,
+not the deployed image, so it can't stand in for production. Activation
+additionally needs a production-representative result for the same digest
+and configuration from a protected run named in the activation policy.
+#118's owner defines that run (plan F4); until then delivery refuses
+activation with `measurements`. Rejected: accepting an owner-attested link,
+which trusted delivery can't verify.
+
 ## Bind the deployed image, not just the checkout
 
 [Publishing](../../.github/workflows/images.yml) builds from source, scans,

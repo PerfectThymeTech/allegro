@@ -19,7 +19,8 @@ proof and owner review (FR-001).
   database, package, permission or environment setting.
 - Windows and Linux: five modes × five pairs each, 24 composed turns and
   240 delivered frames per side. Compare median paired p95 increases to
-  1 ms/turn and 0.1 ms/frame independently. No new runtime work per call.
+  3 ms/turn (formerly 1 ms; [2026-12-21 decision](spec.md#session-2026-12-21))
+  and 0.1 ms/frame independently. No new runtime work per call.
 - Cost is limited to existing CI runners and artifact storage. Bound manual
   qualification to one native job per platform with timeouts, no automatic
   retries and limited report retention. Timeout or expiry denies activation.
@@ -101,9 +102,13 @@ Other deliveries therefore proceed with recording off rather than blocking,
 and any delivery to an enabled environment without a new decision returns it
 to off. Never turn a refusal into an enabling apply.
 
-The sequence is: (1) the protected qualification run; (2) a plan-only
+The sequence is: (1) the protected qualification run, and a separately
+authorized production-representative qualification of the same candidate
+against the same limits, from the protected workflow the activation policy
+names (follow-up F4; until then activation is refused with `measurements`);
+(2) a plan-only
 `app_environment` dispatch of the candidate commit (`apply_changes=false`,
-which derives off) verifies the qualification, resolves the audience,
+which derives off) verifies both qualifications, resolves the audience,
 computes the return-to-off proof from a speculative enabled plan it never
 applies and publishes the content-free summary; (3) the owner's separate
 dispatch selects that summary and rechecks everything at plan and before
@@ -161,7 +166,8 @@ change #182.
 
 **Fixed audience (FR-008, FR-009).** `.github/records-activation.json`,
 owned by @marvinbuss, pins the activation owner's
-numeric GitHub ID and lists every reach source per environment. CODEOWNERS
+numeric GitHub ID, the accepted production-representative workflow and
+result schema (empty until F4), and every reach source per environment. CODEOWNERS
 only requests review of it; its real trust anchor, like
 `terraform_delivery.py`'s, is merge control on `main`. T001 records who can
 merge to `main` or bypass its rules, and the runbook requires re-review of the
@@ -219,8 +225,9 @@ for each. Unknown state or destructive change stops delivery; retain data,
 grants and compatible readers. Only a proven non-destructive off plan may
 proceed without performance evidence. Never force cleanup. The runbook
 states that qualification proves #118's harness criterion for the bound
-source, not in-image or live latency, which stays a separately authorized
-live check (FR-009). The decision confirms the assigned caller groups are
+source, not in-image or live latency. Production-representative qualification
+of the same candidate against the same limits is a separately authorized live
+operation and a mandatory activation prerequisite (FR-009). The decision confirms the assigned caller groups are
 assigned, not dynamic, because delivery can't read group types.
 
 ## Review dispositions
@@ -252,4 +259,8 @@ resolved above. Nonblocking notes, by review (R runtime, D delivery, S security)
   scheduled read-only audience reconciliation while any environment is
   enabled, before first activation. Until then T001 must show who can change
   directory assignments outside the identity script, and the next delivery
-  recheck is the backstop.
+  recheck is the backstop. F4 (2026-12-21 decision): the #118 owner defines
+  the production-representative qualification run (environment, workload,
+  result schema and its own authorization and reviews) and adds its
+  protected workflow and schema to the activation policy before first
+  activation. #287 only refuses activation without a matching result.

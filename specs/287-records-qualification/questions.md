@@ -2,7 +2,7 @@
 feature: 287-records-qualification
 gate: analyze
 round: 11
-status: open
+status: superseded
 ---
 
 # Implementation decision after analysis pass 11

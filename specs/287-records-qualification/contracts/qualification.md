@@ -35,7 +35,8 @@ strictly positive durations, matching #118's `min(values) > 0`. Take sorted zero
 as in #118, subtract disabled from
 enabled **within** each pair, then calculate max minus min and the middle
 of five signed deltas. Reject inconsistent summaries or any median over
-1,000,000 ns/turn or 100,000 ns/frame. No rounding, pooling or rerun selection.
+3,000,000 ns/turn (formerly 1,000,000; 2026-12-21 decision) or 100,000 ns/frame.
+No rounding, pooling or rerun selection.
 
 ## Trusted verification → delivery (FR-007–009)
 
@@ -54,6 +55,15 @@ of five signed deltas. Reject inconsistent summaries or any median over
   immutable secret version references, not secret values. Unknowns deny.
   Actions artifacts identify the run, not the job: job attribution relies on
   the reviewed protected workflow, unique artifact names and every job succeeding.
+- Production-representative qualification (FR-009): the verification run
+  also requires a passing production-representative result for the same
+  image digest and configuration fingerprint, against the same limits.
+  Accept it only from the protected-main workflow and result schema that the
+  activation policy names, under the same provenance, content-free and
+  recomputation rules. Until #118's owner defines that run and the policy
+  names it, accept none and refuse activation with `measurements`. Never
+  treat the harness qualification, a fixture or a supplied verdict as
+  production-representative.
 - A plan-only `app_environment` dispatch of the candidate commit
   (`apply_changes=false`, deriving off) is the verification run. It verifies
   the qualification, resolves the audience, computes the return-to-off proof

@@ -1,12 +1,12 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: passed
+analyze: pending
 analyze_passes: 11
 accepted_risks: 0
 approval: pending
@@ -67,3 +67,5 @@ on the human's behalf.
 - 2026-12-21 — analyze pass 9 on 4b0be3e: 2 findings (M1 MEDIUM, L1 LOW); A1-A4 resolved, no regressions. Applied as technical corrections: M1 the live setting is on when the template or any revision with traffic has it on, or revisions are unreadable or inconsistent, so a failed stop stays enabled; L1 T008 adds the exact-message queue ignore for terraform-deploy.yml in .github/actionlint.yaml, with the shared-group test as substitute check.
 - 2026-12-21 — analyze pass 10 on 1160f99 (after merging main beb80d5): 3 findings (D1 MEDIUM, D2 LOW, D3 LOW); M1 and L1 resolved; main's evaluation storage, check_environment and specs/295 changes add no reach source, records resource or conflicting activation path. Applied: D1 option A as a technical correction keeping Constitution VIII drift checks working (a plan-only expect_no_changes run while enabled passes with records-off-pending only when its sole change is the proven return-to-off difference; owner may instead choose documentation-only B); D2 identity changes wait for a reviewed commit turning the checked-in setting off and its confirmed delivery; D3 verify_docs.py for docs changes.
 - 2026-12-21 — analyze passed after 11 passes; waiting for approval. Design 0883c70 (https://github.com/PerfectThymeTech/allegro/tree/0883c70cac42ac2160ce3b41d5d69b2bccb7b877/specs/287-records-qualification) resolves the 766dcd4 review blockers; no unresolved findings or accepted risks; 14/14 FRs and SCs mapped to 10 tasks; checklist 16/16. Infrastructure/delivery and security/privacy re-reviews of the delta are required before implementation approval. No approval, qualification or live operation recorded.
+- 2026-12-21 — Dependency decision relayed 2026-12-21: @marvinbuss accepted the #182 recommendation (3 ms median paired p95 turn budget, formerly 1 ms; 0.1 ms frame limit, coverage, reliability, loss and parity rules unchanged; production-representative qualification mandatory before activation). Spec FR-006, FR-009, US2, SC-004, assumptions and key entities updated with the decision under Clarifications 2026-12-21; reset clarify and every later gate; approval question for 0883c70 superseded. #182's owner records the #118 amendment. No approval, qualification or live operation.
+- 2026-12-21 — clarify passed after the dependency update: fresh scan found no remaining questions (how the production-representative run is performed is #118's owner's follow-up F4; delivery fails closed until the activation policy names it). Plan, contract, data model, research, quickstart and T006-T008 updated to the 3 ms budget and the production-representative prerequisite; checklist 16/16.

@@ -13,7 +13,9 @@ enforces two decisions: CI proves that merging leaves metadata recording off;
 trusted delivery prevents activation without qualification and human authorization.
 [PR #182](https://github.com/PerfectThymeTech/allegro/pull/182) owns the runtime,
 benchmark and inactive infrastructure. The [approved change for #118](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7890677662)
-moves only **when** enabled caller latency must pass, not its limits.
+moves only **when** enabled caller latency must pass. A [later dependency
+decision](#session-2026-12-21) raises the turn limit to 3 ms and requires
+production-representative qualification before activation.
 
 **Track**: Enhanced under Constitution v7. Trusting the wrong evidence could
 expose sensitive metadata. Affected owners independently review the design
@@ -28,6 +30,16 @@ FR-003, FR-004, FR-008, FR-009 and SC-004 now carry them.
 ### Session 2026-12-20
 
 - Q: How should the runbook show the two decisions? → A: [Option A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7896975450). Branch by merge or activation, with a shared stop and recovery path (FR-010).
+
+### Session 2026-12-21
+
+- Q: Which #118 latency criterion does qualification enforce? → A: @marvinbuss
+  accepted the #182 recommendation: a **3 ms** (formerly 1 ms) median paired
+  p95 added turn-latency budget, an unchanged 0.1 ms frame limit, unchanged
+  coverage, reliability, loss and parity rules, and mandatory
+  production-representative qualification before activation. #182's owner
+  records the #118 amendment; T007 and T009 integrate only a #182 pin that
+  carries it (FR-006, FR-009).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -46,8 +58,9 @@ An operator needs current proof for what will actually run. A successful
 merge or qualification alone must never turn recording on.
 
 **Independent test**: Rehearse each apply route offline. A result exactly
-at both limits qualifies, but the simulated activation must still wait for
-matching authorization. Refuse a missing pair, an over-limit mode, a
+at both limits (3 ms per turn, 0.1 ms per frame) qualifies, but the simulated
+activation must still wait for a matching production-representative result
+and authorization. Refuse a missing pair, an over-limit mode, a
 substituted image or approval for another audience.
 
 ### Edge Cases
@@ -108,7 +121,8 @@ substituted image or approval for another audience.
   to reported drops per run, with zero healthy loss.
 - **FR-006**: For each pair and boundary subtract disabled p95 from enabled
   p95. Report all deltas, spread (maximum minus minimum) and median by
-  platform, mode and boundary. Require median increases **≤1 ms per turn**
+  platform, mode and boundary. Require median increases **≤3 ms per turn**
+  (formerly 1 ms; [2026-12-21 decision](#session-2026-12-21))
   and **≤0.1 ms per frame** in every group. Reject missing samples,
   insufficient resolution and non-finite values. Never pool groups.
 - **FR-007**: Runtime and infrastructure owners must produce verifiable CI
@@ -134,7 +148,11 @@ substituted image or approval for another audience.
   identity script, and recheck it on every infrastructure delivery to that
   environment. A mismatch returns recording to off or refuses the change.
   Neither merge, publication, general deployment approval nor passing
-  evidence substitutes for that decision. Record independent reviews and applicable
+  evidence substitutes for that decision. Before authorization, also require
+  a passing production-representative qualification of the same candidate
+  (published image digest and effective configuration) against the same
+  limits; it is a live operation needing its own prior authorization and
+  reviews, and missing or unverifiable evidence refuses activation. Record independent reviews and applicable
   live checks separately, with owner, target and revision. Any affected live
   operation or trial requires its own prior authorization and applicable reviews.
 
@@ -155,6 +173,9 @@ substituted image or approval for another audience.
   by @marvinbuss before merge, including any unresolved state differences.
 - **Qualification**: One candidate's matched results, origin, supporting
   measurements and verdict, distinct from a live trial.
+- **Production-representative qualification**: The same candidate measured
+  against the same limits in a production-representative environment, a
+  separately authorized live operation required before activation.
 - **Activation decision**: A subsequent human decision scoped to that
   qualification, environment and audience.
 - **Runtime audience**: Everything that can reach the runtime, fixed by the
@@ -177,13 +198,15 @@ substituted image or approval for another audience.
 - **SC-004**: Every enablement route enforces verification followed by
   target-specific authorization or refuses enablement. Offline trials show
   zero enabling effects on refusal, including drift after verification and
-  any widened audience, refuse a candidate without a proven return to off,
-  and demonstrate safe recovery to off using the runbook.
+  any widened audience, refuse a candidate without a proven return to off
+  or without a matching production-representative result, and demonstrate
+  safe recovery to off using the runbook.
 
 ## Assumptions
 
 Building the controls does not require #182 to meet its latency target.
 No new measurements or live pilot are needed to specify them. This work
 does not change the runtime, another feature's ledger or access grants.
-It authorizes no deployment, activation or release. Live qualification
-requires separate prior review and authorization.
+It authorizes no deployment, activation or release. Live qualification,
+including the production-representative run, requires separate prior review
+and authorization; #118's owner defines how that run is performed.

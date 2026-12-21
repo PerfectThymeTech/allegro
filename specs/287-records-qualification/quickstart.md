@@ -8,7 +8,8 @@ interfaces. No cloud credentials, live state, publishing or apply.
 1. For T007 and again for T009, record the full #182 and #291 SHAs and
    integrated tree ID in the PR. Link the review of #182's test-only exporter
    and the passing [contract tests](contracts/qualification.md) at that exact
-   #182 pin. Check the combined sources against that pin. Missing proof,
+   #182 pin, and confirm the pin carries the recorded #118 amendment to the
+   3 ms turn budget. Check the combined sources against that pin. Missing proof,
    unresolved conflict or a changed pin stops integration. Do not execute
    PR code in trusted delivery.
 2. From that root run the planned checks on the combined tree:
@@ -28,7 +29,9 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | --- | --- |
    | Every environment including `int`, absent/false, fresh, upgrade and safe rollback | Same behavior and audio, no new metadata effects; retain existing state |
    | Invalid setting, unknown state, destructive diff, changed grant, parity or loss mismatch | Block; no mutation |
-   | Valid fixture exactly at both limits | All 20 groups pass offline; no activation without subsequent matching owner authorization |
+   | Valid fixture exactly at both limits (3,000,000 ns/turn, 100,000 ns/frame) | All 20 groups pass offline; no activation without a matching production-representative result and subsequent owner authorization |
+   | One turn median at 3,000,001 ns; another at 2,000,000 ns (over the former 1 ms limit) | The first is rejected, the second accepted |
+   | No production-representative result, an empty policy entry, or one for another digest or configuration | Refuse activation with `measurements`; zero enabling effects |
    | Change one sample group, job, digest, revision, policy or target; skip a required check | Reject; no substitution by fixture, tag or old approval |
    | At plan and again before apply: omit a route, authorize only a subset, or change a route without changing its audience label | Deny with zero effects; only exact verified coverage of the full runtime audience can pass |
    | #182's single-switch candidate; an enabling plan that creates, imports, deletes or grants a records resource | Refuse activation with `state`; zero enabling effects |
