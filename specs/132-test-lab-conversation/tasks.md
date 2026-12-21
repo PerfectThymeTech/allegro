@@ -23,7 +23,7 @@ Run the named checks from the root with prepared environments, sequentially:
 ## Phase 1: Setup — preserve the shipped baseline
 
 - [X] T001 [P] Pin existing `/test` content, access, aliases and load binding for every shipped registry in `tests/unit/test_frame_components.py`. Extend upgrade and rollback coverage in `tests/contract/test_entrypoint.py` per the [inactivity matrix](quickstart.md#inactivity-before-merge). Check + Test: default, legacy and plain v2 including the simulated `int` shell retain the old console or baseline refusal; browser and display settings cannot select a redesign (FR-001, FR-009).
-- [ ] T002 [P] Cover missing cases in `tests/contract/test_browser_tests.py` for the role/switch matrix across availability, ticket, socket and data access; reuse the existing owner, second-tab, five-slot, origin, CSRF and snapshot checks. Check + Test: unauthorized calls fail without data and no excess admission occurs (FR-001, FR-008, SC-001).
+- [X] T002 [P] Cover missing cases in `tests/contract/test_browser_tests.py` for the role/switch matrix across availability, ticket, socket and data access; reuse the existing owner, second-tab, five-slot, origin, CSRF and snapshot checks. Check + Test: unauthorized calls fail without data and no excess admission occurs (FR-001, FR-008, SC-001).
 
 ## Phase 2: Foundation — isolated, accessible mount
 
