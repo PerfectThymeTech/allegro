@@ -57,7 +57,7 @@ def test_draft_ack_requires_exact_duplicate_and_keeps_deadline(
     record["actor_ref"] = actor
     assert "X-Audit-Status" not in client.get(path, headers=auth).headers
     acknowledged = env.container.items[identifier]
-    assert acknowledged["acknowledged"] and acknowledged["ttl"] == 86400 - 120
+    assert acknowledged["acknowledged"] and acknowledged["ttl"] == 86400 - 120 - 1
     assert acknowledged["receipt"] == pending["receipt"]
     assert record["ttl"] == 86400 - 1 and len(sink.documents) == 1 + publication
 

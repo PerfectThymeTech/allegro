@@ -1,12 +1,12 @@
 """Owner-bound point reads and conditional writes on the disposable partition only."""
 
+import asyncio
 import hashlib
 import hmac
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from itertools import islice
 from time import monotonic
 from typing import Literal
 from uuid import uuid4
@@ -254,12 +254,15 @@ class DraftRepository:
 
     def pending(self, scope: DraftScope, limit: int) -> tuple[list[str], bool]:
         index = self.writer.container.pending_receipts.get(owner_key(scope))
-        if not index:
+        now = int(self.clock())
+        # Same `floor` cutoff as the index prune, without writing or pruning on a read.
+        due = [key for key, deadline in (index or {}).items() if int(deadline) > now]
+        if not index or not due:
             return [], False
-        keys = list(islice(index, limit))
+        keys = due[:limit]
         # Rotate even if the first delivery consumes the whole recovery budget.
         index.move_to_end(keys[0])
-        return [key.removeprefix(COMMAND_PREFIX) for key in keys], len(index) > limit
+        return [key.removeprefix(COMMAND_PREFIX) for key in keys], len(due) > limit
 
     async def command(self, scope: DraftScope, operation: str) -> StoredCommand:
         identifier = COMMAND_PREFIX + operation
@@ -311,13 +314,18 @@ class DraftRepository:
         return stored
 
     async def acknowledge(self, stored: StoredCommand) -> None:
-        ttl = stored.receipt.remaining_ttl(self.clock(), self.audit_seconds)
+        now = self.clock()
+        # The store stamps expiry when the write lands, so reserve the second it may cross.
+        ttl = stored.receipt.remaining_ttl(now, self.audit_seconds) - 1
+        if ttl <= 0:
+            raise ValueError("draft_audit_outside_retention")
         item = stored.model_dump(mode="json", exclude={"etag"}) | {"acknowledged": True, "ttl": ttl}
-        responses = await self.writer.container.execute_item_batch(
-            batch_operations=[conditional(item, stored.etag)],
-            partition_key="default",
-            retry_write=0,
-        )
+        async with asyncio.timeout(int(now) + 2 - now):
+            responses = await self.writer.container.execute_item_batch(
+                batch_operations=[conditional(item, stored.etag)],
+                partition_key="default",
+                retry_write=0,
+            )
         if len(responses) != 1 or not isinstance(responses[0].get("eTag"), str):
             raise RuntimeError("invalid_draft_acknowledgement")
 

@@ -682,6 +682,68 @@ def test_owner_recovery_stays_scoped_while_the_index_records_deadlines(
     asyncio.run(scenario())
 
 
+def test_owner_reads_skip_expired_receipts_without_a_prior_write_or_host_count(
+    draft_store, configuration_graph
+):
+    repo, scope, env = draft_store
+    container = repo.writer.container
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        view = await repo.load(scope)
+        expired = operation(env)
+        await repo.commit(view, edit(view), expired, "draft.save")
+        env.advance(timedelta(seconds=repo.lifetime + 1))
+        with pytest.raises(DraftConflict):
+            await repo.load(scope)
+        view = await repo.load(scope)
+        live = operation(env)
+        await repo.commit(view, edit(view), live, "draft.save")
+        env.advance(timedelta(seconds=repo.audit_seconds - repo.lifetime - 1))
+        items, index = copy.deepcopy(container.items), copy.deepcopy(container.pending_receipts)
+        assert repo.pending(scope, 1) == ([live], False)
+        env.advance(timedelta(seconds=repo.lifetime + 1))
+        assert repo.pending(scope, 8) == ([], False)
+        assert container.items == items
+        assert container.pending_receipts.keys() == index.keys()
+        assert {key: set(rows) for key, rows in container.pending_receipts.items()} == {
+            key: set(rows) for key, rows in index.items()
+        }
+
+    asyncio.run(scenario())
+
+
+def test_acknowledgement_crossing_a_store_second_keeps_its_deadline(
+    draft_store, configuration_graph, monkeypatch
+):
+    repo, scope, env = draft_store
+    container = repo.writer.container
+    original = container.execute_item_batch
+    landed = []
+
+    async def slow(**kwargs):
+        env.advance(timedelta(seconds=1))
+        landed.append(int(env.clock()))
+        return await original(**kwargs)
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        view = await repo.load(scope)
+        done = operation(env)
+        await repo.commit(view, edit(view), done, "draft.save")
+        env.advance(timedelta(minutes=10, milliseconds=500))
+        stored = await repo.command(scope, done)
+        cutoff = int(stored.receipt.audit_deadline.timestamp())
+        started = int(env.clock())
+        monkeypatch.setattr(container, "execute_item_batch", slow)
+        await repo.acknowledge(stored)
+        item = container.items[COMMAND_PREFIX + done]
+        assert item["acknowledged"] and landed == [started + 1]
+        assert landed[0] + item["ttl"] == cutoff
+
+    asyncio.run(scenario())
+
+
 def test_owner_versions_survive_delete_and_deadlines_do_not_slide(draft_store, configuration_graph):
     repo, scope, env = draft_store
 
