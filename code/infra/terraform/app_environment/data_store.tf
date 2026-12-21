@@ -8,6 +8,7 @@ module "data_store" {
   configuration_audit_ttl = var.app_environment.data_store.configuration_audit_ttl
   call_audit_ttl          = var.app_environment.data_store.call_audit_ttl
   call_session_ttl        = var.app_environment.data_store.call_session_ttl
+  evaluation_storage      = var.app_environment.evaluation != null
   tags                    = local.tags
 
   # Each application reaches only its own containers.

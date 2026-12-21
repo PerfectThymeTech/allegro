@@ -11,6 +11,9 @@ conversation history.
 ## Inputs
 
 See [variables.tf](variables.tf). `data_roles` maps a name to a principal and the containers it may use.
+`evaluation_storage` defaults to false. When selected, it creates three empty containers without
+TTL: `evaluation-control` (`/organizationId`), `evaluation-records` (`/bucket`) and
+`evaluation-audit` (`/dayBucket`). None is a valid role target.
 
 ## Outputs
 

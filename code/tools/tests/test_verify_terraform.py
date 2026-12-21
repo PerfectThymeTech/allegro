@@ -20,8 +20,8 @@ def module(monkeypatch):
 def test_the_three_roots_and_every_module_are_discovered(module):
     assert [path.name for path in module.ROOTS] == ["state", "bootstrap", "app_environment"]
     names = {path.name for path in module.modules()}
-    assert len(names) == 13
-    assert {"network", "container-app", "permit-key", "model-access"} <= names
+    assert len(names) == 14
+    assert {"network", "container-app", "permit-key", "model-access", "evaluation-storage"} <= names
 
 
 def test_check_runs_fmt_validate_and_test_for_each_root_and_module(module, monkeypatch):
