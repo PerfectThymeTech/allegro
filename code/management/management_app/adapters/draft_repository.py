@@ -331,7 +331,7 @@ class DraftRepository:
 
     async def publish(
         self, view: DraftView, operation: str, *, recheck: Callable[[DraftScope], None]
-    ) -> Publication:
+    ) -> tuple[Document, str | None]:
         def check() -> None:
             recheck(view.scope)
             self.check_version(view, view.version, reviewed=True)
@@ -345,11 +345,13 @@ class DraftRepository:
 
         now = datetime.fromtimestamp(self.clock(), UTC)
         receipt = self._receipt(view, operation, "draft.publish", view.base["id"], now)
+        expected: Document | None = None
 
-        def consume(revision_id: str) -> list[BatchOperation]:
-            nonlocal receipt
+        def consume(snapshot: Document) -> list[BatchOperation]:
+            nonlocal receipt, expected
             check()
-            receipt = receipt.model_copy(update={"revision_id": revision_id})
+            expected = snapshot
+            receipt = receipt.model_copy(update={"revision_id": snapshot["id"]})
             return self._mutation(view, receipt, None)
 
         check()
@@ -366,11 +368,12 @@ class DraftRepository:
             # to distinguish a revoked session or expired review from a store failure.
             check()
             stored = await self.command(view.scope, operation)
-            if stored.receipt != receipt:
+            if expected is None or stored.receipt != receipt:
                 raise DraftConflict from None
-            publication, _ = await self.writer.observe()
-            if publication[0]["id"] != receipt.revision_id:
+            if await self.writer.read_revision(receipt.revision_id) != expected:
                 raise DraftConflict from None
+            # A later writer may already own the active pointer and its ETag.
+            return expected, None
         if publication is None:
             raise DraftConflict
         return publication

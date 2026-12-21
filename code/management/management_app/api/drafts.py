@@ -43,7 +43,9 @@ def create_router(service: DraftService) -> APIRouter:
                     )
                 else:
                     body, pending = await service.execute(scope, command)
-                headers = {"ETag": body["liveEtag"], "X-Correlation-ID": correlation}
+                headers = {"X-Correlation-ID": correlation}
+                if "liveEtag" in body:
+                    headers["ETag"] = body["liveEtag"]
                 if pending or "publishedRevision" in body:
                     headers["X-Audit-Status"] = "pending" if pending else "recorded"
                 response = JSONResponse(body, headers=headers)

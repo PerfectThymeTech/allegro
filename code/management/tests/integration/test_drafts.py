@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from management_app.adapters.configuration_repository import (
+    COMMAND_PREFIX,
     MARKER,
     GuardedConfigurationRepository,
     SyntheticPartition,
@@ -125,6 +126,65 @@ def test_lost_commit_response_reconciles_by_operation_without_repeating_write(
     assert result.headers["X-Audit-Status"] == "recorded"
     assert publish(client, auth, review).status_code == 409
     assert attempts == [4, 7] and len(sink.documents) == 2
+
+
+@pytest.mark.parametrize("fault", [None, "audit", "receipt", "missing", "mismatch"])
+def test_lost_publish_response_after_another_writer_advances_live(
+    draft_api, validator, monkeypatch, fault
+):
+    client, access, sink = draft_api
+    store = access.authority.container
+    writer = GuardedConfigurationRepository(store, validator)
+    auth = headers(access)
+    path = "/draft/v1"
+    base = client.get(path, headers=auth).json()
+    save = command(base, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put(path, headers=auth, json=save).status_code == 200
+    review = client.get(path + "/review", headers=auth).json()
+    original = store.execute_item_batch
+    attempts = []
+
+    async def advance_then_lose_response(**kwargs):
+        result = await original(**kwargs)
+        if len(result) != 7:
+            return result
+        revision, tag = await writer.read_active()
+        attempts.append(revision["id"])
+        newer = base["graph"] | {"conversationSettings": {"idleTimeoutSeconds": 60}}
+        await writer.publish(newer, if_match=tag, actor_id="other")
+        if fault == "receipt":
+            receipt = store.items[COMMAND_PREFIX + review["operation"]]["receipt"]
+            receipt["revision_id"] = base["base"]
+        elif fault == "missing":
+            del store.items[revision["id"]]
+        elif fault == "mismatch":
+            store.items[revision["id"]]["createdBy"] = "other"
+        raise TimeoutError("lost after commit")
+
+    async def unavailable(**kwargs):
+        raise RuntimeError
+
+    if fault == "audit":
+        monkeypatch.setattr(sink, "create_item", unavailable)
+    monkeypatch.setattr(store, "execute_item_batch", advance_then_lose_response)
+    result = publish(client, auth, review)
+    (committed,) = attempts
+    active, _ = asyncio.run(writer.read_active())
+    assert active["revisionNumber"] == 3
+    assert active["conversationSettings"]["idleTimeoutSeconds"] == 60
+    assert not any(key.startswith("draft-v1-") for key in store.items)
+    if fault in ("receipt", "missing", "mismatch"):
+        assert result.status_code in (409, 503)
+        assert "publishedRevision" not in result.json() and len(sink.documents) == 1
+        return
+    assert result.status_code == 200
+    assert result.json() == {"publishedRevision": 2}
+    assert "ETag" not in result.headers
+    assert result.headers["X-Audit-Status"] == ("pending" if fault else "recorded")
+    assert publish(client, auth, review).status_code == 409
+    assert len(sink.documents) == (1 if fault else 2)
+    if not fault:
+        assert sink.documents["audit-" + committed]["revision_id"] == committed
 
 
 def test_slow_acknowledgement_does_not_turn_a_commit_into_a_failed_save(draft_api, monkeypatch):

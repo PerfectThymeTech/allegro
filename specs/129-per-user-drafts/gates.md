@@ -120,3 +120,6 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — implementation complete
 - 2026-12-21 — Convergence pass 1 at 56ec2a81: five enabled Chrome journeys passed. Two synthetic probes reproduced partial gaps. F1 (high, T014): a lost R2 publish response after an intervening R3 yielded DraftConflict despite an exact R2 receipt and consumed draft. F2 (medium, T015): merging a live rename reset an unchanged owner prompt edit timestamp. Appended Phase 7 within existing approval; no exposure or activation.
 - 2026-12-21 — paused in converge after pass 1: Phase 6 complete; Phase 7 T014–T015 require a fresh implementation session, then rerun convergence. Main current at 4dea47dd. Synthetic only, no activation.
+- 2026-12-21 — resumed: T014 (automatic continuation 6)
+- 2026-12-21 — implement session: T014–T015 (Phase 7: Convergence)
+- 2026-12-21 — T014: reproduced false 409 after R2 commit and intervening R3 with audit available and unavailable. Exact receipt plus verified batch snapshot now returns R2 without a borrowed ETag, recorded or pending, with R3 unchanged and no replay. Wrong receipt, absent revision and mismatched snapshot fail closed. 87 focused tests passed in the initialized isolated workspace; ci.py check 1,246 passed, 5 skipped.

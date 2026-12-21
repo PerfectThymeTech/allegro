@@ -632,7 +632,7 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         super().__init__(container=container, validator=validator)
         container.guarded = True
         self._observed: ContextVar[tuple[str, str] | None] = ContextVar("observed", default=None)
-        self._consume: ContextVar[Callable[[str], list[BatchOperation]] | None] = ContextVar(
+        self._consume: ContextVar[Callable[[Document], list[BatchOperation]] | None] = ContextVar(
             "consume", default=None
         )
 
@@ -643,7 +643,7 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         actor_id: str,
         if_match: str,
         marker_tag: str,
-        consume: Callable[[str], list[BatchOperation]],
+        consume: Callable[[Document], list[BatchOperation]],
     ) -> Publication | None:
         # Preserve the original conditions across authority-only retries.
         observed = self._observed.set((if_match, marker_tag))
@@ -702,7 +702,8 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
             return await self.read_active()
 
     async def _publication_batch(self, operations: list[BatchOperation]) -> list[Document]:
-        value = marker(operations[0][1][0]["id"])
+        snapshot = operations[0][1][0]
+        value = marker(snapshot["id"])
         if operations[1][0] == "create":
             operations.append(("create", (value,)))
         else:
@@ -713,7 +714,7 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
             operations.append(("replace", (MARKER, value), {"if_match_etag": observed[1]}))
             consume = self._consume.get()
             if consume is not None:
-                operations.extend(consume(value["revisionId"]))
+                operations.extend(consume(snapshot))
         if len(encoded(operations)) + 4096 >= BATCH_LIMIT:
             raise ConfigurationRejected(
                 [

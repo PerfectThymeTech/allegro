@@ -191,7 +191,10 @@ class DraftService:
         )
         pending = not await self._deliver(scope, command["operation"])
         self.access.recheck(scope)
-        return {"publishedRevision": revision["revisionNumber"], "liveEtag": etag}, pending
+        result = {"publishedRevision": revision["revisionNumber"]}
+        if etag is not None:
+            result["liveEtag"] = etag
+        return result, pending
 
     async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
         view = await self.repository.load(scope)
