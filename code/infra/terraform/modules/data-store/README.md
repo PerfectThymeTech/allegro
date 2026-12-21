@@ -36,7 +36,7 @@ metadata bindings are in the configuration (`records_bound`, not a readiness che
   runtime assignment permits metadata, point reads, queries (including the required change
   feed permission), create and conditional replace, not delete. Management reads via the API.
   Existing addresses move to protected instances. A disable plan that would delete them
-  fails. Stop for [state reconciliation](../../../../docs/runbooks/conversation-records.md#roll-back-or-restore);
+  fails. Stop for [state reconciliation](../../../../../docs/runbooks/conversation-records.md#roll-back-or-restore);
   never remove guards, grants or retained data to roll back.
 
 ## Security assumptions

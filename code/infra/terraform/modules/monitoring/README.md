@@ -16,7 +16,7 @@ fails. Retention is 30 to 730 days.
 `records_enabled` defaults to false and controls only the optional conversation metadata
 drop alert. The four existing log alerts are independent. If a previous drop alert is
 managed, its address moves to a protected instance and a destructive disable plan fails.
-Stop for [state reconciliation](../../../../docs/runbooks/conversation-records.md#roll-back-or-restore).
+Stop for [state reconciliation](../../../../../docs/runbooks/conversation-records.md#roll-back-or-restore).
 
 ## Outputs
 
