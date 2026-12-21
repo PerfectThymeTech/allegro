@@ -23,7 +23,14 @@ from urllib.parse import unquote_plus, urlsplit
 
 import httpx
 from ci import ROOT
-from validate_environment import APP_NAME, DIGEST, SHELL_LABELS, TAG, valid_shell_binding
+from validate_environment import (
+    APP_NAME,
+    DIGEST,
+    SHELL_LABELS,
+    TAG,
+    valid_management_shell,
+    valid_shell_binding,
+)
 from websockets.sync.client import connect as websocket_connect
 
 ENVIRONMENTS = ROOT / "code/infra/environments"
@@ -230,14 +237,20 @@ def settings_complete(context: Context) -> Check:
     environment = context.files.get("app_environment", {})
     binding = environment.get("recordings")
     application = environment.get("application", {})
-    display_keys = {"CALLER_" + key.upper() for key in SHELL_LABELS | {"environment_code"}}
-    display = {}
+    if not valid_management_shell(application, context.environment):
+        return failed("settings-complete", "management", "invalid management shell selection")
+    shell_keys = {
+        "CALLER_" + key.upper() for key in SHELL_LABELS | {"environment_code", "management_shell"}
+    }
+    shell = {}
     if "shell_v2" in application:
         labels = application["shell_v2"]
         if not valid_shell_binding(labels):
             return failed("settings-complete", "management", "invalid shell display settings")
-        display = {"CALLER_" + key.upper(): value for key, value in labels.items()}
-        display["CALLER_ENVIRONMENT_CODE"] = context.environment.upper()
+        shell = {"CALLER_" + key.upper(): value for key, value in labels.items()}
+        shell["CALLER_ENVIRONMENT_CODE"] = context.environment.upper()
+    if application.get("management_shell") == "v2":
+        shell["CALLER_MANAGEMENT_SHELL"] = "v2"
     for name, app in apps(context).items():
         resource = fetch(context, app["id"])
         if resource is None:
@@ -245,9 +258,9 @@ def settings_complete(context: Context) -> Check:
             continue
         containers = resource["properties"]["template"]["containers"]
         env = {item["name"]: item for item in containers[0].get("env", [])}
-        actual = {key: env[key].get("value") for key in display_keys & env.keys()}
-        if actual != (display if name == "management" else {}):
-            problems.append(f"{name}: shell display settings do not match")
+        actual = {key: env[key].get("value") for key in shell_keys & env.keys()}
+        if actual != (shell if name == "management" else {}):
+            problems.append(f"{name}: shell settings do not match")
         recording_keys = {
             "CALLER_RECORDING_ACCOUNT",
             "CALLER_RECORDING_ENVIRONMENT",

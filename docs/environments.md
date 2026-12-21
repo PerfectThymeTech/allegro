@@ -190,15 +190,24 @@ serving revision and full reference from the `images-running` pass detail as des
 
 ## Console v2 display settings
 
-The shipped frontend and server still use the legacy shell. Omit
-`app_environment.application.shell_v2` in every environment, including `int`.
-No tenant display name has been approved for integration. The legacy release
-ignores these settings, even if incomplete or invalid, and retains its existing
-fingerprint. Providing labels cannot activate the shell.
+Legacy remains the default everywhere, including `int`. Leave both
+`app_environment.application.management_shell` and `app_environment.application.shell_v2`
+unset in the checked-in environments. The selector is separate from the display group:
+
+| `management_shell` | Management release |
+| --- | --- |
+| Omitted or `legacy` | No selector binding. Legacy frontend, server registry and fingerprint. |
+| `v2` | Only for `environment.name = "int"` with the full display group. Terraform sets `CALLER_MANAGEMENT_SHELL=v2` on management only. |
+
+Other selections are invalid. Labels alone never activate v2. Validation rejects malformed
+proposed display groups even for legacy; an existing legacy process ignores stray display
+values and retains its review. The [management image](containers.md) verifies the selected
+export before startup and checks the prepared files against the server selection before
+readiness. Local mode cannot select v2. Do not use a build switch or browser override.
 
 For a separately authorized release, the environment owner must supply the
 entire `shell_v2` object in the environment variable file. Use nonempty,
-trimmed, printable text. Do not infer a tenant name from an ID or account.
+trimmed, printable text. Do not infer a tenant name from an ID, domain, account or sample.
 Terraform passes the following nonsecret settings only to management:
 
 | Source | Setting |
@@ -208,13 +217,16 @@ Terraform passes the following nonsecret settings only to management:
 | `shell_v2.environment_description` | `CALLER_ENVIRONMENT_DESCRIPTION` |
 | `shell_v2.tenant_display_name` | `CALLER_TENANT_DISPLAY_NAME` |
 
-To review a candidate without activating it, add all four settings to the
-[management fingerprint input](runbooks/application-live-mode.md#compute-the-management-fingerprint)
-and pass `--shell-v2` before `--settings FILE` to the fingerprint tool. Each
-value affects the hash. Never use the candidate hash with the legacy image.
+Follow the [owner checkpoints for review, rollout and rollback](runbooks/application-live-mode.md#console-v2-preview-in-int).
+To review without activating, add all four settings to the management fingerprint
+input and pass `--shell-v2` before `--settings FILE` to the fingerprint tool. Each
+value affects the hash. The selector does not replace the explicit review flag.
+Never use the candidate hash with a legacy image or registry. Keep the
+[rollout handoff](https://github.com/PerfectThymeTech/allegro/issues/297) open for separate
+audience and rollout authorization and verification; merging code is not activation.
 Stop on invalid inputs, a fingerprint mismatch or `settings-complete` drift.
 Keep the last working release serving, or restore the previous matching
-frontend/server image, settings and reviewed fingerprint together. Recheck
+frontend/server image, selector, display settings and reviewed fingerprint together. Recheck
 the deployed settings and legacy sign-in routes before resuming.
 
 ## Test recording binding

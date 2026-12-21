@@ -1,6 +1,6 @@
 FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS node
-FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS build
+FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd AS prepared
 COPY --from=uv /uv /usr/local/bin/uv
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 RUN apk add --no-cache bash 'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' libstdc++ libatomic
@@ -25,7 +25,15 @@ COPY reflex.lock ./reflex.lock
 COPY assets ./assets
 RUN uv sync --locked --no-dev --no-editable
 RUN uv run --locked --no-dev reflex init --no-agents
+
+FROM prepared AS preview
+RUN CALLER_FRONTEND_EXPORT=v2 uv run --locked --no-dev reflex export --frontend-only --no-zip
+RUN .venv/bin/python -c "from management_app.start import package_frontend; from management_app.page_registry import V2; package_frontend(V2)"
+
+FROM prepared AS build
 RUN CALLER_FRONTEND_EXPORT=1 uv run --locked --no-dev reflex export --frontend-only --no-zip
+RUN .venv/bin/python -c "from management_app.start import package_frontend; from management_app.page_registry import LEGACY; package_frontend(LEGACY)"
+COPY --from=preview /app/frontends /app/frontends
 RUN printf '%s' "$PUBLIC_API_URL" > /app/baked-api-url
 
 FROM python:3.15.2-alpine3.24@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
@@ -54,9 +62,10 @@ COPY --from=build --chown=10001:10001 /app/management_app /app/management_app
 COPY --from=build --chown=10001:10001 /app/rxconfig.py /app/rxconfig.py
 COPY --from=build --chown=10001:10001 /app/baked-api-url /app/baked-api-url
 COPY --from=build --chown=10001:10001 /app/assets /app/assets
-COPY --from=build --chown=10001:10001 /app/.web/build /app/.web/build
-COPY --from=build --chown=10001:10001 /app/.web/routes.json /app/.web/routes.json
-COPY --from=build --chown=10001:10001 /app/.web/reflex.json /app/.web/reflex.json
+COPY --from=build /app/frontends /app/frontends
+# Offline checks import the app before startup. Only the working copy is writable.
+RUN mkdir -p /app/.web/build/client && chown -R 10001:10001 /app/.web
+COPY --from=build --chown=10001:10001 /app/.web/routes.json /app/.web/reflex.json /app/.web/
 USER 10001:10001
 EXPOSE 3000
 CMD ["/app/.venv/bin/python", "-m", "management_app.start"]
