@@ -1,9 +1,9 @@
 ---
 feature: 132-test-lab-conversation
 issue: 132
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
+awaiting: agent
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Gate ledger: 132-test-lab-conversation
@@ -49,3 +49,5 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1: 2 question(s) posted after fresh scan of 6b2d34d: confirm visual structure and decide tester-only name disclosure. No answers, new permissions or approval recorded.
 - 2026-12-20 — clarify round 1: 2 answered, 0 deferred. [@marvinbuss on PR #294](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7896975645) chose Q1 A and Q2 A against 3248555: panel right then below at ≤1180 px; no new tester disclosure. Clarification only.
 - 2026-12-20 — clarify round 2: 1 question posted. FR-006 and SC-002 need a screen-reader announcement boundary because timed voice fragments do not identify completed turns.
+- 2026-12-21 — clarify round 2: 1 answered, 0 deferred. [Q1 A on PR #294](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897162907) sets the display-only one-second boundary and earlier speaker-change/end flush. No approval.
+- 2026-12-21 — clarify passed after 2 round(s); fresh scan found no remaining questions. All three human decisions recorded, requirements checklist 16/16.

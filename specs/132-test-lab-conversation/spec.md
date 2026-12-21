@@ -27,6 +27,10 @@ clarifies the specification only.
 - Q: How should the conversation and side panel fit together? → A: Keep the bar, thread and composer together, with the panel on the right above 1180 px and below at 1180 px or less (Q1 A, FR-009).
 - Q: May tester-only users receive additional agent names? → A: No. Use an already authorized display name or a neutral agent label, never raw IDs or additional configuration (Q2 A, FR-005).
 
+### Session 2026-12-21
+
+- Q: When does a displayed voice turn finish? → A: After one second without new transcript text, or sooner on speaker change or session end. Announce it once; later words start a new turn without repeating earlier text. Presentation only ([round 2 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897162907), FR-006).
+
 ## User Scenarios & Testing
 
 ### 1. Test by text without a microphone (P1)
@@ -40,7 +44,9 @@ is announced.
 ### 2. Speak and control audio (P1)
 
 Start Voice with simulated permission and speech. Check the spoken reply,
-transcripts and waveforms. Mute capture and playback separately. Repeat with
+transcripts and waveforms. If “Your balance” and “is zero” arrive half a
+second apart, hear one announcement; two seconds apart, hear two without
+repeating “Your balance”. Mute capture and playback separately. Repeat with
 permission denied: no voice ticket or call starts and Text still works.
 
 ### 3. Review an ending or start fresh (P1)
@@ -86,8 +92,13 @@ accepts no input.
   Keep tester-only permissions unchanged. Never display raw IDs or supply
   additional names or configuration to tester-only users.
 - **FR-006 — Conversation.** Distinguish caller and agent bubbles from
-  progress and service notices. Announce each completed turn once, not each
-  fragment. Follow new turns at the bottom; preserve position when reading back.
+  progress and service notices. Announce each completed displayed turn once,
+  not each fragment. For voice, accumulate one speaker's words until one
+  second passes without new transcript text, the speaker changes or the
+  session ends, whichever comes first. Later words start a new displayed
+  turn; never reannounce earlier text. This grouping affects presentation
+  only, not service behavior, consent or history. Follow new turns at the
+  bottom; preserve position when reading back.
 - **FR-007 — End and replace.** Require confirmation to replace an active
   test. Cancel preserves it. Stop media promptly and confirm cleanup before
   showing ended or admitting a replacement with a fresh ID, empty thread and
@@ -113,8 +124,9 @@ accepts no input.
 
 - **Test session**: One tester's conversation, channel, tested revision, current
   agent, elapsed time and outcome. Cleanup determines when a new test is safe.
-- **Turn**: One caller contribution or agent reply with its original speaker,
-  channel and time. A voice turn has a transcript and temporary level summary.
+- **Displayed turn**: A caller or agent bubble with its original speaker,
+  channel and time. A voice bubble groups transcript text and a temporary
+  level summary; it does not establish that speech has finished.
 - **Status or alert**: A progress, ending or failure message, never an extra turn.
 
 ## Success Criteria
@@ -126,7 +138,9 @@ accepts no input.
 - **SC-002**: Representative text and voice browser fixtures complete by
   keyboard, including handover, both mutes, permission denial and text recovery.
   Check both themes, reduced motion, responsive layout, scroll and exactly one
-  announcement per completed turn.
+  announcement per completed displayed turn. Check the one-second boundary
+  from the last new words, earlier speaker changes and session end, including
+  no duplicate announcement when the original deadline passes.
 - **SC-003**: In both replacement directions, cancellation preserves the
   session and confirmation produces exactly one fresh test after cleanup.
   Ending, failure, timeout and leaving show the appropriate notices with
