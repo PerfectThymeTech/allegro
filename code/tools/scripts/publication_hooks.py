@@ -1,4 +1,9 @@
-"""Install and verify Allegro's publication guard in Git's active workspace hooks."""
+"""Install and verify Allegro's publication guard in Git's active workspace hooks.
+
+Each wrapper names the hooks directory it guards. A cloud agent can redirect hooks after setup
+guarded `.git/hooks` and save listeners that run those setup wrappers, so a nested wrapper must
+check its own input and chain to its own listener rather than resolve the active directory.
+"""
 
 import os
 import shlex
@@ -30,23 +35,36 @@ def hooks_directory(guard) -> Path:
     return directory
 
 
+def hook_owner(active: Path, name: str) -> Path:
+    # Owners are sibling directories of the active one, checked like it.
+    require(name not in ("", ".", "..") and Path(name).name == name)
+    directory = active.with_name(name)
+    require(directory.is_dir() and directory.resolve() == directory)
+    return directory
+
+
 def listener(path: Path) -> Path:
     return path.with_name(path.name + ".before-publication")
 
 
+def chaining(path: Path) -> str:
+    return "chain" if listener(path).exists() else "alone"
+
+
 def wrapper(path: Path) -> bytes:
     python = shlex.quote(Path(sys.executable).as_posix())
-    prior = "chain" if listener(path).exists() else "alone"
+    hook = f"{path.name} {shlex.quote(path.parent.name)} {chaining(path)}"
     script = (
         f"if ! test -x {python} || ! test -f code/tools/scripts/publication_hooks.py; then\n"
         f"  echo '{ERROR}' >&2; exit 1\n"
         "fi\n"
-        f'exec {python} code/tools/scripts/publication_hooks.py {path.name} {prior} "$@"\n'
+        f'exec {python} code/tools/scripts/publication_hooks.py {hook} "$@"\n'
     )
     return MARKER + script.encode()
 
 
-def installed(path: Path) -> bool:
+def current(path: Path) -> bool | None:
+    """Return None without a guard, else whether the guard matches this installer's wrapper."""
     prior = listener(path)
     for entry in (path, prior):
         require(not entry.is_symlink() and not entry.is_junction())
@@ -55,22 +73,33 @@ def installed(path: Path) -> bool:
     if path.exists():
         content = path.read_bytes()
         if content.startswith(MARKER):
-            require(content == wrapper(path))
-            return True
+            # A guard whose listener disappeared or appeared can't be refreshed safely.
+            require(content.endswith(f' {chaining(path)} "$@"\n'.encode()))
+            return content == wrapper(path)
     require(not prior.exists())
-    return False
+    return None
 
 
-def install(directory: Path) -> None:
-    directory.mkdir(exist_ok=True)
-    require(bool(directory.stat().st_mode & 0o222) and os.access(directory, os.W_OK))
-    pending = [directory / name for name in HOOKS if not installed(directory / name)]
-    for path in pending:
+def installed(path: Path) -> bool:
+    state = current(path)
+    require(state is not False)
+    return bool(state)
+
+
+def install(directory: Path, wrap: bool = True) -> None:
+    """Guard both hooks, or with wrap=False only refresh earlier guards in place."""
+    if wrap:
+        directory.mkdir(exist_ok=True)
+        require(bool(directory.stat().st_mode & 0o222) and os.access(directory, os.W_OK))
+    states = {name: current(directory / name) for name in HOOKS}
+    pending = [name for name, state in states.items() if state is False or (wrap and state is None)]
+    for name in pending:
+        path = directory / name
         # A hard link preserves the original bytes and permissions without overwriting a backup.
         prior = listener(path)
         with tempfile.NamedTemporaryFile(dir=directory, delete_on_close=False) as output:
             temporary = Path(output.name)
-            preserve = path.exists()
+            preserve = states[name] is None and path.exists()
             if preserve:
                 os.link(path, prior)
             try:
@@ -79,6 +108,7 @@ def install(directory: Path) -> None:
                 temporary.chmod(0o755)
                 if preserve:
                     require(prior.samefile(path))
+                if path.exists():
                     temporary.replace(path)
                 else:
                     os.link(temporary, path)
@@ -89,7 +119,7 @@ def install(directory: Path) -> None:
 
 def run_hook(guard, path: Path, args: list[str]) -> int:
     prior = listener(path)
-    require(args[0] == ("chain" if prior.exists() else "alone"))
+    require(args[0] == chaining(path))
     push = path.name == "pre-push"
     data = sys.stdin.buffer.read(guard.MAX_PUSH_BYTES + 1) if push else b""
     if push:
@@ -116,17 +146,28 @@ def main() -> int:
 
         command, *args = sys.argv[1:]
         directory = hooks_directory(guard)
+        # Cloud setup guards `.git/hooks` before an agent can redirect hooks to listeners that
+        # run its wrappers, so install and verify keep that directory current too.
+        setup = directory.with_name("hooks")
+        nested = setup != directory and (setup.is_symlink() or setup.exists())
+        if nested:
+            setup = hook_owner(directory, setup.name)
         if command == "install":
             install(directory)
+            if nested:
+                install(setup, wrap=False)
             require(hooks_directory(guard) == directory)
         require(all(installed(directory / name) for name in HOOKS))
         if command in HOOKS:
+            owner = hook_owner(directory, args.pop(0))
+            require(all(installed(owner / name) for name in HOOKS))
             try:
-                return run_hook(guard, directory / command, args)
+                return run_hook(guard, owner / command, args)
             except guard.PublicationError as exc:
                 print(exc, file=sys.stderr)
                 return 1
         require(command in ("install", "verify") and not args)
+        require(not nested or all(current(setup / name) is not False for name in HOOKS))
         return 0
     except Exception:
         print(ERROR, file=sys.stderr)

@@ -505,13 +505,17 @@ Listener output is suppressed to protect settings; run the relevant checks separ
 diagnose a listener failure.
 
 Cloud setup installs only the guard pair. Session start repeats installation and verification
-in Git's active hook directory after any agent redirection. It leaves the commit-message
-trailer and Spec Kit hooks alone. On `publication_hooks_unavailable`, **stop checkpointing**.
-Check `git rev-parse --git-path hooks`: use a writable, private hooks directory directly
-under this checkout's `.git`, not a shared directory or linked worktree. Restore missing
-listeners and the prepared environment, then repeat `install` and `verify`. Do not discard
-backups, bypass hooks or change global Git settings. Verify again after any hook-path change.
-If a hosted checkpoint skips the hooks, report the integration gap rather than publishing.
+in Git's active hook directory after any agent redirection. Each guard names its own hooks
+directory, so when an agent listener runs setup's `.git/hooks` guard, that guard rechecks its
+own input and chains only to its own listener. While another directory is active, `install`
+and `verify` also refresh and check setup's guards there. Session start leaves the
+commit-message trailer and Spec Kit hooks alone. On `publication_hooks_unavailable`,
+**stop checkpointing**. Check `git rev-parse --git-path hooks`: use a writable, private hooks
+directory directly under this checkout's `.git`, not a shared directory or linked worktree.
+Restore missing listeners and the prepared environment, then repeat `install` and `verify`.
+Do not discard backups, bypass hooks or change global Git settings. Verify again after any
+hook-path change. If a hosted checkpoint skips the hooks, report the integration gap rather
+than publishing.
 
 ### Run checks
 

@@ -800,3 +800,130 @@ def test_unsafe_hook_destination_is_not_modified(repository, unsafe):
             assert prior.read_bytes() == b"#!/bin/sh\nexit 17\n"
     finally:
         hooks.chmod(0o755)
+
+
+AGENT_HOOKS = ".git/copilot-hooks"
+
+
+def agent_redirect(repository: Path, setup_listeners: bool) -> Path:
+    """Mirror a cloud session: setup guards `.git/hooks`, the agent then redirects hooks to
+    listeners that invoke the original hooks, and session start guards those listeners."""
+    setup = repository / ".git/hooks"
+    if setup_listeners:
+        listener(setup / "pre-commit", "echo setup >> .git/commits")
+        listener(setup / "pre-push", "cat >> .git/received")
+    install(repository)
+    run(repository, "git", "config", "core.hooksPath", AGENT_HOOKS)
+    agent = repository / AGENT_HOOKS
+    listener(agent / "pre-commit", "echo pre-commit >> .git/agent\nexec .git/hooks/pre-commit")
+    listener(
+        agent / "pre-push",
+        'test "$1" = origin && test "$2" = "$(git remote get-url origin)" || exit 42\n'
+        'echo pre-push >> .git/agent\nexec .git/hooks/pre-push "$@"',
+    )
+    install(repository)
+    run(repository, sys.executable, str(INSTALLER), "verify")
+    return setup
+
+
+def agent_calls(repository: Path) -> list[str]:
+    calls = repository / ".git/agent"
+    return calls.read_text().split() if calls.exists() else []
+
+
+@pytest.mark.parametrize("setup_listeners", [False, True])
+def test_agent_redirect_runs_session_and_setup_guards(repository, setup_listeners):
+    agent_redirect(repository, setup_listeners)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    run(repository, "git", "push", "origin", "main")
+    head = oid(repository)
+    assert agent_calls(repository) == ["pre-commit", "pre-push"]
+    assert oid(repository.parent / "receiver.git", "main") == head
+    if setup_listeners:
+        # The outgoing updates reach the original listener through both guards.
+        assert (repository / ".git/commits").read_text() == "setup\n"
+        assert (repository / ".git/received").read_bytes() == (
+            f"refs/heads/main {head} refs/heads/main {'0' * len(head)}\n".encode()
+        )
+
+
+def test_setup_guard_checks_its_own_input_when_an_agent_listener_invokes_it(repository):
+    introduction = reverted(repository)
+    agent_redirect(repository, setup_listeners=False)
+    url = run(repository, "git", "remote", "get-url", "origin").stdout.strip()
+    head = oid(repository)
+    zero = "0" * len(head)
+    clean = f"refs/heads/clean {oid(repository, 'HEAD~2')} refs/heads/clean {zero}\n"
+    run(repository, "sh", ".git/hooks/pre-push", "origin", url, stdin=clean)
+    update = f"refs/heads/main {head} refs/heads/main {zero}\n"
+    result = run(repository, "sh", ".git/hooks/pre-push", "origin", url, stdin=update, expected=1)
+    assert "publication_history_contains_private_origin" in result.stderr
+    assert introduction in result.stderr
+    run(repository, "sh", ".git/hooks/pre-commit")
+    (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+    run(repository, "git", "add", str(LOCK))
+    result = run(repository, "sh", ".git/hooks/pre-commit", expected=1)
+    assert "publication_index_contains_private_origin" in result.stderr
+    assert not agent_calls(repository)
+
+
+def test_agent_redirect_blocks_private_origins_at_both_entry_points(repository):
+    introduction = reverted(repository)
+    agent_redirect(repository, setup_listeners=False)
+    head = oid(repository)
+    (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+    run(repository, "git", "add", str(LOCK))
+    # The setup guard's diagnostic is redacted with the listener's output, but its failure stops
+    # the commit before the session guard's own index check.
+    result = run(repository, "git", "commit", "-m", "Blocked", expected=1)
+    assert "publication_hooks_unavailable" in result.stderr
+    assert oid(repository) == head and agent_calls(repository) == ["pre-commit"]
+    run(repository, "git", "reset", "--hard", "--quiet")
+    result = run(repository, "git", "push", "origin", "main", expected=1)
+    assert "publication_history_contains_private_origin" in result.stderr
+    assert introduction in result.stderr
+    # The session guard checks every update before the agent listener sees it.
+    assert agent_calls(repository) == ["pre-commit"]
+    assert not run(repository, "git", "ls-remote", "origin").stdout
+
+
+@pytest.mark.parametrize("hook", ["pre-commit", "pre-push"])
+def test_agent_redirect_propagates_setup_listener_failure(repository, hook):
+    setup = agent_redirect(repository, setup_listeners=True)
+    listener(setup / f"{hook}.before-publication", "echo registry=hidden >&2\nexit 23")
+    url = run(repository, "git", "remote", "get-url", "origin").stdout.strip()
+    arguments = ("--", "origin", url) if hook == "pre-push" else ()
+    result = run(repository, "git", "hook", "run", hook, *arguments, expected=23)
+    assert "publication_hooks_unavailable" in result.stderr
+    head = oid(repository)
+    if hook == "pre-commit":
+        run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
+        assert oid(repository) == head
+    else:
+        run(repository, "git", "push", "origin", "main", expected=1)
+        assert not run(repository, "git", "ls-remote", "origin").stdout
+    assert agent_calls(repository) == [hook, hook]
+
+
+@pytest.mark.parametrize("directory", [".git/hooks", AGENT_HOOKS])
+def test_earlier_or_broken_guard_in_the_chain_fails_closed(repository, directory):
+    agent_redirect(repository, setup_listeners=True)
+    wrapper = repository / directory / "pre-commit"
+    owner = Path(directory).name
+    current = wrapper.read_bytes()
+    # Wrappers installed before the guard named their directory.
+    earlier = current.replace(f" {owner} chain ".encode(), b" chain ")
+    assert earlier != current
+    wrapper.write_bytes(earlier)
+    result = run(repository, sys.executable, str(INSTALLER), "verify", expected=1)
+    assert "publication_hooks_unavailable" in result.stderr
+    run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
+    install(repository)
+    assert wrapper.read_bytes() == current
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    (repository / directory / "pre-push.before-publication").unlink()
+    for command in ("install", "verify"):
+        result = run(repository, sys.executable, str(INSTALLER), command, expected=1)
+        assert "publication_hooks_unavailable" in result.stderr
+    run(repository, "git", "push", "origin", "main", expected=1)
+    assert not run(repository, "git", "ls-remote", "origin").stdout
