@@ -1,41 +1,47 @@
 ---
 feature: 129-per-user-drafts
 gate: analyze
-round: 2
-status: answered
+round: 3
+status: open
 ---
 
-# Answered question: analysis pass 2
+# Intent approval after analysis pass 3
 
-[Maintainer response](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897505028)
-at `09e76ff5`: Q1 A links [#298](https://github.com/PerfectThymeTech/allegro/issues/298)
-under #129. This supplies the handoff, not review evidence, a deferral or
-implementation approval.
+## Q1: Synthetic-only drafts and review timing
 
-Design [2a39d6b](https://github.com/PerfectThymeTech/allegro/commit/2a39d6b51ddd8b674882ca3b576ce7aff5c5ce45)
-isolates the owner journey in a disposable test host. A2 is resolved in the
-[shared marker protocol](data-model.md#shared-publication-marker) and T005/T009:
-every enabled publisher participates, including default prompt maintenance.
+**Question:** Do you approve the spec, plan and 13 tasks at 8b45fce for the disposable synthetic host only, with explicit Constitution X deferrals for identity/security, data/privacy and management/platform design reviews? All three reviews remain due before first activation or any affected live operation, whichever comes first.
 
-### Pass 2 Q1: Review timing for the synthetic increment
+Approval would start implementation. **Neither implementation nor deferral
+is approved yet.** The [proposal](https://github.com/PerfectThymeTech/allegro/commit/8b45fce38c02372833e96771268df18ca42f5e78)
+covers one owner-only draft per environment across both editors, restore and
+discard, accessible change review, conflict-safe update and publication, and
+metadata-only audit. No Releases work, shipped opt-in, live binding, real
+data, permission or retention change, deployment, activation or merge.
 
-**Question:** Should we link draft activation work for a later v7 deferral decision, or complete the independent design reviews before intent approval? (A1, HIGH)
+**Recommended:** Option A only for this reversible test-host scope. Keep all shared-writer, disabled parity, upgrade and rollback proof and independent PR reviews mandatory before merge.
 
-Why it matters: [Constitution X](../../.specify/memory/constitution.md#x-specification-before-code)
-requires an activation issue for the exception. I found no such handoff for
-personal drafts: #176 tracks the roadmap and #295 is shell-only. The narrower
-design removes live bindings, but this evidence gap remains.
-
-**Recommended:** Option A: Supply a draft-specific activation issue link so the named reviews have an owner and deadline. Consider deferral separately with intent approval only after verifying eligibility.
+- **Before merge:** [T005/T009 and T013](tasks.md) must prove atomicity
+  including maintenance races, unchanged shipped behavior and operation counts
+  by default and in every environment, and fixture cleanup. Stop if isolation
+  or reversibility is uncertain.
+- **If deferred:** the Console drafts owner tracks the [three independent
+  decisions](plan.md#isolation-and-review-checkpoints) in [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+  Each review, evidence and blocker resolution must cover the exact resulting
+  revision before the deadline above, including before affected live planning,
+  provisioning, deployment or qualification. No live action is authorized.
 
 | Option | Reply on [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290) |
 | --- | --- |
-| A | `@copilot Q1: A` with the activation issue URL. It must track the [owner decisions](plan.md#isolation-and-review-checkpoints) before first activation or any affected live operation, whichever comes first. |
-| B | `@copilot Q1: B` with revision-linked identity/security, data/privacy and management/platform reviews. Resolve findings before intent; no deferral. |
+| A | `@copilot approve synthetic-only intent at 8b45fce and explicitly defer the three named design reviews as proposed in pass 3 under Constitution X` |
+| B | `@copilot Q1: B` and describe changes or require the reviews before approval. |
 
-Missing evidence keeps this open. Neither answer approves a deferral,
-implementation, live access, retention change, activation, deployment or merge.
-The [disabled parity proof](quickstart.md#disabled-parity-matrix) remains mandatory before merge.
+## History: answered analysis pass 2
+
+[Maintainer response](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897505028)
+to [pass 2 at 09e76ff5](https://github.com/PerfectThymeTech/allegro/blob/09e76ff5494b539a1e7b5718cc11561cc05d1a8f/specs/129-per-user-drafts/questions.md):
+Q1 A links [#298](https://github.com/PerfectThymeTech/allegro/issues/298)
+under #129. This supplies the handoff, not review evidence, a deferral or
+implementation approval.
 
 ## History: answered analysis pass 1
 

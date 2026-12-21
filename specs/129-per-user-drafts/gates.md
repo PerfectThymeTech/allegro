@@ -1,13 +1,13 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -86,3 +86,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — Analyze pass 2 on 2a39d6b: 1 finding posted as a question. A2 resolved in the design and T005/T009. A1 HIGH remains: link draft activation for a later explicit X decision or supply independent decisions before intent. 14/14 requirements and criteria mapped, 13 tasks, no accepted risks or approvals. Existing maintenance and persistence baseline: 43 tests passed, not proof of future inactivity or races.
 - 2026-12-21 — Analysis pass 2 Q1 A at 09e76ff5: [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897505028) supplied [#298](https://github.com/PerfectThymeTech/allegro/issues/298), verified open under #129. Plan updated with accountable owners and evidence; reopened tasks, analysis and approval. Only the isolated reversible host is a candidate under X. No deferral, implementation or live action approved.
 - 2026-12-21 — Revalidated all 13 unchecked tasks after the handoff update. T005/T009 cover every writer and T013 covers disabled parity through rollback. No task or scope change. Existing maintenance and persistence suites: 43 passed; not implementation or live evidence.
+- 2026-12-21 — Analyze passed after 3 passes on [8b45fce](https://github.com/PerfectThymeTech/allegro/commit/8b45fce38c02372833e96771268df18ca42f5e78). A1 resolved by the verified #298 handoff and conditional X proposal; A2 remains covered by T005/T009. 14/14 mapped, 16/16 checklist items, no unresolved findings or accepted risks. Awaiting one explicit intent and review-timing decision. No deferrals granted; all 13 tasks and merge evidence pending.
