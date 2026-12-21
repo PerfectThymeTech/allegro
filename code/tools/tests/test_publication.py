@@ -927,3 +927,14 @@ def test_earlier_or_broken_guard_in_the_chain_fails_closed(repository, directory
         assert "publication_hooks_unavailable" in result.stderr
     run(repository, "git", "push", "origin", "main", expected=1)
     assert not run(repository, "git", "ls-remote", "origin").stdout
+
+
+def test_partially_guarded_setup_hooks_fail_closed(repository):
+    setup = agent_redirect(repository, setup_listeners=False)
+    (setup / "pre-push").unlink()
+    for command in ("install", "verify"):
+        result = run(repository, sys.executable, str(INSTALLER), command, expected=1)
+        assert "publication_hooks_unavailable" in result.stderr
+    head = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
+    assert oid(repository) == head

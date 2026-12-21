@@ -108,7 +108,7 @@ def install(directory: Path, wrap: bool = True) -> None:
                 temporary.chmod(0o755)
                 if preserve:
                     require(prior.samefile(path))
-                # Only a preserved listener or a stale guard may be replaced; a new hook stays exclusive.
+                # Replace only a backed-up listener or a stale guard; create new hooks exclusively.
                 if preserve or states[name] is False:
                     temporary.replace(path)
                 else:
@@ -170,7 +170,8 @@ def main() -> int:
         require(command in ("install", "verify") and not args)
         if nested:
             guards = [current(setup / name) for name in HOOKS]
-            require(False not in guards and (None not in guards or guards.count(None) == len(guards)))
+            # Setup guards both hooks or neither; a lone guard couldn't run its hook.
+            require(False not in guards and guards.count(None) in (0, len(guards)))
         return 0
     except Exception:
         print(ERROR, file=sys.stderr)
