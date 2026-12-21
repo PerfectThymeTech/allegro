@@ -32,7 +32,9 @@ def reopen(access, validator, sink, lifetime=3600):
     env = access.authority
     writer = GuardedConfigurationRepository(env.container, validator)
     app = FastAPI()
-    compose_synthetic_drafts(app, access, DraftRepository(writer, env.clock, lifetime, 86400), sink)
+    compose_synthetic_drafts(
+        app, access, DraftRepository(writer, env.clock, lifetime, 86400), sink, env.manual
+    )
     return TestClient(app, base_url=ORIGIN)
 
 

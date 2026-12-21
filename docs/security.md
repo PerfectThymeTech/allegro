@@ -530,6 +530,67 @@ receipts can block every owner's new actions. The
 approved it for the synthetic host only, together with the
 [approval](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7921021563).
 
+#### Host recovery boundary
+
+Committed receipts can outlive their owner's access, so the disposable host
+also delivers them itself (FR-009). One recovery task per fixture runs a pass at
+start and then every 300 seconds. Only `compose_synthetic_drafts` builds it, over
+a `SyntheticPartition` and an audit sink marked disposable, and it is returned
+unstarted. The live composition never imports it, and the browser host never
+starts it.
+
+- **Identity binding.** The task takes the environment and tenant that the
+  host's draft access binds at build time. Each attempt rereads the receipt and
+  delivers it only if its stored owner digest, actor, environment, tenant,
+  index digest and deadline all match. Any mismatch yields `conflict` without
+  acknowledgement, and later receipts are still attempted. Owner digests stay
+  inside the in-process task and never reach alerts or responses.
+- **Metadata only.** A pass reads a snapshot of at most 24 pending entries
+  (owner digest, operation and deadline), oldest deadline first. For a publish
+  it reads only the committed revision's ID, creation time and author, never the
+  configuration graph. It never reads a draft, marker or diff, never calls the
+  session or authorization layer, and never renews a session or TTL.
+- **Bounded work.** Each attempt runs under one 2-second timeout and starts only
+  while at least 2 seconds remain before the deadline's whole second. A pass is
+  cut at 60 seconds. A receipt committed while the index is available gets a
+  new attempt at most 360 seconds after the previous one.
+- **Content-free alerts.** Per-receipt alerts carry a random correlation ID.
+  Pass and teardown alerts (`overrun`, `at_risk`, `unavailable`, `teardown_*`)
+  carry no correlation ID and at most a count from 0 to 24.
+
+A revoked owner's committed receipt is still delivered and attributed to that
+owner, because it records an action they took while authorized. Delivery never
+restores access: the owner's sessions stay revoked. Once the store deletes a
+receipt at its deadline, the host claims no proof of delivery; `at_risk` warns
+during the last 720 seconds before that happens.
+
+```mermaid
+flowchart LR
+    subgraph Host["Disposable host process"]
+        Task["Recovery task<br>2 s attempts, 60 s pass"]
+    end
+    Index[("Pending index<br>owner digest, operation, deadline")]
+    Receipt[("Receipt<br>bound owner and deadline")]
+    Revision[("Revision metadata<br>ID, time, author")]
+    Sink[("Disposable audit sink")]
+    Alerts["draft.audit alerts<br>reason codes and counts"]
+    Task -->|"snapshot, at most 24"| Index
+    Task -->|"bound reread"| Receipt
+    Task -->|"publish only"| Revision
+    Task -->|"create or read"| Sink
+    Task -->|"ETag-conditional acknowledgement"| Receipt
+    Task --> Alerts
+```
+
+| Threat | Control |
+| --- | --- |
+| A forged or moved index entry delivers another owner's receipt | The bound reread checks the owner, actor and index digest, and a mismatch yields `conflict` without acknowledgement. |
+| A tampered receipt or revision changes the recorded author | The append must match the receipt and the revision metadata exactly; a malformed revision yields `conflict`. |
+| Concurrent hosts or the owner duplicate a record | The append is create-or-read on a stable ID, and the acknowledgement is conditional on the receipt's ETag. |
+| Recovery discloses draft content | It reads metadata only, and its alerts carry fixed reasons and bounded counts. |
+| A stalled sink starves recovery or the host | Attempt and pass timeouts bound the work, and every other receipt is still attempted. `overrun` reports a cut pass. |
+| A revoked owner regains access | The task never calls the session or authorization layer and never issues or renews a session. |
+
 Before first activation **or any affected live operation**, whichever comes
 first, the drafts owner must record independent identity/security, data/privacy
 and management/platform decisions, evidence and blocker resolutions for the

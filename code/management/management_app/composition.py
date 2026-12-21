@@ -12,7 +12,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -27,6 +27,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from management_app.adapters.audit_repository import (
     AuditContainer,
     CosmosAuditRepository,
+    DisposableAuditSink,
     DraftAuditRepository,
 )
 from management_app.adapters.backend_connection import TurnPermits
@@ -84,14 +85,40 @@ from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.test_console import ConsoleServices
 
+if TYPE_CHECKING:
+    from management_app.services.draft_recovery import (
+        DraftRecovery,
+        RecoveryClock,
+        RecoveryParameters,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SyntheticDrafts:
+    """The disposable host's event guard and its recovery task, built but never started."""
+
+    guard: DraftEventGuard
+    recovery: DraftRecovery
+
 
 def compose_synthetic_drafts(
-    api: FastAPI, access: DraftAccess, repository: DraftRepository, sink: AuditContainer
-) -> DraftEventGuard:
-    """Only the owned test fixture supplies a disposable partition and synthetic authority."""
+    api: FastAPI,
+    access: DraftAccess,
+    repository: DraftRepository,
+    sink: AuditContainer,
+    clock: RecoveryClock,
+    *,
+    parameters: RecoveryParameters | None = None,
+) -> SyntheticDrafts:
+    """Only the owned test fixture supplies a disposable partition, sink and synthetic authority.
+
+    The recovery task takes its environment and tenant from `access`, never from a caller, and
+    is returned unstarted: the fixture that owns the loop starts and stops it.
+    """
     if (
         not isinstance(repository, DraftRepository)
         or not isinstance(access, DraftAccess)
+        or not isinstance(sink, DisposableAuditSink)
         or not callable(getattr(sink, "create_item", None))
         or not callable(getattr(sink, "read_item", None))
         or any(
@@ -99,11 +126,22 @@ def compose_synthetic_drafts(
         )
     ):
         raise ValueError("isolated_draft_host_required")
+    # Imported here so that live composition never loads the recovery task.
+    from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
+
     audit = DraftAuditRepository(
         container=sink, retention_seconds=repository.audit_seconds, clock=repository.clock
     )
+    recovery = DraftRecovery(
+        repository=repository,
+        audit=audit,
+        clock=clock,
+        environment_ref=access.environment_ref,
+        tenant_id=access.identity.policy.tenant_id,
+        parameters=RecoveryParameters() if parameters is None else parameters,
+    )
     api.include_router(draft_router(DraftService(access, repository, audit)))
-    return DraftEventGuard(access=access)
+    return SyntheticDrafts(DraftEventGuard(access=access), recovery)
 
 
 class ManagementTestRequest(BaseModel):

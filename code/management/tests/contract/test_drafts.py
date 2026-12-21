@@ -25,6 +25,7 @@ def draft_access(security, draft_environments):
 
 @pytest.fixture
 def draft_api(draft_access, configuration_graph, validator):
+    from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import GuardedConfigurationRepository
     from management_app.adapters.draft_repository import DraftRepository
     from management_app.composition import compose_synthetic_drafts
@@ -35,7 +36,7 @@ def draft_api(draft_access, configuration_graph, validator):
     asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
     repo = DraftRepository(writer, env.clock, 3600, 86400)
 
-    class DraftSink(AuditContainerDouble):
+    class DraftSink(AuditContainerDouble, DisposableAuditSink):
         async def create_item(self, *, body, retry_write):
             created = await super().create_item(body=body, retry_write=retry_write)
             self.documents[body["id"]]["_ts"] = int(env.clock())
@@ -43,8 +44,8 @@ def draft_api(draft_access, configuration_graph, validator):
 
     sink = DraftSink()
     app = FastAPI()
-    guard = compose_synthetic_drafts(app, draft_access, repo, sink)
-    assert guard.access is draft_access
+    drafts = compose_synthetic_drafts(app, draft_access, repo, sink, env.manual)
+    assert drafts.guard.access is draft_access
     with TestClient(app, base_url=ORIGIN) as client:
         yield client, draft_access, sink
     sink.documents.clear()

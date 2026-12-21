@@ -1,11 +1,15 @@
 """Isolated application configuration and owned local browser-server fixtures."""
 
+import asyncio
+import contextlib
 import copy
 import importlib.util
 import json
 import os
 import sys
-from collections.abc import Iterator
+import threading
+from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -206,6 +210,122 @@ def capability_graph() -> dict:
     return capability_graph_document()
 
 
+@dataclass(eq=False)
+class _Waiter:
+    due: float
+    loop: asyncio.AbstractEventLoop
+    fire: Callable[[], None]
+
+
+class ManualClock:
+    """The injected draft clock: `now`, `sleep` and `timeout` move only when it advances.
+
+    `advance` may run on any thread; due waiters wake on their own loop. Nothing here reads
+    real or loop time.
+    """
+
+    def __init__(self, start: float) -> None:
+        self._now = float(start)
+        self._lock = threading.Lock()
+        self._waiters: list[_Waiter] = []
+
+    def now(self) -> float:
+        return self._now
+
+    def advance(self, duration: float | timedelta) -> None:
+        seconds = duration.total_seconds() if isinstance(duration, timedelta) else duration
+        if seconds < 0:
+            raise ValueError("clock_cannot_go_back")
+        with self._lock:
+            self._now += seconds
+        self._wake()
+
+    def next_due(self) -> float | None:
+        loop = asyncio.get_running_loop()
+        with self._lock:
+            return min((w.due for w in self._waiters if w.loop is loop), default=None)
+
+    def _register(self, seconds: float, fire: Callable[[], None]) -> _Waiter:
+        waiter = _Waiter(self._now + max(seconds, 0), asyncio.get_running_loop(), fire)
+        with self._lock:
+            self._waiters.append(waiter)
+        self._wake()
+        return waiter
+
+    def _discard(self, waiter: _Waiter) -> None:
+        with self._lock:
+            if waiter in self._waiters:
+                self._waiters.remove(waiter)
+
+    def _wake(self) -> None:
+        with self._lock:
+            due = [w for w in self._waiters if w.due <= self._now or w.loop.is_closed()]
+            self._waiters = [w for w in self._waiters if w not in due]
+        for waiter in due:
+            if not waiter.loop.is_closed():
+                waiter.loop.call_soon_threadsafe(waiter.fire)
+
+    async def sleep(self, seconds: float) -> None:
+        future = asyncio.get_running_loop().create_future()
+
+        def fire() -> None:
+            if not future.done():
+                future.set_result(None)
+
+        waiter = self._register(seconds, fire)
+        try:
+            await future
+        finally:
+            self._discard(waiter)
+
+    @contextlib.asynccontextmanager
+    async def timeout(self, seconds: float) -> AsyncIterator[None]:
+        loop = asyncio.get_running_loop()
+        async with asyncio.timeout(None) as scope:
+            entered = [True]
+
+            def fire() -> None:
+                if entered[0]:
+                    scope.reschedule(loop.time())
+
+            waiter = self._register(seconds, fire)
+            try:
+                yield
+            finally:
+                entered[0] = False
+                self._discard(waiter)
+
+    async def settle(self) -> None:
+        """Yield until no ready callback or due loop timer remains on this loop.
+
+        A clock timeout fires through `reschedule(loop.time())`, a loop timer that is due at
+        once, so due timers count as work too. Real-time timers set in the future do not.
+        """
+        loop = asyncio.get_running_loop()
+        for _ in range(100_000):
+            await asyncio.sleep(0)
+            now = loop.time()
+            if not loop._ready and not any(  # type: ignore[attr-defined]
+                not handle.cancelled() and handle.when() <= now
+                for handle in loop._scheduled  # type: ignore[attr-defined]
+            ):
+                return
+        raise AssertionError("loop_never_settled")
+
+    async def run_until(self, target: float) -> None:
+        """Advance to each due waiter in turn on this loop, then to `target`."""
+        await self.settle()
+        while (due := self.next_due()) is not None and due <= target:
+            self.advance(max(due - self._now, 0))
+            await self.settle()
+        if target > self._now:
+            self.advance(target - self._now)
+            await self.settle()
+
+    async def run_for(self, seconds: float) -> None:
+        await self.run_until(self._now + seconds)
+
+
 @pytest.fixture
 def draft_environments():
     from management_app.security import Principal
@@ -222,10 +342,16 @@ def draft_environments():
         def __init__(self, reference):
             self.environment_ref = reference
             self.owners = owners
+            self.manual = ManualClock(start.timestamp())
+            # The repository, partition and recovery task all read this one clock.
+            self.clock = self.manual.now
             self.container = ContainerDouble(clock=self.clock)
-            self.now = start
             self.grants = {(owner.tenant_id, owner.actor_id) for owner in owners}
             self.listeners = []
+
+        @property
+        def now(self):
+            return datetime.fromtimestamp(self.manual.now(), UTC)
 
         def authorized(self, principal):
             return (principal.tenant_id, principal.actor_id) in self.grants
@@ -238,11 +364,8 @@ def draft_environments():
             for listener in self.listeners:
                 listener(principal)
 
-        def clock(self):
-            return self.now.timestamp()
-
         def advance(self, duration):
-            self.now += duration
+            self.manual.advance(duration)
 
     environments = Environment("draft-fixture-one"), Environment("draft-fixture-two")
     try:

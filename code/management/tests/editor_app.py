@@ -192,6 +192,7 @@ validator = ConfigurationValidator(
 )
 api = create_health_api(settings)
 if fixture.get("synthetic_drafts") is True:
+    from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import (
         GuardedConfigurationRepository,
         SyntheticPartition,
@@ -199,6 +200,7 @@ if fixture.get("synthetic_drafts") is True:
     from management_app.adapters.draft_repository import DraftRepository
     from management_app.composition import compose_synthetic_drafts
     from management_app.security import DraftAccess
+    from management_app.services.draft_recovery import SystemClock
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 
     class FixtureAuthority:
@@ -214,7 +216,7 @@ if fixture.get("synthetic_drafts") is True:
             # The browser fixture never revokes; revocation proof stays in-process.
             pass
 
-    class FixtureAudit(AuditContainerDouble):
+    class FixtureAudit(AuditContainerDouble, DisposableAuditSink):
         async def create_item(self, *, body, retry_write):
             result = await super().create_item(body=body, retry_write=retry_write)
             self.documents[body["id"]]["_ts"] = int(time.time())
@@ -223,12 +225,14 @@ if fixture.get("synthetic_drafts") is True:
     partition = SyntheticPartition()
     sink = FixtureAudit()
     repository = GuardedConfigurationRepository(partition, validator)
+    # The browser host never starts recovery; the system clock only satisfies the builder.
     guard = compose_synthetic_drafts(
         api,
         DraftAccess(identity, FixtureAuthority()),
         DraftRepository(repository, time.time, 3600, 86400),
         sink,
-    )
+        SystemClock(),
+    ).guard
 else:
     repository = LocalConfigurationRepository(validator=validator)
     guard = ReflexEventGuard(identity=identity)

@@ -2,13 +2,19 @@
 
 import asyncio
 import copy
+import json
+import logging
 from collections import OrderedDict
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from azure.cosmos.exceptions import CosmosBatchOperationError
+from fastapi import FastAPI, HTTPException
 
+from management_app.adapters.audit_repository import DisposableAuditSink
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
     PENDING_CAPACITY,
@@ -23,9 +29,20 @@ from management_app.adapters.draft_repository import (
     DraftRepository,
     owner_key,
 )
-from management_app.security import DraftScope
+from management_app.composition import compose_synthetic_drafts
+from management_app.observability import DRAFT_PASS_REASONS, DRAFT_REQUEST_REASONS, draft_alert
+from management_app.security import DraftAccess, DraftScope
+from management_app.services.draft_recovery import RecoveryParameters
+from management_app.services.drafts import DraftService
+from tests.conftest import ManualClock
+from tests.contract.test_drafts import draft_access as draft_access
+from tests.contract.test_drafts import request_for
+from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+from tests.unit.test_security import security as security
+from tests.unit.test_security import signing_key as signing_key
 
 AUDIT_SECONDS = 3600
+P, B, T = 300, 60, 2
 
 
 @pytest.fixture(params=["local", "double"])
@@ -310,3 +327,552 @@ def test_capacity_is_never_exceeded_under_concurrent_batches(recovery_store):
         assert await container.pending_count() == PENDING_CAPACITY
 
     asyncio.run(scenario())
+
+
+@dataclass(eq=False)
+class RecoverySink(AuditContainerDouble, DisposableAuditSink):
+    """A disposable sink on the scenario's clock. A stalled create awaits an unresolved future."""
+
+    manual: ManualClock | None = None
+    down: bool = False
+    stalled: set = field(default_factory=set)
+    interleave: bool = False
+    creates: list = field(default_factory=list)
+
+    async def create_item(self, *, body, retry_write):
+        self.creates.append((self.manual.now(), body.get("operation_id")))
+        if self.interleave:
+            await asyncio.sleep(0)
+        if self.down or body.get("operation_id") in self.stalled:
+            await asyncio.get_running_loop().create_future()
+        created = await super().create_item(body=body, retry_write=retry_write)
+        self.documents[body["id"]]["_ts"] = int(self.manual.now())
+        return created
+
+
+@pytest.fixture
+def recovery_host(recovery_store, draft_access):
+    repo, env, scopes = recovery_store
+    sink = RecoverySink(manual=env.manual)
+    drafts = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual)
+    return drafts.recovery, repo, env, scopes, sink
+
+
+def record_attempts(repo, env, monkeypatch):
+    attempts = []
+    original = repo.host_command
+
+    async def host_command(environment_ref, tenant_id, entry):
+        attempts.append((env.clock(), entry.operation))
+        return await original(environment_ref, tenant_id, entry)
+
+    monkeypatch.setattr(repo, "host_command", host_command)
+    return attempts
+
+
+def draft_events(caplog):
+    return [
+        event
+        for record in caplog.records
+        if record.name == "management.events"
+        and (event := json.loads(record.getMessage())).get("event") == "draft.audit"
+    ]
+
+
+def reasons(caplog):
+    return [event["reason_code"] for event in draft_events(caplog)]
+
+
+async def stop(recovery):
+    assert await recovery.cancel()
+
+
+def acknowledged(repo, operation):
+    return repo.writer.container.items[COMMAND_PREFIX + operation].get("acknowledged") is True
+
+
+def test_revoked_owner_receipt_is_delivered_by_the_host_without_reads(
+    recovery_host, draft_access, monkeypatch, caplog
+):
+    recovery, repo, env, scopes, sink = recovery_host
+    owner = env.owners[0]
+    request = request_for(draft_access.identity.sessions.issue(owner))
+    assert draft_access.require(request).actor_id == owner.actor_id
+
+    async def scenario():
+        sink.down = True
+        operation = await save(repo, scopes[0], env)
+        env.revoke(owner)
+        (entry,) = await repo.writer.container.pending_snapshot()
+        reads = record_reads(repo.writer.container, monkeypatch)
+        calls = []
+
+        def forbidden(*args, **kwargs):
+            calls.append(args)
+            raise AssertionError("host recovery used access")
+
+        with monkeypatch.context() as patch:
+            for name in ("require", "require_session", "recheck"):
+                patch.setattr(DraftAccess, name, forbidden)
+            recovery.start()
+            await env.manual.run_until(int(entry.deadline) - 400)
+            assert not sink.documents and not acknowledged(repo, operation)
+            sink.down = False
+            await env.manual.run_for(P + B)
+            await stop(recovery)
+        assert not calls
+        assert acknowledged(repo, operation)
+        (record,) = sink.documents.values()
+        assert record["actor_ref"] == owner.actor_id and record["operation_id"] == operation
+        assert reads and all(read == COMMAND_PREFIX + operation for read in reads)
+
+    asyncio.run(scenario())
+    with pytest.raises(HTTPException) as denied:
+        draft_access.require(request)
+    assert denied.value.status_code in (401, 403)
+    assert "pending" in reasons(caplog) and "conflict" not in reasons(caplog)
+
+
+async def fill(repo, scopes, env, count):
+    return [await save(repo, scopes[n % 2], env, n) for n in range(count)]
+
+
+def test_stalled_attempts_end_the_pass_on_time_and_keep_the_schedule(
+    recovery_host, monkeypatch, caplog
+):
+    recovery, repo, env, scopes, sink = recovery_host
+
+    async def scenario():
+        operations = await fill(repo, scopes, env, PENDING_CAPACITY)
+        sink.down = True
+        attempts = record_attempts(repo, env, monkeypatch)
+        start = env.clock()
+        task = asyncio.get_running_loop().create_task(recovery.run_pass())
+        await env.manual.run_until(start + 2 * PENDING_CAPACITY)
+        assert task.done()
+        report = task.result()
+        assert report.outcomes == ("pending",) * PENDING_CAPACITY and not report.overrun
+        assert len(attempts) == len(sink.creates) == PENDING_CAPACITY
+        assert sorted(operation for _, operation in attempts) == sorted(operations)
+        assert [when - start for when, _ in attempts] == list(range(0, 48, 2))
+
+        attempts.clear()
+        origin = env.clock()
+        recovery.start()
+        await env.manual.run_until(origin + P - 1)
+        assert [when - origin for when, _ in attempts] == list(range(0, 48, 2))
+        await env.manual.run_until(origin + P)
+        assert attempts[PENDING_CAPACITY][0] == origin + P
+        await stop(recovery)
+
+    asyncio.run(scenario())
+    assert "overrun" not in reasons(caplog)
+
+
+def test_pass_overrun_is_cut_at_the_budget_and_skipped_ticks_alert(
+    recovery_host, monkeypatch, caplog
+):
+    recovery, repo, env, scopes, sink = recovery_host
+    container = repo.writer.container
+
+    async def scenario():
+        await fill(repo, scopes, env, PENDING_CAPACITY)
+        sink.down = True
+        attempts = record_attempts(repo, env, monkeypatch)
+        original = container.pending_snapshot
+
+        async def slow_snapshot(limit):
+            await env.manual.sleep(13)
+            return await original(limit)
+
+        monkeypatch.setattr(container, "pending_snapshot", slow_snapshot)
+        origin = env.clock()
+        recovery.start()
+        await env.manual.run_until(origin + B - 1)
+        assert "overrun" not in reasons(caplog)
+        await env.manual.run_until(origin + B)
+        assert reasons(caplog).count("overrun") == 1
+        assert len(attempts) == PENDING_CAPACITY
+        assert attempts[-1][0] == origin + 13 + 2 * (PENDING_CAPACITY - 1)
+        await env.manual.run_until(origin + P + 13)
+        assert attempts[-1][0] == origin + P + 13
+        await stop(recovery)
+
+        # A jump past several ticks during a pass: one catch-up, then back on `T0 + kP`.
+        monkeypatch.setattr(container, "pending_snapshot", original)
+        caplog.clear()
+        attempts.clear()
+        origin = env.clock()
+        recovery._task = None
+        recovery.start()
+        await env.manual.settle()
+        env.advance(timedelta(seconds=700))
+        await env.manual.settle()
+        assert reasons(caplog).count("overrun") == 2
+        count = len(attempts)
+        await env.manual.run_until(origin + 3 * P - 1)
+        assert len(attempts) == count
+        await env.manual.run_until(origin + 3 * P)
+        assert len(attempts) == count + 1
+        await stop(recovery)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("poison", ["owner", "index"])
+def test_poisoned_head_conflicts_and_the_rest_are_delivered(recovery_host, caplog, poison):
+    recovery, repo, env, scopes, sink = recovery_host
+    container = repo.writer.container
+
+    async def scenario():
+        head = await save(repo, scopes[0], env)
+        env.advance(timedelta(seconds=1))
+        rest = await fill(repo, scopes, env, PENDING_CAPACITY - 1)
+        key = COMMAND_PREFIX + head
+        if poison == "owner":
+            container.items[key]["owner"] = owner_key(scopes[1])
+        else:
+            deadline = container.pending_receipts[owner_key(scopes[0])].pop(key)
+            container.pending_receipts[owner_key(scopes[1])][key] = deadline
+        report = await recovery.run_pass()
+        assert report.outcomes == ("conflict",) + ("delivered",) * (PENDING_CAPACITY - 1)
+        assert not acknowledged(repo, head)
+        assert all(acknowledged(repo, operation) for operation in rest)
+        assert sorted(doc["operation_id"] for doc in sink.documents.values()) == sorted(rest)
+        assert await container.pending_count() == 1
+
+    asyncio.run(scenario())
+    assert reasons(caplog) == ["conflict"]
+
+
+def test_append_without_acknowledgement_is_acknowledged_next_pass_once(recovery_host, monkeypatch):
+    recovery, repo, env, scopes, sink = recovery_host
+
+    async def scenario():
+        operation = await save(repo, scopes[0], env)
+        original = repo.acknowledge
+        stalls = [True]
+
+        async def acknowledge(stored):
+            if stalls.pop() if stalls else False:
+                await asyncio.get_running_loop().create_future()
+            return await original(stored)
+
+        monkeypatch.setattr(repo, "acknowledge", acknowledge)
+        origin = env.clock()
+        recovery.start()
+        await env.manual.run_until(origin + P - 1)
+        assert len(sink.documents) == 1 and not acknowledged(repo, operation)
+        await env.manual.run_until(origin + P)
+        await stop(recovery)
+        assert len(sink.documents) == 1 and acknowledged(repo, operation)
+        assert len(sink.creates) == 2
+
+    asyncio.run(scenario())
+
+
+def test_new_host_attempts_a_full_backlog_at_start_without_blocking(recovery_host, monkeypatch):
+    recovery, repo, env, scopes, sink = recovery_host
+
+    async def scenario():
+        await fill(repo, scopes, env, PENDING_CAPACITY)
+        attempts = record_attempts(repo, env, monkeypatch)
+        origin = env.clock()
+        task = recovery.start()
+        assert not task.done() and not attempts
+        await env.manual.settle()
+        assert len(attempts) == PENDING_CAPACITY
+        assert {when for when, _ in attempts} == {origin}
+        assert len(sink.documents) == PENDING_CAPACITY
+        assert await repo.writer.container.pending_count() == 0
+        await stop(recovery)
+
+    asyncio.run(scenario())
+
+
+def test_outage_for_the_whole_window_never_claims_delivery_after_the_cutoff(
+    recovery_host, monkeypatch, caplog
+):
+    recovery, repo, env, scopes, sink = recovery_host
+    container = repo.writer.container
+
+    async def scenario():
+        operation = await save(repo, scopes[0], env)
+        (entry,) = await container.pending_snapshot()
+        ttl = container.items[COMMAND_PREFIX + operation]["ttl"]
+        sink.down = True
+        attempts = record_attempts(repo, env, monkeypatch)
+        recovery.start()
+        await env.manual.run_until(entry.deadline + P)
+        assert attempts and max(when for when, _ in attempts) <= int(entry.deadline) - T
+        assert not sink.documents and not acknowledged(repo, operation)
+        assert container.items[COMMAND_PREFIX + operation]["ttl"] == ttl
+        at_risk = [event for event in draft_events(caplog) if event["reason_code"] == "at_risk"]
+        assert len(at_risk) >= 2 and all(event["count"] == 1 for event in at_risk)
+        assert all("correlation_id" not in event for event in at_risk)
+
+        async def unavailable(limit):
+            raise RuntimeError("synthetic index outage")
+
+        monkeypatch.setattr(container, "pending_snapshot", unavailable)
+        await env.manual.run_for(P)
+        await stop(recovery)
+
+    asyncio.run(scenario())
+    assert reasons(caplog)[-1] == "unavailable"
+
+
+def test_deadline_edge_start_rule_and_metadata_only_publish(recovery_host, monkeypatch, caplog):
+    recovery, repo, env, scopes, sink = recovery_host
+    container = repo.writer.container
+
+    async def scenario():
+        env.advance(timedelta(seconds=0.5))
+        await save(repo, scopes[0], env)
+        (entry,) = await container.pending_snapshot()
+        cutoff = int(entry.deadline)
+        assert entry.deadline - cutoff == 0.5
+        attempts = record_attempts(repo, env, monkeypatch)
+        env.advance(timedelta(seconds=cutoff - 1.5 - env.clock()))
+        assert entry.deadline - env.clock() == T
+        assert await recovery._attempt(entry) == "skipped" and not attempts
+        assert (await recovery.run_pass()).outcomes == ("skipped",)
+
+    asyncio.run(scenario())
+
+
+def test_attempt_with_exactly_the_timeout_left_is_delivered(recovery_host):
+    recovery, repo, env, scopes, sink = recovery_host
+    container = repo.writer.container
+
+    async def scenario():
+        operation = await save(repo, scopes[0], env)
+        (entry,) = await container.pending_snapshot()
+        env.advance(timedelta(seconds=int(entry.deadline) - T - env.clock()))
+        assert await recovery._attempt(entry) == "delivered"
+        assert acknowledged(repo, operation) and len(sink.documents) == 1
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("revision", ["committed", "malformed"])
+def test_host_recovered_publish_reads_only_revision_metadata(
+    recovery_host, monkeypatch, caplog, revision
+):
+    recovery, repo, env, scopes, sink = recovery_host
+    container = repo.writer.container
+
+    async def scenario():
+        sink.down = True
+        await save(repo, scopes[0], env)
+        view = await repo.load(scopes[0])
+        view = replace(view, version=repo.review_version(view, int(env.clock())))
+        operation = f"{env.now.date()}-{uuid4().hex}"
+        published, _ = await repo.publish(view, operation, recheck=lambda _: None)
+        sink.down = False
+        if revision == "malformed":
+            container.items[published["id"]]["createdBy"] = 7
+
+        async def graph_read(*args, **kwargs):
+            raise AssertionError("configuration graph read")
+
+        monkeypatch.setattr(repo.writer, "read_revision", graph_read)
+        monkeypatch.setattr(repo.writer.validator, "validate", graph_read)
+        report = await recovery.run_pass()
+        assert sorted(report.outcomes) == (
+            ["delivered", "delivered"] if revision == "committed" else ["conflict", "delivered"]
+        )
+        assert acknowledged(repo, operation) is (revision == "committed")
+        records = [
+            doc for doc in sink.documents.values() if doc["action"] == "configuration.publish"
+        ]
+        if revision == "committed":
+            (record,) = records
+            assert record["revision_id"] == published["id"]
+            assert record["actor_ref"] == env.owners[0].actor_id
+        else:
+            assert not records
+
+    asyncio.run(scenario())
+
+
+def test_receipt_behind_stallers_is_delivered_within_the_guaranteed_gap(recovery_host, monkeypatch):
+    recovery, repo, env, scopes, sink = recovery_host
+    container = repo.writer.container
+
+    async def scenario():
+        stallers = await fill(repo, scopes, env, PENDING_CAPACITY - 1)
+        env.advance(timedelta(seconds=1))
+        committed = env.clock()
+        last = await save(repo, scopes[0], env, 99)
+        deadline = int(committed + AUDIT_SECONDS)
+        # The pass at `a` attempts the receipt last, then the sink recovers for it alone.
+        recovered = deadline - T - 360
+        sink.stalled = {*stallers, last}
+        env.advance(timedelta(seconds=(recovered - committed) % P))
+        attempts = record_attempts(repo, env, monkeypatch)
+        recovery.start()
+        await env.manual.run_until(recovered + 2 * PENDING_CAPACITY)
+        assert [when for when, op in attempts if op == last][-1] == recovered + 46
+        sink.stalled.discard(last)
+        await env.manual.run_until(recovered + 360)
+        await stop(recovery)
+        assert acknowledged(repo, last)
+        assert [when for when, op in attempts if op == last][-1] == recovered + P + 46
+        assert not any(acknowledged(repo, operation) for operation in stallers)
+        assert all(acknowledged(repo, op) is False for op in stallers)
+        assert container.items[COMMAND_PREFIX + last]["ttl"] < AUDIT_SECONDS
+
+    asyncio.run(scenario())
+
+
+def test_two_hosts_and_the_owner_deliver_one_record_and_one_acknowledgement(
+    recovery_host, draft_access, monkeypatch
+):
+    recovery, repo, env, scopes, sink = recovery_host
+    container = repo.writer.container
+    other = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual).recovery
+    owner = env.owners[0]
+    scope = draft_access.require(request_for(draft_access.identity.sessions.issue(owner)))
+    service = DraftService(draft_access, repo, recovery.audit)
+
+    async def scenario():
+        operation = await save(repo, scope, env)
+        sink.interleave = True
+        acknowledgements = []
+        original = container.execute_item_batch
+
+        async def execute(**kwargs):
+            result = await original(**kwargs)
+            acknowledgements.extend(
+                op for op in kwargs["batch_operations"] if op[1][-1].get("acknowledged")
+            )
+            return result
+
+        monkeypatch.setattr(container, "execute_item_batch", execute)
+        first, second, _ = await asyncio.gather(
+            recovery.run_pass(), other.run_pass(), service._deliver(scope, operation)
+        )
+        assert first.outcomes == second.outcomes == ("delivered",)
+        assert len(sink.documents) == 1 and len(acknowledgements) == 1
+        assert acknowledged(repo, operation)
+
+    asyncio.run(scenario())
+
+
+def test_every_receipt_is_retried_within_the_gap_until_its_cutoff(recovery_host, monkeypatch):
+    recovery, repo, env, scopes, sink = recovery_host
+
+    async def scenario():
+        sink.down = True
+        attempts = record_attempts(repo, env, monkeypatch)
+        origin = env.clock()
+        committed = {await save(repo, scopes[0], env): origin}
+        recovery.start()
+        for offset in (100, 250):
+            await env.manual.run_until(origin + offset)
+            committed[await save(repo, scopes[1], env, offset)] = env.clock()
+        while env.clock() < origin + AUDIT_SECONDS + P:
+            await env.manual.run_until(env.clock() + P)
+        await stop(recovery)
+        for operation, at in committed.items():
+            times = [when for when, op in attempts if op == operation]
+            cutoff = int(at + AUDIT_SECONDS)
+            assert len(times) >= 9 and max(times) <= cutoff - T
+            gaps = [b - a for a, b in zip([at, *times], times, strict=False)]
+            assert max(gaps) <= P + B
+        assert not sink.documents
+
+    asyncio.run(scenario())
+
+
+def test_builder_refuses_unsafe_parameters_sinks_repositories_and_clocks(
+    recovery_store, draft_access
+):
+    repo, env, _ = recovery_store
+    sink = RecoverySink(manual=env.manual)
+    for values in (
+        {"budget": 61},
+        {"interval": 60},
+        {"capacity": 23, "budget": 58},
+        {"attempt": 0},
+        {"retention": 1800},
+        {"interval": 2000, "overhead": 12},
+        {"attempt": True},
+    ):
+        with pytest.raises(ValueError, match="recovery_parameters_invalid"):
+            RecoveryParameters(**values)
+    for arguments in (
+        (repo, AuditContainerDouble(), env.manual, {}),
+        (repo, sink, ManualClock(env.clock()), {}),
+        (repo, sink, object(), {}),
+        (object(), sink, env.manual, {}),
+        (repo, sink, env.manual, {"parameters": object()}),
+    ):
+        app = FastAPI()
+        repository, audit_sink, clock, options = arguments
+        with pytest.raises(ValueError, match="isolated_draft_host_required"):
+            compose_synthetic_drafts(app, draft_access, repository, audit_sink, clock, **options)
+        assert not any(getattr(route, "path", "") == "/draft/v1" for route in app.routes)
+    drafts = compose_synthetic_drafts(FastAPI(), draft_access, repo, sink, env.manual)
+    assert drafts.recovery.environment_ref == env.environment_ref
+    assert drafts.recovery.tenant_id == env.owners[0].tenant_id
+    assert drafts.recovery._task is None
+
+
+def test_pass_alerts_carry_only_a_bounded_count(caplog):
+    caplog.set_level(logging.INFO, "management.events")
+    draft_alert("at_risk", count=3)
+    draft_alert("teardown_pending", count=0)
+    draft_alert("teardown_clean")
+    draft_alert("overrun")
+    events = draft_events(caplog)
+    assert [event.get("count") for event in events] == [3, 0, None, None]
+    assert all("correlation_id" not in event for event in events)
+    assert events[2]["severity"] == "INFO" and events[2]["outcome"] == "success"
+    assert {event["severity"] for event in events[:2] + events[3:]} == {"ERROR"}
+    for reason, options in (
+        ("at_risk", {}),
+        ("at_risk", {"count": 25}),
+        ("at_risk", {"count": -1}),
+        ("at_risk", {"count": True}),
+        ("overrun", {"count": 1}),
+        ("pending", {"count": 1}),
+        ("overrun", {"correlation": "synthetic"}),
+        ("teardown_unknown", {"correlation": "synthetic"}),
+        ("draft_private", {}),
+    ):
+        args = (options.pop("correlation"),) if "correlation" in options else ()
+        with pytest.raises(ValueError):
+            draft_alert(reason, *args, **options)
+
+
+def test_lost_acknowledgement_race_without_an_acknowledgement_stays_pending(
+    recovery_host, monkeypatch, caplog
+):
+    recovery, repo, env, scopes, sink = recovery_host
+
+    async def precondition(stored):
+        raise CosmosBatchOperationError(
+            error_index=0, headers={}, status_code=412, message="conflict"
+        )
+
+    async def scenario():
+        operation = await save(repo, scopes[0], env)
+        with monkeypatch.context() as patch:
+            patch.setattr(repo, "acknowledge", precondition)
+            assert (await recovery.run_pass()).outcomes == ("pending",)
+        assert not acknowledged(repo, operation)
+        assert (await recovery.run_pass()).outcomes == ("delivered",)
+        assert acknowledged(repo, operation) and len(sink.documents) == 1
+
+    asyncio.run(scenario())
+    assert reasons(caplog) == ["pending"]
+
+
+def test_every_draft_alert_reason_has_a_runbook_row():
+    runbook = Path(__file__).parents[4] / "docs" / "runbooks" / "configuration-updates.md"
+    section = runbook.read_text(encoding="utf-8").split("## Personal draft recovery", 1)[1]
+    rows = [line.split("|")[1] for line in section.splitlines() if line.startswith("| `")]
+    for reason in DRAFT_REQUEST_REASONS | DRAFT_PASS_REASONS:
+        assert any(f"`{reason}`" in row for row in rows), reason

@@ -37,6 +37,14 @@ class AuditIdentityConflict(RuntimeError):
         super().__init__("audit_identity_conflict")
 
 
+class DisposableAuditSink:
+    """Marks an in-process, disposable audit container that synthetic drafts may write to.
+
+    A method-compatible stand-in without this marker is refused, as is a partition that isn't
+    a `SyntheticPartition`; no shipped container carries it.
+    """
+
+
 class LocalAuditRepository:
     def __init__(self) -> None:
         self._records: dict[str, bytes] = {}
