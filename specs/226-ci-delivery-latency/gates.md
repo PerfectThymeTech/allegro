@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 5
+review_rounds: 6
 updated: 2026-12-21
 ---
 
@@ -289,3 +289,4 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-21 — review round 3: 1 applied, 0 rejected, 0 escalated
 - 2026-12-21 — review round 4: 0 applied, 1 rejected, 0 escalated
 - 2026-12-21 — review round 5: 0 applied, 0 rejected, 1 escalated
+- 2026-12-21 — review round 6: 1 applied, 0 rejected, 0 escalated
