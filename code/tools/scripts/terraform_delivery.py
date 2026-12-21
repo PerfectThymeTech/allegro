@@ -761,7 +761,9 @@ def deliver(
             app = inputs.variables["app_environment"]
             if proof is not None:
                 try:
-                    boundary = preservation_digest(document, app, proof["reviewed"])
+                    boundary = preservation_digest(
+                        document, app, proof["reviewed"], proof["observed"]
+                    )
                     expires = proof["valid_until"]
                 except AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError:
                     raise ValueError("synthetic_preservation_denied") from None

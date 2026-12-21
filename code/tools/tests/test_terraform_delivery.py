@@ -949,6 +949,35 @@ def test_preservation_accepts_only_unchanged_root_data(preservation_case, change
     assert reads == ["plan", "apply"]
 
 
+@pytest.mark.parametrize("substitution", ["prior", "planned"])
+def test_preservation_rejects_root_data_not_in_authenticated_snapshot(
+    preservation_case, substitution
+):
+    deliver, commands, _, doc, _, proof, _, reads = preservation_case()
+    address = "data.terraform_remote_state.bootstrap"
+    observed = {address: {"id": "fixture"}}
+    proof["reviewed"]["root_data"] = observed
+    proof["observed"]["root_data"] = observed
+    row = {
+        "address": address,
+        "mode": "data",
+        "change": {"actions": ["read"], "before": observed[address], "after": observed[address],
+                   "after_unknown": {}},
+    }
+    doc["resource_changes"].append(row)
+    for view_name, view in (
+        ("prior", doc["prior_state"]["values"]),
+        ("planned", doc["planned_values"]),
+    ):
+        value = {"id": "substituted"} if view_name == substitution else observed[address].copy()
+        view["root_module"]["resources"].append(
+            {"address": address, "mode": "data", "values": value}
+        )
+    with pytest.raises(ValueError, match="synthetic_preservation"):
+        deliver()
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+
+
 @pytest.mark.parametrize(
     "fault", ["drift", "unknown", "write", "moved", "duplicate", "spoof", "changed_at_apply"]
 )

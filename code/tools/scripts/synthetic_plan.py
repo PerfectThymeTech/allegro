@@ -211,7 +211,9 @@ def _check_delta(change: Record, before: Record, after: Record) -> None:
         raise ValueError("synthetic_preservation_delta")
 
 
-def _check_values(values: Record, resources: Record, outputs: Record) -> Record:
+def _check_values(
+    values: Record, resources: Record, outputs: Record, independent: Record | None = None
+) -> Record:
     root = values["root_module"]
     actual = _resources(root, include_data=True)
     managed = _resources(root)
@@ -223,6 +225,12 @@ def _check_values(values: Record, resources: Record, outputs: Record) -> Record:
         or state_digest(projected) != state_digest(outputs)
     ):
         raise ValueError("synthetic_preservation_state")
+    if independent is not None:
+        observed = independent.get("root_data")
+        if observed is not None and (
+            not isinstance(observed, dict) or state_digest(data) != state_digest(observed)
+        ):
+            raise ValueError("synthetic_preservation_data")
     return data
 
 
@@ -399,8 +407,7 @@ def preservation_revision(
         or type(proof["valid_until"]) not in (int, float)
         or not 0 < proof["observed_at"] <= now < proof["valid_until"]
         or not math.isfinite(proof["valid_until"])
-        or baseline.keys()
-        != {
+        or not baseline.keys() <= {
             "lineage",
             "serial",
             "resources",
@@ -409,7 +416,11 @@ def preservation_revision(
             "release",
             "controller_digest",
             "sizing_fingerprint",
+            "root_data",
         }
+        or not {"lineage", "serial", "resources", "outputs", "dependencies", "release",
+                "controller_digest", "sizing_fingerprint"} <= baseline.keys()
+        or ("root_data" in baseline and not isinstance(baseline["root_data"], dict))
         or not isinstance(baseline["lineage"], str)
         or not baseline["lineage"].strip()
         or type(baseline["serial"]) is not int
@@ -455,7 +466,9 @@ def preservation_revision(
     return revision
 
 
-def preservation_digest(document: Record, app: Record, baseline: Record) -> str:
+def preservation_digest(
+    document: Record, app: Record, baseline: Record, observed: Record | None = None
+) -> str:
     """Derive the only permitted after-state from the verified baseline."""
     if (
         document["complete"] is not True
@@ -467,7 +480,9 @@ def preservation_digest(document: Record, app: Record, baseline: Record) -> str:
     ):
         raise ValueError("synthetic_preservation_unverified")
     resources, outputs = baseline["resources"], baseline["outputs"]
-    prior_data = _check_values(document["prior_state"]["values"], resources, outputs)
+    prior_data = _check_values(
+        document["prior_state"]["values"], resources, outputs, observed or baseline
+    )
     planned = deepcopy(resources)
     result = deepcopy(outputs)
     seen: set[str] = set()
