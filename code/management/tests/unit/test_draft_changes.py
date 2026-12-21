@@ -92,6 +92,22 @@ def test_editor_comparison_keeps_unchanged_stamps_and_clears_reverts(graph_v2):
     assert not editor.changes(graph_v2, actor="owner", now=later)
 
 
+def test_rebased_prompt_keeps_edit_time_when_live_renames_agent(graph_v2):
+    from management_app.services.draft_changes import reconcile
+
+    mine, live = copy.deepcopy(graph_v2), copy.deepcopy(graph_v2)
+    mine["agents"][3]["prompt"] = "personal"
+    live["agents"][3]["name"] = "published"
+    (first,) = compare(graph_v2, mine, actor="owner", now=NOW)
+    merged, conflicts = reconcile(graph_v2, mine, live, {})
+    assert not conflicts
+    (change,) = compare(
+        live, merged, actor="owner", now=NOW + timedelta(minutes=1), stamps={first.key: NOW}
+    )
+    assert change.title == "published" and change.summary == "Changed prompt"
+    assert change.edited_at == first.edited_at
+
+
 def test_duplicate_targets_and_unzoned_stamps_fail_closed(configuration_graph):
     with pytest.raises(ValueError):
         compare({}, configuration_graph, actor="owner", now=NOW.replace(tzinfo=None))

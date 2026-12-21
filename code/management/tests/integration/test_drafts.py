@@ -360,6 +360,44 @@ def test_review_requires_complete_fresh_choices_and_preserves_live(draft_api, va
     assert "idleTimeoutSeconds" not in caplog.text + repr(sink.documents)
 
 
+def test_update_and_reload_keep_owner_edit_time_across_live_rename(draft_api, validator):
+    client, access, _ = draft_api
+    env = access.authority
+    writer = GuardedConfigurationRepository(env.container, validator)
+    auth = headers(access)
+    path = "/draft/v1"
+    live = client.get(path, headers=auth).json()
+    mine = copy.deepcopy(live["graph"])
+    mine["agents"][3]["prompt"] = "personal"
+    saved = client.put(path, headers=auth, json=command(live, graph=mine)).json()
+    (first,) = saved["changes"]
+    env.advance(timedelta(minutes=1))
+
+    async def rename():
+        _, tag = await writer.read_active()
+        live["graph"]["agents"][3]["name"] = "Published name"
+        assert await writer.publish(live["graph"], if_match=tag, actor_id="other")
+
+    asyncio.run(rename())
+    review = client.get(path + "/review", headers=auth).json()
+    update = command(review, action="update", choices={})
+    updated = client.put(path, headers=auth, json=update).json()
+    env.advance(timedelta(minutes=1))
+    reloaded = client.get(path, headers=auth).json()
+    for view in (updated, reloaded):
+        (change,) = view["changes"]
+        assert change["key"] == first["key"] and change["edited_at"] == first["edited_at"]
+        assert change["before"]["name"] == change["after"]["name"] == "Published name"
+        assert change["after"]["prompt"] == "personal"
+
+    graph = reloaded["graph"]
+    graph["agents"][3]["prompt"] = "another edit"
+    edited = client.put(path, headers=auth, json=command(reloaded, graph=graph)).json()
+    assert edited["changes"][0]["edited_at"] == env.now.isoformat()
+    reverted = command(edited, graph=live["graph"])
+    assert not client.put(path, headers=auth, json=reverted).json()["changes"]
+
+
 def test_update_cannot_leave_a_dangling_agent(draft_api, validator):
     client, access, _ = draft_api
     auth = headers(access)

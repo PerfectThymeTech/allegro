@@ -125,7 +125,6 @@ class DraftService:
             view.graph,
             actor=view.scope.actor_id,
             now=now,
-            previous=view.graph,
             stamps=view.stamps,
         )
         return {

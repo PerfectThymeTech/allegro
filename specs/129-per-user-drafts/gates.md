@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -123,3 +123,5 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — resumed: T014 (automatic continuation 6)
 - 2026-12-21 — implement session: T014–T015 (Phase 7: Convergence)
 - 2026-12-21 — T014: reproduced false 409 after R2 commit and intervening R3 with audit available and unavailable. Exact receipt plus verified batch snapshot now returns R2 without a borrowed ETag, recorded or pending, with R3 unchanged and no replay. Wrong receipt, absent revision and mismatched snapshot fail closed. 87 focused tests passed in the initialized isolated workspace; ci.py check 1,246 passed, 5 skipped.
+- 2026-12-21 — T015: both failing tests reproduced the one-minute timestamp jump on an unrelated live rename. Rebase and reload now preserve one prompt marker and its time, a subsequent owner save advances it and reverting clears it. 54 focused tests, management non-browser suite and 11 Chrome checks (five enabled plus six disabled) passed in isolated workspaces. ci.py check 1,246 passed, 5 skipped. verify_docs passed: 323 documents, 113 diagrams.
+- 2026-12-21 — implementation complete

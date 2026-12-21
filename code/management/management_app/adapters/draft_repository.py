@@ -400,7 +400,12 @@ class DraftRepository:
         if ttl <= 0:
             raise DraftConflict
         changes = compare(
-            view.base, graph, actor=scope.actor_id, now=now, previous=view.graph, stamps=view.stamps
+            view.base,
+            graph,
+            actor=scope.actor_id,
+            now=now,
+            previous=view.graph if action == "draft.save" else None,
+            stamps=view.stamps,
         )
         receipt = self._receipt(view, operation, action, view.base["id"], now)
         operations = [conditional(marker(view.live[0]["id"]), view.marker_tag)]

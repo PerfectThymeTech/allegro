@@ -117,10 +117,11 @@ def compare(
     previous: Document | None = None,
     stamps: dict[str, datetime] | None = None,
 ) -> list[Change]:
+    """Only a new owner edit supplies a previous graph; reloads and merges keep saved stamps."""
     if now.utcoffset() is None:
         raise ValueError("draft_timestamp_required")
     original, saved = targets(base), targets(graph)
-    prior = targets(previous or {})
+    prior = targets(previous) if previous is not None else None
     changes = []
     for key in sorted(original.keys() | saved.keys()):
         before, after = original.get(key), saved.get(key)
@@ -149,7 +150,7 @@ def compare(
                 )
                 summary += " " + ", ".join(map(_words, fields))
         edited = now
-        if stamps and key in stamps and prior.get(key) == after:
+        if stamps and key in stamps and (prior is None or prior.get(key) == after):
             edited = stamps[key]
             if edited.utcoffset() is None:
                 raise ValueError("draft_timestamp_required")
