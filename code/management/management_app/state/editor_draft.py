@@ -13,6 +13,7 @@ import copy
 import json
 import math
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Self
 from uuid import uuid4
 
@@ -27,6 +28,7 @@ from management_app.services.configuration_validation import (
     relationship_rule,
     required_relationship_pairs,
 )
+from management_app.services.draft_changes import Change, compare
 
 Document = dict[str, Any]
 
@@ -88,6 +90,9 @@ class EditorDraft:
             labels={agent["agentId"]: agent["name"] for agent in revision["agents"]},
             reviewed=reviewed if reviewed is not None else ApprovedCapabilities(),
         )
+
+    def changes(self, base: Document, *, actor: str, now: datetime) -> list[Change]:
+        return compare(base | {"conversationSettings": {}}, self.graph, actor=actor, now=now)
 
     def _agent(self, identifier: str) -> Document:
         agents: list[Document] = self.graph["agents"]
