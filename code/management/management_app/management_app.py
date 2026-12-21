@@ -20,7 +20,7 @@ from starlette.types import ASGIApp
 
 from management_app import theme
 from management_app.health import create_health_api, lifecycle
-from management_app.page_registry import RELEASE, Registry
+from management_app.page_registry import RELEASE, V2, Registry
 from management_app.services.ports import ReadinessPort
 from management_app.settings import Settings
 
@@ -144,7 +144,10 @@ def editor_asgi(application: rx.App, *, additional_paths: frozenset[str] = froze
 
 def create_app_from_environment() -> ASGIApp:
     """Container entrypoint: local mode is the health-only shell, live mode composes at start."""
+    from management_app.start import require_frontend
+
     settings = Settings()
+    require_frontend(settings.release_registry())
     if settings.mode != "live":
         return app()
     from granian.utils.proxies import wrap_asgi_with_proxy_headers
@@ -165,4 +168,10 @@ def export_app(*, registry: Registry = RELEASE) -> rx.App:
     return create_app(editor=export_editor(), registry=registry)
 
 
-app = export_app() if os.environ.get("CALLER_FRONTEND_EXPORT") == "1" else create_app()
+match os.environ.get("CALLER_FRONTEND_EXPORT"):
+    case "1":
+        app = export_app()
+    case "v2":
+        app = export_app(registry=V2)
+    case _:
+        app = create_app()

@@ -5,6 +5,7 @@ import copy
 import hashlib
 import json
 import time
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -15,6 +16,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi.testclient import TestClient
 
 from management_app.health import lifecycle
 from management_app.live import build_live_management, reviewed_fingerprint
@@ -23,7 +25,7 @@ from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
-from tests.unit.test_live_settings import DISPLAY, complete
+from tests.unit.test_live_settings import DISPLAY, INT_SHELL, complete
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PERMIT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -46,7 +48,7 @@ def settings_for(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None
 ) -> Settings:
     entries = {**values(), **(changes or {})}
-    for name in values():
+    for name in values() | INT_SHELL:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)
@@ -244,7 +246,7 @@ def test_disabled_publication_trace_across_restarts(monkeypatch, profile, regist
 
     store, sink = Store(), Sink()
     Cosmos.shared = {"configuration": store, "configuration-audit": sink}
-    inputs = values() | (DISPLAY if registry.v2 else {}) | profile
+    inputs = values() | (INT_SHELL if registry.v2 else {}) | profile
     inputs["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(inputs, registry=registry)
     read = ["active", "revision"]
     publish = read + read + ["security-authority", "batch", "configuration.publish"]
@@ -288,24 +290,105 @@ def test_disabled_publication_trace_across_restarts(monkeypatch, profile, regist
         Cosmos.created.clear()
 
 
+def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch, tmp_path):
+    from management_app import live, security, start
+    from management_app.fingerprint import fingerprint_of
+    from management_app.management_app import create_app_from_environment
+    from tests.unit.test_start import compiled
+
+    review = fingerprint_of(values() | INT_SHELL, registry=V2)
+    settings = settings_for(monkeypatch, INT_SHELL | {"CALLER_REVIEWED_FINGERPRINT": review})
+    web = tmp_path / ".web"
+    compiled(web, V2)
+    monkeypatch.setattr(start, "WEB", web)
+    monkeypatch.setenv("REFLEX_WEB_WORKDIR", str(web))
+    monkeypatch.setenv(start.PREPARED, start._active_identity(V2))
+    monkeypatch.setattr(
+        live,
+        "AzureClients",
+        partial(live.AzureClients, credential_factory=Credential, cosmos_factory=Cosmos),
+    )
+    app = create_app_from_environment().__wrapped__
+    monkeypatch.setenv("CALLER_MANAGEMENT_SHELL", "legacy")
+    monkeypatch.setenv("CALLER_EDITOR_TEST_FIXTURE", str(tmp_path / "unused.json"))
+    display = {
+        "environmentCode": "INT",
+        "environmentName": DISPLAY["CALLER_ENVIRONMENT_NAME"],
+        "environmentDescription": DISPLAY["CALLER_ENVIRONMENT_DESCRIPTION"],
+        "tenantDisplayName": DISPLAY["CALLER_TENANT_DISPLAY_NAME"],
+    }
+    pages = ["overview", "studio", "channels", "test", "status"]
+    editor, tester = "Caller.Editor", "Caller.Tester"
+    with TestClient(app, base_url=settings.management_origin) as client:
+        state = app._inner.api.state
+        identity = state.management_identity
+        anonymous = client.get("/auth/session?page=studio")
+        assert anonymous.status_code == 401
+        assert not any(label in anonymous.text for label in display.values())
+        assert client.get("/_test/login/frame-one").status_code == 404
+        expected_views = [("studio", "login")]
+        for roles, tester_only, allowed in (
+            ((editor, tester), False, pages),
+            ((editor,), False, ["overview", "studio", "channels", "status"]),
+            ((tester,), False, ["overview", "status"]),
+            ((tester,), True, ["overview", "test", "status"]),
+            ((), False, []),
+        ):
+            monkeypatch.setattr(security, "TESTER_ONLY_TESTS", tester_only)
+            ticket = identity.sessions.issue(
+                security.Principal(str(uuid4()), TENANT, int(time.time()) + 300, roles)
+            )
+            client.cookies.set(identity.cookie_name, ticket.cookie)
+            for page in pages:
+                response = client.get(
+                    "/auth/session", params={"page": page, "management_shell": "legacy"}
+                )
+                assert response.status_code == 200
+                assert response.headers["cache-control"] == "no-store"
+                profile = response.json()
+                assert profile["pages"] == allowed
+                assert display.items() <= profile.items()
+                outcome = (
+                    "shown" if page in allowed else "role_required" if allowed else "no_access"
+                )
+                expected_views.append((page, outcome))
+            config = client.get("/v2/configuration")
+            if editor in roles:
+                assert config.status_code == 200
+            else:
+                assert config.status_code == 403 and "etag" not in config.headers
+                assert "communities" not in config.text
+        events = state.telemetry.events
+        views = [(e["page"], e["outcome"]) for e in events if e["event"] == "ui.page_view"]
+        assert views == expected_views
+        assert not any(label in str(events) for label in display.values())
+
+
 def test_reviewed_shell_profiles_are_isolated(monkeypatch):
     from contextlib import AsyncExitStack
 
+    from management_app.fingerprint import fingerprint_of
     from management_app.security import Principal
 
     async def scenario():
         async with AsyncExitStack() as stack:
             clients = []
             for registry, tenant in ((V2, "Fixture one"), (RELEASE, None), (V2, "Fixture two")):
-                labels = DISPLAY | {"CALLER_TENANT_DISPLAY_NAME": tenant or "Ignored"}
-                settings = settings_for(monkeypatch, labels)
                 if registry.v2:
+                    labels = INT_SHELL | {"CALLER_TENANT_DISPLAY_NAME": tenant}
+                    stale = fingerprint_of(values() | labels, registry=RELEASE)
+                    settings = settings_for(
+                        monkeypatch, labels | {"CALLER_REVIEWED_FINGERPRINT": stale}
+                    )
                     with pytest.raises(StartupError, match="fingerprint_mismatch"):
                         await compose(settings, registry=registry)
                     fingerprint = reviewed_fingerprint(settings.live(registry=registry))
                     settings = settings_for(
                         monkeypatch, labels | {"CALLER_REVIEWED_FINGERPRINT": fingerprint}
                     )
+                else:
+                    labels = DISPLAY | {"CALLER_TENANT_DISPLAY_NAME": "Ignored"}
+                    settings = settings_for(monkeypatch, labels)
                 managed = await compose(settings, registry=registry)
                 await stack.enter_async_context(lifecycle(managed.api, settings))
                 identity = managed.api.state.management_identity
