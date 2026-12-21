@@ -118,9 +118,44 @@ def _audio_devices() -> rx.Component:
     )
 
 
+def _channel_dialog() -> rx.Component:
+    return rx.el.dialog(
+        rx.el.h2("New session", id="test-dialog-title", font_size=var("fs-14")),
+        rx.el.div(
+            rx.el.label(rx.el.input(type="radio", name="channel", id="test-choose-text"), " Text"),
+            rx.el.label(
+                rx.el.input(type="radio", name="channel", id="test-choose-voice"), " Voice"
+            ),
+            display="flex",
+            gap=var("sp-14"),
+        ),
+        rx.el.div(
+            rx.el.span(button("Cancel", on_click=rx.noop()), id="test-cancel"),
+            rx.el.button(
+                "Start",
+                type="button",
+                id="test-confirm",
+                class_name="allegro-control allegro-button allegro-button-primary",
+            ),
+            display="flex",
+            flex_wrap="wrap",
+            gap=var("sp-8"),
+            margin_top=var("sp-14"),
+        ),
+        id="test-channel-dialog",
+        aria_labelledby="test-dialog-title",
+        background=var("surface"),
+        color=var("fg"),
+        border=f"1px solid {var('control-line')}",
+        border_radius=var("r-10"),
+        max_width="min(90vw, 28rem)",
+    )
+
+
 def _conversation() -> rx.Component:
     return card(
         _session_bar(),
+        _channel_dialog(),
         # Clone the shared clip styling in the browser; levels never enter Reflex state.
         rx.el.div(clip_waveform([1], "0.0 s"), id="test-clip", hidden=True),
         rx.foreach(Console.rule_notices, lambda notice: inline_notice("warning", notice)),
@@ -259,12 +294,15 @@ def lab_content() -> rx.Component:
                 "Test Lab",
                 subtitle="Start a voice or text session. See what happens behind every turn.",
                 actions=[
-                    button(
-                        "New session",
-                        icon="i-plus",
-                        variant="primary",
-                        on_click=rx.noop(),
-                        disabled=True,
+                    rx.el.span(
+                        button(
+                            "New session",
+                            icon="i-plus",
+                            variant="primary",
+                            on_click=rx.noop(),
+                            disabled=True,
+                        ),
+                        id="test-new-action",
                     )
                 ],
             ),

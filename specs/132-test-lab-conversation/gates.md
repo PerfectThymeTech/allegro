@@ -85,3 +85,4 @@ on the human's behalf.
 - 2026-12-21 — resumed: T008
 - 2026-12-21 — implement session: T008–T009 (Phase 5: US3 — review End and start fresh)
 - 2026-12-21 — T008: eight red cases before implementation; 209 focused tests passed after the fixture End and receipt fence, prompt media disposal and read-only/purge changes. Check passed (1252 passed, 5 skipped); Test passed (1154 backend plus management). No shipped change.
+- 2026-12-21 — T009: chooser journey failed first; 211 focused cases passed with both directions, fresh IDs and consent, Cancel/Escape, duplicate confirmations and delayed/missing receipts. Check passed (1252 passed, 5 skipped); Test passed (1154 backend plus management). Synthetic host only.

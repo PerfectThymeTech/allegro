@@ -27,6 +27,8 @@ def lab_host(editor_host_factory):
             "lab-end",
             "lab-revoke",
             "lab-device",
+            "lab-replace",
+            "lab-missing",
         ),
         mode="local",
         shell_v2=DISPLAY,
@@ -340,6 +342,108 @@ def install_synthetic_microphone(page):
             return destination.stream;
         };
     }""")
+
+
+@pytest.mark.parametrize(
+    ("voice_page", "missing"),
+    [("lab-replace", False), ("lab-missing", True)],
+    indirect=["voice_page"],
+)
+def test_lab_new_session_serializes_replacement_and_requires_fresh_consent(voice_page, missing):
+    page = voice_page
+    install_synthetic_microphone(page)
+    page.evaluate("""() => {
+        media.identities = new Set();
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function(value) {
+            if (this.url.endsWith('/v1/console/sessions') && typeof value === 'string' &&
+                JSON.parse(value).type === 'authenticate') {
+                const deliver = this.onmessage;
+                this.onmessage = event => {
+                    if (typeof event.data === 'string') {
+                        const message = JSON.parse(event.data);
+                        if (message.type === 'ready') media.identities.add(message.sessionId);
+                        if (message.type === 'ended') {
+                            media.release = () => { deliver(event); deliver(event); };
+                            return;
+                        }
+                    }
+                    deliver(event);
+                };
+            }
+            return send.call(this, value);
+        };
+    }""")
+    new = page.get_by_role("button", name="New session")
+    dialog = page.get_by_role("dialog")
+    status = page.locator("#test-status")
+    message = page.get_by_label("Message", exact=True)
+    thread = page.locator("#test-messages")
+    new.press("Enter", timeout=3000)
+    dialog.get_by_role("radio", name="Text").check()
+    dialog.get_by_role("button", name="Start").click()
+    expect(status).to_have_text("Live")
+    message.fill("Previous thread")
+    message.press("Enter")
+    expect(thread).to_contain_text("Synthetic shared reply")
+    message.fill("Previous draft")
+    for index, channel in enumerate(("Voice", "Text"), 1):
+        new.press("Enter")
+        expect(dialog).to_have_accessible_name("End this session and start a new one?")
+        dialog.get_by_role("radio", name=channel).check()
+        if index == 1:
+            page.keyboard.press("Escape")
+            expect(message).to_have_value("Previous draft")
+            expect(thread).to_contain_text("Previous thread")
+        else:
+            dialog.get_by_role("button", name="Cancel").click()
+            assert page.evaluate("media.track.enabled && !media.stopped")
+        expect(new).to_be_focused()
+        expect(status).to_have_text("Live")
+        new.click()
+        dialog.get_by_role("radio", name=channel).check()
+        dialog.get_by_role("button", name="End and start new").evaluate(
+            "button => {button.click(); button.click()}"
+        )
+        page.wait_for_function("!!media.release")
+        expect(status).to_have_text("Stopping…")
+        expect(new).to_be_disabled()
+        assert page.evaluate("media.tickets.length") == index
+        assert page.evaluate("media.stopped") == index - 1
+        if missing:
+            expect(status).to_have_text("Cleanup pending", timeout=15000)
+            page.evaluate("media.release()")
+            expect(new).to_be_disabled()
+            expect(thread).to_be_empty()
+            assert page.evaluate("media.tickets.length === 1 && !media.requests")
+            return
+        page.evaluate("media.release(); media.release = null")
+        if channel == "Voice":
+            mic = page.get_by_role("button", name="Start voice")
+            expect(mic).to_be_focused()
+            expect(thread).to_be_empty()
+            expect(page.locator("#test-completion")).to_be_empty()
+            assert page.evaluate("media.requests") == 0
+            page.get_by_role("switch", name="Record this session").click()
+            mic.press("Enter")
+        expect(status).to_have_text("Live")
+        expect(message).to_have_value("")
+        expect(thread).not_to_contain_text("Previous thread")
+        assert page.evaluate("media.identities.size") == index + 1
+    page.get_by_role("button", name="End", exact=True).click()
+    page.wait_for_function("!!media.release")
+    page.evaluate("media.release()")
+    expect(status).to_have_text("Ended")
+    new.click()
+    dialog.get_by_role("radio", name="Voice").check()
+    dialog.get_by_role("button", name="Start").click()
+    expect(page.get_by_role("button", name="Start voice")).to_be_focused()
+    expect(page.get_by_role("switch", name="Record this session")).not_to_be_checked()
+    assert page.evaluate("media.tickets") == [
+        ["text", False, 0],
+        ["speech", True, 1],
+        ["text", False, 1],
+    ]
 
 
 @pytest.mark.parametrize("voice_page", ["lab-device"], indirect=True)

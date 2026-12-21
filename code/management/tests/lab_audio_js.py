@@ -34,13 +34,37 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
     budget = createLabBudget();
 
     canStart() {
-        return !this.detached && this.terminal && (!this.snapshot.status ||
+        return !this.detached && !this.departed && this.terminal && (!this.snapshot.status ||
             (!this.snapshot.sessionId && this.snapshot.cleanupStatus === "complete"));
     }
 
     canWrite() {
-        return this.canStart() || (!this.detached && !this.terminal &&
+        return (this.canStart() && !this.awaitingMic) || (!this.detached && !this.terminal &&
             this.mode === "text" && this.snapshot.status === "ready");
+    }
+
+    canChoose() {
+        return !this.detached && !this.departed && (this.snapshot.status === "ready" ||
+            this.canStart() || this.snapshot.cleanupStatus === "complete");
+    }
+
+    async startFresh(mode) {
+        this.purge();
+        this.resetRecording();
+        this.snapshot = {};
+        this.write("error", "");
+        this.write("error-hint", "");
+        if (mode === "text") {
+            void this.start("text");
+            this.element("text").focus();
+            return;
+        }
+        // Cleanup can outlive the confirmation gesture. Never open the mic
+        // from a socket callback or carry consent forward to the next test.
+        this.awaitingMic = true;
+        this.showSession("idle", "Press the mic to start Voice.");
+        await this.refreshRecording();
+        if (this.awaitingMic) this.element("voice-action")?.focus();
     }
 
     updateComposer() {
@@ -56,6 +80,10 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         const voice = this.mode === "speech" && !this.terminal;
         const live = voice && this.snapshot.status === "ready";
         this.element("end-action").hidden = this.terminal;
+        const choose = this.element("new-action").querySelector("button");
+        choose.disabled = !this.canChoose();
+        choose.ariaDisabled = String(choose.disabled);
+        choose.tabIndex = choose.disabled ? -1 : 0;
         mic.disabled = !live && (!this.canStart() || this.probing);
         mic.ariaLabel = live ? "Listening" : "Start voice";
         mic.ariaPressed = live ? String(!this.budget.muted) : null;
@@ -333,10 +361,16 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         super.finish(code, cleanupStatus);
         this.keepThread = false;
         if (this.departed) this.purge();
+        const replacement = this.replacement;
+        this.replacement = null;
+        if (replacement && code === "stopped" && cleanupStatus === "complete" &&
+            this.canChoose()) void this.startFresh(replacement);
     }
 
     report(status, code, cleanupStatus) {
         super.report(status, code, cleanupStatus);
+        this.awaitingMic = false;
+        if (this.terminal) this.element("channel-dialog")?.close();
         const labels = {permission: "Connecting…", starting: "Connecting…",
             ready: "Live", stopping: "Stopping…",
             cleanup_pending: "Cleanup pending",
@@ -355,6 +389,9 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
 
     leave() {
         this.departed = true;
+        this.replacement = null;
+        this.awaitingMic = false;
+        this.element("channel-dialog")?.close();
         this.firstSend = null;
         this.discardVoice();
         this.stop();
@@ -376,6 +413,31 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
         const listeners = new AbortController(), options = {signal: listeners.signal};
         const input = engine.element("text");
         const action = engine.element("send-action");
+        const choose = engine.element("new-action").querySelector("button");
+        const dialog = engine.element("channel-dialog");
+        const voice = engine.element("choose-voice");
+        choose.addEventListener("click", () => {
+            if (!engine.canChoose() || dialog.open) return;
+            engine.write("dialog-title", engine.terminal ? "New session" :
+                "End this session and start a new one?");
+            engine.write("confirm", engine.terminal ? "Start" : "End and start new");
+            engine.element("choose-text").checked = true;
+            dialog.showModal();
+        }, options);
+        const cancel = () => { dialog.close(); choose.focus(); };
+        dialog.addEventListener("cancel", cancel, options);
+        engine.element("cancel").querySelector("button").addEventListener("click", cancel, options);
+        engine.element("confirm").addEventListener("click", () => {
+            if (!dialog.open || !engine.canChoose()) return;
+            const mode = voice.checked ? "speech" : "text";
+            dialog.close();
+            if (engine.terminal) void engine.startFresh(mode);
+            else {
+                engine.replacement = mode;
+                engine.stop();
+                engine.element("messages").focus();
+            }
+        }, options);
         engine.element("end-action").querySelector("button").addEventListener("click", () => {
             engine.stop();
             engine.element("messages").focus();
@@ -440,6 +502,7 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
             if (document.visibilityState !== "visible") engine.leave();
             else {
                 engine.departed = false;
+                engine.updateComposer();
                 void engine.refreshRecording();
             }
         }, options);
