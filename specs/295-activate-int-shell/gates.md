@@ -1,13 +1,13 @@
 ---
 feature: 295-activate-int-shell
 issue: 295
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,4 @@ on the human's behalf.
 - 2026-12-21 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 16/16. Approval remains pending.
 - 2026-12-21 — plan created: compact track, management selector and isolated exports, no approval or live action. Proof and owner handoff in quickstart.md and contracts/release.md.
 - 2026-12-21 — tasks created: five ordered test-first pushes covering FR-001–007; no implementation started.
+- 2026-12-21 — analyze passed after 1 pass; waiting for approval of design ebec4ae. FR-001–002: T001/T002/T004; FR-003–005: T001/T003/T004; FR-006–007: T002/T005. All 5 tasks mapped, both configuration fields covered by T002. No unresolved findings, accepted risks or deferred reviews. No authorization to implement or roll out.

@@ -1,38 +1,33 @@
 ---
 feature: 295-activate-int-shell
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Clarification round 1 — answered
+# Implementation approval — #295
 
-[Q1: A, Q2: A](https://github.com/PerfectThymeTech/allegro/pull/296#issuecomment-7897122381)
-recorded in the [specification](spec.md#clarifications). Clarification only;
-implementation, deployment, activation and merge are not authorized.
+Review the [specification](spec.md), [compact plan](plan.md) and [five tasks](tasks.md)
+at [ebec4ae](https://github.com/PerfectThymeTech/allegro/commit/ebec4aeb7f2a2185418e392d8151981c07efbdd9).
+The [two clarification answers](spec.md#clarifications) did not grant approval.
 
-## Q1: What testers should see
+## Q1: Approval to implement
 
-**Question:** Should the preview keep the approved sidebar, icon rail and mobile Menu around the five role-filtered pages, with INT and the current page always visible after sign-in? (FR-003, FR-005)
+**Question:** Do you approve the spec, plan, and tasks for implementation?
 
-Why it matters: The [layout contract](../127-app-shell-v2/spec.md#functional-requirements) defines what the shell owner should check in both themes, especially at 360 px.
+Why it matters: Approval starts implementation automatically. It does not
+authorize merge, deployment or activation.
 
-**Recommended:** Option A — Reuse the approved layout unchanged and track minor polish separately.
-
-| Option | Description |
-| --- | --- |
-| A | Sidebar above 1180 px, rail at 768–1180 px, Menu below 768 px. Hide the tenant and chevron first when the header narrows. |
-| B | Require a different layout before preview. Describe the structural change so it can be scoped separately. |
-
-## Q2: Scope of the int restriction
-
-**Question:** May the standard management image contain an inactive v2 frontend if only an explicitly selected int release can serve it? (FR-001)
-
-Why it matters: The [publisher](../../.github/workflows/images.yml) produces one management image per revision. Excluding v2 files from that image would require a separately published candidate.
-
-**Recommended:** Option A — Keep one image with no deployment labels baked in. Serve only the selected frontend and its matching server routes; leave all environments on legacy by default.
+One label-free image will serve only the selected frontend and matching routes.
+Legacy remains the default. Synthetic tests must prove isolation, access checks,
+privacy, rejection of mixed releases and rollback. No reviews are deferred.
+The [owner handoff](contracts/release.md#handoff) is required before merge;
+the audience and rollout need separate authorization.
 
 | Option | Description |
 | --- | --- |
-| A | Restrict serving v2 to int. Prove the inactive frontend cannot be reached through the running app. |
-| B | Also exclude the v2 export from standard images. Require a separate int image and track any publisher changes in a separate PR before activation. |
+| A | Approve: start implementation. |
+| B | Request changes: describe the revision needed. |
+
+Comment on [PR #296](https://github.com/PerfectThymeTech/allegro/pull/296)
+with `@copilot approve` or `@copilot Q1: B` followed by the requested changes.
