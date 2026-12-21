@@ -1217,6 +1217,7 @@ def _restore_run(values, repository):
                     _positive(s.ordinal) and (s.id == "unknown" or s.id in STEPS.values())
                     for s in job.steps
                 )
+                and len({(s.id, s.ordinal) for s in job.steps}) == len(job.steps)
             )
             for step in job.steps:
                 elapsed, outside = _step_ms(

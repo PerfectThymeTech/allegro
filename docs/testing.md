@@ -202,10 +202,10 @@ from missing job data. A retry known to start after the cutoff cannot
 replace frozen results. If a Foundation retry spans the cutoff or its start
 is unknown, the run is unfinished rather than falling back to an earlier
 result. For SDD gates, the attempt current at the cutoff supplies the result
-and job membership. Reject malformed or expired slices
-(14 days), unexpected origins and mismatched workflows. The tests neither
-upload slices nor schedule reports. Keep only sanitized evidence, not raw
-responses, logs, credentials or caller content.
+and job membership. Reject malformed slices (including duplicate step
+identities), expired slices (14 days), unexpected origins and mismatched
+workflows. The tests neither upload slices nor schedule reports. Keep only
+sanitized evidence, not raw responses, logs, credentials or caller content.
 
 **Rollback:** remove the offline modules and their test-only injection
 together, discard temporary test outputs and repeat the base command

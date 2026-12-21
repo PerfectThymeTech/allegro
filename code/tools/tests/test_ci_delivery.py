@@ -1720,6 +1720,17 @@ def test_slice_rejects_duplicate_phases_and_post_cutoff_clocks(delivery):
             delivery.load_slice(mutated(change), repository=REPO, cutoff=later)
 
 
+def test_slice_rejects_duplicate_step_identity(delivery):
+    data = collect(delivery, History())
+    values = json.loads(delivery.dump_slice(data))
+    steps = values["runs"]["101"]["attempts"]["1"]["jobs"]["1011"]["steps"]
+    prepare = next(step for step in steps if step["id"] == "prepare")
+    steps.append(dict(prepare))
+
+    with pytest.raises(ValueError):
+        delivery.load_slice(json.dumps(values).encode(), repository=REPO, cutoff=END)
+
+
 def test_slice_durations_must_match_their_own_clocks(delivery):
     data = collect(delivery, History())
     job = data.runs[101].attempts[1].jobs[1011]
