@@ -1,11 +1,53 @@
 ---
 feature: 129-per-user-drafts
-gate: clarify
+gate: analyze
 round: 1
-status: answered
+status: open
 ---
 
-# Answered questions: clarify round 1 after the #129 rewrite
+# Open questions: analysis pass 1
+
+Design revision [d18e263](https://github.com/PerfectThymeTech/allegro/commit/d18e26341fff82c5745ce7d945da758de576de38).
+Reply on [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290) with
+`@copilot Q1: A, Q2: A` and links to the independent decisions when available.
+Answers alone do not substitute for reviews or approve implementation.
+
+## Q1: Independent reviews for the disabled increment
+
+**Question:** Who will provide the independent identity/security, data/privacy and management/platform decisions for this design before intent approval? (A1, HIGH)
+
+Why it matters: [The design](plan.md#constitution-check) requires current authority
+and a fixed approved retention limit. Existing session roles cannot establish
+immediate revocation, and audit retention is not a draft policy. Synthetic
+tests cannot establish either live control. [Constitution X](../../.specify/memory/constitution.md#x-specification-before-code)
+requires independent review for sensitive data. No exception was requested.
+
+**Recommended:** Option A: Obtain revision-linked owner decisions on revocation, expiry and backups, audit recovery, transaction safety and cost. Keep live bindings absent and fail closed without reviewed inputs.
+
+| Option | Description |
+| --- | --- |
+| A | Name the independent owners and link their decisions on this PR. Record evidence in the ledger and resolve findings before approval. Naming owners alone leaves this open. |
+| B | Request a narrower design for independent review, identifying the affected boundary. No new permission, retention period or deferral is implied. |
+
+## Q2: Publication outside the editor
+
+**Question:** How should a maintenance publish racing the first save or an update participate in the live-version check? (A2, HIGH)
+
+Why it matters: [The version marker](data-model.md) works only if every
+publisher advances it. [Default prompt maintenance](../../code/management/management_app/services/apply_default_prompts.py)
+constructs its own repository and calls `publish` outside the web application
+(lines 62, 92–94). [T005 and T009](tasks.md) do not explicitly test that
+independent path. An editor could otherwise finish an update against stale live
+state even though the final publish would be blocked.
+
+**Recommended:** Option A: Make participation a repository invariant for an enabled store. Race maintenance against save and update in synthetic tests; require reload on mismatch and no extra operations in disabled stores.
+
+| Option | Description |
+| --- | --- |
+| A | Clarify marker initialization and enforcement in the data model and T005/T009. Include `tests/integration/test_apply_default_prompts.py` alongside the publication tests. Do not wire a live policy. |
+| B | Require maintenance to be excluded while the capability is active. Specify and test a server-enforced exclusion and safe recovery before considering activation. |
+
+## History: answered clarification round 1 after the #129 rewrite
 
 The [original five questions](https://github.com/PerfectThymeTech/allegro/blob/fa040b679a5c51ffada08c89280f84e79a9a0ed4/specs/129-per-user-drafts/questions.md)
 were superseded, not answered.
@@ -14,7 +56,7 @@ were superseded, not answered.
 Q1: A, Q2: A, Q3: A. Recorded in the [specification](spec.md#clarifications).
 Clarification only; no implementation, activation, deployment or merge approval.
 
-## Q1: Draft privacy and overlap warnings
+### Clarify Q1: Draft privacy and overlap warnings
 
 **Question:** Should only the owning editor see draft content, and what should another editor see when their changes overlap? (FR-003, FR-007)
 
@@ -31,7 +73,7 @@ Why it matters: Editors need a warning without gaining access to a colleague's u
 All choices keep the warning advisory and within the environment. No peer draft,
 diff or audit access, new role or change to existing audit permissions is granted.
 
-## Q2: Lifetime and role removal
+### Clarify Q2: Lifetime and role removal
 
 **Question:** Within approved retention limits, how long should a saved draft remain recoverable if the editor stops working on it or loses the role? (FR-002)
 
@@ -48,7 +90,7 @@ Both choices immediately deny former editors access. Neither extends existing
 retention or changes audit retention. An unconfirmed policy is not permission
 to store drafts indefinitely.
 
-## Q3: From draft status to review
+### Clarify Q3: From draft status to review
 
 **Question:** Should the top bar show the provisional revision and count beside Review and publish, leading to one small dialog for review and any required update? (FR-006–008)
 

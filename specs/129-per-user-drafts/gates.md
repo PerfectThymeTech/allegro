@@ -1,13 +1,13 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-20 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 16/16. Enforcing current role and binding the approved retention rule require design evidence; no new permission, duration or approval inferred.
 - 2026-12-20 — plan created or updated: Enhanced (v7 X), disabled across environments. Independent domain review evidence required before intent; no deferral or live authority assumed.
 - 2026-12-21 — tasks created or updated: 13 unchecked tasks, tests paired with behavior. No implementation approval.
+- 2026-12-21 — analyze pass 1: 2 findings posted as questions against d18e263. A1 HIGH: independent identity/security, data/privacy and management/platform design decisions outstanding (X); no deferral. A2 HIGH: coordinate maintenance publication in T005/T009. All 9 FRs and 5 SCs mapped, 0 accepted risks. Awaiting human input, not approval.
