@@ -4,7 +4,7 @@ issue: 295
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-20 — clarify round 1: 2 questions posted (approved layout and scope of int-only distribution); no implementation or live authorization
 - 2026-12-21 — clarify round 1: 2 answered, 0 deferred. [PR #296 comment](https://github.com/PerfectThymeTech/allegro/pull/296#issuecomment-7897122381) confirms Q1 A and Q2 A; no implementation or live authorization.
 - 2026-12-21 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 16/16. Approval remains pending.
+- 2026-12-21 — plan created: compact track, management selector and isolated exports, no approval or live action. Proof and owner handoff in quickstart.md and contracts/release.md.
