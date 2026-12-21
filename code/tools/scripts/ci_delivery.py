@@ -595,25 +595,58 @@ class Reader:
                 break
         raise Incomplete
 
-    def discover(self, start, end):
-        """Split at the Actions search cap. REST date ranges include both endpoints."""
+    def discover(self, start, end, found=None):
+        """Split at the Actions search cap. REST date ranges include both endpoints.
+
+        Rows from completed pages stay in ``found`` by ID when a later page fails.
+        """
+        found = {} if found is None else found
         a, b = map(datetime.fromisoformat, (start, end))
         path = f"actions/workflows/{self.workflow}/runs"
         created = f"{start}..{_stamp(b - timedelta(seconds=1))}"
         first = self.get(path, created=created, page=1, per_page=100)
         total = first["total_count"]
         if total >= 1000:
-            half = int((b - a).total_seconds()) // 2
-            if not half:
-                raise Incomplete
-            mid = _stamp(a + timedelta(seconds=half))
-            return self.discover(start, mid) + self.discover(mid, end)
-        rows = list(first["workflow_runs"])
-        for page in range(2, (total + 99) // 100 + 1):
-            rows.extend(self.get(path, created=created, page=page, per_page=100)["workflow_runs"])
-        if len({r["id"] for r in rows}) != total:
+            try:
+                half = int((b - a).total_seconds()) // 2
+                if not half:
+                    raise Incomplete
+                mid = _stamp(a + timedelta(seconds=half))
+                self.discover(start, mid, found)
+                self.discover(mid, end, found)
+            except Exception:
+                # The capped probe is only a fallback when its split cannot finish.
+                try:
+                    for key, row in _discovered(first).items():
+                        found.setdefault(key, row)
+                except Incomplete, KeyError, TypeError:
+                    pass
+                raise
+            return list(found.values())
+        ids = set()
+        for page in range(1, (total + 99) // 100 + 1):
+            data = first if page == 1 else self.get(path, created=created, page=page, per_page=100)
+            batch = _discovered(data)
+            found.update(batch)
+            ids.update(batch)
+        if len(ids) != total:
             raise Incomplete
-        return list({r["id"]: r for r in rows}.values())
+        return list(found.values())
+
+
+def _discovered(data):
+    """A whole page or nothing: one malformed row must not discard completed pages."""
+    rows = data["workflow_runs"]
+    if not isinstance(rows, list) or len(rows) > 100:
+        raise Incomplete
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get("id")) is not int:
+            raise Incomplete
+        if not _clock(row.get("created_at")) or any(
+            not isinstance(row.get(key), str | None) for key in ("event", "head_sha")
+        ):
+            raise Incomplete
+    return {row["id"]: row for row in rows}
 
 
 def _current_job(reader, run_id, attempt, job_id):
@@ -628,6 +661,36 @@ def _current_job(reader, run_id, attempt, job_id):
         and job["run_attempt"] <= attempt
         for job in reader.cache[path]
     )
+
+
+def _sdd_at_cutoff(reader, source, cutoff):
+    """The SDD attempt current at cutoff, and whether it had settled by then.
+
+    A retry started after cutoff cannot replace earlier evidence; one already
+    running at cutoff leaves the result unsettled.
+    """
+    number = source.get("run_attempt")
+    if type(number) is not int or not 1 <= number <= 1000:
+        return None, False
+    current = source
+    while True:
+        updated = _clock(current.get("updated_at"))
+        if not updated:
+            raise Incomplete
+        if number == 1 or updated <= cutoff:
+            return current, True
+        started = _clock(current.get("run_started_at"))
+        if not started:
+            raise Incomplete
+        if started <= cutoff:
+            return current, False
+        number -= 1
+        current = reader.once(f"actions/runs/{source['id']}/attempts/{number}")
+        if current.get("run_attempt") != number or any(
+            current.get(k) != source.get(k)
+            for k in ("id", "workflow_id", "path", "event", "head_sha", "created_at")
+        ):
+            raise Incomplete
 
 
 def _sdd(reader, run, until, cutoff):
@@ -654,13 +717,8 @@ def _sdd(reader, run, until, cutoff):
             continue
         source = reader.once(f"actions/runs/{match[1]}")
         created = _clock(source.get("created_at"))
-        completed = _clock(check.get("completed_at"))
-        attempt = source.get("run_attempt")
         if (
             source["id"] != int(match[1])
-            or not _positive(attempt)
-            or attempt > 1000
-            or not _current_job(reader, source["id"], attempt, int(match[2]))
             or source["path"] != ".github/workflows/sdd-gates.yml"
             or source["event"] != run.event
             or source["head_sha"] != run.head
@@ -669,11 +727,19 @@ def _sdd(reader, run, until, cutoff):
             or (run.pr and [pr["number"] for pr in source["pull_requests"]] != [run.pr])
         ):
             continue
+        # Status, conclusion and job membership come from the attempt current at cutoff.
+        source, settled = _sdd_at_cutoff(reader, source, cutoff)
+        if source is None or not _current_job(
+            reader, source["id"], source["run_attempt"], int(match[2])
+        ):
+            continue
+        completed = _clock(check.get("completed_at"))
         # A check-run ID is not the Actions job ID in details_url.
         observation = (
             (completed, _outcome(check))
             if (
-                completed
+                settled
+                and completed
                 and created <= completed <= cutoff
                 and check["status"] == "completed"
                 and source.get("status") == "completed"
@@ -889,11 +955,19 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
                     if same_window and old.cutoff == cutoff and key not in pending:
                         frozen[key] = run
     errors = (Incomplete, ValueError, TypeError, KeyError, AttributeError, IndexError)
+    found: dict[object, dict[str, Any]] = {}
+    discovered = True
     try:
-        records = reader.discover(start, end)
-        records.sort(key=lambda r: (r["created_at"], r["id"]))
+        reader.discover(start, end, found)
     except errors:
+        # Keep runs from completed pages; the window gap marks what is still unknown.
+        discovered = False
         result.gaps.append(f"{start}..{end}")
+    try:
+        records = sorted(found.values(), key=lambda r: (r["created_at"], r["id"]))
+    except errors:
+        if discovered:
+            result.gaps.append(f"{start}..{end}")
         return result
     following = {}
     windows = {}
@@ -958,16 +1032,21 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
                 and frozen.get(i) is cached
                 and (not run.sdd_completed_at or run.sdd_completed_at < windows[i])
             )
-            if (
-                not resumed
-                and run.event in ("pull_request", "merge_group")
-                and run.conclusion != "cancelled"
-            ):
-                refreshing = True
-                _sdd(reader, run, windows[i], cutoff)
-                refreshing = False
+            deferred = False
+            if run.event in ("pull_request", "merge_group") and run.conclusion != "cancelled":
+                if not discovered:
+                    # A missing page may hold the next occurrence that bounds this join,
+                    # so neither a fresh nor a cached join is evidence yet.
+                    run.sdd_completed_at = run.sdd_conclusion = None
+                    deferred = True
+                elif not resumed:
+                    refreshing = True
+                    _sdd(reader, run, windows[i], cutoff)
+                    refreshing = False
             _signals(run)
-            if not run.conclusion or run.exclusion == "sdd":
+            if deferred:
+                result.pending_signals.append(i)
+            if not run.conclusion or run.exclusion == "sdd" or deferred:
                 result.unfinished.append(i)
         except errors:
             if i in result.runs:

@@ -1132,6 +1132,60 @@ def test_check_id_is_not_a_job_id_and_stale_sdd_attempt_is_not_current(delivery)
     assert collect(delivery, history).runs[104].required_s == 180
 
 
+@pytest.mark.parametrize("retry", ["running", "failure", "active", "mismatch", "unclocked"])
+def test_post_cutoff_sdd_retry_keeps_the_attempt_current_at_cutoff(delivery, retry):
+    history = History()
+    before = collect(delivery, history)
+    assert (before.runs[104].sdd_conclusion, before.runs[104].required_s) == ("success", 180)
+    original = history.details["503"]
+    settled = retry != "running"
+    history.details["503/attempts/1"] = dict(original)
+    history.details["503"] = dict(
+        original,
+        run_attempt=2,
+        status="completed" if settled else "in_progress",
+        conclusion="failure" if settled else None,
+        # A retry already running at cutoff was current then, even if it ends later.
+        run_started_at="2026-12-20T23:00:00Z" if retry == "active" else "2026-12-22T00:00:00Z",
+        updated_at="2026-12-22T00:05:00Z",
+    )
+    job = history.jobs["503/1"]["jobs"][0]
+    history.jobs["503/2"] = {"total_count": 1, "jobs": [dict(job, id=5032, run_attempt=2)]}
+    page = history.checks["3" * 40]
+    first = page["check_runs"][0]
+    page["check_runs"].insert(
+        0,
+        dict(
+            first,
+            id=5032,
+            details_url=first["details_url"].replace("5031", "5032"),
+            status="completed" if settled else "in_progress",
+            conclusion="failure" if settled else None,
+            started_at="2026-12-22T00:00:00Z",
+            completed_at="2026-12-22T00:05:00Z" if settled else None,
+        ),
+    )
+    page["total_count"] += 1
+    if retry == "active":
+        after = collect(delivery, history)
+        assert after.runs[104].sdd_conclusion is None and after.runs[104].required_s is None
+        assert after.runs[104].exclusion == "sdd" and not after.gaps
+        return
+    if retry in ("mismatch", "unclocked"):
+        if retry == "mismatch":
+            history.details["503/attempts/1"]["head_sha"] = "4" * 40
+        else:
+            history.details["503/attempts/1"]["updated_at"] = None
+        after = collect(delivery, history)
+        assert after.runs[104].required_s is None and after.runs[104].exclusion == "sdd"
+        assert "run:104" in after.gaps and 104 in after.pending_signals
+        return
+    history.calls.clear()
+    assert collect(delivery, history) == before
+    assert "actions/runs/503/attempts/1" in history.calls
+    assert "actions/runs/503/attempts/2/jobs" not in history.calls
+
+
 def test_repeated_check_identity_with_conflicting_results_is_not_evidence(delivery):
     history = History()
     page = history.checks["3" * 40]
@@ -1334,6 +1388,88 @@ def test_interrupted_detail_reads_keep_the_discovered_run(delivery):
     assert run.attempts[1].reason == "unavailable" and run.required_s is None
     report = delivery.report(data)
     assert report["incomplete"] and sum(c["starts"] for c in report["cohorts"]) == 5
+
+
+@pytest.mark.parametrize("stop", ["error", "undated", "unhashable", "quota"])
+def test_failed_discovery_page_keeps_completed_pages_without_widening_sdd(delivery, stop):
+    history = burst(150)
+    later, earlier = History().runs[1:3]  # Runs 104 and 103 share event and head.
+    history.runs.insert(0, earlier)
+    history.runs.insert(120, later)  # The next occurrence is on the second page.
+    page = history.checks["3" * 40]
+    page["check_runs"] = [c for c in page["check_runs"] if c["id"] != 5021]
+    page["total_count"] = 1
+    broken = [True]
+
+    def fetch(path, params):
+        if broken[0] and path.endswith("/runs") and params["page"] == 2:
+            if stop in ("error", "quota"):
+                raise OSError("private")
+            data, remaining = history(path, params)
+            rows = [dict(row) for row in data["workflow_runs"]]
+            if stop == "undated":
+                del rows[-1]["created_at"]
+            else:
+                rows[-1]["head_sha"] = []
+            return dict(data, workflow_runs=rows), remaining
+        return history(path, params)
+
+    limits = {"limit": 1} if stop == "quota" else {}
+    partial = delivery.collect(delivery.Reader(REPO, fetch, **limits), START, END, cutoff=END)
+    assert f"{START}..{END}" in partial.gaps and len(partial.runs) == 100
+    assert 104 not in partial.runs
+    assert all(r.created_at and r.conclusion == "success" for r in partial.runs.values())
+    run = partial.runs[103]
+    assert run.sdd_completed_at is None and run.required_s is None
+    assert 103 in partial.unfinished and delivery.report(partial)["incomplete"]
+    if stop == "quota":
+        assert partial.cursor and "run:1000" in partial.gaps
+    else:
+        assert 103 in partial.pending_signals and partial.runs[1000].required_s is not None
+    broken[0] = False
+    history.remaining = 5000
+    restored = delivery.load_slice(delivery.dump_slice(partial), repository=REPO, cutoff=END)
+    recovered = delivery.collect(
+        delivery.Reader(REPO, fetch), START, END, cutoff=END, previous=[restored]
+    )
+    assert not recovered.gaps and len(recovered.runs) == 152
+    reference = delivery.collect(delivery.Reader(REPO, fetch), START, END, cutoff=END)
+    assert reference.runs[103].required_s is None and reference.runs[104].required_s == 180
+    assert delivery.report(recovered) == delivery.report(reference)
+
+
+def test_capped_discovery_keeps_its_first_page_when_quota_stops_the_split(delivery):
+    history = burst(150)
+    history.saturated = True
+    partial = collect(delivery, history, limits={"limit": 1})
+    assert history.calls == ["actions/workflows/ci.yml/runs"]
+    assert f"{START}..{END}" in partial.gaps and len(partial.runs) == 100
+    assert all(r.created_at and r.conclusion == "success" for r in partial.runs.values())
+
+
+def test_partial_discovery_resume_does_not_reuse_an_unbounded_sdd_join(delivery):
+    history = burst(150)
+    later, earlier = History().runs[1:3]
+    history.runs.insert(0, earlier)
+    page = history.checks["3" * 40]
+    page["check_runs"] = [c for c in page["check_runs"] if c["id"] != 5021]
+    page["total_count"] = 1
+    prior = collect(delivery, history)
+    assert prior.runs[103].required_s is not None  # Borrowed while run 104 was unseen.
+    prior.cursor, prior.gaps, prior.unfinished = 1149, ["run:1149"], [1149]
+    history.runs.insert(120, later)  # The bounding occurrence is now on a failed page.
+
+    def fetch(path, params):
+        if path.endswith("/runs") and params["page"] == 2:
+            raise OSError("private")
+        return history(path, params)
+
+    resumed = delivery.collect(
+        delivery.Reader(REPO, fetch), START, END, cutoff=END, previous=[prior]
+    )
+    run = resumed.runs[103]
+    assert run.sdd_completed_at is None and run.required_s is None
+    assert 103 in resumed.pending_signals and 103 in resumed.unfinished
 
 
 def test_first_attempt_spanning_the_cutoff_keeps_only_its_creation(delivery):
