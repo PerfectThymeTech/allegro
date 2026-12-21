@@ -1,13 +1,13 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 3
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 5
+analyze: in-progress
+analyze_passes: 6
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -144,3 +144,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — analyze pass 5: 8 finding(s) posted as questions (2 HIGH, 6 MEDIUM; independent read-only review by Claude Opus 5.5, verified against code)
 - 2026-12-21 — analyze pass 5 answered (Q1-Q8 A, https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581): plan.md, data-model.md, research.md, quickstart.md and T016-T019 updated; tasks, analyze and approval reopened
 - 2026-12-21 — tasks: T016-T019 updated for the pass 5 answers, all unchecked
+- 2026-12-21 — analyze pass 6 at db91e20c: 2 HIGH and 4 MEDIUM findings (draft_api loops and locks, teardown clock driver, clock plumbing, draft_store teardown coverage, sink outage through teardown, spec teardown rule vs marker); round 6 questions posted
