@@ -153,3 +153,256 @@ def test_missing_or_denied_reads_never_fall_back(report):
         replay.arm("https://private.invalid", report.VERSION)
     with pytest.raises(LookupError):
         replay.arm(report.APPS["runtime"], "other-version")
+
+
+@pytest.mark.parametrize(
+    ("name", "passed", "seconds"),
+    [
+        ("healthy", True, 0),
+        ("recovered", True, 300),
+        ("no-history", True, 0),
+        ("stale", False, 300),
+        ("pull-failed", False, 300),
+        ("partial", False, 0),
+        ("denied", False, 0),
+        ("later-failure", False, 0),
+    ],
+)
+def test_offline_results_keep_health_traffic_and_later_failure_distinct(
+    report, name, passed, seconds
+):
+    case = report.make_case(name)
+    result = report.evaluate(case)
+    assert result.passed is passed
+    assert result.binding == case.binding
+    assert result.observed == case.binding.start + timedelta(seconds=seconds)
+    assert result.later_failure is (name == "later-failure")
+    assert result.health_ok is (name != "pull-failed")
+    assert result.images_ok is (name in ("healthy", "recovered", "no-history", "later-failure"))
+    assert set(result.capture.latest) == set(result.capture.images) == set(report.APPS)
+    runtime, management = (result.capture.images[key] for key in report.APPS)
+    (recipient,) = management.recipients
+    assert (recipient.weight, recipient.image) == (100, case.binding.management)
+    if name in ("partial", "denied"):
+        assert result.failures == {"runtime": "denied" if name == "denied" else "incomplete"}
+        assert not runtime.recipients and runtime.zero_weight_count is None
+        return
+    assert (
+        runtime.zero_weight_count
+        == management.zero_weight_count
+        == (0 if name == "no-history" else 1)
+    )
+    first, second = runtime.recipients
+    assert (first.weight, second.weight) == (99, 1)
+    assert first.image == case.binding.runtime
+    assert second.image == (report.OLD_IMAGE if name == "stale" else case.binding.runtime)
+    if name == "stale":
+        assert second.reasons == ("image_mismatch",)
+    if name == "pull-failed":
+        assert result.capture.latest["runtime"].reason == "ErrImagePull"
+        assert not first.healthy and "ErrImagePull" in first.reasons
+
+
+def test_wrong_run_is_not_attributed_to_the_reviewed_candidate(report, monkeypatch):
+    monkeypatch.setattr(report.checker, "revisions_healthy", lambda _: pytest.fail("unbound"))
+    result = report.evaluate(report.make_case("wrong-run"))
+    assert not result.passed and result.failures == {"case": "binding_invalid"}
+    assert result.binding is result.observed is result.later_failure is None
+    assert not result.capture.images and not result.capture.latest
+
+
+def test_health_and_image_retries_share_one_context_and_one_deadline(report, monkeypatch):
+    case = report.make_case("recovered")
+    app = report.APPS["runtime"]
+    named = app + "/revisions/runtime--1"
+    for seconds in range(0, 290, 10):
+        case.samples[seconds, named].body["properties"]["healthState"] = "Unhealthy"
+    contexts = []
+    reads = []
+    health, images = report.checker.revisions_healthy, report.checker.images_running
+    arm = report.Replay.arm
+
+    def record_read(self, path, version):
+        reads.append((self.clock(), path))
+        return arm(self, path, version)
+
+    def check_health(context):
+        contexts.append(context)
+        return health(context)
+
+    def check_images(context):
+        assert contexts == [context] and contexts[0] is context
+        assert context.clock() == 290 and context.rollout_deadline == 300
+        return images(context)
+
+    monkeypatch.setattr(report.Replay, "arm", record_read)
+    monkeypatch.setattr(report.checker, "revisions_healthy", check_health)
+    monkeypatch.setattr(report.checker, "images_running", check_images)
+    result = report.evaluate(case)
+    assert result.passed
+    assert [t for t, path in reads if path == report.PAGE_TWO] == [290, 300]
+    assert [t for t, path in reads if path == report.APPS["management"] + "/revisions"] == [290]
+    assert result.observed == case.binding.start + timedelta(seconds=300)
+
+
+@pytest.mark.parametrize("key", ["runtime", "management"])
+def test_wrong_template_is_terminal_without_traffic_reads(report, key):
+    case = report.make_case("healthy")
+    path = report.APPS[key]
+    container = case.samples[0, path].body["properties"]["template"]["containers"][0]
+    container["image"] = container["image"].replace("allegro", "unreviewed")
+    del case.samples[0, path + "/revisions"]
+    result = report.evaluate(case)
+    assert not result.passed and not result.images_ok
+    assert result.observed == case.binding.start
+    assert result.capture.images[key].template_matches is False
+    assert not result.capture.images[key].recipients
+    assert "incomplete" not in result.failures.values()
+
+
+@pytest.mark.parametrize(
+    ("change", "reason"),
+    [({"active": False}, "inactive"), ({"healthState": "Unhealthy"}, "unhealthy")],
+)
+def test_unhealthy_or_inactive_later_page_cannot_pass(report, change, reason):
+    case = report.make_case("healthy")
+    row = case.samples[0, report.PAGE_TWO].body["value"][0]
+    row["properties"].update(change)
+    named = report.APPS["runtime"] + "/revisions/" + row["name"]
+    case.samples[0, named].body["properties"].update(change)
+    result = report.evaluate(case)
+    assert not result.passed and result.health_ok and not result.images_ok
+    assert reason in result.capture.images["runtime"].recipients[1].reasons
+
+
+def test_wrong_serving_repository_or_digest_fails_even_when_template_matches(report):
+    case = report.make_case("healthy")
+    for (_, path), sample in case.samples.items():
+        if path == report.PAGE_TWO:
+            container = sample.body["value"][0]["properties"]["template"]["containers"][0]
+            container["image"] = "ghcr.io/private/runtime:v2.0.0"
+        if path == report.APPS["management"] + "/revisions":
+            container = sample.body["value"][0]["properties"]["template"]["containers"][0]
+            container["image"] = case.binding.management[:-1] + "a"
+        if path == report.APPS["management"] + "/revisions/management--1":
+            container = sample.body["properties"]["template"]["containers"][0]
+            container["image"] = case.binding.management[:-1] + "a"
+    result = report.evaluate(case)
+    assert not result.passed and not result.images_ok
+    for evidence in result.capture.images.values():
+        assert evidence.template_matches
+        assert "image_mismatch" in evidence.recipients[-1].reasons
+        assert evidence.recipients[-1].image is None
+    assert "ghcr.io/private" not in repr(result)
+
+
+@pytest.mark.parametrize(
+    "problem", ["cycle", "duplicate", "off-target", "missing", "total", "bool"]
+)
+def test_invalid_pagination_or_weight_discards_partial_recipients(report, problem):
+    case = report.make_case("recovered")
+    page = case.samples[0, report.PAGE_TWO].body
+    if problem == "cycle":
+        page["nextLink"] = report.checker.ARM + report.PAGE_TWO
+    elif problem == "duplicate":
+        page["value"][0]["name"] = "runtime--1"
+    elif problem == "off-target":
+        page["nextLink"] = "https://private.invalid/another-page"
+    elif problem == "missing":
+        del case.samples[10, report.PAGE_TWO]
+    else:
+        page["value"][0]["properties"]["trafficWeight"] = True if problem == "bool" else 2
+    result = report.evaluate(case)
+    assert not result.passed and not result.images_ok
+    evidence = result.capture.images["runtime"]
+    assert not evidence.recipients and evidence.zero_weight_count is None
+    assert result.observed == case.binding.start + timedelta(
+        seconds=10 if problem == "missing" else 0
+    )
+
+
+@pytest.mark.parametrize("problem", ["missing", "denied", "malformed", "conflict", "wrong-name"])
+def test_invalid_named_evidence_cannot_be_hidden_by_a_later_healthy_sample(report, problem):
+    case = report.make_case("healthy")
+    path = report.APPS["runtime"] + "/revisions/runtime--1"
+    sample = case.samples[0, path]
+    if problem == "missing":
+        del case.samples[0, path]
+    elif problem == "denied":
+        case.samples[0, path] = replace(sample, body=None)
+    elif problem == "malformed":
+        del sample.body["properties"]["healthState"]
+    elif problem == "conflict":
+        sample.body["properties"]["trafficWeight"] = 100
+    else:
+        sample.body["name"] = "runtime--0"
+    result = report.evaluate(case)
+    assert not result.passed
+    assert result.failures["runtime"] == {"missing": "incomplete", "denied": "denied"}.get(
+        problem, "invalid_evidence"
+    )
+    assert not result.capture.images["runtime"].recipients
+
+
+def test_named_completion_conflict_is_not_a_new_rollout_sample(report):
+    case = report.make_case("healthy")
+    listed = case.samples[0, report.PAGE_TWO].body["value"][0]["properties"]
+    del listed["active"]
+    named = report.APPS["runtime"] + "/revisions/runtime--2"
+    case.samples[0, named].body["properties"]["trafficWeight"] = 2
+    result = report.evaluate(case)
+    assert not result.passed and result.failures == {"runtime": "invalid_evidence"}
+    assert not result.capture.images["runtime"].recipients
+
+
+def test_complete_first_page_does_not_excuse_missing_continuation(report):
+    case = report.make_case("partial")
+    collection = report.APPS["runtime"] + "/revisions"
+    case.samples[0, collection].body["value"][0]["properties"]["trafficWeight"] = 100
+    case.samples[0, collection + "/runtime--1"].body["properties"]["trafficWeight"] = 100
+    result = report.evaluate(case)
+    assert not result.passed and result.failures == {"runtime": "incomplete"}
+    assert not result.capture.images["runtime"].recipients
+
+
+def test_failed_latest_at_zero_does_not_invalidate_diagnostic_image_match(report):
+    case = report.make_case("pull-failed")
+    collection = report.APPS["runtime"] + "/revisions"
+    latest, other = case.samples[300, collection].body["value"]
+    latest["properties"]["trafficWeight"] = 0
+    case.samples[300, collection + "/runtime--1"].body["properties"]["trafficWeight"] = 0
+    other["properties"]["trafficWeight"] = 99
+    result = report.evaluate(case)
+    assert not result.passed and not result.health_ok and result.images_ok
+    assert result.capture.latest["runtime"].reason == "ErrImagePull"
+    assert [row.weight for row in result.capture.images["runtime"].recipients] == [99, 1]
+
+
+def test_registry_case_equivalence_keeps_a_reviewed_public_reference(report):
+    case = report.make_case("healthy")
+    row = case.samples[0, report.PAGE_TWO].body["value"][0]
+    image = case.binding.runtime.replace("ghcr.io", "GHCR.IO")
+    row["properties"]["template"]["containers"][0]["image"] = image
+    result = report.evaluate(case)
+    assert result.passed
+    assert result.capture.images["runtime"].recipients[1].image == case.binding.runtime
+
+
+def test_malformed_app_during_health_polling_cannot_be_retried_away(report):
+    case = report.make_case("healthy")
+    app = report.APPS["runtime"]
+    del case.samples[0, app].body["properties"]["template"]
+    named = app + "/revisions/runtime--1"
+    case.samples[0, named].body["properties"]["healthState"] = "Unhealthy"
+    result = report.evaluate(case)
+    assert not result.passed and result.failures == {"runtime": "invalid_evidence"}
+
+
+def test_replay_rejects_non_rollout_operations(report):
+    replay = report.Replay(report.make_case("healthy"))
+    with pytest.raises(NotImplementedError):
+        replay.token("resource")
+    with pytest.raises(NotImplementedError):
+        replay.graph("/path")
+    with pytest.raises(NotImplementedError):
+        replay.arm_post(report.APPS["runtime"], report.VERSION, {})
