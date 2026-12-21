@@ -8,7 +8,12 @@ from typing import Any
 import reflex as rx
 
 from management_app.api.configuration import CONFIRMATION_HEADER
-from management_app.state.editor_draft import Document, EditorServices, personal_drafts
+from management_app.state.editor_draft import (
+    DRAFT_UNAVAILABLE,
+    Document,
+    EditorServices,
+    personal_drafts,
+)
 
 
 def draft_page(content: Callable[[], rx.Component]) -> Callable[[], rx.Component]:
@@ -192,6 +197,9 @@ class DraftState(rx.State):
             if response.status_code == 409:
                 self.blockers = ["Draft or live revision changed. Close and review again."]
                 return None
+            if response.status_code == 503:
+                self.blockers = [DRAFT_UNAVAILABLE]
+                return None
             if response.status_code in (413, 422):
                 self.blockers = ["Invalid change. Check the saved values and references."]
                 return None
@@ -251,6 +259,8 @@ class DraftState(rx.State):
                 return SettingsState.load if page == "settings" else ConfigurationEditorState.load
             if response.status_code == 409:
                 self.notice = "Draft changed. Reload before discarding."
+            elif response.status_code == 503:
+                self.notice = DRAFT_UNAVAILABLE
             else:
                 self.notice = "Discard refused. Check dependent changes."
         except Exception:

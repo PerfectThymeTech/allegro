@@ -182,6 +182,7 @@ class ContainerDouble(SyntheticPartition):
                     "resourceBody": copy.deepcopy(document),
                 }
             )
+        self._admit(batch_operations)
         self.items = candidate
         self.sequence += len(batch_operations)
         self.batches.append(copy.deepcopy(batch_operations))

@@ -624,6 +624,13 @@ Only a committed publish consumes the reviewed draft and assigns a revision.
 An audit delay is not a reason to publish again. Follow the
 [recovery procedure](runbooks/configuration-updates.md#personal-draft-recovery).
 
+**Temporarily unavailable. Reload to check saved changes, then try again.**
+appears when a save, discard, update or publish could not be accepted, for
+example because the store is briefly unavailable or too many recent actions
+still await their audit record. Nothing new was written by a refused action,
+but an earlier attempt may have succeeded, so reload first and check the
+changed items before you try again.
+
 ## Published Browser Console
 
 Open **Test** (`/test`) from the sidebar. Entry and reload create no ticket,

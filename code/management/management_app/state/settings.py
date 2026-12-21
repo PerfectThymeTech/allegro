@@ -18,7 +18,7 @@ from reflex_base.registry import RegistrationContext
 from management_app.api.configuration import CONFIRMATION_HEADER
 from management_app.services import default_prompts
 from management_app.services.configuration_validation import GRAPH_FIELDS
-from management_app.state.editor_draft import EditorServices, personal_drafts
+from management_app.state.editor_draft import DRAFT_UNAVAILABLE, EditorServices, personal_drafts
 
 Document = dict[str, Any]
 IDLE_RANGE = (30, 120)
@@ -424,6 +424,8 @@ class SettingsState(rx.State):
                     f"Revision {number} was published meanwhile. "
                     "Your settings are kept; reload to publish them on top of it."
                 )
+            elif personal and response.status_code == 503:
+                self.message = DRAFT_UNAVAILABLE
             else:
                 refused = dict(self.field_errors)
                 for item in response.json().get("errors", []):

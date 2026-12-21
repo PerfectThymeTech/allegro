@@ -5,6 +5,7 @@ import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from starlette.responses import JSONResponse
 
+from management_app.adapters.configuration_repository import DraftCapacityExceeded
 from management_app.adapters.draft_repository import DraftConflict
 from management_app.api.configuration import (
     CONFIRMATION_HEADER,
@@ -55,6 +56,9 @@ def create_router(service: DraftService) -> APIRouter:
             response = problem(
                 error.status_code if error.status_code in ERROR_CODES else 503, correlation
             )
+        except DraftCapacityExceeded:
+            draft_alert("overload", correlation)
+            response = problem(503, correlation)
         except DraftConflict:
             response = problem(409, correlation)
         except ConfigurationRejected as rejected:

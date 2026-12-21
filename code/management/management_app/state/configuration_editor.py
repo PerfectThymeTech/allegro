@@ -36,7 +36,13 @@ from management_app.services.default_prompts import (
     ROUTING_PROMPT,
     WELCOME_PROMPT,
 )
-from management_app.state.editor_draft import Document, EditorDraft, EditorServices, personal_drafts
+from management_app.state.editor_draft import (
+    DRAFT_UNAVAILABLE,
+    Document,
+    EditorDraft,
+    EditorServices,
+    personal_drafts,
+)
 from management_app.theme import NODE_STYLES, var
 
 COMMUNITY_WIDTH, AGENT_WIDTH, AGENT_HEIGHT, GAP = 340, 150, 64, 60
@@ -927,6 +933,9 @@ class ConfigurationEditorState(rx.State):
                     self.status = "Unsaved"
                 self._remember(body, response.headers["ETag"])
                 self.errors, self.error = {}, ""
+            elif personal and response.status_code == 503:
+                self.error = DRAFT_UNAVAILABLE
+                self.status = "Unsaved"
             else:
                 draft.rejected(response.status_code, response.json())
                 self.errors = dict(draft.errors)

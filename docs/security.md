@@ -514,6 +514,19 @@ revert, as fixed metadata only. Never put values, summaries, credentials or
 exception bodies in audit, logs or incident tickets. [Recovery](runbooks/configuration-updates.md#personal-draft-recovery)
 must preserve the original audit deadline.
 
+The disposable partition holds at most 24 pending audit receipts across all
+owners. At that limit it refuses every new save, discard, update or publish
+before writing, with the same generic 503 (`configuration_unavailable`) used
+for any other unavailability, and emits one `overload` alert. A retry of an
+already committed action is never refused: it returns its recorded result or
+its 409. The refusal discloses one bit, that the store is at capacity, and no
+count, owner or operation. The global limit is a known availability trade-off,
+not an accepted risk: until receipts are delivered, one owner's pending
+receipts can block every owner's new actions. The
+[FR-009 security review](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7920526874)
+approved it for the synthetic host only, together with the
+[approval](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7921021563).
+
 Before first activation **or any affected live operation**, whichever comes
 first, the drafts owner must record independent identity/security, data/privacy
 and management/platform decisions, evidence and blocker resolutions for the

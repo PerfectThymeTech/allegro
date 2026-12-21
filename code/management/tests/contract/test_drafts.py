@@ -376,3 +376,93 @@ def test_draft_socket_rechecks_entitlement_and_revokes_open_sessions(
         draft_access.require(other_tab)
     assert draft_access.require(peer_request).actor_id == peer.actor_id
     assert not environment.container.batches
+
+
+def fill_pending(container, clock, count, owner="synthetic-owner"):
+    from collections import OrderedDict
+
+    from management_app.adapters.configuration_repository import COMMAND_PREFIX
+
+    deadline = clock() + 3600
+    container.pending_receipts[owner] = OrderedDict(
+        (COMMAND_PREFIX + f"seed-{n:02d}", deadline) for n in range(count)
+    )
+
+
+def test_capacity_refuses_every_mutation_once_without_reconciling(
+    draft_api, validator, monkeypatch, caplog
+):
+    import copy
+    import json
+    import logging
+
+    from management_app.adapters.configuration_repository import GuardedConfigurationRepository
+    from management_app.adapters.draft_repository import DraftRepository
+    from management_app.services.configuration_validation import GRAPH_FIELDS
+
+    client, access, sink = draft_api
+    env = access.authority
+    auth, peer = headers(access), headers(access, 1)
+    path = "/draft/v1"
+    view = client.get(path, headers=auth).json()
+    graph = copy.deepcopy(view["graph"])
+    graph["agents"][3]["prompt"] = "synthetic saved draft"
+    saved = client.put(path, headers=auth, json=command(view, graph=graph)).json()
+    assert saved["changes"]
+    fill_pending(env.container, env.clock, 24)
+
+    async def reconcile(*args, **kwargs):
+        raise AssertionError("reconciled a refused mutation")
+
+    monkeypatch.setattr(DraftRepository, "command", reconcile)
+    peer_view = client.get(path, headers=peer).json()
+    review = client.get(path + "/review", headers=auth).json()
+    stored = copy.deepcopy(env.container.items)
+    batches = len(env.container.batches)
+    graph["agents"][3]["prompt"] = "synthetic refused edit"
+    peer_graph = copy.deepcopy(peer_view["graph"])
+    peer_graph["agents"][3]["prompt"] = "synthetic peer edit"
+    attempts = [
+        (auth, command(saved, graph=graph), {}),
+        (peer, command(peer_view, graph=peer_graph), {}),
+        (auth, command(saved, action="discard", target="all", confirm="all"), {}),
+        (auth, command(review, action="publish"), {"If-Match": review["liveEtag"]}),
+    ]
+    with caplog.at_level(logging.ERROR, logger="management.events"):
+        for who, body, extra in attempts:
+            caplog.clear()
+            result = client.put(path, headers=who | extra, json=body)
+            assert result.status_code == 503
+            assert result.json()["code"] == "configuration_unavailable"
+            body = result.json()
+            correlation = result.headers.get("X-Correlation-ID") or body.get("correlationId", "")
+            disclosed = result.text.replace(correlation, "") if correlation else result.text
+            assert "24" not in disclosed and "synthetic-owner" not in result.text
+            alerts = [json.loads(record.getMessage()) for record in caplog.records]
+            assert [alert["reason_code"] for alert in alerts] == ["overload"]
+            assert set(alerts[0]) >= {"event", "reason_code", "correlation_id"}
+            assert not any(
+                owner.actor_id in record.getMessage()
+                for owner in env.owners
+                for record in caplog.records
+            )
+        assert env.container.items == stored and len(env.container.batches) == batches
+
+        writer = GuardedConfigurationRepository(env.container, validator)
+
+        async def rename():
+            live, tag = await writer.read_active()
+            live = {key: copy.deepcopy(value) for key, value in live.items() if key in GRAPH_FIELDS}
+            live["agents"][3]["name"] = "Published elsewhere"
+            assert await writer.publish(live, if_match=tag, actor_id="other")
+
+        asyncio.run(rename())
+        stale = client.get(path + "/review", headers=auth).json()
+        assert stale["updateRequired"]
+        stored = copy.deepcopy(env.container.items)
+        caplog.clear()
+        update = command(stale, action="update", choices={})
+        result = client.put(path, headers=auth, json=update)
+        assert result.status_code == 503
+        assert [json.loads(r.getMessage())["reason_code"] for r in caplog.records] == ["overload"]
+        assert env.container.items == stored

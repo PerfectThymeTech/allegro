@@ -220,7 +220,7 @@ def sanitize_correlation_id(value: str | None) -> str:
 
 def draft_alert(reason: str, correlation: str | None = None) -> None:
     """Report synthetic audit failures without request fields, target IDs or exception data."""
-    if reason not in {"pending", "backlog", "conflict", "denied"}:
+    if reason not in {"pending", "backlog", "conflict", "denied", "overload"}:
         raise ValueError("unsafe_draft_reason")
     context = trace.get_current_span().get_span_context()
     event = {

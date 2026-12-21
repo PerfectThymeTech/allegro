@@ -31,6 +31,8 @@ from management_app.services.configuration_validation import (
 from management_app.services.draft_changes import Change, compare
 
 Document = dict[str, Any]
+# One text for any draft 503: true for a capacity refusal and an uncertain commit alike.
+DRAFT_UNAVAILABLE = "Temporarily unavailable. Reload to check saved changes, then try again."
 
 
 def personal_drafts(services: object) -> bool:

@@ -535,7 +535,7 @@ class CosmosConfigurationRepository:
                         raise
                     return copy.deepcopy(snapshot), str(responses[1]["eTag"])
                 raise ValueError("authority_conflict_exhausted")
-        except ConfigurationRejected:
+        except ConfigurationRejected, DraftCapacityExceeded:
             raise
         except Exception:
             raise RuntimeError("configuration_store_unavailable") from None
@@ -545,6 +545,13 @@ MARKER = "draft-publication-v1"
 COMMAND_PREFIX = "draft-command-v1-"
 PENDING_CAPACITY = 24
 REVISION_ID = re.compile(r"^revision-[0-9a-f]{32}$")
+
+
+class DraftCapacityExceeded(Exception):
+    """The disposable partition already holds `PENDING_CAPACITY` unexpired receipts.
+
+    Not a `RuntimeError`, so the store-unavailable masking handlers never absorb it.
+    """
 
 
 @dataclass(frozen=True)
@@ -606,6 +613,17 @@ class SyntheticPartition:
             ]
         entries.sort(key=lambda entry: (entry.deadline, entry.operation))
         return entries[: max(limit, 0)]
+
+    def _admit(self, batch_operations: list[BatchOperation]) -> None:
+        """Refuse a new receipt at capacity; every `_batch` calls this after its preconditions.
+
+        Runs under `_lock` after `_prune`, so the check and the index update cannot interleave.
+        """
+        if any(
+            action == "create" and str(args[0].get("id", "")).startswith(COMMAND_PREFIX)
+            for action, args, *_ in batch_operations
+        ) and (sum(len(pending) for pending in self.pending_receipts.values()) >= PENDING_CAPACITY):
+            raise DraftCapacityExceeded
 
     async def revision_metadata(self, identifier: str) -> Document | None:
         """Committed revision metadata only; never fetches or validates the configuration graph."""
@@ -681,6 +699,7 @@ class SyntheticPartition:
                 etag = f'"local-{uuid4().hex}"'
                 candidate[key] = copy.deepcopy(args[-1]) | {"_etag": etag}
                 results.append({"eTag": etag, "resourceBody": copy.deepcopy(candidate[key])})
+        self._admit(batch_operations)
         self.items = candidate
         return results
 

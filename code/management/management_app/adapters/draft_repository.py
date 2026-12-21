@@ -18,6 +18,7 @@ from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
     BatchOperation,
     Document,
+    DraftCapacityExceeded,
     GuardedConfigurationRepository,
     PendingEntry,
     Publication,
@@ -410,6 +411,8 @@ class DraftRepository:
                 marker_tag=view.marker_tag,
                 consume=consume,
             )
+        except DraftCapacityExceeded:
+            raise
         except RuntimeError:
             # The configuration writer masks adapter exceptions. Reauthorize the owner, but
             # reconcile a possible commit even if the review or draft expired meanwhile.
@@ -484,6 +487,8 @@ class DraftRepository:
             await self.writer.container.execute_item_batch(
                 batch_operations=operations, partition_key="default", retry_write=0
             )
+        except DraftCapacityExceeded:
+            raise
         except CosmosBatchOperationError as error:
             if error.status_code in (409, 412):
                 raise DraftConflict from None
