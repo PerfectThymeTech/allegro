@@ -1,37 +1,44 @@
 ---
 feature: 132-test-lab-conversation
-gate: clarify
-round: 2
-status: answered
+gate: analyze
+round: 1
+status: open
 ---
 
-# Answered question: Test Lab, clarify round 2
+# Implementation decision: Test Lab conversation
 
-[Q1: A](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897162907)
-is recorded in [FR-006 and SC-002](spec.md#clarifications). This is a
-presentation decision only, not implementation or rollout approval.
+The [clarifications](spec.md#clarifications), including [round 2 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897162907),
+are complete. Analysis of [b11eec0](https://github.com/PerfectThymeTech/allegro/commit/b11eec0ea84572f2d4a6c04587d66c039d5e7479)
+found no unresolved findings. The [requirements checklist](checklists/requirements.md)
+has 16 of 16 items checked; none of the 11 implementation tasks has started.
 
-The [answered first round](https://github.com/PerfectThymeTech/allegro/blob/40f7cf694cbcb62749003440926fb59211899155/specs/132-test-lab-conversation/questions.md)
-settled layout and tester-only access. Neither decision is reopened.
+## Q1: Bounded implementation approval
 
-## Q1: Voice announcements
+**Question:** Do you approve the spec, plan, and tasks for implementation?
 
-**Question:** When should a screen reader announce a speaker's words if the speaker pauses and then continues? (FR-006, SC-002)
+Why it matters: Approval starts implementation automatically. It does not
+authorize activation, deployment, recording, release or merge.
 
-Why it matters: Waiting for the next speaker can leave a tester unaware of a reply, but a pause can split a sentence.
+**Recommended:** Obtain independent privacy, security and management page
+owner reviews of b11eec0 before approving. The ended thread stays readable
+in the authorized view until replacement or departure.
 
-**Recommended:** Option A - Announce the accumulated words once after one second without new transcript text, or sooner on speaker change or session end. This lets a tester hear a reply without having to speak first.
+Review its lifetime, access, recording consent and cleanup against the
+[plan](plan.md#constitution-check).
+
+The [spec](spec.md), [contract](contracts/test-lab.md) and [tasks](tasks.md)
+cover an isolated v2 fixture, one channel per conversation and the existing
+runtime. The one-second voice rule changes only the display. No new tester
+access, history, persistence or production binding is included.
 
 | Option | Description |
 | --- | --- |
-| A | A pause of at least one second closes the displayed turn. Later words start another; never repeat earlier words. |
-| B | Keep the same speaker's words together across pauses. Announce once only when the speaker changes or the session ends. |
+| A | Approve the bounded design and start implementation after the Enhanced prerequisites are met. |
+| B | Request changes and describe them. Implementation stays blocked. |
 
-For example, if “Your balance” and “is zero” arrive two seconds apart,
-A announces the two parts separately; B announces the full sentence later.
-Neither option announces every fragment as it arrives.
-
-The [voice service](https://github.com/PerfectThymeTech/allegro/blob/40f7cf6/docs/conversation-endpoints.md?plain=1#L334) sends timed
-fragments, not a final-turn signal. This decision affects only presentation,
-never [proof of speech or consent](https://github.com/PerfectThymeTech/allegro/blob/40f7cf6/docs/configuration-guide.md?plain=1#L171),
-the runtime, retention or text replies.
+On [PR #294](https://github.com/PerfectThymeTech/allegro/pull/294), comment
+`@copilot approve b11eec0` with links to the review decisions, or
+`@copilot Q1: B` with the requested changes. No review or deferral has been
+recorded. A [Constitution X](../../.specify/memory/constitution.md#x-specification-before-code)
+deferral would require explicit human authorization with rationale, owners,
+deferred reviews, inactivity proof plan and a linked page activation issue.
