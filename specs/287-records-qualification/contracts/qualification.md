@@ -82,8 +82,10 @@ of five signed deltas. Reject inconsistent summaries or any median over
   for audience reasons.
 - An environment is enabled while its runtime's live setting is on, or while
   the most recent `app_environment` apply job that reached `terraform apply`
-  recorded on and didn't fully succeed. Delivery reads the live setting with
-  its existing access in every run. A runtime absent from a readable
+  recorded on and didn't fully succeed. The live setting is on when the
+  container app's template or any revision with traffic weight above 0 has
+  it on, or when the revision list can't be read or is inconsistent.
+  Delivery reads it with its existing access in every run. A runtime absent from a readable
   `app_environment` state and from the live read is not enabled; a failed
   read counts as enabled. At plan each run resolves its baseline from earlier
   runs only and binds it into its saved plan: the manifest of the most recent
