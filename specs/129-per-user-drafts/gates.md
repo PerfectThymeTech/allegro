@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 8
+review_rounds: 9
 updated: 2026-12-21
 ---
 
@@ -159,3 +159,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — review round 8: 0 applied, 0 rejected, 1 escalated
 - 2026-12-21 — review E5001542274 applied (user decision): draft audit create must land before floor(now)+2, TTL = floor(deadline)-floor(now)-1, replay accepts expiry in [floor(deadline)-1, floor(deadline)]; regression: create crossing a store second acknowledges with unchanged expiry; T018 regression 9 (exactly 2 s left) stays satisfiable. Receipt acknowledgement TTL unchanged (not in decision).
 - 2026-12-21 — review E4999951306 (user decision: apply) in a2ea3db7: update reconciles layout against the resolved graph, dropping or moving only deleted or moved nodes' positions; regressions test_update_drops_the_position_of_an_agent_the_draft_deleted (seeded legacy revision with positions; 422 before) and test_reconcile_reconciles_layout_only_for_deleted_or_moved_nodes; 161 draft tests pass
+- 2026-12-21 — review round 9: 0 applied, 0 rejected, 1 escalated
