@@ -507,7 +507,6 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
             }
         }, options);
         window.addEventListener("focus", async () => {
-            if (!engine.snapshot.sessionId) return;
             const owner = callerSessionStore.value?.actor_ref;
             const session = await callerLoadSession();
             if (!engine.detached && (session?.actor_ref !== owner ||

@@ -61,6 +61,32 @@ def test_lab_changes_only_the_fixture_test_binding():
         assert "Start published test" in markup and "Behind the scenes" not in markup
 
 
+@pytest.mark.parametrize("name", ["RELEASE", "LEGACY", "V2"])
+def test_lab_fixture_does_not_change_server_or_export_defaults(monkeypatch, name):
+    from management_app import page_registry
+    from management_app.frontend_export import export_editor
+    from management_app.management_app import create_app, export_app
+    from management_app.pages.test_console import test_console_content
+    from management_app.state.test_console import TestConsoleState
+    from tests.lab_page import lab_registry
+
+    registry = getattr(page_registry, name)
+    monkeypatch.setenv("TEST_LAB", "true")
+    monkeypatch.setenv("CALLER_TEST_LAB", "true")
+    before = registry.routes.copy()
+    candidate = lab_registry(page_registry.V2)
+    assert candidate is not registry
+    for application in (create_app(editor=export_editor(), registry=registry), export_app()):
+        pages = application._unevaluated_pages
+        assert pages["test"].on_load == TestConsoleState.enter_view
+        rendered = str(pages["test"].component().render())
+        assert "Start published test" in rendered and "Stop test" in rendered
+        assert "CallerLabAudio" not in rendered and "test-channel-dialog" not in rendered
+    assert registry.routes == before
+    test = next(page for page in registry.pages if page.id == "test")
+    assert test.bind(registry) == (test_console_content, TestConsoleState.enter_view)
+
+
 def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs():
     from management_app.pages.test_console import TEXT_RETENTION_NOTICE
     from management_app.state.test_console import TestConsoleState

@@ -7,9 +7,11 @@ import pytest
 from playwright.sync_api import Error, expect
 
 from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to
 from tests.conftest import configuration_graph_document
 
 pytestmark = pytest.mark.browser
+PRIVATE_MARKER = "synthetic-lab-private-132"
 
 
 @pytest.fixture(scope="module")
@@ -29,12 +31,131 @@ def lab_host(editor_host_factory):
             "lab-device",
             "lab-replace",
             "lab-missing",
+            "lab-display",
+            "lab-private",
         ),
         mode="local",
         shell_v2=DISPLAY,
         test_lab=True,
+        privacy_marker=PRIVATE_MARKER,
     ) as host:
         yield host
+    assert all(process.poll() is not None for process in host["processes"])
+    host["check_privacy"]()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("reduced", [False, True])
+def test_lab_responsive_keyboard_and_motion(browser, lab_host, theme, reduced):
+    with new_context(browser, lab_host, stored=theme, reduced=reduced) as context:
+        context.add_cookies(lab_host["sessions"]["lab-display"])
+        page = context.new_page()
+        page.goto(lab_host["ui"] + "/configuration/test", wait_until="networkidle")
+        new = page.get_by_role("button", name="New session")
+        expect(new).to_be_enabled()
+        expect_theme(page, theme)
+        thread = page.get_by_role("region", name="Conversation")
+        tabs = page.get_by_role("tablist", name="Behind the scenes")
+        menu = page.get_by_role("button", name="Menu", exact=True)
+        for width in (1181, 1180, 768, 767, 320):
+            page.set_viewport_size({"width": width, "height": 800})
+            expect(menu).to_be_visible(visible=width < 768)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            conversation, panel = thread.bounding_box(), tabs.bounding_box()
+            assert conversation and panel
+            if width > 1180:
+                assert panel["x"] >= conversation["x"] + conversation["width"]
+            else:
+                assert panel["y"] >= conversation["y"] + conversation["height"]
+            if width == 1181:
+                tab_to(page, new)
+            else:
+                for _ in range(10):
+                    page.keyboard.press("Shift+Tab")
+                    if new.evaluate("button => button === document.activeElement"):
+                        break
+            expect(new).to_be_focused()
+            assert new.evaluate("button => getComputedStyle(button).outlineStyle !== 'none'")
+            page.keyboard.press("Enter")
+            dialog = page.get_by_role("dialog")
+            expect(dialog.get_by_role("radio", name="Text")).to_be_focused()
+            assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+            page.keyboard.press("Escape")
+            expect(new).to_be_focused()
+            tab_to(page, page.get_by_role("tab", name="Trace"))
+            page.keyboard.press("ArrowRight")
+            expect(page.get_by_role("tab", name="Session")).to_be_focused()
+            expect(page.get_by_text("No session yet", exact=True)).to_be_visible()
+            page.keyboard.press("ArrowLeft")
+            expect(page.get_by_text("No trace yet", exact=True)).to_be_visible()
+            if reduced:
+                assert page.evaluate(MOTION) == {"animations": [], "transitions": []}
+        assert page.evaluate("performance.getEntriesByType('navigation')[0].type") != "reload"
+
+
+def test_lab_private_content_never_enters_shell_or_diagnostics(browser, lab_host):
+    with browser.new_context(ignore_https_errors=True) as context:
+        context.add_cookies(lab_host["sessions"]["lab-private"])
+        page = context.new_page()
+        leaks = []
+
+        def inspect(value):
+            if PRIVATE_MARKER in str(value):
+                leaks.append(True)
+
+        def observe(socket):
+            inspect(socket.url)
+            if not socket.url.endswith("/v1/console/sessions"):
+                socket.on("framesent", inspect)
+                socket.on("framereceived", inspect)
+
+        page.on("websocket", observe)
+        page.on("request", lambda request: inspect((request.url, request.post_data_buffer)))
+        page.on("console", lambda message: inspect(message.text))
+        page.on("pageerror", inspect)
+        page.goto(lab_host["ui"] + "/test", wait_until="networkidle")
+        message = page.get_by_label("Message", exact=True)
+        message.fill(PRIVATE_MARKER)
+        message.press("Enter")
+        expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+        page.get_by_role("button", name="End", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("Ended")
+        assert page.locator("#test-messages").evaluate(
+            "(thread, marker) => thread.textContent.includes(marker)", PRIVATE_MARKER
+        )
+        inspect(page.evaluate("JSON.stringify([location.href, localStorage, sessionStorage])"))
+        page.reload(wait_until="networkidle")
+        expect(page.locator("#test-status")).to_have_text("Not started")
+        inspect(page.locator("body").inner_text())
+        inspect(context.storage_state(indexed_db=True))
+        lab_host["check_privacy"]()
+        assert not leaks
+
+
+@pytest.mark.parametrize("shell", [None, DISPLAY | {"code": "INT"}], ids=["legacy", "int-v2"])
+def test_lab_unselected_host_preserves_published_test(browser, editor_host_factory, shell):
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=("frame-one",),
+        mode="local",
+        shell_v2=shell,
+    ) as host:
+        context, page = signed_in(browser, host, target="/test")
+        try:
+            page.evaluate("localStorage.setItem('test_lab', 'true')")
+            page.goto(host["ui"] + "/test?test_lab=true#lab", wait_until="networkidle")
+            start = page.get_by_role("button", name="Start published test")
+            expect(start).to_be_enabled()
+            expect(page.get_by_role("button", name="New session")).to_have_count(0)
+            expect(page.get_by_label("Mode", exact=True)).to_have_value("text")
+            start.press("Enter")
+            expect(page.locator("#test-status")).to_have_text("ready")
+            page.get_by_role("button", name="Stop test").press("Enter")
+            expect(page.locator("#test-status")).to_have_text("ended")
+            expect(page.locator("#test-messages")).to_be_empty()
+            expect(start).to_be_enabled()
+        finally:
+            context.close()
 
 
 def test_lab_denies_tester_only_including_availability(browser, lab_host):
@@ -50,7 +171,13 @@ def test_lab_denies_tester_only_including_availability(browser, lab_host):
         assert context.request.get(lab_host["ui"] + "/_test/tester-only/true").ok
         assert context.request.get(probe, headers=headers).status == 200
         page.reload()
-        expect(page.get_by_label("Message", exact=True)).to_be_visible()
+        message = page.get_by_label("Message", exact=True)
+        expect(message).to_be_visible()
+        message.fill("Unsent fixture draft")
+        assert context.request.get(lab_host["ui"] + "/_test/tester-only/false").ok
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(page.get_by_text("Role required", exact=True)).to_be_visible(timeout=5000)
+        expect(message).to_have_count(0)
     finally:
         context.request.get(lab_host["ui"] + "/_test/tester-only/false")
         context.close()
@@ -613,6 +740,23 @@ def test_lab_departure_suppresses_unfinished_voice(voice_clock):
     page.clock.run_for(2000)
     assert page.evaluate("spoken") == []
     assert page.locator("#test-messages").inner_text() == ""
+
+
+def test_lab_ten_minute_watchdog_purges_unfinished_words(voice_clock):
+    page = voice_clock
+    page.evaluate("""() => {
+        lab.snapshot.expiresAt = new Date(Date.now() + 600000).toISOString();
+        lab.clock = {utc: Date.now(), tick: performance.now()};
+        lab.watch();
+    }""")
+    page.clock.run_for(598900)
+    assert page.evaluate("!lab.terminal")
+    page.evaluate("words('user', 'Discard', 0, 10)")
+    page.clock.run_for(1100)
+    assert page.evaluate("lab.terminal && lab.snapshot.code === 'lifetime_expired'")
+    assert page.locator("#test-status").inner_text() == "Failed"
+    assert page.locator("#test-messages").inner_text() == ""
+    assert page.evaluate("spoken") == []
 
 
 @pytest.mark.parametrize("code", ["stopped", "inactivity", "time_limit", "ended_by_server"])
