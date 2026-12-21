@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 1
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-21
 ---
 
@@ -107,3 +107,4 @@ on the human's behalf.
 - 2026-12-21 — review fixes a13e8f28 (neutral Agent attribution unless authorized; stale names cleared in bar, bubbles and announcements) and 80c82947 (T009 server-ended replacement race), merged main 598b3461 in 010ae84e. Local Windows: tests/browser/test_test_lab.py 37/37 passed; mutation reverting the SERVER_ENDS replacement restart failed the 3 complete-cleanup race cases as expected; test_test_console_formatting.py 25/25 passed; ci.py check hooks all passed, code/tools/tests 1247 passed and 1 load-timing flake (test_real_renderer_deadline_reaps_hanging_launcher_and_child) passed twice on isolated rerun; verify_docs 333 documents, 113 diagrams passed. Full ci.py test left to PR CI.
 - 2026-12-21 — converged after 3 pass(es); tests green
 - 2026-12-21 — review round 2: 1 applied, 0 rejected, 1 escalated
+- 2026-12-21 — review round 3: 1 applied, 0 rejected, 0 escalated. Rechecked landed T009 regression 80c82947: maintainer reported 62/62 browser tests passed at 2c404fde, including all six race cases (PR #294, discussion_r5006777090). Git verified the runnable tree is unchanged; only this ledger differs. No browser rerun in triage.
