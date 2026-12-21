@@ -649,6 +649,7 @@ def voice_clock(page, clip_markup):
 
     page.set_content(
         '<div id="test-messages"></div><div id="test-completion"></div>'
+        '<div id="test-error-hint" role="status"></div>'
         '<div id="test-status"><span>Live</span></div><span id="test-elapsed"></span>' + clip_markup
     )
     page.add_script_tag(content=BUDGET_CODE + ENGINE_CODE + LAB_CODE)
@@ -759,26 +760,49 @@ def test_lab_ten_minute_watchdog_purges_unfinished_words(voice_clock):
     assert page.evaluate("spoken") == []
 
 
-@pytest.mark.parametrize("code", ["stopped", "inactivity", "time_limit", "ended_by_server"])
-def test_lab_confirmed_end_freezes_voice_and_fences_late_events(voice_clock, code):
+@pytest.mark.parametrize(
+    ("code", "limit"),
+    [
+        ("stopped", None),
+        ("inactivity", None),
+        ("time_limit", None),
+        ("ended_by_server", None),
+        ("inactivity", "rows"),
+        ("time_limit", "bytes"),
+    ],
+)
+def test_lab_confirmed_end_freezes_voice_and_fences_late_events(voice_clock, code, limit):
+    from management_app.state.test_console import SERVER_END_ROWS
+
     page = voice_clock
     page.evaluate("lab.report('ready', null, 'active')")
     page.clock.run_for(2500)
     page.evaluate(
-        """code => {
+        """([code, limit]) => {
+        if (limit === 'rows') for (let i = 0; i < 127; i++) lab.status('Checking.');
+        if (limit === 'bytes') lab.contentBytes = 262144 - 'Agent: Goodbye'.length;
         words('assistant', 'Goodbye', 0, 500);
         receive('ended', {code, cleanupStatus: 'complete', correlationId: 'fixture-end'});
         receive('error', {code:'forbidden', cleanupStatus:'complete', correlationId:'late'});
     }""",
-        code,
+        [code, limit],
     )
     page.clock.run_for(3000)
     assert page.locator("#test-status").inner_text() == "Ended"
     assert page.locator("#test-elapsed").inner_text() == "00:02"
+    assert not page.evaluate("lab.canWrite()")
     assert page.locator("article").count() == 1
+    assert page.locator("article [data-speaker]").inner_text() == "Goodbye"
     assert page.locator("[data-clip]").inner_text() == "0.5 s"
     assert page.evaluate("spoken") == ["Allegro: Goodbye"]
-    page.evaluate("lab.leave()")
+    if code in SERVER_END_ROWS:
+        assert page.locator("body").inner_text().count(SERVER_END_ROWS[code]) == 1
+    if limit:
+        assert page.locator("#test-error-hint").inner_text() == SERVER_END_ROWS[code]
+        assert page.locator("#test-messages > *").count() == (128 if limit == "rows" else 1)
+        assert page.evaluate("lab.rowCount <= 128 && lab.contentBytes <= 262144")
+    page.evaluate("lab.startFresh('speech')" if limit == "bytes" else "lab.leave()")
+    assert page.locator("#test-error-hint").inner_text() == ""
     assert page.locator("#test-messages").inner_text() == ""
     assert page.locator("#test-completion").inner_text() == ""
 

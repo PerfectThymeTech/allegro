@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -97,3 +97,7 @@ on the human's behalf.
 - 2026-12-21 — implementation complete
 - 2026-12-21 — Convergence pass 1 at 438fd5c4: checked FR-001–009, SC-001–003, three journeys and T001–T011. F1 (high, partial): status() rejects a service ending notice at the row or byte limit; finish() catches it while the fixture keeps the thread and shows only Ended. Appended T012 for a fixture-only regression and bounded fallback.
 - 2026-12-21 — paused in converge after pass 1: Phase 6 done; T012 in Phase 7 requires a fresh implement session. Main remains 4dea47dd. CodeQL: no Python alerts. CI and independent reviews remain required; no live action authorized.
+- 2026-12-21 — resumed: T012
+- 2026-12-21 — implement session: T012 (Phase 7: Convergence)
+- 2026-12-21 — T012: both new ending cases failed independently before the fix, while four normal endings passed. The fixture now shows the existing reason in its status hint only when the thread cannot add it. Focused browser and unit suites passed, including purge after replacement and departure. Frontend passed; Check passed (1252 passed, 5 skipped); Test passed (1154 backend plus management). Shared engine, packaging and environment inputs unchanged.
+- 2026-12-21 — implementation complete

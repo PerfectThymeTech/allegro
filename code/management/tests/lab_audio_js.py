@@ -187,6 +187,8 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         clearInterval(this.elapsedTimer);
         this.admittedAt = null;
         this.element("completion")?.replaceChildren();
+        if (this.snapshot.status === "ended" && SERVER_ENDS[this.snapshot.code])
+            this.write("error-hint", "");
         const session = this.element("session");
         if (session) session.hidden = true;
         this.write("elapsed", "");
@@ -358,7 +360,11 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
             !!this.snapshot.sessionId && (code === "stopped" || !!SERVER_ENDS[code]);
         if (this.keepThread) this.closeVoice();
         else this.purge();
+        const rowsBeforeEnd = this.rowCount;
         super.finish(code, cleanupStatus);
+        // The shared renderer skips the reason when the thread has no room for it.
+        if (this.keepThread && SERVER_ENDS[code] && this.rowCount === rowsBeforeEnd)
+            this.write("error-hint", SERVER_ENDS[code]);
         this.keepThread = false;
         if (this.departed) this.purge();
         const replacement = this.replacement;
