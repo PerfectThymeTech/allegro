@@ -21,6 +21,7 @@ from management_app.live import build_live_management, reviewed_fingerprint
 from management_app.page_registry import RELEASE, V2
 from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
+from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
 from tests.unit.test_live_settings import DISPLAY, complete
 
@@ -154,6 +155,137 @@ def compose(settings: Settings, credential: type = Credential, *, registry=RELEA
         cosmos_factory=Cosmos,
         http=identity_client(),
     )
+
+
+async def ordinary_publication_cycle(settings, registry, store, sink):
+    from management_app.adapters.audit_repository import CosmosAuditRepository
+    from management_app.adapters.configuration_repository import (
+        CosmosConfigurationRepository,
+        graph_document,
+    )
+    from management_app.reflex_security import ReflexEventGuard
+    from management_app.security import Principal
+    from management_app.services.apply_default_prompts import apply_default_prompts
+    from management_app.services.audit import AuditService
+
+    before = copy.deepcopy(store.items)
+    managed = await compose(settings, registry=registry)
+    async with lifecycle(managed.api, settings):
+        if before:
+            assert store.items == before
+        state = managed.api.state
+        repository = state.management_repository
+        assert type(repository) is CosmosConfigurationRepository
+        assert type(state.editor_services.guard) is ReflexEventGuard
+        assert not any("draft" in path for path in managed.api.openapi()["paths"])
+        identity = state.management_identity
+        origin = identity.policy.origin
+        path = "/v2/configuration"
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=managed.asgi), base_url=origin
+        ) as client:
+            assert (await client.get(path)).status_code == 401
+            ticket = identity.sessions.issue(
+                Principal(str(uuid4()), TENANT, int(time.time()) + 300, (settings.manager_role,))
+            )
+            client.cookies.set(identity.cookie_name, ticket.cookie)
+            client.headers.update({"Origin": origin, "X-CSRF-Token": ticket.csrf})
+            assert (await client.get("/draft/v1")).status_code == 404
+            assert (await client.put("/draft/v1", json={})).status_code == 403
+            current = await client.get(path)
+            assert current.status_code == 200
+            number = current.json()["revisionNumber"]
+            assert number == (before["active"]["revisionNumber"] if before else 1)
+            graph = graph_document(current.json())
+            graph["agents"][0]["prompt"] = "Synthetic prompt"
+            condition = {"If-Match": current.headers["etag"]}
+            assert (await client.put(path, headers=condition, json={})).status_code == 422
+            edited = await client.put(path, headers=condition, json=graph)
+            assert edited.status_code == 200 and edited.headers["X-Audit-Status"] == "recorded"
+            assert (await client.put(path, headers=condition, json=graph)).status_code == 409
+            graph = graph_document(edited.json())
+            graph["conversationSettings"] = {"idleTimeoutSeconds": 30 + number}
+            saved = await client.put(path, headers={"If-Match": edited.headers["etag"]}, json=graph)
+            assert saved.status_code == 200 and saved.json()["revisionNumber"] == number + 2
+            assert saved.json()["agents"] == edited.json()["agents"]
+
+        audit = AuditService(
+            repository=CosmosAuditRepository(
+                container=sink, retention_seconds=int(settings.audit_retention_seconds)
+            )
+        )
+        assert await apply_default_prompts(repository, audit) == number + 3
+        assert await apply_default_prompts(repository, audit) is None
+        assert all(row["ttl"] == int(settings.audit_retention_seconds) for row in sink.records)
+    assert Cosmos.created[-1].closed == 1
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("registry", [RELEASE, V2], ids=["release", "v2"])
+def test_disabled_publication_trace_across_restarts(monkeypatch, profile, registry):
+    from management_app.fingerprint import fingerprint_of
+
+    trace = []
+
+    class Store(ContainerDouble):
+        async def read_item(self, **kwargs):
+            key = kwargs["item"]
+            trace.append("revision" if key.startswith("revision-") else key)
+            return await super().read_item(**kwargs)
+
+        async def execute_item_batch(self, **kwargs):
+            trace.append("batch")
+            return await super().execute_item_batch(**kwargs)
+
+    class Sink(Audit):
+        async def create_item(self, **kwargs):
+            trace.append(kwargs["body"]["action"])
+            return await super().create_item(**kwargs)
+
+    store, sink = Store(), Sink()
+    Cosmos.shared = {"configuration": store, "configuration-audit": sink}
+    inputs = values() | (DISPLAY if registry.v2 else {}) | profile
+    inputs["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(inputs, registry=registry)
+    read = ["active", "revision"]
+    publish = read + read + ["security-authority", "batch", "configuration.publish"]
+    try:
+        for flag in (None, "malformed", "true", None):
+            trace.clear()
+            start = read if store.items else ["active", "batch"]
+            for name in ("CALLER_PERSONAL_DRAFTS", "CALLER_DRAFTS_ENABLED"):
+                if flag is None:
+                    monkeypatch.delenv(name, raising=False)
+                else:
+                    monkeypatch.setenv(name, flag)
+            settings = settings_for(monkeypatch, inputs)
+            asyncio.run(ordinary_publication_cycle(settings, registry, store, sink))
+            assert trace == [
+                *start,
+                "authorization.check",
+                *read,
+                *publish,  # graph
+                *read,
+                *read,  # stale condition
+                *publish,  # settings
+                *publish,
+                *read,  # maintenance and no-op
+            ]
+            for index, batch in enumerate(store.batches):
+                revision, active, authority = batch
+                assert revision[0] == "create" and revision[1][0]["revisionNumber"] == index + 1
+                assert active[1][-1]["revisionId"] == revision[1][0]["id"]
+                for op, key in ((active, "active"), (authority, "security-authority")):
+                    assert op[1][-1]["id"] == key
+                    assert op[0] == ("replace" if index else "create")
+                    if index:
+                        assert op[1][0] == key and set(op[2]) == {"if_match_etag"}
+            assert len(store.items) == len(store.batches) + 2
+    finally:
+        store.items.clear()
+        store.batches.clear()
+        sink.records.clear()
+        Cosmos.shared.clear()
+        Cosmos.created.clear()
 
 
 def test_reviewed_shell_profiles_are_isolated(monkeypatch):
