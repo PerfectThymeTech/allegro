@@ -187,9 +187,10 @@ class Replay:
             for field in ("healthState", "runningState", "active", "trafficWeight")
             if field in state
         }
+        weight = fields.get("trafficWeight")
         if (
             ("active" in fields and type(fields["active"]) is not bool)
-            or ("trafficWeight" in fields and type(fields["trafficWeight"]) is not int)
+            or ("trafficWeight" in fields and (type(weight) is not int or not 0 <= weight <= 100))
             or (
                 "healthState" in fields
                 and fields["healthState"] not in ("Healthy", "Unhealthy", "Unknown", "None")

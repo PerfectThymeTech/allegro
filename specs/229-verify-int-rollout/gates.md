@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -73,3 +73,5 @@ on the human's behalf.
 - 2026-12-21 — resumed: T006 after 8cc7fdc
 - 2026-12-21 — implement session: T006–T007 (Phase 6: Convergence)
 - 2026-12-21 — T006: both deadline regressions first exited 0. With the final named read absent, the captured zero-weight latest failure now exits 1 with pull_failed or unhealthy and both matching 99/1 rows intact. All 341 quickstart tests passed, including healthy recovery and capture parity; Ruff and strict tools module checks passed.
+- 2026-12-21 — T007: named weights -1 and 101 initially passed after a healthy retry. Both now exit 1 with invalid_evidence and no recipient rows for that app. Boolean weights remain invalid; 0 and 100 allow recovery at 10s. Verified reports manually. All 346 quickstart tests, Ruff and strict tools module checks passed.
+- 2026-12-21 — implementation complete

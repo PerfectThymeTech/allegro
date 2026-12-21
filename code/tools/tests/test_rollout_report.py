@@ -344,6 +344,24 @@ def test_invalid_named_evidence_cannot_be_hidden_by_a_later_healthy_sample(repor
     assert not result.capture.images["runtime"].recipients
 
 
+@pytest.mark.parametrize(
+    ("weight", "valid"), [(-1, False), (0, True), (100, True), (101, False), (True, False)]
+)
+def test_named_weight_is_validated_before_health_retry(report, weight, valid):
+    case = report.make_case("healthy")
+    path = report.APPS["runtime"] + "/revisions/runtime--1"
+    case.samples[0, path].body["properties"].update(healthState="Unhealthy", trafficWeight=weight)
+
+    result = report.evaluate(case)
+    text, status = report.render("healthy", result)
+    assert result.passed is valid
+    if valid:
+        assert status == 0 and result.observed == case.binding.start + timedelta(seconds=10)
+    else:
+        assert status == 1 and "runtime: `invalid_evidence`" in text
+        assert not result.capture.images["runtime"].recipients
+
+
 def test_named_completion_conflict_is_not_a_new_rollout_sample(report):
     case = report.make_case("healthy")
     listed = case.samples[0, report.PAGE_TWO].body["value"][0]["properties"]
