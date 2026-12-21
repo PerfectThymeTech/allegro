@@ -261,16 +261,10 @@ async def build_live_management(
     from management_app.management_app import create_managed_app
 
     selected = settings.release_registry()
-    if registry is None:
-        registry = selected
-    elif registry is not selected and (
-        "management_shell" in settings.model_fields_set
-        or credential_factory is None
-        or cosmos_factory is None
-        or http is None
-    ):
-        # Only isolated compositions with no release selector may inject a different registry.
+    if registry is not None and registry is not selected:
+        # The frozen release selection decides the shell; injected doubles never switch it.
         raise StartupError("settings_invalid")
+    registry = selected
     live = settings.live(registry=registry)
     request = management_request(live)
     settings.require_fingerprint(reviewed_fingerprint(live))

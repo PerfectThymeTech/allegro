@@ -88,6 +88,9 @@ registry drives the links, home cards, breadcrumb, title, session pages and sign
 At startup the image verifies the selected export and the server checks the prepared
 files against its registry. The live app verifies the matching fingerprint before opening
 clients. Display labels alone, URLs, browser preferences and user roles cannot switch shells.
+The live factory also refuses a supplied registry that differs from this selection, including
+the implicit legacy default, even with test doubles. Only the fixture-only browser host
+composes another registry.
 
 | Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
 |---|---|---|---|

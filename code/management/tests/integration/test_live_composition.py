@@ -47,7 +47,7 @@ def settings_for(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None
 ) -> Settings:
     entries = {**values(), **(changes or {})}
-    for name in values():
+    for name in values() | INT_SHELL:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)
@@ -235,21 +235,28 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
 def test_reviewed_shell_profiles_are_isolated(monkeypatch):
     from contextlib import AsyncExitStack
 
+    from management_app.fingerprint import fingerprint_of
     from management_app.security import Principal
 
     async def scenario():
         async with AsyncExitStack() as stack:
             clients = []
             for registry, tenant in ((V2, "Fixture one"), (RELEASE, None), (V2, "Fixture two")):
-                labels = DISPLAY | {"CALLER_TENANT_DISPLAY_NAME": tenant or "Ignored"}
-                settings = settings_for(monkeypatch, labels)
                 if registry.v2:
+                    labels = INT_SHELL | {"CALLER_TENANT_DISPLAY_NAME": tenant}
+                    stale = fingerprint_of(values() | labels, registry=RELEASE)
+                    settings = settings_for(
+                        monkeypatch, labels | {"CALLER_REVIEWED_FINGERPRINT": stale}
+                    )
                     with pytest.raises(StartupError, match="fingerprint_mismatch"):
                         await compose(settings, registry=registry)
                     fingerprint = reviewed_fingerprint(settings.live(registry=registry))
                     settings = settings_for(
                         monkeypatch, labels | {"CALLER_REVIEWED_FINGERPRINT": fingerprint}
                     )
+                else:
+                    labels = DISPLAY | {"CALLER_TENANT_DISPLAY_NAME": "Ignored"}
+                    settings = settings_for(monkeypatch, labels)
                 managed = await compose(settings, registry=registry)
                 await stack.enter_async_context(lifecycle(managed.api, settings))
                 identity = managed.api.state.management_identity
