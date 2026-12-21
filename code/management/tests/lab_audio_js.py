@@ -3,9 +3,14 @@
 # Reflex emits child component code before its parent's engine declaration.
 LAB_CODE = r"""
 const createLabEngine = events => new class CallerLabEngine extends CallerTestEngine {
+    canStart() {
+        return !this.detached && this.terminal && (!this.snapshot.status ||
+            (!this.snapshot.sessionId && this.snapshot.cleanupStatus === "complete"));
+    }
+
     canWrite() {
-        return !this.detached && (!this.snapshot.status ||
-            (!this.terminal && this.mode === "text" && this.snapshot.status === "ready"));
+        return this.canStart() || (!this.detached && !this.terminal &&
+            this.mode === "text" && this.snapshot.status === "ready");
     }
 
     updateComposer() {
@@ -17,6 +22,42 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         send.disabled = input.readOnly || !text || new TextEncoder().encode(text).length > 4096;
         send.ariaDisabled = String(send.disabled);
         send.tabIndex = send.disabled ? -1 : 0;
+        const mic = this.element("voice-action");
+        const voice = this.mode === "speech" && !this.terminal;
+        const live = voice && this.snapshot.status === "ready";
+        mic.disabled = !live && (!this.canStart() || this.probing);
+        mic.ariaLabel = live ? "Listening" : "Start voice";
+        mic.ariaPressed = live ? String(!this.budget.muted) : null;
+        this.element("mutes").hidden = !live;
+        this.element("mute").ariaPressed = String(live && this.budget.muted);
+        this.element("mute-output").ariaPressed = String(live && this.outputMuted);
+        this.element("device-menu").disabled = !this.canStart();
+        this.element("text-chip").hidden = voice;
+        this.element("voice-chip").hidden = !voice;
+        this.element("capture").hidden = !voice;
+        this.element("text-notice").hidden = voice;
+    }
+
+    async refreshRecording() {
+        if (!this.canStart()) {
+            this.resetRecording();
+            return;
+        }
+        this.probing = true;
+        this.updateComposer();
+        await super.refreshRecording();
+        this.probing = false;
+        this.updateComposer();
+    }
+
+    voiceAction() {
+        if (this.canStart() && !this.probing) {
+            const input = this.element("input-device"), output = this.element("output-device");
+            void this.start("speech", input.value, output.disabled ? "" : output.value);
+        } else if (this.mode === "speech" && this.snapshot.status === "ready") {
+            this.mute();
+            this.updateComposer();
+        }
     }
 
     sendDraft() {
@@ -29,7 +70,8 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         }
         this.write("error", "");
         input.focus();
-        if (!this.snapshot.status) {
+        if (this.canStart()) {
+            this.resetRecording();
             this.firstSend = text;
             void this.start("text");
         } else {
@@ -103,8 +145,10 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         turn.dataset.turn = speaker;
         avatar.ariaHidden = "true";
         const bubble = node("div"), meta = node("header");
-        const channel = node("span", "Text");
-        channel.className = "allegro-chip allegro-chip-sm allegro-family-text";
+        const voice = this.mode === "speech";
+        const channel = node("span", voice ? "Voice" : "Text");
+        channel.className = "allegro-chip allegro-chip-sm allegro-family-" +
+            (voice ? "voice" : "text");
         meta.append(node("strong", caller ? "You" : "Allegro"), channel,
             node("time", this.elapsed()));
         if (!caller) meta.append(node("span", "· Agent"));
@@ -127,9 +171,10 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
     append(speaker, text, identifier = null) {
         this.renderThread(thread => {
             super.append(speaker, text, identifier);
-            const body = identifier ? this.reply.get(identifier) : thread.lastElementChild;
+            const body = this.fragmentRow ||
+                (identifier ? this.reply.get(identifier) : thread.lastElementChild);
             if (body.parentElement === thread) this.bubble(body, speaker);
-            if (speaker === "user") this.announce(body);
+            if (this.mode === "text" && speaker === "user") this.announce(body);
         });
     }
 
@@ -153,7 +198,8 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
 
     report(status, code, cleanupStatus) {
         super.report(status, code, cleanupStatus);
-        const labels = {starting: "Connecting…", ready: "Live", stopping: "Stopping…",
+        const labels = {permission: "Connecting…", starting: "Connecting…",
+            ready: "Live", stopping: "Stopping…",
             cleanup_pending: "Cleanup pending", ended: code === "stopped" ? "Ended" : "Failed"};
         this.showSession(status, labels[status] || "Failed");
         if (status === "ready" && this.firstSend) {
@@ -168,6 +214,7 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
     leave() {
         this.firstSend = null;
         this.stop();
+        this.resetRecording();
         this.purge();
         this.updateComposer();
     }
@@ -185,7 +232,53 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
         const listeners = new AbortController(), options = {signal: listeners.signal};
         const input = engine.element("text");
         const action = engine.element("send-action");
-        engine.updateComposer();
+        engine.disclosure = engine.element("record-note").textContent;
+        void engine.refreshRecording();
+        engine.element("record").addEventListener("click", event => {
+            const choice = event.currentTarget;
+            if (engine.canStart() && engine.available && !choice.disabled)
+                choice.ariaChecked = String(choice.ariaChecked !== "true");
+        }, options);
+        const mic = engine.element("voice-action");
+        mic.addEventListener("click", () => engine.voiceAction(), options);
+        engine.element("mute").addEventListener("click", () => engine.voiceAction(), options);
+        engine.element("mute-output").addEventListener("click", () => engine.muteOutput(), options);
+        const menu = engine.element("device-menu"), devices = engine.element("devices");
+        const output = engine.element("output-device");
+        output.disabled = typeof window.AudioContext?.prototype?.setSinkId !== "function";
+        menu.addEventListener("click", () => {
+            if (!engine.canStart()) return;
+            devices.showPopover();
+            menu.ariaExpanded = "true";
+            engine.element("input-device").focus();
+            void engine.devices();
+        }, options);
+        devices.addEventListener("toggle", () => {
+            if (!devices.matches(":popover-open")) menu.ariaExpanded = "false";
+        }, options);
+        devices.addEventListener("keydown", event => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                devices.hidePopover();
+                menu.focus();
+            }
+        }, options);
+        navigator.mediaDevices?.addEventListener("devicechange", () => {
+            if (!engine.terminal && engine.mode === "speech") engine.stop("unavailable");
+            engine.element("input-device").value = output.value = "";
+            engine.write("device-status", "Device changed. Using system default.");
+        }, options);
+        document.addEventListener("keydown", event => {
+            if (event.key !== " " || event.defaultPrevented || event.repeat || event.isComposing ||
+                event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || mic.disabled ||
+                event.target.isContentEditable || event.target.closest(
+                    "input,textarea,button,a,select,summary,audio,video,[role=dialog]," +
+                    "[role=button],[role=tab],[role=textbox],[role=combobox],[role=switch]," +
+                    "[tabindex]:not([tabindex='-1']):not(#test-messages)"
+                ) || document.querySelector("dialog[open],:popover-open,[aria-modal=true]")) return;
+            event.preventDefault();
+            engine.voiceAction();
+        }, options);
         input.addEventListener("input", () => engine.updateComposer(), options);
         input.addEventListener("keydown", event => {
             if (event.key !== "Enter" || event.shiftKey || event.isComposing ||

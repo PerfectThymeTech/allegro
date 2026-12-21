@@ -7,10 +7,11 @@ import reflex as rx
 from management_app.components.control_selection import Choice, tabs
 from management_app.components.controls import button, chip, icon_button, status_dot
 from management_app.components.display import card, page_header
-from management_app.components.live_audio import LiveAudio
+from management_app.components.icons import icon
+from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.states import empty_state, inline_notice
 from management_app.page_registry import Binding, Registry
-from management_app.pages.test_console import TEXT_RETENTION_NOTICE
+from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.test_console import TestConsoleState as Console
 from management_app.theme import var
 from tests.lab_audio_js import LAB_CODE
@@ -44,9 +45,17 @@ def _session_bar() -> rx.Component:
         rx.el.div(
             rx.el.span(id="test-elapsed", font_family=var("mono"), aria_live="off"),
             rx.el.span("·", aria_hidden="true"),
-            chip("Text", variant="text"),
+            rx.el.span(chip("Text", variant="text"), id="test-text-chip"),
+            rx.el.span(chip("Voice", variant="voice"), id="test-voice-chip", hidden=True),
             rx.el.span("Now with", margin_inline_start="auto", color=var("fg-muted")),
             chip("Agent", variant="agent"),
+            rx.el.div(
+                icon_control("mic-off", "Mute microphone", "test-mute", disabled=True),
+                icon_control("volume-2", "Mute replies", "test-mute-output", disabled=True),
+                id="test-mutes",
+                hidden=True,
+                style={"& button[aria-pressed=true]": {"background": var("sel-bg")}},
+            ),
             id="test-session",
             hidden=True,
             flex="1 1 auto",
@@ -59,6 +68,47 @@ def _session_bar() -> rx.Component:
         align_items="center",
         flex_wrap="wrap",
         gap=var("sp-8"),
+    )
+
+
+def _audio_devices() -> rx.Component:
+    return rx.el.div(
+        rx.el.button(
+            icon("i-chev-d", size=14),
+            type="button",
+            id="test-device-menu",
+            aria_label="Audio devices",
+            aria_controls="test-devices",
+            aria_expanded="false",
+            aria_haspopup="dialog",
+            class_name="allegro-control allegro-button allegro-icon-button",
+            style={"anchor_name": "--lab-devices"},
+        ),
+        rx.el.div(
+            device_control("Microphone", "test-input-device"),
+            device_control("Output", "test-output-device"),
+            rx.el.span("System default", role="status", id="test-device-status"),
+            id="test-devices",
+            role="dialog",
+            aria_label="Audio devices",
+            custom_attrs={"popover": "auto"},
+            padding=var("sp-14"),
+            width="min(18rem, 90vw)",
+            margin="auto",
+            style={
+                "@supports (position-area: top)": {
+                    "position_anchor": "--lab-devices",
+                    "position_area": "top span-left",
+                    "position_try_fallbacks": "flip-block, flip-inline",
+                    "inset": "auto",
+                    "margin": var("sp-6"),
+                },
+            },
+            background=var("surface"),
+            color=var("fg"),
+            border=f"1px solid {var('control-line')}",
+            border_radius=var("r-10"),
+        ),
     )
 
 
@@ -124,6 +174,9 @@ def _conversation() -> rx.Component:
         ),
         rx.el.div(id="test-error", role="alert", color=var("danger-ink")),
         rx.el.div(id="test-error-hint", role="status", color=var("fg-muted")),
+        # Scope the existing availability probe to the voice action, not a mode picker.
+        rx.el.input(type="hidden", id="test-mode", value="speech"),
+        recording_controls(),
         rx.el.label("Message", html_for="test-text", font_weight=var("fw-600")),
         rx.el.div(
             rx.el.textarea(
@@ -141,12 +194,17 @@ def _conversation() -> rx.Component:
                 icon_button("Send text", "i-send", on_click=rx.noop(), disabled=True),
                 id="test-send-action",
             ),
-            rx.el.span(
-                icon_button(
-                    "Start voice", "i-mic", on_click=rx.noop(), variant="primary", disabled=True
-                ),
+            rx.el.button(
+                icon("i-mic", size=22),
                 id="test-voice-action",
+                aria_label="Start voice",
+                type="button",
+                class_name="allegro-control allegro-button allegro-button-primary",
+                disabled=True,
+                style={"&[aria-pressed=false]": {"background": var("surface"), "color": var("fg")}},
             ),
+            _audio_devices(),
+            rx.el.span(id="test-capture", role="status"),
             display="flex",
             flex_wrap="wrap",
             align_items="start",
