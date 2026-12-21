@@ -18,6 +18,7 @@ DISPLAY = {
     "CALLER_ENVIRONMENT_DESCRIPTION": "Isolated · test only",
     "CALLER_TENANT_DISPLAY_NAME": "Fixture organization",
 }
+INT_SHELL = DISPLAY | {"CALLER_ENVIRONMENT_CODE": "INT", "CALLER_MANAGEMENT_SHELL": "v2"}
 
 
 def complete() -> dict[str, str]:
@@ -50,11 +51,46 @@ def complete() -> dict[str, str]:
 
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
-    for name in complete() | DISPLAY:
+    for name in complete() | INT_SHELL:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
     return Settings()
+
+
+def test_only_an_explicit_live_int_selection_uses_v2(monkeypatch):
+    from management_app.page_registry import LEGACY, V2
+
+    values = complete() | INT_SHELL
+    settings = load(monkeypatch, values)
+    monkeypatch.setenv("CALLER_MANAGEMENT_SHELL", "legacy")
+    assert settings.release_registry() is V2
+    assert settings.live().display == settings.live(registry=V2).display
+    assert Settings().release_registry() is LEGACY
+    assert Settings().live().display is None
+    for key in DISPLAY:
+        with pytest.raises(StartupError, match="^settings_missing$"):
+            load(monkeypatch, {k: v for k, v in values.items() if k != key}).validate_startup()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"CALLER_MODE": "local"},
+        {"CALLER_MANAGEMENT_SHELL": ""},
+        {"CALLER_MANAGEMENT_SHELL": "V2"},
+        {"CALLER_MANAGEMENT_SHELL": " v2"},
+        {"CALLER_MANAGEMENT_SHELL": "private-invalid-value"},
+        {"CALLER_ENVIRONMENT_CODE": "DEV"},
+        {"CALLER_ENVIRONMENT_CODE": "PRD"},
+        {"CALLER_ENVIRONMENT_CODE": "TST"},
+        {"CALLER_TENANT_DISPLAY_NAME": "untrimmed "},
+    ],
+)
+def test_invalid_release_is_refused_without_echoing_settings(monkeypatch, change):
+    settings = load(monkeypatch, complete() | INT_SHELL | change)
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        settings.validate_startup()
 
 
 def test_display_requires_explicit_v2_selection(monkeypatch):
