@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-21
 ---
 
@@ -103,3 +103,4 @@ on the human's behalf.
 - 2026-12-21 — implementation complete
 - 2026-12-21 — Convergence pass 2 at a1d1639a: F1 closed. No remaining gaps across FR-001–009, SC-001–003, three journeys and T001–T012. Repeated Check and Test passed; CodeQL found no Python alerts. T010 isolation evidence remains applicable (base 4dea47dd, no packaging or environment change). CI and independent PR reviews required before merge; both deferred reviews in #299 remain due before activation or affected live work.
 - 2026-12-21 — converged after 2 passes; tests green
+- 2026-12-21 — review round 1: 1 applied, 0 rejected, 0 escalated
