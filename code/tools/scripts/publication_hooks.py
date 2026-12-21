@@ -74,21 +74,19 @@ def snapshot(path: Path) -> tuple[int, int, bytes]:
 
 
 def inspect_hook(path: Path) -> tuple[bool | None, tuple[int, int, bytes] | None]:
-    """Return the guard state with the snapshot of the guard it judged, if any."""
+    """Return the guard state with the snapshot of the hook it judged, if any."""
     prior = listener(path)
     for entry in (path, prior):
         require(not entry.is_symlink() and not entry.is_junction())
         if entry.exists():
             require(entry.is_file() and entry.stat().st_nlink == 1 and os.access(entry, os.X_OK))
-    if path.exists():
-        seen = snapshot(path)
-        content = seen[2]
-        if content.startswith(MARKER):
-            # A guard whose listener disappeared or appeared can't be refreshed safely.
-            require(content.endswith(f' {chaining(path)} "$@"\n'.encode()))
-            return content == wrapper(path), seen
+    seen = snapshot(path) if path.exists() else None
+    if seen is not None and seen[2].startswith(MARKER):
+        # A guard whose listener disappeared or appeared can't be refreshed safely.
+        require(seen[2].endswith(f' {chaining(path)} "$@"\n'.encode()))
+        return seen[2] == wrapper(path), seen
     require(not prior.exists())
-    return None, None
+    return None, seen
 
 
 def current(path: Path) -> bool | None:
@@ -119,6 +117,8 @@ def install(directory: Path, wrap: bool = True) -> None:
             preserve = states[name] is None and path.exists()
             if preserve:
                 os.link(path, prior)
+                linked = os.lstat(prior)
+            replaced = False
             try:
                 output.write(wrapper(path))
                 output.close()
@@ -127,16 +127,18 @@ def install(directory: Path, wrap: bool = True) -> None:
                     require(prior.samefile(path))
                 # Replace only a backed-up listener or a stale guard; create new hooks exclusively.
                 if preserve or states[name] is False:
-                    if not preserve:
-                        # Another installer may have replaced the stale guard since inspection;
-                        # fail closed rather than overwrite a listener that has no backup.
-                        require(snapshot(path) == inspected[name][1])
+                    # Another installer may have replaced the hook since inspection; fail closed
+                    # rather than overwrite a listener that has no backup.
+                    require(snapshot(path) == inspected[name][1])
                     temporary.replace(path)
+                    replaced = True
                 else:
                     os.link(temporary, path)
             finally:
-                if preserve and path.exists() and prior.samefile(path):
-                    prior.unlink()
+                # Without a replacement, remove only the backup link this run created.
+                if preserve and not replaced and prior.exists():
+                    if os.path.samestat(os.lstat(prior), linked):
+                        prior.unlink()
 
 
 def run_hook(guard, path: Path, args: list[str]) -> int:

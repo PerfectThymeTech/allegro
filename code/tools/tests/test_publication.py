@@ -976,3 +976,59 @@ def test_stale_guard_upgrade_fails_closed_on_a_concurrent_change(monkeypatch, tm
     assert raced.read_bytes() == replacement
     assert (hooks / "pre-push").read_bytes() == untouched
     assert sorted(entry.name for entry in hooks.iterdir()) == ["pre-commit", "pre-push"]
+
+
+@pytest.mark.parametrize("change", ["listener", "copy", "edited"])
+@pytest.mark.parametrize("moment", ["inspected", "replacing"])
+def test_preserved_listener_upgrade_fails_closed_on_a_concurrent_change(
+    monkeypatch, tmp_path, moment, change
+):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / GUARD.parent))
+    import publication_hooks
+
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    for name in ("pre-commit", "pre-push"):
+        path = hooks / name
+        path.write_bytes(f"#!/bin/sh\necho {name} listener\n".encode())
+        path.chmod(0o755)
+    raced = hooks / "pre-commit"
+    original = raced.read_bytes()
+    untouched = (hooks / "pre-push").read_bytes()
+    replacement = original if change == "copy" else b"#!/bin/sh\nexit 17\n"
+    swapped = []
+
+    def swap():
+        swapped.append(moment)
+        if change == "edited":
+            raced.write_bytes(replacement)
+        else:
+            staged = hooks / "staged"
+            staged.write_bytes(replacement)
+            staged.chmod(0o755)
+            staged.replace(raced)
+
+    inspect_hook, snapshot = publication_hooks.inspect_hook, publication_hooks.snapshot
+
+    def after_inspection(path):
+        result = inspect_hook(path)
+        if path == raced:
+            swap()
+        return result
+
+    def before_replacement(path):
+        # The backup link exists only once installation is about to replace the listener.
+        if path == raced and publication_hooks.listener(raced).exists() and not swapped:
+            swap()
+        return snapshot(path)
+
+    if moment == "inspected":
+        monkeypatch.setattr(publication_hooks, "inspect_hook", after_inspection)
+    else:
+        monkeypatch.setattr(publication_hooks, "snapshot", before_replacement)
+    with pytest.raises(ValueError):
+        publication_hooks.install(hooks)
+    assert swapped == [moment]
+    assert raced.read_bytes() == replacement
+    assert (hooks / "pre-push").read_bytes() == untouched
+    assert sorted(entry.name for entry in hooks.iterdir()) == ["pre-commit", "pre-push"]
