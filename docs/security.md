@@ -520,7 +520,10 @@ before writing, with the same generic 503 (`configuration_unavailable`) used
 for any other unavailability, and emits one `overload` alert. A retry of an
 already committed action is never refused: it returns its recorded result or
 its 409. The refusal discloses one bit, that the store is at capacity, and no
-count, owner or operation. The global limit is a known availability trade-off,
+count, owner or operation. An editor at the limit who also sees their own
+`X-Audit-Status: pending` responses can infer roughly how many receipts other
+editors hold; this weak, synthetic-only inference is inherent to a global
+limit. The global limit is a known availability trade-off,
 not an accepted risk: until receipts are delivered, one owner's pending
 receipts can block every owner's new actions. The
 [FR-009 security review](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7920526874)
