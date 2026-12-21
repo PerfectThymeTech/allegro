@@ -1,7 +1,7 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 4
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 7
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -152,3 +152,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — analyze pass 7 at 4f706a09: 0 blocking findings; 5 nonblocking notes. Corrected plan and T018/T019 wording (reopen() path, two more teardown_pending tests, watchdog example, draft_store builder, clock defaults) and recorded the notes in plan.md; tasks, analyze and approval reset to pending
 - 2026-12-21 — tasks done again after the pass 7 corrections; T016-T021 unchecked
 - 2026-12-21 — analyze pass 7 confirmed clean at 459a5d26 (0 blocking findings, delta recheck clean); analyze passed after 7 pass(es); waiting for the independent FR-009 security review, then approval
+- 2026-12-21 — approval: approved by @marvinbuss for T016-T021 (FR-009 synthetic attribution recovery) at e6c62b25, https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7921021563, after the independent FR-009 security review (approve, no blocking defects, nonblocking notes N1-N10 as implementation guidance), https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7920526874. Synthetic host only.
