@@ -1,11 +1,54 @@
 ---
 feature: 192-azure-synthetic-evaluation
-gate: converge
-round: 15
-status: answered
+gate: analyze
+round: 11
+status: open
 ---
 
 # Protected evaluation design decisions
+
+## Q1: Pass 15 offline revision and review timing
+
+**Question:** Do you approve the revised disabled design at e3b9ed430ba8c6a62aef166379529489486d9a0b, T083–T087 and the same three independent design review deferrals for this delta, with all existing holds intact?
+
+**Recommended:** A, for offline implementation and tests only. Require all three deferred reviews and resolution of findings before the first affected publication, live operation or activation, whichever comes first. No prior answer or bare approval grants this deferral.
+
+Review the [exact design](https://github.com/PerfectThymeTech/allegro/tree/e3b9ed430ba8c6a62aef166379529489486d9a0b/specs/192-azure-synthetic-evaluation),
+[evidence and open findings](research.md#pass-15-assessment),
+[regression matrix](quickstart.md#pass-15-regressions) and
+[ownership and rollback conditions](gates.md#proposed-review-deferral).
+Only the following changes and their dependencies are up for decision:
+
+- Price detection and PII per started 1,000-character record **per document**
+  for CI and backlog, including abandoned calls. Require refreshed evidence,
+  fingerprint and approval; no new spending or call allowance.
+- Model independent authenticated restart proof with offline doubles. Quarantine
+  uncertainty; never resume work. Keep acknowledgements distinct from authority.
+  Retire only the matching late read and allow only verified named cleanup,
+  never an inferred target or retry of an ambiguous Stop.
+- Reject profile/target mismatches before simulated publication or promotion.
+  The shipped worker is smoke-only. Keep suite support limited to a distinct
+  reviewed double here; #252 owns the real evaluator and live T033.
+
+| Option | One response on #193 |
+| --- | --- |
+| A | `@copilot approve e3b9ed430ba8c6a62aef166379529489486d9a0b and T083–T087 for disabled offline work only; explicitly defer Azure platform/identity, Terraform delivery/networking and evaluation/privacy design reviews until after implementation and merge, before the first affected publication, live operation or activation, whichever comes first. Retain all holds.` |
+| B | `@copilot Q1: B` with requested changes or a requirement for prior owner reviews. Do not implement while pending. |
+
+The real continuity authority and credentials, Language permissions, OIDC
+subject, workflow SHA, request host, Entra audience and independent build
+provenance remain owner decisions, not defaults. No new store, grant, lease
+repair, publication, live plan, provisioning, activation, review disposition
+or merge. Keep #250 and #251 blocked, #183 independent and #252 qualification
+mandatory. Repeat the disabled upgrade and rollback proof before merge.
+
+### Analysis pass 11
+
+All 24 requirements and eight criteria map to tasks. Checked 29 scenarios,
+78 constrained fields and 16/16 checklist items. T001–T082 are unchanged;
+T083–T087 are pending. No unresolved offline design contradictions or
+accepted risks. This does not establish owner review, implementation,
+convergence, green CI or live feasibility.
 
 ## Answered convergence pass 15
 
