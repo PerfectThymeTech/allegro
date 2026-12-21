@@ -1674,6 +1674,20 @@ class TriageSweepTest(unittest.TestCase):
         self.assertNotIn("Escalated:", out)
         self.assertNotIn("github-actions", out)
 
+    def test_count_evidence_never_fails_the_count_on_a_permission_it_alone_needs(self):
+        # Counting an unresolved thread without an escalation needs no permission; the evidence reads its decision.
+        threads = [dict(self.thread("copilot-pull-request-reviewer", False,
+                                    self.reply("2026-12-05T22:00:00Z", "triage: apply", "someone")), id="T6")]
+
+        def unavailable(login):
+            raise triage_sweep.PermissionUnavailable(f"Cannot confirm repository permission for @{login}.")
+        with patch.object(triage_sweep, "permission_checker", return_value=unavailable):
+            calls, out = self.run_reopen(["--count-review-threads"], threads)
+        self.assertEqual(calls, [])
+        self.assertIn("unresolved=1\nescalated=0\nescalated_ids=\n", out)
+        self.assertIn("::warning::Count evidence unavailable: a repository permission could not be confirmed.", out)
+        self.assertNotIn("someone", out)
+
     def test_count_evidence_shows_the_decision_cutoff_and_short_timeline_pages(self):
         # #183: a decision the round after the newest lock carried out stops counting only when that lock is
         # visible. Without it, the evidence points at the cutoff that made the thread count.

@@ -1138,7 +1138,12 @@ def main() -> int:
         write_output(f"unresolved={unresolved}")
         write_output(f"escalated={len(escalated)}")
         write_output(f"escalated_ids={','.join(escalated)}")
-        for line in count_diagnostics(checked, has_write, locks, [len(page) for page in pages]):
+        # The evidence may check a permission the count didn't need: never fail the counted step or log a login.
+        try:
+            diagnostics = count_diagnostics(checked, has_write, locks, [len(page) for page in pages])
+        except PermissionUnavailable:
+            diagnostics = ["::warning::Count evidence unavailable: a repository permission could not be confirmed."]
+        for line in diagnostics:
             print(line)
         return 0
     prs = select_prs(repo, only, head_sha)
