@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 6
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
@@ -195,3 +195,5 @@ on the human's behalf.
 - 2026-12-21 — Plan updated for the R9 turn budget: only the turn assertion changes, with the methodology, frame budget and persisted format unchanged, plus a production-representative qualification precondition for first activation.
 - 2026-12-21 — Tasks updated: T065 rewords its limit to 3 ms/turn (R9); new T069 changes the assertion and aligns operational docs before T065 requalification. No other task block changed.
 - 2026-12-21 — Analyze pass 6 (R9 amendment): no unresolved findings, 0 accepted risks; 16/16 checklist items checked. SC-003, plan, quickstart, R9 and T065/T069 agree on 3 ms/turn and 0.1 ms/frame with unchanged methodology. The 1 ms references in the 2026-12-14 clarification, R8, completed T063 and dated capacity results are history, explicitly superseded by the 2026-12-21 decision. T069 aligns the runbook and current capacity statement and runs before T065. Constitution: VI permits updating latency targets before implementation, XI applies to the human decision, and IX holds because the test encodes the amended SC-003 exactly. #287, state reconciliation and independent reviews are unchanged. Analyze passed after 6 passes; waiting for approval.
+- 2026-12-21 — Approved for implementation of T069 and T065 requalification at 2ce61ed8. Authority: @marvinbuss's direct 2026-12-21 app instruction, forwarded verbatim by the coordinating session: 'Apply the recommendation and merge the feature as soon as it is ready.' It accepts exactly the bounded R9 intent. The coordinating session, not @marvinbuss, confirmed option A for this revision. Pass 6 raised no new decision. Not approved: activation, live operations, permission, retention, deployment or storage-format changes, or merge by an agent.
+- 2026-12-21 — Implement session: T069 then T065 requalification (Phase 14).
