@@ -13,7 +13,7 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 1
+converge_passes: 2
 converge_gap_passes: 0
 review_rounds: 0
 updated: 2026-12-21
@@ -70,3 +70,7 @@ on the human's behalf.
 - 2026-12-21 — T005: Documented FR-006/007 and SC-003 owner checks and whole-release recovery. verify_docs.py passed (323 documents, 111 diagrams), ci.py check passed (1247 tests, 7 skipped), ci.py e2e and 10 fingerprint tests passed. No environment diff against main. Before merge, record named owners and the implementation revision in [open handoff #297](https://github.com/PerfectThymeTech/allegro/issues/297), require Project checks, scans and both independent reviews, and verify publisher provenance, integrity, pre-write scans, exclusive immutable writes and holds. Cross-ref writes are not atomic. No live action or authorization.
 - 2026-12-21 — implementation complete
 - 2026-12-21 — converged after 1 pass(es); tests green. Checked FR-001–007, SC-001–003, seven scenarios, all five tasks and three plan areas at 3478bfba; no implementation gaps. ci.py test, test_images.py (4 browser and 6 image tests) and verify_terraform.py check (85 tests and configuration scan) passed alongside T005 checks. Independent reviews, required CI and publisher controls remain pre-merge requirements. [Handoff #297](https://github.com/PerfectThymeTech/allegro/issues/297) remains open; no live verification.
+- 2026-12-21 — review fix (live.py:270 thread, triage 4999113693): 5e7cd272 makes build_live_management refuse any supplied registry that is not the frozen settings.release_registry() selection (StartupError settings_invalid before Azure clients open), including the implicit legacy default with doubles; old code failed [None-V2-doubles]; 6 mismatch + 12 matching contract cases pass; merged main 598b3461 as 3ff80e3b
+- 2026-12-21 — evidence on 3ff80e3b: targeted management 505/505, browser test_frame 38/38, tools 1241 passed (2 timing failures pass in isolation), uv lock --check x4, validate_environment, terraform structure, product name and verify_docs (333 docs, 111 diagrams) pass; backend unchanged vs main: 1 subprocess-timeout test under host load left to CI; full ci.py test/check and e2e not completed locally
+- 2026-12-21 — publication guards: chained pre-commit and listener accepted 5e7cd272 and rejected a private-origin probe; pre-push rejected a dangling probe commit; no environment change, no activation
+- 2026-12-21 — converged after 2 pass(es); tests green
