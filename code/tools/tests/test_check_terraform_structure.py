@@ -142,7 +142,27 @@ def test_the_repository_tree_is_valid():
     import check_terraform_structure as module
 
     found, roots, modules = module.check()
-    assert found == [] and (roots, modules) == (3, 13)
+    assert found == [] and (roots, modules) == (3, 14)
+
+
+def test_evaluation_storage_has_no_workload_grants_or_expiry():
+    import re
+
+    root = Path(__file__).resolve().parents[2] / "infra/terraform"
+    app = (root / "app_environment/evaluation.tf").read_text(encoding="utf-8")
+    storage = (root / "modules/evaluation-storage/main.tf").read_text(encoding="utf-8")
+    assert re.findall(r'^(?:resource|module) "([^"]+)"', app, re.MULTILINE) == [
+        "evaluation_storage",
+        "evaluation_endpoint",
+    ]
+    assert re.findall(r'^resource "([^"]+)" "([^"]+)"', storage, re.MULTILINE) == [
+        ("azapi_resource", "account"),
+        ("azapi_update_resource", "blobs"),
+        ("azapi_resource", "container"),
+    ]
+    assert "managementPolicies" not in storage
+    cosmos = (root / "modules/data-store/main.tf").read_text(encoding="utf-8")
+    assert "azurerm_cosmosdb_sql_role_definition" not in cosmos
 
 
 def test_the_monitoring_module_alerts_on_handover_failures():

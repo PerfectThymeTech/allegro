@@ -22,6 +22,7 @@ def delivery_case(monkeypatch, tmp_path):
     document = json.loads((folder / "dev.tfvars.json").read_text())
     document["environment"]["name"] = "dev"
     document["app_environment"].pop("recordings", None)
+    document["app_environment"].pop("evaluation")
     (folder / "dev.tfvars.json").write_text(json.dumps(document))
     for stack in ("state", "bootstrap", "app_environment"):
         path = folder / f"{stack}.azurerm.tfbackend.json"
@@ -120,6 +121,7 @@ def test_each_root_receives_only_the_environment_and_its_own_object(delivery_cas
         assert set(inputs.variables) == keys
     app = module.load_inputs("dev", "app_environment", "tfplans", directory=directory)
     assert set(app.variables["state"]) == {"resource_group_name", "storage_account_name"}
+    assert "evaluation" not in app.variables["app_environment"]
 
 
 def test_invalid_environment_files_stop_the_delivery_before_any_command(delivery_case):
