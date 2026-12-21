@@ -494,8 +494,11 @@ flowchart TD
 ```
 
 One browser engine owns the channel, clock, draft, media and thread. Reflex
-receives only the mode and bounded control metadata. A handover updates
-**Now with**, not the thread. The streaming region is not live; a separate
+receives only the mode and bounded control metadata. Without a display name
+already authorized for the pinned revision and current agent, the bar,
+bubbles and announcements say “Agent”, never an ID. A handover updates
+**Now with** and turns an unfinished reply's earlier name neutral, without a
+handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
 at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
 the speaker changes or the session ends sooner. Later words start a new row.

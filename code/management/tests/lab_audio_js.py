@@ -30,8 +30,26 @@ const createLabBudget = () => new class extends CallerAudioBudget {
     }
 }();
 
-const createLabEngine = events => new class CallerLabEngine extends CallerTestEngine {
+// Display names come only from data the caller is already authorized to see,
+// pinned to one revision. The fixture host supplies none, so it stays neutral.
+const labNames = authorized => {
+    const names = new Map();
+    const revision = typeof authorized?.revisionId === "string" ? authorized.revisionId : null;
+    const agents = authorized?.agents;
+    if (revision && agents && typeof agents === "object" && !Array.isArray(agents))
+        for (const [agent, value] of Object.entries(agents)) {
+            const name = typeof value === "string" ? value.trim() : "";
+            const length = [...name].length;
+            if (length && length <= 128 && name !== agent && name !== revision &&
+                !/[\p{C}\p{Zl}\p{Zp}]/u.test(name)) names.set(agent, name);
+        }
+    return {revision, names};
+};
+
+const createLabEngine = (events, authorized = null) =>
+    new class CallerLabEngine extends CallerTestEngine {
     budget = createLabBudget();
+    attribution = labNames(authorized);
 
     canStart() {
         return !this.detached && !this.departed && this.terminal && (!this.snapshot.status ||
@@ -141,7 +159,40 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
 
     write(name, value) {
         // The authorized snapshot has identifiers but no display names.
+        if (name === "agent") this.attribute();
         if (!["status", "agent", "revision", "community"].includes(name)) super.write(name, value);
+    }
+
+    label() {
+        const {revision, names} = this.attribution;
+        return revision === this.snapshot.revisionId && names.get(this.snapshot.agentId) ||
+            "Agent";
+    }
+
+    // Admission and handover re-evaluate the name. An unfinished reply may
+    // span agents, so it falls back to neutral; completed rows keep theirs.
+    attribute() {
+        const label = this.label();
+        this.write("agent-label", label);
+        for (const turn of this.element("messages")?.querySelectorAll(
+            'article[data-turn="assistant"]') || []) {
+            const body = turn.querySelector("[data-speaker]");
+            if (body && !body.dataset.complete && !body.dataset.formatted && turn.label !== label)
+                this.title(turn, "Agent");
+        }
+    }
+
+    title(turn, label) {
+        turn.label = label;
+        turn.firstElementChild.textContent = [...label][0].toLocaleUpperCase();
+        const meta = turn.querySelector("header");
+        meta.firstElementChild.textContent = label;
+        meta.querySelector("[data-role]")?.remove();
+        if (label === "Agent") return;
+        const role = document.createElement("span");
+        role.dataset.role = "agent";
+        role.textContent = "· Agent";
+        meta.append(role);
     }
 
     elapsed() {
@@ -192,6 +243,7 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         const session = this.element("session");
         if (session) session.hidden = true;
         this.write("elapsed", "");
+        this.write("agent-label", "Agent");
     }
 
     // The shared renderer follows every chunk. Restore the reader's anchor instead
@@ -224,21 +276,21 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         const channel = node("span", voice ? "Voice" : "Text");
         channel.className = "allegro-chip allegro-chip-sm allegro-family-" +
             (voice ? "voice" : "text");
-        meta.append(node("strong", caller ? "You" : "Allegro"), channel,
-            node("time", this.elapsed()));
-        if (!caller) meta.append(node("span", "· Agent"));
+        meta.append(node("strong", "You"), channel, node("time", this.elapsed()));
         // Keep the engine's bounded content node as the stream and formatting target.
         body.firstChild.deleteData(0, caller ? "You: ".length : "Agent: ".length);
         body.replaceWith(turn);
         bubble.append(meta, body);
         turn.append(avatar, bubble);
+        if (!caller) this.title(turn, this.label());
     }
 
     announce(body) {
         if (body.dataset.complete) return;
         body.dataset.complete = "true";
         const line = document.createElement("span");
-        const label = body.dataset.speaker === "user" ? "You" : "Allegro";
+        const label = body.dataset.speaker === "user" ? "You" :
+            body.closest("article")?.label || "Agent";
         line.textContent = label + ": " + body.textContent;
         this.element("completion")?.replaceChildren(line);
     }

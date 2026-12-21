@@ -49,7 +49,18 @@ def _session_bar() -> rx.Component:
             rx.el.span(chip("Text", variant="text"), id="test-text-chip"),
             rx.el.span(chip("Voice", variant="voice"), id="test-voice-chip", hidden=True),
             rx.el.span("Now with", margin_inline_start="auto", color=var("fg-muted")),
-            chip("Agent", variant="agent"),
+            # The engine owns this label. A static chip caption could keep a stale name.
+            rx.el.span(
+                "Agent",
+                id="test-agent-label",
+                class_name="allegro-chip allegro-chip-default allegro-family-agent",
+                height="auto",
+                min_height="22px",
+                padding_block="3px",
+                line_height="1.3",
+                white_space="normal",
+                overflow_wrap="anywhere",
+            ),
             rx.el.div(
                 icon_control("mic-off", "Mute microphone", "test-mute", disabled=True),
                 icon_control("volume-2", "Mute replies", "test-mute-output", disabled=True),

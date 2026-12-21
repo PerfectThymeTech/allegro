@@ -151,7 +151,8 @@ def lab_thread(page: Page):
     from tests.lab_audio_js import LAB_CODE
 
     page.set_content(
-        '<div id="test-session" hidden><span id="test-elapsed"></span></div>'
+        '<div id="test-session" hidden><span id="test-elapsed"></span>'
+        '<span id="test-agent-label">Agent</span></div>'
         '<div id="test-messages" style="height:90px;overflow:auto" tabindex="0"></div>'
         '<div id="test-completion"></div>'
     )
@@ -220,9 +221,15 @@ def test_lab_completes_interleaved_streams_once_and_formats_silently(page: Page,
     )
     assert page.evaluate("spoken") == [
         "You: Question",
-        "Allegro: Next <script>",
-        "Allegro: First reply",
+        "Agent: Next <script>",
+        "Agent: First reply",
     ]
+    assert lab_thread.locator("article header strong").all_inner_texts() == [
+        "You",
+        "Agent",
+        "Agent",
+    ]
+    assert lab_thread.get_by_text("· Agent", exact=True).count() == 0
     assert lab_thread.locator("article").count() == 3
     assert lab_thread.locator("article h2").inner_text() == "Options"
     assert lab_thread.locator("a").all_inner_texts() == ["docs"]
@@ -230,6 +237,98 @@ def test_lab_completes_interleaved_streams_once_and_formats_silently(page: Page,
     assert lab_thread.locator("script").count() == 0
     assert "Next <script>" in lab_thread.inner_text()
     assert "Agent: " not in lab_thread.inner_text()
+
+
+# Only names the caller already holds for the pinned revision; the fixture host passes none.
+AUTHORIZED = {
+    "revisionId": "rev-7",
+    "agents": {
+        "agent-billing": "  Billing desk ",
+        "agent-routing": "Routing",
+        "agent-echo": "agent-echo",
+        "agent-control": "Billing\u0007desk",
+        "agent-long": "x" * 129,
+    },
+}
+
+
+def admit(page: Page, revision: str, agent: str) -> None:
+    page.evaluate(
+        """([names, revisionId, agentId]) => {
+        window.engine = createLabEngine({begin: () => {}, control: () => {}}, names);
+        engine.terminal = false;
+        engine.snapshot = {status: 'starting'};
+        engine.deadline = performance.now() + 10000;
+        const expiresAt = new Date(Date.now() + 600000).toISOString();
+        engine.message(JSON.stringify({type: 'ready', sequence: 1, generation: 1,
+            sessionId: 'fixture', mode: 'text', revisionId, revisionNumber: 7, agentId,
+            expiresAt, idleExpiresAt: expiresAt, bounds: {controlBytes: 8192,
+                textBytes: 4096, replyBytes: 65536, captureBytes: 12000,
+                playbackBytes: 24000, inputFrameBytes: 1920}}), 0);
+    }""",
+        [AUTHORIZED, revision, agent],
+    )
+
+
+@pytest.mark.parametrize(
+    ("revision", "agent", "label"),
+    [
+        ("rev-7", "agent-billing", "Billing desk"),
+        ("rev-8", "agent-billing", "Agent"),
+        ("rev-7", "agent-unknown", "Agent"),
+        ("rev-7", "agent-echo", "Agent"),
+        ("rev-7", "agent-control", "Agent"),
+        ("rev-7", "agent-long", "Agent"),
+        ("rev-7", "constructor", "Agent"),
+    ],
+)
+def test_lab_attributes_only_an_authorized_name_for_the_pinned_revision(
+    page: Page, lab_thread, revision, agent, label
+):
+    requests: list[str] = []
+    page.on("request", lambda request: requests.append(request.url))
+    admit(page, revision, agent)
+    page.evaluate("""() => {
+        engine.append('user', 'Question');
+        receive('text.completed', {messageId: 'one', text: 'Answer'});
+    }""")
+    reply = lab_thread.locator('article[data-turn="assistant"]')
+    assert page.locator("#test-agent-label").inner_text() == label
+    assert reply.locator("header strong").inner_text() == label
+    assert reply.locator(":scope > span").inner_text() == label[0]
+    assert reply.get_by_text("· Agent", exact=True).count() == (label != "Agent")
+    assert page.evaluate("spoken") == ["You: Question", f"{label}: Answer"]
+    shown = page.locator("#test-session").inner_text() + lab_thread.inner_text()
+    assert "agent-" not in shown and "rev-" not in shown and "constructor" not in shown
+    assert requests == []
+
+
+def test_lab_clears_a_stale_name_on_handover(page: Page, lab_thread):
+    admit(page, "rev-7", "agent-billing")
+    label = page.locator("#test-agent-label")
+    replies = lab_thread.locator('article[data-turn="assistant"] header strong')
+    page.evaluate("""() => {
+        receive('text.completed', {messageId: 'one', text: 'Done'});
+        receive('text.delta', {messageId: 'two', text: 'Half'});
+        receive('agent.changed', {agentId: 'agent-routing', communityId: null});
+    }""")
+    assert label.inner_text() == "Routing"
+    assert replies.all_inner_texts() == ["Billing desk", "Agent"]
+    page.evaluate("""() => {
+        receive('text.delta', {messageId: 'three', text: 'New'});
+        receive('text.completed', {messageId: 'two', text: ' done'});
+    }""")
+    assert replies.all_inner_texts() == ["Billing desk", "Agent", "Routing"]
+    page.evaluate("""() => {
+        receive('agent.changed', {agentId: 'agent-unknown', communityId: null});
+        receive('text.completed', {messageId: 'three', text: '!'});
+    }""")
+    assert label.inner_text() == "Agent"
+    assert replies.all_inner_texts() == ["Billing desk", "Agent", "Agent"]
+    assert lab_thread.get_by_text("· Agent", exact=True).count() == 1
+    assert page.evaluate("spoken") == ["Billing desk: Done", "Agent: Half done", "Agent: New!"]
+    page.evaluate("engine.purge()")
+    assert label.inner_text() == "Agent" and lab_thread.inner_text() == ""
 
 
 def test_lab_scroll_follows_only_at_bottom_and_limits_rows(page: Page, lab_thread):
@@ -250,7 +349,7 @@ def test_lab_scroll_follows_only_at_bottom_and_limits_rows(page: Page, lab_threa
     with pytest.raises(Error, match="volatile_content_limit"):
         page.evaluate("engine.append('user', 'overflow')")
     assert lab_thread.locator(":scope > *").count() == 128
-    assert page.evaluate("spoken") == ["Allegro: Answer!"]
+    assert page.evaluate("spoken") == ["Agent: Answer!"]
 
 
 def test_lab_rejects_overflow_before_rendering_or_announcing(page: Page, lab_thread):

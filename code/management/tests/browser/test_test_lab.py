@@ -250,12 +250,16 @@ def test_lab_keyboard_first_send_is_once_after_ready_and_leaving_stops(browser, 
         expect(thread).to_have_attribute("aria-live", "off")
         expect(thread.locator("article")).to_have_count(3)
         expect(thread.locator('[data-speaker="assistant"]')).to_have_count(2)
-        expect(thread.get_by_text("· Agent", exact=True)).to_have_count(2)
+        expect(thread.locator('article[data-turn="assistant"] header strong')).to_have_text(
+            ["Agent", "Agent"]
+        )
+        expect(thread.get_by_text("· Agent", exact=True)).to_have_count(0)
         expect(thread).not_to_contain_text("agent-")
         bar = page.locator("#test-session")
         expect(bar).to_be_visible()
         expect(bar).to_contain_text("Text")
         expect(bar).to_contain_text("Now with")
+        expect(bar.locator("#test-agent-label")).to_have_text("Agent")
         expect(bar.get_by_text("Agent", exact=True)).to_be_visible()
         expect(page.locator("#test-elapsed")).to_have_text(re.compile(r"00:\d\d"))
         expect(page.locator("#test-completion")).to_have_attribute("aria-live", "polite")
@@ -692,14 +696,14 @@ def test_lab_voice_deadline_ignores_blank_status_audio_and_handover(voice_clock)
     }""")
     assert page.evaluate("spoken") == []
     page.clock.run_for(1)
-    assert page.evaluate("spoken") == ["Allegro: First reply"]
+    assert page.evaluate("spoken") == ["Agent: First reply"]
     clip = page.locator("article [data-clip]")
     assert clip.inner_text() == "3.4 s"
     assert clip.locator('[aria-hidden="true"] > span').evaluate("bar => bar.style.height") == "50%"
     assert page.locator("article").count() == 1
     page.evaluate("words('assistant', 'Later', 3400, 3600)")
     page.clock.run_for(2000)
-    assert page.evaluate("spoken") == ["Allegro: First reply", "Allegro: Later"]
+    assert page.evaluate("spoken") == ["Agent: First reply", "Agent: Later"]
     assert clip.last.inner_text() == "0.2 s"
     assert clip.last.locator('[aria-hidden="true"]').count() == 0
 
@@ -724,7 +728,7 @@ def test_lab_late_timer_speaker_change_and_end_never_repeat(voice_clock, gap):
     }""",
         gap,
     )
-    assert page.evaluate("spoken") == ["You: One", "You: Two", "Allegro: Goodbye"]
+    assert page.evaluate("spoken") == ["You: One", "You: Two", "Agent: Goodbye"]
     assert page.locator("article").count() == 3
     assert page.locator("[data-kind=status]").count() == 1
 
@@ -794,7 +798,7 @@ def test_lab_confirmed_end_freezes_voice_and_fences_late_events(voice_clock, cod
     assert page.locator("article").count() == 1
     assert page.locator("article [data-speaker]").inner_text() == "Goodbye"
     assert page.locator("[data-clip]").inner_text() == "0.5 s"
-    assert page.evaluate("spoken") == ["Allegro: Goodbye"]
+    assert page.evaluate("spoken") == ["Agent: Goodbye"]
     if code in SERVER_END_ROWS:
         assert page.locator("body").inner_text().count(SERVER_END_ROWS[code]) == 1
     if limit:
