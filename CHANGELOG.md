@@ -97,6 +97,13 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   escalates it instead. It also allows `local` (the browser tests drive the
   management app on localhost) and installs CI's pinned Node.js 24.22.3 in a
   pre-agent step, completing the allowlist the maintainers approved.
+- [Models per agent](docs/setup.md#models-per-agent) (template 1.6.0:
+  GPT-6.3 Astra developers, Claude reviewers): development runs on Claude
+  Opus 5.5 at High (`sdd-developer`, `idea-assessor`, the intakes'
+  assignment, the comment model-picker hints, and, as before, the intake and
+  dashboard engines), and every review runs on GPT-6.2 Sol with its previous
+  effort (spec-conformance review and strong-tier triage at High, cheap-tier
+  triage at Medium, threat detection on review workflows at High).
 
 ### Fixed
 

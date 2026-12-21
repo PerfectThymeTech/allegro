@@ -119,12 +119,12 @@ ANSWERS = {
 # effort (GitHub ignores the effort an API assignment asks for); the model is
 # the sdd-developer profile's (tests check that).
 HINTS = {
-    "sdd:approval": "On GitHub.com, choose GPT-6.3 Astra and High in the comment box's model picker "
+    "sdd:approval": "On GitHub.com, choose Claude Opus 5.5 and High in the comment box's model picker "
                     "before you send it, so implementation runs at high effort",
 }
 # SDD_INTAKE_ASSIGN=manual: the intake asks a person to assign Copilot with the
 # agent, its profile's model (tests check that), and High effort.
-AGENT_MODELS = {"sdd-developer": "GPT-6.3 Astra", "idea-assessor": "GPT-6.3 Astra"}
+AGENT_MODELS = {"sdd-developer": "Claude Opus 5.5", "idea-assessor": "Claude Opus 5.5"}
 ASSIGN_DOC = "docs/setup.md#intake-assignment"
 ASSESS_ANSWER = ("the assessment's questions or verdict", "@copilot Q1: B, Q2: accept",
                  "docs/assessment.md#4-answer-questions-human-loop")
