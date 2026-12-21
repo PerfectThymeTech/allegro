@@ -1,19 +1,22 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 11
-status: superseded
+round: 12
+status: open
 ---
 
 # Protected evaluation design decisions
 
 ## Q1: Pass 15 offline revision and review timing
 
-**Question:** Do you approve the revised disabled design at e3b9ed430ba8c6a62aef166379529489486d9a0b, T083–T087 and the same three independent design review deferrals for this delta, with all existing holds intact?
+**Question:** Do you approve the revised disabled design at 02c3466d9c08e0ec9d664a99d61d287bfab8f09d, T083–T089 and the three independent design review deferrals for this delta, with all existing holds intact?
+
+Why it matters: approval permits implementation of these offline corrections.
+It does not grant access, lift an activation hold or resolve a review thread.
 
 **Recommended:** A, for offline implementation and tests only. Require all three deferred reviews and resolution of findings before the first affected publication, live operation or activation, whichever comes first. No prior answer or bare approval grants this deferral.
 
-Review the [exact design](https://github.com/PerfectThymeTech/allegro/tree/e3b9ed430ba8c6a62aef166379529489486d9a0b/specs/192-azure-synthetic-evaluation),
+Review the [exact design](https://github.com/PerfectThymeTech/allegro/tree/02c3466d9c08e0ec9d664a99d61d287bfab8f09d/specs/192-azure-synthetic-evaluation),
 [evidence and open findings](research.md#pass-15-assessment),
 [regression matrix](quickstart.md#pass-15-regressions) and
 [ownership and rollback conditions](gates.md#proposed-review-deferral).
@@ -25,14 +28,18 @@ Only the following changes and their dependencies are up for decision:
 - Model independent authenticated restart proof with offline doubles. Quarantine
   uncertainty; never resume work. Keep acknowledgements distinct from authority.
   Retire only the matching late read and allow only verified named cleanup,
-  never an inferred target or retry of an ambiguous Stop.
-- Reject profile/target mismatches before simulated publication or promotion.
-  The shipped worker is smoke-only. Keep suite support limited to a distinct
-  reviewed double here; #252 owns the real evaluator and live T033.
+  never an inferred target. Recover only a provably unsent named Stop
+  under a current fence; quarantine any possible transmission without resend.
+- Require smoke at every admission gate, including Terraform. Keep suite
+  receipts limited to isolated doubles; #252 owns the evaluator and live T033.
+- Compare relevant root data reads against the independently authenticated
+  baseline and fresh observations at both plan and saved-plan apply.
+- Reject and recursively scan unknown evaluation and controller settings
+  without disclosing their names or values. No permission changes.
 
 | Option | One response on #193 |
 | --- | --- |
-| A | `@copilot approve e3b9ed430ba8c6a62aef166379529489486d9a0b and T083–T087 for disabled offline work only; explicitly defer Azure platform/identity, Terraform delivery/networking and evaluation/privacy design reviews until after implementation and merge, before the first affected publication, live operation or activation, whichever comes first. Retain all holds.` |
+| A | `@copilot approve 02c3466d9c08e0ec9d664a99d61d287bfab8f09d and T083–T089 for disabled offline work only; explicitly defer Azure platform/identity, Terraform delivery/networking and evaluation/privacy design reviews until after implementation and merge, before the first affected publication, live operation or activation, whichever comes first. Retain all holds.` |
 | B | `@copilot Q1: B` with requested changes or a requirement for prior owner reviews. Do not implement while pending. |
 
 The real continuity authority and credentials, Language permissions, OIDC
@@ -42,11 +49,12 @@ repair, publication, live plan, provisioning, activation, review disposition
 or merge. Keep #250 and #251 blocked, #183 independent and #252 qualification
 mandatory. Repeat the disabled upgrade and rollback proof before merge.
 
-### Analysis pass 11
+### Analysis pass 12
 
-All 24 requirements and eight criteria map to tasks. Checked 29 scenarios,
-78 constrained fields and 16/16 checklist items. T001–T082 are unchanged;
-T083–T087 are pending. No unresolved offline design contradictions or
+This replaces the narrower, unapproved pass 11 proposal. All 24 requirements
+and eight criteria map to tasks. Checked 33 scenarios, 81 constrained fields
+and 16/16 checklist items. T001–T082 are unchanged; T083–T089 are pending.
+No unresolved offline design contradictions or
 accepted risks. This does not establish owner review, implementation,
 convergence, green CI or live feasibility.
 

@@ -1,13 +1,13 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 8
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 11
+analyze: passed
+analyze_passes: 12
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -334,3 +334,4 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — Round 8: four design directions relayed from the maintainer, recorded in the 2026-12-21 clarifications, US1/AC13–14 and US2/AC14–15. No deferrals of intent or changes to visuals; fresh scan clear, checklist 16/16 unchanged. This supersedes the narrower pass 11 proposal, not an implementation approval.
 - 2026-12-21 — Updated Enhanced plan for the four additional decisions. Only doubles and mock providers; independent identity/provider evidence required before permission changes. Keep #250/#251/#252 and all review holds. Recheck live effects and rollback before merge.
 - 2026-12-21 — Tasks updated: T088 and T089 add root-data and configuration regressions to phase 22. T085 covers interrupted Stop; T086 requires smoke-only admission. T087 remains the final integrated proof. No T001–T082 wording or checkbox changes.
+- 2026-12-21 — Pass 12: [revised design 02c3466d](https://github.com/PerfectThymeTech/allegro/tree/02c3466d9c08e0ec9d664a99d61d287bfab8f09d/specs/192-azure-synthetic-evaluation), T083–T089, supersedes pass 11. 24 FR and 8 SC covered, 33 scenarios, 81 constrained fields with resolving task citations, 16/16 checklist. No open offline analysis findings or accepted risks. Structural checks passed on 324 documents; revised continuity diagram rendered with cached pinned CLI and validated. Waiting for explicit human approval including renewed review timing. No implementation, independent disposition or permission change.
