@@ -1,12 +1,12 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 2
-plan: done
-tasks: done
-analyze: in-progress
+clarify_rounds: 3
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 4
 accepted_risks: 0
 approval: pending
@@ -137,3 +137,6 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — plan updated: FR-009 synthetic host attribution recovery (300 s schedule, 24 global cap, 2 s attempts, 60 s passes), threat model delta, independent security review before approval, runbook and docs plan, 12 regression tests; no live worker, endpoint, grant or retention change
 - 2026-12-21 — tasks updated: Phase 8 appended with 6 unchecked FR-009 tasks (T016-T021) gated on security review and approval; T001-T015 and existing prose unchanged
 - 2026-12-21 — analyze pass 4: 9 question(s) posted from 11 verified findings (1 CRITICAL, 5 HIGH, 3 MEDIUM) on the FR-009 design at 2c2db53e. Next: answers, pass 5, then the independent FR-009 security review at the exact revision before the approval question. Nothing implemented.
+- 2026-12-21 — spec.md changed for analyze pass 4 Q7 A (issuecomment-7913126359): committed retries are never refused for capacity or applied twice; clarify and later gates reset to pending
+- 2026-12-21 — clarify round 3: 1 answered (analyze pass 4 Q7 A, recorded in Session 2026-12-21), 0 deferred
+- 2026-12-21 — clarify passed after 3 round(s); fresh scan found no remaining questions

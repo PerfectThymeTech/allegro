@@ -42,3 +42,8 @@ Revalidated on 2026-12-21 after the FR-009 revision (Session 2026-12-21,
 SC-006): the five-minute, 24-item, two-second and 60-second values are recorded
 owner decisions, not implementation choices. Who attributes, capacity refusal,
 teardown and expiry warnings are each testable without naming technology.
+
+Revalidated on 2026-12-21 after the Q7 clarification (analyze pass 4): a
+committed retry is never refused for capacity or applied twice, and a stale
+retry keeps the existing conflict. Scenario 4 and FR-009 stay testable and
+technology-agnostic.

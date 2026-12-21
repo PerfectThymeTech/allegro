@@ -31,9 +31,13 @@ not implementation approval, a security review or an accepted risk.
 
 - Q: Who attributes a committed action when its owner is revoked or never reads again? → A: The synthetic host, on its own schedule and independent of anyone reading. Ordinary requests never deliver another owner's attribution. Revoked sessions stay invalid and are never revived. Recovery handles metadata only and never accesses draft content.
 - Q: When and within what bounds does the host retry? → A: At host start, every five minutes and at teardown. Each complete attempt has two seconds. Each pass has 60 seconds, including 12 seconds reserved for work other than delivery. One failing item never stops the others.
-- Q: How much attribution may be pending at once? → A: At most 24 per disposable store. At that limit, refuse every new save, discard, update or publication with "temporarily unavailable" before anything is committed. Retries of already committed actions keep their recorded outcome.
+- Q: How much attribution may be pending at once? → A: At most 24 per disposable store. At that limit, refuse every new save, discard, update or publication with "temporarily unavailable" before anything is committed. A retry of an already committed action is never refused for capacity and never applied twice (see the clarification below).
 - Q: What happens at teardown while attribution is pending? → A: Fail the test and alert if the pending count is nonzero or cannot be read, then dispose of the synthetic data anyway.
 - Q: What if attribution can't be delivered before its deadline? → A: Keep the existing expiry. Alert while attribution is at risk or the pending list is unavailable, and never claim proof after the records are deleted. Add no live worker, endpoint, grant or retention extension.
+
+[Maintainer answer to analyze pass 4, Q7](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7913126359) — clarification only.
+
+- Q: What does "retries of committed actions keep their recorded outcome" mean? → A: A retry of a committed action is never refused for capacity and never applied twice. In-request reconciliation returns the committed result, and a stale client retry gets today's conflict and reloads the committed state.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -93,8 +97,9 @@ As an authorized auditor, I need to trace saved actions even after an edit is un
    reads drafts again, the synthetic host attributes it to me once after the audit store
    recovers. My old session stays denied and no draft content is read.
 4. Given 24 actions awaiting attribution, any editor's new save is refused as temporarily
-   unavailable and changes nothing. A retry of my already committed save still returns its
-   result, and new saves succeed again once attribution catches up.
+   unavailable and changes nothing. A retry of my already committed save is never refused
+   for capacity and never applied twice: it returns the committed result, or a conflict
+   that asks me to reload the saved state. New saves succeed again once attribution catches up.
 
 ### Edge Cases
 
@@ -164,7 +169,9 @@ As an authorized auditor, I need to trace saved actions even after an edit is un
     within its attempt. Failures of one action never stop the others.
   - **Capacity:** at the limit, refuse every new save, discard, update or publication as
     temporarily unavailable before commit, whoever its owner is, without revealing whose
-    work is pending or how much. Retries of committed actions keep their recorded outcome.
+    work is pending or how much. A retry of a committed action is never refused for capacity
+    and never applied twice: reconciliation returns the committed result, and a stale client
+    retry gets the existing conflict and reloads the committed state.
   - **Expiry and evidence:** keep existing deadlines. Never start an attempt that can't finish
     before the deadline, and alert while attribution is at risk or the pending list is
     unreadable. After deletion, claim neither attribution nor loss.
