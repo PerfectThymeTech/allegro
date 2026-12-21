@@ -2,7 +2,7 @@
 feature: 229-verify-int-rollout
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation approval: offline rollout report
@@ -30,3 +30,7 @@ failure visibility and unchanged delivery behavior.
 
 Protected invocation, reader permissions, real historical evidence and the
 five-deployment pilot remain separate follow-ups before operational use.
+
+**Answer:** [Approved by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7897162623)
+on 2026-12-21 for the offline-only spec, plan and T001–T005 at `ca3e834`.
+Keep existing delivery behavior. No live or merge authorization.
