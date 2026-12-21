@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 1
+converge: converged
+converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-21
@@ -125,3 +125,5 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — T014: reproduced false 409 after R2 commit and intervening R3 with audit available and unavailable. Exact receipt plus verified batch snapshot now returns R2 without a borrowed ETag, recorded or pending, with R3 unchanged and no replay. Wrong receipt, absent revision and mismatched snapshot fail closed. 87 focused tests passed in the initialized isolated workspace; ci.py check 1,246 passed, 5 skipped.
 - 2026-12-21 — T015: both failing tests reproduced the one-minute timestamp jump on an unrelated live rename. Rebase and reload now preserve one prompt marker and its time, a subsequent owner save advances it and reverting clears it. 54 focused tests, management non-browser suite and 11 Chrome checks (five enabled plus six disabled) passed in isolated workspaces. ci.py check 1,246 passed, 5 skipped. verify_docs passed: 323 documents, 113 diagrams.
 - 2026-12-21 — implementation complete
+- 2026-12-21 — Convergence pass 2 at d016b800: T014 and T015 closed both gaps; FR-001–009, nine scenarios, SC-001–003/005 and T001–T015 satisfied in the synthetic host. ci.py test passed (1,154 backend tests, management including browser); ci.py check, docs and 11 focused Chrome cases passed. No Python CodeQL alerts. Rechecked shared writers and disabled traces on this candidate: the T013 base → candidate → rollback evidence still applies; only isolated draft paths changed since that proof. Main 4dea47dd, no environment, infrastructure, dependency or shipped binding changes; disposable workspace cleanup verified. Independent PR reviews and CI still required. SC-004 and deferred decisions remain with #298 before activation or any affected live operation.
+- 2026-12-21 — converged after 2 pass(es); tests green
