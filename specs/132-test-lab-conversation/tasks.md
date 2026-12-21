@@ -27,7 +27,7 @@ Run the named checks from the root with prepared environments, sequentially:
 
 ## Phase 2: Foundation — isolated, accessible mount
 
-- [ ] T003 Test an isolated registry copy and layout first in `tests/unit/test_frame_components.py`. Define the fixture binding in `tests/lab_page.py` with `TestConsoleState.enter_view`, existing authorization guard, notices, shared header, controls, tabs and empty states. Do not select it yet. Check + Test: only the copy's `test` binding differs; rendered markup preserves denial, focus order and responsive shell structure without changing exports (FR-001, FR-009).
+- [X] T003 Test an isolated registry copy and layout first in `tests/unit/test_frame_components.py`. Define the fixture binding in `tests/lab_page.py` with `TestConsoleState.enter_view`, existing authorization guard, notices, shared header, controls, tabs and empty states. Do not select it yet. Check + Test: only the copy's `test` binding differs; rendered markup preserves denial, focus order and responsive shell structure without changing exports (FR-001, FR-009).
 
 ## Phase 3: US1 — keyboard Text (P1, first demonstrable slice)
 
