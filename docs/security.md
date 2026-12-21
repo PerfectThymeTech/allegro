@@ -50,8 +50,8 @@ with no new exception.
 **Exceptions**: two, both on `minimatch` 10.2.6. GHSA-g3hv-75wg-m249 (Moderate) stays because
 `@react-router/fs-routes` 8.4.0 to 8.5.2, required by Reflex 0.11.0, still needs `^10.2.5`,
 and the fixed 11.0.1 drops the `makeRe` export it imports. GHSA-c859-jr93-m5j4 (Moderate) has the same
-blocker. The owner, project-owner, renewed both exceptions on 2026-12-07 until **2026-12-14T00:10:20Z**,
-the next review date (see below).
+blocker. See [Approved Mirror-Gap Exceptions](#approved-mirror-gap-exceptions) for the current
+review deadline and compatibility evidence.
 No critical or high finding exists, so no critical or high exception was needed.
 
 **Open**: nothing. The int images `sha-45970809…` (Publish Images run 46871951991, scanned before publishing),
@@ -126,6 +126,15 @@ the approved mirror found no path: the latest `@react-router/fs-routes` is still
 `^10.2.5`, the newest 10.x `minimatch` is still the affected 10.2.6, its latest release 11.0.10 still
 doesn't export `makeRe`, and Reflex 0.11.0 is the latest stable release (0.12.0a1 is a prerelease). The
 owner renewed both exceptions for a new seven-day window ending **2026-12-21T07:14:43Z**.
+
+On **2026-12-21T08:46:15Z**, after CI rejected the expired policy, the approved mirror still had
+both fixes (`gap_confirmed=false`) but no `minimatch` 10.x newer than 10.2.6. OSV confirmed both
+advisories remain Moderate. `@react-router/fs-routes` 8.5.2 (our pin), 8.5.3 (stable Reflex 0.12.0's
+default) and 8.5.4 (latest) all require `^10.2.5`. Each discovered the test route and excluded the
+404 route with 10.2.6. All nine imports with 11.0.1, 11.0.8 and 11.0.13 failed because `makeRe`
+is missing. The owner renewed only these two exceptions until **2026-12-28T08:46:15Z**.
+Remove each exception as soon as a compatible backport or router upgrade resolves its advisory
+and passes route discovery and the dependency audit. Otherwise the policy fails closed at expiry.
 
 Each entry must bind the exact ecosystem (`npm` or `PyPI`), package, installed version,
 advisory, fixed version, accountable owner, reason and UTC verification/expiry. No wildcard
