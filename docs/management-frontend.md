@@ -219,6 +219,9 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 | `clip_waveform` | Up to 120 normalised peaks in [0, 1], duration text, `voice` or `text` tone and optional `compact=True`. Each peak draws one bar; no peaks means duration only. |
 | `live_wave`, `typing_dots` | Explicit activity text. These indicators infer no state. The decorative shapes animate briefly with CSS only when motion is allowed. |
 
+`stacked_area` and `legend` reject series names that match after trimming surrounding
+whitespace. The legend and **Show data** table display valid names as supplied.
+
 Keep **Show data** outside the chart image. Enter or Space toggles the named table with
 every time, both counts and their sum. Resizing may hide intermediate ticks, never rows.
 Keep table headers and keyboard-scrollable regions intact. Page owners must verify their own
