@@ -1,0 +1,155 @@
+"""Disposable local and transactional double: no Azure resources or real owner data."""
+
+import asyncio
+import copy
+from dataclasses import replace
+from datetime import timedelta
+from uuid import uuid4
+
+import pytest
+
+from management_app.adapters.configuration_repository import (
+    MARKER,
+    GuardedConfigurationRepository,
+    SyntheticPartition,
+)
+from management_app.adapters.draft_repository import DraftConflict, DraftRepository
+from management_app.security import DraftScope
+
+
+@pytest.fixture(params=["local", "double"])
+def draft_store(request, validator, draft_environments):
+    env = draft_environments[0]
+    container = env.container if request.param == "double" else SyntheticPartition()
+    writer = GuardedConfigurationRepository(container, validator)
+    owner = env.owners[0]
+    scope = DraftScope(env.environment_ref, owner.tenant_id, owner.actor_id, "session")
+    try:
+        yield DraftRepository(writer, env.clock, 3600, 86400), scope, env
+    finally:
+        container.items.clear()
+
+
+def operation(env):
+    return f"{env.now.date()}-{uuid4().hex}"
+
+
+def edit(view):
+    graph = copy.deepcopy(view.graph)
+    graph["agents"][0]["prompt"] += " edited"
+    return graph
+
+
+def test_owner_versions_survive_delete_and_deadlines_do_not_slide(draft_store, configuration_graph):
+    repo, scope, env = draft_store
+
+    async def scenario():
+        live = await repo.writer.initialize(configuration_graph, actor_id="manager")
+        empty = await repo.load(scope)
+        stale = await repo.load(scope)
+        op = operation(env)
+        receipt = await repo.commit(empty, edit(empty), op, "draft.save")
+        assert receipt.actor_ref == scope.actor_id
+        assert receipt.expected_version == empty.version
+        assert "edited" not in receipt.model_dump_json()
+        with pytest.raises(DraftConflict):
+            await repo.commit(stale, edit(stale), operation(env), "draft.save")
+        saved = await repo.load(replace(scope, session_digest="new-session"))
+        assert saved.graph == edit(empty) and len(saved.stamps) == 1
+        assert saved.version != empty.version and saved.created == env.now
+        for other in (
+            replace(scope, environment_ref="other"),
+            replace(scope, tenant_id=str(uuid4())),
+            replace(scope, actor_id=str(uuid4())),
+        ):
+            assert not (await repo.load(other)).stamps
+        await repo.commit(saved, empty.graph, operation(env), "draft.discard")
+        cleared = await repo.load(scope)
+        assert not cleared.stamps and cleared.version != empty.version
+        with pytest.raises(DraftConflict):
+            await repo.commit(stale, edit(stale), operation(env), "draft.save")
+        await repo.commit(cleared, edit(cleared), operation(env), "draft.save")
+        env.advance(timedelta(minutes=50))
+        later = await repo.load(scope)
+        await repo.commit(later, edit(later), operation(env), "draft.save")
+        assert (await repo.load(scope)).created == saved.created
+        assert await repo.writer.read_active() == live
+        env.advance(timedelta(minutes=10))
+        with pytest.raises(DraftConflict):
+            await repo.load(scope)
+        assert not (await repo.load(scope)).stamps
+
+    asyncio.run(scenario())
+
+
+def test_expired_view_invalid_document_and_duplicate_receipt(draft_store, configuration_graph):
+    repo, scope, env = draft_store
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        empty = await repo.load(scope)
+        op = operation(env)
+        env.advance(timedelta(minutes=16))
+        with pytest.raises(DraftConflict):
+            await repo.commit(empty, edit(empty), op, "draft.save")
+        view = await repo.load(scope)
+        await repo.commit(view, edit(view), op, "draft.save")
+        saved = await repo.load(scope)
+        before = copy.deepcopy(repo.writer.container.items)
+        with pytest.raises(DraftConflict):
+            await repo.commit(saved, edit(saved), op, "draft.save")
+        assert repo.writer.container.items == before
+        item = next(
+            value
+            for key, value in repo.writer.container.items.items()
+            if key.startswith("draft-v1-")
+        )
+        for field, value in (
+            ("owner", "other"),
+            ("kind", "unknown"),
+            ("stamps", {}),
+            ("base_etag", '"wrong"'),
+            ("base_id", "active"),
+        ):
+            original = item[field]
+            item[field] = value
+            with pytest.raises(RuntimeError, match="invalid_draft"):
+                await repo.load(scope)
+            item[field] = original
+
+    asyncio.run(scenario())
+
+
+def test_atomic_rollback_at_each_write_and_size_limits(draft_store, configuration_graph):
+    repo, scope, env = draft_store
+    container = repo.writer.container
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        empty = await repo.load(scope)
+        before = copy.deepcopy(container.items)
+        invalid = edit(empty)
+        invalid["agents"][0]["prompt"] = "x" * 524288
+        with pytest.raises(ValueError):
+            await repo.commit(empty, invalid, operation(env), "draft.save")
+        assert container.items == before
+        if container is env.container:
+            for index in range(4):
+                container.fail_operation = index
+                with pytest.raises(RuntimeError):
+                    await repo.commit(empty, edit(empty), operation(env), "draft.save")
+                assert container.items == before
+            container.fail_operation = None
+        await repo.commit(empty, edit(empty), operation(env), "draft.save")
+        saved = await repo.load(scope)
+        assert container.items[MARKER]["_etag"] != before[MARKER]["_etag"]
+        assert container.items["active"] == before["active"]
+        assert container.items["security-authority"] == before["security-authority"]
+        if container is env.container:
+            before = copy.deepcopy(container.items)
+            container.fail_operation = 3
+            with pytest.raises(RuntimeError):
+                await repo.commit(saved, empty.graph, operation(env), "draft.discard")
+            assert container.items == before
+
+    asyncio.run(scenario())

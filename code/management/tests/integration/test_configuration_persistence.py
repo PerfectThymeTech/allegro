@@ -15,6 +15,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from management_app.adapters.configuration_repository import SyntheticPartition
+
 US2_REAL_COSMOS_PROFILE = {
     "profileId": "us2-real-cosmos-v1",
     "status": "defined_not_executed",
@@ -90,14 +92,17 @@ def test_real_cosmos_profile_is_declarative_opt_in_and_keeps_live_evidence_pendi
 
 
 @dataclass
-class ContainerDouble:
+class ContainerDouble(SyntheticPartition):
     items: dict = field(default_factory=dict)
     batches: list = field(default_factory=list)
     sequence: int = 0
     fail_operation: int | None = None
     authority_conflict: bool = False
+    reads: list = field(default_factory=list)
+    attempts: int = 0
 
     async def read_item(self, *, item, partition_key, initial_headers):
+        self.reads.append(item)
         assert partition_key == "default"
         assert initial_headers == {"x-ms-consistency-level": "Strong"}
         await asyncio.sleep(0)
@@ -107,7 +112,8 @@ class ContainerDouble:
             )
         return copy.deepcopy(self.items[item])
 
-    async def execute_item_batch(self, *, batch_operations, partition_key, retry_write):
+    async def _batch(self, *, batch_operations, partition_key, retry_write):
+        self.attempts += 1
         assert partition_key == "default" and retry_write == 0
         if self.authority_conflict and "security-authority" in self.items:
             self.authority_conflict = False
@@ -118,17 +124,16 @@ class ContainerDouble:
         for index, operation in enumerate(batch_operations):
             action, arguments = operation[:2]
             options = operation[2] if len(operation) == 3 else {}
-            document = copy.deepcopy(arguments[0] if action == "create" else arguments[1])
+            document = {"id": arguments[0]} if action == "delete" else copy.deepcopy(arguments[-1])
             identifier = document["id"]
             status = 201 if action == "create" else 200
             if index == self.fail_operation:
                 status = 500
             elif action == "create" and identifier in candidate:
                 status = 409
-            elif (
-                action == "replace"
-                and options.get("if_match_etag") != candidate[identifier]["_etag"]
-            ):
+            elif action in {"replace", "delete"} and options.get("if_match_etag") != candidate.get(
+                identifier, {}
+            ).get("_etag"):
                 status = 412
             if status >= 400:
                 raise CosmosBatchOperationError(
@@ -137,6 +142,10 @@ class ContainerDouble:
                     headers={},
                     message="synthetic-private-storage-details",
                 )
+            if action == "delete":
+                del candidate[identifier]
+                responses.append({"statusCode": 204})
+                continue
             document["_etag"] = f'"fixture-{self.sequence + index + 1}"'
             candidate[identifier] = document
             responses.append(
@@ -150,6 +159,46 @@ class ContainerDouble:
         self.sequence += len(batch_operations)
         self.batches.append(copy.deepcopy(batch_operations))
         return responses
+
+
+def test_synthetic_initialization_seed_and_marker_loss(validator, configuration_graph):
+    from management_app.adapters.configuration_repository import (
+        MARKER,
+        CosmosConfigurationRepository,
+        GuardedConfigurationRepository,
+    )
+
+    async def scenario():
+        container = ContainerDouble()
+        legacy = CosmosConfigurationRepository(container=container, validator=validator)
+        current = await legacy.initialize(configuration_graph, actor_id="manager")
+        assert container.reads == ["active"] and len(container.batches[0]) == 3
+        writers = [GuardedConfigurationRepository(container, validator) for _ in range(2)]
+        await asyncio.gather(*(writer.seed() for writer in writers))
+        assert len(container.batches) == 2
+        assert container.items[MARKER]["revisionId"] == current[0]["id"]
+        with pytest.raises(RuntimeError):
+            await legacy.publish(configuration_graph, if_match=current[1], actor_id="manager")
+        container.items[MARKER]["revisionId"] = "revision-" + "0" * 32
+        with pytest.raises(RuntimeError):
+            await writers[0].read_active()
+        del container.items[MARKER]
+        with pytest.raises(RuntimeError):
+            await writers[1].initialize(configuration_graph, actor_id="manager")
+        with pytest.raises(RuntimeError):
+            await writers[0].seed()
+        assert container.attempts == 2
+
+        empty = ContainerDouble(fail_operation=3)
+        writer = GuardedConfigurationRepository(empty, validator)
+        with pytest.raises(RuntimeError):
+            await writer.initialize(configuration_graph, actor_id="manager")
+        assert not empty.items
+        empty.fail_operation = None
+        await writer.initialize(configuration_graph, actor_id="manager")
+        assert len(empty.batches[0]) == 4 and MARKER in empty.items
+
+    asyncio.run(scenario())
 
 
 @pytest.fixture(params=["local", "cosmos-double"])

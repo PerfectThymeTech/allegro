@@ -1,0 +1,281 @@
+"""Owner-bound point reads and conditional writes on the disposable partition only."""
+
+import hashlib
+import hmac
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+from uuid import uuid4
+
+from azure.cosmos.exceptions import CosmosBatchOperationError
+from pydantic import Field
+
+from management_app.adapters.configuration_repository import (
+    BatchOperation,
+    Document,
+    GuardedConfigurationRepository,
+    Publication,
+    graph_document,
+    marker,
+)
+from management_app.models.capabilities import ConfigurationModel
+from management_app.models.configuration import ConfigurationGraph
+from management_app.security import DraftScope
+from management_app.services.audit import DraftReceipt, validate_retention
+from management_app.services.configuration_validation import BATCH_LIMIT, SNAPSHOT_LIMIT, encoded
+from management_app.services.draft_changes import compare
+
+VIEW_SECONDS = 900
+
+
+class DraftConflict(Exception):
+    """Reload before attempting another command."""
+
+
+class StoredDraft(ConfigurationModel):
+    id: str
+    organizationId: Literal["default"]
+    kind: Literal["draft-v1"]
+    owner: str
+    base_id: str = Field(pattern=r"^revision-[0-9a-f]{32}$")
+    base_etag: str = Field(pattern=r'^"[^"]+"$')
+    graph: ConfigurationGraph
+    stamps: dict[str, datetime]
+    created: datetime
+    expires: datetime
+    ttl: int = Field(gt=0)
+    etag: str = Field(alias="_etag", pattern=r'^"[^"]+"$')
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class DraftView:
+    scope: DraftScope
+    live: Publication
+    marker_tag: str
+    base: Document
+    base_etag: str
+    graph: Document
+    stamps: dict[str, datetime]
+    created: datetime | None
+    item_tag: str | None
+    owner_tag: str | None
+    version: str
+
+
+def owner_key(scope: DraftScope) -> str:
+    return hashlib.sha256(
+        encoded([scope.environment_ref, scope.tenant_id, scope.actor_id])
+    ).hexdigest()
+
+
+def conditional(document: Document, tag: str | None) -> BatchOperation:
+    if tag is None:
+        return ("create", (document,))
+    return ("replace", (document["id"], document), {"if_match_etag": tag})
+
+
+class DraftRepository:
+    def __init__(
+        self,
+        writer: GuardedConfigurationRepository,
+        clock: Callable[[], float],
+        lifetime: int,
+        audit_seconds: int,
+    ):
+        if not isinstance(writer, GuardedConfigurationRepository) or not callable(clock):
+            raise ValueError("draft_host_required")
+        if type(lifetime) is not int or not 0 < lifetime <= 2147483647:
+            raise ValueError("draft_retention_required")
+        validate_retention(audit_seconds)
+        self.writer = writer
+        self.clock = clock
+        self.lifetime = lifetime
+        self.audit_seconds = audit_seconds
+
+    def _version(self, key: str, owner_tag: str | None, item_tag: str | None, issued: int) -> str:
+        data = encoded([key, owner_tag, item_tag, issued])
+        digest = hmac.digest(self.writer.container.version_key, data, "sha256")
+        return f"{issued:08x}" + digest.hex()[:24]
+
+    def check_version(self, view: DraftView, version: str) -> None:
+        if not re.fullmatch("[0-9a-f]{32}", version):
+            raise DraftConflict
+        issued = int(version[:8], 16)
+        expected = self._version(owner_key(view.scope), view.owner_tag, view.item_tag, issued)
+        if not 0 <= self.clock() - issued < VIEW_SECONDS or not hmac.compare_digest(
+            version, expected
+        ):
+            raise DraftConflict
+
+    async def load(self, scope: DraftScope) -> DraftView:
+        key = owner_key(scope)
+        live, tag = await self.writer.observe()
+        owner = await self.writer._read("draft-owner-v1-" + key)
+        item = await self.writer._read("draft-v1-" + key)
+        owner_tag = None
+        if owner is not None:
+            owner_tag = owner.get("_etag")
+            if (
+                not isinstance(owner_tag, str)
+                or not re.fullmatch(r'"[^"]+"', owner_tag)
+                or owner
+                != {
+                    "id": "draft-owner-v1-" + key,
+                    "organizationId": "default",
+                    "ttl": VIEW_SECONDS,
+                    "_etag": owner_tag,
+                }
+            ):
+                raise RuntimeError("invalid_draft_owner")
+        now = self.clock()
+        if item is None:
+            return DraftView(
+                scope,
+                live,
+                tag,
+                *live,
+                graph_document(live[0]),
+                {},
+                None,
+                None,
+                owner_tag,
+                self._version(key, owner_tag, None, int(now)),
+            )
+        try:
+            stored = StoredDraft.model_validate_json(encoded(item))
+            if (
+                stored.id != "draft-v1-" + key
+                or stored.owner != key
+                or stored.created.utcoffset() != timedelta(0)
+                or stored.expires != stored.created + timedelta(seconds=self.lifetime)
+                or stored.created.timestamp() > now
+                or stored.ttl > self.lifetime
+                or len(encoded(item)) > SNAPSHOT_LIMIT
+            ):
+                raise ValueError
+            if stored.expires.timestamp() <= now:
+                await self.writer.container.execute_item_batch(
+                    batch_operations=[("delete", (stored.id,), {"if_match_etag": stored.etag})],
+                    partition_key="default",
+                    retry_write=0,
+                )
+                raise DraftConflict
+            base = await self.writer.read_revision(stored.base_id)
+            graph = stored.graph.model_dump(mode="json", by_alias=True)
+            if (
+                base is None
+                or (stored.base_id == live[0]["id"] and stored.base_etag != live[1])
+                or self.writer.validator.validate(graph, previous_revision=base)
+            ):
+                raise ValueError
+            changes = compare(base, graph, actor=scope.actor_id, now=stored.created)
+            if (
+                not changes
+                or {c.key for c in changes} != stored.stamps.keys()
+                or any(
+                    s.utcoffset() != timedelta(0) or not stored.created <= s or s.timestamp() > now
+                    for s in stored.stamps.values()
+                )
+            ):
+                raise ValueError
+        except ValueError, TypeError, KeyError:
+            raise RuntimeError("invalid_draft") from None
+        return DraftView(
+            scope,
+            live,
+            tag,
+            base,
+            stored.base_etag,
+            graph,
+            stored.stamps,
+            stored.created,
+            stored.etag,
+            owner_tag,
+            self._version(key, owner_tag, stored.etag, int(now)),
+        )
+
+    async def commit(
+        self,
+        view: DraftView,
+        graph: Document,
+        operation: str,
+        action: Literal["draft.save", "draft.discard"],
+        *,
+        recheck: Callable[[DraftScope], None] | None = None,
+    ) -> DraftReceipt:
+        self.check_version(view, view.version)
+        scope = view.scope
+        key = owner_key(scope)
+        if self.writer.validator.validate(graph, previous_revision=view.base):
+            raise ValueError("invalid_draft")
+        graph = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
+        now = datetime.fromtimestamp(self.clock(), UTC)
+        created = view.created or now
+        expires = created + timedelta(seconds=self.lifetime)
+        ttl = int(expires.timestamp()) - int(now.timestamp())
+        if ttl <= 0:
+            raise DraftConflict
+        changes = compare(
+            view.base, graph, actor=scope.actor_id, now=now, previous=view.graph, stamps=view.stamps
+        )
+        receipt = DraftReceipt(
+            operation_id=operation,
+            actor_ref=scope.actor_id,
+            expected_version=view.version,
+            action=action,
+            timestamp=now,
+            outcome="success",
+            correlation_id=str(uuid4()),
+            revision_id=view.base["id"],
+            audit_deadline=now + timedelta(seconds=self.audit_seconds),
+        )
+        owner = {"id": "draft-owner-v1-" + key, "organizationId": "default", "ttl": VIEW_SECONDS}
+        operations: list[BatchOperation] = [
+            conditional(marker(view.live[0]["id"]), view.marker_tag),
+            conditional(owner, view.owner_tag),
+        ]
+        identifier = "draft-v1-" + key
+        if changes:
+            item = {
+                "id": identifier,
+                "organizationId": "default",
+                "kind": "draft-v1",
+                "owner": key,
+                "base_id": view.base["id"],
+                "base_etag": view.base_etag,
+                "graph": graph,
+                "stamps": {c.key: c.edited_at.isoformat() for c in changes},
+                "created": created.isoformat(),
+                "expires": expires.isoformat(),
+                "ttl": ttl,
+            }
+            if len(encoded(item)) + 256 > SNAPSHOT_LIMIT:
+                raise ValueError("draft_too_large")
+            operations.append(conditional(item, view.item_tag))
+        elif view.item_tag is not None:
+            operations.append(("delete", (identifier,), {"if_match_etag": view.item_tag}))
+        else:
+            raise ValueError("empty_draft")
+        outbox = {
+            "id": "draft-command-v1-" + operation,
+            "organizationId": "default",
+            "owner": key,
+            "receipt": receipt.model_dump(mode="json"),
+            "ttl": self.audit_seconds,
+        }
+        operations.append(("create", (outbox,)))
+        if len(encoded(operations)) + 4096 >= BATCH_LIMIT:
+            raise ValueError("draft_batch_too_large")
+        if recheck is not None:
+            recheck(scope)
+        try:
+            await self.writer.container.execute_item_batch(
+                batch_operations=operations, partition_key="default", retry_write=0
+            )
+        except CosmosBatchOperationError as error:
+            if error.status_code in (409, 412):
+                raise DraftConflict from None
+            raise RuntimeError("draft_store_unavailable") from None
+        return receipt

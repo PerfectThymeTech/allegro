@@ -13,11 +13,17 @@ import copy
 import hashlib
 import json
 import re
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 from uuid import uuid4
 
-from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
+from azure.cosmos.exceptions import (
+    CosmosBatchOperationError,
+    CosmosHttpResponseError,
+    CosmosResourceNotFoundError,
+)
 
 from management_app.models.configuration import (
     ActiveConfiguration,
@@ -39,6 +45,7 @@ from management_app.services.configuration_publication import (
     publication as publication,
 )
 from management_app.services.configuration_validation import (
+    BATCH_LIMIT,
     GRAPH_FIELDS,
     SNAPSHOT_LIMIT,
     ConfigurationValidator,
@@ -286,6 +293,9 @@ class CosmosConfigurationRepository:
                 return None
             raise
 
+    async def _revision_item(self, identifier: str) -> Document | None:
+        return await self._read(identifier)
+
     async def _active(self) -> Publication | None:
         pointer = await self._read("active")
         if pointer is None:
@@ -296,7 +306,7 @@ class CosmosConfigurationRepository:
             if key not in COSMOS_METADATA or key == "_etag"
         }
         active = ActiveConfiguration.model_validate_json(encoded(clean))
-        document = await self._read(active.revision_id)
+        document = await self._revision_item(active.revision_id)
         if document is None:
             raise ValueError("invalid_active_revision")
         snapshot = verified_revision(document)
@@ -335,7 +345,7 @@ class CosmosConfigurationRepository:
     async def read_revision(self, revision_id: str) -> Document | None:
         try:
             async with asyncio.timeout(5):
-                document = await self._read(revision_id)
+                document = await self._revision_item(revision_id)
                 return verified_revision(document) if document is not None else None
         except Exception:
             raise RuntimeError("configuration_store_unavailable") from None
@@ -443,6 +453,11 @@ class CosmosConfigurationRepository:
         except Exception:
             raise RuntimeError("security_audit_unavailable") from None
 
+    async def _publication_batch(self, operations: list[BatchOperation]) -> list[Document]:
+        return await self.container.execute_item_batch(
+            batch_operations=operations, partition_key="default", retry_write=0
+        )
+
     async def initialize(self, payload: Document, *, actor_id: str) -> Publication:
         try:
             async with asyncio.timeout(5):
@@ -458,9 +473,7 @@ class CosmosConfigurationRepository:
                     ("create", (authority,)),
                 ]
                 try:
-                    responses = await self.container.execute_item_batch(
-                        batch_operations=operations, partition_key="default", retry_write=0
-                    )
+                    responses = await self._publication_batch(operations)
                 except CosmosBatchOperationError as error:
                     if error.status_code != 409:
                         raise
@@ -502,13 +515,14 @@ class CosmosConfigurationRepository:
                         ),
                     ]
                     try:
-                        responses = await self.container.execute_item_batch(
-                            batch_operations=operations, partition_key="default", retry_write=0
-                        )
+                        responses = await self._publication_batch(operations)
                     except CosmosBatchOperationError as error:
                         if error.status_code == 412 and error.error_index == 2:
                             continue
-                        if error.status_code == 412 and error.error_index == 1:
+                        if error.status_code == 412 and (
+                            error.error_index == 1
+                            or (len(operations) > 3 and error.error_index == 3)
+                        ):
                             return None
                         raise
                     return copy.deepcopy(snapshot), str(responses[1]["eTag"])
@@ -517,3 +531,149 @@ class CosmosConfigurationRepository:
             raise
         except Exception:
             raise RuntimeError("configuration_store_unavailable") from None
+
+
+MARKER = "draft-publication-v1"
+
+
+@dataclass
+class SyntheticPartition:
+    """Disposable, single-partition local storage. Never wraps a client or live container."""
+
+    items: dict[str, Document] = field(default_factory=dict, repr=False)
+    guarded: bool = field(default=False, init=False)
+    initialized: bool = field(default=False, init=False)
+    setup: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
+    _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
+    version_key: bytes = field(default_factory=lambda: uuid4().bytes, init=False, repr=False)
+
+    async def read_item(
+        self, *, item: str, partition_key: str, initial_headers: dict[str, str]
+    ) -> Document:
+        if item not in self.items:
+            raise CosmosResourceNotFoundError(status_code=404)  # type: ignore[no-untyped-call]
+        return copy.deepcopy(self.items[item])
+
+    async def execute_item_batch(
+        self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
+    ) -> list[Document]:
+        async with self._lock:
+            ids = {
+                args[0]["id"] if action == "create" else args[0]
+                for action, args, *_ in batch_operations
+            }
+            if self.guarded and "active" in ids and MARKER not in ids:
+                raise RuntimeError("unguarded_publication")
+            return await self._batch(
+                batch_operations=batch_operations,
+                partition_key=partition_key,
+                retry_write=retry_write,
+            )
+
+    async def _batch(
+        self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
+    ) -> list[Document]:
+        candidate = self.items.copy()
+        results: list[Document] = []
+        for index, operation in enumerate(batch_operations):
+            action, args, *options = operation
+            key = args[0]["id"] if action == "create" else args[0]
+            current = candidate.get(key)
+            if action == "create":
+                conflict = current is not None
+            else:
+                conflict = current is None or current["_etag"] != options[0]["if_match_etag"]
+            if conflict:
+                raise CosmosBatchOperationError(  # type: ignore[no-untyped-call]
+                    error_index=index,
+                    headers={},
+                    status_code=409 if action == "create" else 412,
+                    message="conflict",
+                )
+            if action == "delete":
+                del candidate[key]
+                results.append({"statusCode": 204})
+            else:
+                etag = f'"local-{uuid4().hex}"'
+                candidate[key] = copy.deepcopy(args[-1]) | {"_etag": etag}
+                results.append({"eTag": etag, "resourceBody": copy.deepcopy(candidate[key])})
+        self.items = candidate
+        return results
+
+
+def marker(revision_id: str) -> Document:
+    return {"id": MARKER, "organizationId": "default", "revisionId": revision_id}
+
+
+class GuardedConfigurationRepository(CosmosConfigurationRepository):
+    """Only the disposable host's publishers participate in the shared marker protocol."""
+
+    container: SyntheticPartition
+
+    def __init__(self, container: SyntheticPartition, validator: ConfigurationValidator):
+        if not isinstance(container, SyntheticPartition):
+            raise ValueError("synthetic_partition_required")
+        super().__init__(container=container, validator=validator)
+        container.guarded = True
+        self._observed: ContextVar[tuple[str, str] | None] = ContextVar("observed", default=None)
+
+    async def _revision_item(self, identifier: str) -> Document | None:
+        if not re.fullmatch(r"revision-[0-9a-f]{32}", identifier):
+            return None
+        item = await self._read(identifier)
+        if item is not None and item.get("id") != identifier:
+            raise ValueError("invalid_revision")
+        return item
+
+    async def observe(self) -> tuple[Publication, str]:
+        document = await self._read(MARKER)
+        current = await super().read_active()
+        if not document or not current or not self.container.initialized:
+            raise RuntimeError("publication_marker_unavailable")
+        etag = document.get("_etag")
+        if (
+            not isinstance(etag, str)
+            or not re.fullmatch(r'"[^"]+"', etag)
+            or document != marker(current[0]["id"]) | {"_etag": etag}
+        ):
+            raise RuntimeError("publication_marker_invalid")
+        return current, etag
+
+    async def read_active(self) -> Publication:
+        self._observed.set(None)
+        current, tag = await self.observe()
+        self._observed.set((current[1], tag))
+        return current
+
+    async def seed(self) -> Publication:
+        async with self.container.setup:
+            if not self.container.initialized:
+                current = await super().read_active()
+                if current is None:
+                    raise RuntimeError("configuration_not_initialized")
+                await super()._publication_batch([("create", (marker(current[0]["id"]),))])
+                self.container.initialized = True
+            return await self.read_active()
+
+    async def initialize(self, payload: Document, *, actor_id: str) -> Publication:
+        async with self.container.setup:
+            if not self.container.initialized:
+                if await super().read_active() is not None:
+                    raise RuntimeError("publication_marker_seed_required")
+                await super().initialize(payload, actor_id=actor_id)
+                self.container.initialized = True
+            return await self.read_active()
+
+    async def _publication_batch(self, operations: list[BatchOperation]) -> list[Document]:
+        value = marker(operations[0][1][0]["id"])
+        if operations[1][0] == "create":
+            operations.append(("create", (value,)))
+        else:
+            observed = self._observed.get()
+            pointer = operations[1]
+            if not observed or len(pointer) != 3 or pointer[2]["if_match_etag"] != observed[0]:
+                raise RuntimeError("publication_read_required")
+            operations.append(("replace", (MARKER, value), {"if_match_etag": observed[1]}))
+        if len(encoded(operations)) + 4096 >= BATCH_LIMIT:
+            raise ValueError("publication_too_large")
+        return await super()._publication_batch(operations)

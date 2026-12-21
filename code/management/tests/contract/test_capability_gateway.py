@@ -1,11 +1,23 @@
 """Execution/revocation API contracts; default foundation has no business bypass."""
 
+import asyncio
 import importlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+
+
+def test_enabled_pinned_reads_reject_non_revision_keys_before_storage(validator):
+    from management_app.adapters.configuration_repository import GuardedConfigurationRepository
+    from tests.integration.test_configuration_persistence import ContainerDouble
+
+    container = ContainerDouble()
+    writer = GuardedConfigurationRepository(container, validator)
+    for key in ("active", "draft-v1-private", "revision-fixture", "security-authority"):
+        assert asyncio.run(writer.read_revision(key)) is None
+    assert not container.reads
 
 
 @pytest.fixture

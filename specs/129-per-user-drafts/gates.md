@@ -99,3 +99,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — resumed: T004 (automatic continuation 2)
 - 2026-12-21 — implement session: T004–T007 (Phase 3: US1 — Resume and undo work)
 - 2026-12-21 — T004: comparison and draft contracts passed (7 tests), Ruff and strict mypy clean. Five kinds, stable identity, add/edit/remove, retained timestamps, reversion and accessible labels covered.
+- 2026-12-21 — T005: 87 targeted storage, publication, capability and maintenance cases passed; Ruff and strict mypy passed. Separate writers on both disposable partitions raced first save vs default maintenance in both orders; loser rejected without partial state or success audit. Verified seed, initialization failure, marker loss, owner versions, conditional deletion, expiry, rollback and no non-revision probes. T009 update/publish races and T013 disabled parity remain required.
