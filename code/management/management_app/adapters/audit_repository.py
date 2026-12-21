@@ -56,8 +56,10 @@ class LocalAuditRepository:
         return True
 
 
-async def _create_or_read(container: AuditContainer, document: Document) -> Document | None:
-    async with asyncio.timeout(2):
+async def _create_or_read(
+    container: AuditContainer, document: Document, *, seconds: float = 2
+) -> Document | None:
+    async with asyncio.timeout(seconds):
         try:
             await container.create_item(body=document, retry_write=0)
         except CosmosHttpResponseError as error:
@@ -79,7 +81,12 @@ def _audit_fields(stored: Document) -> Document:
 
 
 class DraftAuditRepository:
-    """Append committed receipts in the disposable host without renewing their deadline."""
+    """Append committed receipts in the disposable host without renewing their deadline.
+
+    The store stamps `_ts` when the create lands, so the create must land before the second
+    after next (`floor(now) + 2`). The TTL then leaves the expiry in
+    `[floor(deadline) - 1, floor(deadline)]`, and an exact replay accepts only that window.
+    """
 
     def __init__(
         self, *, container: AuditContainer, retention_seconds: int, clock: Callable[[], float]
@@ -92,7 +99,10 @@ class DraftAuditRepository:
     async def append(self, receipt: DraftReceipt, *, revision: Document | None = None) -> bool:
         receipt = DraftReceipt.model_validate(receipt)
         now = self._clock()
-        ttl = receipt.remaining_ttl(now, self._retention)
+        ttl = receipt.remaining_ttl(now, self._retention) - 1
+        if ttl <= 0:
+            raise ValueError("draft_audit_outside_retention")
+        cutoff = int(receipt.audit_deadline.timestamp())
         if revision is None:
             document = receipt.model_dump(mode="json") | {
                 "id": receipt.audit_id,
@@ -111,19 +121,20 @@ class DraftAuditRepository:
             timestamp = record.timestamp
         document.update(dayBucket=timestamp.date().isoformat(), ttl=ttl)
         try:
-            stored = await _create_or_read(self.container, document)
+            stored = await _create_or_read(self.container, document, seconds=int(now) + 2 - now)
         except Exception:
             raise RuntimeError("audit_store_unavailable") from None
         if stored is None:
             return True
         # Create-only records expire relative to the original Cosmos write, not the retry.
         created = stored.get("_ts")
+        stored_ttl = stored.get("ttl")
         if (
             type(created) is not int
             or not int(receipt.timestamp.timestamp()) <= created <= int(now)
-            or type(stored.get("ttl")) is not int
-            or _audit_fields(stored)
-            != document | {"ttl": int(receipt.audit_deadline.timestamp()) - created}
+            or type(stored_ttl) is not int
+            or not cutoff - 1 <= created + stored_ttl <= cutoff
+            or _audit_fields(stored) != document | {"ttl": stored_ttl}
         ):
             raise AuditIdentityConflict()
         return False

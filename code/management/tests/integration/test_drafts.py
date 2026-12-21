@@ -87,7 +87,7 @@ def test_restart_recovers_only_owner_receipts_without_touching_newer_work(
         assert actions.count("draft.save") == 4
         assert ("configuration.publish" if finish == "publish" else "draft.discard") in actions
         assert {row["actor_ref"] for row in sink.documents.values()} == {env.owners[0].actor_id}
-        assert {row["ttl"] for row in sink.documents.values()} == {86400 - 300}
+        assert {row["ttl"] for row in sink.documents.values()} == {86400 - 300 - 1}
         assert work() == before
         batches = len(env.container.batches)
         monkeypatch.setattr(sink, "create_item", unavailable)

@@ -59,7 +59,7 @@ def test_draft_ack_requires_exact_duplicate_and_keeps_deadline(
     acknowledged = env.container.items[identifier]
     assert acknowledged["acknowledged"] and acknowledged["ttl"] == 86400 - 120
     assert acknowledged["receipt"] == pending["receipt"]
-    assert record["ttl"] == 86400 and len(sink.documents) == 1 + publication
+    assert record["ttl"] == 86400 - 1 and len(sink.documents) == 1 + publication
 
 
 @pytest.mark.parametrize("fault", ["expired", "foreign", "malformed"])
@@ -155,7 +155,7 @@ def test_draft_audit_replays_only_identical_metadata_until_original_deadline(
             "id": "audit-draft-" + receipt.operation_id,
             "organizationId": "default",
             "dayBucket": receipt.timestamp.date().isoformat(),
-            "ttl": 3000,
+            "ttl": 2999,
             "_ts": int(environment.clock()),
         }
         environment.advance(timedelta(minutes=20))
@@ -174,14 +174,53 @@ def test_draft_audit_replays_only_identical_metadata_until_original_deadline(
             with pytest.raises(AuditIdentityConflict):
                 await reopen().append(receipt.model_copy(update=change))
         assert container.documents == {receipt.audit_id: original}
-        container.documents[receipt.audit_id]["ttl"] += 1
-        with pytest.raises(AuditIdentityConflict):
-            await reopen().append(receipt)
+        for drift in (2, -1):
+            container.documents[receipt.audit_id]["ttl"] = original["ttl"] + drift
+            with pytest.raises(AuditIdentityConflict):
+                await reopen().append(receipt)
+        container.documents[receipt.audit_id] = dict(original)
         environment.advance(timedelta(minutes=30))
         container.documents.clear()
         with pytest.raises(ValueError, match="draft_audit"):
             await reopen().append(receipt)
         assert not container.documents
+
+    asyncio.run(scenario())
+
+
+def test_draft_audit_create_crossing_a_store_second_keeps_its_deadline(
+    draft_receipt, draft_environments
+):
+    from management_app.adapters.audit_repository import DraftAuditRepository
+    from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+    environment, _ = draft_environments
+
+    class SlowContainer(AuditContainerDouble):
+        async def create_item(self, *, body, retry_write):
+            environment.advance(timedelta(seconds=1))
+            created = await super().create_item(body=body, retry_write=retry_write)
+            self.documents[body["id"]]["_ts"] = int(environment.clock())
+            return created
+
+    container = SlowContainer()
+    cutoff = int(draft_receipt.audit_deadline.timestamp())
+
+    def reopen():
+        return DraftAuditRepository(
+            container=container, retention_seconds=3600, clock=environment.clock
+        )
+
+    async def scenario():
+        environment.advance(timedelta(minutes=10, milliseconds=500))
+        started = int(environment.clock())
+        assert await reopen().append(draft_receipt) is True
+        stored = dict(container.documents[draft_receipt.audit_id])
+        assert stored["_ts"] == started + 1
+        assert stored["_ts"] + stored["ttl"] == cutoff
+        environment.advance(timedelta(seconds=5))
+        assert await reopen().append(draft_receipt) is False
+        assert container.documents == {draft_receipt.audit_id: stored}
 
     asyncio.run(scenario())
 
