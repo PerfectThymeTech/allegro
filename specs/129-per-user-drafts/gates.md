@@ -169,3 +169,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — T018 done (56bd6406): DraftRecovery host task built unstarted by compose_synthetic_drafts on one injected clock; metadata-only revision reads; 2 s attempts, 60 s passes, overrun/at_risk/unavailable alerts; DisposableAuditSink marker required (thread 5005503070). 60 recovery regressions pass; ruff and mypy clean. Merged origin/main beb80d51 cleanly.
 - 2026-12-21 — review round 13: 0 applied, 0 rejected, 1 escalated
 - 2026-12-22 — T019 done at aade2d54: fixture recovery teardown, TeardownHarness, teardown_pending marker, regression 11, runbook and testing docs (threads 5008913983, 4998881802, 5006099385)
+- 2026-12-22 — T020 done: regression 12 live parity and owner-read isolation
