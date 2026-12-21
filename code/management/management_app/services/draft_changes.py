@@ -56,6 +56,38 @@ def _words(name: str) -> str:
     return re.sub(r"(?<!^)([A-Z])", r" \1", name).lower()
 
 
+def _ordinary(graph: Document) -> dict[str, str]:
+    return {
+        agent["agentId"]: agent.get("communityId")
+        for agent in graph.get("agents", [])
+        if agent.get("role") == "ordinary"
+    }
+
+
+def _layout(live: Document, mine: Document, result: Document) -> Document:
+    """Keep live positions; drop or move only those of nodes the resolved graph removes or moves."""
+    layout: Document = copy.deepcopy(live["layout"])
+    kept = {community["communityId"] for community in result["communities"]}
+    removed = {community["communityId"] for community in live.get("communities", [])} - kept
+    layout["communities"] = [row for row in layout["communities"] if row["nodeId"] not in removed]
+    rows = layout["agentsByCommunity"]
+    for community in removed:
+        rows.pop(community, None)
+    before, after = _ordinary(live), _ordinary(result)
+    changed = {agent for agent, community in before.items() if after.get(agent) != community}
+    for community in list(rows):
+        rows[community] = [row for row in rows[community] if row["nodeId"] not in changed]
+        if not rows[community]:
+            del rows[community]
+    own = mine.get("layout", {}).get("agentsByCommunity", {})
+    for agent in sorted(changed & after.keys()):
+        community = after[agent]
+        position = next((row for row in own.get(community, []) if row["nodeId"] == agent), None)
+        if position is not None:
+            rows.setdefault(community, []).append(copy.deepcopy(position))
+    return layout
+
+
 def reconcile(
     base: Document, mine: Document, live: Document, choices: Document | None = None
 ) -> tuple[Document, Document]:
@@ -105,6 +137,7 @@ def reconcile(
         or any(v not in ("mine", "live") for v in choices.values())
     ):
         raise ValueError("invalid_draft_choices")
+    result["layout"] = _layout(live, mine, result)
     return result, conflicts
 
 

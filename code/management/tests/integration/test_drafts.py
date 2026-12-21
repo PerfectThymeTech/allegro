@@ -22,6 +22,7 @@ from management_app.security import DraftScope
 from tests.contract.test_drafts import command, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
 from tests.contract.test_drafts import draft_api as draft_api
+from tests.integration.test_configuration_persistence import stored_by_earlier_release
 from tests.unit.test_security import ORIGIN
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -577,6 +578,51 @@ def test_update_cannot_leave_a_dangling_agent(draft_api, validator):
     update = command(review, action="update", choices={})
     assert client.put(path, headers=auth, json=update).status_code == 422
     assert writer.container.items == before
+
+
+def test_update_drops_the_position_of_an_agent_the_draft_deleted(draft_api, validator, graph_v2):
+    client, access, _ = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    writer = GuardedConfigurationRepository(access.authority.container, validator)
+
+    async def publish_live(graph):
+        _, etag = await writer.read_active()
+        published, _ = await writer.publish(graph, if_match=etag, actor_id="manager")
+        # Only a revision from before positions moved to the browser still carries them.
+        stored_by_earlier_release(writer.container, published["id"], layout=graph["layout"])
+
+    asyncio.run(publish_live(graph_v2))
+    base = client.get(path, headers=auth).json()
+    mine = copy.deepcopy(base["graph"])
+    rows = mine["layout"]["agentsByCommunity"]
+    entries = {community["entryAgentId"] for community in mine["communities"]}
+    victim = next(
+        row["nodeId"]
+        for positions in rows.values()
+        for row in positions
+        if row["nodeId"] not in entries
+    )
+    mine["agents"] = [agent for agent in mine["agents"] if agent["agentId"] != victim]
+    mine["relationships"] = [
+        edge
+        for edge in mine["relationships"]
+        if victim not in {edge.get("sourceAgentId"), edge.get("targetAgentId")}
+    ]
+    for community, positions in rows.items():
+        rows[community] = [row for row in positions if row["nodeId"] != victim]
+    assert client.put(path, headers=auth, json=command(base, graph=mine)).status_code == 200
+    live = copy.deepcopy(base["graph"]) | {"conversationSettings": {"idleTimeoutSeconds": 60}}
+    asyncio.run(publish_live(live))
+    review = client.get(path + "/review", headers=auth).json()
+    assert review["updateRequired"] and not review["conflicts"]
+    response = client.put(path, headers=auth, json=command(review, action="update", choices={}))
+    assert response.status_code == 200
+    updated = response.json()["graph"]
+    assert updated["conversationSettings"] == {"idleTimeoutSeconds": 60}
+    assert victim not in {agent["agentId"] for agent in updated["agents"]}
+    assert updated["layout"]["agentsByCommunity"] == rows
+    assert updated["layout"]["communities"] == live["layout"]["communities"]
 
 
 def test_overlap_is_scoped_and_never_includes_expired_keys(draft_store, configuration_graph):

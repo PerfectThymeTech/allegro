@@ -108,6 +108,48 @@ def test_rebased_prompt_keeps_edit_time_when_live_renames_agent(graph_v2):
     assert change.edited_at == first.edited_at
 
 
+def test_reconcile_reconciles_layout_only_for_deleted_or_moved_nodes(graph_v2):
+    from management_app.services.draft_changes import reconcile
+
+    graph_v2["agents"].append(
+        {**graph_v2["agents"][3], "agentId": "agent-alpha-mover", "name": "Mover"}
+    )
+    alpha = graph_v2["layout"]["agentsByCommunity"]["community-alpha"]
+    alpha.append({"nodeId": "agent-alpha-mover", "x": 480, "y": 0})
+    mine, live = copy.deepcopy(graph_v2), copy.deepcopy(graph_v2)
+    mine["agents"] = [a for a in mine["agents"] if a["agentId"] != "agent-alpha-peer"]
+    mine["relationships"] = []
+    mover = next(a for a in mine["agents"] if a["agentId"] == "agent-alpha-mover")
+    mover["communityId"] = "community-beta"
+    own = mine["layout"]["agentsByCommunity"]
+    own["community-alpha"] = [own["community-alpha"][0]]
+    own["community-beta"] = [{"nodeId": "agent-alpha-mover", "x": 9, "y": 9}]
+    live["conversationSettings"] = {"idleTimeoutSeconds": 60}
+    live["layout"]["communities"][1]["x"] = 300
+
+    result, conflicts = reconcile(graph_v2, mine, live, {})
+    assert not conflicts
+    assert result["layout"] == {
+        "communities": live["layout"]["communities"],
+        "agentsByCommunity": {
+            "community-alpha": [{"nodeId": "agent-alpha", "x": 0, "y": 0}],
+            "community-beta": [{"nodeId": "agent-alpha-mover", "x": 9, "y": 9}],
+        },
+    }
+
+    del own["community-beta"]
+    live["layout"]["agentsByCommunity"]["community-alpha"].append(
+        {"nodeId": "agent-unknown", "x": 1, "y": 1}
+    )
+    result, _ = reconcile(graph_v2, mine, live, {})
+    assert result["layout"]["agentsByCommunity"] == {
+        "community-alpha": [
+            {"nodeId": "agent-alpha", "x": 0, "y": 0},
+            {"nodeId": "agent-unknown", "x": 1, "y": 1},
+        ]
+    }
+
+
 def test_duplicate_targets_and_unzoned_stamps_fail_closed(configuration_graph):
     with pytest.raises(ValueError):
         compare({}, configuration_graph, actor="owner", now=NOW.replace(tzinfo=None))
