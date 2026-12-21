@@ -86,3 +86,5 @@ on the human's behalf.
 - 2026-12-21 — implement session: T008–T009 (Phase 5: US3 — review End and start fresh)
 - 2026-12-21 — T008: eight red cases before implementation; 209 focused tests passed after the fixture End and receipt fence, prompt media disposal and read-only/purge changes. Check passed (1252 passed, 5 skipped); Test passed (1154 backend plus management). No shipped change.
 - 2026-12-21 — T009: chooser journey failed first; 211 focused cases passed with both directions, fresh IDs and consent, Cancel/Escape, duplicate confirmations and delayed/missing receipts. Check passed (1252 passed, 5 skipped); Test passed (1154 backend plus management). Synthetic host only.
+- 2026-12-21 — Phase 5 complete (7cacd0f8, fddcaec9). Main current, draft SDD check passed. Secret scans clean; CodeQL skipped test-only changes. T010–T011 still require isolation and rollback proof including int, guidance and full verification. No shipped activation; CI and independent reviews remain required.
+- 2026-12-21 — paused after T009: session time budget
