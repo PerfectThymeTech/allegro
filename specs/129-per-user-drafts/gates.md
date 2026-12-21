@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 13
+review_rounds: 14
 updated: 2026-12-21
 ---
 
@@ -168,3 +168,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — review round 12: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
 - 2026-12-21 — T018 done (56bd6406): DraftRecovery host task built unstarted by compose_synthetic_drafts on one injected clock; metadata-only revision reads; 2 s attempts, 60 s passes, overrun/at_risk/unavailable alerts; DisposableAuditSink marker required (thread 5005503070). 60 recovery regressions pass; ruff and mypy clean. Merged origin/main beb80d51 cleanly.
 - 2026-12-21 — review round 13: 0 applied, 0 rejected, 1 escalated
+- 2026-12-21 — review round 14: 0 applied, 0 rejected, 2 escalated
