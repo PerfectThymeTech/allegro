@@ -464,7 +464,11 @@ def test_fresh_regrant_after_revocation(draft_api, validator, expired):
 @pytest.fixture(params=["local", "double"])
 def draft_store(request, validator, draft_environments):
     env = draft_environments[0]
-    container = env.container if request.param == "double" else SyntheticPartition(clock=env.clock)
+    container = (
+        env.container
+        if request.param == "double"
+        else SyntheticPartition(clock=env.clock, environment_ref=env.environment_ref)
+    )
     writer = GuardedConfigurationRepository(container, validator)
     owner = env.owners[0]
     scope = DraftScope(env.environment_ref, owner.tenant_id, owner.actor_id, "session")

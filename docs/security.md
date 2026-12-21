@@ -536,8 +536,11 @@ Committed receipts can outlive their owner's access, so the disposable host
 also delivers them itself (FR-009). One recovery task per fixture runs a pass at
 start and then every 300 seconds. Only `compose_synthetic_drafts` builds it, over
 a `SyntheticPartition` and an audit sink marked disposable, and it is returned
-unstarted. The live composition never imports it, and the browser host never
-starts it.
+unstarted. Before mounting any route, the builder also requires the partition
+to declare the same environment reference as the host's draft authority, and
+it refuses an app that already serves `/v2/configuration`, anything at or
+beneath `/draft/v1`, or a mount that covers that namespace. The live
+composition never imports the task, and the browser host never starts it.
 
 - **Identity binding.** The task takes the environment and tenant that the
   host's draft access binds at build time. Each attempt rereads the receipt and

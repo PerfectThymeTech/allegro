@@ -569,6 +569,8 @@ class SyntheticPartition:
 
     items: dict[str, Document] = field(default_factory=dict, repr=False)
     clock: Callable[[], float] = field(default=time.time, repr=False)
+    # The disposable environment this partition belongs to; the draft host must match it.
+    environment_ref: str | None = None
     guarded: bool = field(default=False, init=False)
     initialized: bool = field(default=False, init=False)
     setup: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)

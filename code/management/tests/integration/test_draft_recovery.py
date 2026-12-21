@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import pytest
 from azure.cosmos.exceptions import CosmosBatchOperationError
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException
 
 from management_app.adapters.audit_repository import DisposableAuditSink
 from management_app.adapters.configuration_repository import (
@@ -45,10 +45,24 @@ AUDIT_SECONDS = 3600
 P, B, T = 300, 60, 2
 
 
+def served(app):
+    """Every served path, including those of included routers."""
+    paths = set()
+    for route in app.routes:
+        contexts = getattr(route, "effective_route_contexts", None)
+        items = contexts() if callable(contexts) else [route]
+        paths |= {getattr(item, "path", None) for item in items}
+    return paths
+
+
 @pytest.fixture(params=["local", "double"])
 def recovery_store(request, validator, configuration_graph, draft_environments):
     env = draft_environments[0]
-    container = env.container if request.param == "double" else SyntheticPartition(clock=env.clock)
+    container = (
+        env.container
+        if request.param == "double"
+        else SyntheticPartition(clock=env.clock, environment_ref=env.environment_ref)
+    )
     writer = GuardedConfigurationRepository(container, validator)
     asyncio.run(writer.initialize(configuration_graph, actor_id=env.owners[0].actor_id))
     scopes = [
@@ -818,6 +832,82 @@ def test_builder_refuses_unsafe_parameters_sinks_repositories_and_clocks(
     assert drafts.recovery.environment_ref == env.environment_ref
     assert drafts.recovery.tenant_id == env.owners[0].tenant_id
     assert drafts.recovery._task is None
+
+
+def test_builder_binds_authority_and_partition_to_one_environment(
+    security, draft_environments, validator, configuration_graph
+):
+    identity, _ = security
+    one, two = draft_environments
+    identity.sessions.clock = one.clock
+
+    def repository_over(container):
+        writer = GuardedConfigurationRepository(container, validator)
+        asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
+        return DraftRepository(writer, one.clock, 3600, AUDIT_SECONDS)
+
+    unbound = SyntheticPartition(clock=one.clock)
+    for authority, container in ((two, one.container), (one, two.container), (one, unbound)):
+        app = FastAPI()
+        with pytest.raises(ValueError, match="isolated_draft_host_required"):
+            compose_synthetic_drafts(
+                app,
+                DraftAccess(identity=identity, authority=authority),
+                repository_over(container),
+                RecoverySink(manual=one.manual),
+                one.manual,
+            )
+        assert not any(path.startswith("/draft") for path in served(app))
+    app = FastAPI()
+    drafts = compose_synthetic_drafts(
+        app,
+        DraftAccess(identity=identity, authority=one),
+        repository_over(one.container),
+        RecoverySink(manual=one.manual),
+        one.manual,
+    )
+    assert drafts.recovery.partition is one.container
+    assert {"/draft/v1", "/draft/v1/review"} <= served(app)
+
+
+@pytest.mark.parametrize(
+    "existing",
+    [
+        "/draft/v1",
+        "/draft/v1/review",
+        "/draft/v1/anything/else",
+        "/v2/configuration",
+        "mount",
+        "router",
+    ],
+)
+def test_builder_refuses_any_route_in_the_draft_namespace(recovery_store, draft_access, existing):
+    repo, env, _ = recovery_store
+    app = FastAPI()
+    if existing == "mount":
+        app.mount("/draft", FastAPI())
+    elif existing == "router":
+        nested = APIRouter(prefix="/draft")
+        nested.add_api_route("/v1/review", lambda: {"unguarded": True})
+        app.include_router(nested)
+    else:
+        app.add_api_route(existing, lambda: {"unguarded": True})
+    before = list(app.routes)
+    with pytest.raises(ValueError, match="isolated_draft_host_required"):
+        compose_synthetic_drafts(
+            app, draft_access, repo, RecoverySink(manual=env.manual), env.manual
+        )
+    assert app.routes == before
+
+
+def test_builder_keeps_unrelated_routes(recovery_store, draft_access):
+    repo, env, _ = recovery_store
+    app = FastAPI()
+    for path in ("/draft/v10", "/drafts", "/health"):
+        app.add_api_route(path, lambda: {})
+    app.mount("/static", FastAPI())
+    compose_synthetic_drafts(app, draft_access, repo, RecoverySink(manual=env.manual), env.manual)
+    assert {"/draft/v10", "/drafts", "/health", "/static", "/draft/v1"} <= served(app)
 
 
 def test_pass_alerts_carry_only_a_bounded_count(caplog):

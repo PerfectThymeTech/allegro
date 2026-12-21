@@ -345,7 +345,7 @@ def draft_environments():
             self.manual = ManualClock(start.timestamp())
             # The repository, partition and recovery task all read this one clock.
             self.clock = self.manual.now
-            self.container = ContainerDouble(clock=self.clock)
+            self.container = ContainerDouble(clock=self.clock, environment_ref=reference)
             self.grants = {(owner.tenant_id, owner.actor_id) for owner in owners}
             self.listeners = []
 

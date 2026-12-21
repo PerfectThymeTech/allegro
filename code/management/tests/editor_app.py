@@ -222,7 +222,7 @@ if fixture.get("synthetic_drafts") is True:
             self.documents[body["id"]]["_ts"] = int(time.time())
             return result
 
-    partition = SyntheticPartition()
+    partition = SyntheticPartition(environment_ref=FixtureAuthority.environment_ref)
     sink = FixtureAudit()
     repository = GuardedConfigurationRepository(partition, validator)
     # The browser host never starts recovery; the system clock only satisfies the builder.

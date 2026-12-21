@@ -22,6 +22,7 @@ import reflex as rx
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from starlette.routing import Mount
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from management_app.adapters.audit_repository import (
@@ -34,6 +35,7 @@ from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.configuration_repository import (
     ContainerPort,
     CosmosConfigurationRepository,
+    SyntheticPartition,
 )
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.mcp import McpTransport
@@ -101,6 +103,38 @@ class SyntheticDrafts:
     recovery: DraftRecovery
 
 
+DRAFT_NAMESPACE = "/draft/v1"
+
+
+def _claims_draft_namespace(route: object) -> bool:
+    """A route at or beneath the draft namespace, the shared editor route, or a mount covering it.
+
+    Included routers are walked through their flattened routes; an unreadable route fails closed.
+    """
+    contexts = getattr(route, "effective_route_contexts", None)
+    if callable(contexts):
+        low = getattr(route, "effective_low_priority_routes", None)
+        nested = [*contexts(), *(low() if callable(low) else ())]
+        return any(
+            _claims_path(getattr(item, "path", None), isinstance(item.original_route, Mount))
+            if hasattr(item, "original_route")
+            else _claims_draft_namespace(item)
+            for item in nested
+        )
+    return _claims_path(getattr(route, "path", None), isinstance(route, Mount))
+
+
+def _claims_path(path: object, mount: bool) -> bool:
+    if not isinstance(path, str):
+        return True
+    if path in {"/v2/configuration", DRAFT_NAMESPACE} or path.startswith(DRAFT_NAMESPACE + "/"):
+        return True
+    if mount:
+        prefix = path.rstrip("/")
+        return not prefix or DRAFT_NAMESPACE.startswith(prefix + "/")
+    return False
+
+
 def compose_synthetic_drafts(
     api: FastAPI,
     access: DraftAccess,
@@ -115,15 +149,17 @@ def compose_synthetic_drafts(
     The recovery task takes its environment and tenant from `access`, never from a caller, and
     is returned unstarted: the fixture that owns the loop starts and stops it.
     """
+    partition = getattr(getattr(repository, "writer", None), "container", None)
     if (
         not isinstance(repository, DraftRepository)
         or not isinstance(access, DraftAccess)
+        or not isinstance(partition, SyntheticPartition)
+        # Authority and partition must come from the same disposable environment.
+        or partition.environment_ref != access.environment_ref
         or not isinstance(sink, DisposableAuditSink)
         or not callable(getattr(sink, "create_item", None))
         or not callable(getattr(sink, "read_item", None))
-        or any(
-            getattr(route, "path", "") in {"/v2/configuration", "/draft/v1"} for route in api.routes
-        )
+        or any(_claims_draft_namespace(route) for route in api.routes)
     ):
         raise ValueError("isolated_draft_host_required")
     # Imported here so that live composition never loads the recovery task.

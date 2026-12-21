@@ -116,6 +116,7 @@ class DraftRecovery:
             or clock.now != repository.clock
             or not isinstance(environment_ref, str)
             or not environment_ref
+            or writer.container.environment_ref != environment_ref
             or not isinstance(tenant_id, str)
             or not tenant_id
         ):
