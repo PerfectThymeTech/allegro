@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 9
+review_rounds: 10
 updated: 2026-12-21
 ---
 
@@ -296,3 +296,4 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-21 — Converge pass 2 after review round 7 on merged head af9f213b (origin/main 598b3461): changes stay within T009, FR-001 and FR-008; all 31 tasks remain checked; no new tasks; spec, plan and tasks unchanged. ci.py check stages: four uv lock --check --offline, pre-commit on the 26 changed paths (lint, format, whitespace, module reachability, secrets, publication guard), validate_environment, Terraform structure and product name passed. code/tools/tests: 1667 passed, 9 skipped, 2 failed; both are host-load subprocess timeouts (verify_failure_gate 45 s, management alert observation 60 s) whose inputs are unchanged since 8a26e83e and which passed individually; CPU was at 56-91% from unrelated processes. tooling/tests is unchanged from main; its 27 local failures include setup-repo.sh cases where /bin/bash can't execute on this Windows host, and the rest weren't triaged. Requires fresh CI and independent reviews on the new head; no live claim, activation or merge.
 - 2026-12-21 — review round 8: 0 applied, 0 rejected, 4 escalated (round limit reached; landed fix 56b83a07 not verified on a69c5170: local pytest denied, no head-checkout CI evidence)
 - 2026-12-21 — review round 9: 2 applied, 0 rejected, 0 escalated. Maintainer decisions r5005846392 and r5005846743: require a proven post-cutoff start before falling back to an older run attempt and reject duplicate restored step identities (FR-008, T009). Eight focused cases failed before the fixes; the final delivery suite passed all 171 cases. Ruff lint and format and strict module checks passed. No changes to approved intent or gates.
+- 2026-12-21 — review round 10: 0 applied, 0 rejected, 1 escalated (r5006115018: triage round limit reached; retained runner time for a cached retry spanning the cutoff, FR-001/FR-008 and T009)
