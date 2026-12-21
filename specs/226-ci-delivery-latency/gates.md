@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 0
-review_rounds: 11
-updated: 2026-12-22
+review_rounds: 12
+updated: 2026-12-21
 ---
 
 # Gate ledger: 226-ci-delivery-latency
@@ -301,3 +301,4 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-22 — Review round 11 (E5006115018) in 3c9c5877: when a retry that is not proven to start after the cutoff follows attempts already verified in a cached slice, those attempts still supply runner demand and the first failure (run 102 keeps 5.08 minutes; run 101 keeps 64.27 minutes and its step failure at 2390 s), while the run stays unfinished with its run gap and no required-result latency or SDD join. Fresh spanning runs, the frozen-retry path and duplicate-step rejection are unchanged. test_cached_retry_spanning_cutoff_keeps_verified_earlier_attempts[102, 101] failed on 7eeeab19 and passes; 22 focused cases for E4999012431, E4999012491, E5004099898, E5004100044 and E5006115018 passed; test_ci_delivery 173 passed; Ruff lint and format clean. Candidate package history job 157045963679 failed closed with publication_input_invalid because the pull_request base 598b3461 was stale while the test merge's first parent was aa156064; main beb80d51 merged in 1c170960 without conflicts. Within T009, FR-001 and FR-008; no gates reopened.
 - 2026-12-22 — converged after 3 pass(es); tests green
 - 2026-12-22 — Converge pass 3 after review round 11 on head 3c9c5877 (origin/main beb80d51 merged): changes stay within T009, FR-001 and FR-008; all 31 tasks remain checked; no new tasks; spec, plan and tasks unchanged. ci.py check passed (uv lock checks, pre-commit with lint, format, runtime and management types, whitespace, strict module reachability, credential-free Terraform, secrets and publication guard; environment, Terraform structure and product name). code/tools/tests: 1830 passed, 11 skipped, 1 failed, 4 errors; the failure is the known 45 s failure-gate subprocess timeout under host load and the errors were a stale local Terraform module install from main's new evaluation-storage module; after an offline lock-verified init all five passed individually. Requires fresh CI and independent reviews on the new head; no live claim, activation or merge.
+- 2026-12-21 — review round 12: 3 applied (verified existing fixes), 0 rejected, 3 escalated. On aa5f3a0a672d, 13 targeted offline delivery regressions passed for E4999012431, E4999012491 and E5006115018; no source or test inputs changed. Round limit reached for three new findings (r5009293227, r5009293260, r5009293315): malformed artifact metadata and two stale PR description statements.
