@@ -28,7 +28,7 @@ Checks from [Project checks](../../.github/workflows/ci.yml) and the
 
 - [X] T002 [P] Add denial tests in `tests/contract/test_drafts.py` and scoped authorization in `management_app/security.py` and `management_app/reflex_security.py` (FR-002–003). Bind session, tenant, actor and environment, recheck entitlement and clear revoked sessions.
   **Test**: stale role, missing authority, forged origin, socket, CSRF or owner, tester and runtime requests yield no data or mutations.
-- [ ] T003 [P] Exercise receipt replay in `tests/integration/test_audit_privacy.py`, then extend `management_app/services/audit.py` and `management_app/adapters/audit_repository.py` for the [data-model.md](data-model.md) command receipt: operation ID, actor, expected version, action, UTC time, outcome, correlation and revision (FR-009).
+- [X] T003 [P] Exercise receipt replay in `tests/integration/test_audit_privacy.py`, then extend `management_app/services/audit.py` and `management_app/adapters/audit_repository.py` for the [data-model.md](data-model.md) command receipt: operation ID, actor, expected version, action, UTC time, outcome, correlation and revision (FR-009).
   **Test**: fixed codes only, identical replay is harmless, divergent replay fails, original audit deadline never moves.
 
 ## Phase 3: US1 — Resume and undo work (P1)

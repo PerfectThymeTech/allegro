@@ -9,12 +9,13 @@ content.
 
 import asyncio
 import json
+from collections.abc import Callable
 from typing import Protocol
 
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from management_app.adapters.configuration_repository import COSMOS_METADATA, Document
-from management_app.services.audit import AuditRecord, validate_retention
+from management_app.services.audit import AuditRecord, DraftReceipt, validate_retention
 from management_app.services.configuration_validation import encoded
 
 
@@ -50,6 +51,68 @@ class LocalAuditRepository:
         return True
 
 
+async def _create_or_read(container: AuditContainer, document: Document) -> Document | None:
+    async with asyncio.timeout(2):
+        try:
+            await container.create_item(body=document, retry_write=0)
+        except CosmosHttpResponseError as error:
+            if error.status_code != 409:
+                raise
+            stored = await container.read_item(
+                item=document["id"],
+                partition_key=document["dayBucket"],
+                initial_headers={"x-ms-consistency-level": "Strong"},
+            )
+            if not isinstance(stored, dict):
+                raise RuntimeError("audit_store_unavailable") from None
+            return stored
+    return None
+
+
+def _audit_fields(stored: Document) -> Document:
+    return {key: value for key, value in stored.items() if key not in COSMOS_METADATA}
+
+
+class DraftAuditRepository:
+    """Append committed receipts in the disposable host without renewing their deadline."""
+
+    def __init__(
+        self, *, container: AuditContainer, retention_seconds: int, clock: Callable[[], float]
+    ) -> None:
+        validate_retention(retention_seconds)
+        self.container = container
+        self._retention = retention_seconds
+        self._clock = clock
+
+    async def append(self, receipt: DraftReceipt) -> bool:
+        receipt = DraftReceipt.model_validate(receipt)
+        now = self._clock()
+        ttl = receipt.remaining_ttl(now, self._retention)
+        document = receipt.model_dump(mode="json") | {
+            "id": receipt.audit_id,
+            "organizationId": "default",
+            "dayBucket": receipt.timestamp.date().isoformat(),
+            "ttl": ttl,
+        }
+        try:
+            stored = await _create_or_read(self.container, document)
+        except Exception:
+            raise RuntimeError("audit_store_unavailable") from None
+        if stored is None:
+            return True
+        # Create-only records expire relative to the original Cosmos write, not the retry.
+        created = stored.get("_ts")
+        if (
+            type(created) is not int
+            or not int(receipt.timestamp.timestamp()) <= created <= int(now)
+            or type(stored.get("ttl")) is not int
+            or _audit_fields(stored)
+            != document | {"ttl": int(receipt.audit_deadline.timestamp()) - created}
+        ):
+            raise AuditIdentityConflict()
+        return False
+
+
 class CosmosAuditRepository:
     def __init__(self, *, container: AuditContainer, retention_seconds: int) -> None:
         validate_retention(retention_seconds)
@@ -64,24 +127,10 @@ class CosmosAuditRepository:
                 "dayBucket": day_bucket,
                 "ttl": self._retention,
             }
-            async with asyncio.timeout(2):
-                try:
-                    await self.container.create_item(body=document, retry_write=0)
-                except CosmosHttpResponseError as error:
-                    if error.status_code != 409:
-                        raise
-                    stored = await self.container.read_item(
-                        item=record.id,
-                        partition_key=day_bucket,
-                        initial_headers={"x-ms-consistency-level": "Strong"},
-                    )
-                    clean = {
-                        key: value for key, value in stored.items() if key not in COSMOS_METADATA
-                    }
-                    if clean != document:
-                        raise AuditIdentityConflict() from None
-                    return False
-            return True
+            stored = await _create_or_read(self.container, document)
+            if stored is not None and _audit_fields(stored) != document:
+                raise AuditIdentityConflict()
+            return stored is None
         except AuditIdentityConflict:
             raise
         except Exception:

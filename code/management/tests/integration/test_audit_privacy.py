@@ -3,9 +3,154 @@
 import asyncio
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
+
+
+@pytest.fixture
+def draft_receipt(draft_environments):
+    from management_app.services.audit import DraftReceipt
+
+    environment, _ = draft_environments
+    environment.advance(timedelta(hours=23, minutes=40))
+    return DraftReceipt(
+        operation_id=f"{environment.now.date()}-{uuid4().hex}",
+        actor_ref=environment.owners[0].actor_id,
+        expected_version=uuid4().hex,
+        action="draft.save",
+        timestamp=environment.now,
+        outcome="success",
+        correlation_id=str(uuid4()),
+        revision_id="revision-" + uuid4().hex,
+        audit_deadline=environment.now + timedelta(hours=1),
+    )
+
+
+@pytest.mark.parametrize("action", ["draft.save", "draft.discard", "draft.update", "draft.publish"])
+def test_draft_audit_replays_only_identical_metadata_until_original_deadline(
+    draft_receipt, draft_environments, action
+):
+    from management_app.adapters.audit_repository import AuditIdentityConflict, DraftAuditRepository
+    from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+    environment, _ = draft_environments
+
+    class ReceiptContainer(AuditContainerDouble):
+        async def create_item(self, *, body, retry_write):
+            created = await super().create_item(body=body, retry_write=retry_write)
+            self.documents[body["id"]]["_ts"] = int(environment.clock())
+            return created
+
+    container = ReceiptContainer()
+    receipt = draft_receipt.model_copy(update={"action": action})
+
+    def reopen():
+        return DraftAuditRepository(
+            container=container, retention_seconds=3600, clock=environment.clock
+        )
+
+    async def scenario():
+        environment.advance(timedelta(minutes=10))
+        assert await reopen().append(receipt) is True
+        original = dict(container.documents[receipt.audit_id])
+        assert original == receipt.model_dump(mode="json") | {
+            "id": "audit-draft-" + receipt.operation_id,
+            "organizationId": "default",
+            "dayBucket": receipt.timestamp.date().isoformat(),
+            "ttl": 3000,
+            "_ts": int(environment.clock()),
+        }
+        environment.advance(timedelta(minutes=20))
+        assert environment.now.date() != receipt.timestamp.date()
+        assert await reopen().append(receipt) is False
+        for change in (
+            {"actor_ref": environment.owners[1].actor_id},
+            {"expected_version": uuid4().hex},
+            {"action": "draft.save" if action != "draft.save" else "draft.update"},
+            {"outcome": "denied"},
+            {"correlation_id": str(uuid4())},
+            {"revision_id": "revision-" + uuid4().hex},
+            {"timestamp": receipt.timestamp + timedelta(seconds=1)},
+            {"audit_deadline": receipt.audit_deadline - timedelta(seconds=1)},
+        ):
+            with pytest.raises(AuditIdentityConflict):
+                await reopen().append(receipt.model_copy(update=change))
+        assert container.documents == {receipt.audit_id: original}
+        container.documents[receipt.audit_id]["ttl"] += 1
+        with pytest.raises(AuditIdentityConflict):
+            await reopen().append(receipt)
+        environment.advance(timedelta(minutes=30))
+        container.documents.clear()
+        with pytest.raises(ValueError, match="draft_audit"):
+            await reopen().append(receipt)
+        assert not container.documents
+
+    asyncio.run(scenario())
+
+
+def test_draft_receipt_rejects_content_and_changed_partition(draft_receipt):
+    from pydantic import ValidationError
+
+    from management_app.services.audit import DraftReceipt
+
+    for field in (
+        "prompt",
+        "summary",
+        "action",
+        "outcome",
+        "operation_id",
+        "actor_ref",
+        "expected_version",
+        "correlation_id",
+        "revision_id",
+    ):
+        with pytest.raises(ValidationError) as error:
+            DraftReceipt.model_validate(draft_receipt.model_dump() | {field: PRIVATE_VALUE})
+        assert PRIVATE_VALUE not in str(error.value)
+    for timestamp in (
+        draft_receipt.timestamp.replace(tzinfo=None),
+        draft_receipt.timestamp - timedelta(days=1),
+    ):
+        with pytest.raises(ValidationError):
+            DraftReceipt.model_validate(draft_receipt.model_dump() | {"timestamp": timestamp})
+
+
+def test_draft_receipt_cannot_extend_reviewed_retention(draft_receipt, draft_environments):
+    from management_app.adapters.audit_repository import DraftAuditRepository
+    from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+    environment, _ = draft_environments
+    container = AuditContainerDouble()
+    repository = DraftAuditRepository(
+        container=container, retention_seconds=3600, clock=environment.clock
+    )
+    extended = draft_receipt.audit_deadline + timedelta(seconds=1)
+    with pytest.raises(ValueError, match="draft_audit"):
+        asyncio.run(
+            repository.append(draft_receipt.model_copy(update={"audit_deadline": extended}))
+        )
+    with pytest.raises(ValueError) as error:
+        asyncio.run(repository.append(draft_receipt.model_copy(update={"action": PRIVATE_VALUE})))
+    assert PRIVATE_VALUE not in str(error.value)
+    assert not container.documents
+
+
+def test_draft_audit_never_confirms_an_unverifiable_duplicate(draft_receipt, draft_environments):
+    from management_app.adapters.audit_repository import DraftAuditRepository
+    from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+    class MissingDuplicate(AuditContainerDouble):
+        async def read_item(self, **kwargs):
+            return None
+
+    repository = DraftAuditRepository(
+        container=MissingDuplicate(), retention_seconds=3600, clock=draft_environments[0].clock
+    )
+    assert asyncio.run(repository.append(draft_receipt))
+    with pytest.raises(RuntimeError, match="audit_store_unavailable"):
+        asyncio.run(repository.append(draft_receipt))
 
 
 def test_recording_action_events_exclude_raw_targets_content_and_errors(caplog):
