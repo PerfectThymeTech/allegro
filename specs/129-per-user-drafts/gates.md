@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 9
+review_rounds: 12
 updated: 2026-12-21
 ---
 
@@ -163,3 +163,6 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — review fixes E5005992644 (owner reads skip expired receipts) and acknowledgement expiry drift (non-extending deadline) in 9062ac73; regressions pass locally
 - 2026-12-21 — review fix E5005847186 in 62385aa7: DraftAccess binds the synthetic authority's revocation to sessions.revoke_actor; revoke-regrant-old-session regression passes (old sessions now get 401 or 403, per plan)
 - 2026-12-21 — T017 done in 06e4d789: global 24-receipt admission (shared locked check in SyntheticPartition and ContainerDouble), typed capacity error re-raised past publish/commit handlers, 503 configuration_unavailable + one overload alert, one editor message for any draft 503, docs; covers E5005502976. Focused tests: test_draft_state, test_drafts (contract), test_draft_recovery, test_configuration_persistence, test_configuration_draft, test_drafts (integration) pass; test_settings startup failures are pre-existing environmental.
+- 2026-12-21 — review round 10: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
+- 2026-12-21 — review round 11: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
+- 2026-12-21 — review round 12: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
