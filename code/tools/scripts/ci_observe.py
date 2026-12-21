@@ -228,6 +228,10 @@ class Recorder:
         try:
             yield counts
             outcome = "success"
+        except SystemExit as error:
+            if error.code in (0, None):
+                outcome = "success"
+            raise
         finally:
             try:
                 elapsed = (self.clock() - start) // 1_000_000

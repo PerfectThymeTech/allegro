@@ -211,6 +211,15 @@ def test_monotonic_phase_counts_and_failed_command_are_preserved(observe, notice
     assert written == ["::notice title=delivery-v1::" + observe.encode(payload)]
 
 
+@pytest.mark.parametrize(("code", "outcome"), [(0, "success"), (None, "success"), (3, "failure")])
+def test_system_exit_outcome_follows_its_exit_code(observe, code, outcome):
+    recorder = observe.Recorder(clock=iter([0, 1_000_000]).__next__)
+    with pytest.raises(SystemExit) as error, recorder.phase("test"):
+        raise SystemExit(code)
+    assert error.value.code == code
+    assert [p["outcome"] for p in recorder.phases] == [outcome]
+
+
 def test_clock_and_write_failures_do_not_change_work_or_leak_input(observe, notice, capsys):
     def broken(*args):
         raise OSError("private")
