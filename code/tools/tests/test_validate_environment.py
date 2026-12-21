@@ -55,7 +55,30 @@ def test_repository_int_environment_is_valid():
 
 def test_no_checked_in_environment_binds_the_shell():
     for path in validator.ENVIRONMENTS.glob("*/*.tfvars.json"):
-        assert "shell_v2" not in json.loads(path.read_text())["app_environment"]["application"]
+        application = json.loads(path.read_text())["app_environment"]["application"]
+        assert not {"shell_v2", "management_shell"} & application.keys()
+
+
+def test_management_shell_requires_exact_selection_and_bound_int(base):
+    selector = "app_environment.application.management_shell"
+    mutate(base, selector, "legacy")
+    assert not problems(base)
+    for value in (None, False, {}, [], "", "V2", " v2", "other", "v2"):
+        mutate(base, selector, value)
+        assert (selector, "invalid_format") in problems(base)
+    mutate(
+        base,
+        "app_environment.application.shell_v2",
+        {
+            "environment_name": "Fixture environment",
+            "environment_description": "Synthetic only",
+            "tenant_display_name": "Fixture organization",
+        },
+    )
+    assert not problems(base)
+    for environment in ("dev", "tst", "prd"):
+        mutate(base, "environment.name", environment)
+        assert (selector, "invalid_format") in problems(base)
 
 
 def test_shell_binding_requires_only_complete_printable_labels(base):

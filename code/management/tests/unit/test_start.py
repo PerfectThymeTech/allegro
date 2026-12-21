@@ -106,9 +106,14 @@ def test_socket_origin_maps_the_scheme() -> None:
     assert socket_origin("http://a.example.net") == "ws://a.example.net"
 
 
-def test_container_mount_is_bound_to_the_prepared_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_container_mount_is_bound_to_the_prepared_tree(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setenv("CALLER_FRONTEND_EXPORT", "v2")
     monkeypatch.setenv("REFLEX_WEB_WORKDIR", "/app/frontends/v2")
+    monkeypatch.setenv(start.PREPARED, "ignored")
+    monkeypatch.setattr(start, "WEB", tmp_path)
+    compiled(tmp_path, LEGACY)
     selected = []
     monkeypatch.setattr(start, "prepare_frontend", selected.append)
     monkeypatch.setattr(start, "apply", lambda: 0)
@@ -117,6 +122,7 @@ def test_container_mount_is_bound_to_the_prepared_tree(monkeypatch: pytest.Monke
     assert selected == [LEGACY]
     assert "CALLER_FRONTEND_EXPORT" not in start.os.environ
     assert start.os.environ["REFLEX_WEB_WORKDIR"] == str(start.WEB)
+    start.require_frontend(LEGACY)
 
 
 def compiled(root: Path, registry: Registry) -> Path:

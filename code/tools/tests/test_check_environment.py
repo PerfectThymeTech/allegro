@@ -305,6 +305,23 @@ def test_display_settings_match_only_the_bound_management_app(case):
     for key, value in {"environment_code": "INT", **labels}.items():
         management.append({"name": "CALLER_" + key.upper(), "value": value})
     assert module.settings_complete(context).status == "pass"
+    application = context.files["app_environment"]["application"]
+    application["management_shell"] = "v2"
+    assert module.settings_complete(context).status == "fail"
+    selector = {"name": "CALLER_MANAGEMENT_SHELL", "value": "v2"}
+    management.append(selector)
+    assert module.settings_complete(context).status == "pass"
+    runtime.append(selector)
+    assert module.settings_complete(context).status == "fail"
+    runtime.pop()
+    selector["value"] = SENTINEL
+    check = module.settings_complete(context)
+    assert check.status == "fail" and SENTINEL not in check.detail
+    selector["value"] = "v2"
+    application["management_shell"] = "legacy"
+    assert module.settings_complete(context).status == "fail"
+    management.pop()
+    assert module.settings_complete(context).status == "pass"
     for item in management[-4:]:
         value = item["value"]
         item["value"] = SENTINEL
@@ -318,6 +335,10 @@ def test_display_settings_match_only_the_bound_management_app(case):
     assert module.settings_complete(context).status == "fail"
     del management[-4:]
     assert module.settings_complete(context).status == "pass"
+    for invalid in ("v2", "V2", SENTINEL):
+        application["management_shell"] = invalid
+        check = module.settings_complete(context)
+        assert check.status == "fail" and SENTINEL not in check.detail
 
 
 def test_recording_bindings_are_checked_even_while_capture_is_off(case):

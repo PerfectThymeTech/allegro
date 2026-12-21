@@ -134,7 +134,10 @@ def editor_asgi(application: rx.App, *, additional_paths: frozenset[str] = froze
 
 def create_app_from_environment() -> ASGIApp:
     """Container entrypoint: local mode is the health-only shell, live mode composes at start."""
+    from management_app.start import require_frontend
+
     settings = Settings()
+    require_frontend(settings.release_registry())
     if settings.mode != "live":
         return app()
     from granian.utils.proxies import wrap_asgi_with_proxy_headers

@@ -42,7 +42,7 @@ from management_app.composition import (
     ManagementTestResources,
 )
 from management_app.models.capabilities import ApprovedCapabilities
-from management_app.page_registry import RELEASE, Registry
+from management_app.page_registry import Registry
 from management_app.security import EntraPolicy
 from management_app.services.recordings import Recordings
 from management_app.settings import Display, LiveSettings, Settings, StartupError
@@ -251,7 +251,7 @@ def build_resources(
 async def build_live_management(
     settings: Settings,
     *,
-    registry: Registry = RELEASE,
+    registry: Registry | None = None,
     credential_factory: Callable[..., Any] | None = None,
     cosmos_factory: Callable[..., Any] | None = None,
     http: httpx.AsyncClient | None = None,
@@ -260,6 +260,17 @@ async def build_live_management(
     """Compose the live management app, or raise `StartupError` with one fixed reason code."""
     from management_app.management_app import create_managed_app
 
+    selected = settings.release_registry()
+    if registry is None:
+        registry = selected
+    elif registry is not selected and (
+        "management_shell" in settings.model_fields_set
+        or credential_factory is None
+        or cosmos_factory is None
+        or http is None
+    ):
+        # Only isolated compositions with no release selector may inject a different registry.
+        raise StartupError("settings_invalid")
     live = settings.live(registry=registry)
     request = management_request(live)
     settings.require_fingerprint(reviewed_fingerprint(live))

@@ -17,7 +17,10 @@ import shutil
 import sys
 from pathlib import Path
 
-from management_app.page_registry import RELEASE, Registry
+from pydantic import ValidationError
+
+from management_app.page_registry import Registry
+from management_app.settings import Settings, StartupError
 
 ORIGIN = re.compile(r"https?://[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(:[0-9]{1,5})?")
 SUFFIXES = {".js", ".html", ".json", ".txt", ".xml", ".map"}
@@ -26,6 +29,7 @@ BAKED = APP / "baked-api-url"
 EXPORTS = APP / "frontends"
 WEB = APP / ".web"
 CLIENT = WEB / "build" / "client"
+PREPARED = "_ALLEGRO_PREPARED_FRONTEND"
 SERVER = (
     "/app/.venv/bin/granian",
     "--interface",
@@ -95,6 +99,26 @@ def prepare_frontend(registry: Registry, exports: Path = EXPORTS, web: Path = WE
     shutil.copytree(root, web, dirs_exist_ok=True)
 
 
+def _active_identity(registry: Registry) -> str:
+    manifest = _manifest(WEB, "v2" if registry.v2 else "legacy")
+    return hashlib.sha256(manifest.encode()).hexdigest()
+
+
+def require_frontend(registry: Registry) -> None:
+    """Bind the factory to the verified, origin-rewritten tree across the server exec."""
+    prepared = os.environ.get(PREPARED)
+    if prepared is None and not registry.v2 and not EXPORTS.exists():
+        return  # Native legacy development has no packaged frontend.
+    try:
+        if os.environ.get("REFLEX_WEB_WORKDIR") == str(WEB) and prepared == _active_identity(
+            registry
+        ):
+            return
+    except OSError, ValueError:
+        pass
+    raise StartupError("settings_invalid")
+
+
 def socket_origin(origin: str) -> str:
     return origin.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
 
@@ -141,12 +165,18 @@ def main() -> None:
     os.environ.pop("CALLER_FRONTEND_EXPORT", None)
     os.environ["REFLEX_WEB_WORKDIR"] = str(WEB)
     try:
-        prepare_frontend(RELEASE)
+        registry = Settings().release_registry()
+    except StartupError, ValidationError:
+        print("settings_invalid", file=sys.stderr)
+        raise SystemExit(2) from None
+    try:
+        prepare_frontend(registry)
     except OSError, ValueError:
         print("frontend_export_invalid", file=sys.stderr)
         raise SystemExit(2) from None
     try:
         apply()
+        os.environ[PREPARED] = _active_identity(registry)
     except Exception:
         print("frontend_origin_invalid", file=sys.stderr)
         raise SystemExit(2) from None
