@@ -79,12 +79,22 @@ counts integral, demand nonnegative and nonzero for each required operation.
   average, **not** a peak rate. Enforce rate
   limits before sending. Record the application backlog drain time from its
   residual capacity using [#119's method](https://github.com/PerfectThymeTech/allegro/blob/177b4eed2327715da713d3336a0c94a0cae5cca9/specs/119-evaluation-foundation/research.md#sizing-by-model).
-- Price capped tokens and Language transactions (including abandoned calls),
-  summing CI `model_calls` and application `backlog_cases` **after** pricing
-  each independently. Per case charge that workload's `k` at the per-thousand
-  token rate divided by 1,000 plus its document maximum times the sum of its
-  detection and PII maxima per case at the transaction rate. Backlog includes
-  permitted retries; never reduce either count for failed or abandoned work.
+- Keep `Sizing.prices.per_language_transaction` as the existing field, but
+  require a dated positive rate **per started 1,000-character text record**
+  for each operation, conservative for both features. For each submitted
+  document of positive billable length `n`, charge `ceil(n / 1000)` separately.
+  Never round the combined length. Use the reviewed per-document upper bound,
+  not payload bytes, tokens, or a truncated input. If the unit or maximum
+  cannot be established, reject the estimate.
+- For each workload separately let `m` be its `Sizing.maxima` and set
+  `records = m.documents * ceil(m.document_chars / 1000)`. Its per-case
+  floor is `k * per_thousand_tokens / 1000 + records * (m.detection_per_case
+  + m.pii_per_case) * per_language_transaction`. Multiply the CI floor by
+  `schedule.model_calls` and the application floor by `schedule.backlog_cases`,
+  then sum. Include permitted application retries, failed and abandoned
+  calls in those maxima. Do not change call counts, rate limits or settlement.
+  Bind the billing basis as well as inputs in the sizing fingerprint so
+  an old document-priced approval cannot silently survive a unit change.
   Compare exact decimal amounts without rounding down. Add once the
   active replica CPU/memory, control operations and telemetry. Separately
   include residual replica rate × time until actual shutdown, continuing
@@ -152,6 +162,28 @@ Compare the same canonical snapshot against authenticated fresh observations
 at both checks. Observation freshness and provenance are verified separately
 from the stable digest. Missing, extra, stale, ambiguous or unreadable evidence
 denies preservation. A plan alone cannot establish external state.
+
+## Restart continuity
+
+`Continuity.scope` identifies the protected deployment version, environment,
+controller identity, job, slot and promoted release. `Continuity.version`
+binds the authoritative latest generation, exact Blob ETag and lease identity.
+`Continuity.state_digest` binds the complete canonical stored record before
+any derived transitions: fence, owners, used dispatches and cancellations,
+freeze, charges, rate history, operation and attempt, host, pending calls,
+receipt, decision and cleanup. `Continuity.freshness` binds this verifier's
+one-use challenge and bounded validity. Require all four from an independent,
+deployment-owned authenticated observation, never from the slot or caller.
+These are logical offline inputs, not new secrets, stored fields or a live API.
+
+`Execution.operation_ack` denotes evidence of a completed write for the
+exact job, binding, fence, original owner, operation/attempt and host.
+Distinguish this from proof that the observed state is **current** and
+from permission to work. A visible write, host ID, process-local cache or
+digest stored alongside the same replayable state proves neither independent
+freshness nor successful acknowledgement. Keep the original owner immutable.
+Use [restart rules](contracts/evaluation.md#restart-admission-and-cleanup)
+for direct and asynchronous starts. No new persistence authority is selected.
 
 ## Execution and result
 

@@ -1,6 +1,6 @@
 # Implementation Plan: Protected synthetic evaluations on Azure
 
-**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-18 | **Spec**: [#192](spec.md)
+**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-21 | **Spec**: [#192](spec.md)
 
 ## Implementation and deployment boundaries
 
@@ -16,7 +16,7 @@ process, not the [ordinary deployment checks](quickstart.md#protected-deployment
 
 | Stage | Dependency and outcome |
 | --- | --- |
-| Build and test | #193 is the implementation PR for #192. T060–T071 are prior work. Only after fresh approval of the revised design, T072–T077 and all proposed review deferrals (or completed reviews under the normal path), test and implement the disabled corrections with fixtures, simulated APIs, clocks and mocked providers. No live tenant, published digest, workflow merge, T033 or T046 needed. |
+| Build and test | T001–T082 are prior work. Only after a human approves the [pass 15 delta](#pass-15-offline-delta), T083–T087 and review timing, implement the disabled corrections using simulated APIs, clocks and mocked providers. No live tenant, published digest, workflow merge, T033 or T046 needed. |
 | Merge disabled | Prove the [inactivity and rollback matrix](quickstart.md#disabled-increment-proof) against the final candidate and current base. Require convergence, passing checks, independent code and spec reviews, resolution of findings and human merge. No approval here authorizes merge. |
 | First affected operation | Before any evaluation publication, affected live planning, provisioning, deployment, qualification or activation, whichever comes first, complete all deferred reviews on the resulting revision and resolve findings. Obtain separate human authorization for each action. |
 | Deliver | Shared workflow wiring needs its own reviewed PR under XIII. Test the caller contract here; do not depend on that PR to finish default-off code. Before use require the merged trusted caller and merged helpers. Before deployment a second authorized user reviews actual controller code, separate pinned promotion, external exposure and effective scoped rights. This review is outstanding. |
@@ -49,7 +49,7 @@ through a separately reviewed change. Smoke never clears live T033.
 
 ## Constitution Check
 
-**Enhanced track (constitution 6.0.0, I/X/XI/XIII).** This revision changes
+**Enhanced track (constitution 7.0.0, I/X/XI/XIII).** This revision changes
 infrastructure delivery and a trust boundary with material cost. The
 [previous design](https://github.com/PerfectThymeTech/allegro/tree/447c02c/specs/192-azure-synthetic-evaluation)
 and [its approval](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7752009201)
@@ -81,8 +81,9 @@ is part of this design approval.
 | X, XI, XIII, XIV, XVI | One feature directory. Dedicated workflow delivery required; no changes to shared assets here or to #119 artifacts. Independent reviews, fresh post-analysis approval and human merge. |
 | XVIII | Smoke validates plumbing only. Preserve #119 FR-033/SC-014, privacy and release gates. |
 
-The [prior deferral](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656)
-does not transfer to the revised scope. Reuse the existing
+Retain [prior decisions](gates.md#proposed-review-deferral) for unchanged
+work at `6ca46eab`. No prior approval covers changed cost or restart trust.
+Reuse the existing
 root, protected review, controller and private record, with no new permissions,
 shared workflow edits or changes to other features. Missing provider evidence
 blocks provisioning even after implementation approval. Separate approvers
@@ -205,10 +206,56 @@ overrides, and workspace-wide result reads expose unrelated logs. See
 
 ## Mandatory offline corrections
 
+### Pass 15 offline delta
+
+The [two answers](spec.md#session-2026-12-21) settle the design direction
+only. No changes to environment inputs, issuance of privileges, real
+authentication wiring, shared workflows or operations. No merge check moves.
+
+1. **Cost (FR-004/005).** Replace the document multiplier in Python `_cost`
+   and Terraform `cost_per_case` with the same [per-document ceiling](data-model.md#capacity-and-cost).
+   Keep exact arithmetic, existing field names and exposure accounting. Include
+   a fixed billing-basis version in the trusted sizing fingerprint computation,
+   not a caller switch. Require refreshed pricing evidence and a new fingerprint
+   and configuration review even when the nominal price is unchanged.
+   Understatement blocks plan and apply; never silently reuse old approval.
+2. **Restart (FR-016/019/020).** Use an injected, deployment-owned verifier
+   independent of the slot, controller and candidate. It supplies authenticated
+   current-version evidence for [restart admission](contracts/evaluation.md#restart-admission-and-cleanup).
+   No production proof source is established; fail closed without one.
+   Do not extend the Blob lease protocol, trust an in-record digest alone,
+   add a store, grant access, or reinitialize state at boot. Replayed
+   cancellation, a split write or unverifiable freshness could otherwise
+   duplicate work. Quarantine preserves pending charges and the original
+   failure deadline; never use timeout as an unlock.
+3. **Acknowledgement and late conflict.** Preserve the original controller's
+   acknowledgement barrier for work. Independently confirmed binding evidence
+   on recovery authorizes at most named cleanup, never resumed evaluation.
+   Retire only the completed observation's own marker under a conditional
+   write. A conflicting name cannot replace the stored target, suppress its
+   eligible Stop or release the slot. Verify exact Stop and no resend after
+   uncertain transmission.
+4. **Profile boundary.** Preserve the reviewed suite protocol and smoke-only
+   worker. Require profile-to-target agreement before simulated publication;
+   refuse absent or mismatched target evidence. Positive suite cases use
+   separate offline doubles only. #252 owns the real evaluator and exact
+   live T033. Do not introduce a suite implementation, rely on OCI labels
+   as provenance or reject the suite contract globally.
+
+**Recovery and owners.** Keep admission frozen on proof loss or stale pricing.
+The platform cost owner must replace the rate evidence; Azure identity and
+delivery owners must independently establish the authoritative source,
+freshness and recovery protocol before any real use. Evaluation/privacy
+owners verify target isolation and no payload disclosure. Roll back only
+the disabled source under review, never to an underpriced active binding
+or earlier slot. Restore no authority by reverting. Uncertain state requires
+owner reconciliation, continued quarantine and cost monitoring. See the
+[finding assessment](research.md#pass-15-assessment) and [offline verification](quickstart.md#pass-15-regressions).
+
 ### Review decisions of 2026-12-18
 
-Implement the [five decisions](spec.md#session-2026-12-18) only after
-renewed approval. The [contract](contracts/evaluation.md) separates
+The [five earlier decisions](spec.md#session-2026-12-18) remain in force
+except as explicitly revised above. The [contract](contracts/evaluation.md) separates
 deployment initialization from boot, artifact provenance from dispatch
 authority, and a receipt from a successful exit. Use the existing private
 slot and protected deployment review, not a second store or a new grant.

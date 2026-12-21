@@ -43,7 +43,13 @@ hosted Terraform caller, normal image publishing or ordinary PR CI.
    target selected by the reviewed manifest (independent smoke or #252
    synthetic application, never a dispatch-supplied path or command)
    from that SHA with a reviewed digest-pinned base and
-   bounded context. No Azure/OIDC, secrets, writable repository or packages
+   bounded context. The #192 smoke target must reject `suite`; never infer
+   support from profile labels, a hash or an accepted mock receipt. Only
+   the separately reviewed #252 suite target could satisfy `suite`. Without
+   independent evidence binding target, profile, revision, fixture, calls
+   and artifact digest, refuse publication and promotion. No live proof
+   adapter or suite image is supplied here.
+   No Azure/OIDC, secrets, writable repository or packages
    permissions, privileged cache reuse or host mounts for candidate code. Pass a
    single bounded immutable OCI artifact to a clean publisher by exact workflow
    run, attempt, artifact ID and checksum. Never source files from the archive.
@@ -94,6 +100,11 @@ For a deployment:
   confirmation tied to review of this plan and release, not merely presence of
   any reviewer rule. Restrict approving reviewers to the owner group and prohibit
   self-approval or bypass. Fail closed if proof cannot be established.
+- Apply [started-record pricing](../data-model.md#capacity-and-cost) to
+  both workloads with newly reviewed evidence at plan and immediately before
+  apply. Reject old billing fingerprints and insufficient exposure with
+  fixed field/category codes only. Neither the saved plan nor successful
+  smoke overrides underpricing. Do not alter the provider-call budget.
 - Require an existing healthy foundation. Enabling or rotating the evaluation
   must not create, update, replace or delete unrelated resources. Reject
   mixed drift. Preserve existing manifest SHA, run, inputs and expiry checks.
@@ -309,11 +320,58 @@ No parsing of a guessed execution field, additional route or permission.
    failed even during observation. A previously accepted operation may
    finish within the same bounds for cleanup only. Persist named stop intent
    immediately on identification; use the existing fenced Stop and exit checks.
-   On recovery, pending resolution becomes failed/quarantined; only a verified
-   intact handle with remaining budget and no uncertain in-flight read may
-   continue cleanup. Never resume work. Missing state, lost replies, ambiguous
+   On recovery, pending resolution becomes failed/quarantined. Only with
+   independent current-state proof, an intact handle, remaining budget and
+   no uncertain in-flight read may the original operation be observed for
+   cleanup. Without proof, no lookup to discover a new name. Never resume
+   work. Missing state, lost replies, ambiguous
    writes or permanent uncertainty keep the slot across restart, maintenance,
    rotation and retirement. No automatic unlock when the budget expires.
+
+### Restart admission and cleanup
+
+This is an offline logical interface, **not** a claim that Blob supplies
+an independent witness. Preserve the deployment-only first lease. Every
+process start is untrusted until proven otherwise, including an apparently
+fresh or idle slot. The verifier must independently authenticate the exact
+[scope, version, state digest and freshness](../data-model.md#restart-continuity).
+The caller, replayable record, proposed deployment and controller high-water
+value cannot attest their own currency.
+
+1. Read the slot under its existing lease. Match an authoritative latest
+   observation to the exact stored bytes, ETag, lease, deployment, job and
+   fence. Verify issuer, intended verifier, one-use challenge and expiry at
+   the decision. Reject missing, stale, replayed or conflicting evidence,
+   even when fence and lease agree. Recheck at the conditional transition;
+   a version change or lost acknowledgement invalidates the proof. Require
+   fresh evidence on recovery and after any continuity loss. No fallback.
+2. Current proof of **idle** permits ordinary checks only, not automatic
+   unfreeze or slot release. An occupied reservation never transfers its
+   original process owner. A process-local acknowledgement protects the
+   original writer while the write is visible but not yet acknowledged.
+   Never reconstruct work authority from visible data. A recovered,
+   independently verified named binding is retained for cleanup only.
+3. Missing or uncertain proof denies new admission, unfreeze, claim,
+   polling for an unknown host, sends, pass and reuse. Preserve the occupied
+   slot, cancellation markers, spending and pending operations. A controller
+   unable to persist a refusal must still deny locally. Never overwrite a
+   suspect snapshot to repair it. The only exception is cleanup of a target
+   already authenticated before loss, with independently verifiable binding,
+   current fence and safe Stop-delivery state. If those checks cannot be
+   made, send nothing and escalate. No Stop from a replayed name alone.
+4. For a late conflicting completion, compare job, binding, fence, owner,
+   handle and exact read attempt. Only that attempt's matching completion
+   may retire its in-flight marker, recompute the operation digest and
+   persist quarantine and Stop intent for the original verified name in
+   one conditional transition. Never clear another read's marker. Identical
+   duplicates are inert; stale results cannot touch a replacement. A conflict
+   does not establish a second target or prove shutdown. Recheck before Stop,
+   retain the existing no-resend rule and require owner reconciliation for
+   unresolved conflict. Preserve any already final verdict.
+5. Only original-process proof of a definitely unsent Start can bypass
+   execution exit checks. No host, an idle-looking restore or a restart
+   cannot establish non-launch. No lease acquisition, repair, enumeration,
+   new access, persisted credentials or automatic retries.
 
 ### Work cutoff and cleanup
 

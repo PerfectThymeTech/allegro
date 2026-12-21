@@ -178,6 +178,46 @@ intact in production and only explicitly injected offline proof sources:
   foundation dependency into each in memory and expect rejection, while
   the explicitly historical decision remains readable.
 
+### Pass 15 regressions
+
+Run the [offline commands](#offline-after-implementation) after approval.
+Use the existing two-call CI / three-case backlog fixture, one document
+per operation, five CI and two application operations per case, and 0.01
+per record. Refresh the fixture's document limits, request-byte allowance,
+dated price evidence and fingerprint so only the tested bound differs.
+
+| CI characters/document | Backlog characters/document | Exact joint floor | Must fail |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 1,000 | 0.44 | 0.439999 |
+| 1,001 | 1,000 | 0.54 | 0.539999 |
+| 1,000 | 1,001 | 0.50 | 0.499999 |
+| 1,001 | 1,001 | 0.60 | 0.599999 |
+
+Require Python and mocked Terraform agreement. Exercise the Python gate
+before planning and again before consuming the same saved plan. Check
+multiple short documents (two 400-character documents cost two records,
+not one), 2,000/2,001, asymmetric detection/PII calls, retries in the
+backlog, abandoned requests, stale pricing and old fingerprints. Maintain
+all request counts, token and fixed costs and separate residual rate.
+
+With independent offline proof and two controller processes, compare fresh
+idle, current occupied, replayed idle, same-fence cancellation rollback,
+missing proof, lost lease, stale challenge, altered binding and version
+change during admission. Only verified idle can reach the ordinary gates.
+No restart may resume a claim or repeat Start. Test direct and asynchronous
+write acknowledgement before, during and after loss. Without continuity,
+only an already independently verified and still-fenced named cleanup can
+proceed. Exercise a matching late conflict with its marker still present,
+an unrelated attempt, repeated reply, lost Stop acknowledgement and a
+replacement fence. Expect no wrong-target Stop, duplicate transmission,
+premature release or new verdict.
+
+Pair the real smoke worker with an attempted suite binding and reject it.
+Check both target substitutions and missing evidence before simulated
+publication and promotion. Exercise suite counts and settlements using
+only a distinct reviewed double; no live suite, token or registry access.
+Repeat the disabled proof on the final integrated revision.
+
 ## Disabled increment proof
 
 Required **before merge**, using only offline fixtures, mocked providers and

@@ -4,7 +4,7 @@ issue: 192
 awaiting: agent
 clarify: passed
 clarify_rounds: 7
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 10
@@ -295,3 +295,4 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — Convergence pass 15: technical scope implemented. Hold for [one material decision](questions.md#q1-offline-cost-and-continuity-decisions). Both Python and Terraform accepted the same 0.44 for CI, backlog and combined 1000/1001-character vectors; do not rely on that estimate. A permissive same-fence snapshot replay lost cancellation on restart, not a demonstrated Blob rollback. Do not change the cost model or continuity authority without a human decision. Existing activation, exact OIDC, independent provenance and publication holds remain. Independent code/spec review, CI and human dispositions required.
 - 2026-12-21 — Convergence pass 15 Q1: @marvinbuss chose A for both at 637b070a in [the decision](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897123265), confirmed [design-only scope](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897448995). Reopened clarification and dependent gates for per-document cost and independent restart proof. Preserve prior decisions for unchanged work, not approval of the delta. No implementation, new authority, publication or live operation.
 - 2026-12-21 — Clarification round 7: both material directions answered by @marvinbuss in 7897123265. Fresh scan clear for offline design; 16/16 checklist unchanged. Real continuity source, build provenance and live roles remain outside this approval.
+- 2026-12-21 — Plan delta: price per started record per document; model independent deployment-owned current-version evidence offline. Preserve original-process work acknowledgement, named-only cleanup and separate smoke/suite targets. T082 fixes and remaining findings assessed in [research](research.md#pass-15-assessment). No new live verifier, grant, storage, identity change, provenance implementation or thread disposition.

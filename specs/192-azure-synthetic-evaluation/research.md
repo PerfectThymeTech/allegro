@@ -4,6 +4,42 @@ Design research, 2026-12-15. No tenant, registry, deployment or live service was
 tested. This is **not** platform-owner evidence. See [the contract](contracts/evaluation.md)
 for the checks that precede any resource creation.
 
+## Pass 15 assessment
+
+Base for this assessment: [PR head `637b070a`](https://github.com/PerfectThymeTech/allegro/commit/637b070a4b77826f1f644ea8b7db8caf88a42c7f)
+including `main` at `4dea47dd`. The [maintainer answer](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897123265)
+selects the direction, not implementation. The [requested reassessment](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897448995)
+does not dispose of any review thread. Earlier proposals below are historical
+where superseded by the [pass 15 delta](plan.md#pass-15-offline-delta).
+
+| Finding | Evidence at the assessed revision | Disposition proposed for approval |
+| --- | --- | --- |
+| [Language units](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4981898138) / [Python](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982477721) | T073 prices CI and backlog separately but `_cost` and `synthetic_evaluation.tf` multiply calls by documents only. Pass 15 reported both validators accepting 0.44 for all four vectors. A read-only repeat of the Python cost component confirmed this. | Apply [Language pricing](https://azure.microsoft.com/en-us/pricing/details/language/) per started record **within each document**, not per request or pooled workload. Reprice and invalidate the former calculation basis. The cost owner must verify current unit rates, actual limits and approval before any affected plan. |
+| [Restart](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982851556) / [non-launch](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4982851636) | T072 checks paired lease/ETag. T082 keeps attempted sends sticky and requires original ownership for definitive non-launch. `Controller.read` starts with `high_water = 0`; a permissive double can replay an older internally consistent same-fence snapshot missing a cancellation. This is not evidence of an Azure rollback. | Preserve those fixes. Require independent current-state evidence even for idle recovery. Same-slot metadata, a larger fence or a bare digest cannot rule out consistent replay. No automatic repair. |
+| [Operation acknowledgement](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4995730841) | `write_operation` and direct Start acknowledge only after the write returns. `owns_start` requires the original process. Existing tests deny a lost acknowledgement and restarted claims. That is intentional; work must not resume. | Distinguish verified durable binding for cleanup from process-local permission to work. A new process cannot derive work authority from a visible host ID. Add current/stale/lost proof cases for direct and asynchronous recovery. |
+| [Conflicting late execution](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4995730871) | `complete_read` quarantines a different name but the already-bound branch does not retire a matching in-flight marker. `stop_due` refuses while that marker exists. The existing conflict test checks retained identity and quarantine, not Stop delivery with the marker still present. | Cover the outstanding marker explicitly. Retire only the matching attempt; request one fenced Stop of the verified original name, never the conflicting one. A different outstanding attempt remains protected. |
+| [Suite versus smoke](https://github.com/PerfectThymeTech/allegro/pull/193#discussion_r4995730894) | T082 rejects inconsistent counts, fixture hashes and profiles even with matching labels. The shipped Dockerfile, `worker` and `supervisor.result` are smoke-only. The reviewed-suite test constructs a signed receipt using doubles, not a running suite image. | Keep two distinct reviewed targets. Require negative cross-target coverage and fail closed before publication or promotion without independent target evidence. The real suite belongs to #252, not #192 or #183. Labels are not trusted build provenance. |
+
+**Offline evidence, not qualification.** At the assessed head, 39 existing
+focused tools cases passed (pricing baselines, original Start, acknowledgement,
+non-launch, replay guards, fixture/profile checks and simulated suite verdict).
+Those checks do not cover the new proof source, per-document rounding or
+conflicting completion with an active marker. The revised tests remain unbuilt.
+
+**Owner decisions still outside the delta.** Azure identity and protected
+delivery owners must agree how an independent verifier observes the latest
+state, authenticates it and survives interrupted writes and restores. No
+production proof source, key, permission or storage service is selected.
+The platform owner must confirm operation scope and response semantics
+under [#250](https://github.com/PerfectThymeTech/allegro/issues/250);
+delivery must establish actual preservation evidence under
+[#251](https://github.com/PerfectThymeTech/allegro/issues/251). The trusted
+publisher and identity owners must independently settle source-to-image
+provenance, immutable OIDC subject, exact workflow SHA, token request host
+and Entra audience. Keep existing refusals, publication holds and review
+requirements. The evaluation/privacy owner retains [#252](https://github.com/PerfectThymeTech/allegro/issues/252)
+target implementation, privacy evidence and exact-revision live T033.
+
 ## Disabled increment assessment
 
 Preliminary comparison on 2026-12-17: `cb6f69e0` against `04be7209`.
