@@ -1,5 +1,52 @@
 # Protected evaluation: decision record
 
+## Increment 1 decisions, 2026-12-22
+
+[Session 2026-12-22](spec.md#session-2026-12-22) reduces this pull request to
+the private evaluation services. Every section after this one is historical
+research for the deferred execution design. Its code is preserved at
+[`97b17a90`](https://github.com/PerfectThymeTech/allegro/commit/97b17a90).
+No tenant, registry or live service was tested for this increment.
+
+### What `main` already provides
+
+- The `int` app environment has the resource group, private endpoint subnet,
+  the `openai`, `cognitive` and `ai_services` private DNS zones, the
+  `private-endpoint` module and the Log Analytics workspace.
+- The runtime model account is in `ai_services.tf`. It has no diagnostic
+  setting, so none is added here.
+- `validate_environment.py` only scans `app_environment` keys for secrets;
+  it doesn't reject unknown keys. No validator change is needed.
+- `check_environment.py` checks the approval of every private endpoint in
+  `environment_manifest.private_endpoints`, so appending the two new
+  endpoints is enough.
+- `terraform_delivery.plan_changes` blocks every deletion unless the plan is
+  a destroy plan. The only exception is the replaceable text deployment.
+
+### Decisions
+
+| Decision | Chosen | Rejected alternatives |
+| --- | --- | --- |
+| Where | New `synthetic_evaluation.tf` in `app_environment`, using the existing module and zones. | A separate root: duplicates the network, DNS and state. |
+| Model | Dedicated AIServices S0 account with `gpt-6-luna` `2026-09-22` Global Standard. | A deployment on the runtime account: it shares quota and the deployment limit (FR-008). |
+| Language | Separate TextAnalytics account. | The model account: Language isn't billed or rate-limited there. |
+| Evidence checks | Terraform preconditions on `terraform_data.synthetic_evidence` (Q1 A). | A Python validator or a new evidence service: more code and a second source of truth. |
+| Freshness | `plantimestamp()` at plan, `timestamp()` at apply. | Plan-time only: a saved plan could be applied after the evidence expires. |
+| Teardown | Remove the object; delivery accepts deleting only these addresses (Q3 A). | A retire mode (rejected by Q3 A); a destroy plan (destroys the whole environment). |
+| Access | None granted. #252 adds its own identity and role assignments. | Grants in this increment: no consumer exists yet. |
+
+### Terraform semantics relied on
+
+- A `precondition` on a resource that every evaluation resource depends on
+  fails the plan before any of them is planned.
+- `timestamp()` is unknown during planning, so a precondition using it is
+  evaluated when the saved plan is applied. `terraform test` can't move the
+  clock between plan and apply, so the apply-time check is covered by this
+  Terraform guarantee and a test showing the plan accepts fresh evidence.
+- `count` and `for_each` on a null object create no instances, so the
+  existing state plans no change.
+## Historical execution research
+
 Design research, 2026-12-15. No tenant, registry, deployment or live service was
 tested. This is **not** platform-owner evidence. See [the contract](contracts/evaluation.md)
 for the checks that precede any resource creation.

@@ -31,10 +31,11 @@
 
 ## Notes
 
-- Three `[NEEDS CLARIFICATION]` markers (FR-002 ownership, FR-004 evidence
-  form, FR-019 execution bounds) go to the first clarify round.
-- The issue fixes some platform constraints as requirements (Terraform root,
-  ARM start and observe, Sweden Central, Global Standard `gpt-6-luna`
-  `2026-09-22`, Azure AI Language). They are recorded as constraints, as the
-  constitution requires Terraform (VIII) and Azure-first hosting (I); the
-  design itself is left to the plan.
+- Revalidated 2026-12-22 for increment 1. No `[NEEDS CLARIFICATION]`
+  marker remains.
+- The spec names Terraform, the `app_environment` root, the services and the
+  model deployment. These are user decisions and platform constraints
+  (Session 2026-12-22, Constitution I and VIII), not design choices.
+- Execution, storage, identities, monitoring, publishing and the #252
+  handoff are deferred and listed under Deferred scope. They stay open
+  under #192.

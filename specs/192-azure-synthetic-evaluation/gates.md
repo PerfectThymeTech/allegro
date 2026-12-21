@@ -1,23 +1,23 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: agent
+awaiting: human
 clarify: passed
-clarify_rounds: 8
+clarify_rounds: 9
 plan: done
 tasks: done
-analyze: passed
-analyze_passes: 12
+analyze: pending
+analyze_passes: 13
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
-converge: in-progress
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 16
-converge_gap_passes: 1
+converge_gap_passes: 0
 review_rounds: 49
-updated: 2026-12-21
-phase: converge
+updated: 2026-12-22
+phase: analyze
 ---
 
 # Gate ledger: 192-azure-synthetic-evaluation
@@ -357,3 +357,5 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — converge pass 16 on head 675e187f (base aa156064): 2 contradicts findings appended as T090 (MEDIUM: terraform-delivery runbook still describes suite releases as admissible after the T086 smoke-only gate) and T091 (LOW: validate_environment synthetic_setting reports unknown controller/job/release/sizing members at nonexistent fields instead of their group); no missing, partial or unrequested gaps; live work held by #250/#251/#300 and #252 deferred per artifacts
 - 2026-12-21 — paused in converge after pass 16: appended T090-T091 wait for a fresh implement session because this session implemented T087
 - 2026-12-21 — review round 49: 0 applied, 0 rejected, 1 escalated
+- 2026-12-22 — scope reduced to Increment 1 (private evaluation AI services in Terraform only) on user direction 2026-12-22; design gates reopened
+- 2026-12-22 — increment 1: clarify scan found nothing after Session 2026-12-22; plan and tasks T101-T112 rewritten (T001-T100 retired, preserved at 97b17a90); analyze pass 13: T106 coverage gap remediated, Q1 (delivery deletion exception) and Q2 open for a human
