@@ -46,6 +46,9 @@ def legend(entries: Sequence[tuple[str, str]]) -> rx.Component:
     """Key the lower solid and upper dashed boundaries to their series names."""
     if not _has_rows(entries, 2) or len(entries) != 2:
         raise ValueError("Expected two legend entries")
+    first, second = (_label(name).strip() for name, _ in entries)
+    if first == second:
+        raise ValueError("Expected distinct series names")
     return cast(
         rx.Component,
         rx.el.ul(
@@ -57,7 +60,7 @@ def legend(entries: Sequence[tuple[str, str]]) -> rx.Component:
                         width="18px",
                         flex_shrink="0",
                     ),
-                    _label(name),
+                    name,
                     display="flex",
                     align_items="center",
                     gap=var("sp-6"),

@@ -18,10 +18,10 @@ from management_app.components import (
 from management_app.components.charts import _scale
 
 
-def _area(lower, upper, peak_index=None):
+def _area(lower, upper, peak_index=None, *, names=("<em>Inbound</em>", "Outbound")):
     return stacked_area(
         ["start", "middle", "end"],
-        [("<em>Inbound</em>", "agent", lower), ("Outbound", "text", upper)],
+        [(names[0], "agent", lower), (names[1], "text", upper)],
         title="Requests",
         subtitle="Per interval",
         summary="Requests by direction",
@@ -123,6 +123,28 @@ def test_legend_validates_names_and_tones_without_echoing_input(entry):
         legend([entry, ("Other", "text")])
     assert "Untrusted" not in str(caught.value)
     assert "url(" not in str(caught.value)
+
+
+@pytest.mark.parametrize("names", [("Voice", "Voice"), (" Voice", "Voice ")])
+@pytest.mark.parametrize(
+    "render",
+    [
+        lambda names: legend([(names[0], "agent"), (names[1], "text")]),
+        lambda names: _area([1, 2, 3], [4, 5, 6], names=names),
+    ],
+    ids=["legend", "stacked_area"],
+)
+def test_duplicate_series_names_are_rejected_without_echoing_input(render, names):
+    with pytest.raises(ValueError) as caught:
+        render(names)
+    assert "Voice" not in str(caught.value)
+
+
+def test_distinct_series_names_keep_original_text_in_legend_and_table():
+    names = (" Inbound ", " Outbound ")
+    rendered = str(_area([1, 2, 3], [4, 5, 6], names=names).render())
+    for name in names:
+        assert rendered.count(name) == 2
 
 
 @pytest.mark.parametrize(
