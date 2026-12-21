@@ -78,14 +78,21 @@ class DraftState(rx.State):
             raise ValueError("draft_host_required")
         return services
 
+    def _current(self, services: EditorServices) -> None:
+        """Authorization may end during an await: recheck it before retaining a response."""
+        session = self.router.session
+        services.guard.authorize(session.session_id, session.client_token)
+
     @rx.event
     async def refresh(self) -> None:
         session = self.router.session
         try:
-            response = await (await self._services()).request(
+            services = await self._services()
+            response = await services.request(
                 session.session_id, session.client_token, "GET", path="/draft/v1"
             )
             response.raise_for_status()
+            self._current(services)
             self._summary(response.json())
         except Exception:
             self._clear_review()
@@ -118,10 +125,12 @@ class DraftState(rx.State):
                 self.blockers = ["Save or reload unsaved edits before reviewing."]
                 return
             session = self.router.session
-            response = await (await self._services()).request(
+            services = await self._services()
+            response = await services.request(
                 session.session_id, session.client_token, "GET", path="/draft/v1/review"
             )
             response.raise_for_status()
+            self._current(services)
             body = response.json()
             self._summary(body)
             if not self.markers:
@@ -185,7 +194,8 @@ class DraftState(rx.State):
             command["choices"] = {row["key"]: row["choice"] for row in self.conflicts}
         session = self.router.session
         try:
-            response = await (await self._services()).request(
+            services = await self._services()
+            response = await services.request(
                 session.session_id,
                 session.client_token,
                 "PUT",
@@ -204,6 +214,7 @@ class DraftState(rx.State):
                 self.blockers = ["Invalid change. Check the saved values and references."]
                 return None
             response.raise_for_status()
+            self._current(services)
             body = response.json()
             if self.outdated:
                 self._summary(body)
@@ -255,6 +266,7 @@ class DraftState(rx.State):
                 | {"action": "discard", "target": target, "confirm": target},
             )
             if response.status_code == 200:
+                self._current(services)
                 self._remember(page, response.json())
                 return SettingsState.load if page == "settings" else ConfigurationEditorState.load
             if response.status_code == 409:

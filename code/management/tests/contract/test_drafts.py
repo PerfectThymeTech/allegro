@@ -379,6 +379,105 @@ def test_draft_socket_rechecks_entitlement_and_revokes_open_sessions(
     assert not environment.container.batches
 
 
+@pytest.mark.parametrize("cause", ["current", "revoked", "expired"])
+@pytest.mark.parametrize("page", ["studio", "settings", "refresh", "review"])
+def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
+    draft_api, monkeypatch, page, cause
+):
+    from types import SimpleNamespace
+
+    import httpx
+
+    from management_app.security import SESSION_SECONDS
+    from management_app.state import configuration_editor, drafts, settings
+    from management_app.state.configuration_editor import ConfigurationEditorState
+    from management_app.state.drafts import DraftState
+    from management_app.state.settings import SettingsState
+
+    client, access, _ = draft_api
+    env = access.authority
+    ticket = access.identity.sessions.issue(env.owners[0])
+    auth = {"Cookie": f"{COOKIE}={ticket.cookie}", "Origin": ORIGIN, "X-CSRF-Token": ticket.csrf}
+    view = client.get("/draft/v1", headers=auth).json()
+    save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+    saved = client.put("/draft/v1", headers=auth, json=save)
+    assert saved.status_code == 200
+    body = client.get("/draft/v1/review" if page == "review" else "/draft/v1", headers=auth)
+    assert body.status_code == 200 and body.json()["changes"]
+    guard = DraftEventGuard(access=access)
+    guard.connect("sid", {"QUERY_STRING": "token=tab", "asgi.scope": request_for(ticket).scope})
+
+    def end_authorization():
+        if cause == "revoked":
+            env.revoke(env.owners[0])
+        elif cause == "expired":
+            env.advance(timedelta(seconds=SESSION_SECONDS + 1))
+
+    async def request(sid, token, method, path="", **keywords):
+        if path == "/v1/status":
+            return httpx.Response(200, json={"status": None})
+        if page in ("refresh", "review"):
+            end_authorization()
+        return httpx.Response(
+            200,
+            json=body.json(),
+            headers={"ETag": view["liveEtag"]},
+            request=httpx.Request(method, ORIGIN + path),
+        )
+
+    services = SimpleNamespace(
+        request=request,
+        guard=SimpleNamespace(authorize=lambda sid, token: guard.authorize("sid", "tab")),
+        reviewed=None,
+    )
+    draft_state = DraftState(_reflex_internal_init=True)
+    editor = SimpleNamespace(dirty=False, busy=False)
+
+    async def editor_get_state(self, owner):
+        end_authorization()
+        return draft_state
+
+    async def draft_get_state(self, owner):
+        return editor
+
+    async def draft_services(self):
+        return services
+
+    for module in (configuration_editor, settings):
+        monkeypatch.setattr(module, "personal_drafts", lambda services: True)
+    for state_class in (ConfigurationEditorState, SettingsState):
+        monkeypatch.setattr(state_class, "_services", lambda self: services)
+        monkeypatch.setattr(state_class, "get_state", editor_get_state)
+    monkeypatch.setattr(DraftState, "_services", draft_services)
+    monkeypatch.setattr(DraftState, "get_state", draft_get_state)
+    monkeypatch.setattr(drafts, "personal_drafts", lambda services: True)
+
+    async def drain(events):
+        async for _update in events:
+            pass
+
+    if page == "studio":
+        state = ConfigurationEditorState(_reflex_internal_init=True)
+        asyncio.run(drain(state.load()))
+        retained = state._draft is not None and state.authorized and state.loaded_revision
+    elif page == "settings":
+        state = SettingsState(_reflex_internal_init=True)
+        asyncio.run(drain(state.load()))
+        retained = bool(state._revision) and not state.error
+    elif page == "refresh":
+        asyncio.run(draft_state.refresh())
+        retained = bool(draft_state.markers)
+    else:
+        asyncio.run(draft_state.review("studio", "pill"))
+        retained = not draft_state.blockers
+    if cause == "current":
+        assert retained and draft_state.markers and draft_state.revision
+        return
+    assert not retained
+    assert not draft_state.markers and not draft_state.revision and not draft_state._views
+    assert "sid" not in guard._connections
+
+
 def fill_pending(container, clock, count, owner="synthetic-owner"):
     from collections import OrderedDict
 

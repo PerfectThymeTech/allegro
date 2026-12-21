@@ -224,12 +224,18 @@ class SettingsState(rx.State):
             status = await self._get("/v1/status")
             if status.status_code != 200:
                 raise ValueError("status_unavailable")
+            saved = None
+            if personal:
+                from management_app.state.drafts import DraftState
+
+                saved = await self.get_state(DraftState)
+                # Authorization may end during an await: recheck it before retaining anything.
+                self._services().guard.authorize(
+                    self.router.session.session_id, self.router.session.client_token
+                )
             if not keep:
                 self._revision = revision.json()
-                if personal:
-                    from management_app.state.drafts import DraftState
-
-                    saved = await self.get_state(DraftState)
+                if saved is not None:
                     self._revision = saved._remember("settings", self._revision)
                 self._etag = revision.headers["ETag"]
                 self.notice_revision = 0

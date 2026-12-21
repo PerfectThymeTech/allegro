@@ -812,15 +812,19 @@ class ConfigurationEditorState(rx.State):
             if response.status_code != 200:
                 raise ValueError("configuration_unavailable")
             body = response.json()
+            saved = None
             if personal:
                 from management_app.state.drafts import DraftState
 
-                body = (await self.get_state(DraftState))._remember("studio", body)
+                saved = await self.get_state(DraftState)
+            # Authorization may end during an await: recheck it before retaining anything.
+            self.actor_ref = services.guard.authorize(sid, token)
+            if saved is not None:
+                body = saved._remember("studio", body)
             self._draft = EditorDraft.from_revision(
                 body, response.headers["ETag"], reviewed=services.reviewed
             )
             self._remember(body, response.headers["ETag"])
-            self.actor_ref = services.guard.authorize(sid, token)
             self.authorized = True
             self.relationship_source = ""
             self.error, self.status, self.errors = "", "", {}
