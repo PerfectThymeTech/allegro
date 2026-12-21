@@ -213,6 +213,10 @@ are local labels, not Azure names. An unavailable serving image is not the confi
 | `wrong-run` | 1 | `binding_invalid` withholds attribution. Do not cite this as a candidate result. |
 | `later-failure` | 1 | `later_failure` overrides matching images. Investigate the later check. |
 
+The replay compares each app template with its pin on every read, including during the health
+wait. A wrong template fails with `image_mismatch` and no recipient rows for that app, even if a
+later sample matches. It is never treated as rollout lag.
+
 Missing, unknown or extra arguments return 2 and print fixed usage on stderr. For a failed
 observation, use the report's reason codes and next steps. For `inactive` or `unhealthy`, check
 the simulated activity and health; for `invalid_evidence`, check the fixture for conflicting

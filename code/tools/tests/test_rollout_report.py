@@ -260,6 +260,39 @@ def test_wrong_template_is_terminal_without_traffic_reads(report, key):
     assert "incomplete" not in result.failures.values()
 
 
+@pytest.mark.parametrize("key", ["runtime", "management"])
+@pytest.mark.parametrize("unhealthy", ["same", "other"])
+@pytest.mark.parametrize("change", [None, "repository", "reference"])
+def test_health_retry_cannot_clear_an_earlier_wrong_template(report, key, unhealthy, change):
+    case = report.make_case("healthy")
+    app = report.APPS[key]
+    retried = key if unhealthy == "same" else ({*report.APPS} - {key}).pop()
+    named = f"{report.APPS[retried]}/revisions/{retried}--1"
+    case.samples[0, named].body["properties"]["healthState"] = "Unhealthy"
+    container = case.samples[0, app].body["properties"]["template"]["containers"][0]
+    expected = container["image"]
+    if change == "repository":
+        container["image"] = expected.replace("allegro", "unreviewed")
+    elif change == "reference":
+        container["image"] = expected[:-1] + "9"
+
+    result = report.evaluate(case)
+    text, status = report.render("healthy", result)
+    # The shared deadline is not extended; only the health wait elapsed.
+    assert result.observed == case.binding.start + timedelta(seconds=10)
+    other = "management | M1" if key == "runtime" else "runtime | R2"
+    assert f"| {other} |" in text
+    if change is None:
+        assert result.passed and status == 0
+        return
+    assert not result.passed and not result.images_ok and status == 1
+    assert f"{key} template: `image_mismatch`" in text
+    assert f"| {key} |" not in text and container["image"] not in text
+    assert f"{key}: expected `{expected}`; serving unavailable" in text
+    assert result.capture.images[key].template_matches is False
+    assert not result.capture.images[key].recipients
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [({"active": False}, "inactive"), ({"healthState": "Unhealthy"}, "unhealthy")],

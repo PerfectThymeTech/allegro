@@ -160,11 +160,13 @@ class Replay:
             ):
                 raise ValueError("binding_invalid")
         self.samples = deepcopy(case.samples)
+        self.expected = {"runtime": binding.runtime, "management": binding.management}
         self.failures: dict[str, str] = {}
         self.seconds = 0.0
         self.seen: dict[tuple[str, str], dict[str, Any]] = {}
         self.latest: dict[str, str] = {}
         self.latest_health: set[str] = set()
+        self.wrong_template: set[str] = set()
 
     def clock(self) -> float:
         return self.seconds
@@ -222,13 +224,17 @@ class Replay:
         if path == app:
             properties = checker.object_at(body, "properties")
             latest = properties.get("latestRevisionName")
+            image = checker.template_image(properties)
             if (
                 not isinstance(latest, str)
                 or not latest.startswith(key + "--")
                 or not checker.REVISION_NAME.fullmatch(latest)
-                or checker.template_image(properties) is None
+                or image is None
             ):
                 raise ValueError
+            # Compare every app read, including health polls: a wrong template is not lag.
+            if not checker.image_matches(self.expected[key], image):
+                self.wrong_template.add(key)
         elif path.startswith(app + "/revisions/"):
             self.check_revision(key, body, path.rsplit("/", 1)[1])
         else:
@@ -330,6 +336,7 @@ def evaluate(case: Case) -> Result:
     health = checker.revisions_healthy(context)
     images = checker.images_running(context)
     health_ok = health.status == "pass"
+    images_ok = images.status == "pass"
     for key, evidence in capture.images.items():
         if key in replay.failures:
             capture.images[key] = checker.ImageEvidence()
@@ -343,6 +350,13 @@ def evaluate(case: Case) -> Result:
             evidence.template_matches and not evidence.recipients
         ):
             replay.failures[key] = "invalid_evidence"
+        if key in replay.wrong_template:
+            # A later matching sample cannot supply recipients after a wrong template.
+            capture.images[key] = checker.ImageEvidence(
+                template_matches=False, latest_diagnostic=evidence.latest_diagnostic
+            )
+            images_ok = False
+            continue
         allowed = {expected[key]}
         if key == "runtime":
             allowed.add(OLD_IMAGE)
@@ -357,7 +371,7 @@ def evaluate(case: Case) -> Result:
         binding.start + timedelta(seconds=replay.clock()),
         case.later_failure,
         health_ok,
-        images.status == "pass",
+        images_ok,
         capture,
         replay.failures,
     )
