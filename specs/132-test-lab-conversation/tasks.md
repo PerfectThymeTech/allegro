@@ -54,7 +54,7 @@ Independent check: cancel and confirm replacement in each direction; inspect the
 ## Phase 6: Cross-cutting verification and guidance
 
 - [X] T010 [P] Complete the [fixture matrix](quickstart.md) in `tests/browser/test_test_lab.py` and `tests/unit/test_frame_components.py` for both themes, keyboard, reduced motion, responsive boundaries, privacy markers, expiry and teardown. Run Check + Test and the quickstart frontend export. Compare packages, registry bindings, exports, server and environment configuration through upgrade and rollback for every row including `int` v2. Require unchanged shipped behavior and no new live effects or sensitive output. Block on missing proof (FR-001–009, SC-001–003).
-- [ ] T011 [P] Update `docs/configuration-guide.md`, `docs/management-frontend.md` and `docs/testing.md` with the isolated page, accessible controls, flow diagram, announcement example, privacy, cleanup/retry and rollback. Docs: valid links and rendered diagram; manually verify guidance distinguishes current Stop from candidate End, contains no activation step and assigns actual device and screen-reader checks to the page owner before release.
+- [X] T011 [P] Update `docs/configuration-guide.md`, `docs/management-frontend.md` and `docs/testing.md` with the isolated page, accessible controls, flow diagram, announcement example, privacy, cleanup/retry and rollback. Docs: valid links and rendered diagram; manually verify guidance distinguishes current Stop from candidate End, contains no activation step and assigns actual device and screen-reader checks to the page owner before release.
 
 ## Dependencies and delivery
 

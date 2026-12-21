@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -93,3 +93,5 @@ on the human's behalf.
 - 2026-12-21 — T010 · SC-001–003: reproduced stale idle draft after tester-only withdrawal; removed the fixture-only session-ID guard on focus. 342 focused tests passed, including 20 theme/motion/width combinations, keyboard/dialog/tabs, private marker checks (URLs, storage, Reflex transport and logs), simulated ten-minute expiry and host teardown. Frontend, Quick, Check (1252 passed, 5 skipped) and Test (1154 backend plus management) passed.
 - 2026-12-21 — T010 · Inactivity evidence for Test Lab page owner (#299): archived 4dea47dd → 9eed406c → 4dea47dd; T010 changes only fixture/tests and ledger/tasks. Byte-identical management wheels (SHA-256 prefix d4b73ec87267; 93 application files, 3 metadata) and release route manifests (3732e28d1df1). All three compiled builds contained Start published test and no lab markers. Docker inputs exclude tests; unchanged application, assets, locks, backend, contracts and infrastructure (tree 3a96157c), including every int binding (only environment, tree c17c0292). No new shipped selector, permission, resource, recording, storage or live effect.
 - 2026-12-21 — T010 · Settings/entry point/frame tests: 148 → 157 → 148 passed. Eight matching browser checks passed on each leg (sign-in, aliases, roles, Text, Stop and departure). Default RELEASE = LEGACY; plain V2, including synthetic INT, retained the published console without fixture opt-in. Missing/partial/invalid/valid labels and mismatched reviews exercised with existing safe refusals or baseline console. Local comparisons only; repeat on packaging/base change. Independent PR reviews and CI remain merge gates; #299 domain decisions still required before activation or affected live work.
+- 2026-12-21 — T011: verified 323 documents and rendered all 113 Mermaid diagrams. Checked the three guides distinguish shipped Stop from fixture End, describe cleanup, retry, privacy and rollback without activation steps, and assign actual device and screen-reader checks to the page owner before release.
+- 2026-12-21 — implementation complete
