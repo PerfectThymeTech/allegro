@@ -1158,7 +1158,8 @@ async def test_paired_latency_and_caller_parity(virtual, mode, measured, timed_t
     for path, values in (("turn", turns), ("frame", frames)):
         assert len(values) == 5
         print(mode, path, "paired p95 ms, spread", values, max(values) - min(values))
-    assert statistics.median(turns) <= 1
+    # SC-003 turn budget amended to 3 ms on 2026-12-21 (research R9); frames stay at 0.1 ms.
+    assert statistics.median(turns) <= 3
     assert statistics.median(frames) <= 0.1
 
 

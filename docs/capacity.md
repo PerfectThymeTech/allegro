@@ -179,6 +179,13 @@ write per model per replica per minute. Recording adds no model dispatch or toke
 
 ### Caller and read latency
 
+**Current budget (amended 2026-12-21).** The median paired p95 increase must be at most
+**3 ms/turn** and **0.1 ms/frame**, with five matched pairs per mode on each of Windows and
+Linux for the exact revision ([decision and evidence](../specs/118-conversation-records/research.md#r9-turn-latency-budget-of-3-ms)).
+The methodology and stored format are unchanged. The results below are kept as recorded:
+the dated results before 2026-12-21 were judged against the earlier 1 ms/turn limit. First
+activation also needs production-representative evidence against both budgets.
+
 **T065, 2026-12-18: not qualified.** The [Ubuntu baseline at `7077972`](https://github.com/PerfectThymeTech/allegro/actions/runs/50301363257/job/155155907933)
 missed all five turn limits. The Windows candidate freezes accumulated answer/work
 facts at each snapshot, reuses unchanged facts and avoids scanning unexpired

@@ -27,8 +27,11 @@ unknown ownership, any new effect or a destructive plan.
 [the separate enforcement work](https://github.com/PerfectThymeTech/allegro/issues/287)
 is in place. Require current evidence on the exact revision for Windows and Linux:
 25 matched pairs per platform, all five modes, caller parity and exact losses, reported
-dispersion and median paired p95 increases at most 1 ms/turn and 0.1 ms/frame in each mode.
-Missing, failed, skipped or stale results do not qualify. Complete independent domain reviews
+dispersion and median paired p95 increases at most 3 ms/turn and 0.1 ms/frame in each mode
+([amended 2026-12-21](../../specs/118-conversation-records/research.md#r9-turn-latency-budget-of-3-ms)).
+Missing, failed, skipped or stale results do not qualify. Before first activation, also meet
+both budgets with production-representative evidence (deployed managed services, two replicas,
+the SC-003 workload); CI test doubles cannot provide it. Complete independent domain reviews
 before any affected live operation or activation, whichever comes first. Require separate
 authorization for each operation, trial and target environment/audience.
 
