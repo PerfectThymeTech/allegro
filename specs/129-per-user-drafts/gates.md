@@ -130,3 +130,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — review round 1: 0 applied, 0 rejected, 4 escalated
 - 2026-12-21 — review round 3: 2 applied, 0 rejected, 0 escalated
 - 2026-12-21 — review round 4: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
+- 2026-12-21 — review corrections (comment 7906425647): lost publish reply reauthorizes only; pending receipts delivered before expired-draft cleanup; discard restores only the agent's layout; pre-midnight views return 409 and reload; re-grant tests before and after expiry. Socket cleanup verified (contract test). r4998881802 needs new authority: awaiting design review, not implemented
