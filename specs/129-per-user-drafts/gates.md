@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-21
 ---
 
@@ -129,3 +129,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — converged after 2 pass(es); tests green
 - 2026-12-21 — review round 1: 0 applied, 0 rejected, 4 escalated
 - 2026-12-21 — review round 3: 2 applied, 0 rejected, 0 escalated
+- 2026-12-21 — review round 4: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
