@@ -75,30 +75,35 @@ of five signed deltas. Reject inconsistent summaries or any median over
   plan the candidate's enabled and off configurations against the same
   current state; refuse with `state` unless they differ only by the runtime
   setting changing in place and neither deletes, imports, hits
-  `prevent_destroy`, or creates or grants a records resource. When the
-  derived setting is off, apply it before ending with any refusal code, even
-  if audience resolution failed. Never refuse that return to off for
-  audience reasons.
-- An environment is enabled when its last successful `app_environment` apply
-  recorded the setting on and the post-apply check confirmed it. At plan and
+  `prevent_destroy`, or creates or grants a records resource. When apply was
+  requested and the derived-off plan passes the existing plan checks, apply
+  it before ending with any refusal code, even if audience resolution failed;
+  otherwise end with the code and no apply. Never refuse that return to off
+  for audience reasons.
+- An environment is enabled while its runtime's live setting is on, read
+  through delivery's existing access in every run; unreadable counts as
+  enabled. Its baseline audience is the fingerprint in the manifest of the
+  apply that turned it on; none means mismatch. At plan and
   immediately before apply of every `app_environment` and
   `bootstrap` delivery to an environment that is enabled or being enabled,
   independently resolve every reach source in the activation policy from the
   saved plan, Terraform state and the existing Graph `Application.Read.All`
   read. Compare the runtime identity and canonical audience fingerprint to the
-  qualification, the authorization and the last enabled apply's manifest, and
+  qualification, the authorization and the baseline, and
   bind both to the saved plan. A token
   audience or dispatch label is not routing evidence. Deny incomplete,
-  unreadable or unknown reach (`authorization`). On any mismatch, including a
-  subset, an added assignment or previous permit key, or routing drift with
-  unchanged group names: at `app_environment` plan derive off, apply it and end
-  with `drift`; before apply refuse the saved enabling plan; refuse `bootstrap`.
+  unreadable or unknown reach (`authorization`). Any mismatch while enabled,
+  including a subset, an added assignment or previous permit key, or routing
+  drift with unchanged group names, ends with `drift` and enters the stop
+  path: at `app_environment` plan derive off and apply it; before apply refuse
+  the saved enabling plan; refuse `bootstrap`.
   Reverify and obtain a new decision after a change.
 - Check reviewed inputs before planning, then compare actual plan effects
   against them. Revalidate evidence, decision, saved plan, state and target
   immediately before any enabling apply, including changes retaining enabled
   state. Require exclusive writer control and drift protection through apply:
-  every root shares one concurrency group per environment, and while the
+  every root shares one concurrency group per environment with `queue: max`,
+  and while the
   checked-in setting is on the identity script refuses role and assignment
   changes for that environment. After an enabling apply confirm the active
   revision runs the authorized digest and setting with all traffic and

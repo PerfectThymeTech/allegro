@@ -35,8 +35,9 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | First activation with an image change, enabled upgrade or rollback, redelivery with a new decision | Enabled and off plans differ only by the runtime setting; proof passes, then only the authorized plan reaches fake apply |
    | Enabled state, return to off by the one runtime setting, including when the Graph read fails | Non-destructive off plan applied before the run ends with its refusal code; needs no qualification |
    | Activation-candidate commit (one environment, digest pin) without a current matching decision | All required checks still run; delivery derives off; unrelated `app_environment` and `bootstrap` deliveries proceed |
-   | While enabled: add a group or service principal assignment, a previous permit key, a wider CIDR, or an NSG, route or DNS change, including during an apply | `app_environment` plans off and ends with `drift`, or refuses before apply; `bootstrap` refuses; a post-apply mismatch enters the stop path; unreadable assignments deny `authorization` |
-   | Identity script run while the checked-in setting is on; a `state` or `bootstrap` run during an enabling apply | Script refuses before any write; runs are serialized by the environment concurrency group |
+   | While enabled: add a group or service principal assignment, a previous permit key, a wider CIDR, or an NSG, route or DNS change, including during an apply | Every checkpoint ends with `drift` and enters the stop path: `app_environment` plans off and applies it, or refuses before apply; `bootstrap` refuses; unreadable assignments deny `authorization` |
+   | An on-apply whose post-apply check fails; an unreadable live runtime setting | Environment counts as enabled; rechecks continue and the stop path applies |
+   | Identity script run while the checked-in setting is on; a `state` or `bootstrap` run during an enabling apply or a pending stop | Script refuses before any write; runs queue in the environment concurrency group and none is cancelled |
    | Every route, enabled upgrade or rollback, replay and drift after review | Only the verified, then authorized, unchanged simulated plan reaches fake apply; zero effects on refusal |
    | Missing control or integrated proof | Keep original timing requirement, stop promotion and reverify |
 

@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,4 @@ on the human's behalf.
 - 2026-12-21 — clarify passed after review revision: fresh scan found no remaining questions; FR-003, FR-004, FR-008, FR-009, FR-010, SC-004, edge cases and key entities carry reviewer-proposed fixes for delivery B1-B3 and security B1. Requirements checklist 16/16.
 - 2026-12-21 — plan and tasks updated for the review blockers: proven return to off and no combined provisioning as activation preconditions; activation-candidate commit as the named enabling route with delivery deriving off without a current decision; CODEOWNERS-protected activation policy listing every reach source; audience recheck on every app_environment and bootstrap plan and apply while enabled; environment-wide concurrency group; identity-script refusal (new T010). Nonblocking notes dispositioned in plan.md (applied, plan notes or follow-ups F1-F3).
 - 2026-12-21 — analyze pass 3 on 6676deb: 9 findings (0 CRITICAL, 2 HIGH, 3 MEDIUM, 4 LOW), all technical corrections within the reviewers' proposed fixes, no owner decision. Applied per the user's instruction to apply sound reviewer fixes and ask only genuine owner decisions: H1 candidate-relative return-to-off proof (enabled upgrades kept); H2 derived-off runs apply off before any refusal, stop fallback is a reviewed off commit; M1 plan-only verification run; M2 manifest records derived setting and audience, enabled defined; M3 post-apply audience recheck; L1 dispatch inputs only select; L2 every root shares the environment concurrency group; L3 federation script inventoried and covered by principal granularity; L4 receipt fields in Candidate. Owner may object to any correction on the PR.
+- 2026-12-21 — analyze pass 4 on c6c62e0: 5 findings (1 HIGH, 2 MEDIUM, 2 LOW); all pass-3 findings resolved. Applied as technical corrections: N1 enabled state follows the runtime's live setting (unreadable counts as enabled), baseline audience from the enabling apply's manifest; N2 shared concurrency group uses queue: max; N3 any mismatch while enabled ends with drift and enters the stop path; N5 one apply-off rule (apply requested and existing plan checks pass). N4 option A applied: the activation policy's trust anchor is merge control on main, recorded in T001; enforced code-owner review (option B, separate ruleset PR) remains available to the owner.
