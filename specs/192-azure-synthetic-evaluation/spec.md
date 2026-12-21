@@ -68,6 +68,16 @@ requires a revised proposal, not implementation.
 - Q: What permits restart admission? → A: Independent authenticated proof
   that the protected state is current. Otherwise quarantine, allowing only
   already-verified named cleanup. No new access or recovery by assumption.
+- Q: Which runs may this worker accept? → A: Smoke only. The real suite
+  belongs to #252; a simulated suite is not deployment evidence.
+- Q: What anchors the inputs to an application-only change? → A: Compare
+  all relevant data reads with the independently authenticated baseline
+  again at both gates, not just with each other.
+- Q: How should unknown settings be handled? → A: Reject them and check
+  their contents for sensitive material without disclosing keys or values.
+- Q: When may interrupted cleanup continue? → A: Only for a verified
+  named Stop proven never sent. Quarantine possible delivery. Keep
+  permissions unchanged pending independent provider and owner evidence.
 
 ### Session 2026-12-18
 
@@ -256,6 +266,12 @@ evidence, the plan or apply is refused before any resource is created.
     crosses 1,000 characters, **Then** its Language record count increases
     for every affected document and operation. Plan and saved-plan apply
     reject any estimate below the recomputed joint minimum.
+13. **Given** an application-only change, **When** the same substituted
+    input appears before and after the change, **Then** both gates refuse
+    it unless the complete inputs match independent current evidence.
+14. **Given** an unknown member in either evaluation or controller settings,
+    **When** validation runs, **Then** reject it, check nested contents for
+    sensitive material and report only safe categories and known locations.
 
 ---
 
@@ -322,6 +338,11 @@ refused without any Azure execution.
     the matching observation completes, **Then** never replace the name,
     grant work or clear quarantine. Request cleanup only for the original
     verified execution, never a rival or a replacement.
+14. **Given** an interrupted named Stop, **When** cleanup resumes, **Then**
+    only durable proof of non-transmission and current target ownership
+    permit sending it. Possible delivery stays quarantined without resend.
+15. **Given** even a correctly described suite, **When** selected for this
+    worker, **Then** refuse it before publication, provisioning or dispatch.
 
 ---
 
@@ -452,7 +473,11 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   at both protected gates. Request limits and residual charges are unchanged.
   Application-only delivery MUST retain whole-configuration review, owner
   approval, exact saved-plan identity, lock, expiry, freeze and positive idle
-  checks. Neither offline fix lifts #250 or #251. Activation and new admission
+  checks. At plan and apply, all relevant data reads MUST match the reviewed
+  baseline and fresh independent observations. Matching plan views alone
+  are insufficient. Unknown evaluation or controller members MUST fail
+  validation and undergo sensitive-content checks without revealing their
+  names or values, even when nested. Neither fix lifts #250 or #251. Activation and new admission
   MUST remain blocked until both have reviewed implementation and evidence.
 
 #### Model and Language allocation
@@ -558,6 +583,10 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   An unresolved operation MUST remain quarantined across restart. Resolution
   after cancellation, expiry or recovery permits only named cleanup; it
   MUST NOT renew the run, authorize work or revise a verdict.
+  Recover an interrupted named Stop only with positive proof that the exact
+  attempt sent nothing, after rechecking ownership and the original target.
+  Any possible transmission MUST prevent resend and keep admission closed
+  until independently reconciled. This does not permit retry of any request.
 - **FR-020**: Cancellation, timeout, failure, a missing or malformed result,
   and any revision, digest or model version mismatch MUST produce a failing
   outcome. Only a complete signed receipt from the authenticated claimant,
@@ -580,7 +609,9 @@ reviewed-revision controls, and distinguish the consumer from the foundation.
   independent of #119, that exercises one inference call and one Language
   detection and PII check through the full path, and reports a pass or fail.
   It MUST contain no real caller data. It MUST NOT stand in for the T033
-  suite.
+  suite. This worker MUST admit only smoke, including during configuration,
+  publication, promotion, provisioning and dispatch. #252 owns real suite
+  execution and its separate review.
 
 #### Documentation and handoff
 
@@ -651,11 +682,15 @@ and operation. Never report them from offline tests or require them to build.
   1,000/1,000, 1,001/1,000, 1,000/1,001 and 1,001/1,001 are respectively
   0.44, 0.54, 0.50 and 0.60. Accept equality and reject each floor less
   0.000001 at both gates. These are offline test amounts, not actual prices.
+  Zero unverified or substituted data reads pass either preservation check.
+  Reject every unknown member in both settings groups; disclose zero test
+  markers in diagnostics, even on malformed input.
 - **SC-003**: A reviewed, unmerged revision can run by verified digest.
   No unreviewed SHA is built. 100 % of requests with a changed SHA lacking
   fresh review, a mismatched digest, missing environment approval or an
   execution override or replay are refused before execution. Zero suite
-  invocations occur on boot, deployment or restart.
+  invocations occur on boot, deployment or restart. Zero suite configurations
+  pass this worker's gates, including with internally consistent evidence.
   Offline direct and resolvable asynchronous cases each bind exactly one
   execution from one Start; 0 unresolved or mismatched operations grant work.
   Zero dispatches with a substituted control revision or unauthenticated
@@ -673,7 +708,9 @@ and operation. Never report them from offline tests or require them to build.
   decisions without timely verified successful exit and a matching receipt.
   Offline cancellation, expiry and restart cases permit 0 additional Starts
   and 0 new claims; late identification targets only the bound execution for
-  cleanup. Unresolved cases permit 0 slot reuse.
+  cleanup. Unresolved cases permit 0 slot reuse. A provably unsent Stop
+  remains eligible for one fenced transmission; ambiguous cases permit zero
+  further sends, including after restart.
   Zero admissions from unverified restart state, including same-fence
   rollback. A matching completed observation with a conflicting name must
   not strand the verified Stop intent or cause a second Stop transmission.

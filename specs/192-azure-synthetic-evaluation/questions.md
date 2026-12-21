@@ -2,7 +2,7 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 11
-status: open
+status: superseded
 ---
 
 # Protected evaluation design decisions

@@ -1,12 +1,12 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 7
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 8
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 11
 accepted_risks: 0
 approval: pending
@@ -326,3 +326,5 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — review round 43: 0 applied, 0 rejected, 2 escalated
 - 2026-12-21 — Preserved local 7c0ee4fc and all remote rounds 37–43 through 14baff49; their delta was ledger-only. T083–T087 proposed, none ticked: pricing, current-state proof and acknowledgement, late conflict cleanup, target/profile checks, integrated disabled proof. No review disposition. Prior T001–T082 unchanged.
 - 2026-12-21 — Pass 11: [design e3b9ed43](https://github.com/PerfectThymeTech/allegro/tree/e3b9ed430ba8c6a62aef166379529489486d9a0b/specs/192-azure-synthetic-evaluation), T083–T087. Coverage 24 FR, 8 SC, 29 scenarios, 78 field citations, 16/16 checklist; no unresolved offline design findings or accepted risks. [One pending decision](questions.md#q1-pass-15-offline-revision-and-review-timing) includes renewed Enhanced review timing and all holds. Neither existing tests nor this analysis authorizes implementation or resolves the independent findings.
+- 2026-12-21 — Pass 11 decision superseded before approval. Reopen clarification and dependent gates for the additional offline-only directions: smoke admission, authenticated root reads, safe validation of unknown members and provably unsent named Stop. No implementation or change to permissions.
+- 2026-12-21 — Round 8: four design directions relayed from the maintainer, recorded in the 2026-12-21 clarifications, US1/AC13–14 and US2/AC14–15. No deferrals of intent or changes to visuals; fresh scan clear, checklist 16/16 unchanged. This supersedes the narrower pass 11 proposal, not an implementation approval.
