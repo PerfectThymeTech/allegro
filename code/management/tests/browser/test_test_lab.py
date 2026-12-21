@@ -1,6 +1,7 @@
 """Single-channel Test Lab journeys on the explicitly opted-in editor double."""
 
 import json
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -71,6 +72,7 @@ def test_lab_keyboard_first_send_is_once_after_ready_and_leaving_stops(browser, 
         page.reload()
         expect(message).to_have_value("")
         expect(page.locator("#test-status")).to_have_text("Not started")
+        expect(page.locator("#test-session")).to_be_hidden()
         assert not wire and not tickets and page.evaluate("captureCount") == 0
         message.fill("   ")
         message.press("Enter")
@@ -85,6 +87,10 @@ def test_lab_keyboard_first_send_is_once_after_ready_and_leaving_stops(browser, 
         message.dispatch_event("keydown", {"key": "Enter", "repeat": True})
         expect(message).to_have_value("  First \na")
         assert not wire and not tickets
+        lookups = []
+        page.on(
+            "request", lambda req: lookups.append(req.url) if "/configuration" in req.url else None
+        )
         message.press("Enter")
         message.press("Enter")
         expect(page.locator("#test-status")).to_contain_text("Live")
@@ -101,11 +107,26 @@ def test_lab_keyboard_first_send_is_once_after_ready_and_leaving_stops(browser, 
         message.press("Enter")
         assert wire.count("text.submit") == wire.count("socket") == 1
         assert tickets == ["POST"] and page.evaluate("captureCount") == 0
+        expect(thread).to_have_attribute("aria-live", "off")
+        expect(thread.locator("article")).to_have_count(3)
+        expect(thread.locator('[data-speaker="assistant"]')).to_have_count(2)
+        expect(thread.get_by_text("· Agent", exact=True)).to_have_count(2)
+        expect(thread).not_to_contain_text("agent-")
+        bar = page.locator("#test-session")
+        expect(bar).to_be_visible()
+        expect(bar).to_contain_text("Text")
+        expect(bar).to_contain_text("Now with")
+        expect(bar.get_by_text("Agent", exact=True)).to_be_visible()
+        expect(page.locator("#test-elapsed")).to_have_text(re.compile(r"00:\d\d"))
+        expect(page.locator("#test-completion")).to_have_attribute("aria-live", "polite")
+        expect(page.locator("#test-completion")).to_contain_text("Synthetic shared reply")
+        assert "agent.changed" in wire and wire.count("text.completed") == 2 and not lookups
         page.get_by_test_id("nav-overview").click()
         expect(page.get_by_test_id("test-left-notice")).to_be_visible()
         page.get_by_test_id("nav-test").click()
         expect(page.locator("#test-status")).to_have_text("Not started")
         expect(thread).not_to_contain_text("First")
+        expect(page.locator("#test-completion")).to_be_empty()
         assert tickets == ["POST"]
     finally:
         context.close()

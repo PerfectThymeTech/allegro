@@ -1,7 +1,7 @@
 """Formatted text replies in the Test console: the browser engine renders `text.formatted` trees."""
 
 import pytest
-from playwright.sync_api import Page
+from playwright.sync_api import Error, Page
 
 pytestmark = pytest.mark.browser
 
@@ -143,6 +143,129 @@ def test_messages_keep_the_log_role_and_polite_announcements(page: Page):
     messages = page.locator("#test-messages")
     assert messages.get_attribute("role") == "log"
     assert messages.get_attribute("aria-live") == "polite"
+
+
+@pytest.fixture
+def lab_thread(page: Page):
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+    from tests.lab_audio_js import LAB_CODE
+
+    page.set_content(
+        '<div id="test-session" hidden><span id="test-elapsed"></span></div>'
+        '<div id="test-messages" style="height:90px;overflow:auto" tabindex="0"></div>'
+        '<div id="test-completion"></div>'
+    )
+    page.add_script_tag(content=BUDGET_CODE + ENGINE_CODE + LAB_CODE)
+    page.evaluate("""() => {
+        window.engine = createLabEngine({begin: () => {}, control: () => {}});
+        engine.terminal = false;
+        engine.snapshot = {status: 'ready', sessionId: 'fixture', generation: 1};
+        let sequence = 1;
+        window.receive = (type, fields) => engine.message(JSON.stringify({type,
+            sequence: ++sequence, generation: 1, sessionId: 'fixture', ...fields}), 0);
+        window.thread = document.getElementById('test-messages');
+        window.spoken = [];
+        new MutationObserver(records => {
+            for (const record of records)
+                for (const node of record.addedNodes) spoken.push(node.textContent);
+        }).observe(document.getElementById('test-completion'), {childList: true});
+    }""")
+    return page.locator("#test-messages")
+
+
+def test_lab_clock_starts_at_admission_and_survives_handover(page: Page, lab_thread):
+    page.clock.install()
+    elapsed = page.locator("#test-elapsed")
+    page.evaluate("engine.report('starting')")
+    page.clock.fast_forward(5000)
+    assert elapsed.inner_text() == ""
+    page.evaluate("engine.report('ready', null, 'active')")
+    assert elapsed.inner_text() == "00:00"
+    page.clock.fast_forward(61000)
+    page.evaluate("""() => {
+        receive('agent.changed', {agentId: 'private-id', communityId: null});
+        receive('text.completed', {messageId: 'one', text: 'Hello'});
+    }""")
+    assert elapsed.inner_text() == "01:01"
+    assert lab_thread.locator("article time").inner_text() == "01:01"
+    page.evaluate("engine.purge()")
+    page.clock.fast_forward(2000)
+    assert elapsed.inner_text() == lab_thread.inner_text() == ""
+    assert page.locator("#test-completion").inner_text() == ""
+
+
+def test_lab_completes_interleaved_streams_once_and_formats_silently(page: Page, lab_thread):
+    page.route("https://example.com/**", lambda route: route.abort())
+    page.evaluate("""() => {
+        engine.append('user', 'Question');
+        receive('text.delta', {messageId: 'one', text: 'First'});
+        receive('progress', {messageId: 'one', state: 'still_working', text: 'Checking.'});
+        receive('agent.changed', {agentId: 'private-id', communityId: null});
+        receive('text.delta', {messageId: 'two', text: 'Next'});
+        receive('history.condensed', {});
+    }""")
+    assert page.evaluate("spoken") == ["You: Question"]
+    assert lab_thread.locator("article").count() == 3
+    assert lab_thread.locator('[data-kind="status"]').count() == 2
+    assert "private-id" not in lab_thread.inner_text()
+    page.evaluate(
+        """tree => {
+        receive('text.completed', {messageId: 'two', text: ' <script>'});
+        receive('text.completed', {messageId: 'one', text: ' reply'});
+        receive('text.formatted', {messageId: 'one', tree});
+        receive('text.formatted', {messageId: 'two',
+            tree: {type: 'root', children: [{type: 'script', children: ['unsafe']}]}});
+    }""",
+        TREE,
+    )
+    assert page.evaluate("spoken") == [
+        "You: Question",
+        "Allegro: Next <script>",
+        "Allegro: First reply",
+    ]
+    assert lab_thread.locator("article").count() == 3
+    assert lab_thread.locator("article h2").inner_text() == "Options"
+    assert lab_thread.locator("a").all_inner_texts() == ["docs"]
+    assert lab_thread.locator("img").count() == 1
+    assert lab_thread.locator("script").count() == 0
+    assert "Next <script>" in lab_thread.inner_text()
+    assert "Agent: " not in lab_thread.inner_text()
+
+
+def test_lab_scroll_follows_only_at_bottom_and_limits_rows(page: Page, lab_thread):
+    lab_thread.focus()
+    page.evaluate("""() => {
+        for (let i = 0; i < 126; i++) engine.status('Checking.');
+        receive('text.delta', {messageId: 'one', text: 'Answer'});
+    }""")
+    at_bottom = "Math.abs(thread.scrollHeight - thread.clientHeight - thread.scrollTop) <= 1"
+    assert page.evaluate(at_bottom)
+    page.evaluate("""() => {
+        thread.scrollTop = 25;
+        receive('text.completed', {messageId: 'one', text: '!'});
+        receive('text.formatted', {messageId: 'one', tree: {type: 'root', children: ['Answer!']}});
+        engine.status('Last notice');
+    }""")
+    assert page.evaluate("thread.scrollTop === 25 && document.activeElement === thread")
+    with pytest.raises(Error, match="volatile_content_limit"):
+        page.evaluate("engine.append('user', 'overflow')")
+    assert lab_thread.locator(":scope > *").count() == 128
+    assert page.evaluate("spoken") == ["Allegro: Answer!"]
+
+
+def test_lab_rejects_overflow_before_rendering_or_announcing(page: Page, lab_thread):
+    page.evaluate("""() => {
+        for (let i = 0; i < 16; i++)
+            receive('text.delta', {messageId: 'one', text: 'x'.repeat(4096)});
+    }""")
+    with pytest.raises(Error, match="reply_content_limit"):
+        page.evaluate("receive('text.completed', {messageId: 'one', text: '!'})")
+    assert "!" not in lab_thread.inner_text()
+    page.evaluate("engine.contentBytes = 262144 - 9; engine.status('x')")
+    with pytest.raises(Error, match="volatile_content_limit"):
+        page.evaluate("engine.status('no room')")
+    assert "no room" not in lab_thread.inner_text()
+    assert page.evaluate("spoken") == []
 
 
 def test_an_invalid_tree_keeps_the_plain_text_row(page: Page):

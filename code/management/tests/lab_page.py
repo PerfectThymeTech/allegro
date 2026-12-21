@@ -5,7 +5,7 @@ from dataclasses import replace
 import reflex as rx
 
 from management_app.components.control_selection import Choice, tabs
-from management_app.components.controls import button, icon_button, status_dot
+from management_app.components.controls import button, chip, icon_button, status_dot
 from management_app.components.display import card, page_header
 from management_app.components.live_audio import LiveAudio
 from management_app.components.states import empty_state, inline_notice
@@ -38,9 +38,33 @@ def lab_registry(registry: Registry) -> Registry:
     )
 
 
+def _session_bar() -> rx.Component:
+    return rx.el.div(
+        rx.el.div(status_dot("Not started"), id="test-status", role="status"),
+        rx.el.div(
+            rx.el.span(id="test-elapsed", font_family=var("mono"), aria_live="off"),
+            rx.el.span("·", aria_hidden="true"),
+            chip("Text", variant="text"),
+            rx.el.span("Now with", margin_inline_start="auto", color=var("fg-muted")),
+            chip("Agent", variant="agent"),
+            id="test-session",
+            hidden=True,
+            flex="1 1 auto",
+            style={"&:not([hidden])": {"display": "flex"}},
+            align_items="center",
+            flex_wrap="wrap",
+            gap=var("sp-8"),
+        ),
+        display="flex",
+        align_items="center",
+        flex_wrap="wrap",
+        gap=var("sp-8"),
+    )
+
+
 def _conversation() -> rx.Component:
     return card(
-        rx.el.div(status_dot("Not started"), id="test-status", role="status"),
+        _session_bar(),
         rx.foreach(Console.rule_notices, lambda notice: inline_notice("warning", notice)),
         rx.el.div(
             empty_state(
@@ -56,6 +80,47 @@ def _conversation() -> rx.Component:
             overflow_y="auto",
             margin_block=var("sp-14"),
             border_block=f"1px solid {var('line')}",
+            style={
+                "& article, & header": {
+                    "display": "flex",
+                    "align_items": "center",
+                    "gap": var("sp-8"),
+                },
+                "& article": {"padding": var("sp-8"), "align_items": "start"},
+                "& article[data-turn='user']": {"flex_direction": "row-reverse"},
+                "& article > span": {
+                    "background": var("surface-2"),
+                    "padding": var("sp-6"),
+                    "border_radius": var("r-10"),
+                    "font_weight": var("fw-600"),
+                },
+                "& article > div": {
+                    "max_width": "85%",
+                    "min_width": "0",
+                    "padding": var("sp-8"),
+                    "border_radius": var("r-10"),
+                    "background": var("surface-2"),
+                },
+                "& article[data-turn='user'] > div": {"background": var("sel-bg")},
+                "& header": {"flex_wrap": "wrap", "margin_bottom": var("sp-6")},
+                "& header, & [data-kind='status']": {
+                    "font_size": var("fs-13"),
+                    "color": var("fg-muted"),
+                },
+                "& [data-kind='status']": {"text_align": "center", "padding": var("sp-8")},
+                "& time": {"font_family": var("mono")},
+                "& [data-formatted]": {"overflow_x": "auto"},
+            },
+        ),
+        rx.el.div(
+            id="test-completion",
+            aria_live="polite",
+            aria_relevant="additions",
+            position="absolute",
+            width="1px",
+            height="1px",
+            overflow="hidden",
+            clip_path="inset(50%)",
         ),
         rx.el.div(id="test-error", role="alert", color=var("danger-ink")),
         rx.el.div(id="test-error-hint", role="status", color=var("fg-muted")),
