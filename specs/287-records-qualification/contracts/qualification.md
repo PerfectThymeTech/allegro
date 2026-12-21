@@ -140,7 +140,8 @@ No rounding, pooling or rerun selection.
   plan-only `expect_no_changes` run passes with `records-off-pending` when its
   only change is exactly the proven return-to-off difference; any other change
   fails as today.
-  Deny unsupported direct, reusable, alternate and legacy routes. Normal
+  Deny unsupported direct, reusable, alternate and legacy routes to
+  checked-in environments. Normal
   plan/apply protection still applies. No qualification needed for proven
   absent/off or safe return to off. Never infer safety from the flag alone.
 - On refusal return nonzero and a fixed reason (`state`, `provenance`,

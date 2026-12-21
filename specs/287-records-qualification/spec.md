@@ -143,8 +143,10 @@ substituted image or approval for another audience.
   the setting on and pins the runtime image digest for one environment.
   Trusted delivery independent of the candidate must verify
   evidence before enablement, including enabled upgrades and rollback, and
-  otherwise deliver recording off. Every alternate apply route must enforce
-  the same decision or refuse enablement. Recheck the actual candidate, target
+  otherwise deliver recording off. Every alternate apply route to a
+  checked-in environment must enforce the same decision or refuse
+  enablement. FR-009's isolated production-representative test deployment is
+  not an enabling route under this rule. Recheck the actual candidate, target
   and reviewed changes at apply; stop on drift or unavailable verification
   before effects. Serialize all infrastructure writers of an environment
   through each enabling or enabled-state apply.
@@ -207,8 +209,8 @@ substituted image or approval for another audience.
 - **SC-003**: The verifier accepts a valid offline fixture with 25 pairs per
   platform, exact parity and losses, and all 20 medians within limits. It
   rejects even one invalid group. A fixture never qualifies a real candidate.
-- **SC-004**: Every enablement route enforces verification followed by
-  target-specific authorization or refuses enablement. Offline trials show
+- **SC-004**: Every enablement route to a checked-in environment enforces
+  verification followed by target-specific authorization or refuses enablement. Offline trials show
   zero enabling effects on refusal, including drift after verification and
   any widened audience, refuse a candidate without a proven return to off
   or without a matching production-representative result, and demonstrate
