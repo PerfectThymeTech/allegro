@@ -410,6 +410,24 @@ def test_named_completion_conflict_is_not_a_new_rollout_sample(report):
     assert not result.capture.images["runtime"].recipients
 
 
+@pytest.mark.parametrize(
+    ("named_detail", "valid"), [("CrashLoopBackOff", False), ("ErrImagePull", True)]
+)
+def test_named_failure_detail_conflict_cannot_recover(report, named_detail, valid):
+    case = report.make_case("recovered")
+    listed = case.samples[0, report.PAGE_TWO].body["value"][0]["properties"]
+    del listed["active"]
+    failed = {"healthState": "Unhealthy", "runningState": "Failed"}
+    listed.update(failed, runningStateDetails="ErrImagePull")
+    named = report.APPS["runtime"] + "/revisions/runtime--2"
+    case.samples[0, named].body["properties"].update(failed, runningStateDetails=named_detail)
+    result = report.evaluate(case)
+    assert result.passed is valid
+    if not valid:
+        assert result.failures == {"runtime": "invalid_evidence"}
+        assert not result.capture.images["runtime"].recipients
+
+
 def test_complete_first_page_does_not_excuse_missing_continuation(report):
     case = report.make_case("partial")
     collection = report.APPS["runtime"] + "/revisions"

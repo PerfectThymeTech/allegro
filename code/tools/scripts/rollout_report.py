@@ -188,7 +188,13 @@ class Replay:
             raise ValueError
         fields = {
             field: state[field]
-            for field in ("healthState", "runningState", "active", "trafficWeight")
+            for field in (
+                "healthState",
+                "runningState",
+                "runningStateDetails",
+                "active",
+                "trafficWeight",
+            )
             if field in state
         }
         weight = fields.get("trafficWeight")

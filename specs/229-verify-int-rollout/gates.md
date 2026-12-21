@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 1
+review_rounds: 3
 updated: 2026-12-21
 ---
 
@@ -79,3 +79,4 @@ on the human's behalf.
 - 2026-12-21 — converged after 2 passes; tests green
 - 2026-12-21 — review round 1: 1 applied, 0 rejected, 0 escalated
 - 2026-12-21 — Review follow-up (comment 7909335821): reproduced a false PASS at 0e70d5a. A wrong template at t=0 (repository or older pin) with an unhealthy latest revision at t=0, then correct and healthy at t=10, passed at t=10 for both apps whether the same or the other app forced the retry. Replay now compares every app read, including health polls, with the reviewed pin via the existing image_matches; image_mismatch stays terminal without recipient rows. 8 regressions failed before the fix; 4 healthy-retry controls still pass at 10s. 361 quickstart tests, 51 doc checks, Ruff and strict tools modules passed; nine CLI cases and invalid input kept their statuses. Delivery checker, workflows and infrastructure unchanged. Offline only.
+- 2026-12-21 — review round 3: 1 applied, 0 rejected, 0 escalated
