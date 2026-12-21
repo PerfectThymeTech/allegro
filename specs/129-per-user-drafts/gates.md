@@ -1,13 +1,13 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 3
+analyze: in-progress
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -136,3 +136,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — clarify passed after 2 rounds: a fresh scan of the revised FR-009, US3 scenarios 3 and 4, the new edge case and SC-006 found no remaining questions. Checklist 16/16 revalidated. The at-risk horizon and overhead conditions are derived plan values, not open decisions.
 - 2026-12-21 — plan updated: FR-009 synthetic host attribution recovery (300 s schedule, 24 global cap, 2 s attempts, 60 s passes), threat model delta, independent security review before approval, runbook and docs plan, 12 regression tests; no live worker, endpoint, grant or retention change
 - 2026-12-21 — tasks updated: Phase 8 appended with 6 unchecked FR-009 tasks (T016-T021) gated on security review and approval; T001-T015 and existing prose unchanged
+- 2026-12-21 — analyze pass 4: 9 question(s) posted from 11 verified findings (1 CRITICAL, 5 HIGH, 3 MEDIUM) on the FR-009 design at 2c2db53e. Next: answers, pass 5, then the independent FR-009 security review at the exact revision before the approval question. Nothing implemented.
