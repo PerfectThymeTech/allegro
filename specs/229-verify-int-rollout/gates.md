@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,5 @@ on the human's behalf.
 - 2026-12-20 — tasks created or updated: five sequential tasks, tests paired with changes. Baseline at 6a400bc: 238 tests passed across test_check_environment.py and test_terraform_delivery.py; not report implementation evidence.
 - 2026-12-20 — analyze passed after 1 pass; waiting for approval of ca3e834. All 7 requirements, 3 success criteria and 6 model fields mapped to 5 tasks. No unresolved findings, accepted risks or unchecked checklist items.
 - 2026-12-21 — approved for implementation by @marvinbuss [on PR #292](https://github.com/PerfectThymeTech/allegro/pull/292#issuecomment-7897162623) at ca3e834d2c1a819bb90d9dc983dd92f9ae3e38aa: offline-only spec, plan and T001–T005; preserve delivery behavior. No Azure reads, access or workflow changes, pilot, deployment, activation or merge.
+- 2026-12-21 — implement session: T001 (Phase 2: Foundation — capture without changing delivery)
+- 2026-12-21 — T001: 238 baseline tests passed. Five new scenarios failed before capture existed. Checker and delivery suites now pass 244 tests, including six capture parity cases comparing Check details, request order, sleeps and deadline. Covered later-page split failure, explicit zeros, conflicting named reads and replacement on recovery, partial pages and template mismatch. Ruff lint/format and strict tools module checks passed. Synthetic only.

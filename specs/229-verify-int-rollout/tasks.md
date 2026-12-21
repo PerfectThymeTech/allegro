@@ -8,7 +8,7 @@ first within each change; push only with its checks passing.
 
 ## Phase 2: Foundation — capture without changing delivery
 
-- [ ] T001 Add parity tests in `code/tools/tests/test_check_environment.py`, then optional structured capture in `code/tools/scripts/check_environment.py` at the existing health, snapshot and recipient decisions (FR-003–004; [data-model.md](data-model.md) `App.snapshot`, `App.recipients`). Include split failures, later-page recipients, explicit zeros, unreadable pages and retry replacement without extra reads or a second selector.
+- [X] T001 Add parity tests in `code/tools/tests/test_check_environment.py`, then optional structured capture in `code/tools/scripts/check_environment.py` at the existing health, snapshot and recipient decisions (FR-003–004; [data-model.md](data-model.md) `App.snapshot`, `App.recipients`). Include split failures, later-page recipients, explicit zeros, unreadable pages and retry replacement without extra reads or a second selector.
   Check: `uv run --project code/tools --no-sync python -m pytest -q code/tools/tests/test_check_environment.py code/tools/tests/test_terraform_delivery.py` (existing suites in [quickstart](quickstart.md)); results, check details, request sequence and shared deadline stay unchanged with capture on or off.
 
 ## Phase 3: US1 — Find a stale rollout (P1)
