@@ -4,7 +4,7 @@ issue: 129
 awaiting: agent
 clarify: passed
 clarify_rounds: 2
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 3
@@ -134,3 +134,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — FR-009 revised per the owner's design direction in [r5000020231](https://github.com/PerfectThymeTech/allegro/pull/290#discussion_r5000020231) on r4998881802. The synthetic host now attributes committed metadata without readers: at start, every 300 s and at teardown, with a global cap of 24 pending items and 503 before commit. Attempts are bounded to 2 s and passes to 60 s, including 12 s of overhead. Teardown fails and then disposes; expiry is unchanged, with at-risk or unavailable alerts. Because spec.md changed after implementation, clarify and every later gate are reset to pending and approved_by is cleared. The five review corrections at 30c1a8fa and #300 are kept. No code was changed or approved.
 - 2026-12-21 — clarify round 2: 5 answered, 0 deferred. The owner's decisions in r5000020231 and the relayed 2026-12-21 decision are recorded as Session 2026-12-21: who attributes, the schedule and bounds, capacity, teardown, and expiry evidence. These are owner answers, not inferences, and they are clarification only, not approval.
 - 2026-12-21 — clarify passed after 2 rounds: a fresh scan of the revised FR-009, US3 scenarios 3 and 4, the new edge case and SC-006 found no remaining questions. Checklist 16/16 revalidated. The at-risk horizon and overhead conditions are derived plan values, not open decisions.
+- 2026-12-21 — plan updated: FR-009 synthetic host attribution recovery (300 s schedule, 24 global cap, 2 s attempts, 60 s passes), threat model delta, independent security review before approval, runbook and docs plan, 12 regression tests; no live worker, endpoint, grant or retention change

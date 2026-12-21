@@ -36,6 +36,21 @@ is uncertain, reconcile the operation before retry. A known commit with audit
 pending is success. Correlate outcomes using fixed codes and identifiers only;
 exclude payloads, summaries, conflict values and exception bodies from logs.
 
+### Capacity refusal ([FR-009](../spec.md#functional-requirements))
+
+In the synthetic host only, a save, discard, update or publish that would
+create a new receipt while 24 unexpired receipts are pending, across all
+owners, returns the existing 503 problem (`configuration_unavailable`). It
+writes nothing, and the response discloses no count, owner, operation or
+cause. Clients retry later.
+
+- **Precondition checks come first.** A request that would otherwise fail
+  them keeps its 409 or validation problem.
+- **Committed operations keep today's results.** Reconciliation by operation
+  ID, a stale retry's 409 and audit-pending success never become a 503.
+- **No new surface.** No route, field or status is added. Host attribution
+  recovery has no request surface.
+
 ## Shell and editors
 
 Refresh on load, accepted changes, reload and review; no polling. Keep unsaved

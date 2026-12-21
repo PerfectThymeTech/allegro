@@ -79,7 +79,43 @@ authority-only retry bounds. Failure rolls everything back. Local storage must
 provide equivalent atomicity. After a lost response resolve by operation ID;
 never repeat a mutation on an unknown outcome. Append audit from the committed
 receipt or `recover_publication` using stable IDs. Recover pending actions in
-bounded batches on subsequent use or via the management recovery procedure,
-including after discard. Preserve original audit deadlines on replay, acknowledge
+bounded batches on subsequent use by their owner, including after discard. In
+the synthetic host only, the host recovery below also delivers them without
+readers. Preserve original audit deadlines on replay, acknowledge
 only verified appends and alert on backlog or mismatched duplicates. Never
 modify a draft during recovery.
+
+## Synthetic attribution recovery
+
+FR-009 adds three host-only metadata structures to the synthetic partition and
+no new record type. See the [plan](plan.md#fr-009-synthetic-attribution-recovery)
+for timing.
+
+- **Pending index.** For each owner digest, the partition records each
+  unacknowledged receipt's operation ID and audit deadline, under the batch
+  lock. Entries at or past their deadline are pruned and never counted. Only
+  the host task reads the index across owners, as a snapshot of at most 24 IDs
+  ordered by `(deadline, operation ID)`. It never returns the index to a
+  request.
+- **Admission count.** The partition counts the unexpired entries across
+  owners, under the same lock. A batch that would create a new receipt while
+  the count is 24 or more fails before writing. Other batches are unaffected.
+- **Host-scoped receipt read.** This read checks the receipt's ID, operation,
+  outcome, retention and deadline, exactly as the owner's read does. It omits
+  the session owner and actor comparison and returns metadata only. It never
+  reads a draft, marker or view.
+
+A receipt counts as **delivered** only once its record exists with the exact
+identity and its receipt has been acknowledged conditionally on its ETag. An
+exact existing record also counts: its receipt is acknowledged without a
+second write. Acknowledgement keeps the remaining TTL. A mismatch emits
+`conflict` and stays pending until its deadline, as today.
+
+Alert reasons are fixed:
+
+- per receipt: `pending` and `conflict`;
+- per pass: `overload`, `overrun`, `at_risk` and `unavailable`;
+- at teardown: `teardown_clean`, `teardown_pending` and `teardown_unknown`.
+
+An alert carries at most a count from 0 to 24. It never carries content, an
+actor, owner or operation ID.

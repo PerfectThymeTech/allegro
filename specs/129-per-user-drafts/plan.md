@@ -8,7 +8,9 @@ Keep one versioned working copy across Community and Agent and Settings.
 Save only the edited section. Derive counts, review and change markers from the
 same comparison with the immutable base. Update against live before publishing
 through the existing validator and conditional transaction. No Releases pages,
-approval role, draft testing, runtime changes or activation.
+approval role, draft testing, runtime changes or activation. In the synthetic
+host only, a bounded host task completes committed attribution without readers
+([FR-009](#fr-009-synthetic-attribution-recovery)).
 
 ## Technical Context
 
@@ -18,17 +20,21 @@ Use a local store and the existing Cosmos container double with synthetic
 records, clock, revocable authority and audit sink. Reopen the same test store
 across sessions; destroy it at teardown. No Azure client, real draft data,
 live entitlement or retention provider, schema migration or new dependency.
+Attribution recovery is one `asyncio` task in the synthetic host's event loop,
+driven by the fixture clock in tests.
 
 ```mermaid
 flowchart LR
   Editors[Both editors and shell] --> Guard[Current entitlement and session]
   Guard --> Draft[Owner draft service]
   Draft --> Compare[Base vs saved vs live]
-  Draft --> Store[Synthetic configuration partition]
+  Draft -->|Admission at 24 pending| Store[Synthetic configuration partition]
   Draft --> Publish[Existing validation and publication]
   Maintenance[Default prompt maintenance] --> Publish
   Publish --> Store
   Store -->|Committed metadata only| Audit[Existing audit service]
+  Store -->|Pending receipt index| Recovery[Host attribution recovery, synthetic only]
+  Recovery -->|Committed metadata only| Audit
 ```
 
 ## Constitution Check
@@ -43,6 +49,7 @@ of approval. [Research](research.md) explains the choices. After design:
 | Lost updates, failed publication, duplicate attempts | [Data model](data-model.md) binds the reviewed versions and commits changes with recovery metadata. Reject stale writes, reload after uncertainty and retry audit only on committed work. |
 | Leakage or over-retention | Preserve private networking, managed identity, encryption, residency and audit restrictions. Enforce the absolute deadline even while physical expiry is pending. Reject unknown policy or malformed records. |
 | Load and cost | One working copy per editor and bounded metadata per action. Point reads for counts; project only indexed target metadata for overlaps, scoped to the partition, with page/time limits. No polling. Bound payload and batch bytes including receipts; reject excess before writes. Treat warning lookup failure as advisory. |
+| Lost attribution without readers (FR-009) | The synthetic host's own task retries committed metadata on a fixed schedule with bounded attempts and passes. It never uses a session, access decision or draft content. Admission refuses new work at 24 pending before commit. Teardown fails the test on pending or unknown counts, then disposes. See [attribution recovery](#fr-009-synthetic-attribution-recovery) and its [threat model](#threat-model-fr-009-delta). |
 
 ### Isolation and review checkpoints
 
@@ -52,6 +59,7 @@ point on their existing paths, including with the v2 shell. No setting, request,
 role, URL or stored marker can opt in. Never attach draft support to live
 resources. A partial test binding fails before use, not back to unguarded
 publication. See the [shared writer protocol](data-model.md#shared-publication-marker).
+The attribution recovery task and admission cap exist only in that composition.
 
 **Intent proposal (X–XI):** the disabled increment qualifies for consideration
 because only the disposable test host can exercise it. Shipped entry points
@@ -93,10 +101,264 @@ monitoring and recovery. Verify actual isolation, expiry including backups,
 revocation and WCAG 2.2 AA. The environment owner separately authorizes the
 exact release, environment and audience. No simulation authorizes live work.
 
+## FR-009 synthetic attribution recovery
+
+Design from the owner's [direction on r4998881802](https://github.com/PerfectThymeTech/allegro/pull/290#discussion_r5000020231)
+and [Session 2026-12-21](spec.md#session-2026-12-21). Today, only the
+committing request and the owner's own authorized reads deliver receipts. A
+revoked or absent owner therefore loses attribution at the audit deadline.
+This design keeps that owner path unchanged and adds a host path. Nothing here
+is implemented or approved.
+
+### Parameters and invariants
+
+| Symbol | Value | Meaning |
+| --- | --- | --- |
+| `P` | 300 s | Interval from one pass start to the next. Passes never overlap. |
+| `C` | 24 | Enforced global capacity of pending (unacknowledged, unexpired) receipts |
+| `t` | 2 s | Hard timeout for one complete attempt |
+| `O` | 12 s | Per-pass allowance for scheduling delay, snapshot, ordering, alerts and cancellation |
+| `B` | `C × t + O` = 60 s | Hard pass budget, overhead included |
+| `G` | `P + B` = 360 s | Worst-case gap between attempts on one receipt, under S and I |
+| `R_min` | 3600 s | Minimum audit retention, already enforced by `validate_retention` |
+
+`compose_synthetic_drafts` refuses to build the task unless all three hold:
+
+- `B = C × t + O`
+- `B < P`
+- `2G ≤ R_min / 2`
+
+**Conditions.** Every timing bound below holds only while these hold:
+
+- **S, scheduling:** the host runs, and pass overhead stays within `O`.
+- **I, index:** the pending-receipt index is readable at each snapshot.
+- **A, availability:** for delivery bounds only, the partition and audit sink
+  finish each call of an attempt within `t`.
+
+### Mechanism
+
+1. **Schedule.** One task per host. It runs a pass at host start (`T0`), then
+   one at each `T0 + kP`. The first pass does not block readiness. Each pass
+   runs under `asyncio.timeout(B)`. A pass that reaches `B` is cut off and
+   emits `overrun`. A tick that arrives while a pass is still running is
+   skipped, which also emits `overrun`.
+2. **Snapshot.** Read at most `C` pending operation IDs across owners from the
+   partition's pending index, ordered by `(audit_deadline, operation_id)`.
+   - The index holds metadata only: an operation ID and a deadline per owner
+     digest. Entries past their deadline are pruned under the batch lock,
+     because `command()` already rejects such receipts.
+   - If the snapshot fails, emit `unavailable` and end the pass.
+3. **Attempt.** Take each snapshotted receipt in order. Attempt it only if its
+   remaining time is at least `t`. Each attempt runs under
+   `asyncio.timeout(t)` and has these steps:
+   1. A host-scoped receipt read checks the record's ID, operation, outcome,
+      retention and deadline, exactly as `command()` does. It skips the
+      session owner and actor comparison, which needs a request scope.
+   2. For a publish, read the referenced revision, as today.
+   3. Append to the audit sink as create-or-read with an exact identity
+      match.
+   4. Acknowledge conditionally on the receipt's ETag. If that precondition
+      fails, reread the receipt: one that is now acknowledged counts as
+      delivered.
+4. **Continue.** A timeout, store error or `conflict` is counted, and the pass
+   moves on to the next receipt. One failure never ends a pass or starves
+   later receipts. Receipts committed after the snapshot wait for the next
+   pass.
+5. **At risk.** Emit one `at_risk` alert per pass, carrying a count, when any
+   snapshotted receipt has less than `2G` (720 s) left. At least two snapshots
+   fall inside that window.
+
+A receipt counts as **delivered** only when its whole attempt completes within
+`t`. An append whose acknowledgement fails or times out remains pending, and
+the next attempt reads the exact record and acknowledges it, with no second
+record. The host task never calls `access` or `recheck` and never reads a draft
+item, owner marker or view. It never extends a session or a TTL: the
+acknowledgement keeps the remaining TTL from the original deadline.
+
+Owner recovery on authorized reads stays as it is today: at most eight of the
+owner's own receipts, within one second. User reads gain no cross-owner work.
+
+### Admission and idempotency
+
+The admission check runs inside the `SyntheticPartition` batch lock. It
+applies only to a batch whose existing preconditions have passed and that
+creates a new `draft-command-v1-` receipt.
+
+- **At capacity:** when unexpired pending receipts already number `C` or more,
+  the batch raises a dedicated capacity error before any write. The API maps
+  that error to the existing 503 problem, `configuration_unavailable`, because
+  the drafts API shares configuration's error codes. It emits one `overload`
+  alert, with no count, owner or operation.
+- **The count never exceeds 24**, since it is checked and incremented under
+  the same lock.
+- **Precondition failures keep today's 409 outcome.** Committed operations
+  keep today's results and never become a 503:
+  - after an uncertain commit, in-request reconciliation by operation ID
+    returns the committed outcome;
+  - a client retry fails on its rotated version or its existing receipt ID,
+    so it gets 409 and reloads the committed state.
+- **Paths that bypass admission:** reconciliation, owner recovery and host
+  recovery only read and acknowledge, so admission never applies to them.
+- **Global effect.** The limit is global by design: during an outage, one
+  owner's backlog refuses every owner's new mutations.
+
+Every path converges on one record and one acknowledgement, through
+create-or-read with an exact match and the ETag-conditional acknowledgement.
+This covers the owner path, a concurrent pass, and two hosts on one partition.
+A mismatch emits `conflict` and is never acknowledged.
+
+### Guarantees and limits
+
+**Under S and I, with no readers and independent of sink availability:**
+
+- Each pending receipt is attempted at least every 360 s.
+- It is attempted at least nine times before a 3600 s deadline, since
+  `floor((3600 − 2) / 360)` = 9.
+- No attempt starts within `t` of the deadline.
+
+**Under S, I and A:** a receipt is delivered by `a + 360 s` for any window
+`[a, a + 360 s]` that ends before its deadline.
+
+**Unconditionally:**
+
+- At most 24 receipts are pending.
+- There is at most one audit record per operation.
+- A revoked session is never used.
+
+**Not guaranteed:**
+
+- Delivery through a sink or partition failure that lasts until the deadline.
+- Any timing bound while S or I fails. These failures surface as `overrun` or
+  `unavailable` instead.
+- Attempts while no host runs. Receipts that expire then are lost without an
+  alert.
+- Alerts reaching anyone beyond the host's telemetry sink.
+- Any proof after deletion: `at_risk` and `unavailable` are the final evidence,
+  and no loss is claimed or disproved.
+
+### Teardown and rollback
+
+Teardown runs three bounded steps, at most 2 + 60 + 2 = 64 s in total:
+
+1. Cancel the periodic task, waiting at most `t` for an in-flight attempt.
+2. Run one final pass, bounded by `B`.
+3. Read the pending count, bounded by `t`.
+
+Act on the result:
+
+- **Zero:** emit `teardown_clean` as a success event.
+- **Above zero:** emit `teardown_pending` with the count.
+- **Unreadable:** emit `teardown_unknown`.
+
+Dispose of the partition and sink in a `finally` block, then fail the test for
+`teardown_pending` or `teardown_unknown`. No task outlives the host.
+
+- **In-process fixtures** fail their own finalizer.
+- **The browser host** reports the outcome to its owning harness, which fails
+  the run.
+- **Tests that simulate a sink outage** restore the sink before teardown or
+  assert the teardown outcome explicitly. None may suppress it.
+
+To roll back, remove the task, the admission check and the fixture start and
+stop. Behavior returns to owner-only recovery. Records already written stay
+valid, and no migration is needed.
+
+`observability.draft_alert` gains these fixed reasons:
+
+- failures: `overload`, `overrun`, `at_risk`, `unavailable`,
+  `teardown_pending` and `teardown_unknown`;
+- success: `teardown_clean`.
+
+The only data an alert may carry is a count from 0 to 24. Per-receipt
+`pending` and `conflict` alerts keep today's random correlation ID. Pass-level
+alerts carry none.
+
+### Threat model (FR-009 delta)
+
+| Threat | Control | Residual risk and review focus |
+| --- | --- | --- |
+| Elevation through the host task, which skips `access` | Only `compose_synthetic_drafts` builds it. It takes no request input and exposes no route. It only appends and acknowledges committed metadata, and never writes a draft, revision or marker. | Confirm that no request, setting or live entry point can reach or start the task |
+| Disclosure through the cross-owner index snapshot | Host-only. The index holds operation IDs and deadlines; owner digests never leave storage. Never returned to users. | Confirm that user reads and responses are unchanged, byte for byte |
+| Disclosure through the capacity refusal | It reveals one bit, "store at capacity", through the generic 503 shared with every other unavailability. No count, owner or operation is disclosed. | The bit is inherent to a global limit. Review whether timing reveals more. |
+| One owner's backlog denying everyone's new work | Global admission, agreed by the owner, applies to the synthetic host only. It is bounded by sink recovery, alerted by `overload`, and committed retries are unaffected. | An availability risk, not a confidentiality one |
+| Tampered, forged or duplicate receipts | Outbox records are written only by the guarded batch, together with their mutation. The host revalidates identity and deadline. The sink uses create-or-read with an exact match; a mismatch is never acknowledged. Acknowledgement is ETag-conditional. | The host skips the session actor comparison, which needs a request scope. Review that partition integrity suffices. |
+| A revived or extended session | Recovery never uses, revalidates or extends a session or entitlement. The revoked owner still gets 401 or 403. | None expected |
+| Retention breach | No TTL renewal, no attempt within `t` of the deadline, and expired receipts are not counted. | None expected |
+| Resource exhaustion | One task, a hard pass budget `B`, at most 24 attempts, skipped overlapping ticks, a 64 s teardown, and no orphaned task. | Event-loop stalls are surfaced, not bounded |
+| Leaks through telemetry | Fixed reason codes and a bounded count only. Never content, actor, owner or operation. | Verified by regression test 12 |
+| Exposure in live composition | `SyntheticPartition` exists only in the owned fixtures. Shipped composition never builds the task or the cap. | Verified by regression test 12 and the disabled-parity matrix |
+
+### Security review before approval (not deferred)
+
+An independent security reviewer must review this FR-009 delta before
+implementation is approved. The reviewer must not be the implementing agent.
+
+- **Scope:** the exact revision of the specification, plan and tasks.
+- **Questions to answer:**
+  - the host task's authority and isolation;
+  - the cross-owner index snapshot;
+  - the global admission side channel and denial of service;
+  - omitting the session actor comparison;
+  - content-free alerts;
+  - exclusion from live composition.
+- **Record** the reviewer, revision, decision and any blocker resolutions on
+  PR #290 or in the [ledger](gates.md).
+- **Changes:** a design change requested by the review reopens the gates.
+
+The deferral of the three overall design reviews to [#298](https://github.com/PerfectThymeTech/allegro/issues/298)
+does not cover this delta. Those reviews stay due as recorded above.
+
+### Documentation and runbook changes (planned)
+
+- **Security** ([Personal draft isolation](../../docs/security.md#personal-draft-isolation)):
+  - the host recovery privilege boundary;
+  - metadata-only snapshots;
+  - the global capacity refusal and its accepted availability risk;
+  - content-free alerts;
+  - a summary of the threat model above.
+- **Runbook** ([Personal draft recovery](../../docs/runbooks/configuration-updates.md#personal-draft-recovery)):
+  - Say that the synthetic host runs its own bounded recovery, instead of "no
+    runtime recovery job", and that no live job exists.
+  - Add a row for each new alert code.
+  - Rewrite the `pending` and `backlog` row so that it no longer depends on
+    the owner reloading.
+  - Add the teardown contract and the rollback steps.
+- **Configuration guide** ([Personal drafts in the disposable host](../../docs/configuration-guide.md#personal-drafts-in-the-disposable-host)):
+  "temporarily unavailable" means retry later. Committed work is kept.
+- **Testing** ([Management browser suites](../../docs/testing.md#management-browser-suites)):
+  the browser host fails the run on a pending or unknown teardown.
+
+### Test plan
+
+All tests use synthetic records and a fake clock. Write them first and confirm
+that each one fails before its implementation.
+
+| # | Case | Assertion |
+| --- | --- | --- |
+| 1 | No readers, revoked owner | A receipt committed during an outage is delivered, attributed to its owner, once the sink recovers 400 s before the deadline. The old session still gets 401 or 403, and no draft or marker is read. |
+| 2 | All attempts time out | 24 stalled receipts get exactly 24 attempts, and the pass ends within 60 s. The next pass starts at 300 s. |
+| 3 | Overhead overrun | Overhead above 12 s cuts the pass at `B` and emits `overrun`. The next tick stays on schedule. |
+| 4 | Poisoned head | The first receipt conflicts and is never acknowledged; the other 23 are delivered in the same pass. |
+| 5 | Partial attempt | The append succeeds and the acknowledgement times out: the receipt is not delivered. The next pass acknowledges it without writing a second record. |
+| 6 | Admission at capacity | With 24 pending, a new mutation from another owner gets 503 and `overload`, with no writes. A committed retry keeps its 409 result. After one delivery, a new mutation succeeds. |
+| 7 | Restart with a full backlog | A new host attempts all 24 receipts in its first pass, at `T0`, without blocking readiness. |
+| 8 | Outage for the whole window | No attempt starts after `deadline − t`. With the index up, `at_risk` fires in the last 720 s; with it down, each failed snapshot emits `unavailable`. No TTL is renewed and nothing is claimed after deletion. |
+| 9 | Deadline edge | With less than `t` remaining, no attempt starts. |
+| 10 | Concurrency | A pass that runs concurrently with owner recovery, or two hosts on one partition, produces one record and one acknowledgement. |
+| 11 | Teardown | Sink up: `teardown_clean`. Sink down: `teardown_pending`, and the test fails. Index down: `teardown_unknown`, and the test fails. The data is disposed of in every case, within 64 s. |
+| 12 | Isolation and live parity | User reads do no cross-owner work and their responses are unchanged. Alerts contain no content, actor or owner. Live composition has no task and no cap. The invariants are enforced, and the disabled-parity matrix still passes. |
+
 ## Project Structure
 
 Under `code/management/management_app/`, put the [contract](contracts/drafts.md)
 in `api/`, comparison and commands in `services/`, conditional writes in
 `adapters/`, and reuse `state/`, `components/frame.py` and shared controls.
+FR-009 recovery is split as follows:
+
+- the host task goes in `services/draft_recovery.py`;
+- the deadline-ordered index and admission go in the synthetic partition;
+- `compose_synthetic_drafts` builds the task, and the owned fixtures start and
+  stop it.
+
 Exercise through `code/management/tests/` and document editing, boundaries
 and recovery in `docs/` alongside implementation.

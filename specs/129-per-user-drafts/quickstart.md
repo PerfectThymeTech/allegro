@@ -45,6 +45,33 @@ Check marker, active, authority, owner version and audit together. A no-op
 maintenance run does not publish. Test initialization failure and duplicate
 seed attempts separately from post-initialization marker loss.
 
+## Attribution recovery
+
+Use the owned synthetic host with a fake clock and a controllable audit sink
+and partition ([FR-009](spec.md#functional-requirements)). Run the regression
+cases from the [test plan](plan.md#test-plan):
+
+```sh
+uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_draft_recovery.py
+```
+
+Then check the following:
+
+- **Delivery without readers.** A revoked owner's receipt is delivered
+  without any read. The old session still gets 401 or 403.
+- **Pass bounds.** A pass of 24 stalled receipts ends within 60 s, and
+  attempts continue past a failure.
+- **Capacity.** The 25th new mutation gets 503, and committed retries keep
+  their results.
+- **Expiry.** No attempt starts within 2 s of the deadline.
+- **Teardown:**
+  - A clean store passes.
+  - A store with pending receipts, or an unreadable index, fails the test.
+  - Synthetic data is disposed of in every case, within 64 s.
+- **Live composition** builds no task and no cap.
+
+Record the counts and alert codes only. Never record content or identity.
+
 ## Disabled parity matrix
 
 Before merge (SC-005), use doubles with the **shipped** entry points, not the
