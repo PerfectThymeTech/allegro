@@ -84,16 +84,18 @@ of five signed deltas. Reject inconsistent summaries or any median over
   through delivery's existing access in every run. A runtime absent from a
   readable `app_environment` state and from the live read is not enabled; a
   failed read, or a runtime in state that can't be read, counts as enabled.
-  Its baseline audience is the fingerprint in the manifest of the most recent
-  successful `app_environment` apply job that recorded on, found through
-  Actions run metadata; none means mismatch. At plan and
+  A run carrying the current matching decision compares the audience with its
+  qualification and authorization at plan and before apply, and with its own
+  saved-plan manifest after apply. Every other run compares with the
+  baseline: the manifest of the most recent successful `app_environment`
+  apply job that recorded on, found through Actions run metadata. While
+  enabled, no baseline means mismatch. At plan and
   immediately before apply of every delivery of any root to an environment
   that is enabled or being enabled,
   independently resolve every reach source in the activation policy from the
   saved plan, Terraform state and the existing Graph `Application.Read.All`
-  read. Compare the runtime identity and canonical audience fingerprint to the
-  qualification, the authorization and the baseline, and
-  bind both to the saved plan. A token
+  read. Compare the runtime identity and canonical audience fingerprint to
+  that reference and bind both to the saved plan. A token
   audience or dispatch label is not routing evidence. Deny incomplete,
   unreadable or unknown reach (`authorization`). Any mismatch or unreadable
   reach while enabled,

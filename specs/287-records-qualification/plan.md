@@ -112,9 +112,13 @@ audience fingerprint. An environment is *enabled* while its runtime's live
 setting is on, read through delivery's existing access in every run. A
 runtime absent from a readable `app_environment` state and from the live
 read is not enabled; a failed read, or a runtime in state that can't be
-read, counts as enabled. The baseline audience is the one in the manifest of
-the most recent successful `app_environment` apply job that recorded on,
-found through Actions run metadata; none means mismatch.
+read, counts as enabled. A run carrying the current matching decision (an
+enabling or redelivery run) compares the audience with its qualification and
+authorization at plan and before apply, and with its own saved-plan manifest
+after apply. Every other run (`state`, `bootstrap`, and `app_environment` runs
+that derive off) compares with the baseline: the manifest of the most recent
+successful `app_environment` apply job that recorded on, found through
+Actions run metadata. While enabled, no baseline means mismatch.
 
 **Safe return to off (FR-004, FR-010).** Plan the candidate's enabled and off
 configurations against the same current state. Refuse activation with `state`
@@ -161,8 +165,8 @@ covers current and future group members and the federated subjects that
 `Set-DeploymentFederation.ps1` adds to a listed identity, which the owner's
 decision confirms.
 While an environment is enabled or being enabled, every plan and apply of
-any root (`state`, `bootstrap`, `app_environment`) recomputes it against that
-baseline, and the post-apply check recomputes it once more. Any mismatch, or
+any root (`state`, `bootstrap`, `app_environment`) recomputes it against the
+reference above, and the post-apply check recomputes it once more. Any mismatch, or
 unreadable reach, while enabled, at any root or checkpoint, ends with `drift`
 or `authorization` and enters the stop path: at
 `app_environment` plan the run derives off and applies it; before apply it
