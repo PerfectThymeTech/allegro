@@ -7,8 +7,9 @@ calls behind the Status and Settings pages are in [conversation endpoints](conve
 
 ## Pages, Routes and Roles
 
-The shipped image uses the **legacy** shell in every environment. Follow these routes for
-normal operation. The [Console v2 candidate](#console-v2-candidate) runs only in isolated tests.
+The management image defaults to **legacy** in every environment, including `int`.
+The table below describes that default. Only an explicitly reviewed `int` release can
+select the [Console v2 candidate](#console-v2-candidate).
 
 | Page | Route | Editor | Tester | Purpose |
 |------|-------|--------|--------|---------|
@@ -28,9 +29,12 @@ not the boundary. The old `/configuration` routes redirect to `/communities`, an
 
 ```mermaid
 flowchart LR
-    Visit[Page or bookmark] --> Registry{Selected shell}
-    Registry -->|Shipped| Legacy["Legacy: /settings stays /settings"]
-    Registry -->|Isolated test| Candidate["v2: replace /settings with /channels"]
+    Startup[Management startup] --> Match{Export, registry and review match?}
+    Match -->|No| Stop[Reject before readiness]
+    Match -->|Yes| Registry[Serve one fixed shell]
+    Visit[Page or bookmark] --> Registry
+    Registry -->|Default| Legacy["Legacy: /settings stays /settings"]
+    Registry -->|Reviewed int v2| Candidate["v2: replace /settings with /channels"]
     Legacy --> Session{Signed in?}
     Candidate --> Session
     Session -->|No| Login[Sign in with canonical returnTo]
@@ -43,7 +47,7 @@ flowchart LR
 
 ## Frame and Session
 
-In the shipped shell:
+In the legacy shell:
 
 - The frame asks `GET /auth/session?page=<id>` before it renders, which also records `ui.page_view`.
   Without a session every route shows the login view; the sign-in link carries `returnTo` with
@@ -81,8 +85,9 @@ In the shipped shell:
 `management_app/page_registry.py` defines the pages once. Each entry binds existing content
 and its load handler to the access rule, labels, icon, group, route and aliases. The selected
 registry drives the links, home cards, breadcrumb, title, session pages and sign-in returns.
-The v2 fixture selects the same registry for export and serving. Neither a browser preference
-nor deployment labels can switch the shipped image.
+At startup the image verifies the selected export and the server checks the prepared
+files against its registry. The live app verifies the matching fingerprint before opening
+clients. Display labels alone, URLs, browser preferences and user roles cannot switch shells.
 
 | Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
 |---|---|---|---|
@@ -116,9 +121,10 @@ The tenant hides before the environment and page on narrow screens. Open the acc
 with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
 Escape closes the menu or profile and restores focus.
 
-Keep `int` unbound. Activation requires a separate reviewed change with the owner's tenant
-name and matching [display settings and fingerprint](environments.md#console-v2-display-settings).
-The shell owner checks visual fit in `int` after activation and before release.
+The checked-in `int` environment remains unselected. Activation requires the environment
+owner's authorization and a matching [selector, display settings and fingerprint](environments.md#console-v2-display-settings).
+Track the serving revision and the shell owner's visual checks in the
+[rollout handoff](https://github.com/PerfectThymeTech/allegro/issues/297).
 
 ## Components
 

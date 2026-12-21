@@ -16,7 +16,7 @@ untouched. Record observations in ledger history or the PR, never here.
 
 ## Phase 3: US1 — navigate the preview (P1)
 
-- [ ] T003 [US1] Exercise the selected factory with synthetic `INT` settings and existing fake clients in `code/management/tests/integration/test_live_composition.py`; reuse and extend `code/management/tests/browser/test_frame.py` for gaps in FR-003–005. Cover all role combinations and tester-only policy, five destinations and bookmark forms, denial without data, exact login returns, Profile, sign-out, expiry, keyboard focus, themes and narrow header priorities. Check no display data on excluded surfaces and no request, role or fixture switch. Update the existing Mermaid flow in `docs/management-frontend.md` and coverage in `docs/testing.md`.
+- [X] T003 [US1] Exercise the selected factory with synthetic `INT` settings and existing fake clients in `code/management/tests/integration/test_live_composition.py`; reuse and extend `code/management/tests/browser/test_frame.py` for gaps in FR-003–005. Cover all role combinations and tester-only policy, five destinations and bookmark forms, denial without data, exact login returns, Profile, sign-out, expiry, keyboard focus, themes and narrow header priorities. Check no display data on excluded surfaces and no request, role or fixture switch. Update the existing Mermaid flow in `docs/management-frontend.md` and coverage in `docs/testing.md`.
   Check: `ci.py test` (quickstart) satisfies SC-001 and the synthetic SC-003 journeys including 360 px; `verify_docs.py` (CI native job) resolves links and renders the updated diagram.
 
 ## Phase 4: US2 — protect the working release (P1)
