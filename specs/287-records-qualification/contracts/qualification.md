@@ -57,12 +57,15 @@ No rounding, pooling or rerun selection.
   the reviewed protected workflow, unique artifact names and every job succeeding.
 - Production-representative qualification (FR-009): the verification run
   also requires a passing production-representative result for the same
-  image digest and configuration fingerprint, against the same limits.
-  Accept it only from the protected-main workflow and result schema that the
-  activation policy names, under the same provenance, content-free and
-  recomputation rules. Until #118's owner defines that run and the policy
-  names it, accept none and refuse activation with `measurements`. Never
-  treat the harness qualification, a fixture or a supplied verdict as
+  image digest and configuration fingerprint, against the same limits. #287
+  builds a refuse-only gate behind a narrow verifier interface: it refuses
+  with `measurements` when the activation policy's entry is empty or names a
+  result format the repository has no verifier for. Otherwise the named
+  verifier checks that result's provenance and measurements, and the gate
+  requires its digest and configuration fingerprint to equal the
+  candidate's. Follow-up F4 adds the format-specific verifier and its tests
+  together with the policy entry in its own reviewed change. Never treat the
+  harness qualification, a fixture or a supplied verdict as
   production-representative.
 - A plan-only `app_environment` dispatch of the candidate commit
   (`apply_changes=false`, deriving off) is the verification run. It verifies

@@ -261,6 +261,7 @@ resolved above. Nonblocking notes, by review (R runtime, D delivery, S security)
   directory assignments outside the identity script, and the next delivery
   recheck is the backstop. F4 (2026-12-21 decision): the #118 owner defines
   the production-representative qualification run (environment, workload,
-  result schema and its own authorization and reviews) and adds its
-  protected workflow and schema to the activation policy before first
-  activation. #287 only refuses activation without a matching result.
+  result schema and its own authorization and reviews) and, in one reviewed
+  change, adds its format-specific verifier, tests, protected workflow and
+  activation-policy entry before first activation. #287 builds only the
+  refuse-only gate and its interface.

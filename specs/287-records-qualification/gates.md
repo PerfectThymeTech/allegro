@@ -1,13 +1,13 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 11
+analyze: in-progress
+analyze_passes: 12
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -69,3 +69,4 @@ on the human's behalf.
 - 2026-12-21 — analyze passed after 11 passes; waiting for approval. Design 0883c70 (https://github.com/PerfectThymeTech/allegro/tree/0883c70cac42ac2160ce3b41d5d69b2bccb7b877/specs/287-records-qualification) resolves the 766dcd4 review blockers; no unresolved findings or accepted risks; 14/14 FRs and SCs mapped to 10 tasks; checklist 16/16. Infrastructure/delivery and security/privacy re-reviews of the delta are required before implementation approval. No approval, qualification or live operation recorded.
 - 2026-12-21 — Dependency decision relayed 2026-12-21: @marvinbuss accepted the #182 recommendation (3 ms median paired p95 turn budget, formerly 1 ms; 0.1 ms frame limit, coverage, reliability, loss and parity rules unchanged; production-representative qualification mandatory before activation). Spec FR-006, FR-009, US2, SC-004, assumptions and key entities updated with the decision under Clarifications 2026-12-21; reset clarify and every later gate; approval question for 0883c70 superseded. #182's owner records the #118 amendment. No approval, qualification or live operation.
 - 2026-12-21 — clarify passed after the dependency update: fresh scan found no remaining questions (how the production-representative run is performed is #118's owner's follow-up F4; delivery fails closed until the activation policy names it). Plan, contract, data model, research, quickstart and T006-T008 updated to the 3 ms budget and the production-representative prerequisite; checklist 16/16.
+- 2026-12-21 — analyze pass 12 on 4d6cf99: 2 findings (P1 MEDIUM, P2 MEDIUM); the 3 ms change itself is clean. P1 applied as a technical correction: #287 builds a refuse-only production-representative gate behind a narrow verifier interface; F4 adds the format-specific verifier with the policy entry. P2 posted as a question (where the production-representative run may enable recording); 1 finding posted as questions.
