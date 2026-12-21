@@ -89,8 +89,9 @@ modify a draft during recovery.
 
 FR-009 adds four host-only metadata structures and reads to the synthetic
 partition and no new record type. See the [plan](plan.md#fr-009-synthetic-attribution-recovery)
-for timing. Only the in-process draft fixtures start the recovery task, on the
-loop that runs their app or scenario; the browser host never does. One
+for timing. Only the in-process draft fixtures run the recovery task, on the
+loop that runs their scenario or app: the recovery fixtures run the full
+schedule, and `draft_api` runs only teardown. The browser host never does. One
 injected clock, shared with the repository, drives the schedule, timeouts and
 cutoff.
 

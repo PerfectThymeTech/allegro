@@ -66,7 +66,8 @@ invite a duplicate publication.
 **Decision:** In the synthetic host's in-process fixtures only, a bounded host
 task delivers committed receipts from metadata ([FR-009](spec.md#functional-requirements);
 [plan](plan.md#fr-009-synthetic-attribution-recovery)). It runs at start,
-every 300 s and at teardown. Pending receipts are capped at 24, globally. The
+every 300 s and at teardown in the recovery fixtures; `draft_api` runs only
+its teardown ([pass 6 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)). Pending receipts are capped at 24, globally. The
 browser host never starts the task, because its harness stops it by force and
 no teardown result could be reported ([answer Q5 B](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7913126359)).
 
@@ -105,6 +106,21 @@ retention minimum, every receipt is attempted at least nine times:
 - **Loop time for timeouts and the schedule:** the store's deadlines use the
   repository's clock, so one injected clock drives both, and tests advance it
   without a virtual-time loop dependency ([answer Q6 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)).
+- **Periodic passes in `draft_api`, or a thread-safe partition:** its tests
+  use the partition from the main thread and a second portal loop, and the
+  partition's locks are bound to one loop. `draft_api` runs only teardown,
+  and the recovery fixtures prove the schedule on one loop
+  ([pass 6 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
+- **An unbounded teardown or a real-time task timeout:** a stalled double
+  could hang the suite, and real time in the task would break the one-clock
+  rule. Teardown auto-advances the manual clock, and only a 10 s harness
+  watchdog reads real time ([pass 6 Q2 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
+- **Failing every pending teardown, even a deliberate one:** tests that
+  exercise outages and faults would always fail. A declared expectation
+  passes, and an unknown count still fails ([pass 6 Q6 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
+- **`monkeypatch` for outages that reach teardown:** it is undone before the
+  fixture's teardown runs, so the fixtures own a `sink.offline` switch
+  ([pass 6 Q5 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
 
 **Known trade-off, pending the security review and approval:** the cap is
 global, so one owner's backlog during an outage refuses everyone's new

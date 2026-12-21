@@ -95,8 +95,10 @@ and approval are recorded in the [ledger](gates.md). Follow the
 
 Checkpoint: a revoked owner's receipt, committed during an audit outage, is
 delivered without readers once the sink recovers. A 25th new mutation is
-refused, and teardown in the in-process fixtures fails on pending or unknown
-counts but still disposes of the data (SC-006). The browser host never starts
+refused, and teardown in the in-process fixtures fails on an undeclared
+pending count or any unknown count but still alerts and disposes of the data
+(SC-006). Only the recovery fixtures run the startup and periodic passes;
+`draft_api` runs only teardown. The browser host never starts
 recovery. Each task ships its own documentation, so no push leaves an alert
 without a runbook row.
 
@@ -125,8 +127,9 @@ without a runbook row.
   - Save, update, publish and discard each show the one message on a draft 503.
 
   **Docs**: links resolve and every new alert reason has a runbook row.
-- [ ] T018 [US3] Test regressions 1–5, 7–10 and 13 first in `tests/integration/test_draft_recovery.py`, using the injected manual clock. Then add the host task in the new `management_app/services/draft_recovery.py` (FR-009), built and returned unstarted by `compose_synthetic_drafts` in `management_app/composition.py`, which the browser host also calls. The builder must refuse parameters that break the invariants.
-  - Inject one clock with `now`, `sleep` and `timeout`, whose `now` is the repository's clock. The schedule, the pass and attempt timeouts and the start rule use only that clock, never loop time.
+- [ ] T018 [US3] Test regressions 1–5, 7–10 and 13 first in `tests/integration/test_draft_recovery.py`, using the injected manual clock, with every partition user in a scenario on that scenario's one loop. Then add the host task in the new `management_app/services/draft_recovery.py` (FR-009), built and returned unstarted by `compose_synthetic_drafts` in `management_app/composition.py`, which the browser host also calls. The builder must refuse parameters that break the invariants.
+  - Inject one clock with `now`, `sleep` and `timeout`, whose `now` is the repository's clock. The schedule, the pass and attempt timeouts and the start rule use only that clock, never loop time. After a jump past several ticks, run at most one catch-up pass and resume at the next `T0 + kP`.
+  - Add one `ManualClock` with `now`, `sleep` and `timeout` in `tests/conftest.py`. `advance` wakes due waiters on their own loop through `call_soon_threadsafe`, and `Environment.clock` and `Environment.advance` delegate to it. Pass its `now` to `ContainerDouble` and `SyntheticPartition` when they are built, in `draft_environments` and `draft_store` (`tests/integration/test_drafts.py`), and pass the clock to `compose_synthetic_drafts` in `draft_api` and `reopen()` (`tests/contract/test_drafts.py`). In `tests/editor_app.py`, the partition takes `time.time` and the builder a system clock, and the task is never started.
   - Each attempt runs its receipt read, revision metadata read (for a publish), append and acknowledgement together under one 2 s timeout, and starts only when `floor(deadline) − now ≥ 2 s`.
   - For a publish, use the T016 revision metadata read, never `read_revision`.
   - Extend `draft_alert` with the fixed pass and teardown reasons and a bounded count, keeping `pending`, `backlog`, `conflict`, `denied` and `overload`.
@@ -144,21 +147,29 @@ without a runbook row.
   - `overrun`, `at_risk` and `unavailable` fire as planned.
   - A partial attempt is completed without a duplicate record.
   - With both hosts on one partition and one audit sink on one event loop, concurrent passes and owner recovery produce one record and one acknowledgement.
-  - With the sink down for the whole 3600 s window, every receipt records at least nine attempts, no gap above 360 s and no attempt after its cutoff.
+  - With the sink down for the whole 3600 s window and the clock advanced in steps of at most 300 s, every receipt records at least nine attempts, no gap above 360 s and no attempt after its cutoff.
+  - Existing tests that use `Environment.clock` and `Environment.advance` still pass unchanged.
 
   **Docs**: links resolve, the diagram renders, and every new alert reason has a runbook row.
-- [ ] T019 [US3] Test regression 11 first. Then start and stop the task in the in-process draft fixtures only:
-  - `draft_api` in `tests/contract/test_drafts.py`, through the lifespan of the FastAPI app it creates, on the TestClient's portal loop;
-  - `draft_store` in `tests/integration/test_drafts.py` and the fixtures in `tests/integration/test_draft_recovery.py`, through an async context that the scenario enters inside its own `asyncio.run`; the finalizer fails a test that started the task without completing teardown;
+- [ ] T019 [US3] Test regression 11 first. Then run the task and its teardown in the in-process draft fixtures only:
+  - the fixtures in `tests/integration/test_draft_recovery.py` run the startup pass, the periodic passes and teardown, through an async context that the scenario enters inside its own `asyncio.run`;
+  - `draft_api` in `tests/contract/test_drafts.py` starts no task and runs only teardown (the final pass and the count) at the lifespan shutdown of the FastAPI app it creates, on the TestClient's portal loop, after the test body and every other client have finished; `reopen()` starts no task;
+  - `draft_store` in `tests/integration/test_drafts.py` gets its own audit sink and the same async context; if a scenario never entered it, the finalizer runs teardown in its own `asyncio.run` after the scenario's loop has closed; the finalizer fails a test that started the task without completing teardown;
   - `draft_environments` in `tests/conftest.py` gets no task. The browser host in `tests/editor_app.py` never starts it, and `code/tools/scripts/smoke.py` is unchanged.
-  - Register a `teardown_pending` marker in `code/management/pyproject.toml`. Every test that uses `draft_api`, including those in `tests/integration/test_drafts.py`, `tests/integration/test_audit_privacy.py`, `tests/integration/test_configuration_publication.py` and `tests/integration/test_configuration_persistence.py`, either tears down clean or carries the marker because it deliberately leaves a receipt pending or undeliverable, such as the sink left offline or the `malformed` and `foreign` faults. None suppress the outcome.
-  - In `docs/runbooks/configuration-updates.md`, replace "no runtime recovery job" with the in-process fixtures' bounded recovery and state that no live job exists; rewrite the `pending` and `backlog` row so that it no longer depends on the owner reloading; and add the teardown contract, the marker and the rollback steps.
-  - In `docs/testing.md`, name the fixtures that run recovery and the loop each uses, say that they fail on an unexpected or unknown teardown, explain the marker, and keep the statement that the browser host never starts recovery.
+  - During teardown the manual clock auto-advances to the earliest due time whenever every waiter on the loop is blocked on it. The harness wraps teardown in a 10 s real-time watchdog (`TEARDOWN_WATCHDOG_SECONDS`, the only reader of real time) that reports `teardown_unknown`, fails the test and still disposes of the data.
+  - Give each fixture-owned audit sink a `sink.offline` switch that persists through teardown.
+  - Register a `teardown_pending` marker in `code/management/pyproject.toml`. Every test that uses `draft_api` or `draft_store`, including those in `tests/integration/test_drafts.py`, `tests/integration/test_audit_privacy.py`, `tests/integration/test_configuration_publication.py` and `tests/integration/test_configuration_persistence.py`, either tears down clean or carries the marker because it deliberately leaves a receipt pending or undeliverable. None suppress the outcome. In particular:
+    - `test_two_reviewers_update_and_publish_once_even_with_pending_audit` in `test_configuration_publication.py` replaces its final `monkeypatch` of the sink with `sink.offline` and carries the marker;
+    - the `malformed` and `foreign` fault tests in `test_audit_privacy.py` carry the marker;
+    - `test_restart_recovers_only_owner_receipts_without_touching_newer_work` in `test_drafts.py` stays unmarked and tears down clean.
+  - In `docs/runbooks/configuration-updates.md`, replace "no runtime recovery job" with the in-process fixtures' bounded recovery and state that no live job exists; rewrite the `pending` and `backlog` row so that it no longer depends on the owner reloading; and add the teardown contract, the marker, the `sink.offline` switch, the watchdog and the rollback steps.
+  - In `docs/testing.md`, name the fixtures that run the full schedule and those that run only teardown, and the loop each uses; describe the `draft_store` finalizer; say that fixtures fail on an unexpected or unknown teardown; explain the marker and `sink.offline`; and keep the statement that the browser host never starts recovery.
 
   **Test**:
-  - Clean teardown passes. A pending count fails unless the test carries the marker, and a marked test that ends clean fails. An unknown count always fails.
+  - Clean teardown passes. A pending count fails unless the test carries the marker, and a marked test that ends clean fails. An unknown count always fails, including one reported by the watchdog.
+  - `draft_store` tears down from its finalizer when the scenario never entered the context.
   - Synthetic data is disposed of in every case, within 64 s of clock time.
-  - No task outlives its host, and the browser host's composition starts no recovery task.
+  - No task outlives its host, `draft_api` starts no periodic task, and the browser host's composition starts no recovery task.
 
   **Docs**: links resolve.
 - [ ] T020 [P] Extend `tests/integration/test_live_composition.py` and `tests/contract/test_entrypoint.py` for regression 12. Repeat the [disabled parity matrix](quickstart.md#disabled-parity-matrix) for the candidate (SC-005–006).

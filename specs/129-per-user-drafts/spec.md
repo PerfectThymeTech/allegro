@@ -32,12 +32,16 @@ not implementation approval, a security review or an accepted risk.
 - Q: Who attributes a committed action when its owner is revoked or never reads again? → A: The synthetic host, on its own schedule and independent of anyone reading. Ordinary requests never deliver another owner's attribution. Revoked sessions stay invalid and are never revived. Recovery handles metadata only and never accesses draft content.
 - Q: When and within what bounds does the host retry? → A: At host start, every five minutes and at teardown. Each complete attempt has two seconds. Each pass has 60 seconds, including 12 seconds reserved for work other than delivery. One failing item never stops the others.
 - Q: How much attribution may be pending at once? → A: At most 24 per disposable store. At that limit, refuse every new save, discard, update or publication with "temporarily unavailable" before anything is committed. A retry of an already committed action is never refused for capacity and never applied twice (see the clarification below).
-- Q: What happens at teardown while attribution is pending? → A: Fail the test and alert if the pending count is nonzero or cannot be read, then dispose of the synthetic data anyway.
+- Q: What happens at teardown while attribution is pending? → A: Fail the test and alert if the pending count is nonzero or cannot be read, then dispose of the synthetic data anyway. (Refined by analyze pass 6, Q6, below.)
 - Q: What if attribution can't be delivered before its deadline? → A: Keep the existing expiry. Alert while attribution is at risk or the pending list is unavailable, and never claim proof after the records are deleted. Add no live worker, endpoint, grant or retention extension.
 
 [Maintainer answer to analyze pass 4, Q7](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7913126359) — clarification only.
 
 - Q: What does "retries of committed actions keep their recorded outcome" mean? → A: A retry of a committed action is never refused for capacity and never applied twice. In-request reconciliation returns the committed result, and a stale client retry gets today's conflict and reloads the committed state.
+
+[Maintainer answer to analyze pass 6, Q6](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217) — clarification only.
+
+- Q: Does a test that deliberately leaves attribution pending fail at teardown? → A: No, if the test declares that it expects attribution to remain pending. Every other pending count fails the test, an unknown count always fails, and teardown alerts and disposes of the synthetic data in every case.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -175,8 +179,9 @@ As an authorized auditor, I need to trace saved actions even after an edit is un
   - **Expiry and evidence:** keep existing deadlines. Never start an attempt that can't finish
     before the deadline, and alert while attribution is at risk or the pending list is
     unreadable. After deletion, claim neither attribution nor loss.
-  - **Teardown:** fail the test run and alert when attribution remains pending or its count is
-    unknown, then dispose of the synthetic data in every case.
+  - **Teardown:** fail the test and alert when attribution remains pending, unless the test
+    declares that it expects attribution to remain pending. Always fail when the count is
+    unknown. Alert and dispose of the synthetic data in every case.
   - **Scope:** add no live worker, endpoint, grant, role or retention change. Shipped
     composition gains no recovery or capacity limit.
 
@@ -210,7 +215,8 @@ As an authorized auditor, I need to trace saved actions even after an edit is un
   - never more than 24 actions await attribution;
   - a failing action never blocks the others;
   - at-risk or unavailable warnings fire before expiry;
-  - teardown fails on pending or unknown counts and still disposes of the data;
+  - teardown fails on a pending count unless the test declares it, always fails on an unknown
+    count, and still alerts and disposes of the data;
   - shipped composition is unchanged.
 
 ## Assumptions

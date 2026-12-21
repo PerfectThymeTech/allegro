@@ -75,7 +75,11 @@ Then check the following:
   - A clean store passes.
   - A store with pending receipts fails the test unless the test carries the
     `teardown_pending` marker; a marked test that ends clean also fails.
-  - An unreadable index always fails the test.
+    Tests take the sink down at teardown with `sink.offline`, not
+    `monkeypatch`.
+  - An unreadable index, or a teardown stopped by the 10 s real-time
+    watchdog, always fails the test.
+  - `draft_api` runs only teardown, never periodic passes.
   - Synthetic data is disposed of in every case, within 64 s of clock time.
 - **Live composition** builds no task and no cap.
 

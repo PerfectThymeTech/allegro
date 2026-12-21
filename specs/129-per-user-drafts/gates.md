@@ -1,12 +1,12 @@
 ---
 feature: 129-per-user-drafts
 issue: 129
-awaiting: human
+awaiting: agent
 clarify: passed
-clarify_rounds: 3
+clarify_rounds: 4
 plan: done
 tasks: done
-analyze: in-progress
+analyze: pending
 analyze_passes: 6
 accepted_risks: 0
 approval: pending
@@ -145,3 +145,7 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — analyze pass 5 answered (Q1-Q8 A, https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581): plan.md, data-model.md, research.md, quickstart.md and T016-T019 updated; tasks, analyze and approval reopened
 - 2026-12-21 — tasks: T016-T019 updated for the pass 5 answers, all unchecked
 - 2026-12-21 — analyze pass 6 at db91e20c: 2 HIGH and 4 MEDIUM findings (draft_api loops and locks, teardown clock driver, clock plumbing, draft_store teardown coverage, sink outage through teardown, spec teardown rule vs marker); round 6 questions posted
+- 2026-12-21 — spec.md changed for analyze pass 6 Q6 A (issuecomment-7919638217): FR-009 teardown and SC-006 now pass a test that declares expected pending attribution; unknown counts always fail; alert and dispose in every case. Clarify and later gates reset to pending
+- 2026-12-21 — clarify round 4: 1 answered (analyze pass 6 Q6 A, recorded in Session 2026-12-21 clarifications), 0 deferred
+- 2026-12-21 — clarify passed after 4 round(s); fresh scan of the amended FR-009 teardown bullet and SC-006 found no remaining questions. Checklist 16/16 revalidated. The draft_api schedule narrowing (pass 6 Q1 A) is a plan decision, like pass 4 Q5 B
+- 2026-12-21 — analyze pass 6 answers applied (Q1-Q6 A, issuecomment-7919638217): draft_api runs only teardown; teardown auto-advances the clock under a 10 s real-time harness watchdog; ManualClock plumbing in T018; draft_store finalizer teardown; sink.offline switch with named marked tests; plan, research, data-model, quickstart, T018 and T019 updated; plan and tasks done again

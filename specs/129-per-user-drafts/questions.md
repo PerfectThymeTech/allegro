@@ -2,200 +2,57 @@
 feature: 129-per-user-drafts
 gate: analyze
 round: 6
-status: open
+status: answered
 ---
 
-# Open questions: analyze round 6
+# Answered questions: analyze round 6
 
-The agent paused because these decisions need a human. Answer them from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
+No questions are open. The answered rounds are listed below, newest first.
 
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: A, Q3: B`.
-- **In a live agent session**, answer in chat when the agent asks.
+## History: answered analysis pass 6
 
-`yes` or `recommended` accepts the recommended option. You can also answer in
-your own words in ten words or fewer. Write `accept Qn: <reason>` to accept a
-LOW or MEDIUM finding as a known risk.
+Pass 6 analyzed the revision at
+[db91e20c](https://github.com/PerfectThymeTech/allegro/commit/db91e20cceab9c1c72ac872c2d1eae597e26a806)
+and posted its questions at [0e1c83c6](https://github.com/PerfectThymeTech/allegro/commit/0e1c83c6a12588b352fca04ed9f6d23a4c89dccb).
+[@marvinbuss answered](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217) Q1–Q6 with A. Q6 changed the specification
+(FR-009 teardown and SC-006), so clarify and every later gate reopened, and a
+fourth clarify round recorded it.
 
-Pass 6 analyzed the FR-009 design-only revision at
-[db91e20c](https://github.com/PerfectThymeTech/allegro/commit/db91e20cceab9c1c72ac872c2d1eae597e26a806),
-after your pass 5 answers were applied. It found two HIGH and four MEDIUM
-problems, each checked against today's code. They concern how the pass 5
-answers on fixtures, teardown and the clock (Q4, Q5 and Q6) meet the existing
-tests, not the answers themselves. Numbers and terms agree across every
-artifact. Nothing is implemented.
-
-- **After you answer,** the agent applies your choices and runs pass 7.
-- **Once a pass is clean,** the [independent security review](plan.md#security-review-before-approval-not-deferred)
-  of the FR-009 delta is recorded at that exact revision, and only then is the
-  approval question asked.
-- **These answers are not approval.**
-
-## Q1: Recovery passes in `draft_api` while other loops use the partition
+### Pass 6 Q1: Recovery passes in `draft_api` while other loops use the partition
 
 **Question:** Should `draft_api` run periodic recovery passes at all, given that other threads and loops use the same partition during its tests? (F1, HIGH)
 
-Why it matters: the partition's locks work on one event loop only, so a
-background pass can corrupt the synthetic store or hang a test, and existing
-assertions would depend on thread timing.
+**Answered A:** `draft_api` runs no startup or periodic pass. Its lifespan shutdown runs only teardown (the final pass and the count) on the portal loop, after every other client has closed, and `reopen()` starts no task. The startup, periodic and fairness regressions run only in `test_draft_recovery.py`, on one loop. The plan records this as a narrowing for one fixture, as pass 4 Q5 B did for the browser host.
 
-- **The plan says:** `draft_api` runs the task on the TestClient's portal loop,
-  "the loop that serves the requests and takes the partition's `asyncio.Lock`"
-  ([Where recovery runs](plan.md#fr-009-synthetic-attribution-recovery)).
-  Regression 10 assumes one event loop.
-- **The code says:** `SyntheticPartition.setup` and `_lock` are `asyncio.Lock`
-  ([configuration_repository.py](../../code/management/management_app/adapters/configuration_repository.py),
-  `execute_item_batch` takes `_lock`). Tests on `draft_api` also publish
-  through `asyncio.run` on the main thread
-  ([test_drafts.py](../../code/management/tests/integration/test_drafts.py),
-  `advance`, `rename` and `remove_community`), and `reopen()` opens a second
-  TestClient, so a second portal loop, on the same partition.
-- **The risk:** `asyncio.Lock` is neither thread-safe nor usable across loops.
-  A contended lock raises "bound to a different event loop" or never wakes its
-  waiter, and `_batch` can lose an update. Tests that advance the clock by 300 s
-  or more (the restart test, the authorized-read cleanup test and the fresh
-  regrant test) would see a background pass deliver receipts that their
-  assertions expect to stay pending or to be delivered by the owner read.
-
-**Recommended:** Option A: no concurrency, and periodic behavior is still proven on one loop.
-
-| Option | Description |
-| --- | --- |
-| A | `draft_api` runs no startup or periodic pass. Its lifespan shutdown runs only the final pass and the count, on the portal loop, after every client has closed. `reopen()` starts no task. The startup, periodic and fairness regressions run only in `test_draft_recovery.py`, on one loop. The plan records this as a narrowing for one fixture, as Q5 B did for the browser host. |
-| B | Keep the periodic task in `draft_api`. Make partition exclusion thread-safe (a `threading.Lock` around the synchronous batch section, and a `setup` lock not bound to a loop), and add the timing-dependent tests above to T019 with explicit rewrites. |
-| C | Keep the periodic task, and move every main-thread `asyncio.run` and every `reopen` request onto `client.portal`, so one loop serves everything. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q2: Who advances the manual clock during teardown
+### Pass 6 Q2: Who advances the manual clock during teardown
 
 **Question:** How does teardown stay bounded when nothing advances the manual clock? (F2, HIGH)
 
-Why it matters: a teardown that waits on the manual clock can hang the test
-run instead of failing it.
+**Answered A:** during teardown the manual clock auto-advances to the earliest due time whenever every waiter is blocked on it. A 10 s real-time watchdog in the fixture harness, the only reader of real time, reports `teardown_unknown`, fails the test and still disposes of the data. The task never reads loop time.
 
-- **The plan says:** teardown takes at most 64 s "on the injected clock", and
-  nothing in the task reads loop time ([Teardown](plan.md#teardown-and-rollback),
-  One clock).
-- **The code says:** the manual clock moves only when a test calls `advance`
-  ([conftest.py](../../code/management/tests/conftest.py)). `draft_api`
-  tears down in `TestClient.__exit__`, after the test body, and the
-  `test_draft_recovery.py` fixtures tear down on context exit. No
-  `pytest-timeout` is configured.
-- **The risk:** an attempt stalled by regressions 2, 3 or 5 never reaches its
-  2 s timeout at teardown. The test hangs until the CI job times out, and
-  regression 11's "within 64 s of clock time" proves nothing.
-
-**Recommended:** Option A: teardown stays bounded in clock time, and a hang becomes a failure.
-
-| Option | Description |
-| --- | --- |
-| A | During teardown the manual clock auto-advances: whenever every waiter is blocked on the clock, it jumps to the earliest due time. A real-time watchdog of a few seconds in the fixture harness reports `teardown_unknown`, fails the test and still disposes of the data. The task itself still never reads loop time. |
-| B | Only the real-time watchdog, with no auto-advance. A stalled teardown always ends as `teardown_unknown`. |
-| C | Each fixture advances the clock itself through each teardown step, and no test may leave a stalled attempt past its body. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q3: Clock plumbing and the builder's callers
+### Pass 6 Q3: Clock plumbing and the builder's callers
 
 **Question:** Which task builds the manual clock and passes it to the partition and the builder? (F3, MEDIUM)
 
-Why it matters: the plan relies on a clock that does not exist yet, and no
-task changes the files that need it.
+**Answered A:** T018 adds one `ManualClock` with `now`, `sleep` and `timeout` in `tests/conftest.py`, waking waiters on their own loop with `call_soon_threadsafe`, and passes it to `ContainerDouble`, `SyntheticPartition` and `compose_synthetic_drafts` in `draft_api`, `reopen()`, `draft_store` and the browser host (which passes `time.time`). After a jump, at most one catch-up pass runs, so regression 13 advances in steps of at most `P`.
 
-- **The plan says:** advancing the manual clock "moves `Environment.now` and
-  wakes the sleeps and timeouts that have come due", and the partition prunes
-  expired index entries and counts capacity (One clock, Mechanism, Admission).
-- **The code says:** `Environment.advance` only adds to `now`, and `clock()`
-  returns a float ([conftest.py](../../code/management/tests/conftest.py)).
-  `SyntheticPartition` has no clock and is built before
-  `compose_synthetic_drafts` runs (`draft_environments`, `draft_store` and
-  [editor_app.py](../../code/management/tests/editor_app.py)).
-  `compose_synthetic_drafts` returns a `DraftEventGuard` today and is also
-  called by `draft_api`, `reopen()` and the browser host.
-- **The gap:** no task lists `tests/conftest.py`, the partition constructors or
-  the three builder callers. Nothing says how a waiter on the portal loop is
-  woken from the main thread, or how many overdue passes run after a large
-  jump (existing tests advance up to 23 h 55 min).
-
-**Recommended:** Option A: one named clock and every changed caller listed in T018.
-
-| Option | Description |
-| --- | --- |
-| A | T018 adds one `ManualClock` in `tests/conftest.py` with `now`, `sleep` and `timeout`, which wakes waiters on their own loop with `call_soon_threadsafe`. After a jump it runs at most one catch-up pass. The clock is passed to `ContainerDouble` and `SyntheticPartition` (with `time.time` in the browser host) and to `compose_synthetic_drafts`, and T018 lists its callers: `draft_api`, `reopen()` and `tests/editor_app.py`. |
-| B | Same as A, but the partition stays without a clock: the repository passes `now` into each pruning and capacity call. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q4: `draft_store` tests that never start recovery
+### Pass 6 Q4: `draft_store` tests that never start recovery
 
 **Question:** How are `draft_store` tests that commit receipts but never enter the recovery context held to the teardown rule? (F4, MEDIUM)
 
-Why it matters: FR-009 and SC-006 require a failing teardown whenever
-attribution remains pending, but most `draft_store` tests would never be
-checked.
+**Answered A:** `draft_store` gets a fixture-owned sink. If the scenario never entered the context, the finalizer runs teardown in its own `asyncio.run` after the scenario's loop has closed, with the same marker rule, and disposes of the data.
 
-- **The plan says:** the finalizer fails only "a test that started the task
-  without completing teardown" ([Where recovery runs](plan.md#fr-009-synthetic-attribution-recovery)).
-- **The code says:** the existing `draft_store` scenarios, against both the
-  local and double stores, commit receipts and never enter a new context.
-  `draft_store` has no audit sink, so a task started there could deliver
-  nothing ([test_drafts.py](../../code/management/tests/integration/test_drafts.py)).
-
-**Recommended:** Option A: every test that commits a receipt is checked the same way.
-
-| Option | Description |
-| --- | --- |
-| A | `draft_store` gets a fixture-owned sink. If the scenario never entered the context, the finalizer still runs teardown (final pass and count) in its own `asyncio.run`, with the same marker rule, and disposes of the data. |
-| B | The finalizer fails any `draft_store` test that commits a receipt without entering the context. |
-| C | Limit the rule to fixtures that start the task, and state the exemption in FR-009 and SC-006 (a specification change). |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q5: Sink outages that end before teardown
+### Pass 6 Q5: Sink outages that end before teardown
 
 **Question:** How should tests take the sink offline so that the state lasts through teardown? (F5, MEDIUM)
 
-Why it matters: the plan's own example of a `teardown_pending` test would tear
-down clean, and the marker rule then fails it.
+**Answered A:** the fixtures own a `sink.offline` switch that persists through teardown. Tests that need an outage at teardown use it instead of `monkeypatch`, and T019 names them.
 
-- **The plan says:** the marker covers "the publication test that ends with
-  the sink offline" ([Teardown](plan.md#teardown-and-rollback), T019).
-- **The code says:** that test and the restart test take the sink offline with
-  `monkeypatch` ([test_configuration_publication.py](../../code/management/tests/integration/test_configuration_publication.py),
-  [test_drafts.py](../../code/management/tests/integration/test_drafts.py)).
-  pytest undoes `monkeypatch` before `draft_api`'s lifespan shutdown, so the
-  final pass sees a working sink and delivers.
-  The `malformed` and `foreign` faults change the store directly, so they do
-  stay pending as intended.
-
-**Recommended:** Option A: the outage a test sets up is the outage teardown sees.
-
-| Option | Description |
-| --- | --- |
-| A | The fixtures own a sink switch (for example `sink.offline`) that persists through teardown. Tests that need an outage at teardown use it instead of `monkeypatch`, and T019 lists them. |
-| B | `draft_api` depends on `monkeypatch`, so its teardown runs before the patches are undone. This is implicit and affects every patch in those tests. |
-| C | Drop the example and mark tests from their observed outcomes. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q6: The specification's teardown rule and the marker
+### Pass 6 Q6: The specification's teardown rule and the marker
 
 **Question:** Should the specification say that a test that expects pending attribution passes, while still alerting and disposing? (F6, MEDIUM)
 
-Why it matters: the plan now contradicts the specification it implements.
-
-- **The specification says:** "fail the test run and alert when attribution
-  remains pending or its count is unknown" ([FR-009](spec.md#functional-requirements),
-  the Session 2026-12-21 clarification, and SC-006: "teardown fails on pending
-  or unknown counts").
-- **The plan says:** a test with the `teardown_pending` marker fails unless the
-  outcome is `teardown_pending`, so a pending count passes that test
-  ([pass 5 Q5 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)).
-
-**Recommended:** Option A: keep your pass 5 decision and make the specification match it.
-
-| Option | Description |
-| --- | --- |
-| A | Amend FR-009's teardown bullet and SC-006: teardown fails unless the test declares that it expects attribution to remain pending; an unknown count always fails; it alerts and disposes in every case. This changes `spec.md`, so clarify and every later gate reopen before the next analysis pass. |
-| B | Keep the specification and drop the marker. Tests that leave receipts undeliverable advance the clock past the deadline before teardown, so the count is zero. Regression 11 checks the failing outcome by calling the teardown step directly. |
-| Short | Your own resolution (10 words or fewer) |
+**Answered A:** FR-009's teardown bullet and SC-006 now say that teardown fails unless the test declares that it expects attribution to remain pending, that an unknown count always fails, and that teardown alerts and disposes in every case. Recorded as a Session 2026-12-21 clarification.
 
 ## History: answered analysis pass 5
 

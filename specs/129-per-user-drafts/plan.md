@@ -21,8 +21,9 @@ records, clock, revocable authority and audit sink. Reopen the same test store
 across sessions; destroy it at teardown. No Azure client, real draft data,
 live entitlement or retention provider, schema migration or new dependency.
 Attribution recovery is one `asyncio` task on the event loop of the fixture
-that starts it. One injected clock, shared with the repository's clock, drives
-its schedule, timeouts and cutoff.
+that starts it. Only the recovery fixtures run its periodic passes; `draft_api`
+runs only its teardown. One injected clock, shared with the repository's
+clock, drives its schedule, timeouts and cutoff.
 
 ```mermaid
 flowchart LR
@@ -50,7 +51,7 @@ of approval. [Research](research.md) explains the choices. After design:
 | Lost updates, failed publication, duplicate attempts | [Data model](data-model.md) binds the reviewed versions and commits changes with recovery metadata. Reject stale writes, reload after uncertainty and retry audit only on committed work. |
 | Leakage or over-retention | Preserve private networking, managed identity, encryption, residency and audit restrictions. Enforce the absolute deadline even while physical expiry is pending. Reject unknown policy or malformed records. |
 | Load and cost | One working copy per editor and bounded metadata per action. Point reads for counts; project only indexed target metadata for overlaps, scoped to the partition, with page/time limits. No polling. Bound payload and batch bytes including receipts; reject excess before writes. Treat warning lookup failure as advisory. |
-| Lost attribution without readers (FR-009) | In the in-process synthetic fixtures, the host's own task retries committed metadata on a fixed schedule with bounded attempts and passes; the browser host never starts it. It never uses a session, access decision, draft content or configuration graph. Admission refuses new work at 24 pending before commit. Teardown fails the test on pending or unknown counts, then disposes. See [attribution recovery](#fr-009-synthetic-attribution-recovery) and its [threat model](#threat-model-fr-009-delta). |
+| Lost attribution without readers (FR-009) | In the in-process synthetic fixtures, the host's own task retries committed metadata on a fixed schedule with bounded attempts and passes; the browser host never starts it. It never uses a session, access decision, draft content or configuration graph. Admission refuses new work at 24 pending before commit. Teardown fails the test on an undeclared pending count or any unknown count, alerts, then disposes. See [attribution recovery](#fr-009-synthetic-attribution-recovery) and its [threat model](#threat-model-fr-009-delta). |
 
 ### Isolation and review checkpoints
 
@@ -111,27 +112,43 @@ revoked or absent owner therefore loses attribution at the audit deadline.
 This design keeps that owner path unchanged and adds a host path. Nothing here
 is implemented or approved.
 
-**Where recovery runs.** Only the in-process draft fixtures start the recovery
-task and check its teardown, each on the loop that already runs its app or
-partition ([answer Q4 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)):
+**Where recovery runs.** Only the in-process draft fixtures run the recovery
+task or its teardown ([answer Q4 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)).
+They never run a pass while another loop or thread uses the same partition
+([pass 6 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
+The partition's `setup` and batch locks are `asyncio.Lock`, bound to one loop
+and not thread-safe.
 
-- **`draft_api`** in `tests/contract/test_drafts.py` starts and stops it
-  through the lifespan of the FastAPI app that the fixture itself creates, so
-  it runs on the TestClient's portal loop, the loop that serves the requests and
-  takes the partition's `asyncio.Lock`. The modules that reuse `draft_api`
-  inherit it: `tests/integration/test_drafts.py`,
-  `tests/integration/test_audit_privacy.py`,
+- **The recovery fixtures** of the new `tests/integration/test_draft_recovery.py`
+  run the whole schedule: the startup pass, the periodic passes and teardown.
+  Each scenario runs under one `asyncio.run` and enters an async context that
+  starts the task on entry and runs teardown on exit. Every partition user in
+  those scenarios runs on that loop, and regressions 1–5, 7–10 and 13 run
+  there.
+- **`draft_api`** in `tests/contract/test_drafts.py` runs no startup or
+  periodic pass. Its tests already use the partition from the main thread
+  through `asyncio.run`, and from a second TestClient's portal loop through
+  `reopen()`. The lifespan shutdown of the FastAPI app the fixture creates
+  runs only teardown (the final pass and the count) on the TestClient's portal
+  loop. By then the test body has ended and every other client has closed.
+  `reopen()` starts no task. The modules that reuse `draft_api` inherit this:
+  `tests/integration/test_drafts.py`, `tests/integration/test_audit_privacy.py`,
   `tests/integration/test_configuration_publication.py` and
-  `tests/integration/test_configuration_persistence.py`.
-- **`draft_store`** in `tests/integration/test_drafts.py`, and the fixtures of
-  the new `tests/integration/test_draft_recovery.py`, start it on the test's
-  own loop. Each of those scenarios runs under one `asyncio.run`, so the
-  fixture hands the scenario an async context that starts the task on entry
-  and runs teardown on exit. The fixture's finalizer fails a test that
-  started the task without completing teardown.
-- **`draft_environments`** in `tests/conftest.py` gets no task. It builds only
-  environments with a `ContainerDouble`, with no app, repository or sink, and
-  non-draft tests use it too.
+  `tests/integration/test_configuration_persistence.py`. This narrows the
+  [Session 2026-12-21](spec.md#session-2026-12-21) schedule for this one
+  fixture, as the browser host below does. The recovery fixtures prove the
+  schedule itself.
+- **`draft_store`** in `tests/integration/test_drafts.py` offers the same
+  async context and gets its own audit sink ([pass 6 Q4 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
+  A scenario that enters the context runs the task on its own loop. If a
+  scenario commits receipts without entering it, the fixture's finalizer still
+  runs teardown in its own `asyncio.run`, after the scenario's loop has closed.
+  It applies the same marker rule and disposes of the data. The finalizer
+  also fails a test that started the task without completing teardown.
+- **`draft_environments`** in `tests/conftest.py` gets no task. It builds
+  environments with a `ContainerDouble` and the shared
+  [manual clock](#parameters-and-invariants), with no app, repository or sink,
+  and non-draft tests use it too.
 
 The browser host in `tests/editor_app.py` never starts the task. `running_configuration_editor` in
 `code/tools/scripts/smoke.py` stops that host by force through `owned_process`
@@ -173,11 +190,28 @@ states the same boundary.
 `sleep` and `timeout`, and its `now` is the clock the repository already uses
 for deadlines ([answer Q6 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)).
 The schedule, the pass and attempt timeouts, the start rule and the
-store's cutoff all read that one clock, and every bound below assumes it. In
-the fixtures it is manual: advancing it moves `Environment.now` and wakes the
-sleeps and timeouts that have come due, so regressions 2, 3, 11 and 13 run in
-clock time, not real time, with no new dependency. Nothing in the task reads
-loop time.
+store's cutoff all read that one clock, and every bound below assumes it.
+Nothing in the task reads loop time. Regressions 2, 3, 11 and 13 run in clock
+time, not real time, with no new dependency
+([pass 6 Q3 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)):
+
+- **In the fixtures** it is one `ManualClock` in `tests/conftest.py`, owned
+  by each `draft_environments` environment. `Environment.clock` and
+  `Environment.advance` delegate to it, so existing tests keep working.
+  `advance` wakes the sleeps and timeouts that have come due on their own
+  loop, through `call_soon_threadsafe`.
+- **After a jump** past several ticks, the schedule runs at most one catch-up
+  pass and resumes at the next `T0 + kP`. Regression 13 therefore advances in
+  steps of at most `P`.
+- **The partition** takes the clock's `now` when it is built, for pruning and
+  admission: `ContainerDouble` and `SyntheticPartition` in
+  `draft_environments` and `draft_store`, and `time.time` in the browser host,
+  which enforces admission but never starts the task. The browser host passes
+  the builder a system clock only to satisfy its signature.
+- **During teardown** the clock auto-advances ([pass 6 Q2 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)):
+  whenever every waiter on the fixture's loop is blocked on the clock, it
+  jumps to the earliest due time. Stall doubles await the clock or an
+  unresolved future and never block the thread.
 
 **Cutoff.** [`remaining_ttl`](../../code/management/management_app/services/audit.py)
 rejects a receipt once `int(now) >= int(deadline)`, so the store's effective
@@ -187,7 +221,8 @@ starts only when `floor(deadline) − now ≥ t`. Since the attempt is cut off a
 
 ### Mechanism
 
-1. **Schedule.** One task per in-process host. It runs a pass at host start (`T0`), then
+1. **Schedule.** One task per fixture that runs the schedule (`draft_api`
+   runs only teardown). It runs a pass at host start (`T0`), then
    one at each `T0 + kP` on the injected clock. The first pass does not block
    readiness. Each pass runs under the clock's `timeout(B)`. A pass that
    reaches `B` is cut off and emits `overrun`. A tick that arrives while a
@@ -329,9 +364,11 @@ deadline, as today.
 ### Teardown and rollback
 
 Teardown runs three bounded steps, at most 2 + 60 + 2 = 64 s in total on the
-injected clock:
+injected clock, which auto-advances while teardown runs
+([pass 6 Q2 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)):
 
-1. Cancel the periodic task, waiting at most `t` for an in-flight attempt.
+1. Cancel the periodic task, if the fixture started one, waiting at most `t`
+   for an in-flight attempt.
 2. Run one final pass, bounded by `B`.
 3. Read the pending count, bounded by `t`.
 
@@ -344,19 +381,46 @@ Act on the result:
 Dispose of the partition and sink in a `finally` block, then compare the
 outcome with the test's expectation. No task outlives the host.
 
+- **Real-time watchdog.** The fixture harness, not the task, wraps teardown in
+  a real-time watchdog, `TEARDOWN_WATCHDOG_SECONDS = 10`, a harness constant.
+  It is the only reader of real time. If teardown has not finished when it
+  fires, for example because a double blocks the thread or the clock never
+  becomes due, the harness emits `teardown_unknown`, fails the test and still
+  disposes of the data.
 - **In-process fixtures** run this teardown and fail their own finalizer:
-  `draft_api` at lifespan shutdown on the portal loop, and `draft_store` and
-  the recovery fixtures when the scenario leaves its async context.
-- **Expected outcome** ([answer Q5 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)):
+  - `draft_api` at lifespan shutdown on the portal loop, after the test body
+    and every other client have finished. It has no periodic task, so step 1
+    does nothing.
+  - The recovery fixtures when the scenario leaves its async context.
+  - `draft_store` when the scenario leaves its async context. If the scenario
+    never entered it, the finalizer runs teardown in its own `asyncio.run`,
+    after the scenario's loop has closed
+    ([pass 6 Q4 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
+- **Expected outcome** ([answer Q5 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581),
+  [spec FR-009](spec.md#functional-requirements)):
   a test that deliberately leaves a receipt pending or undeliverable carries
   the `teardown_pending` marker, registered in
   `code/management/pyproject.toml` because markers are strict. Such a test
   fails unless the outcome is `teardown_pending`. Every other test fails
   unless the outcome is `teardown_clean`. `teardown_unknown` always fails.
-  This covers, for example, the publication test that ends with the sink
-  offline, and the `malformed` and `foreign` faults in
-  `test_audit_privacy.py`, which stay in `conflict` until their deadline.
   Nothing is suppressed, and data is disposed of in every case.
+- **Sink outages that reach teardown** ([pass 6 Q5 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
+  The fixtures own each audit sink and expose a switch, `sink.offline`, that
+  stays set through teardown. A test that needs the sink down at teardown sets
+  the switch instead of monkeypatching the sink, because `monkeypatch` is
+  undone before the fixture's teardown runs. T019 changes these tests:
+  - `test_two_reviewers_update_and_publish_once_even_with_pending_audit` in
+    `test_configuration_publication.py` switches its final outage to
+    `sink.offline` and carries the marker;
+  - the `malformed` and `foreign` fault tests in `test_audit_privacy.py`
+    carry the marker, because their receipts stay in `conflict` until their
+    deadline;
+  - `test_restart_recovers_only_owner_receipts_without_touching_newer_work`
+    in `test_drafts.py` stays unmarked: it delivers all five receipts before
+    its last outage and tears down clean.
+
+  T019 adds the marker to any other test whose teardown outcome is
+  `teardown_pending`.
 - **The browser host** has no recovery task and no teardown result, because
   it [never starts the task](#fr-009-synthetic-attribution-recovery). The
   harness stops it by force, and its in-memory data ends with the process.
@@ -387,7 +451,7 @@ alerts carry none.
 | Tampered, forged or duplicate receipts | Outbox records are written only by the guarded batch, together with their mutation. The host revalidates identity and deadline, and binds each receipt to its owner and actor exactly as the owner path does: `stored.owner` must equal `owner_key` of the host's environment, the host's tenant and the receipt's actor, and the index entry's owner digest must match. A mismatch emits `conflict` and is never acknowledged. The sink uses create-or-read with an exact match; a mismatch is never acknowledged. Acknowledgement is ETag-conditional. | Review the host-side identity binding |
 | A revived or extended session | Recovery never uses, revalidates or extends a session or entitlement. The revoked owner still gets 401 or 403. | None expected |
 | Retention breach | No TTL renewal, no attempt unless `floor(deadline) − now ≥ t`, and expired receipts are not counted. | None expected |
-| Resource exhaustion | One task, a hard pass budget `B`, at most 24 attempts, skipped overlapping ticks, a 64 s teardown, and no orphaned task. | Event-loop stalls are surfaced, not bounded |
+| Resource exhaustion | One task, a hard pass budget `B`, at most 24 attempts, skipped overlapping ticks, a 64 s teardown on the clock under a 10 s real-time harness watchdog, and no orphaned task. | Event-loop stalls are surfaced, not bounded |
 | Leaks through telemetry | Fixed reason codes and a bounded count only. Never content, actor, owner or operation. | Verified by regression test 12 |
 | Exposure in live composition | `SyntheticPartition` exists only in the owned fixtures. Shipped composition never builds the task or the cap. | Verified by regression test 12 and the disabled-parity matrix |
 
@@ -442,11 +506,14 @@ leaves an alert without a runbook row ([answer Q1 A](https://github.com/PerfectT
     recovery, instead of "no runtime recovery job", and that no live job
     exists; rewrite the `pending` and `backlog` row so that it no longer
     depends on the owner reloading; add the teardown contract, the
-    `teardown_pending` marker and the rollback steps;
+    `teardown_pending` marker, the `sink.offline` switch, the real-time
+    watchdog and the rollback steps;
   - [Testing](../../docs/testing.md#management-browser-suites): which fixtures
-    run recovery, on which loop, and fail on an unexpected or unknown
-    teardown, how a test declares `teardown_pending`, and that the browser
-    host never starts recovery.
+    run the full schedule (the recovery fixtures) and which run only teardown
+    (`draft_api`), on which loop; the `draft_store` finalizer; that fixtures
+    fail on an unexpected or unknown teardown; how a test declares
+    `teardown_pending` and takes the sink down with `sink.offline`; and that
+    the browser host never starts recovery.
 - **T021:** a final check that every link and fragment resolves and every
   diagram renders.
 
@@ -454,7 +521,9 @@ leaves an alert without a runbook row ([answer Q1 A](https://github.com/PerfectT
 
 All tests use synthetic records and the injected manual clock, which drives
 the schedule, the timeouts and the cutoff together. Write them first and confirm
-that each one fails before its implementation.
+that each one fails before its implementation. Regressions 1–5, 7–10 and 13
+run only in `tests/integration/test_draft_recovery.py`, with every partition
+user on the scenario's loop ([pass 6 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919638217)).
 
 | # | Case | Assertion |
 | --- | --- | --- |
@@ -468,9 +537,9 @@ that each one fails before its implementation.
 | 8 | Outage for the whole window | No attempt starts after `floor(deadline) − t`. With the index up, `at_risk` fires in the last 720 s; with it down, each failed snapshot emits `unavailable`. No TTL is renewed and nothing is claimed after deletion. |
 | 9 | Deadline edge | With less than `t` left before `floor(deadline)`, no attempt starts, including when the raw deadline still leaves `t`. An attempt started with exactly `t` left completes, and its acknowledgement is accepted. A host-recovered publish fetches no configuration graph, and a malformed revision yields `conflict` without acknowledgement. A receipt committed before `a` is delivered by `a + 360 s` when `a + 360 s = floor(deadline) − t`, the latest window the guarantee covers. |
 | 10 | Concurrency | Both hosts share one partition and one audit sink on one event loop. A pass that runs concurrently with owner recovery, or with the other host's pass, produces one record and one acknowledgement. |
-| 11 | Teardown | Sink up: `teardown_clean`. Sink down: `teardown_pending`, and the test fails unless it carries the `teardown_pending` marker. A marked test that tears down clean also fails. Index down: `teardown_unknown`, and the test fails, marker or not. The data is disposed of in every case, within 64 s of clock time, in `draft_api` on the portal loop and in `draft_store` on the scenario's loop. |
+| 11 | Teardown | Sink up: `teardown_clean`. Sink down through `sink.offline`: `teardown_pending`, and the test fails unless it carries the `teardown_pending` marker. A marked test that tears down clean also fails. Index down: `teardown_unknown`, and the test fails, marker or not. A double that never lets teardown finish trips the 10 s real-time watchdog, which reports `teardown_unknown` and fails the test. The data is disposed of in every case, within 64 s of clock time, in `draft_api` at lifespan shutdown on the portal loop, in `draft_store` both inside the scenario's context and from its finalizer when the scenario never entered it, and in the recovery fixtures. |
 | 12 | Isolation and live parity | User reads do no cross-owner work. Their responses keep the same shape and owner data, excluding the fresh `operation` value. Alerts contain no content, actor or owner. Live composition has no task and no cap. The invariants are enforced, and the disabled-parity matrix still passes. |
-| 13 | Per-receipt timing | On the manual clock, with the sink down for the whole 3600 s window, every receipt records at least nine attempts, no gap above 360 s and no attempt after its cutoff. |
+| 13 | Per-receipt timing | On the manual clock, advanced in steps of at most `P`, with the sink down for the whole 3600 s window, every receipt records at least nine attempts, no gap above 360 s and no attempt after its cutoff. |
 
 The editor message for a draft 503 is covered by state tests for save, update,
 publish and discard, alongside regression 6.
@@ -486,10 +555,14 @@ FR-009 recovery is split as follows:
 - the deadline-ordered index, the shared admission check and the host-only
   revision metadata read go in the synthetic partition;
 - `compose_synthetic_drafts` builds the task with the injected clock and
-  returns it unstarted. `draft_api` starts and stops it through its own app's
-  lifespan, and `draft_store` and the recovery fixtures run it inside the
-  scenario's loop. The browser host in `tests/editor_app.py` also calls
-  `compose_synthetic_drafts`, so nothing in the builder starts the task.
+  returns it unstarted. `draft_api` never starts it and runs only its teardown
+  at its own app's lifespan shutdown; `draft_store` and the recovery fixtures
+  run it inside the scenario's loop. The browser host in `tests/editor_app.py`
+  also calls `compose_synthetic_drafts`, so nothing in the builder starts the
+  task;
+- `ManualClock` goes in `tests/conftest.py`, and the teardown harness, its
+  watchdog and the `sink.offline` switch go beside the fixtures that own the
+  sinks.
 
 Exercise through `code/management/tests/` and document editing, boundaries
 and recovery in `docs/` alongside implementation.
