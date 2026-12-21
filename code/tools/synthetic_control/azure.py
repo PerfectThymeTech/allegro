@@ -249,6 +249,8 @@ def configure() -> Controller:
     revision = ENV["RUN_CONTROL_SHA"]
     require(REVISION.fullmatch(revision) and revision != release["control_sha"])
     record = {"release": release, "sizing": sizing, "run_control_sha": revision}
+    # No continuity verifier is injected: until #250 authorizes one, a deployed or
+    # recovered process proves nothing, so it cannot admit, unfreeze or clean up.
     control = Controller(Blob(), arm, ENV["JOB_ID"], record, clock, event_time=event_time)
     container = {
         "name": "supervisor",

@@ -42,6 +42,56 @@ class Store:
         self.modified = self.now()
         self.version += 1
 
+    @staticmethod
+    def lease(etag):
+        return f"lease-{etag}"
+
+
+SLOT = "admission/slot.json"
+
+
+class Authority:
+    """An honest offline witness of the latest slot version, never the slot itself."""
+
+    def __init__(self, control, ttl=30):
+        self.control, self.ttl = control, ttl
+        self.pinned = None
+        self.tamper = None
+        self.replay = False
+        self.proofs = []
+
+    def __call__(self, challenge):
+        from synthetic_protocol import digest
+
+        if self.replay:
+            return deepcopy(self.proofs[-1])
+        control = self.control
+        value, version = self.pinned or (control.store.value, control.store.version)
+        now = control.now()
+        proof = {
+            "scope": {
+                "deployment": digest(control.record),
+                "environment": "test",
+                "controller": "synthetic-controller",
+                "job": control.job,
+                "slot": SLOT,
+                "release": digest(control.record["release"]),
+            },
+            "version": {"generation": version, "etag": version, "lease": f"lease-{version}"},
+            "state_digest": digest(value),
+            "freshness": {"challenge": challenge, "issued_at": now, "expires_at": now + self.ttl},
+        }
+        if self.tamper:
+            self.tamper(proof)
+        self.proofs.append(deepcopy(proof))
+        return proof
+
+
+def witness(control, authority=None):
+    from synthetic_control.admission import Continuity
+
+    return Continuity("test", "synthetic-controller", SLOT, authority or Authority(control))
+
 
 @pytest.fixture
 def control(monkeypatch):
@@ -110,6 +160,8 @@ def control(monkeypatch):
         return arm["execution"]
 
     controller = admission.Controller(Store(), request, job, record, lambda: clock[0])
+    controller.authority = Authority(controller)
+    controller.continuity = witness(controller, controller.authority)
     controller.store.now = controller.now
     controller.store.value.update(reviewed=protocol.digest(record), alerts_verified=True)
     controller.expected = {"id": job, "properties": {"template": template}}
@@ -167,7 +219,14 @@ def test_cancellation_serializes_with_reservation(control, winner, monkeypatch):
         assert "stop_requested" not in run
     else:
         assert run is None
-        restarted = Controller(control.store, control.arm, control.job, control.record, control.now)
+        restarted = Controller(
+            control.store,
+            control.arm,
+            control.job,
+            control.record,
+            control.now,
+            continuity=control.continuity,
+        )
         restarted.expected = control.expected
         with pytest.raises(ValueError):
             restarted.start(binding)
@@ -307,7 +366,9 @@ def test_restart_recovers_only_a_definitely_unsent_named_stop(control, possibly_
         control.cancel(control.binding)
     assert bool(control.store.value["run"].get("stop_requested")) == possibly_sent
 
-    recovered = Controller(control.store, arm, control.job, control.record, control.now)
+    recovered = Controller(
+        control.store, arm, control.job, control.record, control.now, continuity=control.continuity
+    )
     recovered.expected = control.expected
     reconcile(recovered)
     reconcile(recovered)
@@ -402,6 +463,7 @@ def test_rolling_cost_survives_restart_and_rotation(control, offset, capsys):
     record["release"]["source_sha"] = "d" * 40
     control.store.value["reviewed"] = digest(record)
     restarted = Controller(control.store, control.arm, control.job, record, control.now)
+    restarted.continuity = witness(restarted)
     restarted.expected = control.expected
     now = int(control.now())
     binding = {
@@ -452,6 +514,7 @@ def test_call_rate_survives_consecutive_runs_and_release_rotation(control, kind,
     record["release"]["source_sha"] = "d" * 40
     control.store.value["reviewed"] = digest(record)
     restarted = Controller(control.store, control.arm, control.job, record, control.now)
+    restarted.continuity = witness(restarted)
     restarted.expected = control.expected
     restarted.responses = control.responses
     control.clock[0] += window - 0.25
@@ -847,7 +910,14 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
     if fault == "restart":
         from synthetic_control.admission import Controller
 
-        recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+        recovered = Controller(
+            control.store,
+            control.arm,
+            control.job,
+            control.record,
+            control.now,
+            continuity=control.continuity,
+        )
         recovered.expected = control.expected
         with pytest.raises(ValueError):
             execution.confirm(recovered, binding, confirmation)
@@ -917,7 +987,14 @@ def test_verified_receipt_and_joint_confirmation(control, monkeypatch, fault):
         with pytest.raises((ValueError, TimeoutError)):
             execution.confirm(control, binding, confirmation)
         control.store.write = write
-        recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+        recovered = Controller(
+            control.store,
+            control.arm,
+            control.job,
+            control.record,
+            control.now,
+            continuity=control.continuity,
+        )
         recovered.expected = control.expected
         assert recovered.read()[0]["run"]["status"] != "pass"
         props["status"] = "Running"
@@ -971,7 +1048,14 @@ def test_direct_start_claim_requires_original_process(control, restart):
 
     if restart == "before_claim":
         proof = signer.prove(control.challenge(signer.identity))
-    recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+    recovered = Controller(
+        control.store,
+        control.arm,
+        control.job,
+        control.record,
+        control.now,
+        continuity=control.continuity,
+    )
     recovered.expected = control.expected
     before = control.store.read()
     with pytest.raises(ValueError):
@@ -1050,7 +1134,14 @@ def test_unresolved_start_keeps_the_slot_across_restart(control):
     control.responses["start"] = {"status": 202}
     with pytest.raises(ValueError, match="synthetic_launch_uncertain"):
         control.start(control.binding)
-    recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+    recovered = Controller(
+        control.store,
+        control.arm,
+        control.job,
+        control.record,
+        control.now,
+        continuity=control.continuity,
+    )
     recovered.expected = control.expected
     control.clock[0] = control.binding["deadline"] + 1
     reconcile(recovered)
@@ -1187,7 +1278,14 @@ def test_recovery_without_observer_stops_only_verified_host(control, original, f
         run["fence"] += 1
     elif fault == "digest":
         del run["operation_digest"]
-    recovered = Controller(control.store, control.arm, control.job, control.record, control.now)
+    recovered = Controller(
+        control.store,
+        control.arm,
+        control.job,
+        control.record,
+        control.now,
+        continuity=control.continuity,
+    )
     recovered.expected = control.expected
     with pytest.raises(ValueError):
         recovered.challenge(Signer(child["name"]).identity)
@@ -1376,7 +1474,13 @@ def test_original_start_restart_never_resumes_work(control, original, fault):
     elif fault == "changed":
         control.store.value["run"]["operation"]["handle"] = "e" * 32
     recovered = Controller(
-        control.store, control.arm, control.job, control.record, control.now, offline=original
+        control.store,
+        control.arm,
+        control.job,
+        control.record,
+        control.now,
+        offline=original,
+        continuity=control.continuity,
     )
     recovered.expected = control.expected
     reconcile(recovered)
@@ -1400,7 +1504,13 @@ def test_verified_late_reply_after_recovery_only_identifies_stop_target(control,
     control.start(control.binding)
     control.clock[0] += 1
     recovered = Controller(
-        control.store, control.arm, control.job, control.record, control.now, offline=original
+        control.store,
+        control.arm,
+        control.job,
+        control.record,
+        control.now,
+        offline=original,
+        continuity=control.continuity,
     )
     recovered.expected = control.expected
 
@@ -1517,3 +1627,172 @@ def test_original_start_expiry_during_named_get_blocks_claim(control, original):
     assert not control.store.value["run"]["claim"]
     control.reconcile()
     assert control.store.value["run"]["stop_requested"]
+
+
+def test_rolled_back_cancellation_never_admits(control):
+    from synthetic_control.admission import Controller, Unproven
+
+    binding = control.binding
+    other = {**binding, "run_id": 106, "nonce": "e" * 32, "execution_ref": "f" * 32}
+    rollback = deepcopy(control.store.value)
+    control.cancel_dispatch(binding)
+    assert control.store.value["used"]["105"] == binding["deadline"]
+    authority = Authority(control)
+    authority.pinned = (deepcopy(control.store.value), control.store.version)
+    # The same fence reappears without the marker at a newer Blob version.
+    control.store.value = rollback
+    control.store.version += 1
+    before = control.store.read()
+    restarted = Controller(
+        control.store,
+        control.arm,
+        control.job,
+        control.record,
+        control.now,
+        continuity=witness(control, authority),
+    )
+    restarted.expected = control.expected
+    with pytest.raises(Unproven):
+        restarted.start(binding)
+    # The original process proves the rolled-back bytes, but still remembers its refusal.
+    with pytest.raises(ValueError) as refused:
+        control.start(binding)
+    assert not isinstance(refused.value, Unproven)
+    assert control.store.read() == before and not control.calls
+    control.start(other)
+    assert control.store.value["run"]["binding"] == other
+    assert [path for method, path, _ in control.calls if method == "POST"] == [
+        control.job + "/start"
+    ]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        None,
+        "none",
+        "missing",
+        "stale",
+        "replayed",
+        "expired",
+        "scope",
+        "lease",
+        "generation",
+        "late",
+    ],
+)
+def test_restart_admits_only_current_independent_proof(control, fault):
+    from synthetic_control.admission import Controller, Unproven
+
+    authority = Authority(control, ttl=0 if fault == "expired" else 30)
+    arm = control.arm
+
+    def late(method, path, *args, **kwargs):
+        if path == control.job:
+            control.clock[0] += authority.ttl
+        return arm(method, path, *args, **kwargs)
+
+    restarted = Controller(
+        control.store,
+        late if fault == "late" else arm,
+        control.job,
+        control.record,
+        control.now,
+        continuity=None if fault == "none" else witness(control, authority),
+    )
+    restarted.expected = control.expected
+    if fault == "stale":
+        # Identical bytes at a newer version: only the witnessed version is stale.
+        authority.pinned = (deepcopy(control.store.value), control.store.version)
+        state, tag, _ = control.store.read()
+        control.store.write(state, tag)
+    elif fault in ("replayed", "generation"):
+        restarted.load(proven=True)
+    authority.replay = fault == "replayed"
+    authority.tamper = {
+        "missing": lambda proof: proof.pop("freshness"),
+        "scope": lambda proof: proof["scope"].update(slot="admission/other.json"),
+        "lease": lambda proof: proof["version"].update(lease="lease-other"),
+        "generation": lambda proof: proof["version"].update(
+            generation=proof["version"]["generation"] - 1
+        ),
+    }.get(fault)
+    before = control.store.read()
+    if fault is None:
+        restarted.start(control.binding)
+        assert control.store.value["run"]["start_owner"] == restarted.owner
+        assert [path for method, path, _ in control.calls if method == "POST"] == [
+            control.job + "/start"
+        ]
+        return
+    with pytest.raises(Unproven):
+        restarted.start(control.binding)
+    assert control.store.read() == before
+    assert not any(method == "POST" for method, *_ in control.calls)
+
+
+class Crash(BaseException):
+    """The process ends after the slot write commits, before its acknowledgement."""
+
+
+@pytest.mark.parametrize("path", ["direct", "async"])
+def test_visible_unacknowledged_start_is_never_resumed(
+    control, original, monkeypatch, capsys, path
+):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+    from synthetic_protocol import Signer
+
+    if path == "direct":
+        control.offline = None
+    write = control.store.write
+    signer = Signer(control.responses["start"]["name"])
+
+    def crash(state, tag):
+        write(state, tag)
+        if state["run"]["host_id"] if path == "direct" else state["run"].get("operation"):
+            raise Crash()
+
+    monkeypatch.setattr(control.store, "write", crash)
+    with pytest.raises(Crash):
+        control.start(control.binding)
+    monkeypatch.setattr(control.store, "write", write)
+    assert control.operation_ack is None
+    if path == "direct":
+        with pytest.raises(ValueError):
+            control.challenge(signer.identity)
+    else:
+        assert control.challenge(signer.identity) == {"status": "waiting_for_start"}
+
+    # Without independent proof, a recovered process only alerts, once per state.
+    before = control.store.read()
+    control.calls.clear()
+    capsys.readouterr()
+    blind = Controller(control.store, control.arm, control.job, control.record, control.now)
+    blind.expected = control.expected
+    reconcile(blind)
+    reconcile(blind)
+    with pytest.raises(ValueError):
+        blind.challenge(signer.identity)
+    assert control.store.read() == before and not control.calls
+    events = [json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()]
+    assert events == ["quarantine"]
+
+    # Current proof permits only fenced cleanup of an already-named target.
+    recovered = Controller(
+        control.store,
+        control.arm,
+        control.job,
+        control.record,
+        control.now,
+        continuity=control.continuity,
+    )
+    recovered.expected = control.expected
+    reconcile(recovered)
+    reconcile(recovered)
+    stops = [target for _, target, _ in control.calls if target.endswith("/stop")]
+    assert stops == ([control.responses["start"]["id"] + "/stop"] if path == "direct" else [])
+    run = control.store.value["run"]
+    assert run["status"] == "fail" and run["cleanup"] == "quarantined"
+    assert not run["claim"] and not run["challenge"]
+    original.read.assert_not_called()

@@ -45,6 +45,7 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     monkeypatch.syspath_prepend(str(tools / "tests"))
     import synthetic_protocol as protocol
     from synthetic_control import azure
+    from synthetic_control.admission import Continuity, Unproven
     from synthetic_evaluation import supervisor, worker
     from synthetic_fixtures import (
         RUN_CONTROL_SHA,
@@ -159,6 +160,35 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     version = 1
     lease = str(uuid5(NAMESPACE_URL, controller["CONTROL_STATE"] + '/slot.json#"1"'))
     initial = state.copy()
+
+    def witness(target):
+        """An offline stand-in for the independent verifier that #250 must authorize."""
+        slot = controller["CONTROL_STATE"] + "/slot.json"
+
+        def observe(challenge):
+            issued = target.now()
+            return {
+                "scope": {
+                    "deployment": protocol.digest(target.record),
+                    "environment": "int-evaluation",
+                    "controller": controller["AZURE_CLIENT_ID"],
+                    "job": job,
+                    "slot": slot,
+                    "release": protocol.digest(target.record["release"]),
+                },
+                "version": {"generation": version, "etag": f'"{version}"', "lease": lease},
+                "state_digest": protocol.digest(state),
+                "freshness": {
+                    "challenge": challenge,
+                    "issued_at": issued,
+                    "expires_at": issued + 30,
+                },
+            }
+
+        return Continuity("int-evaluation", controller["AZURE_CLIENT_ID"], slot, observe)
+
+    assert ctl.continuity is None
+    ctl.continuity = witness(ctl)
     interrupt_rotation = False
     drop_stop_rotation_ack = fault == "stop_rotation_ack"
     providers, posts = [], []
@@ -398,6 +428,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         state.update(frozen=True, consumers=0)
         with monkeypatch.context() as control_env:
             control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
+            with pytest.raises(Unproven):
+                azure.configure().maintenance("unfreeze")
             with pytest.raises(ValueError, match="synthetic_activation_blocked"):
                 ctl.maintenance("unfreeze")
             assert ctl.maintenance("freeze")["frozen"]
@@ -423,6 +455,12 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     assert dispatch(cancel, binding, audience="other").status_code == 403
     assert dispatch(cancel, {**binding, "execution_ref": "e" * 32}).status_code == 403
     assert not state["used"]
+    # Every process start is untrusted: without a verifier nothing admits or cancels.
+    app.control = azure.configure()
+    assert dispatch("/v1/runs", binding).status_code == 403
+    assert dispatch(cancel, binding).status_code == 403
+    assert not state["used"] and not posts
+    app.control = ctl
     assert dispatch(cancel, binding).status_code == 200
 
     def check_recovery():
@@ -430,7 +468,13 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         saved = state, version, lease
         with monkeypatch.context() as control_env:
             control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
-            assert azure.configure().read()[0] == state
+            recovered = azure.configure()
+            if state["run"] is not None:
+                # Another owner's run is never read for repair or resumption without proof.
+                with pytest.raises(Unproven):
+                    recovered.read()
+                recovered.continuity = witness(recovered)
+            assert recovered.read()[0] == state
             # An interrupted handoff leaves a new ETag but the previous lease.
             version += 1
             with pytest.raises(ValueError, match="lease mismatch"):
@@ -487,8 +531,9 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         assert state["run"]["stop_requested"] and state["run"]["cleanup"] == "quarantined"
         with monkeypatch.context() as control_env:
             control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
-            reconcile(azure.configure())  # A fresh process has no proof of non-transmission.
-            assert posts == [job + "/start"]
+            seen = version
+            reconcile(azure.configure())  # A fresh process proves neither the slot nor a Stop.
+            assert posts == [job + "/start"] and version == seen
             for _ in range(2):
                 reconcile(ctl)
         assert posts == [job + "/start", started["id"] + "/stop"]
@@ -532,7 +577,11 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
     assert dispatch(path + "/confirm", {"projection": projection}).status_code == 403
     assert "decision" not in state["run"]
     app.control = azure.configure()
-    assert dispatch("/v1/runs/" + binding["execution_ref"] + "/cancel", binding).status_code == 200
+    cancel = "/v1/runs/" + binding["execution_ref"] + "/cancel"
+    assert dispatch(cancel, binding).status_code == 403
+    assert posts == [job + "/start"]
+    app.control.continuity = witness(app.control)
+    assert dispatch(cancel, binding).status_code == 200
     assert posts == [job + "/start", started["id"] + "/stop"]
     assert state["run"]["cleanup"] != "confirmed"
     interrupt_rotation = True

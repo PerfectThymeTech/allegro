@@ -13,7 +13,26 @@ from synthetic_protocol import REF, Record, digest, encoded, reference, require
 JOB_ROUTES = {"/v1/" + name for name in ("claim", "reserve", "check", "settle", "receipt")}
 RUN = re.compile(r"/v1/runs/([a-f0-9]{32})(/cancel|/confirm)?")
 RATES = {"model": "r", "detection": "d", "pii": "p"}
+CONTINUITY_SECONDS = 60
 type RateHistory = list[tuple[str, float]]
+
+
+@dataclass(frozen=True, repr=False)
+class Continuity:
+    """An injected offline witness of the current slot. No live verifier exists until #250."""
+
+    environment: str
+    controller: str
+    slot: str
+    observe: Callable[[str], Record]
+
+
+class Unproven(ValueError):
+    """The slot read is not independently proven current. Nothing may repair or resume it."""
+
+    def __init__(self, run: Record | None = None, state_digest: str = "") -> None:
+        super().__init__("synthetic_continuity_unproven")
+        self.run, self.state_digest = run, state_digest
 
 
 @dataclass(frozen=True, repr=False)
@@ -174,20 +193,78 @@ class Controller:
         *,
         offline: StartObserver | None = None,
         event_time: Callable[[], float] | None = None,
+        continuity: Continuity | None = None,
     ):
         self.store, self.arm, self.job, self.record, self.now = store, arm, job, record, now
         self.event_time = event_time if event_time is not None else now
         self.offline = offline
+        self.continuity = continuity
         self.owner = reference()
         self.start_publication = Lock()
         self.operation_ack: str | None = None
         self.sizing = record["sizing"]
         self.expected: Record = {}
         self.high_water = 0
+        self.generation = 0
+        self.escalated: str | None = None
+        self.refusals = Lock()
+        self.refused: dict[str, int] = {}
         self.stop_lock = Lock()
         self.unsent_stops: set[str] = set()
 
+    def scope(self) -> Record:
+        continuity = self.continuity
+        require(continuity is not None)
+        return {
+            "deployment": digest(self.record),
+            "environment": continuity.environment,
+            "controller": continuity.controller,
+            "job": self.job,
+            "slot": continuity.slot,
+            "release": digest(self.record["release"]),
+        }
+
+    def prove(self, state: Record, etag: Any) -> float:
+        """Accept only a one-use, current, independent observation of these exact bytes."""
+        try:
+            continuity = self.continuity
+            require(continuity is not None)
+            challenge = reference()
+            asked = self.now()
+            proof = continuity.observe(challenge)
+            now = self.now()
+            version, freshness = proof["version"], proof["freshness"]
+            require(
+                set(proof) == {"scope", "version", "state_digest", "freshness"}
+                and encoded(proof["scope"]) == encoded(self.scope())
+                and set(version) == {"generation", "etag", "lease"}
+                and type(version["generation"]) is int
+                and version["generation"] >= self.generation
+                and version["etag"] == etag
+                and version["lease"] == self.store.lease(etag)
+                and proof["state_digest"] == digest(state)
+                and set(freshness) == {"challenge", "issued_at", "expires_at"}
+                and freshness["challenge"] == challenge
+                and asked <= freshness["issued_at"] <= now < freshness["expires_at"]
+                and freshness["expires_at"] - freshness["issued_at"] <= CONTINUITY_SECONDS
+            )
+        except Exception:
+            raise Unproven() from None
+        self.generation = version["generation"]
+        expires: float = freshness["expires_at"]
+        return expires
+
+    def current(self, expires: float | None) -> None:
+        """Recheck proof freshness at the conditional transition it authorizes."""
+        if expires is None or not self.now() < expires:
+            raise Unproven()
+
     def read(self) -> tuple[Record, Any]:
+        state, etag, _ = self.load()
+        return state, etag
+
+    def load(self, *, proven: bool = False) -> tuple[Record, Any, float | None]:
+        """Every process start is untrusted: another owner's work needs current proof."""
         state, etag, modified = self.store.read()
         require(
             isinstance(state, dict)
@@ -195,10 +272,20 @@ class Controller:
             and isinstance(state.get("rate_history"), list)
             and etag
         )
-        self.high_water = state["fence"]
+        run = state["run"]
         if state["fence"]:
-            require(state["run"] and state["run"]["fence"] == state["fence"])
-            run = state["run"]
+            require(run and run["fence"] == state["fence"])
+        else:
+            require(run is None)
+        expires = None
+        if proven or (run is not None and run.get("start_owner") != self.owner and not idle(state)):
+            # Prove the stored bytes before any derived transition changes them.
+            try:
+                expires = self.prove(state, etag)
+            except Unproven:
+                raise Unproven(run, digest(state)) from None
+        self.high_water = state["fence"]
+        if run is not None:
             if run["status"] == "pending" and "decision" in run:
                 # Only the timestamp of this exact committed Blob version counts. Allow
                 # one second for HTTP date granularity and one for clock uncertainty.
@@ -230,9 +317,7 @@ class Controller:
                         decided_at=min(self.now(), run["stop_at"]),
                         cleanup="quarantined",
                     )
-        else:
-            require(state["run"] is None)
-        return state, etag
+        return state, etag, expires
 
     def write_run(
         self, state: Record, tag: Any, previous: str, *, rate_history: RateHistory | None = None
@@ -274,7 +359,8 @@ class Controller:
         )
 
     def maintenance(self, operation: str) -> Record:
-        state, tag = self.read()
+        # A freeze only narrows admission, so it needs no proof of the bytes it narrows.
+        state, tag, expires = self.load(proven=operation == "unfreeze")
         require(idle(state) and operation in ("freeze", "unfreeze"))
         release = self.record["release"]
         if operation == "unfreeze":
@@ -285,6 +371,7 @@ class Controller:
                 and state["reviewed"] == digest(self.record)
             )
             verify_job(self.arm("GET", self.job), self.expected)
+            self.current(expires)
         state["frozen"] = operation == "freeze"
         self.store.write(state, tag)
         return {
@@ -330,30 +417,46 @@ class Controller:
         state["used"] = {key: end for key, end in state["used"].items() if end + 60 >= now}
         return str(binding["run_id"]), binding["nonce"], binding["execution_ref"]
 
+    def deny(self, binding: Record) -> None:
+        """Remember a cancellation locally, so a rolled-back slot cannot revive it here."""
+        try:
+            keys = self.dispatch_keys(binding, {"used": {}}, self.now())
+        except Exception:
+            return
+        with self.refusals:
+            self.refused.update(dict.fromkeys(keys, binding["deadline"]))
+
     def cancel_dispatch(self, binding: Record) -> None:
         # Retry only a rejected conditional write, never Start or an ambiguous request.
-        for _ in range(3):
-            state, tag = self.read()
-            keys = self.dispatch_keys(binding, state, self.now())
-            if state["run"] and encoded(state["run"]["binding"]) == encoded(binding):
-                self.cancel(binding, fence=state["fence"])
-                return
-            require(not set(keys).intersection(state["used"]))
-            state["used"].update(dict.fromkeys(keys, binding["deadline"]))
-            try:
-                self.store.write(state, tag)
-                return
-            except protocol.PreconditionFailed:
-                continue
-        raise ValueError("synthetic_cancellation_conflict")
+        try:
+            for _ in range(3):
+                state, tag, expires = self.load(proven=True)
+                keys = self.dispatch_keys(binding, state, self.now())
+                if state["run"] and encoded(state["run"]["binding"]) == encoded(binding):
+                    self.cancel(binding, fence=state["fence"])
+                    return
+                require(not set(keys).intersection(state["used"]))
+                state["used"].update(dict.fromkeys(keys, binding["deadline"]))
+                self.current(expires)
+                try:
+                    self.store.write(state, tag)
+                    return
+                except protocol.PreconditionFailed:
+                    continue
+            raise ValueError("synthetic_cancellation_conflict")
+        finally:
+            self.deny(binding)
 
     def reserve_slot(self, binding: Record) -> Record:
         protocol.require_activation_ready()
-        state, tag = self.read()
+        state, tag, expires = self.load(proven=True)
         require(idle(state) and state["frozen"] is False)
         require(state["reviewed"] == digest(self.record) and state["alerts_verified"] is True)
         now = self.now()
         keys = self.dispatch_keys(binding, state, now)
+        with self.refusals:
+            self.refused = {key: end for key, end in self.refused.items() if end + 60 >= now}
+            require(not set(keys).intersection(self.refused))
         schedule = self.sizing["schedule"]
         require(
             now
@@ -400,6 +503,7 @@ class Controller:
         }
         state["run"] = run
         self.live(run)
+        self.current(expires)
         self.store.write(state, tag)
         signal(
             run,

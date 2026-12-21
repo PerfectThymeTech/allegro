@@ -313,7 +313,23 @@ both that lease and the matching ETag. After each conditional write, change the
 lease to the new ETag's ID under `If-Match`; this preserves `Last-Modified`.
 Use the same protocol for protected initialization updates. A restored copy,
 missing lease or interrupted rotation must block admission, including after
-restart. Escalate to the platform owner for reconciliation; never break or
+restart. Every process start is untrusted. Before it admits, unfreezes,
+records a cancellation or touches another process's unfinished run, the
+controller needs an independent, deployment-owned observation for a one-use
+challenge. That observation must match the deployment, environment,
+controller identity, job, slot and release scope. It must also match the
+latest generation, the exact ETag and lease, and the digest of the complete
+stored record, and still be fresh at the conditional write it authorizes.
+Only that injected offline verifier is modeled. The deployed controller has
+none until [#250](https://github.com/PerfectThymeTech/allegro/issues/250)
+authorizes one, so a deployed or restarted process cannot admit, unfreeze or
+clean up. A missing, stale, replayed, expired or mismatched observation
+quarantines the slot without repairing it. It raises one signal per stored
+version and sends nothing. Proven work is never resumed, and non-launch is
+never inferred. A proven recovery may only revoke and stop an
+already-verified named execution under its current fence. The process also
+remembers its own cancellations, so a rolled-back record can't revive a
+cancelled dispatch there. Escalate to the platform owner for reconciliation; never break or
 reacquire a lease to force recovery. This assumes the authorized storage owner
 does not roll back both the record and lease together. Before activation, verify routing and
 bind the review to the hash of the deployed controller's release and sizing

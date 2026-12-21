@@ -6,6 +6,7 @@ from datetime import datetime
 from synthetic_control.admission import (
     Controller,
     PendingStart,
+    Unproven,
     account,
     execution_id,
     has_operation,
@@ -440,6 +441,12 @@ def reconcile(control: Controller) -> None:
         return
     try:
         state, tag = control.read()
+    except Unproven as error:
+        # A recovered process alerts once per unproven state and never writes, polls or stops.
+        if error.run is not None and control.escalated != error.state_digest:
+            control.escalated = error.state_digest
+            signal(error.run, "quarantine")
+        return
     finally:
         control.start_publication.release()
     if idle(state):
@@ -542,6 +549,9 @@ def monitor(control: Controller) -> None:
                 emit("controller", "health", ref, **metrics)
                 next_sample = tick + 60
         except Exception as error:
+            if isinstance(error, Unproven):
+                # Reconcile already raised the quarantine; repeat the health alert once a minute.
+                next_sample = time.monotonic() + 60
             emit(
                 "controller",
                 "throttled" if isinstance(error, Throttled) else "dependency_failure",
