@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 8
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 11
 accepted_risks: 0
@@ -40,7 +40,8 @@ on the human's behalf.
 ## Proposed review deferral
 
 **Pass 15 delta: decision pending.** [Q1 A for both](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897123265)
-settled pricing and restart intent for design work only. T083–T087 require
+settled pricing and restart intent for design work only. With round 8,
+T083–T089 require
 one fresh human decision including the three review deferrals below. No
 owner has been deemed to have reviewed the new design. Keep the approved
 scope, deadlines and holds for unchanged work. This proposal adds no live
@@ -48,7 +49,10 @@ path, privileges or persistence. Revert only the inactive sources, never
 restore a stale slot or price. Repeat [the disabled matrix](quickstart.md#disabled-increment-proof)
 on the resulting head and current base before merge; any active effect or
 uncertainty about isolation or reversibility requires stopping and returning
-to prior review. [Rounds 37–43](#history) remain recorded, not resolved.
+to prior review. [Review history](#history) records triage, not resolution.
+The delivery owner must verify authenticated root reads, the privacy owner
+must check content-free validation and smoke isolation, and the platform
+owner must verify named Stop evidence and unchanged permissions.
 
 **Previous scope: deferral explicitly approved, reviews outstanding.** On 2026-12-18
 @marvinbuss [approved](questions.md) the [revised design](https://github.com/PerfectThymeTech/allegro/tree/6ca46eabddc6baef0bfdf7d975611de7fcbddf2c/specs/192-azure-synthetic-evaluation)
@@ -329,3 +333,4 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — Pass 11 decision superseded before approval. Reopen clarification and dependent gates for the additional offline-only directions: smoke admission, authenticated root reads, safe validation of unknown members and provably unsent named Stop. No implementation or change to permissions.
 - 2026-12-21 — Round 8: four design directions relayed from the maintainer, recorded in the 2026-12-21 clarifications, US1/AC13–14 and US2/AC14–15. No deferrals of intent or changes to visuals; fresh scan clear, checklist 16/16 unchanged. This supersedes the narrower pass 11 proposal, not an implementation approval.
 - 2026-12-21 — Updated Enhanced plan for the four additional decisions. Only doubles and mock providers; independent identity/provider evidence required before permission changes. Keep #250/#251/#252 and all review holds. Recheck live effects and rollback before merge.
+- 2026-12-21 — Tasks updated: T088 and T089 add root-data and configuration regressions to phase 22. T085 covers interrupted Stop; T086 requires smoke-only admission. T087 remains the final integrated proof. No T001–T082 wording or checkbox changes.
