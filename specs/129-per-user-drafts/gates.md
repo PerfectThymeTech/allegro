@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 7
+review_rounds: 8
 updated: 2026-12-21
 ---
 
@@ -156,3 +156,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — review round 6: 0 applied, 0 rejected, 2 escalated
 - 2026-12-21 — T016 done: pending index stores audit deadlines, prunes at floor(deadline) under the batch lock, global count, metadata-only snapshot (<=24, by deadline then operation), host_command bound to owner/actor/index digest, revision_metadata (id, createdAt, createdBy) without graph fetch. Review N8 applied as fail-closed hardening: index deadline must equal the stored audit_deadline. Focused tests: test_draft_recovery, test_drafts, test_audit_privacy (host read rejects expired/foreign/malformed) pass; one live-composition test fails locally on the unchanged baseline too (store_unavailable).
 - 2026-12-21 — review round 7: 0 applied, 0 rejected, 1 escalated
+- 2026-12-21 — review round 8: 0 applied, 0 rejected, 1 escalated
