@@ -213,10 +213,10 @@ def test_cancellation_serializes_with_reservation(control, winner, monkeypatch):
         control.cancel_dispatch(binding)
     run = control.store.value["run"]
     if winner == "submit":
-        assert run["status"] == "fail" and run["stop_requested"]
+        assert run["status"] == "fail" and run["stop_delivery"] == "acknowledged"
     elif winner == "unrelated":
         assert run["binding"] == other and run["status"] == "pending"
-        assert "stop_requested" not in run
+        assert "stop_delivery" not in run
     else:
         assert run is None
         restarted = Controller(
@@ -270,7 +270,8 @@ def test_same_run_cancellation_wins_over_claim(control, monkeypatch):
     with pytest.raises(ValueError):
         claim(control)
     run = control.store.value["run"]
-    assert run["status"] == "fail" and run["stop_requested"] and run["claim"] is None
+    assert run["status"] == "fail" and run["claim"] is None
+    assert run["stop_delivery"] == "acknowledged"
 
 
 @pytest.mark.parametrize("winner", ["claim", "reserve", "cancel", "replacement", "decision"])
@@ -317,7 +318,7 @@ def test_revocation_rechecks_concurrent_run_update(control, monkeypatch, winner)
     run = state["run"]
     assert state["used"]["106"] == other["deadline"]
     assert run["claim"] and run["status"] == ("pass" if winner == "decision" else "fail")
-    assert run["cleanup"] == "quarantined" and run["stop_requested"]
+    assert run["cleanup"] == "quarantined" and run["stop_delivery"] == "acknowledged"
     assert list(run["pending_calls"].values()) == (["model"] if winner == "reserve" else [])
     assert [path for _, path, _ in control.calls if path.endswith("/stop")] == [
         control.responses["start"]["id"] + "/stop"
@@ -342,40 +343,195 @@ def test_cancellation_never_retries_ambiguous_write(control, monkeypatch):
     assert control.store.value["run"]["cleanup"] == "quarantined"
 
 
-@pytest.mark.parametrize("possibly_sent", [False, True])
-def test_restart_recovers_only_a_definitely_unsent_named_stop(control, possibly_sent):
+@pytest.mark.parametrize(
+    "phase", ["before", "rejected", "zero_bytes", "lost_checkpoint", "partial", "lost_response"]
+)
+def test_restart_recovers_only_a_definitely_unsent_named_stop(control, monkeypatch, phase):
     from synthetic_control.admission import Controller
     from synthetic_control.execution import reconcile
+    from synthetic_protocol import PayloadNotSent, PreconditionFailed
 
     control.start(control.binding)
     control.responses["execution"]["properties"]["status"] = "Running"
     host = control.responses["start"]["id"]
     path = host + "/stop"
     arm = control.arm
+    write = control.store.write
 
-    def interrupted(method, target, **kwargs):
+    def checkpoint(state, tag):
+        monkeypatch.setattr(control.store, "write", write)
+        assert state["run"]["stop_delivery"] == "possibly_sent"
+        if phase == "rejected":
+            raise PreconditionFailed()
+        write(state, tag)
+        raise TimeoutError()
+
+    def interrupted(method, target, *, before_stop):
         assert (method, target) == ("POST", path)
         run = control.store.value["run"]
         assert run["status"] == "fail" and run["stop_intent"] and run["host_id"] == host
-        if possibly_sent:
-            arm(method, target, **kwargs)
-        raise TimeoutError()
+        assert run["stop_delivery"] == "unsent" and run["stop_attempt"]["host"] == host
+        consumed.append(run["stop_attempt"]["id"])
+        if phase == "before":
+            raise TimeoutError()
+        if phase in ("rejected", "lost_checkpoint"):
+            monkeypatch.setattr(control.store, "write", checkpoint)
+        before_stop()
+        if phase == "zero_bytes":
+            # The transport refused after the checkpoint and before any request byte.
+            raise PayloadNotSent()
+        control.calls.append((method, target, None))
+        raise OSError() if phase == "partial" else TimeoutError()
 
+    consumed = []
     control.arm = interrupted
-    with pytest.raises(TimeoutError):
+    with pytest.raises(OSError if phase != "rejected" else ValueError):
         control.cancel(control.binding)
-    assert bool(control.store.value["run"].get("stop_requested")) == possibly_sent
+    run = control.store.value["run"]
+    unsent = phase in ("before", "rejected", "zero_bytes")
+    assert run["stop_delivery"] == ("unsent" if unsent else "possibly_sent")
+    # Only a positive zero-byte proof replaces the consumed attempt with a fresh one.
+    assert (run["stop_attempt"]["id"] != consumed[0]) == (phase == "zero_bytes")
 
     recovered = Controller(
         control.store, arm, control.job, control.record, control.now, continuity=control.continuity
     )
     recovered.expected = control.expected
+    control.arm = arm
+    for reconciler in (reconcile, lambda _: control.reconcile()):
+        for _ in range(2):
+            reconciler(recovered)
+    # Duplicate cancellation and the same late name never reset delivery.
+    control.cancel(control.binding, host)
     reconcile(recovered)
-    reconcile(recovered)
-    assert [target for method, target, _ in control.calls if method == "POST"] == [
+    stops = [target for method, target, _ in control.calls if method == "POST"]
+    assert stops == [control.job + "/start"] + ([] if phase == "lost_checkpoint" else [path])
+    run = control.store.value["run"]
+    assert run["stop_delivery"] == ("acknowledged" if unsent else "possibly_sent")
+    assert run["status"] == "fail" and run["cleanup"] == "quarantined" and not run["claim"]
+
+
+def test_racing_reconcilers_consume_one_unsent_stop(control, monkeypatch):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+    from synthetic_protocol import PreconditionFailed
+
+    control.start(control.binding)
+    control.responses["execution"]["properties"]["status"] = "Running"
+    arm = control.arm
+
+    def unavailable(*_, **__):
+        raise TimeoutError()
+
+    control.arm = unavailable
+    with pytest.raises(TimeoutError):
+        control.cancel(control.binding)
+    control.arm = arm
+    assert control.store.value["run"]["stop_delivery"] == "unsent"
+    rival = Controller(
+        control.store, arm, control.job, control.record, control.now, continuity=control.continuity
+    )
+    rival.expected = control.expected
+    write = control.store.write
+
+    def race(state, tag):
+        monkeypatch.setattr(control.store, "write", write)
+        # The rival read the same unsent version and consumes it first.
+        reconcile(rival)
+        write(state, tag)
+
+    monkeypatch.setattr(control.store, "write", race)
+    with pytest.raises(PreconditionFailed):
+        control.reconcile()
+    for _ in range(2):
+        control.reconcile()
+        reconcile(rival)
+    host = control.responses["start"]["id"]
+    assert [p for m, p, _ in control.calls if m == "POST"] == [
         control.job + "/start",
-        path,
+        host + "/stop",
     ]
+    assert control.store.value["run"]["stop_delivery"] == "acknowledged"
+
+
+def test_early_refusal_never_resets_a_rival_checkpoint(control):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+    from synthetic_protocol import PayloadNotSent
+
+    control.start(control.binding)
+    control.responses["execution"]["properties"]["status"] = "Running"
+    host = control.responses["start"]["id"]
+    arm = control.arm
+    rival = Controller(
+        control.store, arm, control.job, control.record, control.now, continuity=control.continuity
+    )
+    rival.expected = control.expected
+
+    def lost(method, target, *, before_stop):
+        before_stop()
+        control.calls.append((method, target, None))
+        raise TimeoutError()
+
+    def refused(method, target, *, before_stop):
+        consumed.append(control.store.value["run"]["stop_attempt"]["id"])
+        # The rival commits its checkpoint and transmits before this writer reaches its own.
+        rival.arm = lost
+        with pytest.raises(TimeoutError):
+            reconcile(rival)
+        raise PayloadNotSent()
+
+    consumed = []
+    control.arm = refused
+    with pytest.raises(PayloadNotSent):
+        control.cancel(control.binding)
+    control.arm = rival.arm = arm
+    run = control.store.value["run"]
+    assert run["stop_delivery"] == "possibly_sent" and run["stop_attempt"]["id"] == consumed[0]
+    for _ in range(2):
+        control.reconcile()
+        reconcile(rival)
+    stops = [p for m, p, _ in control.calls if m == "POST"]
+    assert stops == [control.job + "/start", host + "/stop"]
+    assert control.store.value["run"]["stop_delivery"] == "possibly_sent"
+
+
+@pytest.mark.parametrize("fault", ["missing", "delivery", "host", "fence", "owner", "binding"])
+def test_inconsistent_stop_checkpoint_never_proves_unsent(control, fault):
+    from synthetic_control.admission import Controller
+    from synthetic_control.execution import reconcile
+
+    control.start(control.binding)
+    control.responses["execution"]["properties"]["status"] = "Running"
+    arm = control.arm
+
+    def unavailable(*_, **__):
+        raise TimeoutError()
+
+    control.arm = unavailable
+    with pytest.raises(TimeoutError):
+        control.cancel(control.binding)
+    control.arm = arm
+    run = control.store.value["run"]
+    if fault == "missing":
+        del run["stop_attempt"]
+    elif fault == "delivery":
+        del run["stop_delivery"]
+    elif fault == "binding":
+        run["stop_attempt"]["binding"] = "0" * 64
+    else:
+        run["stop_attempt"][fault] = {"host": run["host_id"] + "-other", "fence": 2}.get(
+            fault, "rival"
+        )
+    recovered = Controller(
+        control.store, arm, control.job, control.record, control.now, continuity=control.continuity
+    )
+    recovered.expected = control.expected
+    for _ in range(2):
+        reconcile(recovered)
+        control.reconcile()
+    control.cancel(control.binding)
+    assert not any(path.endswith("/stop") for _, path, _ in control.calls)
     assert control.store.value["run"]["cleanup"] == "quarantined"
 
 
@@ -599,7 +755,8 @@ def test_monitor_persists_threshold_crossed_between_reconcile_and_sample(
         execution.monitor(control)
     state, _, _ = control.store.read()
     if conflict:
-        assert state["run"]["status"] == "fail" and state["run"]["stop_requested"]
+        assert state["run"]["status"] == "fail"
+        assert state["run"]["stop_delivery"] == "acknowledged"
         control.reconcile()
         assert control.store.value["frozen"]
         return
@@ -1096,7 +1253,8 @@ def test_direct_name_is_not_claimable_before_write_ack(control, monkeypatch):
         control.start(control.binding)
     assert visible == [control.responses["start"]["id"]]
     run = control.store.value["run"]
-    assert run["stop_requested"] and not run["challenge"] and not run["claim"]
+    assert run["stop_delivery"] == "acknowledged"
+    assert not run["challenge"] and not run["claim"]
 
 
 @pytest.mark.parametrize("phase", ["before", "sent", "second_callback", "uncertain"])
@@ -1489,7 +1647,8 @@ def test_original_start_restart_never_resumes_work(control, original, fault):
     assert run["status"] == "fail" and run["cleanup"] == "quarantined"
     if fault == "intact":
         original.read.assert_called_once()
-        assert run["stop_requested"] and run["host_id"] == control.responses["start"]["id"]
+        assert run["stop_delivery"] == "acknowledged"
+        assert run["host_id"] == control.responses["start"]["id"]
     else:
         original.read.assert_not_called()
         assert not run["host_id"]
@@ -1577,6 +1736,79 @@ def test_original_start_rechecks_conditional_binding(control, original, race):
         assert run["host_id"] == child["id"]
 
 
+@pytest.mark.parametrize("reply", ["conflict", "same", "lost"])
+def test_only_the_matching_read_retires_its_marker(control, original, reply):
+    control.start(control.binding)
+    control.clock[0] += 1
+    child = control.responses["start"]
+
+    def late(*_):
+        state, tag, _ = control.store.read()
+        run = state["run"]
+        assert run["operation"]["in_flight"] and not run["host_id"]
+        # The verified name is already stored while this read is still outstanding.
+        run["host_id"] = child["id"]
+        run["operation_digest"] = control.operation_digest(run)
+        control.store.write(state, tag)
+        if reply == "lost":
+            raise TimeoutError()
+        return {k: v + "-other" for k, v in child.items()} if reply == "conflict" else child
+
+    original.read.side_effect = late
+    control.reconcile()
+    control.reconcile()
+    run = control.store.value["run"]
+    assert run["operation"]["in_flight"] is None and run["host_id"] == child["id"]
+    stops = [p for m, p, _ in control.calls if m == "POST"]
+    if reply == "same":
+        assert not run.get("uncertain") and run["status"] == "pending" and not stops
+        return
+    assert run["uncertain"] and run["status"] == "fail" and run["cleanup"] == "quarantined"
+    assert stops == [child["id"] + "/stop"] and run["stop_delivery"] == "acknowledged"
+    assert not run["claim"]
+
+
+def test_stale_read_never_touches_a_replacement_attempt(control, original):
+    from synthetic_control.admission import PendingStart
+    from synthetic_control.execution import complete_read
+
+    control.start(control.binding)
+    child = control.responses["start"]
+    conflicting = {k: v + "-other" for k, v in child.items()}
+    reserved = []
+
+    def unchanged():
+        version = control.store.version
+        for result in (child, conflicting, None):
+            complete_read(control, reserved[0], result)
+        assert control.store.version == version
+
+    def read(*_):
+        reserved.append(deepcopy(control.store.value["run"]))
+        if len(reserved) == 1:
+            return PendingStart("d" * 32, 1)
+        unchanged()
+        # The stored name is already bound while the replacement read is pending.
+        state, tag, _ = control.store.read()
+        state["run"]["host_id"] = child["id"]
+        state["run"]["operation_digest"] = control.operation_digest(state["run"])
+        control.store.write(state, tag)
+        unchanged()
+        marker = control.store.value["run"]["operation"]["in_flight"]
+        assert marker["id"] == reserved[1]["operation"]["in_flight"]["id"]
+        return child
+
+    original.read.side_effect = read
+    for _ in range(2):
+        control.clock[0] += 1
+        control.reconcile()
+    run = control.store.value["run"]
+    assert len(reserved) == 2 and run["host_id"] == child["id"]
+    assert run["operation"]["in_flight"] is None and run["status"] == "pending"
+    unchanged()
+    assert not any(path.endswith("/stop") for _, path, _ in control.calls)
+
+
 @pytest.mark.parametrize("bound", [True, False])
 def test_original_start_lost_observation_ack_blocks_work(control, original, bound):
     from synthetic_control.admission import PendingStart
@@ -1626,7 +1858,7 @@ def test_original_start_expiry_during_named_get_blocks_claim(control, original):
         control.claim(signer.prove(challenge))
     assert not control.store.value["run"]["claim"]
     control.reconcile()
-    assert control.store.value["run"]["stop_requested"]
+    assert control.store.value["run"]["stop_delivery"] == "acknowledged"
 
 
 def test_rolled_back_cancellation_never_admits(control):

@@ -367,7 +367,10 @@ def azure_response(
             remaining()
             # The synchronous fence may itself need managed identity and Blob I/O.
             await asyncio.to_thread(before_send)
-            remaining()
+            if time.monotonic() >= deadline:
+                # Raising from this trace aborts httpcore before it writes any header byte
+                # and closes the connection: the committed checkpoint sent nothing.
+                raise PayloadNotSent("synthetic_exchange_timeout")
 
     async def exchange() -> tuple[int, bytearray]:
         async with (

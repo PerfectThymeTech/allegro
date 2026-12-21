@@ -223,7 +223,11 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
                 assert lease == str(
                     uuid5(NAMESPACE_URL, controller["CONTROL_STATE"] + f'/slot.json#"{version}"')
                 )
-                if drop_stop_rotation_ack and state["run"] and state["run"].get("stop_requested"):
+                if (
+                    drop_stop_rotation_ack
+                    and state["run"]
+                    and state["run"].get("stop_delivery") == "possibly_sent"
+                ):
                     drop_stop_rotation_ack = False
                     raise TimeoutError()
                 return b"", f'"{version}"'
@@ -296,7 +300,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
                 if trace := request.extensions.get("trace"):
                     trace("http11.send_request_headers.started", {})
                 if url.path.endswith("/stop"):
-                    assert state["run"]["stop_intent"] and state["run"]["stop_requested"]
+                    assert state["run"]["stop_intent"]
+                    assert state["run"]["stop_delivery"] == "possibly_sent"
                 posts.append(url.path)
                 if url.path == job + "/start":
                     if fault == "late_response":
@@ -528,7 +533,9 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
         cancel = "/v1/runs/" + binding["execution_ref"] + "/cancel"
         assert dispatch(cancel, binding).status_code == 403
         assert not drop_stop_rotation_ack and posts == [job + "/start"]
-        assert state["run"]["stop_requested"] and state["run"]["cleanup"] == "quarantined"
+        # The committed checkpoint lost its acknowledgement: never prove it unsent.
+        assert state["run"]["stop_delivery"] == "possibly_sent"
+        assert state["run"]["cleanup"] == "quarantined"
         with monkeypatch.context() as control_env:
             control_env.setenv("AZURE_CLIENT_ID", controller["AZURE_CLIENT_ID"])
             seen = version
@@ -536,7 +543,8 @@ def test_authenticated_synthetic_job(monkeypatch, fault, capsys):
             assert posts == [job + "/start"] and version == seen
             for _ in range(2):
                 reconcile(ctl)
-        assert posts == [job + "/start", started["id"] + "/stop"]
+        assert posts == [job + "/start"]
+        assert state["run"]["stop_delivery"] == "possibly_sent"
         assert state["run"]["cleanup"] == "quarantined"
         return
     addresses["model"] = "192.0.2.1"
@@ -852,6 +860,42 @@ def test_arm_start_checks_once_at_header_write(monkeypatch):
         "POST", "/jobs/fixture/start", before_start=lambda: events.append("checked")
     ) == {"status": 202}
     assert events == ["connected", "checked", "sent"]
+
+
+@pytest.mark.quick
+@pytest.mark.parametrize("phase", ["before_checkpoint", "after_checkpoint"])
+def test_stop_proves_zero_bytes_only_after_its_checkpoint(monkeypatch, phase):
+    tools = Path(__file__).resolve().parents[3] / "tools"
+    monkeypatch.syspath_prepend(str(tools))
+    import synthetic_protocol as protocol
+    from synthetic_control import azure
+
+    clock = [100.0]
+    events = []
+    path = "/jobs/fixture/executions/run-1/stop"
+    monkeypatch.setattr(protocol, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(azure, "ENV", {"JOB_ID": "/jobs/fixture"})
+    monkeypatch.setattr(azure, "identity", lambda _: "fixture")
+
+    async def transport(request):
+        if phase == "before_checkpoint":
+            clock[0] += 6
+        await request.extensions["trace"]("http11.send_request_headers.started", {})
+        events.append("sent")
+        return httpx.Response(202)
+
+    def checkpoint():
+        events.append("checked")
+        clock[0] += 6
+
+    monkeypatch.setattr(
+        httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(transport))
+    )
+    with pytest.raises(TimeoutError) as raised:
+        azure.arm("POST", path, before_stop=checkpoint)
+    # Only an abort after the committed checkpoint and before any header byte proves unsent.
+    assert isinstance(raised.value, protocol.PayloadNotSent) == (phase == "after_checkpoint")
+    assert events == ([] if phase == "before_checkpoint" else ["checked"])
 
 
 @pytest.mark.quick

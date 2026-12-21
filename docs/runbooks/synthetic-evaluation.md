@@ -322,14 +322,17 @@ its cancellation markers and retries only a rejected conditional write against t
 unchanged active run. It never retries Start or overwrites a same-run cancellation.
 If a claim or reservation commits first, cancellation rereads the matching binding
 and fence and revokes the updated run, retaining pending calls and any decision.
-The controller persists named stop intent before preparing the ARM request. At the
-header write it fences that exact execution and records that delivery may have started.
-Reconciliation can resume intent if preparation failed before that boundary. If the
-Blob checkpoint raises before any ARM headers are sent, the same controller process
-can reconcile that exact attempt after verifying Blob continuity and matching the
-binding, fence and execution name. A restarted controller cannot recover that
-in-memory proof. Never resend a possibly transmitted Stop or treat its reply as
-proof of shutdown.
+The controller persists one unsent Stop attempt for the verified execution, run,
+owner and fence before preparing the ARM request. At the header write it
+conditionally records that delivery may have started; only the writer whose
+checkpoint commits sends. A rejected checkpoint sends nothing and leaves the
+attempt unsent. A restarted or racing controller consumes a persisted unsent
+attempt once, after verifying Blob continuity and the matching binding, fence,
+owner and execution name. Only transport proof that no byte left after that
+checkpoint restores a fresh unsent attempt. A lost checkpoint or response,
+timeout, partial write or crash leaves delivery possibly sent and the slot
+quarantined, with no resend. Restart, duplicate cancellation and late binding
+never reset delivery, and a Stop acknowledgement never proves shutdown.
 After acquiring the ARM identity and preparing the bodyless Start, the controller
 rechecks the exact reservation, fence and deadline, including at the HTTP/1.1
 header write after connection setup. A refusal before transmission
@@ -344,6 +347,9 @@ For direct and asynchronous starts, only the original controller process can
 authorize work after it receives the conditional write acknowledgement for that
 exact name, binding and fence. A visible record alone is not an acknowledgement.
 After restart, fail unfinished runs and use a verified name only for cleanup.
+Each observation completes only the read it reserved; a stale or duplicate reply
+changes nothing. A conflicting or lost reply quarantines the run and stops only
+the stored verified name.
 The monitor defers a tick during local binding publication. This never grants
 work while a write is unacknowledged. A verified, intact binding still permits
 named Stop and exit checks when the original observer is unavailable. A missing

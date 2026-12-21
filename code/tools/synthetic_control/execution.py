@@ -1,6 +1,7 @@
 """Joint verdict and independent reconciliation of the one named job execution."""
 
 import time
+from collections.abc import Callable
 from datetime import datetime
 
 from synthetic_control.admission import (
@@ -15,6 +16,7 @@ from synthetic_control.admission import (
     signal,
 )
 from synthetic_protocol import (
+    PayloadNotSent,
     PreconditionFailed,
     Record,
     Throttled,
@@ -90,13 +92,28 @@ def finish(control: Controller, run: Record, operation: str, body: Record) -> No
     run["receipt_at"] = received
 
 
+def stop_target(run: Record) -> Record:
+    return {
+        "host": run["host_id"],
+        "fence": run["fence"],
+        "owner": run.get("start_owner"),
+        "binding": digest(run["binding"]),
+    }
+
+
 def fail(run: Record, now: float) -> None:
     if run["status"] == "pending":
         run["status"] = "fail"
         run["decided_at"] = min(now, run["stop_at"])
     run["cleanup"] = "quarantined"
-    if run["host_id"]:
-        run["stop_intent"] = True
+    if run["host_id"] and not run.get("stop_intent"):
+        # One persisted attempt for this verified name, run, owner and fence. Restart,
+        # late binding and duplicate cancellation never reset its delivery.
+        run.update(
+            stop_intent=True,
+            stop_attempt={"id": reference(), **stop_target(run)},
+            stop_delivery="unsent",
+        )
 
 
 def revoke(
@@ -135,44 +152,77 @@ def revoke(
 
 
 def stop_due(control: Controller, run: Record) -> bool:
-    if not run.get("host_id"):
+    """Only a consistent, current unsent checkpoint for the verified name may be consumed."""
+    host = run.get("host_id")
+    attempt = run.get("stop_attempt")
+    if not (
+        isinstance(host, str)
+        and host.startswith(control.job + "/executions/")
+        and run.get("stop_intent") is True
+        and run.get("stop_delivery") == "unsent"
+        and isinstance(attempt, dict)
+        and isinstance(attempt.get("id"), str)
+        and attempt == {"id": attempt["id"], **stop_target(run)}
+    ):
         return False
-    if has_operation(run) and (not control.intact(run) or run["operation"]["in_flight"]):
-        return False
-    return run.get("stop_intent") is True and (
-        not run.get("stop_requested") or run.get("stop_attempt") in control.unsent_stops
-    )
+    return not has_operation(run) or (control.intact(run) and not run["operation"]["in_flight"])
 
 
 def deliver_stop(control: Controller, run: Record) -> None:
     host = run["host_id"]
+    attempt = run["stop_attempt"]
+    handed_off = False
+
+    def same(state: Record) -> bool:
+        current = state["run"]
+        return (
+            not idle(state)
+            and state["fence"] == run["fence"]
+            and current["binding"] == run["binding"]
+            and current["host_id"] == host
+            and current.get("stop_attempt") == attempt
+        )
 
     def before_stop() -> None:
+        nonlocal handed_off
         with control.stop_lock:
-            state, tag = control.read()
-            current = state["run"]
-            require(
-                not idle(state)
-                and state["fence"] == run["fence"]
-                and current["binding"] == run["binding"]
-                and current["host_id"] == host
-                and stop_due(control, current)
-            )
-            attempt = reference()
-            previous = control.unsent_stops
-            last_attempt = current.get("stop_attempt")
-            current.update(stop_requested=True, stop_attempt=attempt)
-            # If the checkpoint raises here, the headers cannot have been sent.
-            control.unsent_stops = previous.intersection((last_attempt,)) | {attempt}
-            try:
-                control.store.write(state, tag)
-            except PreconditionFailed:
-                control.unsent_stops = previous
-                raise
-            else:
-                control.unsent_stops = set()
+            state, tag, expires = control.load()
+            require(same(state) and stop_due(control, state["run"]))
+            # Only the writer whose checkpoint commits may send. From here on a lost
+            # acknowledgement, timeout, partial write or crash leaves possibly_sent.
+            state["run"]["stop_delivery"] = "possibly_sent"
+            if expires is not None:
+                control.current(expires)
+            control.store.write(state, tag)
+            handed_off = True
 
-    control.arm("POST", host + "/stop", before_stop=before_stop)
+    try:
+        control.arm("POST", host + "/stop", before_stop=before_stop)
+    except PayloadNotSent:
+        # The transport proved that no request byte left after the committed checkpoint.
+        if handed_off:
+            settle_stop(control, same, "unsent")
+        raise
+    settle_stop(control, same, "acknowledged")
+
+
+def settle_stop(control: Controller, same: Callable[[Record], bool], delivery: str) -> None:
+    for attempt in range(3):
+        state, tag, expires = control.load()
+        run = state["run"]
+        if not same(state) or run.get("stop_delivery") != "possibly_sent":
+            return
+        if delivery == "unsent":
+            run["stop_attempt"] = {"id": reference(), **stop_target(run)}
+        run["stop_delivery"] = delivery
+        if expires is not None:
+            control.current(expires)
+        try:
+            control.store.write(state, tag)
+            return
+        except PreconditionFailed:
+            if attempt == 2:
+                raise
 
 
 def timestamp(value: str) -> float:
@@ -306,35 +356,48 @@ def complete_read(
     control: Controller, reserved: Record, result: PendingStart | Record | None
 ) -> None:
     """Commit one observation against its reservation, not the pre-I/O ETag."""
+    asked = reserved["operation"]["in_flight"]
     for attempt in range(3):
         state, tag = control.read()
         run = state["run"]
         if (
             idle(state)
             or state["fence"] != reserved["fence"]
+            or asked is None
             or not control.intact(run)
+            or run["start_owner"] != reserved["start_owner"]
             or run["operation"]["handle"] != reserved["operation"]["handle"]
             or encoded(run["binding"]) != encoded(reserved["binding"])
         ):
             return
         operation = run["operation"]
+        marker = operation["in_flight"]
+        pending = marker is not None and marker["id"] == asked["id"]
+        # Only this read's own marker may retire. A stale or duplicate reply never
+        # clears another read's marker or touches a replacement attempt.
+        if not pending and (
+            marker is not None or operation["attempts"] != reserved["operation"]["attempts"]
+        ):
+            return
         now = control.now()
-        expired = now >= operation["cutoff"] or (
-            operation["in_flight"] is not None and now > operation["in_flight"]["until"]
-        )
+        expired = now >= operation["cutoff"] or (pending and now > asked["until"])
         host = None
         if isinstance(result, dict):
             try:
                 host = execution_id(control.job, result)
             except KeyError, TypeError, ValueError:
                 result = None
-        if run.get("uncertain") and (not host or run["host_id"]):
-            return
         if run["host_id"]:
-            if run["host_id"] == host:
+            if pending:
+                operation["in_flight"] = None
+            elif run["host_id"] == host or run.get("uncertain"):
                 return
-            run["uncertain"] = True
-        elif not operation["in_flight"] or run["operation_digest"] != reserved["operation_digest"]:
+            if run["host_id"] != host:
+                # A conflicting or lost reply quarantines; Stop names only the stored host.
+                run["uncertain"] = True
+        elif run.get("uncertain") and not host:
+            return
+        elif not pending or run["operation_digest"] != reserved["operation_digest"]:
             return
         elif host is not None:
             # A matching late reply can identify a Stop target, never clear uncertainty.
@@ -470,10 +533,7 @@ def reconcile(control: Controller) -> None:
             signal(run, "failure", period_exposure=state["exposure"])
         return
     if run["status"] == "pending" or (
-        run["status"] == "fail"
-        and run["host_id"]
-        and not run.get("stop_intent")
-        and not run.get("stop_requested")
+        run["status"] == "fail" and run["host_id"] and not run.get("stop_intent")
     ):
         revoke(control, binding, fence=run["fence"])
         state, tag = control.read()
@@ -510,7 +570,7 @@ def reconcile(control: Controller) -> None:
         uncertain = True
         end = None
     if end is None:
-        if control.now() >= run["stop_at"] and not run.get("stop_requested"):
+        if control.now() >= run["stop_at"] and not run.get("stop_intent"):
             revoke(control, binding, fence=run["fence"])
         else:
             outstanding(quarantine=uncertain)

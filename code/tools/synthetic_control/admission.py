@@ -210,7 +210,6 @@ class Controller:
         self.refusals = Lock()
         self.refused: dict[str, int] = {}
         self.stop_lock = Lock()
-        self.unsent_stops: set[str] = set()
 
     def scope(self) -> Record:
         continuity = self.continuity
