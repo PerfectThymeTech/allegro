@@ -2,7 +2,7 @@
 feature: 295-activate-int-shell
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation approval — #295
@@ -29,5 +29,7 @@ the audience and rollout need separate authorization.
 | A | Approve: start implementation. |
 | B | Request changes: describe the revision needed. |
 
-Comment on [PR #296](https://github.com/PerfectThymeTech/allegro/pull/296)
-with `@copilot approve` or `@copilot Q1: B` followed by the requested changes.
+**Answer:** [@marvinbuss approved option A](https://github.com/PerfectThymeTech/allegro/pull/296#issuecomment-7897353993)
+for the spec, compact plan and T001–T005 at `ebec4ae`. Implementation only.
+Keep [rollout and verification #297](https://github.com/PerfectThymeTech/allegro/issues/297)
+open. No live work, access changes, deployment, activation or merge.
