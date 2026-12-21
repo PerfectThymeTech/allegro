@@ -741,6 +741,35 @@ run "reject_underpriced_application_backlog" {
   expect_failures = [terraform_data.synthetic[0]]
 }
 
+run "language_records_ci_1001" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { public_access = { enabled = true, allowed_cidrs = ["192.0.2.1/32"] } })
+    app_environment = merge(var.app_environment, {
+      synthetic_controller = var.control
+      synthetic_evaluation = merge(var.evaluation, {
+        evidence = [for item in var.evaluation.evidence :
+          item.category == "language" ? merge(item, {
+            value_or_ref = merge(item.value_or_ref, { document_chars = 1001 })
+          }) : item
+        ],
+        sizing = merge(var.evaluation.sizing, {
+          workloads = merge(var.evaluation.sizing.workloads, {
+            ci = merge(var.evaluation.sizing.workloads.ci, {
+              maxima = merge(var.evaluation.sizing.workloads.ci.maxima, { document_chars = 1001 })
+            })
+          })
+          cost_controls = merge(var.evaluation.sizing.cost_controls, { planned_run = 0.54 })
+        })
+      })
+    })
+  }
+  assert {
+    condition = local.cost_per_case.ci >= 0.11 && local.cost_per_case.ci <= 0.110001
+    error_message = "CI document cost must round a 1,001-character text to two detection and PII records per call."
+  }
+}
+
 run "reject_underpriced_run" {
   command = plan
   variables {

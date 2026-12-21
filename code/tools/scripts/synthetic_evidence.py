@@ -421,10 +421,12 @@ def _cost(sizing: Record, errors: Errors) -> None:
     for name, count in (("ci", "model_calls"), ("application", "backlog_cases")):
         workload = sizing["workloads"][name]
         maxima = workload["maxima"]
-        transactions = (maxima["detection_per_case"] + maxima["pii_per_case"]) * maxima["documents"]
+        records = (maxima["document_chars"] + 999) // 1000
+        detection_records = maxima["detection_per_case"] * maxima["documents"] * records
+        pii_records = maxima["pii_per_case"] * maxima["documents"] * records
         provider_cost += schedule[count] * (
             workload["k"] * amount(prices["per_thousand_tokens"]) / 1000
-            + transactions * amount(prices["per_language_transaction"])
+            + (detection_records + pii_records) * amount(prices["per_language_transaction"])
         )
     planned = (
         provider_cost

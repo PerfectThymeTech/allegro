@@ -1,7 +1,7 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 192
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 8
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 12
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 15
 converge_gap_passes: 0
@@ -335,3 +335,5 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — Updated Enhanced plan for the four additional decisions. Only doubles and mock providers; independent identity/provider evidence required before permission changes. Keep #250/#251/#252 and all review holds. Recheck live effects and rollback before merge.
 - 2026-12-21 — Tasks updated: T088 and T089 add root-data and configuration regressions to phase 22. T085 covers interrupted Stop; T086 requires smoke-only admission. T087 remains the final integrated proof. No T001–T082 wording or checkbox changes.
 - 2026-12-21 — Pass 12: [revised design 02c3466d](https://github.com/PerfectThymeTech/allegro/tree/02c3466d9c08e0ec9d664a99d61d287bfab8f09d/specs/192-azure-synthetic-evaluation), T083–T089, supersedes pass 11. 24 FR and 8 SC covered, 33 scenarios, 81 constrained fields with resolving task citations, 16/16 checklist. No open offline analysis findings or accepted risks. Structural checks passed on 324 documents; revised continuity diagram rendered with cached pinned CLI and validated. Waiting for explicit human approval including renewed review timing. No implementation, independent disposition or permission change.
+- 2026-12-21 — approved for implementation by @marvinbuss: Q1 A for 02c3466d9c08e0ec9d664a99d61d287bfab8f09d and T083-T089, disabled offline implementation and tests only; all three design reviews deferred after implementation and merge until before the first affected publication, live operation or activation; all holds retained; no new authority or live activity
+- 2026-12-21 — T083 completed offline: Python pricing now rounds each document's started 1,000-character records separately for detection and PII across CI and backlog; 69 synthetic_evidence tests pass including 1000/1001 vectors and one-millionth rejection. The complete publication guard passes and secret scanning found no secrets. Terraform CLI was unavailable in the sandbox, so mocked HCL coverage was added but its local run remains for CI.

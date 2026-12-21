@@ -42,8 +42,9 @@ locals {
   ), null)
   cost_per_case = try({ for name, w in local.workloads : name => (
     w.k * local.prices.per_thousand_tokens / 1000 +
+    w.maxima.documents * ceil(w.maxima.document_chars / 1000) *
     (w.maxima.detection_per_case + w.maxima.pii_per_case) *
-    w.maxima.documents * local.prices.per_language_transaction
+    local.prices.per_language_transaction
   ) }, null)
   planned_cost = try(
     local.schedule.model_calls * local.cost_per_case.ci +

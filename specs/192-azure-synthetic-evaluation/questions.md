@@ -2,12 +2,21 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 12
-status: open
+status: answered
 ---
 
 # Protected evaluation design decisions
 
 ## Q1: Pass 15 offline revision and review timing
+
+**Answer:** @marvinbuss chose A on 2026-12-21: approved
+02c3466d9c08e0ec9d664a99d61d287bfab8f09d and T083–T089 for disabled
+offline implementation and tests only. The Azure platform/identity, Terraform
+delivery/networking and evaluation/privacy design reviews are deferred until
+after implementation and merge, before the first affected publication, live
+operation or activation, whichever comes first. All existing holds remain
+intact. This decision records analysis pass 12 and grants no publication,
+deployment, permission, spending, live qualification or activation authority.
 
 **Question:** Do you approve the revised disabled design at 02c3466d9c08e0ec9d664a99d61d287bfab8f09d, T083–T089 and the three independent design review deferrals for this delta, with all existing holds intact?
 

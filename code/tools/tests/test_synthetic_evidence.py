@@ -33,6 +33,33 @@ def test_joint_demand_and_cost_at_exact_limits(evidence):
     assert not evidence.evidence_errors(record, SUBSCRIPTION, today=TODAY)
 
 
+@pytest.mark.parametrize(
+    "ci_chars,application_chars,planned_run",
+    [
+        (1000, 200, 0.44),
+        (1001, 200, 0.54),
+        (200, 1001, 0.50),
+        (1001, 1001, 0.60),
+    ],
+)
+def test_language_billing_counts_started_records_per_document(
+    evidence, ci_chars, application_chars, planned_run
+):
+    record = synthetic_environment()
+    sizing = record["sizing"]
+    sizing["workloads"]["ci"]["maxima"]["document_chars"] = ci_chars
+    sizing["workloads"]["application"]["maxima"]["document_chars"] = application_chars
+    language = next(item for item in record["evidence"] if item["category"] == "language")
+    language["value_or_ref"]["document_chars"] = max(ci_chars, application_chars)
+    sizing["prices"]["per_language_transaction"] = 0.01
+    sizing["prices"]["per_thousand_tokens"] = 0.01
+    sizing["cost_controls"]["planned_run"] = planned_run
+    assert not check(evidence, record)
+
+    sizing["cost_controls"]["planned_run"] = planned_run - 0.000001
+    assert check(evidence, record) == {("sizing.cost_controls.planned_run", "insufficient")}
+
+
 def test_backlog_uses_its_own_token_and_language_maxima(evidence):
     record = synthetic_environment()
     sizing = record["sizing"]
