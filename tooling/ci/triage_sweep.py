@@ -129,6 +129,7 @@ SWEEP_WORKFLOW = "sdd-triage-sweep.yml"
 DISPATCH_VISIBLE_SECONDS = 30
 DISPATCH_POLL_SECONDS = 5
 DISPATCH_CLOCK_SKEW = timedelta(seconds=10)
+TIMELINE_PAGE_SIZE = 100
 # The run name of a sweep run that waits for a pull request's Copilot review (sdd-triage-sweep.yml run-name).
 WAITER_TITLE = re.compile(r"\bwait for PR #(\d+)(?: requested (\S+))?\s*$")
 # A review_requested run appears within seconds; give it this long before starting a waiting run instead.
@@ -370,6 +371,17 @@ def verified_recheck(comments: list[dict], decision: dict) -> dict | None:
     return None
 
 
+def decision_cutoff(comments: list[dict], locks: list[str]) -> tuple[int, str]:
+    """(index of the thread's last triage reply or -1, the time after which a person's decision counts):
+    the start of the round that wrote that reply, or "" when triage hasn't replied."""
+    # Only replies count as triage output: a reviewer's own comment may quote the footer.
+    last = max((i for i, c in enumerate(comments) if i > 0 and is_triage_reply(c)), default=-1)
+    if last == -1:
+        return last, ""
+    replied = comments[last].get("createdAt") or ""
+    return last, max((lock for lock in locks if lock <= replied), default=replied)
+
+
 def awaited_decision(thread: dict, decides: Callable[[str], bool], locks: list[str]) -> dict | None:
     """The person's `triage:` reply in a thread that triage still has to carry out, or None. One rule for
     the triage workflow's pre-check and thread snapshot, this sweep, and SDD gates:
@@ -380,12 +392,7 @@ def awaited_decision(thread: dict, decides: Callable[[str], bool], locks: list[s
     - in a resolved thread it counts too, except `triage: reject`, which the resolution already carried
       out (#109). Triage replies there without resolving it again."""
     comments = thread.get("comments") or []
-    # Only replies count as triage output: a reviewer's own comment may quote the footer.
-    last = max((i for i, c in enumerate(comments) if i > 0 and is_triage_reply(c)), default=-1)
-    since = ""
-    if last != -1:
-        replied = comments[last].get("createdAt") or ""
-        since = max((lock for lock in locks if lock <= replied), default=replied)
+    last, since = decision_cutoff(comments, locks)
     replies = [c for c in comments
                if (c.get("createdAt") or "") > since and DECISION.search(c.get("body") or "")
                and (c.get("author") or {}).get("__typename") == "User" and decides(_login(c.get("author")))]
@@ -582,9 +589,12 @@ def target_blocker(repo: str, pr: dict) -> str:
     return ""
 
 
+def fetch_timeline_pages(repo: str, number: int, *, timeout: float | None = None) -> list[list[dict]]:
+    return gh_pages(f"repos/{repo}/issues/{number}/timeline?per_page={TIMELINE_PAGE_SIZE}", timeout=timeout)
+
+
 def fetch_timeline(repo: str, number: int, *, timeout: float | None = None) -> list[dict]:
-    pages = gh_pages(f"repos/{repo}/issues/{number}/timeline?per_page=100", timeout=timeout)
-    return [event for page in pages for event in page]
+    return [event for page in fetch_timeline_pages(repo, number, timeout=timeout) for event in page]
 
 
 # --- Escalated threads that wait on a person ---------------------------------------
@@ -864,6 +874,42 @@ def review_thread_counts(threads: list[dict], decides: Callable[[str], bool],
     return len(open_threads) + len(undecided) + len(awaiting), sorted(escalated)
 
 
+def count_diagnostics(threads: list[dict], decides: Callable[[str], bool], locks: list[str],
+                      page_sizes: list[int]) -> list[str]:
+    """Evidence for SDD gates' counts in the job log: timeline page sizes, triage lock times, and for each
+    counted thread its kind, comment IDs and decision cutoff. Never comment bodies or logins."""
+    lines = [f"Count evidence: timeline pages {len(page_sizes)} (events per page: "
+             f"{', '.join(map(str, page_sizes)) or 'none'}); triage locks {len(locks)} "
+             f"(latest: {', '.join(sorted(locks)[-3:]) or 'none'})."]
+    if any(size < TIMELINE_PAGE_SIZE for size in page_sizes[:-1]):
+        lines.append("::warning::A timeline page before the last one is short; lock events may be missing "
+                     "from the review thread count.")
+    undecided = undecided_resolutions(threads, decides, locks)
+    for thread in threads:
+        decision = awaited_decision(thread, decides, locks)
+        if not thread.get("isResolved"):
+            kind = "unresolved"
+        elif thread in undecided:
+            kind = "resolved without a decision"
+        elif decision:
+            kind = "resolved, decision not carried out"
+        else:
+            continue
+        comments = thread.get("comments") or []
+        last, since = decision_cutoff(comments, locks)
+        escalation = pending_escalation(thread, decides, locks)
+
+        def comment_id(comment: dict | None) -> str:
+            return "none" if (comment or {}).get("databaseId") is None else str(comment["databaseId"])
+
+        lines.append(
+            f"Counted {thread.get('id')} ({kind}): root {comment_id(comments[0] if comments else None)}, "
+            f"pending decision {comment_id(decision)}, last triage reply "
+            f"{comment_id(comments[last] if last != -1 else None)}, decision cutoff {since or 'none'}, "
+            f"waiting escalation {comment_id(escalation)}.")
+    return lines
+
+
 def gates_stale(pr: dict, threads: list[dict], decides: Callable[[str], bool], locks: list[str]) -> bool:
     """Whether SDD gates should run again: a thread waits on a person (also one resolved without a
     decision), but `sdd:needs-input` isn't set, because SDD gates' last run predates it (no event runs it
@@ -1084,12 +1130,21 @@ def main() -> int:
         if not only:
             print("::error::--count-review-threads needs PR.")
             return 1
-        timeline = fetch_timeline(repo, int(only))
+        pages = fetch_timeline_pages(repo, int(only))
+        timeline = [event for page in pages for event in page]
         checked = with_group_history(repo, int(only), fetch_threads(repo, int(only)), timeline, has_write)
-        unresolved, escalated = review_thread_counts(checked, has_write, lock_times(timeline))
+        locks = lock_times(timeline)
+        unresolved, escalated = review_thread_counts(checked, has_write, locks)
         write_output(f"unresolved={unresolved}")
         write_output(f"escalated={len(escalated)}")
         write_output(f"escalated_ids={','.join(escalated)}")
+        # The evidence may check a permission the count didn't need: never fail the counted step or log a login.
+        try:
+            diagnostics = count_diagnostics(checked, has_write, locks, [len(page) for page in pages])
+        except PermissionUnavailable:
+            diagnostics = ["::warning::Count evidence unavailable: a repository permission could not be confirmed."]
+        for line in diagnostics:
+            print(line)
         return 0
     prs = select_prs(repo, only, head_sha)
 
