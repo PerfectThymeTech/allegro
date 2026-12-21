@@ -43,14 +43,11 @@ def test_an_application_with_the_tester_role_can_read_the_configuration(client) 
 
 
 def test_candidate_tester_browser_cannot_read_editor_data(monkeypatch):
-    from management_app.live import reviewed_fingerprint
     from management_app.page_registry import V2
     from management_app.security import Principal
-    from tests.unit.test_live_settings import DISPLAY
+    from tests.unit.test_live_settings import INT_SHELL
 
-    candidate = settings_for(monkeypatch, DISPLAY)
-    fingerprint = reviewed_fingerprint(candidate.live(registry=V2))
-    settings = settings_for(monkeypatch, DISPLAY | {"CALLER_REVIEWED_FINGERPRINT": fingerprint})
+    settings = settings_for(monkeypatch, INT_SHELL)
     managed = asyncio.run(compose(settings, registry=V2))
     identity = managed.api.state.management_identity
     ticket = identity.sessions.issue(

@@ -129,7 +129,9 @@ module "management_app" {
     CALLER_PERMIT_ISSUER           = local.management_origin
     CALLER_PERMIT_AUDIENCE         = local.runtime_origin
     CALLER_SIGNING_KEY_ID          = module.permit_key.key_id
-  })
+    }, var.app_environment.application.management_shell == "v2" ? {
+    CALLER_MANAGEMENT_SHELL = "v2"
+  } : {})
 
   # Secrets reach the container only as Key Vault references.
   secret_references = {

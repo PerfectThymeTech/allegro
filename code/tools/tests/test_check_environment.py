@@ -313,6 +313,23 @@ def test_display_settings_match_only_the_bound_management_app(case):
     for key, value in {"environment_code": "INT", **labels}.items():
         management.append({"name": "CALLER_" + key.upper(), "value": value})
     assert module.settings_complete(context).status == "pass"
+    application = context.files["app_environment"]["application"]
+    application["management_shell"] = "v2"
+    assert module.settings_complete(context).status == "fail"
+    selector = {"name": "CALLER_MANAGEMENT_SHELL", "value": "v2"}
+    management.append(selector)
+    assert module.settings_complete(context).status == "pass"
+    runtime.append(selector)
+    assert module.settings_complete(context).status == "fail"
+    runtime.pop()
+    selector["value"] = SENTINEL
+    check = module.settings_complete(context)
+    assert check.status == "fail" and SENTINEL not in check.detail
+    selector["value"] = "v2"
+    application["management_shell"] = "legacy"
+    assert module.settings_complete(context).status == "fail"
+    management.pop()
+    assert module.settings_complete(context).status == "pass"
     for item in management[-4:]:
         value = item["value"]
         item["value"] = SENTINEL
@@ -326,6 +343,10 @@ def test_display_settings_match_only_the_bound_management_app(case):
     assert module.settings_complete(context).status == "fail"
     del management[-4:]
     assert module.settings_complete(context).status == "pass"
+    for invalid in ("v2", "V2", SENTINEL):
+        application["management_shell"] = invalid
+        check = module.settings_complete(context)
+        assert check.status == "fail" and SENTINEL not in check.detail
 
 
 def test_metadata_settings_match_only_the_reviewed_runtime_values(case):
@@ -595,6 +616,158 @@ def test_a_stopped_revision_names_its_running_state(case):
 def image_case(case):
     module, world, _graph, build = case
     return module, world, build(wait_seconds=0)
+
+
+def compare_rollout_capture(module, build, prepare, wait_seconds=0):
+    def run(capture):
+        context = build(wait_seconds=wait_seconds, capture=capture)
+        access = context.access
+        access.world = copy.deepcopy(access.world)
+        prepare(context)
+        health = module.revisions_healthy(context)
+        images = module.images_running(context)
+        return health, images, access.requests, access.sleeps, context.rollout_deadline
+
+    capture = module.RolloutCapture()
+    baseline = run(None)
+    assert run(capture) == baseline
+    return capture, baseline
+
+
+def test_rollout_capture_keeps_matching_and_failing_recipients_across_pages(case):
+    module, _world, _graph, build = case
+    page = f"{RUNTIME_REVISIONS}?next=2"
+
+    def prepare(context):
+        world = context.access.world
+        first = world[RUNTIME_REVISIONS]
+        older = first["value"].pop()
+        first["value"][0]["properties"]["trafficWeight"] = 99
+        first["nextLink"] = f"{module.ARM}{page}"
+        older["properties"].update(
+            trafficWeight=1,
+            active=False,
+            healthState="Unhealthy",
+            runningStateDetails="ImagePullBackOff",
+        )
+        older["properties"]["template"]["containers"][0]["image"] = "ghcr.io/x/runtime:old"
+        world[page] = {"value": [older]}
+
+    capture, (health, images, requests, sleeps, deadline) = compare_rollout_capture(
+        module, build, prepare
+    )
+    assert health.status == "pass" and images.status == "fail"
+    assert (page, APP_API) in requests and not sleeps and deadline == 0
+    assert capture.latest["runtime"].healthy
+    runtime = capture.images["runtime"]
+    assert runtime.template_matches and runtime.zero_weight_count == 0
+    old, new = runtime.recipients
+    assert (old.image, old.weight, old.active, old.healthy) == (
+        "ghcr.io/x/runtime:old",
+        1,
+        False,
+        False,
+    )
+    assert old.reasons == ("inactive", "unhealthy", "ImagePullBackOff", "image_mismatch")
+    assert new.image == module.expected_image(build(), "runtime")
+    assert (new.weight, new.active, new.healthy, new.reasons) == (99, True, True, ())
+    management = capture.images["management"]
+    assert management.zero_weight_count == 1
+    assert [row.weight for row in management.recipients] == [100]
+
+
+@pytest.mark.parametrize("retry", ["recovered", "partial", "wrong-template"])
+def test_rollout_capture_replaces_only_the_retried_snapshot(case, retry):
+    module, _world, _graph, build = case
+
+    def prepare(context):
+        access = context.access
+        world = access.world
+        serve_old_image(world)
+        first = world[RUNTIME_REVISIONS]
+        latest, older = first["value"]
+        latest["properties"]["healthState"] = "Unhealthy"
+
+        def advance(seconds):
+            access.sleep(seconds)
+            latest["properties"]["healthState"] = "Healthy"
+            if access.now == 13:
+                latest["properties"]["trafficWeight"] = 100
+                older["properties"]["trafficWeight"] = 0
+                if retry == "partial":
+                    first["nextLink"] = f"{module.ARM}{RUNTIME_REVISIONS}?missing=1"
+                elif retry == "wrong-template":
+                    template = world[RUNTIME_ID]["properties"]["template"]
+                    template["containers"][0]["image"] = "ghcr.io/x/runtime:wrong"
+
+        context.sleep = advance
+
+    capture, (health, images, requests, sleeps, deadline) = compare_rollout_capture(
+        module, build, prepare, wait_seconds=13
+    )
+    assert sleeps == [10, 3] and deadline == 13
+    assert requests.count((MANAGEMENT_REVISIONS, APP_API)) == 1
+    assert health.status == "pass" and capture.latest["runtime"].healthy
+    assert images.status == ("pass" if retry == "recovered" else "fail")
+    assert len(capture.images["management"].recipients) == 1
+    runtime = capture.images["runtime"]
+    assert runtime.template_matches == (retry != "wrong-template")
+    if retry == "recovered":
+        assert runtime.latest_diagnostic is None
+        assert runtime.zero_weight_count == 1
+        assert [row.image for row in runtime.recipients] == [
+            module.expected_image(build(), "runtime")
+        ]
+    else:
+        assert runtime.latest_diagnostic.healthy
+        assert runtime.zero_weight_count is None and not runtime.recipients
+
+
+def test_rollout_capture_withholds_conflicting_images_and_untrusted_details(case):
+    module, _world, _graph, build = case
+
+    def prepare(context):
+        world = context.access.world
+        latest, older = copy.deepcopy(world[RUNTIME_REVISIONS]["value"])
+        state = latest["properties"]
+        state["template"]["containers"][0]["image"] = "ghcr.io/x/runtime:other"
+        state.update(healthState="Unhealthy", runningStateDetails=SENTINEL)
+        world[RUNTIME_REVISIONS]["value"] = [latest, older]
+
+    capture, (health, images, *_) = compare_rollout_capture(module, build, prepare)
+    assert health.status == "pass" and images.status == "fail"
+    (recipient,) = capture.images["runtime"].recipients
+    assert recipient.image is None
+    assert "revisions_unreadable" in recipient.reasons
+    assert "image_mismatch" in recipient.reasons
+    assert SENTINEL not in repr(capture)
+
+
+def test_rollout_capture_separates_latest_failure_from_named_recipient_evidence(case):
+    module, _world, _graph, build = case
+
+    def prepare(context):
+        world = context.access.world
+        latest, older = world[RUNTIME_REVISIONS]["value"]
+        latest["properties"].update(
+            trafficWeight=0, healthState="Unhealthy", runningStateDetails="ErrImagePull"
+        )
+        older["properties"]["trafficWeight"] = 100
+        listed = copy.deepcopy(older)
+        del listed["properties"]["template"]
+        world[RUNTIME_REVISIONS]["value"] = [latest, listed]
+
+    capture, (health, images, requests, sleeps, deadline) = compare_rollout_capture(
+        module, build, prepare
+    )
+    assert health.status == "fail" and images.status == "pass"
+    assert not sleeps and deadline is None
+    assert not capture.latest["runtime"].healthy
+    assert capture.latest["runtime"].reason == "ErrImagePull"
+    assert (f"{RUNTIME_REVISIONS}/runtime--0", APP_API) in requests
+    runtime = capture.images["runtime"]
+    assert runtime.zero_weight_count == 1
+    assert [row.image for row in runtime.recipients] == [module.expected_image(build(), "runtime")]
 
 
 def test_simulated_traffic_moves_without_changing_revision_images(image_case):
