@@ -1560,6 +1560,37 @@ def test_slice_durations_must_match_their_own_clocks(delivery):
             delivery.load_slice(mutated(change), repository=REPO, cutoff=END)
 
 
+def test_slice_run_signals_must_match_a_fresh_reduction(delivery):
+    data = collect(delivery, History())
+    unavailable = deepcopy(data.runs[103])
+    unavailable.sdd_completed_at = unavailable.sdd_conclusion = None
+    delivery._signals(unavailable)
+    assert (unavailable.exclusion, unavailable.required_s) == ("sdd", None)
+    data.runs[103] = unavailable
+    assert (data.runs[101].failure_source, data.runs[105].exclusion) == ("step", "cancelled")
+
+    def mutated(key, **values):
+        content = json.loads(delivery.dump_slice(data))
+        content["runs"][key].update(values)
+        return json.dumps(content).encode()
+
+    restored = delivery.load_slice(mutated("102"), repository=REPO, cutoff=END)
+    assert restored == data and restored.runs[103].exclusion == "sdd"
+    for key, values in (
+        ("102", {"project_s": 720.0}),
+        ("102", {"required_s": 60.0}),
+        ("102", {"exclusion": "project"}),
+        ("102", {"first_failure_s": 30.0, "failure_source": "job"}),
+        ("101", {"first_failure_s": 2990.0}),
+        ("101", {"failure_source": "job"}),
+        ("101", {"exclusion": None, "required_s": 2790.0}),
+        ("103", {"exclusion": None, "required_s": 120.0}),
+        ("105", {"exclusion": None}),
+    ):
+        with pytest.raises(ValueError):
+            delivery.load_slice(mutated(key, **values), repository=REPO, cutoff=END)
+
+
 def test_phase_longer_than_its_job_is_rejected_without_losing_provider_facts(delivery):
     history = History()
     notices = response("annotations_by_check")

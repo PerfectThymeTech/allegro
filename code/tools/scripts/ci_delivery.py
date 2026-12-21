@@ -1146,6 +1146,11 @@ def _restore_run(values, repository):
         attempt.jobs = jobs
         attempts[n] = attempt
     run.attempts = attempts
+    # Run signals are derived facts too: a slice must agree with a fresh reduction.
+    names = ("project_s", "required_s", "first_failure_s", "failure_source", "exclusion")
+    stored = [getattr(run, name) for name in names]
+    _signals(run)
+    _require(stored == [getattr(run, name) for name in names])
     return run
 
 
