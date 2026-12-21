@@ -1,6 +1,6 @@
 # Management draft contract v1
 
-Internal to the enabled management composition; absent from deployed routes.
+Internal to the synthetic test composition; absent from deployed routes.
 Use the same guarded in-process request path as configuration. Resolve scope
 from trusted deployment and session, never a request's owner, environment or
 document ID. Require a current editor decision on every read and mutation,
@@ -20,7 +20,10 @@ in-flight responses, without deleting persisted work.
 
 Use a closed command schema. Reject wildcard, missing or stale preconditions;
 never substitute the latest version. Under draft mode prevent direct editor
-publication bypassing review. Keep existing publication checks, including
+publication bypassing review. The [shared publication marker](../data-model.md#shared-publication-marker)
+also guards independent maintenance publishes without giving them draft access.
+On mismatch reload and review again; do not reuse stale choices or confirmation.
+Keep existing publication checks, including
 secret detection, unreachable-community warnings and invalid-community blockers.
 Only the service may intersect the saved owner's keys with unexpired peer keys
 in the same tenant and environment. Return matched **own** targets only, never

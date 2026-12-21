@@ -12,17 +12,21 @@ approval role, draft testing, runtime changes or activation.
 
 ## Technical Context
 
-Python 3.15, Reflex, existing FastAPI management boundary, async Cosmos
-adapter and local equivalent. Use existing locks, pytest and Playwright.
-No new service, permissions, identity, infrastructure or dependency.
+Python 3.15, Reflex, existing FastAPI management boundary, pytest and Playwright.
+The first merge exercises the full owner journey only in the owned test host.
+Use a local store and the existing Cosmos container double with synthetic
+records, clock, revocable authority and audit sink. Reopen the same test store
+across sessions; destroy it at teardown. No Azure client, real draft data,
+live entitlement or retention provider, schema migration or new dependency.
 
 ```mermaid
 flowchart LR
   Editors[Both editors and shell] --> Guard[Current entitlement and session]
   Guard --> Draft[Owner draft service]
   Draft --> Compare[Base vs saved vs live]
-  Draft --> Store[Private configuration partition]
+  Draft --> Store[Synthetic configuration partition]
   Draft --> Publish[Existing validation and publication]
+  Maintenance[Default prompt maintenance] --> Publish
   Publish --> Store
   Store -->|Committed metadata only| Audit[Existing audit service]
 ```
@@ -40,19 +44,38 @@ of approval. [Research](research.md) explains the choices. After design:
 | Leakage or over-retention | Preserve private networking, managed identity, encryption, residency and audit restrictions. Enforce the absolute deadline even while physical expiry is pending. Reject unknown policy or malformed records. |
 | Load and cost | One working copy per editor and bounded metadata per action. Point reads for counts; project only indexed target metadata for overlaps, scoped to the partition, with page/time limits. No polling. Bound payload and batch bytes including receipts; reject excess before writes. Treat warning lookup failure as advisory. |
 
-**Before intent:** independent identity/security and data/privacy owners must
-review revocation, storage, retention and audit recovery; management/platform
-owners review transactional safety, readiness and cost. Record decisions and
-revision in [gates.md](gates.md). Evidence outstanding; no deferral requested.
-Stop and return for review for any new grant, storage boundary or live effect.
+### Isolation and review checkpoints
 
-**Before merge:** use [quickstart](quickstart.md) for IX and SC-001–005.
-Only the owned synthetic fixture injects the capability; no shipped switch,
-route registration, client creation or background job. Compare defaults and
-every environment against the base, including invalid settings, upgrade and
-rollback. Revert the application revision to undo this increment; there is
-no live migration or cleanup. Retain all CI, independent PR reviews and
-publication controls (XIV–XV). No call path, model, IaC or scale target changes.
+Only the test host constructs the matched editor, API and repository set.
+Keep the shipped frontend export, server composition and maintenance entry
+point on their existing paths, including with the v2 shell. No setting, request,
+role, URL or stored marker can opt in. Never attach draft support to live
+resources. A partial test binding fails before use, not back to unguarded
+publication. See the [shared writer protocol](data-model.md#shared-publication-marker).
+
+**Before intent (X–XI):** independent decisions on the proposed design are
+required unless a human explicitly defers the following reviews with bounded
+intent approval. Only the isolated, reversible increment is a candidate.
+The [ledger](gates.md) records the missing activation handoff. No exception
+is in force. If isolation or rollback is uncertain, stop affected work;
+require evidence closing the gap, independent review and renewed approval.
+
+| Independent owner | Evidence required on the resulting revision if deferred |
+| --- | --- |
+| Identity/security | Authoritative immediate revocation including open sessions, role and owner isolation, denial of runtime and tester reads, no privilege expansion |
+| Data/privacy | Applicable approved lifetime, deletion including overlap metadata, backup/residency treatment, audit minimization, retention and recovery |
+| Management/platform | Atomicity across every writer, safe initialization and mixed-version exclusion, rollback, bounded cost, capacity and monitoring |
+
+The Console draft owner must link a draft-specific activation issue and
+record each decision and resolution **before first activation or any affected
+live operation, whichever comes first**, including live planning, provisioning,
+deployment or qualification. The environment owner separately authorizes
+the exact revision, environment and audience. No such work is part of #129.
+
+**Before merge:** the feature owner must supply the [parity evidence](quickstart.md)
+for IX and SC-001–003/005. Undo by reverting the application revision; no live
+cleanup. Block on drift, missing tests or new effects. No deferral of CI,
+independent code and spec reviews, or publication controls (XIV–XV).
 
 **Before activation:** separate human authorization and reviewed live bindings
 are required. The feature owner must qualify representative reads/counts

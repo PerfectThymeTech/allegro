@@ -5,10 +5,10 @@ Evidence: existing management application and infrastructure at `4dea47d`;
 
 ## Persistence and races
 
-**Decision:** Store typed draft and recovery items in the existing management
-`configuration` container, partition `default`. Use distinct IDs, not revision
-documents. The environment selects the store; tenant and actor come from the
-verified session. Also check these bindings inside every item.
+**Decision:** Model the management `configuration` partition `default` using
+synthetic local storage and the container double only. The live container is
+a future design candidate, not a target of this increment. Use distinct IDs,
+not revision documents. Check tenant, actor and environment on every item.
 
 **Why:** [Container definitions](../../code/infra/terraform/modules/data-store/main.tf)
 enable item TTL without default expiry. [Grants](../../code/infra/terraform/app_environment/data_store.tf)
@@ -18,7 +18,9 @@ The same batch can delete exactly the reviewed draft. No new account, role,
 container, public endpoint, Terraform change or library is proposed. Enforce a
 revision-only ID guard *before* lookups including runtime-originated pinned reads.
 
-**Rejected:** Tab state cannot resume across devices. A separate draft container
+**Rejected:** An API-only version check misses [default prompt maintenance](../../code/management/management_app/services/apply_default_prompts.py),
+which builds its own repository. Enforce coordination at the store boundary
+without probing disabled stores. Tab state cannot resume across devices. A separate draft container
 would need new grants and a cross-container recovery protocol for concurrent
 save and publication. Storing drafts as revisions risks accidental runtime exposure.
 
@@ -27,8 +29,8 @@ save and publication. Storing drafts as revisions risks accidental runtime expos
 **Decision:** Require both the current manager session and a trusted, current
 editor entitlement on every operation. Reject stale, missing or unverifiable
 authority. Inject a revocable authority and clock in the owned test application
-only. Production remains disconnected. The live authority source and evidence
-of immediate revocation need identity-owner review before intent approval.
+only. Production remains disconnected. The live authority source and immediate
+revocation proof remain subject to the [review checkpoints](plan.md#isolation-and-review-checkpoints).
 
 **Why:** [Session checks](../../code/management/management_app/security.py) and
 [socket binding](../../code/management/management_app/reflex_security.py) protect

@@ -7,6 +7,7 @@ Run from the repository root with synthetic records only, no live credentials.
 
 ```sh
 uv run --directory code/management --no-sync python -m pytest -q tests/unit/test_draft_changes.py tests/contract/test_drafts.py tests/integration/test_drafts.py
+uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_apply_default_prompts.py tests/integration/test_configuration_persistence.py
 uv run --project code/tools --no-sync python code/tools/scripts/ci.py check
 uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
 ```
@@ -28,11 +29,42 @@ uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
    the [dialog contract](contracts/drafts.md#shell-and-editors) using each
    trigger. Check accessible names, status announcements, focus and cancellation;
    complete required update, confirm and publish. Empty controls disappear.
-4. **Inactivity (SC-005).** Compare all deployed settings, startup composition,
-   routes, access, dependencies and infrastructure against the PR base. Run
-   existing shell and publish journeys with defaults, missing/invalid inputs,
-   upgrade and rollback. Assert zero draft activity, new grants, data exposure,
-   provisioning or cost. Fail on skipped required cases. Tear down the fixture.
+## Maintenance races
+
+Use two repository handles over the same local or doubled partition. Change a
+synthetic protected prompt so maintenance actually publishes. Pause both
+commands after they read the same marker. Repeat for first save and update,
+switching commit order each time. Assert the winner alone commits:
+
+| First commit | Expected loser and recovery |
+| --- | --- |
+| Maintenance | Editor gets 409. No new draft or partial update. Reload the new base or repeat review with fresh choices. |
+| First save or update | Maintenance reports `configuration_conflict`; pointer and revision number stay unchanged. Reread and recompute; subsequent maintenance leaves the saved draft intact but outdated. |
+
+Check marker, active, authority, owner version and audit together. A no-op
+maintenance run does not publish. Test initialization failure and duplicate
+seed attempts separately from post-initialization marker loss.
+
+## Disabled parity matrix
+
+Before merge (SC-005), use doubles with the **shipped** entry points, not the
+enabled fixture. For every environment and the default, test absent, malformed
+and attempted opt-in settings, legacy and v2 shell selection, and a seeded
+synthetic pre-upgrade revision. Compare base → candidate → previous version
+on the same store without cleanup between steps.
+
+- Match startup acceptance/refusal, reviewed fingerprint, exported shell and
+  server routes, access denials, session notices and both editor workflows.
+  No draft API, control, event access, registration, polling or client.
+- Compare ordered calls and counts for initialization, reads, editor publish,
+  maintenance publish, no-op and conflict, including audit and exact batch
+  operations. Preserve existing results, validation and persisted shapes.
+  Zero extra operations, including marker probes. The previous version must
+  read and publish the candidate's revision without migration or repair.
+- Diff all environment inputs, grants, resources, TTLs and dependencies against
+  the PR base. Require no new data exposure, provisioning, writes or cost.
+  Block on missing coverage or unexplained differences. Destroy synthetic
+  stores and verify no residue. Never infer live safety from a flag alone.
 
 Record revision, scope, commands and outcomes without content. The feature
 owner separately measures read and count p95 under representative volume

@@ -2,15 +2,16 @@
 feature: 129-per-user-drafts
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: analysis pass 1
+# Answered questions: analysis pass 1
 
 Design revision [d18e263](https://github.com/PerfectThymeTech/allegro/commit/d18e26341fff82c5745ce7d945da758de576de38).
-Reply on [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290) with
-`@copilot Q1: A, Q2: A` and links to the independent decisions when available.
-Answers alone do not substitute for reviews or approve implementation.
+[Maintainer response](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897217742):
+Q1 B narrows the design to an isolated, reversible synthetic increment;
+Q2 A requires the same repository check for all writers, including maintenance.
+Neither answer grants a review deferral, retention period, access or approval.
 
 ## Q1: Independent reviews for the disabled increment
 

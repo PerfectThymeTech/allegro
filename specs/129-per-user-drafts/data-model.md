@@ -1,7 +1,7 @@
 # Draft state and transitions
 
 All records are server-owned. Use versioned types and disjoint IDs in the
-management configuration partition. Reject unknown types, scope mismatches,
+synthetic management partition only. Reject unknown types, scope mismatches,
 duplicate keys, secrets, invalid shapes and oversized operations before commit.
 
 | Record | Fields and invariants |
@@ -16,11 +16,42 @@ view to a short-lived server-issued version: rotate the owner's version on
 each mutation, retaining only an opaque concurrency marker after deletion until
 previous empty views expire. Reject expired tokens, never refresh stale inputs
 automatically. This is not a draft inactivity timeout. Check the version in the
-same batch as the write. For first save and update, serialize against publication
-with a partition-local version marker: every enabled publisher advances it in
-the live batch; the draft batch conditionally replaces it against the observed
-version. Read marker before live and reject inconsistent pairs. No draft command
-writes the live pointer. Block activation with any publisher bypassing this guard.
+same batch as the write. This owner version is separate from the shared marker.
+
+## Shared publication marker
+
+The enabled store owns one marker per configuration partition, not per user
+or process. Its **revision ID** identifies the immutable active revision; its
+**ETag** protects the marker itself, never replacing the active `If-Match`.
+All repository instances for that store must participate, including the
+configuration API, reviewed draft publish and default prompt maintenance.
+Disabled repositories follow the original code path without even probing for
+a marker. Never mix guarded and unguarded writers on an enabled store.
+
+1. **Initialize once.** In a new synthetic store create the marker with the
+   initial revision, pointer and authority in one create-only batch. For an
+   existing synthetic baseline, keep writers closed, seed once from verified
+   active, reread and verify the pair before admitting writers. A concurrent
+   initializer must verify the winner, never overwrite it. A missing, malformed
+   or inconsistent marker after initialization blocks writes; never lazily
+   repair or fall back. No live bootstrap or backfill.
+2. **Check and commit.** Read marker then active, verify revision identity and
+   exact expected active ETag. In the same partition batch, conditionally
+   replace the marker using its observed ETag. First save and update keep
+   the revision ID unchanged, rotate the marker ETag and atomically check
+   owner state and write draft plus receipt. They never write active.
+   Every publisher instead sets the new revision ID with the existing
+   conditional pointer, authority and revision writes. Only a reviewed draft
+   publish consumes a draft. Local storage uses the same rules under one lock.
+3. **Race.** Two commands that observed the same marker cannot both commit.
+   If maintenance wins, reject the stale save/update, preserve prior work and
+   reload before retrying. If the draft wins, reject stale maintenance and
+   require a fresh read and recomputation. A later publish may make a saved
+   draft outdated but never clears it. Return conflict (409 to editors,
+   `configuration_conflict` to maintenance), with no partial writes or success
+   audit for the loser. Never silently retry a marker or live mismatch.
+
+## Draft update and publication
 
 **Compare and update.** Normalize defaults without flattening explicit overrides.
 Use Agent, Community, Handover (edge identity), Tool and Channel (including
