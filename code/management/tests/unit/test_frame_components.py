@@ -16,6 +16,20 @@ def test_shipped_registry_matches_legacy_shell():
     assert tuple((p.id, p.label, p.icon) for p in LEGACY.pages) == SIDEBAR
 
 
+@pytest.mark.parametrize("name", ["RELEASE", "LEGACY", "V2"])
+def test_shipped_test_route_keeps_the_published_console(name):
+    from management_app import page_registry
+    from management_app.pages.test_console import test_console_content
+    from management_app.state.test_console import TestConsoleState
+
+    registry = getattr(page_registry, name)
+    page = next(page for page in registry.pages if page.id == "test")
+    assert (page.route, page.access, page.aliases) == ("/test", "test", ("/configuration/test",))
+    assert page.bind(registry) == (test_console_content, TestConsoleState.enter_view)
+    assert registry.return_path("/test?lab=true") is None
+    assert registry.return_path("/test#lab") is None
+
+
 def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
     from management_app.page_registry import V2
 

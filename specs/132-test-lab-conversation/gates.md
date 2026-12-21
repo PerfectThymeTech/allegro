@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,5 @@ on the human's behalf.
 - 2026-12-21 — Pass 2 Q1 open for design 1517320: one fixture intent and explicit deferral decision. A bare approval is not deferral. No approver, implementation, live binding, recording, deployment, activation or merge authorized.
 - 2026-12-21 — Pass 2 Q1 A: [@marvinbuss approved](https://github.com/PerfectThymeTech/allegro/pull/294#issuecomment-7897734046) the fixture-only spec, plan and T001–T011 at 1517320553b36d49ce33b76c5732f80c24e93d16 (checklist 16/16). Explicit Constitution X deferral of privacy/security and management page-owner design reviews only: the reversible local synthetic host and candidate stay outside release packages. Preserve one-second display timing, tester restrictions, confirmed cleanup and purge.
 - 2026-12-21 — The Test Lab page owner must record both independent reviewers’ resulting-revision decisions, redacted evidence and blocker resolution in [#299](https://github.com/PerfectThymeTech/allegro/issues/299) before first activation or any affected live operation, whichever comes first. Before merge require [isolation and teardown proof](quickstart.md#inactivity-before-merge), unchanged shipped registries and every environment including int through upgrade and rollback, CI and independent PR reviews. Stop and reassess if isolation or rollback is uncertain. No live binding, recording, deployment, activation or merge.
+- 2026-12-21 — implement session: T001–T002 (Phase 1: preserve the shipped baseline)
+- 2026-12-21 — T001: disposable frame, entrypoint and status suites passed. Tested RELEASE/LEGACY/V2, synthetic INT/DEV/TST/PRD, missing and invalid display, mismatched fingerprints and restored console. Project check passed on stable rerun (1246 passed, 5 skipped). Full test: backend passed; browser failures before Chromium setup. Frontend preparation and targeted editor browser and five-slot retries passed. Full rerun pending; final package and environment proof remains T010.
