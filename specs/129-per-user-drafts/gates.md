@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-21
 ---
@@ -118,3 +118,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — T013 SC-005: git diff 4dea47dd..e4114c90 clean across all 4 int environment files, 123 Terraform paths (including grants, stores, TTLs and defaults), dependency manifests and locks, image, settings, live startup and maintenance entry point. Same pytest entrypoint + live composition (49) and Chrome shell (6) cases passed on archived base and candidate with disposable doubles. Both shells retain notices and separate editor publications; no draft control, route, state registration, polling or additional client. Invalid required settings still refused.
 - 2026-12-21 — T013: 12 synthetic stores (default/int role and TTL profiles × release/v2 × absent/malformed/attempted draft switches) serialized between separate 4dea47dd → e4114c90 → 4dea47dd processes running ordinary_publication_cycle. Stable fingerprints, R4 → R7 → R10, 4 → 8 → 12 audit records; no migration or intervening reset. Both traces: bootstrap active read + three creates, restart active/revision reads only; denial one audit, GET two reads, invalid zero, stale four reads, each graph/settings/maintenance publish five reads + one batch (create revision, conditional active/authority replacements) + one audit, maintenance no-op two reads. Zero marker probes. Verified all stores removed, clients closed and temporary trees including Reflex generated state removed. Management non-browser suite passed in ci.management workspace; ci.py check 1246 passed, 5 skipped. Synthetic only.
 - 2026-12-21 — implementation complete
+- 2026-12-21 — Convergence pass 1 at 56ec2a81: five enabled Chrome journeys passed. Two synthetic probes reproduced partial gaps. F1 (high, T014): a lost R2 publish response after an intervening R3 yielded DraftConflict despite an exact R2 receipt and consumed draft. F2 (medium, T015): merging a live rename reset an unchanged owner prompt edit timestamp. Appended Phase 7 within existing approval; no exposure or activation.

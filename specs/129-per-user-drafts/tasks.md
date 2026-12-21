@@ -80,3 +80,8 @@ task order within stories because they share contracts and fixtures. Parallel
 checks within each story: US1 comparison and isolation; US2 merge vectors and
 keyboard journey; US3 audit redaction and restart recovery. All three stories,
 inactivity proof and independent code and spec reviews are required before merge.
+
+## Phase 7: Convergence
+
+- [ ] T014 [US2] Reconcile a lost publish response even after another writer advances live, per FR-008, SC-002 and T011 (partial). First reproduce in `tests/integration/test_drafts.py`: commit R2, advance to R3 before reporting the lost response. In `management_app/adapters/draft_repository.py` and `management_app/services/drafts.py` verify the matching owner receipt and immutable revision rather than requiring R2 still be active. **Test**: report R2 with correct audit status, never mislabel R3 or its ETag, retry the mutation, duplicate audit or alter newer work. Keep mismatched or unverifiable outcomes fail-closed.
+- [ ] T015 [US1] Preserve last-edit timestamps for unchanged owner differences during update, per FR-005, FR-007 and T004 (partial). First reproduce in `tests/unit/test_draft_changes.py` and `tests/integration/test_drafts.py` with an owner prompt edit and an independent live rename on the same agent. Adjust `management_app/services/draft_changes.py` and `management_app/adapters/draft_repository.py`. **Test**: after update and reload, keep the live name, original prompt edit time and one marker; a later owner edit advances the timestamp and a revert clears the marker.
