@@ -3,7 +3,8 @@
 import re
 import ssl
 import time
-from urllib.parse import parse_qs, urlsplit
+from html import unescape
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx
 import pytest
@@ -31,7 +32,7 @@ NAV = {
 USERS = ("frame-one", "frame-two", "frame-three")
 LONG_USER = "long-name-" * 6
 DISPLAY = {
-    "code": "TST",
+    "code": "INT",
     "name": "Synthetic test",
     "description": "Isolated browser fixture",
     "tenant": "Fixture <North> " + "Organisation" * 12,
@@ -168,9 +169,40 @@ def test_deep_link_returns_to_the_requested_page_after_sign_in(browser: Browser,
     context.close()
 
 
+def assert_no_display_values(text: str) -> None:
+    # Random state and asset names can contain the three letters inside a longer token.
+    assert not re.search(r"(?<![\w-])INT(?![\w-])", text)
+    for key in ("name", "description", "tenant"):
+        assert DISPLAY[key] not in text
+
+
 def assert_no_display_labels(page: Page) -> None:
-    text = page.locator("html").text_content() or ""
-    assert not any(label in text for label in DISPLAY.values())
+    assert_no_display_values(page.locator("html").text_content() or "")
+
+
+def test_candidate_public_pages_and_login_returns(browser: Browser, candidate_host):
+    origin = candidate_host["ui"]
+    canonical = ("/", "/studio", "/channels", "/test", "/status")
+    with browser.new_context(ignore_https_errors=True) as context:
+        for path in (*canonical, "/login"):
+            response = context.request.get(origin + path)
+            assert response.ok and "text/html" in response.headers["content-type"]
+            assert_no_display_values(unescape(response.text()))
+        for path in (*canonical, "/settings", "/studio/", "/test?old=1", "/status#old"):
+            started = context.request.get(
+                origin + "/auth/login", params={"returnTo": path}, max_redirects=0
+            )
+            assert started.status == 303
+            location = started.headers["location"]
+            assert_no_display_values(unquote(location))
+            state = parse_qs(urlsplit(location).query)["state"][0]
+            callback = context.request.post(
+                origin + "/auth/callback",
+                form={"state": state, "code": "frame-one:editor+tester"},
+                max_redirects=0,
+            )
+            assert callback.status == 303
+            assert callback.headers["location"] == (path if path in canonical else "/")
 
 
 def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_host):
@@ -178,11 +210,9 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
     with browser.new_context(ignore_https_errors=True) as context:
         answer_identity_provider(context, host, "frame-two:editor+tester")
         page = context.new_page()
-        probes = []
-        page.on(
-            "request",
-            lambda request: probes.append(request.url) if "/auth/session?" in request.url else None,
-        )
+        context.add_init_script("localStorage.setItem('management_shell', 'legacy')")
+        urls = []
+        page.on("request", lambda request: urls.append(request.url))
         sign_in = page.get_by_role("link", name="Sign in", exact=True)
         for alias, target in (
             ("/communities", "studio"),
@@ -191,21 +221,22 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             ("/configuration/test", "test"),
             ("/settings", "channels"),
         ):
-            probes.clear()
-            page.goto(host["ui"] + alias + "?old=1#discard")
+            before = len(urls)
+            page.goto(host["ui"] + alias + "?management_shell=legacy#discard")
             expect(sign_in).to_have_attribute("href", "/auth/login?returnTo=%2F" + target)
             expect(page).to_have_title("Allegro Console")
             assert page.url.rstrip("/") == host["ui"] + "/" + target
+            probes = [url for url in urls[before:] if "/auth/session?" in url]
             assert probes == [host["ui"] + "/auth/session?page=" + target]
             assert_no_display_labels(page)
         sign_in.click()
         expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
-        expect(page).to_have_title("Channels · TST · Allegro Console")
+        expect(page).to_have_title("Channels · INT · Allegro Console")
         breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
         expect(breadcrumb).to_contain_text(DISPLAY["tenant"])
         expect(page.locator(".caller-environment-card")).to_contain_text(DISPLAY["name"])
         expect(page.locator(".caller-environment-card")).to_contain_text(DISPLAY["description"])
-        expect(page.locator(".caller-environment-pill")).to_have_text("TST")
+        expect(page.locator(".caller-environment-pill")).to_have_text("INT")
         nav = page.get_by_role("navigation", name="Main")
         expect(nav.locator(".caller-nav-group")).to_have_text(["BUILD", "TEST", "OPERATE"])
         expect(nav.locator(".allegro-badge")).to_have_text(["2"])
@@ -222,13 +253,40 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             expect(link).to_have_attribute("aria-current", "page")
             expect(nav.locator("[aria-current]")).to_have_count(1)
             expect(breadcrumb.locator("[aria-current=page]")).to_have_text(label)
-            expect(page).to_have_title(label + " · TST · Allegro Console")
+            expect(page).to_have_title(label + " · INT · Allegro Console")
             expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
             if key == "overview":
                 expect(page.get_by_test_id("dashboard-studio")).to_have_attribute("href", "/studio")
                 expect(page.get_by_test_id("dashboard-channels")).to_have_attribute(
                     "href", "/channels"
                 )
+        for url in urls:
+            assert_no_display_values(unquote(url))
+
+
+@pytest.mark.parametrize(
+    "roles,tester_only", [("editor", False), ("tester", False), ("tester", True)]
+)
+def test_candidate_test_lab_access(browser: Browser, candidate_host, roles, tester_only):
+    with browser.new_context(ignore_https_errors=True) as context:
+        switch = candidate_host["management"] + "/_test/tester-only/"
+        assert context.request.get(switch + str(tester_only)).ok
+        try:
+            answer_identity_provider(context, candidate_host, "frame-one:" + roles)
+            page = context.new_page()
+            page.goto(candidate_host["ui"] + "/configuration/test")
+            page.get_by_role("link", name="Sign in", exact=True).click()
+            start = page.get_by_role("button", name="Start published test", exact=True)
+            if tester_only:
+                expect(start).to_be_enabled()
+                expect(page.get_by_test_id("nav-test")).to_have_attribute("aria-current", "page")
+            else:
+                expect(page.get_by_role("heading", name="Role required")).to_be_visible()
+                expect(start).to_have_count(0)
+                expect(page.get_by_test_id("nav-test")).to_have_count(0)
+            assert page.url.rstrip("/") == candidate_host["ui"] + "/test"
+        finally:
+            assert context.request.get(switch + "false").ok
 
 
 def test_candidate_denied_destination_and_filtered_cards(browser: Browser, candidate_host):
@@ -253,7 +311,7 @@ def test_candidate_denied_destination_and_filtered_cards(browser: Browser, candi
 def test_candidate_expiry_clears_display_and_title(browser: Browser, candidate_host):
     context, page = signed_in(browser, candidate_host, target="/studio", session_seconds=5)
     try:
-        expect(page).to_have_title("Agent Studio · TST · Allegro Console")
+        expect(page).to_have_title("Agent Studio · INT · Allegro Console")
         wait_for_login(page, "expired=1", timeout=15000)
         expect(page).to_have_title("Sign in | Allegro")
         expect(page.get_by_role("link", name="Sign in", exact=True)).to_be_visible()
@@ -326,7 +384,7 @@ def test_candidate_extension_and_test_left_notice(browser: Browser, candidate_ho
         assert extension.value.ok
         expect(warning).to_be_hidden()
         expect(page.locator(".caller-name")).to_have_text("Fixture frame-one")
-        expect(page).to_have_title("Test Lab · TST · Allegro Console")
+        expect(page).to_have_title("Test Lab · INT · Allegro Console")
         page.evaluate(REJECT_MEDIA)
         page.get_by_role("button", name="Start published test", exact=True).click()
         expect(page.locator("#test-status")).to_have_text("ready")
@@ -420,6 +478,8 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         page.get_by_test_id("nav-studio").hover()
         expect(page.get_by_role("tooltip")).to_have_text("Agent Studio")
         page.mouse.move(400, 300)
+        expect(banner.locator("[aria-current]")).to_be_in_viewport(ratio=1)
+        expect(page.locator(".caller-environment-pill")).to_be_in_viewport(ratio=1)
         tab_to(page, account)
         expect_ring(page)
         page.keyboard.press("Enter")
@@ -448,8 +508,9 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
             expect(target).to_be_focused()
             expect_ring(page)
         expect(page.locator(".caller-tenant")).to_be_hidden()
+        expect(banner.locator(".caller-breadcrumb svg")).to_be_hidden()
         expect(banner.locator("[aria-current]")).to_have_text("Overview")
-        expect(pill).to_have_text("TST")
+        expect(pill).to_have_text("INT")
         for target in (
             menu,
             pill,
@@ -499,6 +560,13 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         page.keyboard.press("Escape")
         expect(account).to_be_focused()
         expect(account).to_be_in_viewport()
+        page.get_by_test_id("nav-studio").click()
+        current = banner.locator("[aria-current]")
+        expect(current).to_have_text("Agent Studio")
+        expect(current).to_be_in_viewport(ratio=1)
+        expect(pill).to_have_text("INT")
+        expect(pill).to_be_in_viewport(ratio=1)
+        expect(page.locator(".caller-tenant")).to_be_hidden()
     finally:
         context.close()
 
@@ -512,7 +580,7 @@ def test_rollback_restores_the_legacy_bookmark_and_permissions(
         page = context.new_page()
         for host, page_id, title in (
             (frame_host, "settings", "Settings | Allegro"),
-            (candidate_host, "channels", "Channels · TST · Allegro Console"),
+            (candidate_host, "channels", "Channels · INT · Allegro Console"),
             (frame_host, "settings", "Settings | Allegro"),
         ):
             origin = host["ui"]
@@ -591,8 +659,9 @@ def test_sidebar_follows_the_roles(browser: Browser, frame_host, roles, entries)
     context.close()
 
 
-def test_a_session_without_either_role_sees_no_access_and_sign_out(browser: Browser, frame_host):
-    context, page = signed_in(browser, frame_host, roles="none")
+@pytest.mark.parametrize("host", ["frame_host", "candidate_host"])
+def test_a_session_without_either_role_sees_no_access_and_sign_out(browser: Browser, request, host):
+    context, page = signed_in(browser, request.getfixturevalue(host), roles="none")
     expect(page.get_by_role("heading", name="No access", exact=True)).to_be_visible()
     assert page.get_by_role("navigation").count() == 0
     page.get_by_role("button", name="Sign out", exact=True).click()

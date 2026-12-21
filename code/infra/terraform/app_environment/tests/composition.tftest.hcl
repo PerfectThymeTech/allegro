@@ -279,6 +279,10 @@ run "only_management_receives_a_complete_shell_binding" {
     })
   }
   assert {
+    condition     = !contains(keys(module.management_app.settings), "CALLER_MANAGEMENT_SHELL")
+    error_message = "Display settings alone must leave the legacy shell selected."
+  }
+  assert {
     condition = alltrue([for key, value in {
       CALLER_ENVIRONMENT_CODE        = "INT"
       CALLER_ENVIRONMENT_NAME        = "Fixture environment"
@@ -287,6 +291,70 @@ run "only_management_receives_a_complete_shell_binding" {
     } : lookup(module.management_app.settings, key, null) == value && !contains(keys(module.runtime_app.settings), key)])
     error_message = "The display binding belongs only to management and uses the environment code."
   }
+}
+
+run "select_v2_for_int_management_only" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, {
+        management_shell = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  assert {
+    condition = alltrue([for key, value in {
+      CALLER_MANAGEMENT_SHELL        = "v2"
+      CALLER_ENVIRONMENT_CODE        = "INT"
+      CALLER_ENVIRONMENT_NAME        = "Fixture environment"
+      CALLER_ENVIRONMENT_DESCRIPTION = "Isolated · test only"
+      CALLER_TENANT_DISPLAY_NAME     = "Fixture organization"
+    } : lookup(module.management_app.settings, key, null) == value && !contains(keys(module.runtime_app.settings), key)])
+    error_message = "Only int management may receive the selector and complete display group."
+  }
+}
+
+run "reject_v2_outside_int" {
+  command = plan
+  variables {
+    environment = merge(var.environment, { name = "prd" })
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, {
+        management_shell = "v2"
+        shell_v2 = {
+          environment_name        = "Fixture environment"
+          environment_description = "Isolated · test only"
+          tenant_display_name     = "Fixture organization"
+        }
+      })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_v2_without_display" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { management_shell = "v2" })
+    })
+  }
+  expect_failures = [var.app_environment]
+}
+
+run "reject_unknown_shell" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { management_shell = "V2" })
+    })
+  }
+  expect_failures = [var.app_environment]
 }
 
 run "reject_malformed_display_binding" {
@@ -311,7 +379,7 @@ run "settings_match_the_application_contract" {
   assert {
     condition = alltrue([
       for key in concat(keys(module.management_app.settings), keys(module.runtime_app.settings)) :
-      !startswith(key, "CALLER_ENVIRONMENT_") && key != "CALLER_TENANT_DISPLAY_NAME"
+      !startswith(key, "CALLER_ENVIRONMENT_") && key != "CALLER_TENANT_DISPLAY_NAME" && key != "CALLER_MANAGEMENT_SHELL"
     ])
     error_message = "Unbound upgrades must not add any display settings to either application."
   }

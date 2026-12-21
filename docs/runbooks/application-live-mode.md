@@ -36,24 +36,96 @@ computed fingerprint stops the start with `fingerprint_mismatch`. Review and rec
 
 ### Compute the management fingerprint
 
-The fingerprint covers every nonsecret management setting except the review reference, the reviewed
-fingerprint and what exists only after the apply: the two app origins and what derives from them
+The fingerprint covers the selected management composition. Legacy ignores display settings;
+v2 includes all four. The selector is not a substitute for the explicit v2 review flag below.
+The hash excludes the review reference, the reviewed fingerprint, the two app origins and related settings
 (`CALLER_MANAGEMENT_ORIGIN`, `CALLER_PUBLIC_ORIGIN`, `CALLER_RUNTIME_ENDPOINT`, `CALLER_RUNTIME_AUDIENCE`,
 `CALLER_PERMIT_ISSUER`, `CALLER_PERMIT_AUDIENCE`) and the management identity's `AZURE_CLIENT_ID`. Those are covered
-through the names that fix them. Secrets never enter it. Put the nonsecret `CALLER_*` values of the planned
-deployment into a JSON file (names to values) and run:
+through the names that fix them. Secrets never enter it. Prepare a private JSON file outside
+the checkout mapping the planned nonsecret management environment names to string values.
+Include `AZURE_CLIENT_ID` and the origins even though they are validated but not hashed.
+Use `workload_identity_client_ids.runtime` for `CALLER_RUNTIME_CLIENT_ID`, not the app
+registration used for `CALLER_RUNTIME_AUDIENCE`. From the repository root, with
+`$settingsFile` set to the absolute file path, run this for **legacy**:
 
 ```powershell
-uv run --directory code/management --locked python -m management_app.fingerprint --settings settings.json
+uv run --directory code/management --locked python -m management_app.fingerprint --settings "$settingsFile"
 ```
 
-The tool prints one 64-character value or one reason code and exits 2. Record the value as
-`app_environment.application.reviewed_fingerprint`. Without `--settings` it reads the environment.
+On success, record the 64-character value as `app_environment.application.reviewed_fingerprint`.
+On failure, the tool prints one reason code and exits 2; stop and correct the input.
+Without `--settings` it reads the environment.
 
 Two more checks run at start. `CALLER_PUBLIC_ORIGIN` must equal `CALLER_MANAGEMENT_ORIGIN` (the browser reaches the
 management app on its own origin, and the image points the frontend there at start), and the runtime's identity
 (`CALLER_RUNTIME_CLIENT_ID`) is the only application the management app accepts on the runtime-configuration
 endpoint.
+
+## Console v2 preview in int
+
+**Before merge — PR owner.** Keep [rollout and verification #297](https://github.com/PerfectThymeTech/allegro/issues/297)
+linked to [#295](https://github.com/PerfectThymeTech/allegro/issues/295) and
+[PR #296](https://github.com/PerfectThymeTech/allegro/pull/296). Record the implementation
+revision and named environment and shell owners there. Require Project checks, security
+scans and independent code and spec-conformance reviews. A merge to `main` triggers
+[image publication](image-publishing.md#the-workflow), not activation. Before merge,
+verify trusted source and artifact integrity, pre-push scans, unused immutable tags,
+exclusive writers and no incident or operational hold. The tag check and push are
+[not atomic](image-publishing.md#tags-and-immutability). Block merge if any control is unverified.
+
+### Before activation — int environment owner
+
+1. Save the working management image reference and digest, serving revision, configuration
+   revision, selector (including omission), settings, review reference and fingerprint
+   together. Verify the candidate digest against the published source revision. One
+   management image must contain both exports and serve only the selected frontend
+   and matching server routes. Leave the runtime image and access grants unchanged.
+2. For a separate `int` change, set `app_environment.application.management_shell` to
+   `v2` and supply the complete [shell_v2 group](../environments.md#console-v2-display-settings).
+   Review `CALLER_ENVIRONMENT_CODE` (`INT` from `environment.name`), `CALLER_ENVIRONMENT_NAME`,
+   `CALLER_ENVIRONMENT_DESCRIPTION` and `CALLER_TENANT_DISPLAY_NAME` against the plan.
+   Supply the approved nonsecret tenant name; never infer it from an ID, domain or sample.
+3. Include all four values in the [management review file](#compute-the-management-fingerprint).
+   Run the candidate revision's tool offline. The flag selects the review, not the deployment:
+
+   ```powershell
+   uv run --directory code/management --locked python -m management_app.fingerprint --shell-v2 --settings "$settingsFile"
+   ```
+
+4. Record `reviewed_fingerprint` and `review_reference` in `app_environment.application`. Validate the
+   environment files and review the protected `terraform-app-environment` plan against
+   the exact image, configuration revision, management-only selector and display values.
+   Never pair a v2 fingerprint with a legacy image or registry. Stop on missing evidence,
+   drift or unrelated changes. Obtain explicit authorization for that release and `int`
+   audience before approving the rollout through the existing deployment controls.
+   Link the reviewed image digest, configuration revision and authorization in #297.
+
+### After authorized rollout — shell owner
+
+1. Require `settings-complete`, `revisions-healthy` and [images-running](image-publishing.md#verify-the-deployment).
+   Compare **every traffic-serving management revision** with the intended revision,
+   image digest, selector, display settings and review. A healthy latest revision or
+   matching image alone is insufficient: the same image can serve either shell.
+2. Sign in with existing authorized roles. Check the [five destinations and bookmarks](../management-frontend.md#console-v2-candidate)
+   against permitted navigation. Verify `/settings` redirects once to `/channels` and
+   a tester without editor access sees **Role required** without settings data. Open
+   read-only **Profile**. Check sign-out and session expiry separately: both clear the
+   display context and require sign-in again. Check that labels stay out of public
+   HTML, login, URLs and telemetry.
+3. Repeat in light and dark themes on the desktop sidebar (1440 px), icon rail (1024 px)
+   and mobile **Menu** (360 px). Check keyboard access, visible focus, focus on content
+   after navigation and focus return on Escape. Keep `INT` and the current page visible;
+   the tenant hides first.
+4. Record the serving revision, pass/fail per check and redacted visuals in
+   [#297](https://github.com/PerfectThymeTech/allegro/issues/297). Omit identities, raw
+   settings and session data. Keep the issue open until verified; synthetic evidence
+   is not live proof. Track minor polish separately.
+
+**On failure**, stop promotion and keep the working release serving. If traffic moved,
+use the [protected rollback](image-publishing.md#roll-back) to restore the saved
+frontend/server image, selector, settings, review reference and fingerprint together.
+Recheck serving revisions and settings, sign-in, permitted and denied routes and bookmarks
+(`/settings` stays `/settings` on legacy). Record the rollback result before retrying.
 
 ## Reason codes
 

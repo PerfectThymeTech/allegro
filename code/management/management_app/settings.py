@@ -20,7 +20,7 @@ from uuid import uuid4
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from management_app.page_registry import RELEASE, Registry
+from management_app.page_registry import LEGACY, V2, Registry
 
 REASON_CODES = (
     "settings_missing",
@@ -178,6 +178,7 @@ class Settings(BaseSettings):
     signing_key_pem: SecretStr | None = Field(default=None, repr=False)
     recording_account: str | None = None
     recording_environment: str | None = None
+    management_shell: str = Field(default="legacy", repr=False)
     environment_code: str | None = Field(default=None, repr=False)
     environment_name: str | None = Field(default=None, repr=False)
     environment_description: str | None = Field(default=None, repr=False)
@@ -189,7 +190,25 @@ class Settings(BaseSettings):
             raise ValueError("trace_content_forbidden")
         return self
 
-    def live(self, *, reviewable: bool = False, registry: Registry = RELEASE) -> LiveSettings:
+    def release_registry(self) -> Registry:
+        """Resolve only the deployed choice, never the offline review or test registry."""
+        if self.management_shell == "legacy":
+            return LEGACY
+        if self.management_shell != "v2" or self.mode != "live":
+            raise StartupError("settings_invalid")
+        if self._display().code != "INT":
+            raise StartupError("settings_invalid")
+        return V2
+
+    def _display(self) -> Display:
+        return Display(
+            code=self.environment_code or "",
+            name=self.environment_name or "",
+            description=self.environment_description or "",
+            tenant=self.tenant_display_name or "",
+        )
+
+    def live(self, *, reviewable: bool = False, registry: Registry | None = None) -> LiveSettings:
         """Validate every live setting; raises `StartupError` with one fixed reason code.
 
         `reviewable` skips what a reviewer cannot hold before the apply (the review reference, the
@@ -223,14 +242,7 @@ class Settings(BaseSettings):
                 r"[a-z0-9]{3,24}", account
             ):
                 raise StartupError("settings_invalid")
-        display = None
-        if registry.v2:
-            display = Display(
-                code=self.environment_code or "",
-                name=self.environment_name or "",
-                description=self.environment_description or "",
-                tenant=self.tenant_display_name or "",
-            )
+        selected = registry if registry is not None else self.release_registry()
         return LiveSettings(
             azure_client_id=client,
             review_reference=reference,
@@ -257,7 +269,7 @@ class Settings(BaseSettings):
             signing_key_pem=pem,
             recording_account=account,
             recording_environment=environment,
-            display=display,
+            display=self._display() if selected.v2 else None,
         )
 
     def require_fingerprint(self, computed: str) -> None:
@@ -269,6 +281,8 @@ class Settings(BaseSettings):
     def validate_startup(self) -> None:
         if self.mode == "live":
             self.live()
+        else:
+            self.release_registry()
 
     def composition_fingerprint(self, manifest: Mapping[str, Any]) -> str:
         value = {

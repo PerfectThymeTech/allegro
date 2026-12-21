@@ -188,17 +188,68 @@ If either check fails, investigate the reported app and reason or roll back. Whe
 serving revision and full reference from the `images-running` pass detail as described in
 [Verify the deployment](runbooks/image-publishing.md#verify-the-deployment).
 
+### Offline rollout report for `int`
+
+Use the [report command](../code/tools/scripts/rollout_report.py) to practice interpreting a
+rollout **without Azure access**. From the repository root, with the
+[prepared tools environment](development-setup.md#locked-python-preparation), run:
+
+```sh
+uv run --project code/tools --no-sync python code/tools/scripts/rollout_report.py --case stale
+```
+
+The command accepts one built-in case, not a file, target or image override. It prints Markdown.
+The `stale` example deliberately exits 1: runtime R2 still receives 1% on `v1.0.0` instead of
+`v2.0.0` at the shared five-minute deadline. Compare the **full** references side by side,
+including the repository and tag or digest. Each row represents one recipient. R1, R2 and M1
+are local labels, not Azure names. An unavailable serving image is not the configured image.
+
+| Case | Exit | What to look for |
+| --- | --- | --- |
+| `healthy`, `recovered` | 0 | Both apps match. Recovery shows only the final split, not earlier stale rows. |
+| `no-history` | 0 | Current traffic matches. History is unknown; only an explicit zero-weight row establishes 0% for that revision. |
+| `stale`, `pull-failed` | 1 | Find `image_mismatch` on the affected share or `pull_failed` on a revision. |
+| `partial`, `denied` | 1 | `incomplete` or `denied` means the affected app has no usable comparison. |
+| `wrong-run` | 1 | `binding_invalid` withholds attribution. Do not cite this as a candidate result. |
+| `later-failure` | 1 | `later_failure` overrides matching images. Investigate the later check. |
+
+The replay compares each app template with its pin on every read, including during the health
+wait. A wrong template fails with `image_mismatch` and no recipient rows for that app, even if a
+later sample matches. It is never treated as rollout lag.
+
+Missing, unknown or extra arguments return 2 and print fixed usage on stderr. For a failed
+observation, use the report's reason codes and next steps. For `inactive` or `unhealthy`, check
+the simulated activity and health; for `invalid_evidence`, check the fixture for conflicting
+reads, bad weights or pagination errors. Correct the fixture and rerun offline. If output is
+misleading or exposes unexpected data, stop sharing it and revert the report and capture changes.
+No environment rollback or permission change is needed.
+
+When citing a result, include **synthetic**, the case, candidate, run and attempt, UTC observation
+time, headline and any later failure. Keep the affected app, local label, traffic share and reason
+together. The clock and control-plane observations are simulated. Functional and private probes
+are **not run**. A pass proves neither a live deployment nor a working user journey or private
+connection. It does not replace the deployment checks above.
+
 ## Console v2 display settings
 
-The shipped frontend and server still use the legacy shell. Omit
-`app_environment.application.shell_v2` in every environment, including `int`.
-No tenant display name has been approved for integration. The legacy release
-ignores these settings, even if incomplete or invalid, and retains its existing
-fingerprint. Providing labels cannot activate the shell.
+Legacy remains the default everywhere, including `int`. Leave both
+`app_environment.application.management_shell` and `app_environment.application.shell_v2`
+unset in the checked-in environments. The selector is separate from the display group:
+
+| `management_shell` | Management release |
+| --- | --- |
+| Omitted or `legacy` | No selector binding. Legacy frontend, server registry and fingerprint. |
+| `v2` | Only for `environment.name = "int"` with the full display group. Terraform sets `CALLER_MANAGEMENT_SHELL=v2` on management only. |
+
+Other selections are invalid. Labels alone never activate v2. Validation rejects malformed
+proposed display groups even for legacy; an existing legacy process ignores stray display
+values and retains its review. The [management image](containers.md) verifies the selected
+export before startup and checks the prepared files against the server selection before
+readiness. Local mode cannot select v2. Do not use a build switch or browser override.
 
 For a separately authorized release, the environment owner must supply the
 entire `shell_v2` object in the environment variable file. Use nonempty,
-trimmed, printable text. Do not infer a tenant name from an ID or account.
+trimmed, printable text. Do not infer a tenant name from an ID, domain, account or sample.
 Terraform passes the following nonsecret settings only to management:
 
 | Source | Setting |
@@ -208,13 +259,16 @@ Terraform passes the following nonsecret settings only to management:
 | `shell_v2.environment_description` | `CALLER_ENVIRONMENT_DESCRIPTION` |
 | `shell_v2.tenant_display_name` | `CALLER_TENANT_DISPLAY_NAME` |
 
-To review a candidate without activating it, add all four settings to the
-[management fingerprint input](runbooks/application-live-mode.md#compute-the-management-fingerprint)
-and pass `--shell-v2` before `--settings FILE` to the fingerprint tool. Each
-value affects the hash. Never use the candidate hash with the legacy image.
+Follow the [owner checkpoints for review, rollout and rollback](runbooks/application-live-mode.md#console-v2-preview-in-int).
+To review without activating, add all four settings to the management fingerprint
+input and pass `--shell-v2` before `--settings FILE` to the fingerprint tool. Each
+value affects the hash. The selector does not replace the explicit review flag.
+Never use the candidate hash with a legacy image or registry. Keep the
+[rollout handoff](https://github.com/PerfectThymeTech/allegro/issues/297) open for separate
+audience and rollout authorization and verification; merging code is not activation.
 Stop on invalid inputs, a fingerprint mismatch or `settings-complete` drift.
 Keep the last working release serving, or restore the previous matching
-frontend/server image, settings and reviewed fingerprint together. Recheck
+frontend/server image, selector, display settings and reviewed fingerprint together. Recheck
 the deployed settings and legacy sign-in routes before resuming.
 
 ## Test recording binding
