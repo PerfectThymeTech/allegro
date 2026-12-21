@@ -131,7 +131,7 @@ implementation-owned copy under `code/contracts/`.
    - Latency: five matched enabled/disabled pairs per mode, same seeds
      and workload, real monotonic timing. Subtract disabled p95 from
      enabled p95 per pair and path. Report all deltas and their spread;
-     require median ≤1 ms/turn and ≤0.1 ms/frame. Fail on missing samples
+     require median ≤3 ms/turn and ≤0.1 ms/frame. Fail on missing samples
      or insufficient measurement resolution.
    - Compare every caller event, answer and model call count. Verify
      checkpoint-first eviction, zero losses in healthy qualification, 503 within five seconds
@@ -152,4 +152,6 @@ Inspect enabled mock plans for partition/index/expiry, only runtime data access,
 private endpoints and the owned drop alert. Before production require
 reviewed Terraform plan, deployed RU/cost and latency evidence, failure and
 alert-delivery exercises, privacy/security review and rollback rehearsal.
+Before first activation, meet both latency budgets with production-representative
+evidence ([R9](research.md#r9-turn-latency-budget-of-3-ms)).
 Never treat doubles as proof of regional capacity or alert delivery.

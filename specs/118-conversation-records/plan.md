@@ -48,6 +48,11 @@ target, not permission to deploy it.
   enforcement changes here. Require exact-revision results for every mode
   on Windows and Linux, invalidate stale results, and require separate
   environment/audience authorization. No trial or live action is approved.
+- Apply the 2026-12-21 turn budget decision (R9): change only the turn
+  assertion to 3 ms in the existing paired test, keep the 0.1 ms frame
+  limit, methodology and persisted format, and requalify T065 against it.
+  Before first activation @marvinbuss requires production-representative
+  qualification of both budgets; CI doubles do not satisfy it.
 
 ## Technical Context
 
@@ -59,8 +64,8 @@ target, not permission to deploy it.
   replicas. Replace one of each per second. Four waiting/running cycles and
   a final goodbye per text session must fit ≤20 combined record writes per
   rolling second. Seven cycles exercise overload separately (R3). Use
-  five matched runs per mode (median paired p95 increase ≤1 ms/turn and
-  ≤0.1 ms/frame), list p95 <1 s, seven-day hourly aggregate p95
+  five matched runs per mode (median paired p95 increase ≤3 ms/turn and
+  ≤0.1 ms/frame; R9), list p95 <1 s, seven-day hourly aggregate p95
   <2 s and zero drops in healthy qualification. No change to admission policy, load-based
   scaling, model quotas or the five-slot `int`. No new telephony, model
   calls or tokens.

@@ -3,15 +3,15 @@ feature: 118-conversation-records
 issue: 118
 awaiting: agent
 clarify: passed
-clarify_rounds: 6
+clarify_rounds: 7
 plan: done
 tasks: done
-analyze: passed
+analyze: in-progress
 analyze_passes: 5
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
@@ -190,3 +190,7 @@ on the human's behalf.
 - 2026-12-21 — review round 30: 0 applied, 0 rejected, 1 escalated (r4995668238: carried out @marvinbuss instruction r4995859011; T065 stays open and merge-blocking pending both-platform requalification; no gate status changed)
 - 2026-12-21 — review round 32: 0 applied, 0 rejected, 2 escalated (r5006352944 and r5006353023: triage round limit reached; both module README links miss the rollback runbook by one parent directory)
 - 2026-12-21 — Integrated main beb80d51 (#183) in 054ba0d3: data-store keeps the records role, container and switch beside the three empty evaluation containers; role allowlist unchanged. a58a2633 lets the #183 structure test accept only the records role and no evaluation grant. 5c5dcce6 fixes both module rollback links (r5006352944, r5006353023). Passed: Terraform verify with 111 native tests, 378 tooling cases, link and fragment validation, and both escalation regressions (r4971507660, r4995627139). Native job 157043130378 at fc4e540c: 1920 passed, 5 failed, all T065 (turn medians 1.347844, 1.78705, 1.938744, 1.497089, 1.79676 ms), within the 156322127012 range. No profiling was rerun and no Windows evidence exists. T065 remains open; limits unchanged.
+- 2026-12-21 — Reopened clarify and every later gate (Constitution XI): on 2026-12-21 @marvinbuss decided in the live session, relayed by the coordinating session, to raise the SC-003 median paired p95 turn budget from 1 ms to 3 ms. The decision keeps 0.1 ms/frame and every existing load, parity, reliability and data-loss test, requires production-representative qualification before first activation, and allows no storage-format change. No other intent, risk, privacy, privilege, cost or activation decision changed. Earlier evidence is kept.
+- 2026-12-21 — Clarify round 7: integrated the explicit 2026-12-21 maintainer answer in the Session 2026-12-21 clarification, SC-003 and R9. One answered, none deferred. A fresh scan of scope, compatibility, off-path behavior, acceptance, ownership and activation found no new question: the activation evidence follows the existing XI and SC-011 owner, @marvinbuss. Requirements checklist 16/16 unchanged.
+- 2026-12-21 — Plan updated for the R9 turn budget: only the turn assertion changes, with the methodology, frame budget and persisted format unchanged, plus a production-representative qualification precondition for first activation.
+- 2026-12-21 — Tasks updated: T065 rewords its limit to 3 ms/turn (R9); new T069 changes the assertion and aligns operational docs before T065 requalification. No other task block changed.

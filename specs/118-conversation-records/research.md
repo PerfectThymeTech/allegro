@@ -192,3 +192,28 @@ obtained in this offline session.
 resources from a previously applied configuration can destroy data, revoke
 access or silently abandon managed state. Neither that approach nor changing
 the measurement boundary, budgets, test selection or audio flag is allowed.
+
+## R9. Turn latency budget of 3 ms
+
+**Decision.** @marvinbuss decided on 2026-12-21, in the live session, to
+raise the median paired p95 turn budget from 1 ms to 3 ms. For the turn
+budget only, this supersedes R8's rejection of a budget change. The frame
+budget stays at 0.1 ms. The measurement boundary, five matched pairs per mode,
+caller parity, exact loss, reliability and seven-day read tests are unchanged.
+The persisted format is unchanged. Merge still needs current results for the
+exact revision on Windows and Linux. First activation also needs
+production-representative evidence against both budgets.
+
+**Evidence.** Hosted Ubuntu turn medians were 1.275–2.153 ms at `4e183be4`
+(job 155044913572), 1.452–2.277 ms at `5f12db66` (156322127012) and
+1.348–1.939 ms at `fc4e540c` (157043130378). A local Linux run at `7f24b9b` reached
+2.561 ms. Frame medians stayed below 0.02 ms. Successive code-only
+optimizations (T063, T065 partials) did not bring the turn median below 1 ms.
+In an isolated Windows replay, omitting `releasedTurns` from the existing
+authority format saved a median 2.69 ms per turn. The field is required, so a
+compact format would first need compatible readers across the runtime,
+recovery tools and rollback revisions ([capacity](../../docs/capacity.md#caller-and-read-latency)).
+
+**Rejected.** Changing the stored format now, removing or moving the test,
+relaxing the frame budget, excluding modes or samples, and treating test
+doubles as production evidence.

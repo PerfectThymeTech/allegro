@@ -75,6 +75,10 @@ consume it later, and #125 adds per-turn timing to the record.
 
 - Q: Which evidence may move from merge to activation? → A: [@marvinbuss approved only the timing delta](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7890677662) for the [inactive increment](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7887764621). Retain every current required check and T065 until [#287](https://github.com/PerfectThymeTech/allegro/issues/287) actually enforces the replacement. No threshold, correctness, review or safety waiver.
 
+### Session 2026-12-21
+
+- Q: Linux turn medians ranged from 1.28 to 2.56 ms across hosted and local runs, and profiling attributes much of the remainder to encoding stored authority data in its existing format. What turn latency may recording add? → A: @marvinbuss decided on 2026-12-21 in the live session: a median paired p95 increase of at most 3 ms/turn, superseding the 1 ms/turn answer of analysis pass 1. Keep 0.1 ms/frame and every existing load, parity, reliability and data-loss test. Require production-representative qualification before first activation. No storage-format change, and no other threshold, correctness, review or safety change ([R9](research.md#r9-turn-latency-budget-of-3-ms)).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The seven stories describe enabled behavior, tested offline. This increment
@@ -729,8 +733,11 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   Measure bursts of 100 simultaneous starts and 100 simultaneous ends
   separately; each MUST drain within 20 seconds with zero healthy-store drops.
   For each recording mode compare five matched runs against disabled. The
-  median paired increase in p95 latency MUST be ≤1 ms/turn and ≤0.1 ms/frame.
+  median paired increase in p95 latency MUST be ≤3 ms/turn and ≤0.1 ms/frame.
   Report dispersion and fail if either increase cannot be measured.
+  Before first activation, also meet both budgets with production-representative
+  evidence: the deployed managed services, two replicas and this workload.
+  Test doubles cannot provide it.
   For this inactive increment only, the enabled latency evidence may move
   to first activation **only after** #287 enforces the replacement checks.
   Until then all existing required checks and T065 still block merge.
