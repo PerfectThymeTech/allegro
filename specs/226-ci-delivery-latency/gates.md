@@ -13,10 +13,10 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: converged
-converge_passes: 2
+converge_passes: 3
 converge_gap_passes: 0
-review_rounds: 10
-updated: 2026-12-21
+review_rounds: 11
+updated: 2026-12-22
 ---
 
 # Gate ledger: 226-ci-delivery-latency
@@ -297,3 +297,7 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-21 — review round 8: 0 applied, 0 rejected, 4 escalated (round limit reached; landed fix 56b83a07 not verified on a69c5170: local pytest denied, no head-checkout CI evidence)
 - 2026-12-21 — review round 9: 2 applied, 0 rejected, 0 escalated. Maintainer decisions r5005846392 and r5005846743: require a proven post-cutoff start before falling back to an older run attempt and reject duplicate restored step identities (FR-008, T009). Eight focused cases failed before the fixes; the final delivery suite passed all 171 cases. Ruff lint and format and strict module checks passed. No changes to approved intent or gates.
 - 2026-12-21 — review round 10: 0 applied, 0 rejected, 1 escalated (r5006115018: triage round limit reached; retained runner time for a cached retry spanning the cutoff, FR-001/FR-008 and T009)
+- 2026-12-22 — review round 11: 1 applied, 0 rejected, 0 escalated (r5006115018 per maintainer decision E5006115018: a cached retry spanning the cutoff keeps its verified earlier attempts, FR-001/FR-008, T009)
+- 2026-12-22 — Review round 11 (E5006115018) in 3c9c5877: when a retry that is not proven to start after the cutoff follows attempts already verified in a cached slice, those attempts still supply runner demand and the first failure (run 102 keeps 5.08 minutes; run 101 keeps 64.27 minutes and its step failure at 2390 s), while the run stays unfinished with its run gap and no required-result latency or SDD join. Fresh spanning runs, the frozen-retry path and duplicate-step rejection are unchanged. test_cached_retry_spanning_cutoff_keeps_verified_earlier_attempts[102, 101] failed on 7eeeab19 and passes; 22 focused cases for E4999012431, E4999012491, E5004099898, E5004100044 and E5006115018 passed; test_ci_delivery 173 passed; Ruff lint and format clean. Candidate package history job 157045963679 failed closed with publication_input_invalid because the pull_request base 598b3461 was stale while the test merge's first parent was aa156064; main beb80d51 merged in 1c170960 without conflicts. Within T009, FR-001 and FR-008; no gates reopened.
+- 2026-12-22 — converged after 3 pass(es); tests green
+- 2026-12-22 — Converge pass 3 after review round 11 on head 3c9c5877 (origin/main beb80d51 merged): changes stay within T009, FR-001 and FR-008; all 31 tasks remain checked; no new tasks; spec, plan and tasks unchanged. ci.py check passed (uv lock checks, pre-commit with lint, format, runtime and management types, whitespace, strict module reachability, credential-free Terraform, secrets and publication guard; environment, Terraform structure and product name). code/tools/tests: 1830 passed, 11 skipped, 1 failed, 4 errors; the failure is the known 45 s failure-gate subprocess timeout under host load and the errors were a stale local Terraform module install from main's new evaluation-storage module; after an offline lock-verified init all five passed individually. Requires fresh CI and independent reviews on the new head; no live claim, activation or merge.
