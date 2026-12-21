@@ -21,7 +21,7 @@ untouched. Record observations in ledger history or the PR, never here.
 
 ## Phase 4: US2 — protect the working release (P1)
 
-- [ ] T004 [US2] In `code/tools/tests/test_management_image.py` run the [quickstart image matrix](quickstart.md) against one image using test-side doubles only. Exercise the packaged startup and factory, not an explicitly injected registry. Verify both active and inactive page, asset, metadata and compressed responses before and after sign-in, including aliases and direct URLs. Test swapped or damaged exports and bad reviews against a still-serving baseline. Reuse `code/management/tests/browser/test_frame.py` rollback coverage to recheck sign-in and routing after restoring the prior combination (FR-001–005).
+- [X] T004 [US2] In `code/tools/tests/test_management_image.py` run the [quickstart image matrix](quickstart.md) against one image using test-side doubles only. Exercise the packaged startup and factory, not an explicitly injected registry. Verify both active and inactive page, asset, metadata and compressed responses before and after sign-in, including aliases and direct URLs. Test swapped or damaged exports and bad reviews against a still-serving baseline. Reuse `code/management/tests/browser/test_frame.py` rollback coverage to recheck sign-in and routing after restoring the prior combination (FR-001–005).
   Check: `test_images.py` and `ci.py test` (quickstart) satisfy SC-002 with no inactive bytes, settings leaks or partial fallback; remove owned containers even on failure.
 
 ## Phase 5: Cross-cutting verification and handoff

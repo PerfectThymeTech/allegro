@@ -4,8 +4,9 @@ Reflex bakes the backend address into the exported frontend, but the address of 
 only after the apply. The image therefore exports with a placeholder and rewrites it at start from
 `API_URL`. This test starts the image with two different values and checks the served frontend
 follows each, and that the export contains the configuration editor and the test console pages.
-It needs a Linux container engine and builds the image unless `CALLER_MANAGEMENT_IMAGE` names one;
-set `CALLER_IMAGE_TESTS=1` to run it.
+The release matrix uses the prepared management environment for synthetic settings and reviews,
+then exercises the packaged factory in network-isolated containers. Set `CALLER_IMAGE_TESTS=1`
+with a Linux container engine; the tests build the image unless `CALLER_MANAGEMENT_IMAGE` names one.
 """
 
 import json
@@ -64,16 +65,19 @@ def start(image: str, origin: str | None, **environment: str) -> tuple[str, int]
     if origin is not None:
         arguments += ["--env", f"API_URL={origin}"]
     container = docker(*arguments, image)
-    port = int(docker("port", container, "3000/tcp").splitlines()[0].rsplit(":", 1)[1])
-    deadline = time.monotonic() + 90
-    while time.monotonic() < deadline:
-        try:
-            if httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=1).status_code == 200:
-                return container, port
-        except httpx.HTTPError:
-            time.sleep(0.5)
-    docker("rm", "--force", container)
-    raise TimeoutError("management_image_not_ready")
+    try:
+        port = int(docker("port", container, "3000/tcp").splitlines()[0].rsplit(":", 1)[1])
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            try:
+                if httpx.get(f"http://127.0.0.1:{port}/healthz", timeout=1).status_code == 200:
+                    return container, port
+            except httpx.HTTPError:
+                time.sleep(0.5)
+        raise TimeoutError("management_image_not_ready")
+    except BaseException:
+        docker("rm", "--force", container)
+        raise
 
 
 def event_asset(container: str) -> str:
@@ -192,3 +196,236 @@ print(json.dumps(inactive))
                 assert client.get(f"/{path}").status_code == 404
     finally:
         docker("rm", "--force", container)
+
+
+def reviewed_releases() -> tuple[dict[str, str], dict[str, str]]:
+    """Reuse the management fixtures and offline review tool outside the runtime image."""
+    management = ROOT / "code/management"
+    script = """
+import json
+from management_app.fingerprint import fingerprint_of
+from management_app.page_registry import V2
+from tests.unit.test_live_settings import INT_SHELL, complete
+
+legacy = complete()
+legacy.pop("CALLER_SIGNING_KEY_PEM")
+legacy.pop("CALLER_ENTRA_CLIENT_SECRET")
+legacy["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(legacy)
+preview = legacy | INT_SHELL
+preview["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(preview, registry=V2)
+print(json.dumps([legacy, preview]))
+"""
+    releases = subprocess.check_output(
+        [management / ".venv/bin/python", "-c", script], cwd=management, timeout=30
+    )
+    legacy, preview = json.loads(releases)
+    return legacy, preview
+
+
+# Run inside the non-root image without a network. Stop at the exec boundary so the
+# packaged ASGI factory can run with synthetic external services over a TestClient.
+IMAGE_PROBE = """
+import asyncio, gzip, os, sys, time
+from unittest.mock import AsyncMock, Mock, patch
+from urllib.parse import parse_qs, unquote_plus, urlsplit
+from uuid import uuid4
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from starlette.testclient import TestClient
+from management_app import start
+
+selection, fault = sys.argv[1:]
+os.environ["CALLER_SIGNING_KEY_PEM"] = rsa.generate_private_key(65537, 2048).private_bytes(
+    serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+).decode()
+os.environ["CALLER_ENTRA_CLIENT_SECRET"] = uuid4().hex
+with patch.object(os, "execv") as launch:
+    start.main()
+launch.assert_called_once_with(start.SERVER[0], start.SERVER)
+assert start.SERVER[-2:] == (
+    "--factory", "management_app.management_app:create_app_from_environment"
+)
+
+from management_app import composition, live, security
+from management_app.adapters.configuration_repository import LocalConfigurationRepository
+from management_app.management_app import create_app_from_environment
+from management_app.settings import StartupError
+
+if fault == "mixed":
+    os.environ["CALLER_MANAGEMENT_SHELL"] = "legacy"
+    try:
+        create_app_from_environment()
+    except StartupError as error:
+        assert error.code == "settings_invalid"
+        sys.exit(0)
+    raise AssertionError("mixed factory accepted")
+
+factory = create_app_from_environment()
+async def app(scope, receive, send):
+    await factory(scope, receive, send)
+
+live.AzureClients = Mock()
+live.AzureClients.return_value.ready = AsyncMock(return_value=True)
+live.AzureClients.return_value.close = AsyncMock()
+composition.CosmosConfigurationRepository = (
+    lambda container, validator: LocalConfigurationRepository(validator=validator)
+)
+if fault == "review":
+    async def refused():
+        send = AsyncMock()
+        await app({"type": "lifespan"}, AsyncMock(return_value={"type": "lifespan.startup"}), send)
+        send.assert_awaited_once_with({
+            "type": "lifespan.startup.failed", "message": "fingerprint_mismatch"
+        })
+    asyncio.run(refused())
+    live.AzureClients.assert_not_called()
+    sys.exit(0)
+
+tenant = os.environ["CALLER_TENANT_ID"]
+async def begin(state):
+    url = f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize?state={state}"
+    return security.LoginFlow(url, state, None)
+
+live.MsalCodeFlow = Mock()
+live.MsalCodeFlow.return_value.begin = begin
+live.MsalCodeFlow.return_value.finish = AsyncMock(return_value=("synthetic", "nonce"))
+security.TokenVerifier.verify_identity = AsyncMock(return_value=security.Principal(
+    str(uuid4()), tenant, int(time.time()) + 300, ("Caller.Editor", "Caller.Tester")
+))
+
+active = start.EXPORTS / selection
+inactive = "legacy" if selection == "v2" else "v2"
+for metadata in ("routes.json", "reflex.json"):
+    assert (start.WEB / metadata).read_bytes() == (active / metadata).read_bytes()
+
+def inventory(name):
+    root = start.EXPORTS / name / "build/client"
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+
+files = inventory(selection)
+other = inventory(inactive)
+for exclusive in (files - other, other - files):
+    assert any(p.startswith("assets/") and p.endswith(".js.gz") for p in exclusive)
+labels = [os.environ.get("CALLER_" + key, "").encode() for key in (
+    "TENANT_DISPLAY_NAME", "ENVIRONMENT_NAME", "ENVIRONMENT_DESCRIPTION"
+)]
+origin = os.environ["CALLER_PUBLIC_ORIGIN"]
+baked = start.BAKED.read_text().strip()
+
+def check_export(client):
+    paths = {"/" + p: p for p in files | other}
+    paths["/"] = "index.html"
+    for route in ("login", "studio", "channels", "communities", "settings",
+                  "configuration", "configuration/test", "test", "status"):
+        paths["/" + route] = route + "/index.html"
+    paths["/configuration/communities/example"] = "404.html"
+    for name in ("legacy", "v2"):
+        paths[f"/frontends/{name}.json"] = None
+        for private in ("routes.json", "reflex.json", "build/client/index.html"):
+            paths[f"/frontends/{name}/{private}"] = None
+            paths["/" + private] = None
+    for url, path in paths.items():
+        found = path in files
+        expected = path if found else "404.html"
+        plain = expected.removesuffix(".gz")
+        data = (active / "build/client" / plain).read_bytes()
+        for transform in (str, start.socket_origin):
+            data = data.replace(transform(baked).encode(), transform(origin).encode())
+        for encoding in ("identity", "gzip"):
+            response = client.get(url, headers={"Accept-Encoding": encoding})
+            assert response.status_code == (200 if found else 404), (url, response.status_code)
+            compressed = encoding == "gzip" and expected + ".gz" in files
+            assert response.headers.get("content-encoding") == ("gzip" if compressed else None), url
+            body = response.content
+            if expected.endswith(".gz"):
+                body = gzip.decompress(body)
+            assert body == data, url
+            assert not any(label and label in body for label in labels), url
+
+with TestClient(app, base_url=origin) as client:
+    assert client.get("/readyz").json()["status"] == "ready"
+    anonymous = client.get("/auth/session")
+    assert anonymous.status_code == 401
+    assert not any(label and label in anonymous.content for label in labels)
+    check_export(client)
+    target = "/channels" if selection == "v2" else "/settings"
+    login = client.get("/auth/login", params={"returnTo": target}, follow_redirects=False)
+    assert login.status_code == 303
+    location = unquote_plus(login.headers["location"]).encode()
+    assert not any(label and label in location for label in labels)
+    state = parse_qs(urlsplit(login.headers["location"]).query)["state"][0]
+    callback = client.post("/auth/callback", data={"state": state, "code": "synthetic"},
+                           follow_redirects=False)
+    assert callback.status_code == 303 and callback.headers["location"] == target
+    profile = client.get("/auth/session").json()
+    if selection == "v2":
+        assert profile["pages"] == ["overview", "studio", "channels", "test", "status"]
+        assert profile["environmentCode"] == "INT"
+        assert profile["tenantDisplayName"].encode() == labels[0]
+    else:
+        assert profile["pages"] == ["dashboard", "communities", "test", "status", "settings"]
+        assert "tenantDisplayName" not in profile
+    check_export(client)
+"""
+
+
+def probe(image: str, settings: dict[str, str], tmp_path: Path, fault: str = "") -> None:
+    arguments = ["create", "--network", "none"]
+    for name, value in settings.items():
+        arguments.extend(("--env", f"{name}={value}"))
+    selection = settings.get("CALLER_MANAGEMENT_SHELL", "legacy")
+    container = docker(
+        *arguments, image, "/app/.venv/bin/python", "-c", IMAGE_PROBE, selection, fault
+    )
+    try:
+        expected = None
+        if fault in ("swapped", "damaged"):
+            expected = "frontend_export_invalid"
+            filename = "routes.json" if fault == "swapped" else "build/client/index.html"
+            replacement = tmp_path / "replacement"
+            if fault == "swapped":
+                docker("cp", f"{container}:/app/frontends/legacy/{filename}", str(replacement))
+            else:
+                replacement.write_text("damaged", encoding="utf-8")
+            docker("cp", str(replacement), f"{container}:/app/frontends/v2/{filename}")
+        elif fault == "settings":
+            expected = "settings_invalid"
+        try:
+            docker("start", "--attach", container, timeout=45)
+        except subprocess.CalledProcessError as error:
+            if expected is None:
+                pytest.fail(error.stderr[-1500:])
+            assert error.returncode == 2 and error.stderr.strip() == expected
+        else:
+            assert expected is None, f"{fault} candidate started"
+    finally:
+        docker("rm", "--force", container)
+
+
+def test_packaged_release_isolation_and_rollback(image: str, tmp_path: Path) -> None:
+    legacy, preview = reviewed_releases()
+    probe(image, legacy, tmp_path)
+    container, port = start(image, None)
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}") as baseline:
+            settings = baseline.get("/settings/")
+            assert settings.status_code == 200
+            review = "CALLER_REVIEWED_FINGERPRINT"
+            for fault, candidate in (
+                ("settings", preview | {"CALLER_ENVIRONMENT_CODE": "DEV"}),
+                ("settings", preview | {"CALLER_TENANT_DISPLAY_NAME": ""}),
+                ("swapped", preview),
+                ("damaged", preview),
+                ("mixed", preview),
+                ("review", preview | {review: legacy[review]}),
+                ("review", legacy | {review: preview[review]}),
+            ):
+                probe(image, candidate, tmp_path, fault)
+                assert baseline.get("/readyz").status_code == 200
+                assert baseline.get("/settings/").content == settings.content
+                assert baseline.get("/channels").status_code == 404
+    finally:
+        docker("rm", "--force", container)
+    probe(image, preview, tmp_path)
+    probe(image, legacy, tmp_path)
