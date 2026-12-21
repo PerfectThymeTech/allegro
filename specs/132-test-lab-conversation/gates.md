@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 1
+converge: converged
+converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-21
@@ -101,3 +101,5 @@ on the human's behalf.
 - 2026-12-21 — implement session: T012 (Phase 7: Convergence)
 - 2026-12-21 — T012: both new ending cases failed independently before the fix, while four normal endings passed. The fixture now shows the existing reason in its status hint only when the thread cannot add it. Focused browser and unit suites passed, including purge after replacement and departure. Frontend passed; Check passed (1252 passed, 5 skipped); Test passed (1154 backend plus management). Shared engine, packaging and environment inputs unchanged.
 - 2026-12-21 — implementation complete
+- 2026-12-21 — Convergence pass 2 at a1d1639a: F1 closed. No remaining gaps across FR-001–009, SC-001–003, three journeys and T001–T012. Repeated Check and Test passed; CodeQL found no Python alerts. T010 isolation evidence remains applicable (base 4dea47dd, no packaging or environment change). CI and independent PR reviews required before merge; both deferred reviews in #299 remain due before activation or affected live work.
+- 2026-12-21 — converged after 2 passes; tests green
