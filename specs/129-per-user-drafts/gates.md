@@ -91,3 +91,6 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — implement session: T001 (Phase 1: Setup)
 - 2026-12-21 — T001: 98 targeted management tests passed in the disposable workspace (composition, entry point, persistence, default prompts). Two synthetic owners and stores; isolated revocation, clock and reopen checks. Ordinary composition: nine application pages, 12 API paths, both draft reads absent, no new async Cosmos client, two three-operation batches for bootstrap and publish, no write on stale retry. T005/T009 and T013 evidence remains mandatory.
 - 2026-12-21 — paused after T001: Phase 1: Setup done. 961ec832 passed project check (1246 passed, 5 skipped), targeted management tests and draft SDD checks. Next T002–T003; no shipped code changes.
+- 2026-12-21 — resumed: T002 (automatic continuation 1)
+- 2026-12-21 — implement session: T002–T003 (Phase 2: Foundations)
+- 2026-12-21 — T002: 166 tests passed in the disposable management workspace (draft contracts, identity, configuration draft and ordinary composition); project check passed (1246 passed, 5 skipped). Scope, expiry, current entitlement, session revocation, CSRF and socket handshake/event checks are isolated from shipped composition.

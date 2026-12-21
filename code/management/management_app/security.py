@@ -388,6 +388,14 @@ class SessionStore:
         if OPAQUE.fullmatch(cookie):
             self._sessions.pop(self.digest(cookie), None)
 
+    def revoke_actor(self, principal: Principal) -> None:
+        self._sessions = {
+            key: session
+            for key, session in self._sessions.items()
+            if (session.principal.tenant_id, session.principal.actor_id)
+            != (principal.tenant_id, principal.actor_id)
+        }
+
     def set_cookie(self, response: Response, ticket: SessionTicket) -> None:
         response.set_cookie(
             COOKIE,
@@ -679,6 +687,84 @@ class IdentityService:
                 403 if error.status_code == 403 else 401, "invalid_identity"
             ) from None
         return ServerSession(principal, float(principal.expires_at), "")
+
+
+class DraftAuthority(Protocol):
+    environment_ref: str
+
+    def authorized(self, principal: Principal) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class DraftScope:
+    environment_ref: str
+    tenant_id: str
+    actor_id: str
+    session_digest: str = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class DraftAccess:
+    """Session-only authorization for the isolated editor host."""
+
+    identity: IdentityService
+    authority: DraftAuthority
+    environment_ref: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        reference = getattr(self.authority, "environment_ref", None)
+        if (
+            not isinstance(reference, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", reference)
+            or not callable(getattr(self.authority, "authorized", None))
+        ):
+            raise ValueError("draft_authority_required")
+        object.__setattr__(self, "environment_ref", reference)
+
+    def require(self, request: Request, *, expected: DraftScope | None = None) -> DraftScope:
+        mutation = request.method == "PUT"
+        if (
+            request.method not in {"GET", "PUT"}
+            or request.query_params
+            or request.scope.get("scheme") != "https"
+            or request.headers.getlist("origin") != [self.identity.policy.origin]
+            or request.headers.getlist("authorization")
+            or len(request.headers.getlist("cookie")) != 1
+            or (mutation and len(request.headers.getlist("x-csrf-token")) != 1)
+        ):
+            raise HTTPException(403, "draft_permission_denied")
+        session = self.identity.browser_session(request, mutation=mutation)
+        digest = self.identity.sessions.digest(request.cookies[COOKIE])
+        return self._check(session.principal, digest, expected)
+
+    def require_session(self, digest: str, *, expected: DraftScope | None = None) -> DraftScope:
+        session = self.identity.sessions.resolve_digest(digest)
+        return self._check(session.principal, digest, expected)
+
+    def recheck(self, scope: DraftScope) -> None:
+        """Revalidate the original session before committing or returning an in-flight result."""
+        self.require_session(scope.session_digest, expected=scope)
+
+    def _check(self, principal: Principal, digest: str, expected: DraftScope | None) -> DraftScope:
+        scope = DraftScope(self.environment_ref, principal.tenant_id, principal.actor_id, digest)
+        if (
+            principal.tenant_id != self.identity.policy.tenant_id
+            or self.identity.policy.manager_role not in principal.roles
+            or (expected is not None and scope != expected)
+        ):
+            raise HTTPException(403, "draft_permission_denied")
+        try:
+            if self.authority.environment_ref != self.environment_ref:
+                raise ValueError("draft_environment_changed")
+            granted = self.authority.authorized(principal)
+        except Exception:
+            raise HTTPException(503, "draft_authority_unavailable") from None
+        if granted is False:
+            self.identity.sessions.revoke_actor(principal)
+            raise HTTPException(403, "draft_permission_denied")
+        if granted is not True:
+            raise HTTPException(503, "draft_authority_unavailable")
+        return scope
 
 
 @dataclass(frozen=True, slots=True)
