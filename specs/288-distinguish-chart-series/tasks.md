@@ -5,7 +5,7 @@
 After approval, run T001 → T002 in order. This single story needs no new
 setup or parallel work. Use the [prepared test runner](quickstart.md).
 
-- [ ] T001 [US1] Reproduce FR-001 in `code/management/tests/unit/test_charts.py`.
+- [X] T001 [US1] Reproduce FR-001 in `code/management/tests/unit/test_charts.py`.
   Exercise `legend` and `stacked_area` with identical and whitespace-padded
   duplicates and otherwise valid input. Expect `ValueError` without the
   supplied names. Include a distinct pair with surrounding whitespace

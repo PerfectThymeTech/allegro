@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,5 @@ on the human's behalf.
 - 2026-12-20 — tasks created: T001 reproduces duplicate acceptance; T002 restores green, documents the contract and verifies the unchanged gallery. Both await approval.
 - 2026-12-20 — analyze passed after 1 pass; waiting for approval of design 96bf8ab2b71b7e8d40ed753eebb26d1f61249a91. FR-001/002: T001 and T002; FR-003: T002. All 3 field references resolve, 16/16 checklist items complete, no findings, accepted risks or deferrals. Q2 was clarification only.
 - 2026-12-21 — Approved for implementation by @marvinbuss in [Q3](https://github.com/PerfectThymeTech/allegro/pull/293#issuecomment-7897162763) at 96bf8ab2b71b7e8d40ed753eebb26d1f61249a91: T001–T002 only. Reproduce duplicate acceptance first, reject matching trimmed names and preserve original valid labels and accessible gallery. No product adoption, activation or merge.
+- 2026-12-21 — implement session: T001–T002 (Phase 1: US1 — Identify each series by name)
+- 2026-12-21 — T001 before fix: quick passed 936 backend tests and reported an unclassified management failure (new test not yet indexed). Isolated chart suite: only the four duplicate cases failed (no ValueError from either factory for identical or padded names); 126 passed, including original display text. Direct calls confirmed all four were accepted.
