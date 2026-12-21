@@ -12,8 +12,8 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: in-progress
-converge_passes: 1
+converge: converged
+converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-21
@@ -75,3 +75,5 @@ on the human's behalf.
 - 2026-12-21 — T006: both deadline regressions first exited 0. With the final named read absent, the captured zero-weight latest failure now exits 1 with pull_failed or unhealthy and both matching 99/1 rows intact. All 341 quickstart tests passed, including healthy recovery and capture parity; Ruff and strict tools module checks passed.
 - 2026-12-21 — T007: named weights -1 and 101 initially passed after a healthy retry. Both now exit 1 with invalid_evidence and no recipient rows for that app. Boolean weights remain invalid; 0 and 100 allow recovery at 10s. Verified reports manually. All 346 quickstart tests, Ruff and strict tools module checks passed.
 - 2026-12-21 — implementation complete
+- 2026-12-21 — Convergence pass 2: no gaps across 7 requirements, 3 success criteria, 6 acceptance scenarios, 3 plan decisions and 7 tasks. All 346 quickstart tests and 15 focused documentation checks passed. Nine synthetic CLI cases and invalid input returned the expected statuses without private markers. Ruff and strict tools module checks passed; workflow and infrastructure diff empty. Offline only.
+- 2026-12-21 — converged after 2 passes; tests green
