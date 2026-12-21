@@ -115,10 +115,15 @@ read is not enabled; a failed read, or a runtime in state that can't be
 read, counts as enabled. A run carrying the current matching decision (an
 enabling or redelivery run) compares the audience with its qualification and
 authorization at plan and before apply, and with its own saved-plan manifest
-after apply. Every other run (`state`, `bootstrap`, and `app_environment` runs
-that derive off) compares with the baseline: the manifest of the most recent
-successful `app_environment` apply job that recorded on, found through
-Actions run metadata. While enabled, no baseline means mismatch.
+after apply; if the environment is already enabled it must also match the
+baseline, so audience changes go through a stop and a re-activation from
+off. Every other run (`state`, `bootstrap`, and `app_environment` runs that
+derive off) compares with the baseline only. The baseline is the manifest of
+the most recent `app_environment` apply job that reached `terraform apply`,
+found through Actions run metadata. It counts only if it recorded on and the
+whole job, including the post-apply check, succeeded; otherwise there is
+none. While enabled, no baseline means mismatch, and a failed enabling apply
+ends with `drift` and enters the stop path.
 
 **Safe return to off (FR-004, FR-010).** Plan the candidate's enabled and off
 configurations against the same current state. Refuse activation with `state`

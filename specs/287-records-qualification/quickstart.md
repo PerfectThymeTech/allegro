@@ -36,7 +36,9 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | Enabled state, return to off by the one runtime setting, including when the Graph read fails | Non-destructive off plan applied before the run ends with its refusal code; needs no qualification |
    | Activation-candidate commit (one environment, digest pin) without a current matching decision | All required checks still run; delivery derives off; unrelated `app_environment` and `bootstrap` deliveries proceed |
    | While enabled: add a group or service principal assignment, a previous permit key, a wider CIDR, or an NSG, route or DNS change, including during an apply; or the Graph read fails | Every checkpoint of any root ends with `drift` or `authorization` and enters the stop path: `app_environment` plans off and applies it, or refuses before apply; `state` and `bootstrap` refuse |
-   | An on-apply whose post-apply check fails; a failed read of the live runtime setting | Environment counts as enabled; rechecks continue and the stop path applies |
+   | An on-apply that partly fails or whose post-apply check fails | Environment counts as enabled with no baseline; `state` and `bootstrap` refuse and the stop path applies |
+   | A failed read of the live runtime setting | Counts as enabled; rechecks run against the baseline |
+   | Enabled redelivery selecting a summary whose audience differs from the baseline | Derives off; zero enabling effects; audience changes need a stop and re-activation from off |
    | Fresh environment or removed `app_environment` (runtime absent from readable state and live read) | Not enabled; `bootstrap` and `state` proceed normally |
    | Identity script run while the checked-in setting is on; a `state` or `bootstrap` run during an enabling apply or a pending stop | Script refuses before any write; runs queue in the environment concurrency group and none is cancelled |
    | Every route, enabled upgrade or rollback, replay and drift after review | Only the verified, then authorized, unchanged simulated plan reaches fake apply; zero effects on refusal |

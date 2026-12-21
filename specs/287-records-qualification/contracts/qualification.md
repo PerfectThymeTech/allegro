@@ -86,10 +86,13 @@ of five signed deltas. Reject inconsistent summaries or any median over
   failed read, or a runtime in state that can't be read, counts as enabled.
   A run carrying the current matching decision compares the audience with its
   qualification and authorization at plan and before apply, and with its own
-  saved-plan manifest after apply. Every other run compares with the
-  baseline: the manifest of the most recent successful `app_environment`
-  apply job that recorded on, found through Actions run metadata. While
-  enabled, no baseline means mismatch. At plan and
+  saved-plan manifest after apply; if the environment is already enabled it
+  must also match the baseline. Every other run compares with the baseline
+  only. The baseline is the manifest of the most recent `app_environment`
+  apply job that reached `terraform apply`, found through Actions run
+  metadata; it counts only if it recorded on and the whole job, including the
+  post-apply check, succeeded. While enabled, no baseline means mismatch, and
+  a failed enabling apply ends with `drift` and enters the stop path. At plan and
   immediately before apply of every delivery of any root to an environment
   that is enabled or being enabled,
   independently resolve every reach source in the activation policy from the
