@@ -15,6 +15,7 @@ interfaces. No cloud credentials, live state, publishing or apply.
 
    ```sh
    uv run --offline --project code/tools --locked pytest code/tools/tests/test_records_qualification.py code/tools/tests/test_terraform_delivery.py
+   uv run --offline --project code/tools --locked python code/tools/scripts/run_pester.py
    uv run --offline --project code/backend --locked pytest code/backend/tests/load/test_record_capacity.py
    ```
 
@@ -30,10 +31,17 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | Valid fixture exactly at both limits | All 20 groups pass offline; no activation without subsequent matching owner authorization |
    | Change one sample group, job, digest, revision, policy or target; skip a required check | Reject; no substitution by fixture, tag or old approval |
    | At plan and again before apply: omit a route, authorize only a subset, or change a route without changing its audience label | Deny with zero effects; only exact verified coverage of the full runtime audience can pass |
+   | #182's single-switch candidate; an enabling plan that creates, imports, deletes or grants a records resource | Refuse activation with `state`; zero enabling effects |
+   | Enabled state, return to off by the one runtime setting | Non-destructive plan that no control refuses; needs no qualification |
+   | Activation-candidate commit (one environment, digest pin) without a current matching decision | All required checks still run; delivery derives off; unrelated deliveries proceed |
+   | While enabled: add a group or service principal assignment, a previous permit key, a wider CIDR, or an NSG, route or DNS change | `app_environment` plans off and ends with `drift`, or refuses before apply; `bootstrap` refuses; unreadable assignments deny `authorization` |
+   | Identity script run while the checked-in setting is on; a `bootstrap` run during an enabling apply | Script refuses before any write; runs are serialized by the environment concurrency group |
    | Every route, enabled upgrade or rollback, replay and drift after review | Only the verified, then authorized, unchanged simulated plan reaches fake apply; zero effects on refusal |
    | Missing control or integrated proof | Keep original timing requirement, stop promotion and reverify |
 
 4. Follow the [runbook decision](spec.md#clarifications) through refusal,
    preservation and safe return to off. Record run links, pins, route
    inventory, outcomes and outstanding owner evidence in ledger history.
+   Public records hold only checked-in identifiers, fingerprints, fixed codes
+   and links; keep resolved principals, assignments and state privately.
    Separate simulated results from actual qualification and live evidence.

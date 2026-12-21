@@ -2,7 +2,8 @@
 
 **Branch**: `copilot/enforce-revision-specific-latency-qualification` | **Date**: 2026-12-20 | **Spec**: [#287](spec.md)
 
-**Input**: [Clarified intent](spec.md#clarifications) at `fe2bb96`. Enhanced design for review, not approval.
+**Input**: [Clarified intent](spec.md#clarifications) at `fe2bb96`, revised for the
+`766dcd4` design reviews. Enhanced design for review, not approval.
 
 ## Summary
 
@@ -41,7 +42,8 @@ reviews (IX, XIV–XV). Preserve #118's caller, load and recovery targets (VI);
 no changes to call handling, models, UI or audio. Document fixed denial codes
 and recovery without sensitive data (II, III, VII). No exception requested.
 Runtime, infrastructure/delivery and security/privacy owners must each review
-the exact design and resolve blockers **before** human intent approval.
+the exact design and resolve blockers **before** human intent approval. Owners
+who requested changes on `766dcd4` re-review the revised delta (XIV).
 
 ## Project Structure
 
@@ -50,6 +52,9 @@ the exact design and resolve blockers **before** human intent approval.
 Keep `.github/workflows/ci.yml` and `code/tools/scripts/ci.py` running full
 checks. Add required tests under `code/tools/tests/` that enumerate all
 environments and compare effective inputs, planned effects and retained state.
+Treat an environment set on as an activation candidate: require one
+environment and a digest pin, and prove its effective delivered setting
+without authorization is off with the same zero-effect comparison.
 Use #182's actual caller, privacy, loss and Terraform regression suites on
 integration. Require revision-linked reconciliation of actual state by the
 maintainer; mocks cannot establish it. No exemption if unavailable.
@@ -65,7 +70,8 @@ its correctness checks or either timing assertion with fixture results.
 1. `.github/workflows/images.yml` retains the runtime digest receipt after
    existing publish checks. `.github/workflows/records-qualification.yml`
    runs on protected main by explicit request. Isolate native measurement
-   jobs from each other, delivery credentials and the trusted verifier.
+   jobs from each other, delivery credentials and the trusted verifier:
+   `contents: read` only, no `id-token`, environment or shared cache.
    Reuse #182's test via the [paired result contract](contracts/qualification.md);
    `.github/workflows/windows-validation.yml` remains unchanged and is not
    qualification. Require both native jobs and aggregate validation to succeed.
@@ -81,14 +87,63 @@ its correctness checks or either timing assertion with fixture results.
    full caller reach against the routing scope bound to the qualified
    candidate and owner decision. Unknown reach, narrower approval or
    routing drift blocks delivery. Keep environment reviews and post-apply checks.
-   No new enable switch; all checked-in settings remain off.
+   No new enable switch or activation input.
+
+**Enabling route (FR-003, FR-008).** Activation starts from a reviewed `main`
+commit that sets the runtime setting on and pins the image digest for one
+environment, an *activation candidate*. Merge CI classifies it, keeps every
+required check and proves only that delivery without authorization keeps it
+off. Delivery derives the effective runtime setting itself: on only with a
+verified result, a current matching owner decision for this delivery attempt
+and a matching audience; otherwise off, bound into the saved-plan manifest.
+Other deliveries therefore proceed with recording off rather than blocking,
+and any delivery to an enabled environment without a new decision returns it
+to off. Never turn a refusal into an enabling apply.
+
+**Safe return to off (FR-004, FR-010).** Refuse activation with `state` when
+the enabling plan creates, imports, deletes or grants any records resource,
+or when the candidate's off configuration plans any change against current
+state. The enabling change is then one in-place runtime setting, and its
+inverse is the emergency stop: never refused, never qualified. #182's single
+switch, which also provisions `prevent_destroy` resources and grants, is
+refused until its owner separates provisioning from the runtime setting
+(follow-up F2). #287 doesn't change #182.
+
+**Fixed audience (FR-008, FR-009).** `.github/records-activation.json`,
+covered by CODEOWNERS and owned by @marvinbuss, pins the activation owner's
+numeric GitHub ID and lists every reach source per environment:
+
+- the shared `public_access` setting (ingress and allowed CIDRs);
+- `app_environment`: runtime workload audience, role and calling principal,
+  permit issuer and current and previous verification key IDs;
+- `bootstrap`: virtual network, subnets, NSG, route table and private DNS;
+- Entra: app-role assignments to the runtime and to the management editor
+  and tester roles, including groups and service principals such as the
+  deployment identity, from `code/infra/scripts/identity/Initialize-Identity.ps1`.
+
+Delivery resolves these from the saved plan, Terraform state and the existing
+Graph `Application.Read.All` read (as `check_environment.py` does) and hashes
+them canonically. Unreadable or unlisted reach denies `authorization`. The
+audience is fixed at group granularity: it covers current and future members.
+While an environment is enabled or being enabled, every `app_environment` and
+`bootstrap` plan and apply recomputes it. At `app_environment` plan a mismatch
+derives recording off and the run ends with `drift` after applying it; before
+apply a mismatch refuses the saved enabling plan, and the next run plans off.
+`bootstrap` refuses with `drift`.
+Both roots share an environment-wide concurrency group, so no other
+repository writer runs between the apply-time check and apply. While the
+checked-in setting is on, the identity script refuses role and assignment
+changes for that environment; return to off first. A change to the policy
+file invalidates evidence and decisions.
 
 ### Cutover and recovery (FR-001, FR-010)
 
 Run the [pinned rehearsal](quickstart.md) before changing any requirement.
 Only after both controls work, independent reviews confirm route coverage
 and the #118 owner records any outstanding handoff may that owner move just
-the two median assertions to qualification for the inactive increment.
+the two median assertions to qualification for the inactive increment. The
+qualification job still runs both; the verifier's recomputation decides.
+The resolution and positive-sample assertions stay in merge CI.
 Keep #287 open if enforcement is incomplete. Do not tick T065, weaken SDD
 gates or make a handoff here. If either control regresses, block enablement,
 restore required timing and reverify before resuming.
@@ -97,4 +152,38 @@ Document the two paths in `docs/runbooks/terraform-delivery.md` and link
 from `docs/testing.md`. Include the owner, evidence, refusal and recovery
 for each. Unknown state or destructive change stops delivery; retain data,
 grants and compatible readers. Only a proven non-destructive off plan may
-proceed without performance evidence. Never force cleanup.
+proceed without performance evidence. Never force cleanup. The runbook
+states that qualification proves #118's harness criterion for the bound
+source, not in-image or live latency, which stays a separately authorized
+live check (FR-009). The decision confirms the assigned caller groups are
+assigned, not dynamic, because delivery can't read group types.
+
+## Review dispositions
+
+Blockers B1–B3 (infrastructure/delivery) and B1 (security/privacy) are
+resolved above. Nonblocking notes, by review (R runtime, D delivery, S security):
+
+- **Applied in the contract and tasks:** R-N2 exact median move (T004),
+  R-N3 strictly positive durations, R-N4 resolution ≤1,000 ns, R-N5 disabled
+  side means recording absent and results are written before the medians
+  assert, R-N7 existing caller suites named (T004, T009); D-N1/S-N1 receipt
+  digest from the pushed scanned image matching readback, and D-N2/S-N1
+  push or dispatch on `main` only (T005, T006); D-N4 post-apply revision
+  check (T008); D-N6/S-N6 group granularity and a second required `int`
+  reviewer (T001); S-N2 job attribution and measurement job permissions;
+  S-N3 numeric owner ID in the policy file; S-N4/S-N5 public records and
+  summaries hold only checked-in identifiers, fingerprints, codes and links;
+  S-N7 the deployment identity is a listed caller.
+- **Plan notes:** R-N6 and S-N6 above. D-N3: the configuration fingerprint
+  covers both the variable slice (`configuration_sha256`) and the runtime's
+  effective settings. Plan-time unknowns deny, so permit-key rotation while
+  enabled needs a new decision or returns recording to off.
+- **Follow-ups (owner @marvinbuss):** F1 (R-N1): the #118 owner adds a #118
+  task for the test-only exporter and its contract tests, reviewed by a
+  runtime reviewer other than its author, before T007. F2 (D-B1): the #118
+  owner separates records provisioning from the runtime setting before any
+  activation; #287 refuses the combined switch meanwhile. F3 (D-N5): a
+  scheduled read-only audience reconciliation while any environment is
+  enabled, before first activation. Until then T001 must show who can change
+  directory assignments outside the identity script, and the next delivery
+  recheck is the backstop.

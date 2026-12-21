@@ -50,10 +50,53 @@ a workflow-only check misses direct script calls and drift.
 
 The [inactive runbook](https://github.com/PerfectThymeTech/allegro/blob/d758e53f30de6b06092bdccb173afb2cfc8a76c3/docs/runbooks/conversation-records.md#inactive-increment-hold-before-deployment)
 keeps metadata separate from test audio. The same metadata switch currently
-controls resources and the runtime. Refuse combined provisioning/activation
+controls resources and the runtime: in #182 `records_enabled` sets
+`CALLER_RECORDS_ENABLED` and creates the records container, stored
+procedure, role definition and assignment with `prevent_destroy`, so turning
+it off after activation can't plan. Refuse combined provisioning/activation
 and destructive disablement; don't remove protection to make rollback pass.
-Live staging and safe independent runtime disablement remain prerequisites
-for any actual activation, not new capabilities in #287.
+
+**Decision:** Make a proven return to off an activation precondition. The
+enabling plan may change only the runtime setting in place, and the off
+configuration must plan no change against current state. That refuses #182's
+single switch until provisioning is a separate inactive step (plan F2), and
+leaves the inverse of the one setting as an emergency stop that no control
+refuses. Live staging remains a prerequisite for any actual activation, not
+a new capability in #287.
+
+## Name the enabling route and fail closed
+
+The flag is a checked-in variable and no dispatch input may switch it on,
+so a reviewed `main` commit is the only enabling route. An unscoped "off in
+every environment" test would make that commit fail CI forever.
+
+**Decision:** CI classifies such a commit as an activation candidate, keeps
+every check and proves only that delivery without authorization keeps it
+off. Delivery derives the effective setting, so an enabled commit without a
+current decision delivers off instead of blocking unrelated fixes. Rejected:
+refusing every delivery until the commit reverts, which blocks security fixes.
+
+## Keep the audience fixed while recording is on
+
+Reach to the runtime is set in three places on `main`: the shared
+`public_access` setting and `app_environment` (workload audience, role and
+principal, permit issuer and keys including `previous_public_keys`), the
+`bootstrap` root (network, NSG, route table, DNS), and Entra app-role
+assignments made by [`Initialize-Identity.ps1`](../../code/infra/scripts/identity/Initialize-Identity.ps1)
+outside Terraform. With `0.0.0.0/0` ingress in `int`, roles and permits are
+the access control. Delivery's identity already holds Graph
+`Application.Read.All`, and [`check_environment.py`](../../code/tools/scripts/check_environment.py)
+already reads `appRoleAssignedTo`, so no new grant is needed. The deploy
+concurrency group is per root, so `bootstrap` could run between an
+`app_environment` check and apply.
+
+**Decision:** One CODEOWNERS-protected activation policy lists the sources
+and the owner's numeric ID. Recompute the audience on every `app_environment`
+and `bootstrap` plan and apply while enabled or enabling; share one
+concurrency group per environment; make the identity script refuse changes
+while the checked-in setting is on. Mismatch returns recording to off or
+refuses. Rejected for now: a scheduled reconciliation (plan F3) and reading
+group types, which needs a new Graph permission.
 
 **External boundary:** Source inspection cannot establish actual cloud
 permissions, state or enforcement outside the repository. Infrastructure

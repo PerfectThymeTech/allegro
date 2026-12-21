@@ -17,7 +17,11 @@ moves only **when** enabled caller latency must pass, not its limits.
 
 **Track**: Enhanced under Constitution v7. Trusting the wrong evidence could
 expose sensitive metadata. Affected owners independently review the design
-before intent approval.
+before intent approval. The [infrastructure/delivery](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7922572049)
+and [security/privacy](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7922582428)
+reviews of `766dcd4` requested changes: a proven return to off, the full
+caller audience kept fixed while recording is on, and a named enabling route.
+FR-003, FR-004, FR-008, FR-009 and SC-004 now carry them.
 
 ## Clarifications
 
@@ -51,6 +55,10 @@ substituted image or approval for another audience.
 - Unknown effects are not proof of inactivity. Stop rather than remove existing resources.
 - An upgrade or rollback that leaves recording enabled needs qualification.
   A verified, non-destructive return to off needs no timing result.
+- A checked-in enabled setting without a current matching authorization
+  delivers recording off. Other deliveries to that environment still proceed.
+- A candidate whose return to off would delete or ungrant anything cannot be
+  activated, even if it qualifies.
 
 ## Requirements *(mandatory)*
 
@@ -72,7 +80,10 @@ substituted image or approval for another audience.
   including the non-timing assertions of the paired runs. Missing, skipped or
   failing required checks block merge.
 - **FR-003**: Prove metadata recording defaults off and is off in every checked-in
-  environment including `int`. Test absent, false and invalid inputs, fresh
+  environment including `int`. An environment whose checked-in setting is on
+  is an activation candidate (FR-008): merge proves only that delivery without
+  a matching authorization keeps it off, never that it is authorized, and
+  waives no check. Test absent, false and invalid inputs, fresh
   installs, upgrades and rollback. Reject invalid requests before effects.
   Preserve caller admission, history, retention, existing ordering information,
   local status and independent voice audio. While off, allow no new ordering
@@ -80,7 +91,11 @@ substituted image or approval for another audience.
 - **FR-004**: Compare intended effects with existing resources and grants.
   Preserve existing state; block uncertain or destructive transitions for
   separately authorized reconciliation. Neither disabling nor recovery may
-  silently delete data, resources or grants.
+  silently delete data, resources or grants. Activation must not provision,
+  import or grant anything: those effects must already exist from a separate,
+  inactive step. Before authorization, prove for the exact candidate that
+  returning to off changes only the runtime setting, with no deletion or
+  refused destroy. Otherwise refuse activation. Never refuse that return to off.
 
 **Enabled-mode qualification and activation**
 
@@ -102,15 +117,24 @@ substituted image or approval for another audience.
   without caller content or secrets. Reject missing, failed, skipped, stale,
   mismatched, altered, duplicate, incomplete or untrusted results. Changes to any part
   of the candidate or to qualification rules invalidate the evidence.
-- **FR-008**: Trusted delivery independent of the candidate must verify
-  evidence before enablement, including enabled upgrades and rollback.
-  Every alternate apply route must enforce the same decision or refuse
-  enablement. Recheck the actual candidate, target and reviewed changes at
-  apply; stop on drift or unavailable verification before effects.
+- **FR-008**: The only enabling route is a reviewed `main` commit that turns
+  the setting on and pins the runtime image digest for one environment.
+  Trusted delivery independent of the candidate must verify
+  evidence before enablement, including enabled upgrades and rollback, and
+  otherwise deliver recording off. Every alternate apply route must enforce
+  the same decision or refuse enablement. Recheck the actual candidate, target
+  and reviewed changes at apply; stop on drift or unavailable verification
+  before effects. Serialize all infrastructure writers of an environment
+  through each enabling or enabled-state apply.
 - **FR-009**: Require @marvinbuss's separate, explicit authorization after
-  verification for the exact candidate, environment and audience. Neither
-  merge, publication, general deployment approval nor passing evidence
-  substitutes for that decision. Record independent reviews and applicable
+  verification for the exact candidate, environment and audience. The
+  audience is everything that can reach the runtime: network exposure, the
+  calling workload, start-permit keys and directory role assignments. Keep it
+  fixed while recording is on: refuse widening through the repository's
+  identity script, and recheck it on every infrastructure delivery to that
+  environment. A mismatch returns recording to off or refuses the change.
+  Neither merge, publication, general deployment approval nor passing
+  evidence substitutes for that decision. Record independent reviews and applicable
   live checks separately, with owner, target and revision. Any affected live
   operation or trial requires its own prior authorization and applicable reviews.
 
@@ -121,7 +145,8 @@ substituted image or approval for another audience.
   path at “Recording still off”. On the activation path, verify the exact
   candidate before human authorization for the environment and audience.
   Both paths share one stop and recovery step: explain the refusal, stop promotion,
-  preserve state, correct or safely roll back and reverify. If enforcement
+  preserve state, correct or safely roll back and reverify. Its emergency stop
+  is the candidate's proven return to off, which needs no qualification. If enforcement
   is lost, restore the original merge requirement and block activation.
 
 ### Key Entities
@@ -132,6 +157,8 @@ substituted image or approval for another audience.
   measurements and verdict, distinct from a live trial.
 - **Activation decision**: A subsequent human decision scoped to that
   qualification, environment and audience.
+- **Runtime audience**: Everything that can reach the runtime, fixed by the
+  activation decision for as long as recording is on.
 
 ## Success Criteria *(mandatory)*
 
@@ -149,8 +176,9 @@ substituted image or approval for another audience.
   rejects even one invalid group. A fixture never qualifies a real candidate.
 - **SC-004**: Every enablement route enforces verification followed by
   target-specific authorization or refuses enablement. Offline trials show
-  zero enabling effects on refusal, including drift after verification, and
-  demonstrate safe recovery to off using the runbook.
+  zero enabling effects on refusal, including drift after verification and
+  any widened audience, refuse a candidate without a proven return to off,
+  and demonstrate safe recovery to off using the runbook.
 
 ## Assumptions
 

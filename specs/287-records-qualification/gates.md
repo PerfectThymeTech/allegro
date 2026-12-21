@@ -1,12 +1,12 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: passed
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -55,3 +55,6 @@ on the human's behalf.
 - 2026-12-21 — Analysis pass 1: [@marvinbuss answered Q1: A and Q2: A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7897162613). A1: bind full verified runtime reach at plan and apply; deny unknown or narrower scope and routing drift. U1: fixtures for T006 only; require a reviewed #182 test-only exporter pin and matching passing contract tests for T007 and T009. Plan updated; reset downstream gates for reanalysis. No approval, qualification or change to required checks.
 - 2026-12-21 — Updated T006–T009 for both decisions, retaining all nine IDs and unchecked tasks. Repeat analysis on the revised design.
 - 2026-12-21 — analyze passed after 2 passes; waiting for approval. [Design 766dcd4](https://github.com/PerfectThymeTech/allegro/tree/766dcd4a7f7eb16bbcb4122b7246ee7c11da2b28/specs/287-records-qualification): A1 and U1 resolved by the recorded human decisions. No unresolved findings or accepted risks; 14/14 FRs and SCs mapped, checklist 16/16. Independent runtime, infrastructure/delivery and security/privacy owner reviews of this revision required before implementation approval. No review deferral, exporter evidence, qualification or operational authorization recorded. T065 outstanding.
+- 2026-12-21 — Design reviews of 766dcd4: runtime approve (https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7922546309); infrastructure/delivery changes requested, B1-B3 (https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7922572049); security/privacy changes requested, B1 (https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7922582428). Revising spec, plan and tasks to resolve the blockers; reset clarify and every later gate. No approval, qualification or live operation.
+- 2026-12-21 — clarify passed after review revision: fresh scan found no remaining questions; FR-003, FR-004, FR-008, FR-009, FR-010, SC-004, edge cases and key entities carry reviewer-proposed fixes for delivery B1-B3 and security B1. Requirements checklist 16/16.
+- 2026-12-21 — plan and tasks updated for the review blockers: proven return to off and no combined provisioning as activation preconditions; activation-candidate commit as the named enabling route with delivery deriving off without a current decision; CODEOWNERS-protected activation policy listing every reach source; audience recheck on every app_environment and bootstrap plan and apply while enabled; environment-wide concurrency group; identity-script refusal (new T010). Nonblocking notes dispositioned in plan.md (applied, plan notes or follow-ups F1-F3).

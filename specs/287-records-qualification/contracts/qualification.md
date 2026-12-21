@@ -3,9 +3,12 @@
 ## Producer → verifier (FR-005–007)
 
 Pin the reviewed #182 test-only exporter and its contract tests by full
-commit SHA. The tests must show that the report matches the paired
+commit SHA. A runtime reviewer other than its author reviews it. The tests
+must show that the report matches the paired
 benchmark's per-side measurements and outcomes below, without suppressing
-either timing assertion. Missing, skipped, failed or mismatched contract
+either timing assertion. The exporter writes each result before the median
+assertions run, so a failing run still yields a diagnosable result that the
+verifier denies. Missing, skipped, failed or mismatched contract
 tests block integration. Never reconstruct samples from log output.
 
 Use versioned, bounded JSON, one result per native job. Require exactly
@@ -19,14 +22,16 @@ Each pair identifies identical synthetic inputs, order of sides and the two
 real caller boundaries. Require per-side ordered event, output, submission
 and completion comparisons against the paired trace in the harness; export
 only counts and comparison outcomes. Require completion, mode-specific
-fault/queue and drain assertions. Per side report independently counted
-logical losses and reported drops; require equality, zero healthy loss and
-the expected failure/recovery behavior. Never count retries as fresh losses.
+fault/queue and drain assertions. On the enabled side report independently
+counted logical losses and reported drops; require equality, zero healthy
+loss and the expected failure/recovery behavior. Never count retries as fresh
+losses. The disabled side reports recording absent: zero record writes and
+no new ordering fields.
 
 Supply all 24 text and 240 voice durations per side in integer nanoseconds,
 plus p95s, paired deltas and group summaries. Require a monotonic clock
-with resolution better than 100,000 ns, complete samples and finite,
-nonnegative durations. Take sorted zero-based index `(95 * n - 1) // 100`
+with resolution of at most 1,000 ns, complete samples and finite,
+strictly positive durations, matching #118's `min(values) > 0`. Take sorted zero-based index `(95 * n - 1) // 100`
 as in #118, subtract disabled from
 enabled **within** each pair, then calculate max minus min and the middle
 of five signed deltas. Reject inconsistent summaries or any median over
@@ -40,33 +45,57 @@ of five signed deltas. Reject inconsistent summaries or any median over
   steps, unique results and artifact digests against trusted Actions metadata.
   Require both native jobs from one run. Reject reruns, expiry, transport
   errors, missing or skipped work and fixtures. Never run candidate scripts
-  with delivery credentials. Bind the tested source and locked inputs to the
+  with delivery credentials. Accept a publisher receipt only from a push or
+  dispatch on `refs/heads/main` for a commit on `main`; its digest comes from
+  the pushed, scanned image and must equal the registry readback. Bind the
+  tested source and locked inputs to the
   publisher receipt; verify the deployed digest and effective configuration
   independently. Include non-secret resource and identity bindings and
   immutable secret version references, not secret values. Unknowns deny.
+  Actions artifacts identify the run, not the job: job attribution relies on
+  the reviewed protected workflow, unique artifact names and every job succeeding.
 - Verification publishes a content-free summary identifying that result,
   candidate, environment and full runtime audience. Only a subsequent protected app-environment dispatch
   by the activation owner explicitly selecting activation, that result and
-  matching target counts. Check authenticated actor identity, original event,
+  matching target counts. Check the numeric actor ID against the activation
+  policy, `triggering_actor` equal to `actor`, original event,
   first attempt and event time against completion, not a supplied username.
   Bind the decision to the reviewed inputs and private plan. Reject replay.
   No new activation input may itself switch the feature on.
-- At plan and immediately before apply, independently reconstruct the full
-  audience from the reviewed route inventory, effective routing and planned
-  changes for the target runtime. Compare the runtime identity and canonical
-  route and caller-group fingerprint to the qualification and authorization
-  and bind both to the saved plan. A token audience or dispatch label is not
-  routing evidence. Deny incomplete or unknown reach, any scope mismatch
-  (including a subset) or routing drift even if group names are unchanged.
+- The enabling route is a reviewed `main` commit setting the runtime setting
+  on with a digest pin for one environment. Delivery derives the effective
+  setting: on only with a verified result, a current matching decision for
+  this attempt and a matching audience, otherwise off. Bind it into the saved
+  plan. Before authorization, refuse with `state` unless the enabling plan
+  changes only the runtime setting in place, creating, importing, deleting or
+  granting no records resource, and the candidate's off configuration plans no
+  change against current state. Never refuse that return to off.
+- At plan and immediately before apply of every `app_environment` and
+  `bootstrap` delivery to an environment that is enabled or being enabled,
+  independently resolve every reach source in the activation policy from the
+  saved plan, Terraform state and the existing Graph `Application.Read.All`
+  read. Compare the runtime identity and canonical audience fingerprint to the
+  qualification and authorization and bind both to the saved plan. A token
+  audience or dispatch label is not routing evidence. Deny incomplete,
+  unreadable or unknown reach (`authorization`). On any mismatch, including a
+  subset, an added assignment or previous permit key, or routing drift with
+  unchanged group names: at `app_environment` plan derive off, apply it and end
+  with `drift`; before apply refuse the saved enabling plan; refuse `bootstrap`.
   Reverify and obtain a new decision after a change.
 - Check reviewed inputs before planning, then compare actual plan effects
   against them. Revalidate evidence, decision, saved plan, state and target
   immediately before any enabling apply, including changes retaining enabled
-  state. Require exclusive writer control and drift protection through apply.
+  state. Require exclusive writer control and drift protection through apply:
+  `app_environment` and `bootstrap` share one concurrency group per
+  environment, and while the checked-in setting is on the identity script
+  refuses role and assignment changes for that environment. After an enabling
+  apply confirm the active revision runs the authorized digest and setting
+  with all traffic; a mismatch enters the stop path.
   Deny unsupported direct, reusable, alternate and legacy routes. Normal
   plan/apply protection still applies. No qualification needed for proven
   absent/off or safe return to off. Never infer safety from the flag alone.
 - On refusal return nonzero and a fixed reason (`state`, `provenance`,
   `measurements`, `authorization` or `drift`), no enabling effects. Preserve
   private state, stop promotion and reverify after correction. Never log
-  untrusted report fields or private plan contents.
+  untrusted report fields, private plan contents, resolved principals or
+  assignments; summaries carry only fixed codes and fingerprints.
