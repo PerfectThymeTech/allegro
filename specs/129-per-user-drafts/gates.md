@@ -3,16 +3,16 @@ feature: 129-per-user-drafts
 issue: 129
 awaiting: agent
 clarify: passed
-clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+clarify_rounds: 2
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 4
@@ -131,3 +131,6 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — review round 3: 2 applied, 0 rejected, 0 escalated
 - 2026-12-21 — review round 4: 0 applied, 0 rejected, 1 escalated (triage round limit reached)
 - 2026-12-21 — review corrections (comment 7906425647): lost publish reply reauthorizes only; pending receipts delivered before expired-draft cleanup; discard restores only the agent's layout; pre-midnight views return 409 and reload; re-grant tests before and after expiry. Socket cleanup verified (contract test). r4998881802 needs new authority: awaiting design review, not implemented
+- 2026-12-21 — FR-009 revised per the owner's design direction in [r5000020231](https://github.com/PerfectThymeTech/allegro/pull/290#discussion_r5000020231) on r4998881802. The synthetic host now attributes committed metadata without readers: at start, every 300 s and at teardown, with a global cap of 24 pending items and 503 before commit. Attempts are bounded to 2 s and passes to 60 s, including 12 s of overhead. Teardown fails and then disposes; expiry is unchanged, with at-risk or unavailable alerts. Because spec.md changed after implementation, clarify and every later gate are reset to pending and approved_by is cleared. The five review corrections at 30c1a8fa and #300 are kept. No code was changed or approved.
+- 2026-12-21 — clarify round 2: 5 answered, 0 deferred. The owner's decisions in r5000020231 and the relayed 2026-12-21 decision are recorded as Session 2026-12-21: who attributes, the schedule and bounds, capacity, teardown, and expiry evidence. These are owner answers, not inferences, and they are clarification only, not approval.
+- 2026-12-21 — clarify passed after 2 rounds: a fresh scan of the revised FR-009, US3 scenarios 3 and 4, the new edge case and SC-006 found no remaining questions. Checklist 16/16 revalidated. The at-risk horizon and overhead conditions are derived plan values, not open decisions.

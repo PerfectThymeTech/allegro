@@ -23,6 +23,18 @@ and publish it together through the existing Console without building Releases.
 - Q: How long is the draft recoverable? → A: Revoke access immediately on role loss. Retain until publish, discard or the approved retention limit, whichever comes first, without extra inactivity expiry.
 - Q: How do the two shell controls lead to review? → A: The provisional status pill followed by **Review and publish** opens the same small dialog from either control, with any required update before publication.
 
+### Session 2026-12-21
+
+[Owner design direction](https://github.com/PerfectThymeTech/allegro/pull/290#discussion_r5000020231)
+for review comment r4998881802, as relayed for this revision. Design inputs only;
+not implementation approval, a security review or an accepted risk.
+
+- Q: Who attributes a committed action when its owner is revoked or never reads again? → A: The synthetic host, on its own schedule and independent of anyone reading. Ordinary requests never deliver another owner's attribution. Revoked sessions stay invalid and are never revived. Recovery handles metadata only and never accesses draft content.
+- Q: When and within what bounds does the host retry? → A: At host start, every five minutes and at teardown. Each complete attempt has two seconds. Each pass has 60 seconds, including 12 seconds reserved for work other than delivery. One failing item never stops the others.
+- Q: How much attribution may be pending at once? → A: At most 24 per disposable store. At that limit, refuse every new save, discard, update or publication with "temporarily unavailable" before anything is committed. Retries of already committed actions keep their recorded outcome.
+- Q: What happens at teardown while attribution is pending? → A: Fail the test and alert if the pending count is nonzero or cannot be read, then dispose of the synthetic data anyway.
+- Q: What if attribution can't be delivered before its deadline? → A: Keep the existing expiry. Alert while attribution is at risk or the pending list is unavailable, and never claim proof after the records are deleted. Add no live worker, endpoint, grant or retention extension.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Resume and undo work (Priority: P1)
@@ -77,6 +89,12 @@ As an authorized auditor, I need to trace saved actions even after an edit is un
 1. Saving a change and restoring its base leaves no outstanding change, but both
    actions remain attributable without recording either value.
 2. A non-owner cannot read, change or publish my draft. A tester cannot retrieve draft prompts.
+3. Given my committed save is still unattributed when I lose the editor role and nobody
+   reads drafts again, the synthetic host attributes it to me once after the audit store
+   recovers. My old session stays denied and no draft content is read.
+4. Given 24 actions awaiting attribution, any editor's new save is refused as temporarily
+   unavailable and changes nothing. A retry of my already committed save still returns its
+   result, and new saves succeed again once attribution catches up.
 
 ### Edge Cases
 
@@ -86,6 +104,10 @@ As an authorized auditor, I need to trace saved actions even after an edit is un
   resolution or review, refuse the stale action and let the editor refresh before retrying.
 - A committed revision with audit pending is a success. Recovery must not republish it,
   duplicate its audit entry or delete newer work.
+- Pending attribution must not depend on its owner returning, and it must never revive a revoked
+  session. One permanently failing item cannot block the others. An outage that lasts until the
+  deadline raises warnings, not a retention extension. Once a record expires, no proof of
+  attribution or loss is claimed.
 
 ## Requirements *(mandatory)*
 
@@ -131,6 +153,25 @@ As an authorized auditor, I need to trace saved actions even after an edit is un
 - **FR-009**: Attribute saves, discards, updates and publication using existing audit
   protections. Record action, actor, time, outcome and relevant identifiers only.
   Neither audit nor logs may contain prompts, settings, summaries, differences or other content.
+  In the synthetic host, complete committed attribution without relying on its owner:
+  - **Who:** the host retries pending attribution independently of readers, at host start,
+    every five minutes and at teardown. Ordinary requests never deliver another owner's
+    attribution. Recovery uses metadata only: no draft content, session or access
+    decision, and a revoked session stays invalid.
+  - **Bounds:** at most 24 actions may await attribution per disposable store. Give each
+    complete attempt two seconds and each pass 60 seconds, including 12 seconds for
+    non-delivery work. Count an action as attributed only when it is recorded and confirmed
+    within its attempt. Failures of one action never stop the others.
+  - **Capacity:** at the limit, refuse every new save, discard, update or publication as
+    temporarily unavailable before commit, whoever its owner is, without revealing whose
+    work is pending or how much. Retries of committed actions keep their recorded outcome.
+  - **Expiry and evidence:** keep existing deadlines. Never start an attempt that can't finish
+    before the deadline, and alert while attribution is at risk or the pending list is
+    unreadable. After deletion, claim neither attribution nor loss.
+  - **Teardown:** fail the test run and alert when attribution remains pending or its count is
+    unknown, then dispose of the synthetic data in every case.
+  - **Scope:** add no live worker, endpoint, grant, role or retention change. Shipped
+    composition gains no recovery or capacity limit.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -154,6 +195,16 @@ As an authorized auditor, I need to trace saved actions even after an edit is un
 - **SC-005**: Before merge, tests and configuration comparisons prove the feature is off
   by default and in every environment. Absent or invalid settings, upgrade and rollback
   preserve the current shell and publication path without new access, provisioning, writes or cost.
+- **SC-006**: Before merge, focused synthetic tests on a controlled clock cover attribution
+  recovery. Under the plan's stated scheduling and availability conditions they show:
+  - with no readers and a revoked owner, each pending action is attempted at least every six
+    minutes and at least nine times before a one-hour deadline;
+  - attribution completes within six minutes once the audit store is available;
+  - never more than 24 actions await attribution;
+  - a failing action never blocks the others;
+  - at-risk or unavailable warnings fire before expiry;
+  - teardown fails on pending or unknown counts and still disposes of the data;
+  - shipped composition is unchanged.
 
 ## Assumptions
 

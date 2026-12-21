@@ -37,3 +37,8 @@ This checks the first-merge requirements, not implementation. Resolve the
 Change kinds and per-save attribution are proposals, not prior answers.
 SC-001–003 and SC-005 cover merge evidence; SC-004 is owner qualification
 before activation, not a live benchmark for this PR.
+
+Revalidated on 2026-12-21 after the FR-009 revision (Session 2026-12-21,
+SC-006): the five-minute, 24-item, two-second and 60-second values are recorded
+owner decisions, not implementation choices. Who attributes, capacity refusal,
+teardown and expiry warnings are each testable without naming technology.
