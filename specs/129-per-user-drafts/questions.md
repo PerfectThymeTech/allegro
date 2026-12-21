@@ -1,11 +1,38 @@
 ---
 feature: 129-per-user-drafts
 gate: analyze
-round: 1
-status: answered
+round: 2
+status: open
 ---
 
-# Answered questions: analysis pass 1
+# Open question: analysis pass 2
+
+Design [2a39d6b](https://github.com/PerfectThymeTech/allegro/commit/2a39d6b51ddd8b674882ca3b576ce7aff5c5ce45)
+isolates the owner journey in a disposable test host. A2 is resolved in the
+[shared marker protocol](data-model.md#shared-publication-marker) and T005/T009:
+every enabled publisher participates, including default prompt maintenance.
+
+## Q1: Review timing for the synthetic increment
+
+**Question:** Should we link draft activation work for a later v7 deferral decision, or complete the independent design reviews before intent approval? (A1, HIGH)
+
+Why it matters: [Constitution X](../../.specify/memory/constitution.md#x-specification-before-code)
+requires an activation issue for the exception. I found no such handoff for
+personal drafts: #176 tracks the roadmap and #295 is shell-only. The narrower
+design removes live bindings, but this evidence gap remains.
+
+**Recommended:** Option A: Supply a draft-specific activation issue link so the named reviews have an owner and deadline. Consider deferral separately with intent approval only after verifying eligibility.
+
+| Option | Reply on [PR #290](https://github.com/PerfectThymeTech/allegro/pull/290) |
+| --- | --- |
+| A | `@copilot Q1: A` with the activation issue URL. It must track the [owner decisions](plan.md#isolation-and-review-checkpoints) before first activation or any affected live operation, whichever comes first. |
+| B | `@copilot Q1: B` with revision-linked identity/security, data/privacy and management/platform reviews. Resolve findings before intent; no deferral. |
+
+Missing evidence keeps this open. Neither answer approves a deferral,
+implementation, live access, retention change, activation, deployment or merge.
+The [disabled parity proof](quickstart.md#disabled-parity-matrix) remains mandatory before merge.
+
+## History: answered analysis pass 1
 
 Design revision [d18e263](https://github.com/PerfectThymeTech/allegro/commit/d18e26341fff82c5745ce7d945da758de576de38).
 [Maintainer response](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7897217742):
@@ -13,7 +40,7 @@ Q1 B narrows the design to an isolated, reversible synthetic increment;
 Q2 A requires the same repository check for all writers, including maintenance.
 Neither answer grants a review deferral, retention period, access or approval.
 
-## Q1: Independent reviews for the disabled increment
+### Pass 1 Q1: Independent reviews for the disabled increment
 
 **Question:** Who will provide the independent identity/security, data/privacy and management/platform decisions for this design before intent approval? (A1, HIGH)
 
@@ -30,7 +57,7 @@ requires independent review for sensitive data. No exception was requested.
 | A | Name the independent owners and link their decisions on this PR. Record evidence in the ledger and resolve findings before approval. Naming owners alone leaves this open. |
 | B | Request a narrower design for independent review, identifying the affected boundary. No new permission, retention period or deferral is implied. |
 
-## Q2: Publication outside the editor
+### Pass 1 Q2: Publication outside the editor
 
 **Question:** How should a maintenance publish racing the first save or an update participate in the live-version check? (A2, HIGH)
 
