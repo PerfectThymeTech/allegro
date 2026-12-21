@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 7
+review_rounds: 8
 updated: 2026-12-21
 ---
 
@@ -294,3 +294,4 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-21 — Review round 7 (r4999012431, r4999012491 per maintainer triage r4999117367, r4999117379) in 56b83a07: the SDD attempt current at the cutoff supplies the result and job membership, a retry already running at the cutoff leaves the join unavailable, and malformed attempt chains or clocks become gaps; completed discovery pages keep sanitized runs once per ID after a later page error, malformed page or quota stop, with the window gap visible and SDD joins deferred until rediscovery. 11 focused cases: 10 failed before the fix and 1 already conservative; test_ci_delivery 163 passed; Ruff lint and format clean. Within T009, FR-001 and FR-008; no gates reopened.
 - 2026-12-21 — converged after 2 pass(es); tests green
 - 2026-12-21 — Converge pass 2 after review round 7 on merged head af9f213b (origin/main 598b3461): changes stay within T009, FR-001 and FR-008; all 31 tasks remain checked; no new tasks; spec, plan and tasks unchanged. ci.py check stages: four uv lock --check --offline, pre-commit on the 26 changed paths (lint, format, whitespace, module reachability, secrets, publication guard), validate_environment, Terraform structure and product name passed. code/tools/tests: 1667 passed, 9 skipped, 2 failed; both are host-load subprocess timeouts (verify_failure_gate 45 s, management alert observation 60 s) whose inputs are unchanged since 8a26e83e and which passed individually; CPU was at 56-91% from unrelated processes. tooling/tests is unchanged from main; its 27 local failures include setup-repo.sh cases where /bin/bash can't execute on this Windows host, and the rest weren't triaged. Requires fresh CI and independent reviews on the new head; no live claim, activation or merge.
+- 2026-12-21 — review round 8: 0 applied, 0 rejected, 4 escalated (round limit reached; landed fix 56b83a07 not verified on a69c5170: local pytest denied, no head-checkout CI evidence)
