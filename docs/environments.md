@@ -45,7 +45,10 @@ The offline validator recognizes two other record shapes in `int` in Sweden Cent
 `enabled` requires dedicated names, a Language tier, model capacity, a pinned release,
 sizing and evidence; `retire` takes only the mode and the previous release. Neither
 record authorizes delivery. The validator rejects unknown fields, duplicate keys and
-categories, and reports only fixed field names and problem codes. Use opaque references
+categories, and reports only fixed field names and problem codes; an unknown workload
+name is reported at `sizing.workloads`. Only a hash, commit, digest, name or reference
+that passes its own check at its declared field is exempt from the secret-like value
+check; lookalike fields and invalid values are scanned as usual. Use opaque references
 of up to 39 letters, digits, hyphens or underscores starting with a letter or digit,
 not URLs, credentials or sample content. See the [record definitions](../specs/192-azure-synthetic-evaluation/data-model.md).
 

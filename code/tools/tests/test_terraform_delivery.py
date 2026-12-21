@@ -816,6 +816,7 @@ def preservation_case(evaluation_case, execution_case, monkeypatch):
         "release": deepcopy(record["release"]),
         "controller_digest": app["synthetic_controller"]["digest"],
         "sizing_fingerprint": status["sizing_fingerprint"],
+        "root_data": {},
     }
     proof = {"reviewed": reviewed, "observed": deepcopy(reviewed)}
     reads = []
@@ -920,13 +921,15 @@ def test_preservation_rejects_matching_tag_even_in_a_noop(preservation_case, eva
 @pytest.mark.parametrize("action", ["read", "no-op"])
 @pytest.mark.parametrize("changed", [(), ("runtime",)])
 def test_preservation_accepts_only_unchanged_root_data(preservation_case, changed, action):
-    deliver, _, _, doc, _, _, _, reads = preservation_case(*changed)
+    deliver, _, _, doc, _, proof, _, reads = preservation_case(*changed)
     for address in (
         "data.terraform_remote_state.bootstrap",
         "data.azurerm_resources.runtime_identity",
         "data.azurerm_user_assigned_identity.runtime",
     ):
         value = {"id": address}
+        for snapshot in (proof["reviewed"], proof["observed"]):
+            snapshot["root_data"][address] = value.copy()
         for view in (doc["prior_state"]["values"], doc["planned_values"]):
             view["root_module"]["resources"].append(
                 {"address": address, "mode": "data", "values": value.copy()}
@@ -982,13 +985,85 @@ def test_preservation_rejects_root_data_not_in_authenticated_snapshot(
     assert not any(c[:2] == ["terraform", "apply"] for c in commands)
 
 
+def _consistent_read(doc, address, value):
+    """Show the same read in prior state, planned values and the change."""
+    for view in (doc["prior_state"]["values"], doc["planned_values"]):
+        rows = view["root_module"]["resources"]
+        rows[:] = [row for row in rows if row["address"] != address]
+        rows.append({"address": address, "mode": "data", "values": deepcopy(value)})
+    doc["resource_changes"][:] = [r for r in doc["resource_changes"] if r["address"] != address]
+    doc["resource_changes"].append(
+        {
+            "address": address,
+            "mode": "data",
+            "change": {
+                "actions": ["read"],
+                "before": deepcopy(value),
+                "after": deepcopy(value),
+                "after_unknown": {},
+            },
+        }
+    )
+
+
+@pytest.mark.parametrize("gate", ["plan", "apply"])
+@pytest.mark.parametrize("reads", [False, True])
+def test_preservation_requires_an_authenticated_root_data_map(
+    preservation_case, evaluation_case, gate, reads
+):
+    import synthetic_plan
+
+    app = evaluation_case[-1]
+    deliver, commands, _, doc, _, proof, _, seen = preservation_case("runtime")
+    address = "data.terraform_remote_state.bootstrap"
+    if reads:
+        _consistent_read(doc, address, {"id": "fixture"})
+        for snapshot in (proof["reviewed"], proof["observed"]):
+            snapshot["root_data"][address] = {"id": "fixture"}
+    if gate == "apply":
+        saved = deliver()["plan_sha256"]
+    for snapshot in (proof["reviewed"], proof["observed"]):
+        del snapshot["root_data"]
+    # Omission is not proof of absence, even when every plan view agrees.
+    with pytest.raises(ValueError, match="^synthetic_preservation_data$"):
+        synthetic_plan.preservation_digest(doc, app, proof["reviewed"], proof["observed"])
+    with pytest.raises(ValueError, match="synthetic_preservation_denied"):
+        deliver() if gate == "plan" else deliver("apply", saved)
+    assert seen == (["plan"] if gate == "plan" else ["plan", "apply"])
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+
+
+@pytest.mark.parametrize("gate", ["plan", "apply"])
+@pytest.mark.parametrize("proof_of", ["other_value", "proven_empty"])
+def test_preservation_rejects_a_consistent_root_data_substitution(
+    preservation_case, gate, proof_of
+):
+    deliver, commands, _, doc, _, proof, _, seen = preservation_case("runtime")
+    address = "data.terraform_remote_state.bootstrap"
+    if proof_of == "other_value":
+        for snapshot in (proof["reviewed"], proof["observed"]):
+            snapshot["root_data"][address] = {"id": "fixture"}
+    if gate == "apply":
+        if proof_of == "other_value":
+            _consistent_read(doc, address, {"id": "fixture"})
+        saved = deliver()["plan_sha256"]
+    # Prior state, planned values and the change agree with each other, not with the proof.
+    _consistent_read(doc, address, {"id": "substituted"})
+    with pytest.raises(ValueError, match="synthetic_preservation_denied"):
+        deliver() if gate == "plan" else deliver("apply", saved)
+    assert seen == (["plan"] if gate == "plan" else ["plan", "apply"])
+    assert not any(c[:2] == ["terraform", "apply"] for c in commands)
+
+
 @pytest.mark.parametrize(
     "fault", ["drift", "unknown", "write", "moved", "duplicate", "spoof", "changed_at_apply"]
 )
 def test_preservation_rejects_unsafe_data_reads(preservation_case, fault):
-    deliver, commands, _, doc, *_ = preservation_case()
+    deliver, commands, _, doc, _, proof, *_ = preservation_case()
     address = "data.terraform_remote_state.bootstrap"
     value = {"id": "fixture"}
+    for snapshot in (proof["reviewed"], proof["observed"]):
+        snapshot["root_data"][address] = value.copy()
     row = {
         "address": address,
         "mode": "data",

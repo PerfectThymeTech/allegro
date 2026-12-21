@@ -495,8 +495,10 @@ def test_synthetic_account_label_boundary_before_provisioning(base, account, len
     if length == 63:
         assert not report.errors
         return
-    assert [(e["setting"], e["problem"]) for e in report.errors] == [
-        (f"{EVALUATION}.names.{account}", "invalid_format")
+    # Only a valid declared name is exempt from the secret scan; an invalid one is scanned too.
+    assert sorted((e["setting"], e["problem"]) for e in report.errors) == [
+        (f"{EVALUATION}.names", "secret_like_value"),
+        (f"{EVALUATION}.names.{account}", "invalid_format"),
     ]
     assert label not in str(report.errors)
     with pytest.raises(terraform_delivery.EvidenceError) as refusal:
@@ -668,3 +670,79 @@ def test_unknown_synthetic_keys_and_categories_are_not_echoed(base):
     assert {e["problem"] for e in errors} >= {"secret_like_key"}
     assert NESTED_SENTINEL not in json.dumps(errors)
     assert SECOND_NESTED_SENTINEL not in json.dumps(errors)
+
+
+def test_unknown_synthetic_workload_names_are_not_echoed(base):
+    record = synthetic_environment()
+    record["sizing"]["workloads"]["SENSITIVE_MARKER"] = {
+        "password": NESTED_SENTINEL,
+        "ref": "AccountKey=" + SECOND_NESTED_SENTINEL,
+    }
+    mutate(base, EVALUATION, record)
+    errors = validator.validate("int", base=base).errors
+    assert "SENSITIVE_MARKER" not in json.dumps(errors)
+    assert NESTED_SENTINEL not in json.dumps(errors)
+    assert SECOND_NESTED_SENTINEL not in json.dumps(errors)
+    assert {(e["setting"], e["problem"]) for e in errors} >= {
+        (f"{EVALUATION}.sizing.workloads", "secret_like_key"),
+        (f"{EVALUATION}.sizing.workloads", "secret_like_value"),
+    }
+
+
+DIGEST = "sha256:" + "a" * 64
+
+
+@pytest.mark.parametrize(
+    ("place", "setting"),
+    [
+        (
+            lambda r, c: r["sizing"]["workloads"]["ci"].update(unexpected={"ref": "AccountKey=x"}),
+            "sizing.workloads.ci",
+        ),
+        (lambda r, c: r["sizing"]["workloads"]["ci"].update(digest=DIGEST), "sizing.workloads.ci"),
+        (lambda r, c: r["release"].update(unexpected={"digest": DIGEST}), "release"),
+        (lambda r, c: r["names"].update(source_sha="a" * 40), "names"),
+        (lambda r, c: r["evidence"][0].update(digest=DIGEST), "evidence"),
+        (lambda r, c: r.update(unexpected={"image": "A" * 44}), ""),
+        (lambda r, c: r.update({"names.model": "a" * 63}), "names"),
+        (lambda r, c: c.update(checksum=DIGEST), None),
+    ],
+)
+def test_synthetic_lookalike_paths_are_scanned(base, place, setting):
+    record = synthetic_environment()
+    control = {
+        "digest": "sha256:" + "c" * 64,
+        "source_sha": "d" * 40,
+        "api_client_id": "00000000-0000-4000-8000-000000000040",
+        "owner_id": "101",
+        "reviewers": [103],
+    }
+    place(record, control)
+    mutate(base, EVALUATION, record)
+    mutate(base, "app_environment.synthetic_controller", control)
+    expected = (
+        "app_environment.synthetic_controller"
+        if setting is None
+        else f"{EVALUATION}.{setting}".rstrip(".")
+    )
+    assert (expected, "secret_like_value") in problems(base)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("release.source_sha", "A" * 40),
+        ("release.digest", "sha256:" + "A" * 64),
+        ("release.fixture_hash", "x" * 64),
+        ("names.model", "a" * 64),
+    ],
+)
+def test_invalid_values_at_declared_synthetic_paths_are_scanned(base, field, value):
+    mutate(base, EVALUATION, synthetic_environment())
+    mutate(base, f"{EVALUATION}.{field}", value)
+    found = problems(base)
+    assert (f"{EVALUATION}.{field}", "invalid_format") in found or any(
+        key == f"{EVALUATION}.{field}" for key, _ in found
+    )
+    assert (f"{EVALUATION}.{field.split('.')[0]}", "secret_like_value") in found
+    assert value not in str(found)

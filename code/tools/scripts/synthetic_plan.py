@@ -226,10 +226,9 @@ def _check_values(
     ):
         raise ValueError("synthetic_preservation_state")
     if independent is not None:
+        # Only an authenticated map can prove the reads; an explicit {} proves there are none.
         observed = independent.get("root_data")
-        if observed is not None and (
-            not isinstance(observed, dict) or state_digest(data) != state_digest(observed)
-        ):
+        if not isinstance(observed, dict) or state_digest(data) != state_digest(observed):
             raise ValueError("synthetic_preservation_data")
     return data
 
@@ -407,8 +406,8 @@ def preservation_revision(
         or type(proof["valid_until"]) not in (int, float)
         or not 0 < proof["observed_at"] <= now < proof["valid_until"]
         or not math.isfinite(proof["valid_until"])
-        or not baseline.keys()
-        <= {
+        or baseline.keys()
+        != {
             "lineage",
             "serial",
             "resources",
@@ -419,18 +418,7 @@ def preservation_revision(
             "sizing_fingerprint",
             "root_data",
         }
-        or not {
-            "lineage",
-            "serial",
-            "resources",
-            "outputs",
-            "dependencies",
-            "release",
-            "controller_digest",
-            "sizing_fingerprint",
-        }
-        <= baseline.keys()
-        or ("root_data" in baseline and not isinstance(baseline["root_data"], dict))
+        or not isinstance(baseline["root_data"], dict)
         or not isinstance(baseline["lineage"], str)
         or not baseline["lineage"].strip()
         or type(baseline["serial"]) is not int

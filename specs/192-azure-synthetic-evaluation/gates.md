@@ -346,3 +346,4 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — paused after CI repair and r4999080343 check: session time budget does not fit T084 atomically; next session resumes at T084 in Phase 23
 - 2026-12-21 — review round 45: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
 - 2026-12-21 — review round 46: 0 applied, 0 rejected, 1 escalated
+- 2026-12-21 — review fixes r4999182916, r4999182976, r4999183014 applied: preservation requires an authenticated root_data map even when proven empty; unknown synthetic names redact to their declared container; secret exemptions only at declared validated locations. Conformance to approved FR text, no gate reopened.

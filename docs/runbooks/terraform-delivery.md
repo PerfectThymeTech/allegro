@@ -183,9 +183,11 @@ is verified by the offline tests.
    no consumer grant is eligible. This rule does not require the independent
    #183 foundation to be absent and does not alter ordinary off-mode delivery.
    Root data reads may participate only when their prior and planned values
-   match an independently authenticated snapshot. Reject substitutions or
-   drift at plan and again at apply; do not expose plan state or state values
-   in the review artifact.
+   match an independently authenticated snapshot. That snapshot always
+   carries an authenticated root data map; only an explicit empty map
+   proves that there are no reads, and a missing map refuses. Reject
+   substitutions or drift at plan and again at apply; do not expose plan
+   state or state values in the review artifact.
 
    The delivery SHA still identifies the checkout, owner review and saved
    plan. It does not replace the deployed `RUN_CONTROL_SHA` on an unchanged

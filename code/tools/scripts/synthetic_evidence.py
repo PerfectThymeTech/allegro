@@ -12,6 +12,7 @@ from typing import Any
 
 type Errors = set[tuple[str, str]]
 type Record = dict[str, Any]
+type Location = tuple[str | int, ...]
 
 REGION = "swedencentral"
 MODEL = "gpt-6-luna"
@@ -168,6 +169,13 @@ ENABLED = {
     "sizing": SIZING,
     "evidence": list,
 }
+CONTROLLER = {
+    "digest": DIGEST,
+    "source_sha": COMMIT,
+    "api_client_id": SUBSCRIPTION,
+    "owner_id": re.compile("[1-9][0-9]{0,19}"),
+    "reviewers": [positive_int],
+}
 
 
 def _walk_unknown(value: Any, path: str) -> None:
@@ -199,16 +207,30 @@ def _check(value: Any, schema: Any, path: str, errors: Errors) -> None:
         for item in value:
             _check(item, schema[0], path, errors)
         return
-    if isinstance(schema, re.Pattern):
-        valid = isinstance(value, str) and schema.fullmatch(value) is not None
-    elif schema is list:
-        valid = isinstance(value, list)
-    elif callable(schema):
-        valid = schema(value)
-    else:
-        valid = type(value) is type(schema) and value == schema
-    if not valid:
+    if not _valid(value, schema):
         errors.add((path, "invalid_format"))
+
+
+def _valid(value: Any, schema: Any) -> bool:
+    if isinstance(schema, re.Pattern):
+        return isinstance(value, str) and schema.fullmatch(value) is not None
+    if schema is list:
+        return isinstance(value, list)
+    if callable(schema):
+        return schema(value)
+    return type(value) is type(schema) and value == schema
+
+
+def _evidence_fields(category: str, item: Record) -> Record:
+    fields = {
+        "category": category,
+        "owner": REFERENCE,
+        "observed": calendar_date,
+        "value_or_ref": EVIDENCE[category],
+    }
+    if "expiry" in item:
+        fields["expiry"] = calendar_date
+    return fields
 
 
 def _items(record: Record, errors: Errors) -> Iterator[tuple[str, Record]]:
@@ -223,6 +245,45 @@ def _items(record: Record, errors: Errors) -> Iterator[tuple[str, Record]]:
             errors.add(("evidence", "invalid_category"))
 
 
+def _declared(value: Any, schema: Any, location: Location, found: set[Location]) -> None:
+    if isinstance(schema, dict):
+        if isinstance(value, dict):
+            for key in value.keys() & schema.keys():
+                _declared(value[key], schema[key], (*location, key), found)
+    elif isinstance(schema, list):
+        if isinstance(value, list):
+            for index, item in enumerate(value):
+                _declared(item, schema[0], (*location, index), found)
+    elif isinstance(value, str) and _valid(value, schema):
+        found.add(location)
+
+
+def declared_values(record: Any, control: Any = None) -> tuple[set[Location], set[Location]]:
+    """Locate string values that pass their own validator at a declared schema location.
+
+    Keys and list indexes form each location, so a dotted or lookalike key never aliases a
+    declared one. The secret scan may exempt only these values; nothing here is disclosed.
+    """
+    found: set[Location] = set()
+    if isinstance(record, dict):
+        mode = record.get("mode")
+        if mode == "off":
+            _declared(record, {"mode": "off"}, (), found)
+        elif mode == "retire":
+            _declared(record, {"mode": "retire", "release": RELEASE}, (), found)
+        elif mode == "enabled":
+            _declared(record, ENABLED, (), found)
+            items = record.get("evidence")
+            for index, item in enumerate(items if isinstance(items, list) else []):
+                category = item.get("category") if isinstance(item, dict) else None
+                if isinstance(category, str) and category in EVIDENCE:
+                    fields = _evidence_fields(category, item)
+                    _declared(item, fields, ("evidence", index), found)
+    controller: set[Location] = set()
+    _declared(control, CONTROLLER, (), controller)
+    return found, controller
+
+
 def valid_run_control(revision: object, release: Record) -> bool:
     return (
         isinstance(revision, str)
@@ -234,18 +295,7 @@ def valid_run_control(revision: object, release: Record) -> bool:
 def controller_errors(control: Any, variables: Record) -> Errors:
     """Check the separate main promotion without treating it as review evidence."""
     errors: Errors = set()
-    _check(
-        control,
-        {
-            "digest": DIGEST,
-            "source_sha": COMMIT,
-            "api_client_id": SUBSCRIPTION,
-            "owner_id": re.compile("[1-9][0-9]{0,19}"),
-            "reviewers": [positive_int],
-        },
-        "",
-        errors,
-    )
+    _check(control, CONTROLLER, "", errors)
     if errors:
         return errors
     app = variables["app_environment"]
@@ -293,15 +343,7 @@ def structure_errors(record: Any) -> Errors:
             if category in seen:
                 errors.add((path, "duplicate"))
             seen.add(category)
-            fields = {
-                "category": category,
-                "owner": REFERENCE,
-                "observed": calendar_date,
-                "value_or_ref": EVIDENCE[category],
-            }
-            if "expiry" in item:
-                fields["expiry"] = calendar_date
-            _check(item, fields, path, errors)
+            _check(item, _evidence_fields(category, item), path, errors)
         for category in EVIDENCE.keys() - seen:
             errors.add((f"evidence.{category}", "missing"))
     else:
