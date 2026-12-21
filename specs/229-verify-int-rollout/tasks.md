@@ -29,7 +29,7 @@ Goal: verify presentation independently with synthetic results, then exercise th
 
 ## Phase 5: Cross-cutting validation
 
-- [ ] T005 Check `docs/environments.md` against [the contract](contracts/report.md) and all [quickstart](quickstart.md) cases (SC-001–003). Repeat the quickstart pytest command; require passing checker, delivery and report suites. Manually compare `git diff origin/main...HEAD -- .github code/infra` with the planned empty diff and confirm no live invocation was introduced. Record results in gate history, not this file.
+- [X] T005 Check `docs/environments.md` against [the contract](contracts/report.md) and all [quickstart](quickstart.md) cases (SC-001–003). Repeat the quickstart pytest command; require passing checker, delivery and report suites. Manually compare `git diff origin/main...HEAD -- .github code/infra` with the planned empty diff and confirm no live invocation was introduced. Record results in gate history, not this file.
 
 ## Dependencies and delivery
 
