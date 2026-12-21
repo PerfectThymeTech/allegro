@@ -15,7 +15,7 @@ implement: done
 converge: in-progress
 converge_passes: 15
 converge_gap_passes: 2
-review_rounds: 35
+review_rounds: 37
 updated: 2026-12-21
 ---
 
@@ -293,3 +293,4 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — Checks on integrated sources: 950 selected tools pytest cases passed before finalizing the marker and additional test cases; final focused rerun 74 passed. Backend synthetic contracts 55 passed, including actual mocked ARM Stop transport (200/202/204 acknowledged, 400 refused, no implied exit); private Blob framing unchanged. Backend mypy 54 files, Ruff, strict modules, secrets, full-history publication and Terraform structure passed. Terraform 1.17.2 validate, 26 synthetic mocks and 107 native tests with --no-scan passed. Temporary duplicate-category vector rejected; shared test variables loaded. Preflight accepts the closed controller without run_control_sha, rejects supplied keys and delivery injects only after independent review.
 - 2026-12-21 — T077 refresh for #192 maintainer @marvinbuss versus [main](https://github.com/PerfectThymeTech/allegro/commit/4dea47ddc3e42cad5a846dc9fed4a03bad9bfdad): only int.tfvars.json and int state/bootstrap/app_environment backends, no overrides, all three effective inputs identical; matching .github tree fc3438a515e697b2a56b6b94dc2d1aa8bf3b7f9e, 26 workflows and unchanged runtime/management image inputs. Baseline, omitted, off and restored source: same 21 delivery command classes, three ordinary artifacts, evaluation calls forbidden. Five shared-state Terraform mock runs: omitted, explicit off and source rollback each 48 no-op changes, ordinary outputs unchanged, evaluation_services null or absent. No additional grant, privacy effect, provisioning, live write or cost in the disabled path. Repeat on changed inputs; check ordinary publisher controls before merge.
 - 2026-12-21 — Convergence pass 15: technical scope implemented. Hold for [one material decision](questions.md#q1-offline-cost-and-continuity-decisions). Both Python and Terraform accepted the same 0.44 for CI, backlog and combined 1000/1001-character vectors; do not rely on that estimate. A permissive same-fence snapshot replay lost cancellation on restart, not a demonstrated Blob rollback. Do not change the cost model or continuity authority without a human decision. Existing activation, exact OIDC, independent provenance and publication holds remain. Independent code/spec review, CI and human dispositions required.
+- 2026-12-21 — review round 37: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
