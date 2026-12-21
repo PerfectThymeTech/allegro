@@ -113,17 +113,29 @@ class DraftEventGuard(ReflexEventGuard):
             or len(headers.getlist("origin")) != 1
         ):
             raise unauthorized()
+        owners = len(self._owners)
         cleaned = super().connect(sid, environ)
         try:
             self.access.require_session(self._connections[sid][0])
-        except HTTPException:
+        except Exception:
+            token_hash = self._connections[sid][1]
             self.disconnect(sid)
+            if len(self._owners) > owners:
+                # A denied handshake must not keep one of the bounded owner slots.
+                self._owners.pop(token_hash, None)
             raise
         return cleaned
 
     def draft_scope(self, sid: str, token: str) -> DraftScope:
-        super().authorize(sid, token)
-        return self.access.require_session(self._connections[sid][0])
+        try:
+            super().authorize(sid, token)
+            return self.access.require_session(self._connections[sid][0])
+        except Exception:
+            binding = self._connections.get(sid)
+            if binding is not None and binding[1] == self.identity.sessions.digest(token):
+                # A revoked session or role must not keep holding a bounded connection slot.
+                self.disconnect(sid)
+            raise
 
     def authorize(self, sid: str, token: str) -> str:
         return self.draft_scope(sid, token).actor_id

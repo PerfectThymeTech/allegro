@@ -325,6 +325,7 @@ def test_draft_socket_rechecks_entitlement_and_revokes_open_sessions(
         guard.connect(
             "tester", {"QUERY_STRING": "token=test", "asgi.scope": request_for(tester).scope}
         )
+    assert not guard._owners and not guard._connections
     guard.connect("sid", {"QUERY_STRING": "token=tab", "asgi.scope": request.scope})
     scope = draft_access.require(request)
     assert guard.draft_scope("sid", "tab") == scope
@@ -334,6 +335,7 @@ def test_draft_socket_rechecks_entitlement_and_revokes_open_sessions(
     environment.revoke(owner)
     with pytest.raises(HTTPException):
         guard.request_headers("sid", "tab", mutation=True)
+    assert "sid" not in guard._connections
     environment.grants.add((owner.tenant_id, owner.actor_id))
     with pytest.raises(HTTPException):
         guard.authorize("sid", "tab")
