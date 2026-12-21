@@ -508,7 +508,7 @@ Cloud setup installs only the guard pair. Session start repeats installation and
 in Git's active hook directory after any agent redirection. Each guard names its own hooks
 directory, so when an agent listener runs setup's `.git/hooks` guard, that guard rechecks its
 own input and chains only to its own listener. While another directory is active, `install`
-and `verify` also refresh and check setup's guards there. Session start leaves the
+also refreshes setup's guards there, and `verify` checks them. Session start leaves the
 commit-message trailer and Spec Kit hooks alone. On `publication_hooks_unavailable`,
 **stop checkpointing**. Check `git rev-parse --git-path hooks`: use a writable, private hooks
 directory directly under this checkout's `.git`, not a shared directory or linked worktree.
