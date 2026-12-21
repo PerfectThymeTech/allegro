@@ -90,7 +90,7 @@ Choose one way to start:
 | Start from | How |
 | --- | --- |
 | Any device, hands-off | Add the `sdd:ready` label. The **SDD intake** agentic workflow checks that a collaborator wrote the issue and that it's complete, then locks the conversation to collaborators. If information is missing, it comments with questions and adds `sdd:needs-info`. Otherwise, it assigns Copilot with the `sdd-developer` agent. With the repository variable `SDD_INTAKE_ASSIGN` set to `manual`, it posts a 🔔 asking a maintainer to assign Copilot from the issue's dialog instead ([setup](setup.md#intake-assignment)). |
-| Web, with the effort you choose | On the issue, choose **Assign** → **Copilot**. In the dialog, pick the repository and branch (`main`), the `sdd-developer` custom agent, **GPT-6.3 Astra**, and effort **High**. Use this instead of `sdd:ready` when you want High rather than the model's default effort. |
+| Web, with the effort you choose | On the issue, choose **Assign** → **Copilot**. In the dialog, pick the repository and branch (`main`), the `sdd-developer` custom agent, **Claude Opus 5.5**, and effort **High**. Use this instead of `sdd:ready` when you want High rather than the model's default effort. |
 | GitHub Mobile | Assign the issue to **Copilot** and pick the `sdd-developer` custom agent. |
 | VS Code, the Copilot CLI, or the Copilot app | In a checkout, run `/speckit-agentic-start 42`. |
 | Terminal | `gh agent-task create "Run /speckit-agentic-start #42" --custom-agent sdd-developer` (preview) |
@@ -99,7 +99,7 @@ The agent runs `/speckit-agentic-start`. That command reads the gate ledger
 and continues from wherever the feature stands, so the same command works for
 a new feature and for resuming one.
 
-The `sdd:ready` intake assigns GPT-6.3 Astra but runs at the model's
+The `sdd:ready` intake assigns Claude Opus 5.5 but runs at the model's
 default effort: GitHub ignores the effort an API assignment asks for, so only
 the pickers set it ([setup](setup.md#cloud-agent-model-and-effort)).
 
@@ -254,7 +254,7 @@ already shows `analyze: pending` from a previous regeneration.
 
 The loop ends with an explicit approval question. Answer
 `@copilot approve` (or `Q1: A`) to start implementation, or describe the
-changes you want. On GitHub.com, choose **GPT-6.3 Astra** and **High** in the
+changes you want. On GitHub.com, choose **Claude Opus 5.5** and **High** in the
 comment box's model picker before you send the approval, so implementation
 runs at high effort. The 🔔 notification for the approval says so too.
 

@@ -338,13 +338,24 @@ def valid_shell_binding(binding: Any) -> bool:
     )
 
 
+def valid_management_shell(application: dict[str, Any], environment: object) -> bool:
+    selection = application.get("management_shell", "legacy")
+    return selection == "legacy" or (
+        selection == "v2"
+        and environment == "int"
+        and valid_shell_binding(application.get("shell_v2"))
+    )
+
+
 def check_app_environment(data: dict[str, Any], report: Report, file: str) -> None:
     get(data, "app_environment.resource_group_name", report, file)
     app = data["app_environment"]
     application = app.get("application") if isinstance(app, dict) else None
-    if isinstance(application, dict) and "shell_v2" in application:
-        if not valid_shell_binding(application["shell_v2"]):
+    if isinstance(application, dict):
+        if "shell_v2" in application and not valid_shell_binding(application["shell_v2"]):
             report.error(file, "app_environment.application.shell_v2", "invalid_format")
+        if not valid_management_shell(application, get(data, "environment.name", report, file)):
+            report.error(file, "app_environment.application.management_shell", "invalid_format")
     if isinstance(app, dict) and "recordings" in app:
         setting = "app_environment.recordings"
         binding = get(data, setting, report, file, kinds=(dict,))

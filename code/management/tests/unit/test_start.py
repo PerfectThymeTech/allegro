@@ -1,10 +1,13 @@
 """The start script points the exported frontend at the address the deployment is reached on."""
 
 import gzip
+import json
 from pathlib import Path
 
 import pytest
 
+from management_app import start
+from management_app.page_registry import LEGACY, V2, Registry
 from management_app.start import apply, rewrite, socket_origin
 
 BAKED = "http://caller-api-origin.invalid"
@@ -101,3 +104,103 @@ def test_an_api_url_equal_to_the_baked_placeholder_falls_back_to_the_public_orig
 def test_socket_origin_maps_the_scheme() -> None:
     assert socket_origin("https://a.example.net") == "wss://a.example.net"
     assert socket_origin("http://a.example.net") == "ws://a.example.net"
+
+
+def test_container_mount_is_bound_to_the_prepared_tree(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("CALLER_FRONTEND_EXPORT", "v2")
+    monkeypatch.setenv("REFLEX_WEB_WORKDIR", "/app/frontends/v2")
+    monkeypatch.setenv(start.PREPARED, "ignored")
+    monkeypatch.setattr(start, "WEB", tmp_path)
+    compiled(tmp_path, LEGACY)
+    selected = []
+    monkeypatch.setattr(start, "prepare_frontend", selected.append)
+    monkeypatch.setattr(start, "apply", lambda: 0)
+    monkeypatch.setattr(start.os, "execv", lambda *_: None)
+    start.main()
+    assert selected == [LEGACY]
+    assert "CALLER_FRONTEND_EXPORT" not in start.os.environ
+    assert start.os.environ["REFLEX_WEB_WORKDIR"] == str(start.WEB)
+    start.require_frontend(LEGACY)
+
+
+def compiled(root: Path, registry: Registry) -> Path:
+    client = root / "build/client"
+    script = export(client)
+    (client / "index.html").write_text("v2" if registry.v2 else "legacy")
+    routes = [
+        "index",
+        "login",
+        "404",
+        "communities",
+        "test",
+        "status",
+        "settings",
+        "configuration",
+        "configuration/test",
+        "configuration/communities/[community_id]",
+    ]
+    if registry.v2:
+        routes.extend(("studio", "channels"))
+    (root / "routes.json").write_text(json.dumps(routes))
+    (root / "reflex.json").write_text("{}")
+    return script
+
+
+@pytest.mark.parametrize("registry", [LEGACY, V2])
+def test_package_checks_generated_routes(tmp_path: Path, registry: Registry) -> None:
+    compiled(tmp_path, V2 if registry == LEGACY else LEGACY)
+    with pytest.raises(ValueError, match="frontend_routes_invalid"):
+        start.package_frontend(registry, tmp_path, tmp_path / "exports")
+
+
+def test_switch_replaces_entire_web_tree_before_origin_rewrite(tmp_path: Path) -> None:
+    exports = tmp_path / "exports"
+    active = tmp_path / "active"
+    for registry, name in ((V2, "v2"), (LEGACY, "legacy")):
+        source = tmp_path / name
+        script = compiled(source, registry)
+        script.with_name(f"{name}.js").write_text(name)
+        start.package_frontend(registry, source, exports)
+        start.prepare_frontend(registry, exports, active)
+        client = active / "build/client"
+        assert (client / "index.html").read_text() == name
+        assert (active / "routes.json").read_bytes() == (source / "routes.json").read_bytes()
+        assert (active / "reflex.json").is_file()
+        assert rewrite(client, BAKED, "https://app.example.net") == 1
+        assert b"wss://app.example.net/_event" in gzip.decompress(
+            (client / "assets/env.js.gz").read_bytes()
+        )
+        assert BAKED in (exports / name / "build/client/assets/env.js").read_text()
+    assert not (client / "assets/v2.js").exists()
+    assert (client / "assets/legacy.js").is_file()
+
+
+@pytest.mark.parametrize("damage", ["missing", "extra", "mixed", "gzip", "manifest", "link"])
+def test_invalid_export_is_rejected_before_replacing_web(tmp_path: Path, damage: str) -> None:
+    exports = tmp_path / "exports"
+    active = tmp_path / "active"
+    for registry, name in ((LEGACY, "legacy"), (V2, "v2")):
+        source = tmp_path / name
+        compiled(source, registry)
+        start.package_frontend(registry, source, exports)
+    start.prepare_frontend(LEGACY, exports, active)
+    candidate = exports / "v2"
+    client = candidate / "build/client"
+    if damage == "missing":
+        (candidate / "reflex.json").unlink()
+    elif damage == "extra":
+        (client / "old.js").write_text("old")
+    elif damage == "mixed":
+        (client / "index.html").write_text("legacy")
+    elif damage == "gzip":
+        (client / "assets/env.js.gz").write_bytes(b"broken")
+    elif damage == "manifest":
+        (exports / "v2.json").write_bytes((exports / "legacy.json").read_bytes())
+    else:
+        (client / "index.html").unlink()
+        (client / "index.html").symlink_to(tmp_path / "v2/build/client/index.html")
+    with pytest.raises(ValueError, match="frontend_export_invalid"):
+        start.prepare_frontend(V2, exports, active)
+    assert (active / "build/client/index.html").read_text() == "legacy"
