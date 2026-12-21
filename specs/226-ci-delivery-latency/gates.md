@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-21
 ---
 
@@ -285,3 +285,4 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-21 — Implementation complete: T029 verified the integrated offline tools revision; all 31 tasks checked.
 - 2026-12-21 — Converged after 1 pass; tests green for the approved disabled increment. Checked all 31 tasks including T031 superseding normal wiring, 20 FRs, 22 scenarios, seven success criteria, four delivery sections and applicable Constitution 7 controls. No offline implementation gaps. Local convergence rerun including image regressions: 658 passed, two Windows symlink skips. Ruff lint and format, module reachability and pins passed. T029 evidence applies to unchanged integrated tools; require fresh checks and independent code and spec reviews on the resulting head. No live claim, activation or merge.
 - 2026-12-21 — review round 1: 4 applied, 0 rejected, 0 escalated
+- 2026-12-21 — review round 2: 3 applied, 0 rejected, 1 escalated
