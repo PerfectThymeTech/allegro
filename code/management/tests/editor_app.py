@@ -210,6 +210,10 @@ if fixture.get("synthetic_drafts") is True:
         def authorized(self, principal):
             return principal.actor_id in self.editors
 
+        def bind_revocation(self, listener):
+            # The browser fixture never revokes; revocation proof stays in-process.
+            pass
+
     class FixtureAudit(AuditContainerDouble):
         async def create_item(self, *, body, retry_write):
             result = await super().create_item(body=body, retry_write=retry_write)

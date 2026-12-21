@@ -225,12 +225,18 @@ def draft_environments():
             self.container = ContainerDouble(clock=self.clock)
             self.now = start
             self.grants = {(owner.tenant_id, owner.actor_id) for owner in owners}
+            self.listeners = []
 
         def authorized(self, principal):
             return (principal.tenant_id, principal.actor_id) in self.grants
 
+        def bind_revocation(self, listener):
+            self.listeners.append(listener)
+
         def revoke(self, principal):
             self.grants.discard((principal.tenant_id, principal.actor_id))
+            for listener in self.listeners:
+                listener(principal)
 
         def clock(self):
             return self.now.timestamp()

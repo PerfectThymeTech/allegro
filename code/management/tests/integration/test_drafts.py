@@ -221,7 +221,7 @@ def test_lost_publish_reply_reauthorizes_without_the_expired_review_window(
     result = publish(client, auth, review)
     (snapshot,) = committed
     if revoked:
-        assert result.status_code == 403 and "publishedRevision" not in result.text
+        assert result.status_code in (401, 403) and "publishedRevision" not in result.text
         assert store.items == snapshot and sink.documents == documents
         return
     assert result.status_code == 200 and result.json() == {"publishedRevision": 2}
@@ -341,7 +341,7 @@ def test_revocation_before_commit_or_before_return(draft_api, monkeypatch, metho
     result = client.request(
         method, "/draft/v1", headers=auth, json=save if method == "PUT" else None
     )
-    assert result.status_code == 403 and not sink.documents
+    assert result.status_code in (401, 403) and not sink.documents
     assert len(env.container.batches) == 1
 
 
@@ -439,7 +439,7 @@ def test_fresh_regrant_after_revocation(draft_api, validator, expired):
         saved = client.put(path, headers=old, json=save).json()
         live = client.get(path, headers=old).json()["liveEtag"]
         env.revoke(owner)
-        assert client.get(path, headers=old).status_code == 403
+        assert client.get(path, headers=old).status_code in (401, 403)
         assert any(key.startswith("draft-v1-") for key in env.container.items)
         if expired:
             env.advance(timedelta(seconds=601))

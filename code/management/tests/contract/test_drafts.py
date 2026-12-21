@@ -206,7 +206,7 @@ def test_closed_draft_commands_recheck_authority_and_never_publish(draft_api, co
         assert client.put("/draft/v1", headers=auth | extra, json=save).status_code == 403
     assert not sink.documents and len(access.authority.container.batches) == 1
     access.authority.revoke(access.authority.owners[0])
-    assert client.put("/draft/v1", headers=auth, json=save).status_code == 403
+    assert client.put("/draft/v1", headers=auth, json=save).status_code in (401, 403)
     assert client.get("/draft/v1", headers=auth).status_code == 401
 
 
@@ -294,6 +294,13 @@ def test_draft_authority_must_be_present_and_verifiable(draft_access, monkeypatc
     with pytest.raises(ValueError):
         DraftAccess(identity=draft_access.identity, authority=None)
 
+    class Unbound:
+        environment_ref = environment.environment_ref
+        authorized = environment.authorized
+
+    with pytest.raises(ValueError):
+        DraftAccess(identity=draft_access.identity, authority=Unbound())
+
     def unavailable(principal):
         raise RuntimeError("private fixture failure")
 
@@ -307,6 +314,30 @@ def test_draft_authority_must_be_present_and_verifiable(draft_access, monkeypatc
     monkeypatch.setattr(environment, "environment_ref", "different")
     with pytest.raises(HTTPException):
         draft_access.require(request_for(ticket))
+
+
+def test_regrant_before_any_request_still_requires_a_fresh_session(draft_access):
+    environment = draft_access.authority
+    owner = environment.owners[0]
+    identity = draft_access.identity
+    old = identity.sessions.issue(owner)
+    request = request_for(old)
+    guard = DraftEventGuard(access=draft_access)
+    guard.connect("sid", {"QUERY_STRING": "token=tab", "asgi.scope": request.scope})
+    scope = draft_access.require(request)
+    environment.revoke(owner)
+    environment.grants.add((owner.tenant_id, owner.actor_id))
+    for attempt in (
+        lambda: draft_access.require(request),
+        lambda: draft_access.recheck(scope),
+        lambda: guard.draft_scope("sid", "tab"),
+    ):
+        with pytest.raises(HTTPException) as denied:
+            attempt()
+        assert denied.value.status_code in (401, 403)
+    assert "sid" not in guard._connections
+    fresh = request_for(identity.sessions.issue(owner))
+    assert draft_access.require(fresh).actor_id == owner.actor_id
 
 
 def test_draft_socket_rechecks_entitlement_and_revokes_open_sessions(

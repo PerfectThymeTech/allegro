@@ -694,6 +694,10 @@ class DraftAuthority(Protocol):
 
     def authorized(self, principal: Principal) -> bool: ...
 
+    def bind_revocation(self, listener: Callable[[Principal], None]) -> None:
+        """Call `listener` when access is revoked, so a later regrant needs a fresh session."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class DraftScope:
@@ -717,9 +721,11 @@ class DraftAccess:
             not isinstance(reference, str)
             or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", reference)
             or not callable(getattr(self.authority, "authorized", None))
+            or not callable(getattr(self.authority, "bind_revocation", None))
         ):
             raise ValueError("draft_authority_required")
         object.__setattr__(self, "environment_ref", reference)
+        self.authority.bind_revocation(self.identity.sessions.revoke_actor)
 
     def require(self, request: Request, *, expected: DraftScope | None = None) -> DraftScope:
         mutation = request.method == "PUT"
