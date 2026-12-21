@@ -2,7 +2,7 @@
 feature: 288-distinguish-chart-series
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Implementation approval: #288
@@ -19,7 +19,5 @@ test both duplicate cases first, reject matching trimmed names before rendering
 and verify the unchanged Voice/Text gallery. No deferrals, product adoption,
 activation, deployment or merge are included.
 
-| Option | Description |
-| --- | --- |
-| A | Comment `@copilot approve` on PR #293 to start implementation. |
-| B | Comment `@copilot Q3: B` with the changes you want. |
+**Answer:** [Approved by @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/293#issuecomment-7897162763)
+on 2026-12-21 for T001–T002 at the revision above.
