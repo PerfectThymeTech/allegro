@@ -85,3 +85,64 @@ inactivity proof and independent code and spec reviews are required before merge
 
 - [X] T014 [US2] Reconcile a lost publish response even after another writer advances live, per FR-008, SC-002 and T011 (partial). First reproduce in `tests/integration/test_drafts.py`: commit R2, advance to R3 before reporting the lost response. In `management_app/adapters/draft_repository.py` and `management_app/services/drafts.py` verify the matching owner receipt and immutable revision rather than requiring R2 still be active. **Test**: report R2 with correct audit status, never mislabel R3 or its ETag, retry the mutation, duplicate audit or alter newer work. Keep mismatched or unverifiable outcomes fail-closed.
 - [X] T015 [US1] Preserve last-edit timestamps for unchanged owner differences during update, per FR-005, FR-007 and T004 (partial). First reproduce in `tests/unit/test_draft_changes.py` and `tests/integration/test_drafts.py` with an owner prompt edit and an independent live rename on the same agent. Adjust `management_app/services/draft_changes.py` and `management_app/adapters/draft_repository.py`. **Test**: after update and reload, keep the live name, original prompt edit time and one marker; a later owner edit advances the timestamp and a revert clears the marker.
+
+## Phase 8: FR-009 synthetic attribution recovery
+
+Start only after the [security review](plan.md#security-review-before-approval-not-deferred)
+and approval are recorded in the [ledger](gates.md). Follow the
+[FR-009 design](plan.md#fr-009-synthetic-attribution-recovery) and the
+[model](data-model.md#synthetic-attribution-recovery).
+
+Checkpoint: a revoked owner's receipt, committed during an audit outage, is
+delivered without readers once the sink recovers. A 25th new mutation is
+refused, and teardown fails on pending or unknown counts but still disposes of
+the data (SC-006).
+
+- [ ] T016 [US3] Test first in the new `tests/integration/test_draft_recovery.py` and in `tests/integration/test_drafts.py`. Then, in `SyntheticPartition` in `management_app/adapters/configuration_repository.py` and in `management_app/adapters/draft_repository.py`, add the following (FR-009):
+  - the audit deadline in each pending-index entry;
+  - pruning of expired entries under the batch lock;
+  - a global count of unexpired entries;
+  - a host-only snapshot of at most 24 IDs, ordered by `(deadline, operation ID)`;
+  - a host-scoped receipt read that validates the ID, operation, outcome, retention and deadline without a session scope.
+
+  **Test**: owner reads and responses are unchanged. Expired receipts are neither counted nor returned. The snapshot contains metadata only, and the host read never touches a draft, marker or view.
+- [ ] T017 [US3] Test regression 6 first in `tests/contract/test_drafts.py` and `tests/integration/test_draft_recovery.py`. Then add admission inside the `SyntheticPartition` batch, after the existing preconditions and only for batches that create a new receipt (FR-009). Map the dedicated capacity error in `management_app/api/drafts.py` to the existing 503 problem (`configuration_unavailable`), and emit `overload` from `management_app/observability.py`.
+
+  **Test**:
+  - With 24 receipts pending, any owner's save, discard, update or publish gets 503, writes nothing and reveals no count or owner.
+  - Reconciliation, stale-retry 409 and audit-pending success are unchanged.
+  - The count never exceeds 24 under concurrent batches.
+  - One delivery frees capacity.
+- [ ] T018 [US3] Test regressions 1–5 and 7–10 first in `tests/integration/test_draft_recovery.py`, using a fake clock. Then add the host task in the new `management_app/services/draft_recovery.py` (FR-009), built but not started by `compose_synthetic_drafts` in `management_app/composition.py`. The builder must refuse parameters that break the invariants.
+  - Extend `draft_alert` with the fixed pass and teardown reasons and a bounded count.
+  - The task never calls `access` and never renews a TTL. It acknowledges only exact records, conditionally on the ETag.
+
+  **Test**:
+  - Delivery works without readers, and the revoked session still gets 401 or 403.
+  - Every pass ends within 60 s, attempts continue after failures, and no attempt starts within `t` of the deadline.
+  - `overrun`, `at_risk` and `unavailable` fire as planned.
+  - A partial attempt is completed without a duplicate record.
+  - Concurrent passes produce one record and one acknowledgement.
+- [ ] T019 [US3] Test regression 11 first. Then start and stop the task in the owned fixtures: `tests/conftest.py` `draft_environments`, the draft fixtures in `tests/integration/test_drafts.py` and `tests/contract/test_drafts.py`, and `tests/editor_app.py`. `running_configuration_editor` in `code/tools/scripts/smoke.py` must fail the run when the browser host reports `teardown_pending` or `teardown_unknown`. Existing sink-outage tests restore the sink or assert the teardown outcome; none suppress it.
+
+  **Test**:
+  - Clean teardown passes; a pending or unknown count fails.
+  - Synthetic data is disposed of in every case, within 64 s.
+  - No task outlives its host.
+- [ ] T020 [P] Extend `tests/integration/test_live_composition.py` and `tests/contract/test_entrypoint.py` for regression 12. Repeat the [disabled parity matrix](quickstart.md#disabled-parity-matrix) for the candidate (SC-005–006).
+
+  **Check** and **Test**:
+  - Shipped composition builds no recovery task or capacity limit.
+  - There are no new routes, grants, resources or retention changes.
+  - Alerts contain no content, actor, owner or operation.
+  - Operation counts are unchanged while drafts are disabled.
+- [ ] T021 [P] Document the following, with diagrams updated where flows change (SC-006):
+  - in `docs/security.md`: the host recovery boundary, the FR-009 threat model and the accepted global availability risk;
+  - in `docs/runbooks/configuration-updates.md`: the synthetic host recovery, the new alert rows, the teardown contract and rollback;
+  - in `docs/configuration-guide.md`: the temporarily unavailable refusal;
+  - in `docs/testing.md`: browser-host teardown failures.
+
+  **Docs**: links resolve and diagrams render. Trace a revoked owner's pending receipt to its delivery or to an `at_risk` alert, with no proof claimed after deletion.
+
+Dependencies: T016 → T017 → T018 → T019 → (T020 ∥ T021). Keep the
+disabled baseline at every step.

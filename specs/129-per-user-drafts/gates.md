@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 3
 accepted_risks: 0
@@ -135,3 +135,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — clarify round 2: 5 answered, 0 deferred. The owner's decisions in r5000020231 and the relayed 2026-12-21 decision are recorded as Session 2026-12-21: who attributes, the schedule and bounds, capacity, teardown, and expiry evidence. These are owner answers, not inferences, and they are clarification only, not approval.
 - 2026-12-21 — clarify passed after 2 rounds: a fresh scan of the revised FR-009, US3 scenarios 3 and 4, the new edge case and SC-006 found no remaining questions. Checklist 16/16 revalidated. The at-risk horizon and overhead conditions are derived plan values, not open decisions.
 - 2026-12-21 — plan updated: FR-009 synthetic host attribution recovery (300 s schedule, 24 global cap, 2 s attempts, 60 s passes), threat model delta, independent security review before approval, runbook and docs plan, 12 regression tests; no live worker, endpoint, grant or retention change
+- 2026-12-21 — tasks updated: Phase 8 appended with 6 unchecked FR-009 tasks (T016-T021) gated on security review and approval; T001-T015 and existing prose unchanged
