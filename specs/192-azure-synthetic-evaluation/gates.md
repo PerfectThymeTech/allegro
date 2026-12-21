@@ -347,3 +347,4 @@ live authorization or waiver is recorded here.
 - 2026-12-21 — review round 45: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
 - 2026-12-21 — review round 46: 0 applied, 0 rejected, 1 escalated
 - 2026-12-21 — review fixes r4999182916, r4999182976, r4999183014 applied: preservation requires an authenticated root_data map even when proven empty; unknown synthetic names redact to their declared container; secret exemptions only at declared validated locations. Conformance to approved FR text, no gate reopened.
+- 2026-12-21 — T084 implemented (d4b42b83): restart continuity witness required for admission, unfreeze, cancellation markers and foreign unfinished runs; quarantine once per version; no deployed verifier until #250. Evidence: tools controller+control suite 238 passed; backend test_synthetic_azure.py 55 passed; mutation probes (proof check disabled -> 16 Azure faults fail; deny gate removal, escalation dedupe and late recheck each caught).
