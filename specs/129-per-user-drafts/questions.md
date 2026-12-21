@@ -2,210 +2,70 @@
 feature: 129-per-user-drafts
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
-# Open questions: analyze round 5
+# Answered questions: analyze round 5
 
-The agent paused because these decisions need a human. Answer them from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
+Every pass 5 question is answered. The agent applied the answers to the
+design artifacts and runs the next analysis pass. Nothing is implemented, and
+these answers are not approval.
 
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot Q1: A, Q2: A, Q3: B`.
-- **In a live agent session**, answer in chat when the agent asks.
-
-`yes` or `recommended` accepts the recommended option. You can also answer in
-your own words in ten words or fewer. Write `accept Qn: <reason>` to accept a
-LOW or MEDIUM finding as a known risk.
+## History: answered analysis pass 5
 
 Pass 5 analyzed the FR-009 design-only revision at
-[b969d3fe](https://github.com/PerfectThymeTech/allegro/commit/b969d3fe77b546b041db5ad5eb442d521ae676a0),
-after your pass 4 answers were applied. It found two HIGH and six MEDIUM
-problems, each checked against today's code. Nothing is implemented.
+[b969d3fe](https://github.com/PerfectThymeTech/allegro/commit/b969d3fe77b546b041db5ad5eb442d521ae676a0)
+and posted its questions at [0c866c17](https://github.com/PerfectThymeTech/allegro/commit/0c866c172888a8a09e8feaab2fe1f2fff42bbf94).
+[@marvinbuss answered](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581) Q1–Q8 with A. The answers changed only the plan,
+its supporting artifacts and tasks T016–T021, not the specification.
 
-- **After you answer,** the agent applies your choices and runs pass 6.
-- **Once a pass is clean,** the [independent security review](plan.md#security-review-before-approval-not-deferred)
-  of the FR-009 delta is recorded at that exact revision, and only then is the
-  approval question asked.
-- **These answers are not approval.**
-
-## Q1: Owner and actor check in host recovery
+### Pass 5 Q1: Owner and actor check in host recovery
 
 **Question:** Should the host's receipt read bind the receipt to its owner and actor, instead of skipping that check? (H1, HIGH)
 
-Why it matters: the plan skips the check for a reason that isn't true, and the
-security review would be asked to accept a gap that doesn't need to exist.
+**Answered A:** the host read binds `stored.owner` to `owner_key` of the host's environment, the host's tenant and `receipt.actor_ref`, and checks the index entry's owner digest. A mismatch emits `conflict` without acknowledging (plan step 3.1, data-model.md, T016, regression 4). The omission left the threat model, and the review question became "the host-side identity binding".
 
-- **The plan says:** the host read "skips the session owner and actor
-  comparison, which needs a request scope" ([mechanism step 3.1](plan.md#mechanism),
-  threat model, review questions).
-- **The code says:** [`owner_key`](../../code/management/management_app/adapters/draft_repository.py)
-  hashes only the environment, tenant and actor, and `command()` compares
-  `stored.owner` and `receipt.actor_ref` with them. The host knows its
-  environment and tenant, and the receipt carries the actor, so no request is
-  needed.
-- **The risk:** a receipt whose actor disagrees with its owner, the existing
-  `foreign` fault in [test_audit_privacy.py](../../code/management/tests/integration/test_audit_privacy.py),
-  is rejected on the owner path but would be delivered by the host under the
-  wrong actor.
-
-**Recommended:** Option A: the host gets the same identity binding as the owner path, and the threat model loses a residual risk.
-
-| Option | Description |
-| --- | --- |
-| A | In plan step 3.1, data-model.md and T016: the host read checks that `stored.owner` equals `owner_key` of the host's environment, the host's tenant and `receipt.actor_ref`, and that the index entry's owner digest matches. A mismatch emits `conflict` without acknowledging. Add this to regression 4 or 9, drop the omission from the threat model, and replace its review question with "the host-side identity binding". |
-| B | Keep the omission, correct its stated reason, and keep it as an explicit security review question. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q2: Capacity error through the draft handlers
+### Pass 5 Q2: Capacity error through the draft handlers
 
 **Question:** How should the capacity error pass the draft repository's own error handlers, so a refused mutation is never treated as an uncertain commit? (H2, HIGH)
 
-Why it matters: as planned, a refused save or publish can turn into an
-uncertain-commit 503 or a 409 with no `overload`, and regression 6 can't pass.
+**Answered A:** `draft_repository.py` joined T017. Its publish and commit handlers re-raise the capacity error before any recheck or reconciliation, and regression 6 tests save, discard, update and publish refusals end to end.
 
-- **The plan covers one wrapper:** the publish wrapper in
-  `configuration_repository.py` re-raises the capacity error unchanged.
-- **Two more handlers sit above it** in [draft_repository.py](../../code/management/management_app/adapters/draft_repository.py):
-  `publish` catches `RuntimeError`, and the save path catches
-  `OSError, RuntimeError`. Both reconcile by operation ID, and with no
-  receipt, reconciliation raises `draft_receipt_unavailable` or `DraftConflict`.
-- **T017's file list** doesn't include `draft_repository.py`.
-
-**Recommended:** Option A: refusals stay observable whatever the error's base class, and each handler is tested.
-
-| Option | Description |
-| --- | --- |
-| A | In plan.md (Admission), data-model.md and T017: add `draft_repository.py`; both handlers re-raise the capacity error before reconciling; test save, discard, update and publish refusals end to end with exactly one `overload` and no reconciliation. |
-| B | Require the capacity error to derive from none of `RuntimeError`, `OSError` or `CosmosBatchOperationError`, state that in the plan, and test each mutation. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q3: T018 documents recovery before the fixtures run it
+### Pass 5 Q3: T018 documents recovery before the fixtures run it
 
 **Question:** Which task should rewrite the runbook's recovery introduction and its `pending` and `backlog` row? (D2, MEDIUM)
 
-Why it matters: T018 builds the task but doesn't start it; the fixtures start
-it only in T019. At T018's push, the runbook would describe recovery that no
-fixture runs.
+**Answered A:** the runbook introduction and the `pending` and `backlog` row moved from T018 to T019. T018's new rows say the task emits them once a fixture starts it.
 
-- **T018 rewrites** "no runtime recovery job" as the in-process fixtures'
-  bounded recovery, and makes the `pending` and `backlog` row stop depending
-  on the owner reloading ([Docs plan](plan.md#documentation-and-runbook-changes-planned), T018).
-- **T019 starts** the task in the fixtures.
-
-**Recommended:** Option A: each push documents only what it activates; T018's alert rows stay, as decided in F5 A.
-
-| Option | Description |
-| --- | --- |
-| A | Move the introduction rewrite and the `pending` and `backlog` row rewrite from T018 to T019. T018's new rows say the recovery task emits them when a fixture starts it. |
-| B | Move the fixture start from T019 into T018, leaving T019 with the teardown, its tests and docs. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q4: Where the fixtures start the task
+### Pass 5 Q4: Where the fixtures start the task
 
 **Question:** Which fixtures should start and stop the recovery task, and on which event loop? (C3, MEDIUM)
 
-Why it matters: T019 can't be built as written.
+**Answered A:** `draft_api` starts and stops the task through the lifespan of the app it creates, on the TestClient's portal loop. `draft_store` and the recovery fixtures run it in the scenario's own `asyncio.run`, and `draft_environments` gets no task. `compose_synthetic_drafts` returns the task unstarted, because the browser host also calls it.
 
-- **`draft_environments`** in [conftest.py](../../code/management/tests/conftest.py)
-  builds only plain environments with a `ContainerDouble`: no repository,
-  writer, sink or app. Non-draft tests also use it.
-- **The event loop isn't named.** The partition's lock is an `asyncio.Lock`,
-  and the contract tests drive the app through the TestClient's portal loop.
-  A task started on another loop would fail on that lock.
-
-**Recommended:** Option A: the task runs where the app and partition already live.
-
-| Option | Description |
-| --- | --- |
-| A | In plan.md (Where recovery runs, Teardown) and T019: start and stop the task in `draft_api` in `tests/contract/test_drafts.py` through the app lifespan, on the portal loop, and in the integration fixtures in `tests/integration/test_drafts.py` on the test's own loop. `draft_environments` gets no task. |
-| B | Same fixtures as A, but start the task explicitly in each fixture with a helper instead of through the lifespan. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q5: Existing tests that leave receipts pending
+### Pass 5 Q5: Existing tests that leave receipts pending
 
 **Question:** How should existing tests that leave a receipt pending behave once T019's teardown fails on a pending count? (C4, MEDIUM)
 
-Why it matters: T019 would break tests outside its file list.
+**Answered A:** the modules that reuse `draft_api` joined T019. A test that deliberately leaves a receipt pending or undeliverable carries a `teardown_pending` marker, registered in `pyproject.toml`; all others must tear down clean.
 
-- **Shared fixture:** `draft_api` is also used by [test_audit_privacy.py](../../code/management/tests/integration/test_audit_privacy.py),
-  [test_configuration_publication.py](../../code/management/tests/integration/test_configuration_publication.py)
-  and `test_configuration_persistence.py`.
-- **Sink left down:** the publication test ends with the sink offline and a
-  publish receipt pending.
-- **Undeliverable receipts:** the `malformed` and `foreign` faults leave a
-  receipt that conflicts until its one-hour deadline. Restoring the sink
-  doesn't help, so "restore the sink" can't apply.
-
-**Recommended:** Option A: every test states its teardown outcome, and nothing is suppressed.
-
-| Option | Description |
-| --- | --- |
-| A | Add these modules to T019. Tests that leave a receipt pending, or undeliverable, assert `teardown_pending` explicitly through a fixture marker; all others must tear down clean. |
-| B | Add these modules to T019 and change each test to restore the sink or remove its faulty receipt before teardown. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q6: One clock for timeouts and deadlines
+### Pass 5 Q6: One clock for timeouts and deadlines
 
 **Question:** Which clock drives the schedule, the timeouts and the cutoff, and how do the tests control it? (A2, MEDIUM)
 
-Why it matters: the 3600 s and 64 s regressions would either run in real time
-or can't be written, and the cutoff proof assumes two clocks agree.
+**Answered A:** one injected clock with `now`, `sleep` and `timeout`, sharing the repository's clock, drives the schedule, timeouts and cutoff. Regressions 2, 3, 11 and 13 run on it.
 
-- **The plan uses loop time:** `asyncio.timeout(B)`, `asyncio.timeout(t)` and
-  the `T0 + kP` schedule.
-- **The fixtures use a manual clock:** `Environment.clock` returns a `now`
-  that tests advance by hand, and the store's deadline checks use it.
-- **No virtual-time loop** is in the project's dependencies.
-
-**Recommended:** Option A: one injected clock keeps deadlines, timeouts and schedule consistent without a new dependency.
-
-| Option | Description |
-| --- | --- |
-| A | In plan.md (Parameters, Cutoff, Mechanism) and T018: inject one clock with `now`, `sleep` and `timeout`, shared with the repository's clock. State that the cutoff proof assumes this single clock, and drive regressions 2, 3, 11 and 13 with it. |
-| B | Add a virtual-time event loop for these tests as a development dependency, and keep `asyncio.timeout`. |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q7: Delivery bound at the deadline edge
+### Pass 5 Q7: Delivery bound at the deadline edge
 
 **Question:** Should the six-minute delivery guarantee state the exact window it covers? (A1, MEDIUM)
 
-Why it matters: the [guarantee](plan.md#guarantees-and-limits) is false in
-its last seconds and silent about two exceptions.
+**Answered A:** the guarantee covers a receipt with no `conflict`, for any window that starts after its commit and ends by `floor(deadline) − t`. Regression 9 tests that edge.
 
-- **The plan says:** a receipt is delivered by `a + 360 s` for any window
-  `[a, a + 360 s]` "that ends before its deadline".
-- **The start rule** forbids an attempt once `floor(deadline) − now < t`, so
-  an attempt due in the last 2 to 3 s never starts.
-- **Two cases are missing:** the window must start after the commit, and a
-  receipt that conflicts is never delivered.
-
-**Recommended:** Option A: the guarantee then matches the mechanism and SC-006 without changing either.
-
-| Option | Description |
-| --- | --- |
-| A | Reword the guarantee: for a receipt with no `conflict`, any window `[a, a + 360 s]` with `a` after the commit and `a + 360 s ≤ floor(deadline) − t`. Add that edge to regression 9. |
-| B | Keep the wording and add a note that the last `t + 1` seconds and conflicting receipts are excluded. |
-| C | Accept as a known risk |
-| Short | Your own resolution (10 words or fewer) |
-
-## Q8: Security docs wording after the review
+### Pass 5 Q8: Security docs wording after the review
 
 **Question:** How should the shipped documentation describe the global capacity trade-off? (D3, MEDIUM)
 
-Why it matters: Phase 8 starts only after the security review and approval
-are recorded, yet T017 would ship `docs/security.md` text that calls the
-trade-off "pending the security review and approval". T021 already says "as
-decided by the security review and approval".
-
-**Recommended:** Option A: the design keeps "pending" until the decision, and the shipped docs state the decision.
-
-| Option | Description |
-| --- | --- |
-| A | In the plan's Docs plan and T017: the shipped docs cite the recorded security review decision and its reference. Keep "pending" only in plan.md, research.md and the threat model. |
-| B | Leave the docs wording to T021, which updates it after the decision. |
-| C | Accept as a known risk |
-| Short | Your own resolution (10 words or fewer) |
+**Answered A:** the shipped docs from T017 cite the recorded security review decision. "Pending" stays only in plan.md, research.md and the threat model.
 
 ## History: answered analysis pass 4
 

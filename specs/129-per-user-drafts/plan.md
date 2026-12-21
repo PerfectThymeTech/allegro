@@ -20,8 +20,9 @@ Use a local store and the existing Cosmos container double with synthetic
 records, clock, revocable authority and audit sink. Reopen the same test store
 across sessions; destroy it at teardown. No Azure client, real draft data,
 live entitlement or retention provider, schema migration or new dependency.
-Attribution recovery is one `asyncio` task in the synthetic host's event loop,
-driven by the fixture clock in tests.
+Attribution recovery is one `asyncio` task on the event loop of the fixture
+that starts it. One injected clock, shared with the repository's clock, drives
+its schedule, timeouts and cutoff.
 
 ```mermaid
 flowchart LR
@@ -110,10 +111,29 @@ revoked or absent owner therefore loses attribution at the audit deadline.
 This design keeps that owner path unchanged and adds a host path. Nothing here
 is implemented or approved.
 
-**Where recovery runs.** Only the in-process fixtures start the recovery task
-and check its teardown: `draft_environments` in `tests/conftest.py` and the
-draft fixtures in `tests/integration/` and `tests/contract/`. The browser host
-in `tests/editor_app.py` never starts it. `running_configuration_editor` in
+**Where recovery runs.** Only the in-process draft fixtures start the recovery
+task and check its teardown, each on the loop that already runs its app or
+partition ([answer Q4 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)):
+
+- **`draft_api`** in `tests/contract/test_drafts.py` starts and stops it
+  through the lifespan of the FastAPI app that the fixture itself creates, so
+  it runs on the TestClient's portal loop, the loop that serves the requests and
+  takes the partition's `asyncio.Lock`. The modules that reuse `draft_api`
+  inherit it: `tests/integration/test_drafts.py`,
+  `tests/integration/test_audit_privacy.py`,
+  `tests/integration/test_configuration_publication.py` and
+  `tests/integration/test_configuration_persistence.py`.
+- **`draft_store`** in `tests/integration/test_drafts.py`, and the fixtures of
+  the new `tests/integration/test_draft_recovery.py`, start it on the test's
+  own loop. Each of those scenarios runs under one `asyncio.run`, so the
+  fixture hands the scenario an async context that starts the task on entry
+  and runs teardown on exit. The fixture's finalizer fails a test that
+  started the task without completing teardown.
+- **`draft_environments`** in `tests/conftest.py` gets no task. It builds only
+  environments with a `ContainerDouble`, with no app, repository or sink, and
+  non-draft tests use it too.
+
+The browser host in `tests/editor_app.py` never starts the task. `running_configuration_editor` in
 `code/tools/scripts/smoke.py` stops that host by force through `owned_process`
 in `code/tools/scripts/ci.py`, so a final pass or teardown result could never
 be reported. This narrows the [Session 2026-12-21](spec.md#session-2026-12-21)
@@ -149,19 +169,29 @@ states the same boundary.
   finishes within `t`: its receipt read, publication metadata read, append
   and acknowledgement together.
 
+**One clock.** `compose_synthetic_drafts` injects one clock with `now`,
+`sleep` and `timeout`, and its `now` is the clock the repository already uses
+for deadlines ([answer Q6 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)).
+The schedule, the pass and attempt timeouts, the start rule and the
+store's cutoff all read that one clock, and every bound below assumes it. In
+the fixtures it is manual: advancing it moves `Environment.now` and wakes the
+sleeps and timeouts that have come due, so regressions 2, 3, 11 and 13 run in
+clock time, not real time, with no new dependency. Nothing in the task reads
+loop time.
+
 **Cutoff.** [`remaining_ttl`](../../code/management/management_app/services/audit.py)
 rejects a receipt once `int(now) >= int(deadline)`, so the store's effective
 cutoff is `floor(deadline)`, up to 1 s before the raw deadline. An attempt
 starts only when `floor(deadline) − now ≥ t`. Since the attempt is cut off at
-`t`, every call it completes lands before the cutoff.
+`t` on the same clock, every call it completes lands before the cutoff.
 
 ### Mechanism
 
 1. **Schedule.** One task per in-process host. It runs a pass at host start (`T0`), then
-   one at each `T0 + kP`. The first pass does not block readiness. Each pass
-   runs under `asyncio.timeout(B)`. A pass that reaches `B` is cut off and
-   emits `overrun`. A tick that arrives while a pass is still running is
-   skipped, which also emits `overrun`.
+   one at each `T0 + kP` on the injected clock. The first pass does not block
+   readiness. Each pass runs under the clock's `timeout(B)`. A pass that
+   reaches `B` is cut off and emits `overrun`. A tick that arrives while a
+   pass is still running is skipped, which also emits `overrun`.
 2. **Snapshot.** Read at most `C` pending operation IDs across owners from the
    partition's pending index, ordered by `(audit_deadline, operation_id)`.
    - The index holds metadata only: an operation ID and a deadline per owner
@@ -169,11 +199,17 @@ starts only when `floor(deadline) − now ≥ t`. Since the attempt is cut off a
      because `command()` already rejects such receipts.
    - If the snapshot fails, emit `unavailable` and end the pass.
 3. **Attempt.** Take each snapshotted receipt in order. Start an attempt only
-   when `floor(deadline) − now ≥ t`. Each attempt runs under
-   `asyncio.timeout(t)`, which bounds all of its steps together:
+   when `floor(deadline) − now ≥ t`. Each attempt runs under the clock's
+   `timeout(t)`, which bounds all of its steps together:
    1. A host-scoped receipt read checks the record's ID, operation, outcome,
-      retention and deadline, exactly as `command()` does. It skips the
-      session owner and actor comparison, which needs a request scope.
+      retention and deadline, exactly as `command()` does. It also binds the
+      receipt to its owner and actor, as the owner path does, with no request
+      scope ([answer Q1 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)):
+      `stored.owner` must equal [`owner_key`](../../code/management/management_app/adapters/draft_repository.py)
+      of the host's environment reference, the host's tenant and
+      `receipt.actor_ref`, and the snapshotted index entry's owner digest must
+      equal `stored.owner`. A mismatch emits `conflict` without
+      acknowledging.
    2. For a publish, a host-only metadata read on the `SyntheticPartition`
       returns only the committed revision's `id`, `createdAt` and
       `createdBy`, which is all the [publish record](../../code/management/management_app/services/audit.py)
@@ -223,8 +259,14 @@ creates a new `draft-command-v1-` receipt.
 - **Publish keeps the type:** the publish wrapper in
   [configuration_repository.py](../../code/management/management_app/adapters/configuration_repository.py)
   turns other batch failures into `configuration_store_unavailable`, but it
-  re-raises the capacity error unchanged. A refused publish is therefore
-  counted as `overload` exactly once, never as an uncertain commit.
+  re-raises the capacity error unchanged.
+- **The draft handlers keep it too** ([answer Q2 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)):
+  in [draft_repository.py](../../code/management/management_app/adapters/draft_repository.py),
+  the publish handler that catches `RuntimeError` and the commit handler
+  that catches `OSError` and `RuntimeError` both re-raise the capacity error
+  before they recheck or reconcile. A refused save, discard, update or
+  publish is therefore counted as `overload` exactly once, never as an
+  uncertain commit, a `draft_receipt_unavailable` 503 or a `DraftConflict`.
 - **The count never exceeds 24**, since it is checked and incremented under
   the same lock.
 - **Precondition failures keep today's 409 outcome.** A retry of a committed
@@ -260,8 +302,12 @@ A mismatch emits `conflict` and is never acknowledged.
 - No attempt starts unless `floor(deadline) − now ≥ t`, so none runs past the
   store's cutoff.
 
-**Under S, I and A:** a receipt is delivered by `a + 360 s` for any window
-`[a, a + 360 s]` that ends before its deadline.
+**Under S, I and A:** for a receipt that never yields `conflict`, an attempt
+completes on it within any window `[a, a + 360 s]` that starts after its
+commit and satisfies `a + 360 s ≤ floor(deadline) − t`. The receipt is
+therefore delivered by `a + 360 s` ([answer Q7 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)).
+A receipt that conflicts is never delivered and stays pending until its
+deadline, as today.
 
 **Unconditionally:**
 
@@ -282,7 +328,8 @@ A mismatch emits `conflict` and is never acknowledged.
 
 ### Teardown and rollback
 
-Teardown runs three bounded steps, at most 2 + 60 + 2 = 64 s in total:
+Teardown runs three bounded steps, at most 2 + 60 + 2 = 64 s in total on the
+injected clock:
 
 1. Cancel the periodic task, waiting at most `t` for an in-flight attempt.
 2. Run one final pass, bounded by `B`.
@@ -294,15 +341,25 @@ Act on the result:
 - **Above zero:** emit `teardown_pending` with the count.
 - **Unreadable:** emit `teardown_unknown`.
 
-Dispose of the partition and sink in a `finally` block, then fail the test for
-`teardown_pending` or `teardown_unknown`. No task outlives the host.
+Dispose of the partition and sink in a `finally` block, then compare the
+outcome with the test's expectation. No task outlives the host.
 
-- **In-process fixtures** run this teardown and fail their own finalizer.
+- **In-process fixtures** run this teardown and fail their own finalizer:
+  `draft_api` at lifespan shutdown on the portal loop, and `draft_store` and
+  the recovery fixtures when the scenario leaves its async context.
+- **Expected outcome** ([answer Q5 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)):
+  a test that deliberately leaves a receipt pending or undeliverable carries
+  the `teardown_pending` marker, registered in
+  `code/management/pyproject.toml` because markers are strict. Such a test
+  fails unless the outcome is `teardown_pending`. Every other test fails
+  unless the outcome is `teardown_clean`. `teardown_unknown` always fails.
+  This covers, for example, the publication test that ends with the sink
+  offline, and the `malformed` and `foreign` faults in
+  `test_audit_privacy.py`, which stay in `conflict` until their deadline.
+  Nothing is suppressed, and data is disposed of in every case.
 - **The browser host** has no recovery task and no teardown result, because
   it [never starts the task](#fr-009-synthetic-attribution-recovery). The
   harness stops it by force, and its in-memory data ends with the process.
-- **Tests that simulate a sink outage** restore the sink before teardown or
-  assert the teardown outcome explicitly. None may suppress it.
 
 To roll back, remove the task, the admission check and the fixture start and
 stop. Behavior returns to owner-only recovery. Records already written stay
@@ -327,7 +384,7 @@ alerts carry none.
 | Disclosure through the cross-owner index snapshot | Host-only. The index holds operation IDs and deadlines; owner digests never leave storage. Never returned to users. | Confirm that user responses keep their shape and owner data, excluding the fresh `operation` value |
 | Disclosure through the capacity refusal | It reveals one bit, "store at capacity", through the generic 503 shared with every other unavailability. No count, owner or operation is disclosed. | The bit is inherent to a global limit. Review whether timing reveals more. |
 | One owner's backlog denying everyone's new work | Global admission applies to the synthetic host only, as decided in [Session 2026-12-21](spec.md#session-2026-12-21). It is bounded by sink recovery, alerted by `overload`, and never refuses a retry of a committed action. | An availability risk, not a confidentiality one: a known trade-off pending this review and approval |
-| Tampered, forged or duplicate receipts | Outbox records are written only by the guarded batch, together with their mutation. The host revalidates identity and deadline. The sink uses create-or-read with an exact match; a mismatch is never acknowledged. Acknowledgement is ETag-conditional. | The host skips the session actor comparison, which needs a request scope. Review that partition integrity suffices. |
+| Tampered, forged or duplicate receipts | Outbox records are written only by the guarded batch, together with their mutation. The host revalidates identity and deadline, and binds each receipt to its owner and actor exactly as the owner path does: `stored.owner` must equal `owner_key` of the host's environment, the host's tenant and the receipt's actor, and the index entry's owner digest must match. A mismatch emits `conflict` and is never acknowledged. The sink uses create-or-read with an exact match; a mismatch is never acknowledged. Acknowledgement is ETag-conditional. | Review the host-side identity binding |
 | A revived or extended session | Recovery never uses, revalidates or extends a session or entitlement. The revoked owner still gets 401 or 403. | None expected |
 | Retention breach | No TTL renewal, no attempt unless `floor(deadline) − now ≥ t`, and expired receipts are not counted. | None expected |
 | Resource exhaustion | One task, a hard pass budget `B`, at most 24 attempts, skipped overlapping ticks, a 64 s teardown, and no orphaned task. | Event-loop stalls are surfaced, not bounded |
@@ -345,7 +402,7 @@ implementation is approved. The reviewer must not be the implementing agent.
   - the cross-owner index snapshot;
   - the host-only revision metadata read and its fail-closed cases;
   - the global admission side channel and denial of service;
-  - omitting the session actor comparison;
+  - the host-side identity binding;
   - content-free alerts;
   - exclusion from live composition.
 - **Record** the reviewer, revision, decision and any blocker resolutions on
@@ -363,34 +420,40 @@ leaves an alert without a runbook row ([answer Q1 A](https://github.com/PerfectT
 - **T017, admission:**
   - [Security](../../docs/security.md#personal-draft-isolation): the global
     capacity refusal, its one-bit disclosure and its availability trade-off,
-    pending the security review and approval;
+    citing the recorded security review decision and its reference. Phase 8
+    starts only after that decision, so the shipped docs state it; "pending"
+    stays only in this plan, research.md and the threat model
+    ([answer Q8 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581));
   - [Configuration guide](../../docs/configuration-guide.md#personal-drafts-in-the-disposable-host):
     "temporarily unavailable" means reload, then retry later; committed work
     is kept;
   - [Runbook](../../docs/runbooks/configuration-updates.md#personal-draft-recovery):
     an `overload` row.
 - **T018, host recovery:**
-  - Security: the host recovery privilege boundary, metadata-only snapshots
-    and revision reads, content-free alerts, and a summary of the threat model
-    above with its diagram;
+  - Security: the host recovery privilege boundary, its identity binding,
+    metadata-only snapshots and revision reads, content-free alerts, and a
+    summary of the threat model above with its diagram;
+  - Runbook: rows for `overrun`, `at_risk` and `unavailable`, and for
+    `teardown_clean`, `teardown_pending` and `teardown_unknown`
+    ([answer F5 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7917280370)).
+    Each row says the recovery task emits it once a fixture starts the task.
+- **T019, fixture start and teardown** ([answer Q3 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)):
   - Runbook: say that the in-process synthetic fixtures run their own bounded
     recovery, instead of "no runtime recovery job", and that no live job
-    exists; add rows for `overrun`, `at_risk` and `unavailable`, and for
-    `teardown_clean`, `teardown_pending` and `teardown_unknown`
-    ([answer F5 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7917280370));
-    rewrite the `pending` and `backlog` row so that it no longer depends on
-    the owner reloading.
-- **T019, teardown:**
-  - Runbook: the teardown contract and the rollback steps;
+    exists; rewrite the `pending` and `backlog` row so that it no longer
+    depends on the owner reloading; add the teardown contract, the
+    `teardown_pending` marker and the rollback steps;
   - [Testing](../../docs/testing.md#management-browser-suites): which fixtures
-    run recovery and fail on a pending or unknown teardown, and that the
-    browser host never starts recovery.
+    run recovery, on which loop, and fail on an unexpected or unknown
+    teardown, how a test declares `teardown_pending`, and that the browser
+    host never starts recovery.
 - **T021:** a final check that every link and fragment resolves and every
   diagram renders.
 
 ### Test plan
 
-All tests use synthetic records and a fake clock. Write them first and confirm
+All tests use synthetic records and the injected manual clock, which drives
+the schedule, the timeouts and the cutoff together. Write them first and confirm
 that each one fails before its implementation.
 
 | # | Case | Assertion |
@@ -398,16 +461,16 @@ that each one fails before its implementation.
 | 1 | No readers, revoked owner | A receipt committed during an outage is delivered, attributed to its owner, once the sink recovers 400 s before the deadline. The old session still gets 401 or 403, and no draft or marker is read. |
 | 2 | All attempts time out | 24 stalled receipts get exactly 24 attempts, and the pass ends within 60 s. The next pass starts at 300 s. |
 | 3 | Pass overrun | Stalled attempts plus scheduling overhead push the pass total past `B`: the pass is cut at `B` and emits `overrun`. The next tick stays on schedule. |
-| 4 | Poisoned head | The first receipt conflicts and is never acknowledged; the other 23 are delivered in the same pass. |
+| 4 | Poisoned head | The first receipt conflicts and is never acknowledged; the other 23 are delivered in the same pass. Conflicts include a receipt whose `stored.owner` differs from `owner_key` of the host's environment, the host's tenant and its `actor_ref`, and one whose index entry's owner digest differs from `stored.owner`. |
 | 5 | Partial attempt | The append succeeds and the acknowledgement times out: the receipt is not delivered. The next pass acknowledges it without writing a second record. |
-| 6 | Admission at capacity | With 24 pending, a new save, discard, update or publish from another owner gets 503 and exactly one `overload`, with no writes, against both `SyntheticPartition` and `ContainerDouble`. A refused publish keeps its typed error through the publish wrapper. A retry of a committed action is never refused for capacity: reconciliation returns its result, and a stale client retry keeps its 409. After one delivery, a new mutation succeeds. |
+| 6 | Admission at capacity | With 24 pending, a new save, discard, update or publish from another owner gets 503 and exactly one `overload`, with no writes, against both `SyntheticPartition` and `ContainerDouble`. End to end through the API, each refusal keeps its typed error through the publish wrapper and both `draft_repository.py` handlers: no recheck, no reconciliation, no `draft_receipt_unavailable` and no 409. A retry of a committed action is never refused for capacity: reconciliation returns its result, and a stale client retry keeps its 409. After one delivery, a new mutation succeeds. |
 | 7 | Restart with a full backlog | A new host attempts all 24 receipts in its first pass, at `T0`, without blocking readiness. |
 | 8 | Outage for the whole window | No attempt starts after `floor(deadline) − t`. With the index up, `at_risk` fires in the last 720 s; with it down, each failed snapshot emits `unavailable`. No TTL is renewed and nothing is claimed after deletion. |
-| 9 | Deadline edge | With less than `t` left before `floor(deadline)`, no attempt starts, including when the raw deadline still leaves `t`. An attempt started with exactly `t` left completes, and its acknowledgement is accepted. A host-recovered publish fetches no configuration graph, and a malformed revision yields `conflict` without acknowledgement. |
+| 9 | Deadline edge | With less than `t` left before `floor(deadline)`, no attempt starts, including when the raw deadline still leaves `t`. An attempt started with exactly `t` left completes, and its acknowledgement is accepted. A host-recovered publish fetches no configuration graph, and a malformed revision yields `conflict` without acknowledgement. A receipt committed before `a` is delivered by `a + 360 s` when `a + 360 s = floor(deadline) − t`, the latest window the guarantee covers. |
 | 10 | Concurrency | Both hosts share one partition and one audit sink on one event loop. A pass that runs concurrently with owner recovery, or with the other host's pass, produces one record and one acknowledgement. |
-| 11 | Teardown | Sink up: `teardown_clean`. Sink down: `teardown_pending`, and the test fails. Index down: `teardown_unknown`, and the test fails. The data is disposed of in every case, within 64 s. |
+| 11 | Teardown | Sink up: `teardown_clean`. Sink down: `teardown_pending`, and the test fails unless it carries the `teardown_pending` marker. A marked test that tears down clean also fails. Index down: `teardown_unknown`, and the test fails, marker or not. The data is disposed of in every case, within 64 s of clock time, in `draft_api` on the portal loop and in `draft_store` on the scenario's loop. |
 | 12 | Isolation and live parity | User reads do no cross-owner work. Their responses keep the same shape and owner data, excluding the fresh `operation` value. Alerts contain no content, actor or owner. Live composition has no task and no cap. The invariants are enforced, and the disabled-parity matrix still passes. |
-| 13 | Per-receipt timing | On a fake clock, with the sink down for the whole 3600 s window, every receipt records at least nine attempts, no gap above 360 s and no attempt after its cutoff. |
+| 13 | Per-receipt timing | On the manual clock, with the sink down for the whole 3600 s window, every receipt records at least nine attempts, no gap above 360 s and no attempt after its cutoff. |
 
 The editor message for a draft 503 is covered by state tests for save, update,
 publish and discard, alongside regression 6.
@@ -422,8 +485,11 @@ FR-009 recovery is split as follows:
 - the host task goes in `services/draft_recovery.py`;
 - the deadline-ordered index, the shared admission check and the host-only
   revision metadata read go in the synthetic partition;
-- `compose_synthetic_drafts` builds the task, and the in-process fixtures
-  start and stop it. The browser host never starts it.
+- `compose_synthetic_drafts` builds the task with the injected clock and
+  returns it unstarted. `draft_api` starts and stops it through its own app's
+  lifespan, and `draft_store` and the recovery fixtures run it inside the
+  scenario's loop. The browser host in `tests/editor_app.py` also calls
+  `compose_synthetic_drafts`, so nothing in the builder starts the task.
 
 Exercise through `code/management/tests/` and document editing, boundaries
 and recovery in `docs/` alongside implementation.

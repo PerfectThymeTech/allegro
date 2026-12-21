@@ -89,8 +89,10 @@ modify a draft during recovery.
 
 FR-009 adds four host-only metadata structures and reads to the synthetic
 partition and no new record type. See the [plan](plan.md#fr-009-synthetic-attribution-recovery)
-for timing. Only the in-process fixtures start the recovery task; the browser
-host never does.
+for timing. Only the in-process draft fixtures start the recovery task, on the
+loop that runs their app or scenario; the browser host never does. One
+injected clock, shared with the repository, drives the schedule, timeouts and
+cutoff.
 
 - **Pending index.** For each owner digest, the partition records each
   unacknowledged receipt's operation ID and audit deadline, under the batch
@@ -103,12 +105,18 @@ host never does.
   batch implementation (the partition's and the `ContainerDouble` test
   double's) after its preconditions pass, refuses a batch that would create a
   new receipt while the count is 24 or more. It raises a typed capacity error
-  before any write, and the publish wrapper re-raises that error unchanged.
-  Other batches are unaffected.
+  before any write. The publish wrapper and both draft repository handlers,
+  for publish and for commits, re-raise that error unchanged before any
+  recheck or reconciliation ([answer Q2 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)). Other batches are
+  unaffected.
 - **Host-scoped receipt read.** This read checks the receipt's ID, operation,
-  outcome, retention and deadline, exactly as the owner's read does. It omits
-  the session owner and actor comparison and returns metadata only. It never
-  reads a draft, marker or view.
+  outcome, retention and deadline, exactly as the owner's read does. It binds
+  the receipt to its owner and actor without a session: `stored.owner` must
+  equal `owner_key` of the host's environment reference, the host's tenant and
+  `receipt.actor_ref`, and the index entry's owner digest must equal
+  `stored.owner` ([answer Q1 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)). A mismatch is a `conflict` and is
+  never acknowledged. The read returns metadata only and never reads a draft,
+  marker or view.
 - **Revision metadata read.** For a publish, a host-only read returns only the
   committed revision's `id`, `createdAt` and `createdBy`, the fields the
   publish record uses. It never fetches or validates a configuration graph.

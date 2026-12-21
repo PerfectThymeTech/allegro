@@ -47,7 +47,7 @@ seed attempts separately from post-initialization marker loss.
 
 ## Attribution recovery
 
-Use the in-process synthetic fixtures with a fake clock and a controllable
+Use the in-process synthetic fixtures with the injected manual clock and a controllable
 audit sink and partition ([FR-009](spec.md#functional-requirements)). The
 browser host never starts recovery, so these checks run only in-process. Run
 the regression cases from the [test plan](plan.md#test-plan):
@@ -65,7 +65,7 @@ Then check the following:
 - **Pass bounds.** A pass of 24 stalled receipts ends within 60 s, and
   attempts continue past a failure.
 - **Capacity.** The 25th new mutation gets 503 and exactly one `overload`,
-  in both test stores. A retry of a committed action is never refused for
+  in both test stores, with no reconciliation or 409. A retry of a committed action is never refused for
   capacity: reconciliation returns its result, and a stale client retry keeps
   its 409. Editors see "temporarily unavailable" with reload guidance.
 - **Expiry.** No attempt starts unless `floor(deadline) − now ≥ 2 s`.
@@ -73,8 +73,10 @@ Then check the following:
   receipt records at least nine attempts and no gap above 360 s.
 - **Teardown:**
   - A clean store passes.
-  - A store with pending receipts, or an unreadable index, fails the test.
-  - Synthetic data is disposed of in every case, within 64 s.
+  - A store with pending receipts fails the test unless the test carries the
+    `teardown_pending` marker; a marked test that ends clean also fails.
+  - An unreadable index always fails the test.
+  - Synthetic data is disposed of in every case, within 64 s of clock time.
 - **Live composition** builds no task and no cap.
 
 Record the counts and alert codes only. Never record content or identity.

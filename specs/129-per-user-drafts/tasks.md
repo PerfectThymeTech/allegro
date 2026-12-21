@@ -105,51 +105,59 @@ without a runbook row.
   - pruning of expired entries under the batch lock;
   - a global count of unexpired entries;
   - a host-only snapshot of at most 24 IDs, ordered by `(deadline, operation ID)`;
-  - a host-scoped receipt read that validates the ID, operation, outcome, retention and deadline without a session scope;
+  - a host-scoped receipt read that validates the ID, operation, outcome, retention and deadline without a session scope, and binds identity as the owner path does: `stored.owner` equals `owner_key` of the host's environment reference, the host's tenant and `receipt.actor_ref`, and the index entry's owner digest equals `stored.owner`;
   - a host-only revision metadata read that returns only a committed revision's `id`, `createdAt` and `createdBy`, and fails closed for anything else.
 
-  **Test**: owner reads and responses are unchanged. Expired receipts are neither counted nor returned. The snapshot contains metadata only, and the host read never touches a draft, marker or view. The revision metadata read never fetches or validates a configuration graph, and returns nothing for a malformed ID, a missing revision or an invalid field.
+  **Test**: owner reads and responses are unchanged. Expired receipts are neither counted nor returned. The snapshot contains metadata only, and the host read never touches a draft, marker or view. The revision metadata read never fetches or validates a configuration graph, and returns nothing for a malformed ID, a missing revision or an invalid field. A receipt whose owner, actor or index digest disagrees, including the `foreign` fault in `tests/integration/test_audit_privacy.py`, is rejected by the host read.
 - [ ] T017 [US3] Test regression 6 first in `tests/contract/test_drafts.py`, `tests/integration/test_draft_recovery.py` and `tests/integration/test_configuration_persistence.py`, and the editor message in the new `tests/unit/test_draft_state.py`. Then add admission (FR-009):
   - one shared pre-commit check on `SyntheticPartition` in `management_app/adapters/configuration_repository.py`, called after the existing preconditions and only for batches that create a new receipt, by both `SyntheticPartition._batch` and the `ContainerDouble._batch` override in `tests/integration/test_configuration_persistence.py`;
   - a typed capacity error that the publish wrapper in the same file re-raises unchanged instead of `configuration_store_unavailable`;
+  - in `management_app/adapters/draft_repository.py`, the publish handler that catches `RuntimeError` and the commit handler that catches `OSError` and `RuntimeError` re-raise the capacity error before any recheck or reconciliation;
   - in `management_app/api/drafts.py`, map that error to the existing 503 problem (`configuration_unavailable`) and emit exactly one `overload` per refused mutation, added to `draft_alert` in `management_app/observability.py`;
   - in `management_app/state/drafts.py`, `management_app/state/configuration_editor.py` and `management_app/state/settings.py`, show one message for any draft 503, for example "Temporarily unavailable. Reload to check saved changes, then try again.";
-  - in `docs/security.md`, the global capacity refusal, its one-bit disclosure and its availability trade-off; in `docs/configuration-guide.md`, what "temporarily unavailable" means; in `docs/runbooks/configuration-updates.md`, an `overload` row.
+  - in `docs/security.md`, the global capacity refusal, its one-bit disclosure and its availability trade-off, citing the recorded security review decision and its reference; in `docs/configuration-guide.md`, what "temporarily unavailable" means; in `docs/runbooks/configuration-updates.md`, an `overload` row.
 
   **Test**:
   - With 24 receipts pending, any owner's save, discard, update or publish gets 503 and exactly one `overload`, writes nothing and reveals no count or owner, against both `SyntheticPartition` and `ContainerDouble`.
-  - A refused publish surfaces as the capacity error, never as an uncertain commit.
+  - End to end through the API, a refused save, discard, update and publish each surface as the capacity error through every wrapper and handler, with exactly one `overload`, no recheck or reconciliation, and never an uncertain commit, `draft_receipt_unavailable` or 409.
   - A retry of a committed action is never refused for capacity: reconciliation returns its result, a stale client retry keeps its 409, and audit-pending success is unchanged.
   - The count never exceeds 24 under concurrent batches, and one delivery frees capacity.
   - Save, update, publish and discard each show the one message on a draft 503.
 
   **Docs**: links resolve and every new alert reason has a runbook row.
-- [ ] T018 [US3] Test regressions 1–5, 7–10 and 13 first in `tests/integration/test_draft_recovery.py`, using a fake clock. Then add the host task in the new `management_app/services/draft_recovery.py` (FR-009), built but not started by `compose_synthetic_drafts` in `management_app/composition.py`. The builder must refuse parameters that break the invariants.
+- [ ] T018 [US3] Test regressions 1–5, 7–10 and 13 first in `tests/integration/test_draft_recovery.py`, using the injected manual clock. Then add the host task in the new `management_app/services/draft_recovery.py` (FR-009), built and returned unstarted by `compose_synthetic_drafts` in `management_app/composition.py`, which the browser host also calls. The builder must refuse parameters that break the invariants.
+  - Inject one clock with `now`, `sleep` and `timeout`, whose `now` is the repository's clock. The schedule, the pass and attempt timeouts and the start rule use only that clock, never loop time.
   - Each attempt runs its receipt read, revision metadata read (for a publish), append and acknowledgement together under one 2 s timeout, and starts only when `floor(deadline) − now ≥ 2 s`.
   - For a publish, use the T016 revision metadata read, never `read_revision`.
   - Extend `draft_alert` with the fixed pass and teardown reasons and a bounded count, keeping `pending`, `backlog`, `conflict`, `denied` and `overload`.
   - The task never calls `access` and never renews a TTL. It acknowledges only exact records, conditionally on the ETag.
-  - In `docs/security.md`, add the host recovery boundary, metadata-only snapshots and revision reads, content-free alerts, and the FR-009 threat model summary with its diagram.
-  - In `docs/runbooks/configuration-updates.md`, replace "no runtime recovery job" with the in-process fixtures' bounded recovery and state that no live job exists; add rows for `overrun`, `at_risk` and `unavailable`, and for `teardown_clean`, `teardown_pending` and `teardown_unknown`; and rewrite the `pending` and `backlog` row so that it no longer depends on the owner reloading.
+  - In `docs/security.md`, add the host recovery boundary, its identity binding, metadata-only snapshots and revision reads, content-free alerts, and the FR-009 threat model summary with its diagram.
+  - In `docs/runbooks/configuration-updates.md`, add rows for `overrun`, `at_risk` and `unavailable`, and for `teardown_clean`, `teardown_pending` and `teardown_unknown`, each saying the recovery task emits it once a fixture starts the task. Leave the introduction and the `pending` and `backlog` row to T019.
 
   **Test**:
   - Delivery works without readers, and the revoked session still gets 401 or 403.
   - Every pass ends within 60 s, and attempts continue after failures. A pass whose stalled attempts plus overhead exceed 60 s is cut at 60 s and emits `overrun`.
   - No attempt starts unless `floor(deadline) − now ≥ 2 s`, including when the raw deadline still leaves 2 s; an attempt started with exactly 2 s left is acknowledged.
   - A host-recovered publish fetches no configuration graph, and a malformed revision yields `conflict` without acknowledgement.
+  - A receipt whose owner, actor or index digest disagrees yields `conflict` without acknowledgement, and later receipts are still delivered.
+  - A receipt committed before `a` is delivered by `a + 360 s` when `a + 360 s = floor(deadline) − 2 s`.
   - `overrun`, `at_risk` and `unavailable` fire as planned.
   - A partial attempt is completed without a duplicate record.
   - With both hosts on one partition and one audit sink on one event loop, concurrent passes and owner recovery produce one record and one acknowledgement.
   - With the sink down for the whole 3600 s window, every receipt records at least nine attempts, no gap above 360 s and no attempt after its cutoff.
 
   **Docs**: links resolve, the diagram renders, and every new alert reason has a runbook row.
-- [ ] T019 [US3] Test regression 11 first. Then start and stop the task in the in-process fixtures only: `tests/conftest.py` `draft_environments` and the draft fixtures in `tests/integration/test_drafts.py` and `tests/contract/test_drafts.py`. The browser host in `tests/editor_app.py` never starts it, and `code/tools/scripts/smoke.py` is unchanged. Existing sink-outage tests restore the sink or assert the teardown outcome; none suppress it.
-  - In `docs/runbooks/configuration-updates.md`, add the teardown contract and the rollback steps.
-  - In `docs/testing.md`, name the fixtures that run recovery and fail on a pending or unknown teardown, and keep the statement that the browser host never starts recovery.
+- [ ] T019 [US3] Test regression 11 first. Then start and stop the task in the in-process draft fixtures only:
+  - `draft_api` in `tests/contract/test_drafts.py`, through the lifespan of the FastAPI app it creates, on the TestClient's portal loop;
+  - `draft_store` in `tests/integration/test_drafts.py` and the fixtures in `tests/integration/test_draft_recovery.py`, through an async context that the scenario enters inside its own `asyncio.run`; the finalizer fails a test that started the task without completing teardown;
+  - `draft_environments` in `tests/conftest.py` gets no task. The browser host in `tests/editor_app.py` never starts it, and `code/tools/scripts/smoke.py` is unchanged.
+  - Register a `teardown_pending` marker in `code/management/pyproject.toml`. Every test that uses `draft_api`, including those in `tests/integration/test_drafts.py`, `tests/integration/test_audit_privacy.py`, `tests/integration/test_configuration_publication.py` and `tests/integration/test_configuration_persistence.py`, either tears down clean or carries the marker because it deliberately leaves a receipt pending or undeliverable, such as the sink left offline or the `malformed` and `foreign` faults. None suppress the outcome.
+  - In `docs/runbooks/configuration-updates.md`, replace "no runtime recovery job" with the in-process fixtures' bounded recovery and state that no live job exists; rewrite the `pending` and `backlog` row so that it no longer depends on the owner reloading; and add the teardown contract, the marker and the rollback steps.
+  - In `docs/testing.md`, name the fixtures that run recovery and the loop each uses, say that they fail on an unexpected or unknown teardown, explain the marker, and keep the statement that the browser host never starts recovery.
 
   **Test**:
-  - Clean teardown passes; a pending or unknown count fails.
-  - Synthetic data is disposed of in every case, within 64 s.
+  - Clean teardown passes. A pending count fails unless the test carries the marker, and a marked test that ends clean fails. An unknown count always fails.
+  - Synthetic data is disposed of in every case, within 64 s of clock time.
   - No task outlives its host, and the browser host's composition starts no recovery task.
 
   **Docs**: links resolve.

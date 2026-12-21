@@ -99,6 +99,12 @@ retention minimum, every receipt is attempted at least nine times:
   the whole configuration graph for three metadata fields.
 - **Recovery in the browser host:** its harness stops it by force, so a final
   pass or teardown result could never be reported.
+- **Skipping the owner and actor check on host reads:** `owner_key` needs only
+  the environment, tenant and actor, which the host and receipt supply, so
+  the host binds identity exactly as the owner path does ([answer Q1 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)).
+- **Loop time for timeouts and the schedule:** the store's deadlines use the
+  repository's clock, so one injected clock drives both, and tests advance it
+  without a virtual-time loop dependency ([answer Q6 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7919040581)).
 
 **Known trade-off, pending the security review and approval:** the cap is
 global, so one owner's backlog during an outage refuses everyone's new
