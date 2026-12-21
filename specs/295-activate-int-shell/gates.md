@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -50,3 +50,5 @@ on the human's behalf.
 - 2026-12-21 — tasks created: five ordered test-first pushes covering FR-001–007; no implementation started.
 - 2026-12-21 — analyze passed after 1 pass; waiting for approval of design ebec4ae. FR-001–002: T001/T002/T004; FR-003–005: T001/T003/T004; FR-006–007: T002/T005. All 5 tasks mapped, both configuration fields covered by T002. No unresolved findings, accepted risks or deferred reviews. No authorization to implement or roll out.
 - 2026-12-21 — Approved for implementation by @marvinbuss in [PR #296](https://github.com/PerfectThymeTech/allegro/pull/296#issuecomment-7897353993): spec, compact plan and T001–T005 at ebec4aeb7f2a2185418e392d8151981c07efbdd9. One image, legacy by default, int-only opt-in. [Open rollout handoff #297](https://github.com/PerfectThymeTech/allegro/issues/297) for FR-006/007; no live work, access changes, deployment, activation or merge.
+- 2026-12-21 — implement session: T001 (Phase 1: Setup — one image)
+- 2026-12-21 — T001: first reproduced missing packaging and a conflicting Reflex workspace. Final ci.py quick and 24 startup tests passed. test_images.py passed (4 browser/host checks including 360, 768 and 1440 px; 5 image tests). Both route inventories present; default legacy rejected inactive page, metadata, JS and gzip requests with 404. audit_dependencies.py --images passed with two existing approved minimatch mirror gaps; 3 images, zero high/critical findings. Signed-in and reverse-selection proof remains in T003/T004. No environment change or live verification.

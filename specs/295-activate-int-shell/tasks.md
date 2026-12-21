@@ -6,7 +6,7 @@ untouched. Record observations in ledger history or the PR, never here.
 
 ## Phase 1: Setup — one image
 
-- [ ] T001 Package clean legacy and v2 exports (FR-001, FR-005). First extend `code/tools/tests/test_management_image.py` and `code/management/tests/unit/test_start.py` for both route inventories, missing/mixed content, label-free files and compressed origin rewriting. In `code/management/Dockerfile` and `code/management/management_app/{management_app,start}.py` implement [export isolation](contracts/release.md) with build-only registry selection, private manifests and only legacy mounted by default. Preserve pre-start legacy metadata for offline checks, non-root operation and the audited `build` target. Update `docs/containers.md`.
+- [X] T001 Package clean legacy and v2 exports (FR-001, FR-005). First extend `code/tools/tests/test_management_image.py` and `code/management/tests/unit/test_start.py` for both route inventories, missing/mixed content, label-free files and compressed origin rewriting. In `code/management/Dockerfile` and `code/management/management_app/{management_app,start}.py` implement [export isolation](contracts/release.md) with build-only registry selection, private manifests and only legacy mounted by default. Preserve pre-start legacy metadata for offline checks, non-root operation and the audited `build` target. Update `docs/containers.md`.
   Check: `ci.py quick`, `test_images.py` and `audit_dependencies.py --images` (quickstart and CI images job) pass; both exports exist, no inactive files are served and legacy smoke still works.
 
 ## Phase 2: Foundation — matched release
