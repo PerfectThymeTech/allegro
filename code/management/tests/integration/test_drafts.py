@@ -466,6 +466,44 @@ def test_fresh_regrant_after_revocation(draft_api, validator, expired):
             assert first.json()["graph"] == saved["graph"]
 
 
+def test_user_reads_do_no_cross_owner_work_and_keep_their_shape(draft_api, monkeypatch, caplog):
+    """Regression 12: another owner's pending receipt never changes or burdens a user's read."""
+    client, access, sink = draft_api
+    env = access.authority
+    path = "/draft/v1"
+    private = "synthetic other owner prompt"
+    before = client.get(path, headers=headers(access, 1))
+    view = client.get(path, headers=headers(access)).json()
+    graph = copy.deepcopy(view["graph"])
+    graph["agents"][3]["prompt"] = private
+    sink.offline = True
+    saved = client.put(path, headers=headers(access), json=command(view, graph=graph))
+    assert saved.headers["X-Audit-Status"] == "pending"
+    sink.offline = False
+    reads = []
+    original = env.container.read_item
+
+    async def read_item(**kwargs):
+        reads.append(kwargs["item"])
+        return await original(**kwargs)
+
+    batches = len(getattr(env.container, "batches", []))
+    with monkeypatch.context() as patch:
+        patch.setattr(env.container, "read_item", read_item)
+        after = client.get(path, headers=headers(access, 1))
+    assert after.status_code == before.status_code == 200
+    assert not sink.documents and not any(key.startswith("draft-command-") for key in reads)
+    assert len(getattr(env.container, "batches", [])) == batches
+    assert "X-Audit-Status" not in after.headers
+    assert before.json().keys() == after.json().keys()
+    assert {k: v for k, v in after.json().items() if k != "operation"} == {
+        k: v for k, v in before.json().items() if k != "operation"
+    }
+    owners = [owner.actor_id for owner in env.owners]
+    for sentinel in (private, saved.json()["operation"], *owners):
+        assert sentinel not in caplog.text
+
+
 @pytest.fixture(params=["local", "double"])
 def draft_store(request, validator, draft_environments, draft_access):
     from management_app.adapters.audit_repository import DisposableAuditSink

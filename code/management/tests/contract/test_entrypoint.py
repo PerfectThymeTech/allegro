@@ -1,6 +1,8 @@
 """The management entrypoint: local mode unchanged, live mode composes at lifespan startup."""
 
 import asyncio
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -65,6 +67,28 @@ def test_no_environment_switch_for_personal_drafts(monkeypatch, profile, registr
         broken = load(monkeypatch, values | {"CALLER_AUDIT_RETENTION_SECONDS": invalid})
         with pytest.raises(StartupError, match=reason):
             broken.live(registry=registry)
+
+
+def test_shipped_entry_points_never_load_the_recovery_service() -> None:
+    """Regression 12: only the synthetic builder imports FR-009 recovery; live never does."""
+    script = (
+        "import sys\n"
+        "import management_app.live, management_app.start\n"
+        "from management_app.management_app import export_app\n"
+        "from management_app.page_registry import RELEASE, V2\n"
+        "for registry in (RELEASE, V2):\n"
+        "    export_app(registry=registry)\n"
+        "assert 'management_app.services.draft_recovery' not in sys.modules\n"
+        "print('ok')\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(__file__).parents[2],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0 and result.stdout.strip().endswith("ok"), result.stderr[-2000:]
 
 
 class Managed:

@@ -173,7 +173,7 @@ without a runbook row.
   - No task outlives its host, `draft_api` starts no periodic task, and the browser host's composition starts no recovery task.
 
   **Docs**: links resolve.
-- [ ] T020 [P] Extend `tests/integration/test_live_composition.py` and `tests/contract/test_entrypoint.py` for regression 12. Repeat the [disabled parity matrix](quickstart.md#disabled-parity-matrix) for the candidate (SC-005–006).
+- [X] T020 [P] Extend `tests/integration/test_live_composition.py` and `tests/contract/test_entrypoint.py` for regression 12. Repeat the [disabled parity matrix](quickstart.md#disabled-parity-matrix) for the candidate (SC-005–006).
 
   **Check** and **Test**:
   - Shipped composition builds no recovery task or capacity limit.

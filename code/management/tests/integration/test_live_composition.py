@@ -180,6 +180,17 @@ async def ordinary_publication_cycle(settings, registry, store, sink):
         assert type(repository) is CosmosConfigurationRepository
         assert type(state.editor_services.guard) is ReflexEventGuard
         assert not any("draft" in path for path in managed.api.openapi()["paths"])
+        # Regression 12: shipped composition holds no recovery task, schedule or capacity.
+        held = vars(state).get("_state", {}).values()
+        assert not any(
+            type(value).__name__ in {"DraftRecovery", "SyntheticDrafts"} for value in held
+        )
+        assert not hasattr(repository, "pending_count")
+        assert not any(
+            "draft_recovery" in getattr(task.get_coro(), "__qualname__", "")
+            or "DraftRecovery" in repr(task.get_coro())
+            for task in asyncio.all_tasks()
+        )
         identity = state.management_identity
         origin = identity.policy.origin
         path = "/v2/configuration"
