@@ -7,11 +7,20 @@ import reflex as rx
 from management_app.components.control_selection import Choice, tabs
 from management_app.components.controls import button, icon_button, status_dot
 from management_app.components.display import card, page_header
+from management_app.components.live_audio import LiveAudio
 from management_app.components.states import empty_state, inline_notice
 from management_app.page_registry import Binding, Registry
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE
 from management_app.state.test_console import TestConsoleState as Console
 from management_app.theme import var
+from tests.lab_audio_js import LAB_CODE
+
+
+class LabAudio(LiveAudio):
+    tag = "CallerLabAudio"
+
+    def add_custom_code(self) -> list[str]:
+        return [LAB_CODE]
 
 
 def _bind_lab(registry: Registry) -> Binding:
@@ -43,8 +52,7 @@ def _conversation() -> rx.Component:
             aria_live="off",
             tab_index=0,
             class_name="allegro-control",
-            min_height="220px",
-            max_height="480px",
+            height="clamp(220px, 40vh, 480px)",
             overflow_y="auto",
             margin_block=var("sp-14"),
             border_block=f"1px solid {var('line')}",
@@ -64,11 +72,19 @@ def _conversation() -> rx.Component:
                 min_width="0",
                 max_height="12rem",
             ),
-            icon_button("Send text", "i-send", on_click=rx.noop(), disabled=True),
-            icon_button("Start voice", "i-mic", on_click=rx.noop(), variant="primary"),
+            rx.el.span(
+                icon_button("Send text", "i-send", on_click=rx.noop(), disabled=True),
+                id="test-send-action",
+            ),
+            rx.el.span(
+                icon_button(
+                    "Start voice", "i-mic", on_click=rx.noop(), variant="primary", disabled=True
+                ),
+                id="test-voice-action",
+            ),
             display="flex",
             flex_wrap="wrap",
-            align_items="center",
+            align_items="start",
             gap=var("sp-8"),
             margin_block=var("sp-8"),
         ),
@@ -78,6 +94,11 @@ def _conversation() -> rx.Component:
             color=var("fg-muted"),
             font_size=var("fs-13"),
             margin="0",
+        ),
+        LabAudio.create(
+            authorized=Console.authorized,
+            on_begin=Console.begin,
+            on_control=Console.update_control,
         ),
     )
 
@@ -107,7 +128,13 @@ def lab_content() -> rx.Component:
                 "Test Lab",
                 subtitle="Start a voice or text session. See what happens behind every turn.",
                 actions=[
-                    button("New session", icon="i-plus", variant="primary", on_click=rx.noop())
+                    button(
+                        "New session",
+                        icon="i-plus",
+                        variant="primary",
+                        on_click=rx.noop(),
+                        disabled=True,
+                    )
                 ],
             ),
             rx.el.div(
