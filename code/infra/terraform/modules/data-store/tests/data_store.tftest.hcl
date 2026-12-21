@@ -41,7 +41,61 @@ run "containers_and_partition_keys_match_the_repositories" {
     )
     error_message = "With records off, retain only the existing stores without new permissions or procedures."
   }
+}
 
+run "evaluation_adds_only_empty_containers" {
+  command = plan
+  variables {
+    evaluation_storage = true
+  }
+  assert {
+    condition = alltrue([for name, path in {
+      evaluation-control = "/organizationId", evaluation-records = "/bucket", evaluation-audit = "/dayBucket"
+      } : azurerm_cosmosdb_sql_container.this[name].partition_key_paths == tolist([path]) &&
+      azurerm_cosmosdb_sql_container.this[name].default_ttl == null
+    ])
+    error_message = "The three empty containers must have the expected keys and no TTL."
+  }
+  assert {
+    condition = (
+      length(azurerm_cosmosdb_sql_container.this) == 8 &&
+      toset(keys(azurerm_cosmosdb_sql_role_assignment.this)) == toset(["runtime/call-sessions", "runtime/text-conversations", "management/configuration", "management/configuration-audit", "management/call-audit"])
+    )
+    error_message = "Enabling storage must not add a data role assignment."
+  }
+}
+
+run "evaluation_containers_are_not_grant_targets" {
+  command = plan
+  variables {
+    evaluation_storage = true
+    data_roles = {
+      runtime = { principal_id = "00000000-0000-4000-8000-000000000010", containers = ["evaluation-records"] }
+    }
+  }
+  expect_failures = [var.data_roles]
+}
+
+run "reject_evaluation_control_grant" {
+  command = plan
+  variables {
+    evaluation_storage = true
+    data_roles         = { management = { principal_id = var.data_roles.management.principal_id, containers = ["evaluation-control"] } }
+  }
+  expect_failures = [var.data_roles]
+}
+
+run "reject_evaluation_audit_grant" {
+  command = plan
+  variables {
+    evaluation_storage = true
+    data_roles         = { management = { principal_id = var.data_roles.management.principal_id, containers = ["evaluation-audit"] } }
+  }
+  expect_failures = [var.data_roles]
+}
+
+run "legacy_partitions_and_ttls" {
+  command = plan
   assert {
     condition     = azurerm_cosmosdb_sql_container.this["configuration"].partition_key_paths == tolist(["/organizationId"]) && azurerm_cosmosdb_sql_container.this["configuration-audit"].partition_key_paths == tolist(["/dayBucket"]) && azurerm_cosmosdb_sql_container.this["call-audit"].partition_key_paths == tolist(["/dayBucket"]) && azurerm_cosmosdb_sql_container.this["text-conversations"].partition_key_paths == tolist(["/ownerKey"]) && azurerm_cosmosdb_sql_container.this["call-sessions"].partition_key_paths == tolist(["/id"])
     error_message = "Partition keys must match the repositories."

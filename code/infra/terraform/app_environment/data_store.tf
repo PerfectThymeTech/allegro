@@ -10,6 +10,7 @@ module "data_store" {
   call_session_ttl        = var.app_environment.data_store.call_session_ttl
   records_enabled         = var.app_environment.application.records_enabled
   records_principal_id    = data.azurerm_user_assigned_identity.runtime.principal_id
+  evaluation_storage      = var.app_environment.evaluation != null
   tags                    = local.tags
 
   # Each application reaches only its own containers.

@@ -5,6 +5,27 @@ separate locks, settings and telemetry ownership. The runtime serves two convers
 (text and voice); management owns configuration, publication, capability authorization and the
 browser console. Management data is never a shared private database.
 
+## Empty evaluation storage
+
+Only `int` selects [private empty storage](runbooks/evaluation.md). The seven
+additions reuse the existing Cosmos account, endpoint subnet and Blob DNS zone.
+The arrows show infrastructure relationships, not data flow. Neither application
+is bound. The [evaluation service](https://github.com/PerfectThymeTech/allegro/issues/119)
+and [controls required before intake](https://github.com/PerfectThymeTech/allegro/issues/273)
+are separate work.
+
+```mermaid
+flowchart LR
+    I[Explicit int selection] --> A[Private StorageV2 account]
+    A --> B[Blob service]
+    B --> C[Empty evaluation container]
+    I --> E[Private Blob endpoint]
+    E --> A
+    E --> D[Existing private DNS zone]
+    I --> S[Existing private Cosmos account]
+    S --> T[Three empty containers without TTL or grants]
+```
+
 ## Management Console Connection
 
 The management console is a peer of any future client: it reaches the backend only through

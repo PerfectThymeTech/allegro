@@ -58,6 +58,12 @@ variable "records_principal_id" {
   nullable    = false
 }
 
+variable "evaluation_storage" {
+  description = "Add three empty evaluation containers without TTL or data roles."
+  type        = bool
+  default     = false
+}
+
 variable "data_roles" {
   description = "Data role assignments by name. Each principal may use only the listed containers."
   type = map(object({
@@ -72,7 +78,7 @@ variable "data_roles" {
         for c in role.containers : contains(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"], c)
       ])
     ])
-    error_message = "Contributor grants must name a known container other than conversation-records."
+    error_message = "A data role may name only the five application containers, not conversation-records."
   }
 }
 
