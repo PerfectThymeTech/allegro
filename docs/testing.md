@@ -201,7 +201,9 @@ run. `pending_signals` distinguishes interrupted independent-check reads
 from missing job data. A retry known to start after the cutoff cannot
 replace frozen results. If a Foundation retry spans the cutoff or its start
 is unknown, the run is unfinished rather than falling back to an earlier
-result. For SDD gates, the attempt current at the cutoff supplies the result
+result, and required-result latency is unavailable. Earlier attempts already
+verified in a prior slice still count toward demand and first failure.
+For SDD gates, the attempt current at the cutoff supplies the result
 and job membership. Reject malformed slices (including duplicate step
 identities), expired slices (14 days), unexpected origins and mismatched
 workflows. The tests neither upload slices nor schedule reports. Keep only

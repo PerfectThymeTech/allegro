@@ -1424,6 +1424,58 @@ def test_frozen_slice_does_not_skip_an_intervening_retry_spanning_cutoff(deliver
     ]
 
 
+@pytest.mark.parametrize(("run_id", "minutes"), [(102, 5.08), (101, 64.27)])
+def test_cached_retry_spanning_cutoff_keeps_verified_earlier_attempts(delivery, run_id, minutes):
+    history = History()
+    original = collect(delivery, history)
+    before = original.runs[run_id]
+    raw = next(r for r in history.runs if r["id"] == run_id)
+    history.details[f"{run_id}/attempts/{raw['run_attempt']}"] = raw.copy()
+    raw.update(
+        run_attempt=raw["run_attempt"] + 1,
+        conclusion="failure",
+        run_started_at="2026-12-20T23:59:59Z",
+        updated_at="2026-12-21T00:01:00Z",
+    )
+    cached = delivery.load_slice(delivery.dump_slice(original), repository=REPO, cutoff=END)
+
+    def demand(data):
+        report = delivery.report(data)["demand"]
+        return sum(group["total_minutes"] for group in report.values())
+
+    history.calls.clear()
+    data = collect(delivery, history, previous=[cached])
+    run = data.runs[run_id]
+    assert run_id in data.unfinished and f"run:{run_id}" in data.gaps
+    assert run.conclusion is None and run.required_s is None and run.exclusion == "unfinished"
+    assert run.attempts == before.attempts
+    assert (run.first_failure_s, run.failure_source) == (
+        before.first_failure_s,
+        before.failure_source,
+    )
+    assert delivery._cost([run])["minutes"] == {"unfinished": pytest.approx(minutes, abs=0.005)}
+    assert demand(data) == pytest.approx(demand(original))
+    assert not any(path.startswith(f"actions/runs/{run_id}/") for path in history.calls)
+    restored = delivery.load_slice(delivery.dump_slice(data), repository=REPO, cutoff=END)
+    assert restored == data
+
+    for prior in ([restored], [cached, restored]):
+        history.calls.clear()
+        assert collect(delivery, history, previous=prior).runs[run_id] == run
+        assert not any(path.startswith(f"actions/runs/{run_id}/") for path in history.calls)
+
+    history.jobs[f"{run_id}/{raw['run_attempt']}"] = {"total_count": 0, "jobs": []}
+    later = delivery.collect(
+        delivery.Reader(REPO, history),
+        START,
+        END,
+        cutoff="2026-12-23T00:00:00Z",
+        previous=[restored],
+    )
+    assert later.runs[run_id].conclusion == "failure"
+    assert len(later.runs[run_id].attempts) == raw["run_attempt"]
+
+
 def test_interrupted_detail_reads_keep_the_discovered_run(delivery):
     class Failing(History):
         def __call__(self, path, params):

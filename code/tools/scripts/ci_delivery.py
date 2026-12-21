@@ -539,6 +539,14 @@ class Incomplete(Exception):
     """A bounded read could not complete. Never expose response or exception text."""
 
 
+class Spanning(Incomplete):
+    """Retry `number` is not proven to start after cutoff, so it was running at cutoff."""
+
+    def __init__(self, number: int):
+        super().__init__()
+        self.number = number
+
+
 MAX_RESPONSE = 8 * 1024 * 1024
 
 
@@ -901,6 +909,22 @@ def _retry_after_cutoff(raw: dict[str, object], cutoff: str) -> bool:
     return bool(started and updated and cutoff < started <= updated)
 
 
+def _settled(run: Run, cutoff: str) -> bool:
+    """Every attempt was fully read and had finished by cutoff."""
+    return all(
+        a.conclusion is not None
+        and a.reason != "unavailable"
+        and a.updated_at is not None
+        and a.updated_at <= cutoff
+        for a in run.attempts.values()
+    )
+
+
+def _retained(run: Run, cutoff: str) -> bool:
+    """Earlier attempts kept while a later retry spans cutoff; normalize_run never yields this."""
+    return run.conclusion is None and _settled(run, cutoff)
+
+
 def _at_cutoff(reader: Reader, raw: dict[str, object], cutoff: str) -> dict[str, object]:
     """Skip only attempts with a proven start after cutoff."""
     number = raw["run_attempt"]
@@ -913,8 +937,10 @@ def _at_cutoff(reader: Reader, raw: dict[str, object], cutoff: str) -> dict[str,
             raise Incomplete
         if updated <= cutoff:
             return current
-        if number == 1 or not _retry_after_cutoff(current, cutoff):
+        if number == 1:
             raise Incomplete
+        if not _retry_after_cutoff(current, cutoff):
+            raise Spanning(number)
         number -= 1
         current = reader.get(f"actions/runs/{raw['id']}/attempts/{number}")
         if (
@@ -954,7 +980,7 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
             gaps = set(old.gaps)
             pending = set(old.pending_signals)
             for key, run in old.runs.items():
-                if f"run:{key}" in gaps and key not in pending:
+                if f"run:{key}" in gaps and key not in pending and not _retained(run, old.cutoff):
                     cache.pop(key, None)
                 else:
                     cache[key] = run
@@ -1010,6 +1036,7 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
                 cached = None
             frozen_retry = (
                 cached is not None
+                and cached.conclusion is not None
                 and frozen.get(i) is cached
                 # With intervening attempts, check each start before reusing the slice.
                 and type(raw["run_attempt"]) is int
@@ -1018,7 +1045,22 @@ def collect(reader, start, end, *, cutoff, previous=(), inventories=None):
             )
             if not frozen_retry:
                 result.runs[i] = _partial(reader, raw, cutoff, inventories)
-                raw = _at_cutoff(reader, raw, cutoff)
+                try:
+                    raw = _at_cutoff(reader, raw, cutoff)
+                except Spanning as spanning:
+                    if (
+                        cached is not None
+                        and len(cached.attempts) == spanning.number - 1
+                        and _settled(cached, cutoff)
+                    ):
+                        # Keep verified earlier executions for demand and first failure.
+                        # The run stays unfinished; its independent check is not rejoined.
+                        retained = deepcopy(cached)
+                        retained.conclusion = None
+                        retained.sdd_completed_at = retained.sdd_conclusion = None
+                        _inventory(retained, retained.workflow_sha, inventories)
+                        result.runs[i] = retained
+                    raise
             unchanged = frozen_retry or (
                 cached is not None
                 and cached.conclusion is not None
