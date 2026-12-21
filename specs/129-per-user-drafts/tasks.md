@@ -67,7 +67,7 @@ recovery after a lost response never repeats publication (SC-001–002).
 
 ## Phase 6: Cross-cutting verification
 
-- [ ] T012 [P] Document the enabled flow, access, retention, limits, alerts, recovery and rollback in `docs/configuration-guide.md`, `docs/management-frontend.md`, `docs/security.md` and `docs/runbooks/configuration-updates.md` with a Mermaid flow. Distinguish synthetic evidence from the feature owner's pre-activation p95, cost, privacy and accessibility checks (SC-003–005).
+- [X] T012 [P] Document the enabled flow, access, retention, limits, alerts, recovery and rollback in `docs/configuration-guide.md`, `docs/management-frontend.md`, `docs/security.md` and `docs/runbooks/configuration-updates.md` with a Mermaid flow. Distinguish synthetic evidence from the feature owner's pre-activation p95, cost, privacy and accessibility checks (SC-003–005).
   **Docs**: links resolve and diagrams render; manually trace unknown commit and pending audit to safe recovery without republishing.
 - [ ] T013 [P] Extend `tests/integration/test_live_composition.py`, `tests/contract/test_entrypoint.py` and `tests/browser/test_shell.py` for the [disabled parity matrix](quickstart.md#disabled-parity-matrix). Compare every profile under `code/infra/environments/` and grants, storage and defaults under `code/infra/terraform/` with the PR base. Record revision, comparisons, traces and teardown in ledger history or the PR (SC-005).
   **Check** and **Test**: baseline → upgrade → rollback preserves shell, API, editor and maintenance results and operation counts including missing/invalid settings. No draft routes, reads, writes, new access, provisioning, polling or cost. Block on drift or missing proof.

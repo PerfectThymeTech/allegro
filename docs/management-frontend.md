@@ -120,6 +120,25 @@ Keep `int` unbound. Activation requires a separate reviewed change with the owne
 name and matching [display settings and fingerprint](environments.md#console-v2-display-settings).
 The shell owner checks visual fit in `int` after activation and before release.
 
+### Personal draft controls
+
+In the [disposable editor host](configuration-guide.md#personal-drafts-in-the-disposable-host)
+only, a nonempty saved draft fills both header slots. **Draft R14 · 4 changes**
+means the next possible revision, not a reservation. Either the pill or
+**Review and publish** opens the same dialog. Narrow layouts shorten the text
+but keep the full accessible names. Only a registered Releases link gets the
+badge. Refresh on load and edits, not by polling.
+
+The list identifies each changed target, change, author and time. Markers
+include text, not just color. Overlap warnings name only your targets and
+do not block publishing, even if the check is unavailable. If live changed,
+**Update draft** merges independent edits. Select **Use mine** or **Use live**
+for each conflict, update, then review the remaining changes again. Unreachable
+communities warn; invalid ones block. Confirm changes to voice instructions or
+platform rules before **Publish draft**. Check the announced revision and
+audit status. Cancel or press Escape to leave without applying choices; focus
+returns to the trigger or the result when the controls disappear.
+
 ## Components
 
 Import display factories from `management_app.components`. The page owns the data, permissions,

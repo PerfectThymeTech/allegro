@@ -487,6 +487,34 @@ Docker socket, delegated plan/publisher authority, immutable artifact binding, u
 and persistent independent-removal guards. Read [release gates](acceptance/release-gates.md),
 [conversation endpoints](conversation-endpoints.md) and [capacity](capacity.md).
 
+### Personal draft isolation
+
+The [private draft contract](../specs/129-per-user-drafts/contracts/drafts.md)
+exists only in a disposable test host. It binds environment, tenant and actor
+on the server. Every request and socket event requires a current authorized
+editor session; writes also require same-origin and CSRF checks. Role loss
+revokes access immediately without deleting work. Testers, peers and runtime
+cannot read draft content. Overlap checks return only intersections with the
+owner's changed targets, never peer identities, values or counts.
+
+Treat working copies, differences and overlap keys as sensitive. Retain the
+draft only until publication, discard, reversion of the last change or its
+absolute deadline. Activity never renews it. The fixture clock and lifetimes
+are test inputs, not live policy. Record each accepted action, including a
+revert, as fixed metadata only. Never put values, summaries, credentials or
+exception bodies in audit, logs or incident tickets. [Recovery](runbooks/configuration-updates.md#personal-draft-recovery)
+must preserve the original audit deadline.
+
+Before first activation **or any affected live operation**, whichever comes
+first, the drafts owner must record independent identity/security, data/privacy
+and management/platform decisions, evidence and blocker resolutions for the
+exact revision in [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+Synthetic tests do not qualify live isolation, retention, backups, deletion,
+writer coordination, capacity or cost. Before exposure, the owner must also
+verify accessibility against WCAG 2.2 AA and measure representative read and
+count latency against the proposed 300 ms p95 target. Separate environment
+authorization is required; this change grants no live access or rollout.
+
 ## Test voice recordings
 
 Treat test voices and derived waveforms as personal data. Feature 122 replaces feature 007's

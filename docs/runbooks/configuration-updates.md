@@ -159,6 +159,32 @@ undrain API. A reviewed later save can publish corrected values as a new revisio
 history or revoke already pinned ordinary state. Image/infrastructure rollback is separate and
 must preserve active owners and current security revocations. See [scaling](scaling.md).
 
+## Personal draft recovery
+
+This procedure applies only to the [synthetic host](../configuration-guide.md#personal-drafts-in-the-disposable-host).
+There is no live switch, migration or runtime recovery job. The Console drafts
+owner investigates `draft.audit` events using fixed reason and correlation IDs.
+
+| Signal | Action |
+| --- | --- |
+| `denied` | Check session, current role, origin and CSRF. Sign in again if authorized; never grant access to recover a draft. |
+| Stale view or marker conflict (409) | Reload and review again. Views expire after 15 minutes, independently of draft retention. Maintenance must reread and recompute on `configuration_conflict`; do not reset a missing marker. |
+| Timeout or lost response | Stop writes. Match the committed operation ID, owner, expected version and action against its receipt in the fixture. For publish, verify the referenced immutable revision, not just the current pointer. Reload the owner's current work. If uncertain, escalate; never replay the mutation or delete a newer draft. |
+| `pending` or `backlog` | A committed action succeeded. Restore the audit sink, then reload as the owner, even after discard or publish. Each load retries at most eight receipts within one second. Delivery has a two-second bound. Check acknowledgement and outstanding receipts; do not republish. |
+| `conflict` | Stop on the first mismatched duplicate. Compare stable ID, actor, revision, timestamp and original deadline. Escalate to the data owner; never overwrite, extend expiry or acknowledge an unverified record. |
+
+Investigate the first backlog alert before the audit deadline. Only a verified
+append or exact duplicate permits conditional acknowledgement. The host limits
+requests to 10 seconds, snapshots to 512 KiB and batches to 768 KiB including
+overhead. Reduce oversized edits rather than bypassing validation. The overlap
+scan stops at 1,024 items or 100 ms; its failure is advisory.
+
+For rollback, stop the owned host, destroy its disposable store, audit sink
+and sessions, and restore the previous revision. Verify the
+[disabled matrix](../../specs/129-per-user-drafts/quickstart.md#disabled-parity-matrix)
+without altering published data or grants. Block merge on drift or residue.
+Never use the fixture against a live store. See [activation prerequisites](../security.md#personal-draft-isolation).
+
 ## Verification and Open Gates
 
 ```powershell
