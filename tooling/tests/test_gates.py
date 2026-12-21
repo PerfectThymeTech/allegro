@@ -1275,6 +1275,8 @@ class TriageSweepTest(unittest.TestCase):
                 patch.object(triage_sweep, "refresh_index") as refresh_index, \
                 patch.object(triage_sweep, "fetch_timeline",
                              return_value=self.timeline() if timeline is None else timeline), \
+                patch.object(triage_sweep, "fetch_timeline_pages",
+                             return_value=[self.timeline() if timeline is None else timeline]), \
                 patch.object(triage_sweep, "fetch_triage_runs", return_value=list(triage_runs)), \
                 patch.object(triage_sweep, "fetch_recent_triage_runs", return_value=list(recent)), \
                 patch.object(triage_sweep, "fetch_sweep_runs", return_value=list(sweep_runs)), \
@@ -1664,6 +1666,49 @@ class TriageSweepTest(unittest.TestCase):
         calls, out = self.run_reopen(["--count-review-threads"], threads)
         self.assertEqual(calls, [])
         self.assertIn("unresolved=2\nescalated=1\nescalated_ids=T9\n", out)
+        self.assertIn("Count evidence: timeline pages 1 (events per page: 2); triage locks 0 (latest: none).", out)
+        self.assertIn("Counted T9 (unresolved): root none, pending decision none, last triage reply 0, "
+                      "decision cutoff 2026-12-05T21:50:00Z, waiting escalation 0.", out)
+        # The evidence names IDs and times only, never comment bodies or logins.
+        self.assertNotIn("Off by one", out)
+        self.assertNotIn("Escalated:", out)
+        self.assertNotIn("github-actions", out)
+
+    def test_count_evidence_never_fails_the_count_on_a_permission_it_alone_needs(self):
+        # Counting an unresolved thread without an escalation needs no permission; the evidence reads its decision.
+        threads = [dict(self.thread("copilot-pull-request-reviewer", False,
+                                    self.reply("2026-12-05T22:00:00Z", "triage: apply", "someone")), id="T6")]
+
+        def unavailable(login):
+            raise triage_sweep.PermissionUnavailable(f"Cannot confirm repository permission for @{login}.")
+        with patch.object(triage_sweep, "permission_checker", return_value=unavailable):
+            calls, out = self.run_reopen(["--count-review-threads"], threads)
+        self.assertEqual(calls, [])
+        self.assertIn("unresolved=1\nescalated=0\nescalated_ids=\n", out)
+        self.assertIn("::warning::Count evidence unavailable: a repository permission could not be confirmed.", out)
+        self.assertNotIn("someone", out)
+
+    def test_count_evidence_shows_the_decision_cutoff_and_short_timeline_pages(self):
+        # #183: a decision the round after the newest lock carried out stops counting only when that lock is
+        # visible. Without it, the evidence points at the cutoff that made the thread count.
+        decision = self.reply("2026-12-05T22:00:00Z", "triage: apply", rid=60)
+        thread = dict(self.thread("copilot-pull-request-reviewer", True, decision,
+                                  dict(self.triaged("2026-12-05T22:10:00Z", "Applied in fix(ci): x."), databaseId=70)),
+                      id="T7")
+        thread["comments"][0]["databaseId"] = 50
+        decides = lambda login: login == "maintainer"
+        locks = [self.LOCK["created_at"], "2026-12-05T22:05:00Z"]
+        self.assertEqual(triage_sweep.review_thread_counts([thread], decides, locks), (0, []))
+        self.assertEqual(triage_sweep.count_diagnostics([thread], decides, locks, [100, 87])[1:], [])
+        self.assertEqual(triage_sweep.review_thread_counts([thread], decides, locks[:1]), (1, []))
+        lines = triage_sweep.count_diagnostics([thread], decides, locks[:1], [100, 40, 87])
+        self.assertEqual(lines, [
+            "Count evidence: timeline pages 3 (events per page: 100, 40, 87); triage locks 1 "
+            "(latest: 2026-12-05T21:45:00Z).",
+            "::warning::A timeline page before the last one is short; lock events may be missing "
+            "from the review thread count.",
+            "Counted T7 (resolved, decision not carried out): root 50, pending decision 60, last triage reply 70, "
+            "decision cutoff 2026-12-05T21:45:00Z, waiting escalation none."])
     def test_selects_the_pull_requests_an_event_concerns(self):
         other = self.pr(number=15, head={"repo": {"full_name": "octo/repo"}, "sha": "def456"})
         closed = self.pr(number=16, state="closed")
