@@ -51,10 +51,20 @@ The image build argument `PUBLIC_API_URL` defaults to the placeholder
 `CALLER_PUBLIC_ORIGIN` when `API_URL` is unset or still the placeholder (the image sets it to the placeholder),
 and then starts the server; one image therefore serves any
 environment (FR-047). Only a plain `http(s)://host[:port]` origin is accepted; anything else stops the start with
-exit code 2. Relative URLs fail the pinned framework's prerender step. The export runs with
-`CALLER_FRONTEND_EXPORT=1`, which registers the editor and test console pages through a build-only stub, so the
-exported frontend contains every page. The automated harness builds for its selected free host port and then
-checks both behaviours.
+exit code 2. Relative URLs fail the pinned framework's prerender step.
+
+The management image contains two label-free Reflex exports. Separate stages start from the same
+initialized workspace and register all pages through a build-only stub (`CALLER_FRONTEND_EXPORT=1`
+for legacy, `v2` for Console v2). The build checks each generated route list against its registry
+and stores the outputs and SHA-256 file inventories under `/app/frontends`, outside the web root.
+The `build` target includes both exports for the image audit.
+
+Startup ignores the build switch and pins `REFLEX_WEB_WORKDIR` to `/app/.web`.
+It verifies the legacy export by default, replaces the writable
+`.web` tree rather than overlaying files, then rewrites the client origins and gzip copies. Only
+`.web/build/client` is mounted. A missing or mismatched export stops startup with
+`frontend_export_invalid` (exit 2); restore the previous reviewed image and settings together.
+The pre-start legacy metadata remains available for offline checks. Packaging v2 does not activate it.
 
 ```text
 uv run --project code/tools --locked python code/tools/scripts/test_images.py
