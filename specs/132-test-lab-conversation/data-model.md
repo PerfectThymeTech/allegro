@@ -6,11 +6,11 @@ Never bind message inputs, transcript, audio, levels or permits to Reflex.
 
 | Browser-only value | Lifetime and invariants |
 | --- | --- |
-| Session view | Attempt epoch, socket, fixed mode (`text` or `speech`), validated session/revision identity, current label, start tick at `ready`, final elapsed time and public outcome. Only matching callbacks may update it. IDs are internal, not labels. |
-| Intent | One trimmed first send (1–4096 UTF-8 bytes) for the new Text attempt **or** a pending replacement channel. Consume once; discard on cancellation, failure or disposal. Never carry draft text, previous agent, recording choice or conversation ID into a replacement. |
-| Thread | Ordered caller/agent rows and separate status rows. A row has local identity, speaker, channel, time since admission, label at creation, visible content and completion state. Key text streams by message ID; keep the existing two active reply counters and two recent formatting targets. |
-| Open voice row | One speaker, unannounced text, earliest start/latest end in milliseconds, last new text tick and one cancellable deadline. Duration uses the time span, not the one-second display delay. No service-side turn ID. |
-| Audio decoration | Bounded per-speaker normalized peak summaries (at most 120 bars per clip, compact older bins as necessary) from existing capture/output frames, not stored PCM. Keep only current-session summaries. Discard unmatched samples on teardown; never attach old levels to the next session. |
+| `Session.identity`, `Session.mode`, `Session.display` | Attempt epoch, socket, validated session/revision identity, fixed mode (`text` or `speech`), current label, start tick at `ready`, final elapsed time and public outcome. Only matching callbacks may update it. IDs are internal, not labels. |
+| `Intent.firstSend`, `Intent.replacement` | One trimmed first send (1–4096 UTF-8 bytes) for the new Text attempt **or** a pending replacement channel. Consume once; discard on cancellation, failure or disposal. Never carry draft text, previous agent, recording choice or conversation ID into a replacement. |
+| `Thread.rows`, `Thread.replies` | Ordered caller/agent rows and separate status rows. A row has local identity, speaker, channel, time since admission, label at creation, visible content and completion state. Key text streams by message ID; keep the existing two active reply counters and two recent formatting targets. |
+| `Voice.openRow`, `Voice.deadline` | One speaker, unannounced text, earliest start/latest end in milliseconds, last new text tick and one cancellable deadline. Duration uses the time span, not the one-second display delay. No service-side turn ID. |
+| `Voice.peaks` | Bounded per-speaker normalized peak summaries (at most 120 bars per clip, compact older bins as necessary) from existing capture/output frames, not stored PCM. Keep only current-session summaries. Discard unmatched samples on teardown; never attach old levels to the next session. |
 
 Count new rows, status, text and existing overhead **before** appending:
 128 rows, 256 KiB total, 64 KiB voice transcript, 64 KiB per text reply.
