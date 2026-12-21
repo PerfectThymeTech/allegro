@@ -1,9 +1,9 @@
 ---
 feature: 295-activate-int-shell
 issue: 295
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-20
+updated: 2026-12-21
 ---
 
 # Gate ledger: 295-activate-int-shell
@@ -44,3 +44,5 @@ on the human's behalf.
 ## History
 
 - 2026-12-20 — clarify round 1: 2 questions posted (approved layout and scope of int-only distribution); no implementation or live authorization
+- 2026-12-21 — clarify round 1: 2 answered, 0 deferred. [PR #296 comment](https://github.com/PerfectThymeTech/allegro/pull/296#issuecomment-7897122381) confirms Q1 A and Q2 A; no implementation or live authorization.
+- 2026-12-21 — clarify passed after 1 round; fresh scan found no remaining questions. Checklist 16/16. Approval remains pending.

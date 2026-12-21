@@ -11,6 +11,16 @@
 **Input**: Let authorized editors and testers validate navigation around the five
 existing pages without waiting for page redesigns. Merge is not activation.
 
+## Clarifications
+
+### Session 2026-12-21
+
+[PR #296 answers](https://github.com/PerfectThymeTech/allegro/pull/296#issuecomment-7897122381)
+clarify intent only; they do not approve implementation, deployment, activation or merge.
+
+- Q: Which responsive layout should testers see? → A: Keep the approved sidebar, icon rail and mobile Menu, with `INT` and the current page visible after sign-in.
+- Q: May the standard image include the inactive frontend? → A: Yes. Use one label-free management image, serve only the matched selection and prove the inactive frontend is unreachable.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Navigate the preview (Priority: P1)
@@ -36,6 +46,9 @@ a legacy release, a synthetic `int` candidate and a restored release offline.
    fails before replacing the working release.
 3. Given a failed rollout, when the previous release is restored as a unit,
    sign-in and the previous routes work again.
+4. Given either selection, when someone requests a page or asset unique to
+   the other frontend, the app never serves that frontend, even after sign-in.
+   A supported bookmark may still redirect to the active page.
 
 ### Edge Cases
 
@@ -49,7 +62,9 @@ a legacy release, a synthetic `int` candidate and a restored release offline.
 ### Functional Requirements
 
 - **FR-001**: Only an explicit, reversible management release choice for `int`
-  may select v2. Serve one matching frontend export and server route registry.
+  may select v2. Use one management image containing both frontend exports and
+  no deployment labels. Serve only the selected export and matching server
+  route registry. The inactive export must be unreachable through the app.
   Default to legacy everywhere, including `int`. Neither display settings,
   browser state, URLs, roles nor test overrides may switch the release.
 - **FR-002**: Require the complete reviewed display group for v2: code `INT`
@@ -68,8 +83,10 @@ a legacy release, a synthetic `int` candidate and a restored release offline.
   to exact canonical page paths, otherwise `/`; check roles on arrival.
 - **FR-005**: Expose display details only through authenticated sessions, never
   in public exports, unauthenticated responses, login, URLs or telemetry.
-  Preserve keyboard focus, both themes, sidebar, icon rail and mobile Menu.
-  At 360 px hide the tenant before sacrificing `INT` or the current page.
+  Preserve keyboard focus and both themes. Keep the sidebar above 1180 px,
+  icon rail at 768–1180 px and mobile Menu below 768 px. After sign-in always
+  show `INT` and the current page, including at 360 px; hide the tenant and
+  chevron first.
 - **FR-006**: Before merge, prove correct selection, rejection and rollback
   with synthetic fixtures, compare unchanged environment defaults, and update
   configuration guidance and the runbook. Keep required CI and independent
@@ -92,6 +109,7 @@ a legacy release, a synthetic `int` candidate and a restored release offline.
   on any excluded surface in FR-005.
 - **SC-002**: Every invalid candidate is blocked, every unselected environment
   retains legacy behavior, and rollback restores working sign-in and routes.
+  In both modes, zero requests for inactive pages or assets return inactive content.
 - **SC-003**: For the authorized revision, the shell owner records pass/fail for
   sign-in, allowed pages, denial, redirect, Profile, sign-out, expiry and
   keyboard navigation in both themes across all three layouts including 360 px.

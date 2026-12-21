@@ -2,14 +2,14 @@
 feature: 295-activate-int-shell
 gate: clarify
 round: 1
-status: open
+status: answered
 ---
 
-# Open questions: clarify round 1
+# Clarification round 1 — answered
 
-Reply on [PR #296](https://github.com/PerfectThymeTech/allegro/pull/296)
-with `@copilot Q1: A, Q2: A` to confirm both recommendations, or substitute
-your choices. This does not authorize rollout. No tenant details are needed.
+[Q1: A, Q2: A](https://github.com/PerfectThymeTech/allegro/pull/296#issuecomment-7897122381)
+recorded in the [specification](spec.md#clarifications). Clarification only;
+implementation, deployment, activation and merge are not authorized.
 
 ## Q1: What testers should see
 
