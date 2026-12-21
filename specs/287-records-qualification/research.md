@@ -39,6 +39,35 @@ and configuration from a protected run named in the activation policy.
 activation with `measurements`. Rejected: accepting an owner-attested link,
 which trusted delivery can't verify.
 
+## Name the provisioning route
+
+F2 separates the records set from the runtime setting, but FR-003 allowed no
+provisioning while off, so a commit that provisions `int` would fail CI
+forever ([delivery re-review B4](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930722231)).
+
+**Decision:** Treat it like the enabling route. A provisioning candidate
+adds only the set the activation policy declares, with the runtime off and
+the audience unchanged. Delivery derives provisioning off unless the set
+already exists or the owner's separate decision covers the attempt, because
+the role assignment expands privileges (Constitution VIII). Rejected:
+letting the activation decision provision, which recreates the combined
+switch B1 refused.
+
+## Bind production-representative results to what ran
+
+An isolated deployment can't share a checked-in environment's backend,
+identities or endpoints, so its configuration fingerprint can never equal the
+candidate's; equality would mean echoed inputs ([delivery B5](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930722231),
+[runtime R2-N1](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930675992),
+[security N6](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930743759)).
+
+**Decision:** Compare the observed running digest and a fixed projection of
+performance-relevant settings, and check observed isolation evidence. Policy
+entries name the target and verifier; normal delivery refuses the target.
+Require Linux, the deployed image's platform, in all five modes, keeping the
+accepted coverage; this may make F4 harder because failure modes need fault
+injection against real services. Activation keeps the full candidate binding.
+
 ## Bind the deployed image, not just the checkout
 
 [Publishing](../../.github/workflows/images.yml) builds from source, scans,

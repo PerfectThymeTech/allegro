@@ -23,7 +23,12 @@ before intent approval. The [infrastructure/delivery](https://github.com/Perfect
 and [security/privacy](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7922582428)
 reviews of `766dcd4` requested changes: a proven return to off, the full
 caller audience kept fixed while recording is on, and a named enabling route.
-FR-003, FR-004, FR-008, FR-009 and SC-004 now carry them.
+FR-003, FR-004, FR-008, FR-009 and SC-004 now carry them. The re-reviews of
+`cb02ed0` ([delivery](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930722231),
+[runtime](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930675992),
+[security](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930743759))
+added a named provisioning route (B4) and checkable isolated test targets
+with observed bindings (B5), now in FR-003, FR-004, FR-008 and FR-009.
 
 ## Clarifications
 
@@ -47,7 +52,8 @@ FR-003, FR-004, FR-008, FR-009 and SC-004 now carry them.
   caller audience, cleanup demonstrated), created by the workflow the
   activation policy names, never in a checked-in environment; it binds to
   the candidate's digest and configuration fingerprint as inputs (FR-008,
-  FR-009).
+  FR-009). After the `cb02ed0` re-reviews, FR-009 replaces those input
+  bindings with observed values and checked isolation evidence.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -80,6 +86,11 @@ substituted image or approval for another audience.
   delivers recording off. Other deliveries to that environment still proceed.
 - A candidate whose return to off would delete or ungrant anything cannot be
   activated, even if it qualifies.
+- Provisioning the records set and activating are separate reviewed commits
+  and separate owner decisions; a commit that does both is refused.
+- A production-representative result that only repeats the candidate's
+  values, or comes from a target sharing anything with a checked-in
+  environment, never counts.
 
 ## Requirements *(mandatory)*
 
@@ -108,13 +119,23 @@ substituted image or approval for another audience.
   installs, upgrades and rollback. Reject invalid requests before effects.
   Preserve caller admission, history, retention, existing ordering information,
   local status and independent voice audio. While off, allow no new ordering
-  fields, access, writes, provisioning, permission changes, privacy exposure or cost.
+  fields, access, writes, provisioning, permission changes, privacy exposure or cost,
+  except a provisioning candidate's expressly reviewed records set (FR-004).
 - **FR-004**: Compare intended effects with existing resources and grants.
   Preserve existing state; block uncertain or destructive transitions for
   separately authorized reconciliation. Neither disabling nor recovery may
   silently delete data, resources or grants. Activation must not provision,
   import or grant anything: those effects must already exist from a separate,
-  inactive step. Before authorization, prove for the exact candidate that
+  inactive step. That step is a *provisioning candidate*: a reviewed `main`
+  commit that sets a provisioning setting, separate from the runtime setting,
+  for one environment. Its planned effects must be exactly the records set
+  that the activation policy declares for that environment, with the runtime
+  setting off, no deletion, no audience change, no record writes and no new
+  ordering fields, and never combined with activation. Under Constitution VIII
+  it expands privileges, so delivery applies it only after the activation
+  owner's separate provisioning authorization; it needs no qualification.
+  Until a set is declared, refuse any records provisioning. Before
+  authorization of activation, prove for the exact candidate that
   returning to off changes only the runtime setting, with no deletion or
   refused destroy. Otherwise refuse activation. Never refuse that return to off.
 
@@ -145,8 +166,8 @@ substituted image or approval for another audience.
   evidence before enablement, including enabled upgrades and rollback, and
   otherwise deliver recording off. Every alternate apply route to a
   checked-in environment must enforce the same decision or refuse
-  enablement. FR-009's isolated production-representative test deployment is
-  not an enabling route under this rule. Recheck the actual candidate, target
+  enablement. FR-009's isolated test target is not a checked-in environment
+  and not an enabling route under this rule; normal delivery refuses it. Recheck the actual candidate, target
   and reviewed changes at apply; stop on drift or unavailable verification
   before effects. Serialize all infrastructure writers of an environment
   through each enabling or enabled-state apply.
@@ -159,14 +180,21 @@ substituted image or approval for another audience.
   environment. A mismatch returns recording to off or refuses the change.
   Neither merge, publication, general deployment approval nor passing
   evidence substitutes for that decision. Before authorization, also require
-  a passing production-representative qualification of the same candidate
-  (published image digest and effective configuration fingerprint, taken as
-  inputs) against the same limits; it is a live operation needing its own
-  prior authorization and reviews, and missing or unverifiable evidence
-  refuses activation. That run is not an activation: it may turn recording on
-  only in an isolated test deployment (Constitution VIII: isolated state,
-  synthetic data, no caller audience, cleanup demonstrated) created by the
-  workflow the activation policy names, never in a checked-in environment. Record independent reviews and applicable
+  a passing production-representative qualification of the same image
+  digest against the same per-group limits on the deployed (Linux) platform
+  in all five modes. It is a live operation needing its own prior
+  authorization and reviews, and it is not an activation: it may turn
+  recording on only in an *isolated test target*, never a checked-in
+  environment. An isolated test target is declared in the activation policy,
+  has its own state, GitHub environment and identity, and must prove
+  isolation from observed state: nothing shared with any checked-in
+  environment, no human or group role assignment, ingress limited to the
+  synthetic driver, synthetic data only and cleanup confirmed. The result
+  must report what was observed running there (the digest serving all
+  traffic and the performance-relevant runtime settings), never echoed
+  inputs, and must match the same projection of the candidate. Missing,
+  unverifiable or mismatched evidence refuses activation. Activation itself
+  stays bound to the full candidate. Record independent reviews and applicable
   live checks separately, with owner, target and revision. Any affected live
   operation or trial requires its own prior authorization and applicable reviews.
 
@@ -187,9 +215,14 @@ substituted image or approval for another audience.
   by @marvinbuss before merge, including any unresolved state differences.
 - **Qualification**: One candidate's matched results, origin, supporting
   measurements and verdict, distinct from a live trial.
-- **Production-representative qualification**: The same candidate measured
-  against the same limits in a production-representative environment, a
-  separately authorized live operation required before activation.
+- **Production-representative qualification**: The same image digest measured
+  against the same limits in an isolated test target, a separately authorized
+  live operation required before activation.
+- **Isolated test target**: A deployment declared in the activation policy,
+  outside every checked-in environment, whose isolation and running
+  configuration are proven from observed state.
+- **Provisioning candidate**: A reviewed commit that creates only an
+  environment's declared records set while recording stays off.
 - **Activation decision**: A subsequent human decision scoped to that
   qualification, environment and audience.
 - **Runtime audience**: Everything that can reach the runtime, fixed by the
@@ -213,7 +246,8 @@ substituted image or approval for another audience.
   verification followed by target-specific authorization or refuses enablement. Offline trials show
   zero enabling effects on refusal, including drift after verification and
   any widened audience, refuse a candidate without a proven return to off
-  or without a matching production-representative result, and demonstrate
+  or without a matching production-representative result, refuse
+  provisioning outside the declared set or combined with activation, and demonstrate
   safe recovery to off using the runbook.
 
 ## Assumptions

@@ -102,9 +102,10 @@ Other deliveries therefore proceed with recording off rather than blocking,
 and any delivery to an enabled environment without a new decision returns it
 to off. Never turn a refusal into an enabling apply.
 
-The sequence is: (1) the protected qualification run, and a separately
-authorized production-representative qualification of the same candidate
-against the same limits, from the protected workflow the activation policy
+The sequence is: (0) a separately authorized provisioning candidate has
+created the declared records set; (1) the protected qualification run, and a separately
+authorized production-representative qualification of the same image digest
+in an isolated test target against the same limits, from the protected workflow the activation policy
 names (follow-up F4; until then activation is refused with `measurements`);
 (2) a plan-only
 `app_environment` dispatch of the candidate commit (`apply_changes=false`,
@@ -164,19 +165,39 @@ provisions `prevent_destroy` resources and grants, is refused until its owner
 separates provisioning from the runtime setting (follow-up F2). #287 doesn't
 change #182.
 
+**Provisioning route (FR-003, FR-004).** The records set reaches an
+environment through a *provisioning candidate*: a reviewed `main` commit that
+turns on F2's provisioning setting for one environment while its runtime
+setting stays off. The activation policy declares that environment's exact
+set (container, stored procedure, records role definition and one role
+assignment to the runtime's managed identity). CI classifies the commit,
+keeps every check and proves the runtime stays off with no record writes, no
+new ordering fields, no audience change and only the declared set added; a
+commit that also turns recording on is refused. Delivery derives provisioning
+off, creating nothing, unless the set already exists or the activation
+owner's separate provisioning decision covers this attempt (Constitution
+VIII: it expands privileges). It refuses with `state` anything outside the
+set, any deletion, any runtime-setting or audience change, and a partly
+existing set. Provisioning needs no qualification. Until F2 declares a set,
+any records provisioning is refused, so #287 builds and tests this route
+against fixture policies only.
+
 **Fixed audience (FR-008, FR-009).** `.github/records-activation.json`,
 owned by @marvinbuss, pins the activation owner's
-numeric GitHub ID, the accepted production-representative workflow and
-result schema (empty until F4), and every reach source per environment. CODEOWNERS
+numeric GitHub ID, the production-representative workflow, verifier format
+and isolated test targets (empty until F4), the scheduled reconciliation
+(empty until F3), and per environment every reach source and the
+provisioning setting and declared set (empty until F2). Each empty entry
+refuses the step that needs it. CODEOWNERS
 only requests review of it; its real trust anchor, like
 `terraform_delivery.py`'s, is merge control on `main`. T001 records who can
 merge to `main` or bypass its rules, and the runbook requires re-review of the
 policy before anyone else gains that ability. Enforced code-owner review
-would need a separate ruleset PR (owner option). The sources:
+comes from a separate ruleset PR (follow-up F5). The sources:
 
 - the shared `public_access` setting (ingress and allowed CIDRs);
 - `app_environment`: runtime workload audience, role and calling principal,
-  permit issuer and current and previous verification key IDs;
+  permit issuer and a hash of each current and previous public key;
 - `bootstrap`: virtual network, subnets, NSG, route table and private DNS;
 - Entra: app-role assignments to the runtime and to the management editor
   and tester roles, including groups and service principals such as the
@@ -186,9 +207,10 @@ Delivery resolves these from the saved plan, Terraform state and the existing
 Graph `Application.Read.All` read (as `check_environment.py` does) and hashes
 them canonically. Unreadable or unlisted reach denies `authorization`. The
 audience is fixed at the granularity of assigned groups and principals: it
-covers current and future group members and the federated subjects that
-`Set-DeploymentFederation.ps1` adds to a listed identity, which the owner's
-decision confirms.
+covers current and future group members. Federated credential issuers and
+subjects of listed identities are part of the fingerprint where the existing
+Graph read returns them; otherwise the owner's decision lists them and any
+change mismatches.
 While an environment is enabled or being enabled, every plan and apply of
 any root (`state`, `bootstrap`, `app_environment`) recomputes it against the
 reference above, and the post-apply check recomputes it once more. Any mismatch, or
@@ -201,8 +223,10 @@ setting that was delivered off doesn't block `state` or `bootstrap`.
 Every root (`state`, `bootstrap`, `app_environment`) shares one concurrency
 group per environment with `queue: max`, so no other repository writer runs
 between the apply-time check and apply and no queued run is cancelled. While the
-checked-in setting is on, the identity script refuses role and assignment
-changes for that environment. The runbook orders any identity change only
+checked-in setting is on, or the live setting is on or unreadable,
+`Initialize-Identity.ps1` and `Set-DeploymentFederation.ps1` refuse role,
+assignment and federation changes for that environment. They are guardrails;
+delivery's recheck and the F3 reconciliation are the controls. The runbook orders any identity change only
 after a reviewed commit turns that checked-in setting off and its delivery
 is confirmed live. A change to the policy
 file invalidates evidence and decisions.
@@ -233,7 +257,11 @@ assigned, not dynamic, because delivery can't read group types.
 ## Review dispositions
 
 Blockers B1–B3 (infrastructure/delivery) and B1 (security/privacy) are
-resolved above. Nonblocking notes, by review (R runtime, D delivery, S security):
+resolved above. The `cb02ed0` re-reviews resolved B1–B3 and found B4
+(provisioning route) and B5 (isolated test targets and observed bindings),
+resolved above and in the [contract](contracts/qualification.md). Nonblocking
+notes, by review (R runtime, D delivery, S security; R2, D2 and S2 for the
+re-reviews):
 
 - **Applied in the contract and tasks:** R-N2 exact median move (T004),
   R-N3 strictly positive durations, R-N4 resolution ≤1,000 ns, R-N5 disabled
@@ -251,20 +279,41 @@ resolved above. Nonblocking notes, by review (R runtime, D delivery, S security)
   effective settings. Plan-time unknowns deny, and a permit key is a reach
   source, so rotating one while enabled returns recording to off; resume by
   re-activation from off.
+- **Re-review notes applied:** R2-N1 and S2-N6 (with D2-B5): projection `v1`
+  and observed isolation evidence replace input bindings; R2-N2: Linux, all
+  five modes and both boundaries; D2-N1 and S2-N3: federation refusal and
+  federated credentials in the fingerprint; D2-N4: `records-off` plan
+  summary (T008); S2-N1: the F3 reconciliation is a policy entry that
+  refuses activation while empty and dispatches the stop on mismatch;
+  S2-N2: the identity scripts also check the live setting, and the runbook
+  names delivery's recheck as the control (T010); S2-N4: permit public key
+  hashes in the fingerprint.
+- **Re-review plan notes:** R2-N3: the 3 ms budget has little headroom and
+  no reruns are allowed, so a noisy run denies activation; that is intended.
+  D2-N2: a long-enabled environment whose baseline metadata expired stops
+  safely; the runbook says to redeliver to refresh it. D2-N3: the runbook
+  explains that a transient read failure on a never-enabled environment
+  reports `drift`.
 - **Follow-ups (owner @marvinbuss):** F1 (R-N1): the #118 owner adds a #118
   task for the test-only exporter and its contract tests, reviewed by a
   runtime reviewer other than its author, before T007. F2 (D-B1): the #118
   owner separates records provisioning from the runtime setting before any
   activation; #287 refuses the combined switch meanwhile. F3 (D-N5): a
   scheduled read-only audience reconciliation while any environment is
-  enabled, before first activation. Until then T001 must show who can change
-  directory assignments outside the identity script, and the next delivery
-  recheck is the backstop. F4 (2026-12-21 decision): the #118 owner defines
+  enabled, before first activation. Activation is refused while its policy
+  entry is empty; on a mismatch it notifies the owner and dispatches the
+  derived-off stop. T001 still shows who can change directory assignments
+  outside the identity scripts. F4 (2026-12-21 decision): the #118 owner defines
   the production-representative qualification run (environment, workload,
   result schema and its own authorization and reviews) and, in one reviewed
   change, adds its format-specific verifier, tests, protected workflow and
   activation-policy entry before first activation. Per the [Q1 answer](spec.md#session-2026-12-21)
-  that workflow may turn recording on only in an isolated test deployment
-  (Constitution VIII), never a checked-in environment, binding the
-  candidate's digest and configuration fingerprint as inputs. #287 builds
-  only the refuse-only gate and its interface.
+  that workflow may turn recording on only in an isolated test target
+  (Constitution VIII), never a checked-in environment. F4 must satisfy the
+  contract's isolated-target, observed-configuration and isolation-evidence
+  interface. #287 builds only the refuse-only gate and its interface. F5 (S2-N5): before
+  first activation or before anyone else gets write or bypass on `main`,
+  a dedicated ruleset PR adds CODEOWNERS entries for the policy file,
+  `terraform_delivery.py`, `records_qualification.py` and the identity
+  scripts and turns on required code-owner review, and `int` gets a second
+  required reviewer.

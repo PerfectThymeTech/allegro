@@ -32,6 +32,12 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | Valid fixture exactly at both limits (3,000,000 ns/turn, 100,000 ns/frame) | All 20 groups pass offline; no activation without a matching production-representative result and subsequent owner authorization |
    | One turn median at 3,000,001 ns; another at 2,000,000 ns (over the former 1 ms limit) | The first is rejected, the second accepted |
    | No production-representative result, an empty policy entry, or one for another digest or configuration | Refuse activation with `measurements`; zero enabling effects |
+   | Production-representative result (verifier double) with observed digest serving all traffic, matching projection `v1`, passing isolation evidence and Linux results in all five modes | Gate passes; activation still needs the owner's decision |
+   | Same result but echoing inputs without observed values, a projection or digest mismatch, traffic below 100%, a shared state, identity, permit key, data store or endpoint with `int`, a group role assignment, unconfirmed cleanup or a missing mode | Refuse with `provenance` or `measurements`; zero enabling effects |
+   | Delivery to a declared isolated test target through a normal route | Refused; only the policy-named workflow may use it |
+   | Provisioning candidate creating exactly the declared set, with the owner's provisioning decision | Runtime stays off; only the declared set is created; no qualification needed |
+   | Provisioning candidate without a decision; with an extra resource, a deletion, an audience or runtime-setting change; with an empty declared set; or combined with enabling | Derives provisioning off, or refuses with `state`; nothing created |
+   | Empty F3 reconciliation entry | Refuse activation with `authorization` |
    | Change one sample group, job, digest, revision, policy or target; skip a required check | Reject; no substitution by fixture, tag or old approval |
    | At plan and again before apply: omit a route, authorize only a subset, or change a route without changing its audience label | Deny with zero effects; only exact verified coverage of the full runtime audience can pass |
    | #182's single-switch candidate; an enabling plan that creates, imports, deletes or grants a records resource | Refuse activation with `state`; zero enabling effects |

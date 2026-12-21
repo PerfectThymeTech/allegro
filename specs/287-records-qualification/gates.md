@@ -1,12 +1,12 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: passed
+analyze: pending
 analyze_passes: 14
 accepted_risks: 0
 approval: pending
@@ -73,3 +73,5 @@ on the human's behalf.
 - 2026-12-22 — Analysis pass 12: @marvinbuss answered Q1: A in the live session. The production-representative run may turn recording on only in an isolated test deployment (Constitution VIII) created by the workflow the activation policy names, never a checked-in environment, binding the candidate's digest and configuration fingerprint as inputs. Applied to spec FR-009 and Clarifications, plan F4 and T001. No approval.
 - 2026-12-22 — analyze pass 13 on d4c5126: P1 and P2 resolved, 1 finding (A1 LOW). Applied as a technical correction completing the Q1: A answer: FR-008, SC-004 and the contract's route denial apply to checked-in environments; FR-009's isolated production-representative test deployment is not an enabling route under that rule.
 - 2026-12-22 — analyze passed after 14 passes; waiting for approval. Design cb02ed0 (https://github.com/PerfectThymeTech/allegro/tree/cb02ed03c16bf9a146a1aa596713dc8fb23e55c7/specs/287-records-qualification) adopts the 2026-12-21 budget decision and Q1: A; no unresolved findings or accepted risks; 14/14 FRs and SCs mapped to 10 tasks; checklist 16/16. Runtime, infrastructure/delivery and security/privacy re-reviews of the delta are required before implementation approval. No approval, qualification or live operation recorded.
+- 2026-12-22 — Re-reviews of cb02ed0: runtime approve with R2-N1-N3 (https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930675992); infrastructure/delivery changes requested, B1-B3 resolved, new B4 and B5 (https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930722231); security/privacy approve with N1-N6 (https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930743759). Revised spec FR-003, FR-004, FR-008, FR-009, SC-004, edge cases and key entities: B4 provisioning candidate with a declared records set, runtime off and separate owner provisioning decision; B5 (with R2-N1, S2-N6) policy-declared isolated test targets outside checked-in environments, observed digest and projection v1 and observed isolation evidence, Linux in all five modes. Reset clarify and later gates; approval question for cb02ed0 superseded. 3 ms decision preserved. No approval, provisioning, qualification or live operation.
+- 2026-12-22 — clarify passed after the re-review revision: fresh scan found no remaining questions. Plan (provisioning route, policy entries, review dispositions, follow-up F5), contract (production-representative and provisioning sections, key hashes, federated credentials, F3 gate, identity-script live check, records-off summary), data model, research, quickstart and T001-T003, T008-T010 updated; checklist 16/16.

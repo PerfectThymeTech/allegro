@@ -56,16 +56,9 @@ No rounding, pooling or rerun selection.
   Actions artifacts identify the run, not the job: job attribution relies on
   the reviewed protected workflow, unique artifact names and every job succeeding.
 - Production-representative qualification (FR-009): the verification run
-  also requires a passing production-representative result for the same
-  image digest and configuration fingerprint, against the same limits. #287
-  builds a refuse-only gate behind a narrow verifier interface: it refuses
-  with `measurements` when the activation policy's entry is empty or names a
-  result format the repository has no verifier for. Otherwise the named
-  verifier checks that result's provenance and measurements, and the gate
-  requires its digest and configuration fingerprint to equal the
-  candidate's. Follow-up F4 adds the format-specific verifier and its tests
-  together with the policy entry in its own reviewed change. Never treat the
-  harness qualification, a fixture or a supplied verdict as
+  also requires a passing result under
+  [Production-representative result → gate](#production-representative-result--gate-fr-009).
+  Never treat the harness qualification, a fixture or a supplied verdict as
   production-representative.
 - A plan-only `app_environment` dispatch of the candidate commit
   (`apply_changes=false`, deriving off) is the verification run. It verifies
@@ -115,7 +108,11 @@ No rounding, pooling or rerun selection.
   that is enabled or being enabled,
   independently resolve every reach source in the activation policy from the
   saved plan, Terraform state and the existing Graph `Application.Read.All`
-  read. Compare the runtime identity and canonical audience fingerprint to
+  read. The fingerprint hashes each permit public key, not only its key ID,
+  and includes the issuer and subject of every federated credential on a
+  listed application identity read the same way; if those can't be read,
+  the owner's decision lists the current subjects and any change mismatches.
+  Compare the runtime identity and canonical audience fingerprint to
   that reference and bind both to the saved plan. A token
   audience or dispatch label is not routing evidence. Deny incomplete,
   unreadable or unknown reach (`authorization`). Any mismatch or unreadable
@@ -125,21 +122,28 @@ No rounding, pooling or rerun selection.
   enters the stop path: at `app_environment` plan derive off and apply it;
   before apply refuse the saved enabling plan; refuse `state` and `bootstrap`.
   Reverify and obtain a new decision after a change.
+- Out-of-band directory changes between deliveries are caught by a scheduled
+  read-only reconciliation (follow-up F3). The activation policy names it;
+  while that entry is empty, refuse activation with `authorization`. On a
+  mismatch it notifies the owner and dispatches the derived-off stop.
 - Check reviewed inputs before planning, then compare actual plan effects
   against them. Revalidate evidence, decision, saved plan, state and target
   immediately before any enabling apply, including changes retaining enabled
   state. Require exclusive writer control and drift protection through apply:
-  every root shares one concurrency group per environment with `queue: max`,
-  and while the
-  checked-in setting is on the identity script refuses role and assignment
-  changes for that environment. After every `app_environment` apply confirm
+  every root shares one concurrency group per environment with `queue: max`.
+  The identity scripts (`Initialize-Identity.ps1` and
+  `Set-DeploymentFederation.ps1`) refuse role, assignment and federation
+  changes for an environment while its checked-in setting is on or its live
+  setting is on or unreadable; they are guardrails, and delivery's recheck is
+  the control. After every `app_environment` apply confirm
   the active revision runs the derived setting (and, when on, the authorized
   digest) with all traffic, and after an enabling apply recompute the
   audience fingerprint; a mismatch ends with `drift` and enters the stop
   path. A stop is complete only on that confirmation. While enabled, a
   plan-only `expect_no_changes` run passes with `records-off-pending` when its
   only change is exactly the proven return-to-off difference; any other change
-  fails as today.
+  fails as today. A plan summary that derives off on an enabled environment
+  states `records-off` so apply reviewers know they are approving a stop.
   Deny unsupported direct, reusable, alternate and legacy routes to
   checked-in environments. Normal
   plan/apply protection still applies. No qualification needed for proven
@@ -149,3 +153,77 @@ No rounding, pooling or rerun selection.
   private state, stop promotion and reverify after correction. Never log
   untrusted report fields, private plan contents, resolved principals or
   assignments; summaries carry only fixed codes and fingerprints.
+
+## Production-representative result → gate (FR-009)
+
+#287 builds this gate and its verifier interface only. Follow-up F4 adds the
+isolated test target's infrastructure, its protected workflow, the
+format-specific verifier with tests and the policy entry in one reviewed
+change. Until then the policy entry is empty and the gate refuses with
+`measurements`.
+
+- **Isolated test target.** Declared only in the activation policy's
+  `production_representative.targets` with its name, Terraform state backend
+  and key, GitHub environment, deployment identity and synthetic driver
+  CIDR. Its configuration lives outside `code/infra/environments/`. Normal
+  delivery accepts only `code/infra/environments/<name>` and refuses any
+  declared target name; no checked-in environment may share a declared
+  target's name, state backend or key, GitHub environment, identity,
+  subscription and resource group. Only the policy-named workflow may turn
+  recording on there.
+- **Observed running configuration.** The verifier reads the target's live
+  state at the start and end of measurement and reports: the active revision,
+  its image digest and traffic weight 100 at both reads, and projection `v1`.
+  Projection `v1` holds the image digest, region, CPU, memory, minimum and
+  maximum replicas, every runtime container setting except the
+  environment-specific ones the policy lists (resource names, endpoints,
+  client IDs and key material), the data store's capacity mode, throughput
+  and consistency level, and the model deployment's model, version, SKU and
+  capacity. Values the run received as inputs never count; a missing
+  observed field refuses.
+- **Isolation evidence, observed.** State backend and key, subscription and
+  resource groups, app registrations, managed identities, permit key
+  thumbprints and data store accounts all differ from every checked-in
+  environment's; role assignments to the target's runtime and management
+  roles hold only the synthetic driver's service principal (no user or
+  group); ingress allows only the driver CIDR; the target's identities hold
+  no role on any checked-in environment's resource groups; the workload uses
+  the synthetic seeds only; and after the run the target's resource groups
+  are observed absent. Unreadable evidence refuses.
+- **Measurements.** The same paired workload, arithmetic and limits as the
+  producer contract above, on Linux only (the deployed image's platform),
+  in all five modes and both boundaries: 10 groups, five matched pairs each,
+  no pooling or rerun selection. A missing mode or boundary refuses.
+- **Gate.** Refuse with `measurements` when the policy entry is empty, names
+  a verifier format the repository doesn't contain, or the measurements fail.
+  Refuse with `provenance` unless the result comes from the protected-main
+  run of the policy-named workflow with its own separate authorization, the
+  observed digest equals the candidate's at both reads, observed projection
+  `v1` equals the same projection derived from the candidate's planned
+  effective configuration, and every isolation check passes. This binding
+  supplements the full candidate binding of activation; it never replaces it.
+
+## Provisioning candidate (FR-003–004)
+
+- **Declared set.** The activation policy's per-environment `provisioning`
+  entry names the provisioning setting (from follow-up F2) and the exact
+  records set: the records container, its stored procedure, the records role
+  definition and one role assignment of that role to the runtime's managed
+  identity at that container. Empty means no provisioning is allowed.
+- **CI.** A commit that turns an environment's provisioning setting on while
+  its runtime setting stays off is a provisioning candidate. CI keeps every
+  check and proves from effective inputs and offline Terraform tests that
+  the runtime setting is off, no record writes or new ordering fields occur,
+  no audience source changes, and the only added resources are the declared
+  set. A commit that also turns the runtime setting on is refused.
+- **Delivery.** Derive the effective provisioning input: on when the declared
+  set already exists in state, or when a current provisioning decision
+  exists for this delivery attempt; otherwise off, creating nothing. A
+  partly existing set refuses with `state`. A provisioning decision is the
+  activation owner's separate protected dispatch selecting provisioning for
+  that environment, checked like an activation decision (numeric actor ID,
+  original event, first attempt, bound to the saved plan, no replay). Refuse
+  with `state` a provisioning plan that creates anything outside the declared
+  set, deletes anything, changes the runtime setting or any audience source,
+  or comes from a commit that also enables recording. Provisioning needs no
+  qualification; removing the set is separately authorized reconciliation.
