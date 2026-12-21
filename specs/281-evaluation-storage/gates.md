@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 4
 converge_gap_passes: 1
-review_rounds: 6
+review_rounds: 7
 updated: 2026-12-21
 ---
 
@@ -61,16 +61,14 @@ Live state, effective access, isolation, cost ceiling, duration, cleanup
 owner and recovery evidence remain unverified. Preserve existing protected
 delivery gates. Do not deploy, publish images or activate from this decision.
 
-**Merge hold (XIII):** #183 currently has both `Closes #119` and `Fixes #119`
-and GitHub reports #119 as closing. Before merge, the maintainer must
-reconcile the PR association with the requirement to keep the parent open
-while #273 is outstanding. Verify the non-closing reference, GitHub closing
-links, squash message and SDD checks together. A local `Refs #119` draft
-simulation passes `sdd_gates.py` for a new ledger, but
-`tooling/ci/status_block.py::matches_issue` requires a closing reference
-to refresh feature status. Resolve that process conflict with maintainers
-before merge; do not bypass automation, close the parent or retarget #273.
-No remote metadata change is part of this proposal.
+**Parent association (XIII, historical):** the earlier hold for the
+`Closes #119` and `Fixes #119` parent-closing association is resolved; see
+the T064 history entry of 2026-12-18 below. #183 closes only #281, and parent
+#119 and sibling #273 stay open. Before merge, only reconfirm that
+association. The CI, independent code and spec review, release and
+operational requirements above remain in force. Do not bypass automation,
+close the parent or retarget #273. No remote metadata change is part of
+this proposal.
 
 ## Accepted risks
 
@@ -200,3 +198,4 @@ No remote metadata change is part of this proposal.
 - 2026-12-20 — review round 6: 2 applied, 0 rejected, 0 escalated (verified existing fixes at b28f32b9 via CI on identical tree 0cadd4a4)
 - 2026-12-21 — Maintainer-directed recovery of [candidate check 156324745773](https://github.com/PerfectThymeTech/allegro/actions/runs/50661385707/job/156324745773): reproduced publication_input_invalid on the actual ffc618ed merge. The pull_request event supplied 9a801999 instead of first parent 4dea47dd; second parent 7346946e matched. The same candidate passed using its actual parents. Synchronized main 4dea47dd and restored its guard and test exactly; the unrelated dispatch change was not the source of this failure. Preserved all storage fixes and the stateful repeat. Corrected the current quickstart reference above T064 without modifying approved task blocks or historical links.
 - 2026-12-21 — Converged after 4 passes; no storage scope change. Checked five requirements, three criteria, six scenarios, three plan steps and all three tasks. 102 native Terraform tests and 173 focused validation, layout and delivery tests passed, including zero managed drift after mocked provisioning. Publication tests: 68 passed, one Windows directory-permissions skip. All 324 documents passed link validation. Private commit and push hooks with listeners and complete history verified. Require fresh cloud candidate, scan, rendering and independent review evidence on this revision. No live actions.
+- 2026-12-21 — review round 7: 1 applied, 0 rejected, 0 escalated
