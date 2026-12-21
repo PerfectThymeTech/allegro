@@ -55,6 +55,7 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         const mic = this.element("voice-action");
         const voice = this.mode === "speech" && !this.terminal;
         const live = voice && this.snapshot.status === "ready";
+        this.element("end-action").hidden = this.terminal;
         mic.disabled = !live && (!this.canStart() || this.probing);
         mic.ariaLabel = live ? "Listening" : "Start voice";
         mic.ariaPressed = live ? String(!this.budget.muted) : null;
@@ -62,8 +63,8 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
         this.element("mute").ariaPressed = String(live && this.budget.muted);
         this.element("mute-output").ariaPressed = String(live && this.outputMuted);
         this.element("device-menu").disabled = !this.canStart();
-        this.element("text-chip").hidden = voice;
-        this.element("voice-chip").hidden = !voice;
+        this.element("text-chip").hidden = this.mode === "speech";
+        this.element("voice-chip").hidden = this.mode !== "speech";
         this.element("capture").hidden = !voice;
         this.element("text-notice").hidden = voice;
     }
@@ -134,12 +135,25 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
             const tick = () => this.write("elapsed", this.elapsed());
             tick();
             this.elapsedTimer = setInterval(tick, 1000);
-        } else if (this.terminal) {
+        } else if (this.terminal && status !== "stopping") {
             clearInterval(this.elapsedTimer);
+            if (this.admittedAt != null) this.write("elapsed", this.elapsed());
         }
     }
 
+    disposeMedia() {
+        super.disposeMedia();
+        this.discardVoice();
+        this.pending.clear(); this.reply.clear(); this.queue = [];
+        this.completed.clear(); this.replySizes.clear();
+        const input = this.element("text");
+        if (input) input.value = "";
+    }
+
     purge() {
+        // The shared Stop clears the thread. Keep only its bounded DOM while
+        // waiting for a normal End receipt; failure or departure always purges.
+        if (this.keepThread) return;
         this.discardVoice();
         super.purge();
         clearInterval(this.elapsedTimer);
@@ -271,6 +285,8 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
     }
 
     message(raw, epoch) {
+        if (this.terminal && (this.snapshot.status !== "stopping" ||
+            epoch !== this.epoch - 1)) return;
         const previous = this.openVoice;
         super.message(raw, epoch);
         // append receives only speaker and text. Read timing only for an accepted delta.
@@ -298,22 +314,35 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
     }
 
     stop(code = "stopped") {
-        if (code === "stopped") this.closeVoice();
-        this.discardVoice();
+        if (this.terminal) return;
+        this.keepThread = code === "stopped" && !!this.snapshot.sessionId && !this.departed;
+        if (this.keepThread) this.closeVoice();
         super.stop(code);
+        this.keepThread = false;
     }
 
     finish(code, cleanupStatus) {
-        if (code === "stopped" || SERVER_ENDS[code]) this.closeVoice();
-        this.discardVoice();
+        // A stop acknowledgment after device loss or expiry confirms cleanup,
+        // not success. Keep the initiating failure visible.
+        if (this.snapshot.status === "stopping" && this.snapshot.code !== "stopped" &&
+            code === "stopped") code = this.snapshot.code;
+        this.keepThread = !this.departed && cleanupStatus === "complete" &&
+            !!this.snapshot.sessionId && (code === "stopped" || !!SERVER_ENDS[code]);
+        if (this.keepThread) this.closeVoice();
+        else this.purge();
         super.finish(code, cleanupStatus);
+        this.keepThread = false;
+        if (this.departed) this.purge();
     }
 
     report(status, code, cleanupStatus) {
         super.report(status, code, cleanupStatus);
         const labels = {permission: "Connecting…", starting: "Connecting…",
             ready: "Live", stopping: "Stopping…",
-            cleanup_pending: "Cleanup pending", ended: code === "stopped" ? "Ended" : "Failed"};
+            cleanup_pending: "Cleanup pending",
+            ended: code === "stopped" || SERVER_ENDS[code] ? "Ended" : "Failed"};
+        if (status === "cleanup_pending")
+            this.write("error-hint", "Cleanup not confirmed. Reload before trying again.");
         this.showSession(status, labels[status] || "Failed");
         if (status === "ready" && this.firstSend) {
             const text = this.firstSend;
@@ -325,6 +354,7 @@ const createLabEngine = events => new class CallerLabEngine extends CallerTestEn
     }
 
     leave() {
+        this.departed = true;
         this.firstSend = null;
         this.discardVoice();
         this.stop();
@@ -346,6 +376,10 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
         const listeners = new AbortController(), options = {signal: listeners.signal};
         const input = engine.element("text");
         const action = engine.element("send-action");
+        engine.element("end-action").querySelector("button").addEventListener("click", () => {
+            engine.stop();
+            engine.element("messages").focus();
+        }, options);
         engine.disclosure = engine.element("record-note").textContent;
         void engine.refreshRecording();
         engine.element("record").addEventListener("click", event => {
@@ -404,13 +438,30 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
         action.querySelector("button").addEventListener("click", () => engine.sendDraft(), options);
         document.addEventListener("visibilitychange", () => {
             if (document.visibilityState !== "visible") engine.leave();
+            else {
+                engine.departed = false;
+                void engine.refreshRecording();
+            }
+        }, options);
+        window.addEventListener("focus", async () => {
+            if (!engine.snapshot.sessionId) return;
+            const owner = callerSessionStore.value?.actor_ref;
+            const session = await callerLoadSession();
+            if (!engine.detached && (session?.actor_ref !== owner ||
+                callerSessionStatus(session, "test") !== "allowed")) {
+                engine.leave();
+                window.location.reload();
+            }
         }, options);
         window.addEventListener("pagehide", () => engine.leave(), options);
+        window.addEventListener("pageshow", event => {
+            if (event.persisted) window.location.reload();
+        }, options);
         window.addEventListener("beforeunload", () => engine.leave(), options);
         return () => {
             listeners.abort();
-            engine.firstSend = null;
-            engine.purge();
+            if (!engine.terminal) window.__callerTestLeft = true;
+            engine.leave();
             engine.dispose();
         };
     }, [authorized]);

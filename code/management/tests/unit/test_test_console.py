@@ -1149,6 +1149,58 @@ assert.deepEqual(budget.peaks, {user: [], assistant: []});
     )
 
 
+def test_lab_cleanup_requires_matching_receipt_and_keeps_local_failure():
+    import shutil
+    import subprocess
+
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+    from tests.lab_audio_js import LAB_CODE
+
+    node = shutil.which("node")
+    assert node is not None, "prepared_node_required"
+    scenario = """
+const assert = require("node:assert/strict");
+const document = {getElementById: () => null};
+class WebSocket { static OPEN = 1; }
+let timeout;
+function setTimeout(callback) { timeout = callback; return 1; }
+for (const outcome of ['missing', 'pending', 'failure', 'expiry']) {
+    const engine = createLabEngine({control() {}});
+    engine.terminal = false; engine.authenticated = true;
+    engine.snapshot = {status:'ready', mode:'text', sessionId:'fixture', generation:1};
+    const sent = [];
+    engine.socket = {readyState:1, bufferedAmount:0, close() {},
+        send: value => sent.push(JSON.parse(value).type)};
+    engine.stop(outcome === 'expiry' ? 'lifetime_expired' : 'stopped');
+    engine.stop();
+    assert.deepEqual(sent, ['stop']);
+    assert.equal(engine.snapshot.status, 'stopping');
+    const receipt = (sequence, cleanupStatus) => engine.message(JSON.stringify({
+        sequence, generation:1, sessionId:'fixture', correlationId:'fixture-end',
+        type: outcome === 'failure' ? 'error' : 'ended',
+        code: outcome === 'failure' ? 'upstream_unavailable' : 'stopped', cleanupStatus
+    }), 0);
+    if (outcome === 'missing') timeout();
+    else receipt(1, outcome === 'pending' ? 'pending' : 'complete');
+    if (outcome === 'missing' || outcome === 'pending') {
+        receipt(2, 'complete');
+        assert.equal(engine.snapshot.status, 'cleanup_pending');
+        assert.equal(engine.canStart(), false);
+    } else {
+        const expected = outcome === 'expiry' ? 'lifetime_expired' : 'unavailable';
+        assert.equal(engine.snapshot.code, expected);
+    }
+}
+"""
+    subprocess.run(
+        [node],
+        input=BUDGET_CODE + ENGINE_CODE + LAB_CODE + scenario,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+
+
 def test_browser_ended_rule_takes_the_four_codes_and_keeps_the_goodbye():
     import shutil
     import subprocess

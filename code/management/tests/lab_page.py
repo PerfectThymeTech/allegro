@@ -65,6 +65,11 @@ def _session_bar() -> rx.Component:
             flex_wrap="wrap",
             gap=var("sp-8"),
         ),
+        rx.el.span(
+            button("End", icon="i-stop", size="sm", variant="danger", on_click=rx.noop()),
+            id="test-end-action",
+            hidden=True,
+        ),
         display="flex",
         align_items="center",
         flex_wrap="wrap",

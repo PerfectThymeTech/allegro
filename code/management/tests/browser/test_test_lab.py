@@ -24,6 +24,9 @@ def lab_host(editor_host_factory):
             "lab-late",
             "lab-voice",
             "lab-clock",
+            "lab-end",
+            "lab-revoke",
+            "lab-device",
         ),
         mode="local",
         shell_v2=DISPLAY,
@@ -154,6 +157,53 @@ def test_lab_send_button_accepts_exact_utf8_limit(browser, lab_host):
         context.close()
 
 
+@pytest.mark.parametrize("departure", ["hide", "revoke"])
+def test_lab_end_keeps_only_read_only_thread_until_departure(browser, lab_host, departure):
+    user = "lab-revoke" if departure == "revoke" else "lab-end"
+    context, page = signed_in(browser, lab_host, user=user, target="/test")
+    try:
+        end = page.get_by_role("button", name="End", exact=True)
+        expect(end).to_be_hidden()
+        message = page.get_by_label("Message", exact=True)
+        message.fill("Synthetic review")
+        message.press("Enter")
+        thread = page.locator("#test-messages")
+        expect(thread).to_contain_text("Synthetic shared reply")
+        message.fill("unsent")
+        end.press("Enter", timeout=3000)
+        expect(page.locator("#test-status")).to_have_text("Ended")
+        expect(thread).to_contain_text("Synthetic review")
+        expect(thread).to_contain_text("Synthetic shared reply")
+        expect(page.locator("#test-session")).to_be_visible()
+        expect(end).to_be_hidden()
+        expect(message).to_have_value("")
+        expect(message).not_to_be_editable()
+        expect(page.get_by_role("button", name="Start voice")).to_be_disabled()
+        expect(page.locator("#test-completion")).to_contain_text("Synthetic shared reply")
+        if departure == "hide":
+            page.evaluate("""() => {
+                Object.defineProperty(document, 'visibilityState', {value: 'hidden'});
+                document.dispatchEvent(new Event('visibilitychange'));
+            }""")
+            expect(thread).to_be_empty()
+            expect(page.locator("#test-completion")).to_be_empty()
+            with page.expect_navigation():
+                page.evaluate(
+                    "dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))"
+                )
+            expect(page.locator("#test-status")).to_have_text("Not started")
+        else:
+            login = lab_host["management"] + "/_test/login/lab-revoke?roles=editor"
+            assert context.request.get(login).ok
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(page.get_by_text("Role required", exact=True)).to_be_visible()
+            expect(message).to_have_count(0)
+        expect(page.locator("body")).not_to_contain_text("Synthetic review")
+        expect(page.locator("body")).not_to_contain_text("Synthetic shared reply")
+    finally:
+        context.close()
+
+
 @pytest.fixture
 def voice_page(browser, lab_host, request):
     context = browser.new_context(ignore_https_errors=True)
@@ -263,9 +313,7 @@ def test_lab_retry_needs_fresh_voice_consent(voice_page):
     assert page.evaluate("media.requests === 1 && !media.tickets.length")
 
 
-@pytest.mark.parametrize("voice_page", ["lab-voice"], indirect=True)
-def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
-    page = voice_page
+def install_synthetic_microphone(page):
     page.evaluate("""() => {
         const send = WebSocket.prototype.send;
         WebSocket.prototype.send = function(value) {
@@ -292,6 +340,28 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
             return destination.stream;
         };
     }""")
+
+
+@pytest.mark.parametrize("voice_page", ["lab-device"], indirect=True)
+def test_lab_device_loss_stops_tracks_and_keeps_failure_reason(voice_page):
+    page = voice_page
+    install_synthetic_microphone(page)
+    page.get_by_role("button", name="Start voice").click()
+    expect(page.locator("#test-status")).to_have_text("Live")
+    assert page.evaluate("""() => {
+        navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+        return media.stopped === 1 && media.track.readyState === 'ended';
+    }""")
+    expect(page.locator("#test-status")).to_have_text("Failed")
+    expect(page.locator("#test-error")).to_have_text("Unavailable")
+    expect(page.locator("#test-error-hint")).to_contain_text("a few seconds")
+    expect(page.locator("#test-messages")).to_be_empty()
+
+
+@pytest.mark.parametrize("voice_page", ["lab-voice"], indirect=True)
+def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
+    page = voice_page
+    install_synthetic_microphone(page)
     page.get_by_role("switch", name="Record this session").click()
     page.get_by_role("button", name="Start voice").press("Enter")
     expect(page.locator("#test-status")).to_have_text("Live")
@@ -346,7 +416,10 @@ def voice_clock(page, clip_markup):
     from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
     from tests.lab_audio_js import LAB_CODE
 
-    page.set_content('<div id="test-messages"></div><div id="test-completion"></div>' + clip_markup)
+    page.set_content(
+        '<div id="test-messages"></div><div id="test-completion"></div>'
+        '<div id="test-status"><span>Live</span></div><span id="test-elapsed"></span>' + clip_markup
+    )
     page.add_script_tag(content=BUDGET_CODE + ENGINE_CODE + LAB_CODE)
     page.clock.install(time="2029-12-31T23:59:59Z")
     page.clock.pause_at("2030-01-01T00:00:00Z")
@@ -436,6 +509,30 @@ def test_lab_departure_suppresses_unfinished_voice(voice_clock):
     page.clock.run_for(2000)
     assert page.evaluate("spoken") == []
     assert page.locator("#test-messages").inner_text() == ""
+
+
+@pytest.mark.parametrize("code", ["stopped", "inactivity", "time_limit", "ended_by_server"])
+def test_lab_confirmed_end_freezes_voice_and_fences_late_events(voice_clock, code):
+    page = voice_clock
+    page.evaluate("lab.report('ready', null, 'active')")
+    page.clock.run_for(2500)
+    page.evaluate(
+        """code => {
+        words('assistant', 'Goodbye', 0, 500);
+        receive('ended', {code, cleanupStatus: 'complete', correlationId: 'fixture-end'});
+        receive('error', {code:'forbidden', cleanupStatus:'complete', correlationId:'late'});
+    }""",
+        code,
+    )
+    page.clock.run_for(3000)
+    assert page.locator("#test-status").inner_text() == "Ended"
+    assert page.locator("#test-elapsed").inner_text() == "00:02"
+    assert page.locator("article").count() == 1
+    assert page.locator("[data-clip]").inner_text() == "0.5 s"
+    assert page.evaluate("spoken") == ["Allegro: Goodbye"]
+    page.evaluate("lab.leave()")
+    assert page.locator("#test-messages").inner_text() == ""
+    assert page.locator("#test-completion").inner_text() == ""
 
 
 def test_lab_voice_limit_counts_overhead_before_rendering(voice_clock):
