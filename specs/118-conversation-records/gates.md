@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 33
+review_rounds: 34
 updated: 2026-12-21
 ---
 
@@ -199,3 +199,4 @@ on the human's behalf.
 - 2026-12-21 — Implement session: T069 then T065 requalification (Phase 14).
 - 2026-12-21 — T069: only the turn assertion changed to <=3 ms (frame <=0.1 ms and the other checks unchanged); runbook and current capacity statement aligned, history kept. Check on a local 20-thread shared Windows workstation printed all 25 pairs. Turn medians: healthy 23.4339, delayed 11.7074, failed 11.7776, recovering -8.9933, overloaded 1.2717 ms (spreads 68.7, 42.2, 206.5, 73.5, 19.3). Frame medians: 0.0691, -0.0024, 0.0001, -0.0146, 0.0227 ms. Three modes fail 3 ms. The spreads are diagnostic noise, not qualification; hosted windows-2022 and Ubuntu results for the exact revision are pending.
 - 2026-12-21 — review round 33: 0 applied, 0 rejected, 3 escalated (triage round limit reached; voice-ready observer and two text-order authorization findings)
+- 2026-12-21 — review round 34: 0 applied, 0 rejected, 2 escalated (r5009290662: cold-replica model-status freshness; r5009290720: terminal snapshot guard; triage round limit reached)
