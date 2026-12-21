@@ -277,6 +277,13 @@ optional short session and token lifetimes), answers the sign-in redirect itself
 status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 `/v2/configuration` and `/v1/status` (`/_test/fault`). These routes exist only in the fixture host.
 
+This host must never start the planned personal draft attribution recovery
+([FR-009](../specs/129-per-user-drafts/plan.md#fr-009-synthetic-attribution-recovery)).
+`running_configuration_editor` in `code/tools/scripts/smoke.py` stops the host by force, so a final
+recovery pass or teardown result could never be reported, and its synthetic data is in memory and
+ends with the process. The design runs recovery and its teardown checks only in the in-process draft
+fixtures under `code/management/tests/`.
+
 | File | Covers |
 |------|--------|
 | `test_shell.py` | Login page without a session |

@@ -42,12 +42,17 @@ In the synthetic host only, a save, discard, update or publish that would
 create a new receipt while 24 unexpired receipts are pending, across all
 owners, returns the existing 503 problem (`configuration_unavailable`). It
 writes nothing, and the response discloses no count, owner, operation or
-cause. Clients retry later.
+cause. Both editors show one "temporarily unavailable" message for any draft
+503, with guidance to reload and check saved changes before trying again,
+because the same 503 can also mean an uncertain commit.
 
 - **Precondition checks come first.** A request that would otherwise fail
   them keeps its 409 or validation problem.
-- **Committed operations keep today's results.** Reconciliation by operation
-  ID, a stale retry's 409 and audit-pending success never become a 503.
+- **Committed operations keep today's results.** A retry of a committed
+  action is never refused for capacity and never applied twice.
+  Reconciliation by operation ID returns the committed result, a stale client
+  retry keeps its 409 and reloads, and audit-pending success never becomes a
+  503.
 - **No new surface.** No route, field or status is added. Host attribution
   recovery has no request surface.
 

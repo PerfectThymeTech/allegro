@@ -47,9 +47,10 @@ seed attempts separately from post-initialization marker loss.
 
 ## Attribution recovery
 
-Use the owned synthetic host with a fake clock and a controllable audit sink
-and partition ([FR-009](spec.md#functional-requirements)). Run the regression
-cases from the [test plan](plan.md#test-plan):
+Use the in-process synthetic fixtures with a fake clock and a controllable
+audit sink and partition ([FR-009](spec.md#functional-requirements)). The
+browser host never starts recovery, so these checks run only in-process. Run
+the regression cases from the [test plan](plan.md#test-plan):
 
 ```sh
 uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_draft_recovery.py
@@ -59,11 +60,17 @@ Then check the following:
 
 - **Delivery without readers.** A revoked owner's receipt is delivered
   without any read. The old session still gets 401 or 403.
+- **Metadata only.** A host-recovered publish reads only the revision's
+  `id`, `createdAt` and `createdBy`, and never a configuration graph.
 - **Pass bounds.** A pass of 24 stalled receipts ends within 60 s, and
   attempts continue past a failure.
-- **Capacity.** The 25th new mutation gets 503, and committed retries keep
-  their results.
-- **Expiry.** No attempt starts within 2 s of the deadline.
+- **Capacity.** The 25th new mutation gets 503 and exactly one `overload`,
+  in both test stores. A retry of a committed action is never refused for
+  capacity: reconciliation returns its result, and a stale client retry keeps
+  its 409. Editors see "temporarily unavailable" with reload guidance.
+- **Expiry.** No attempt starts unless `floor(deadline) − now ≥ 2 s`.
+- **Per-receipt timing.** With the sink down for the whole window, each
+  receipt records at least nine attempts and no gap above 360 s.
 - **Teardown:**
   - A clean store passes.
   - A store with pending receipts, or an unreadable index, fails the test.

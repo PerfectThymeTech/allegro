@@ -63,18 +63,25 @@ invite a duplicate publication.
 
 ## Attribution without readers
 
-**Decision:** In the synthetic host only, a bounded host task delivers
-committed receipts from metadata ([FR-009](spec.md#functional-requirements);
+**Decision:** In the synthetic host's in-process fixtures only, a bounded host
+task delivers committed receipts from metadata ([FR-009](spec.md#functional-requirements);
 [plan](plan.md#fr-009-synthetic-attribution-recovery)). It runs at start,
-every 300 s and at teardown. Pending receipts are capped at 24, globally.
+every 300 s and at teardown. Pending receipts are capped at 24, globally. The
+browser host never starts the task, because its harness stops it by force and
+no teardown result could be reported ([answer Q5 B](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7913126359)).
 
 **Why:** Owner recovery runs only on the owner's authorized reads. A revoked
 or absent owner, together with an audit outage, therefore loses attribution at
 the deadline ([r4998881802](https://github.com/PerfectThymeTech/allegro/pull/290#discussion_r4998881802)).
-The receipt already holds everything the audit record needs, so delivery
-needs neither a session nor a draft. A fixed cap and a fixed per-attempt
-timeout bound each pass, overhead included, at 60 s. Within the 3600 s
-retention minimum, every receipt is attempted at least nine times.
+The receipt already holds everything the audit record needs, and a publish
+record needs only the revision's `id`, `createdAt` and `createdBy`, so
+delivery needs no session, draft or configuration graph. A fixed cap and a
+fixed timeout for each complete attempt (receipt read, revision metadata read,
+append and acknowledgement together) bound each pass, overhead included, at
+60 s. The store rejects a receipt once `int(now) >= int(deadline)`, so an
+attempt starts only when `floor(deadline) − now ≥ 2 s`. Within the 3600 s
+retention minimum, every receipt is attempted at least nine times:
+`floor((3600 − 1 − 2) / 360)` = 9.
 
 **Rejected:**
 
@@ -88,9 +95,15 @@ retention minimum, every receipt is attempted at least nine times.
 - **Reviving or extending a session:** it would contradict FR-002 revocation.
 - **A per-owner cap:** it does not bound a pass across owners.
 - **Accepting the gap:** the owner rejected it.
+- **Reading the full revision on a host publish:** it would fetch and validate
+  the whole configuration graph for three metadata fields.
+- **Recovery in the browser host:** its harness stops it by force, so a final
+  pass or teardown result could never be reported.
 
-**Accepted risk:** the cap is global, so one owner's backlog during an outage
-refuses everyone's new mutations. The refusal reveals only that the store is
-at capacity. The owner accepted this risk for the synthetic host. No proof of
-delivery or loss exists once storage deletes a receipt; `at_risk` and
-`unavailable` alerts are the final evidence.
+**Known trade-off, pending the security review and approval:** the cap is
+global, so one owner's backlog during an outage refuses everyone's new
+mutations. The refusal reveals only that the store is at capacity. It is a
+design input from [Session 2026-12-21](spec.md#session-2026-12-21), not an
+accepted risk; the independent FR-009 security review and implementation
+approval decide it. No proof of delivery or loss exists once storage deletes a
+receipt; `at_risk` and `unavailable` alerts are the final evidence.

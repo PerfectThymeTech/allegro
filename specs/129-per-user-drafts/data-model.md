@@ -87,9 +87,10 @@ modify a draft during recovery.
 
 ## Synthetic attribution recovery
 
-FR-009 adds three host-only metadata structures to the synthetic partition and
-no new record type. See the [plan](plan.md#fr-009-synthetic-attribution-recovery)
-for timing.
+FR-009 adds four host-only metadata structures and reads to the synthetic
+partition and no new record type. See the [plan](plan.md#fr-009-synthetic-attribution-recovery)
+for timing. Only the in-process fixtures start the recovery task; the browser
+host never does.
 
 - **Pending index.** For each owner digest, the partition records each
   unacknowledged receipt's operation ID and audit deadline, under the batch
@@ -98,23 +99,38 @@ for timing.
   ordered by `(deadline, operation ID)`. It never returns the index to a
   request.
 - **Admission count.** The partition counts the unexpired entries across
-  owners, under the same lock. A batch that would create a new receipt while
-  the count is 24 or more fails before writing. Other batches are unaffected.
+  owners, under the same lock. One shared pre-commit check, called by every
+  batch implementation (the partition's and the `ContainerDouble` test
+  double's) after its preconditions pass, refuses a batch that would create a
+  new receipt while the count is 24 or more. It raises a typed capacity error
+  before any write, and the publish wrapper re-raises that error unchanged.
+  Other batches are unaffected.
 - **Host-scoped receipt read.** This read checks the receipt's ID, operation,
   outcome, retention and deadline, exactly as the owner's read does. It omits
   the session owner and actor comparison and returns metadata only. It never
   reads a draft, marker or view.
+- **Revision metadata read.** For a publish, a host-only read returns only the
+  committed revision's `id`, `createdAt` and `createdBy`, the fields the
+  publish record uses. It never fetches or validates a configuration graph.
+  It fails closed: anything other than a committed revision with those three
+  valid fields yields no metadata, which the attempt treats as `conflict`.
 
-A receipt counts as **delivered** only once its record exists with the exact
-identity and its receipt has been acknowledged conditionally on its ETag. An
-exact existing record also counts: its receipt is acknowledged without a
-second write. Acknowledgement keeps the remaining TTL. A mismatch emits
-`conflict` and stays pending until its deadline, as today.
+An attempt starts only when `floor(deadline) − now ≥ 2 s`, because the store
+rejects a receipt once `int(now) >= int(deadline)`. A receipt counts as
+**delivered** only when its whole attempt completes within 2 s: the receipt
+read, the revision metadata read for a publish, the append with the exact
+identity, and the acknowledgement conditional on its ETag. An exact existing
+record also counts: its receipt is acknowledged without a second write. An
+append whose acknowledgement fails or times out stays pending.
+Acknowledgement keeps the remaining TTL. A mismatch emits `conflict` and stays
+pending until its deadline, as today.
 
 Alert reasons are fixed:
 
-- per receipt: `pending` and `conflict`;
-- per pass: `overload`, `overrun`, `at_risk` and `unavailable`;
+- existing, unchanged: `pending` and `conflict` per receipt, `backlog` per
+  owner recovery and `denied` per draft request refused with 401 or 403;
+- per refused mutation: `overload`;
+- per pass: `overrun`, `at_risk` and `unavailable`;
 - at teardown: `teardown_clean`, `teardown_pending` and `teardown_unknown`.
 
 An alert carries at most a count from 0 to 24. It never carries content, an
