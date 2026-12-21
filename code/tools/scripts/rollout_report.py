@@ -163,6 +163,8 @@ class Replay:
         self.failures: dict[str, str] = {}
         self.seconds = 0.0
         self.seen: dict[tuple[str, str], dict[str, Any]] = {}
+        self.latest: dict[str, str] = {}
+        self.latest_health: set[str] = set()
 
     def clock(self) -> float:
         return self.seconds
@@ -205,6 +207,8 @@ class Replay:
                 raise ValueError
             registry, _, reference = image.partition("/")
             fields["image"] = f"{registry.lower()}/{reference}"
+        if name == self.latest.get(key) and "healthState" in fields:
+            self.latest_health.add(key)
         prior = self.seen.setdefault((key, name), {})
         if any(prior[field] != value for field, value in fields.items() if field in prior):
             raise ValueError
@@ -249,6 +253,9 @@ class Replay:
                     except ValueError:
                         reason = "invalid_evidence"
                     else:
+                        if path == app:
+                            self.latest[key] = sample.body["properties"]["latestRevisionName"]
+                            self.latest_health.discard(key)
                         return deepcopy(sample.body)
                 else:
                     reason = "incomplete" if sample is None else "denied"
@@ -326,6 +333,9 @@ def evaluate(case: Case) -> Result:
             continue
         if evidence.latest_diagnostic is not None and not evidence.latest_diagnostic.healthy:
             health_ok = False
+        if key not in replay.latest_health:
+            # The final snapshot must list the latest revision with explicit health.
+            replay.failures[key] = "invalid_evidence"
         if evidence.template_matches is None or (
             evidence.template_matches and not evidence.recipients
         ):

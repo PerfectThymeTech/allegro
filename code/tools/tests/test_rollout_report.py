@@ -640,3 +640,20 @@ def test_inconsistent_success_cannot_print_a_passing_headline(report, field):
     text, status = report.render("healthy", result)
     assert status == 1 and text.startswith("# Synthetic rollout: FAIL")
     assert "runtime R1: `invalid_evidence`" in text
+
+
+@pytest.mark.parametrize("change", ["unlisted-latest", "no-health"])
+def test_final_latest_revision_needs_current_explicit_health(report, change):
+    case = report.make_case("recovered")
+    app = report.APPS["runtime"]
+    if change == "unlisted-latest":
+        case.samples[300, app].body["properties"]["latestRevisionName"] = "runtime--3"
+    else:
+        row = case.samples[300, report.APPS["runtime"] + "/revisions"].body["value"][0]
+        row["name"] = "runtime--3"
+        row["properties"]["trafficWeight"] = 0
+        del row["properties"]["healthState"]
+        case.samples[300, app].body["properties"]["latestRevisionName"] = "runtime--3"
+    result = report.evaluate(case)
+    assert not result.passed
+    assert report.render("recovered", result)[1] == 1
