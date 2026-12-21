@@ -109,9 +109,12 @@ applies and publishes the content-free summary; (3) the owner's separate
 dispatch selects that summary and rechecks everything at plan and before
 apply. Each apply's private manifest records the derived setting and the
 audience fingerprint. An environment is *enabled* while its runtime's live
-setting is on, read through delivery's existing access in every run; an
-unreadable setting counts as enabled. The baseline audience is the one in
-the manifest of the apply that turned it on; none means mismatch.
+setting is on, read through delivery's existing access in every run. A
+runtime absent from a readable `app_environment` state and from the live
+read is not enabled; a failed read, or a runtime in state that can't be
+read, counts as enabled. The baseline audience is the one in the manifest of
+the most recent successful `app_environment` apply job that recorded on,
+found through Actions run metadata; none means mismatch.
 
 **Safe return to off (FR-004, FR-010).** Plan the candidate's enabled and off
 configurations against the same current state. Refuse activation with `state`
@@ -125,8 +128,10 @@ the existing plan checks, `app_environment` applies it before ending with
 any refusal code, even if audience resolution failed; otherwise it ends with
 the code and no apply. The stop is a derived-off delivery of `main`; if other changes on
 `main` are refused, it is a reviewed commit restoring the candidate's
-configuration with the setting off. The runbook's stop step confirms the
-run reached apply and re-dispatches it if not. #182's single switch, which also
+configuration with the setting off. The runbook's stop step first rejects
+pending deployment reviews and cancels queued runs in that environment's
+concurrency group, never a running apply, then dispatches the stop, confirms
+it reached apply and re-dispatches it if not. #182's single switch, which also
 provisions `prevent_destroy` resources and grants, is refused until its owner
 separates provisioning from the runtime setting (follow-up F2). #287 doesn't
 change #182.
@@ -155,19 +160,21 @@ audience is fixed at the granularity of assigned groups and principals: it
 covers current and future group members and the federated subjects that
 `Set-DeploymentFederation.ps1` adds to a listed identity, which the owner's
 decision confirms.
-While an environment is enabled or being enabled, every `app_environment` and
-`bootstrap` plan and apply recomputes it against that baseline, and the
-post-apply check recomputes it once more. Any mismatch while enabled, at any
-root or checkpoint, ends with `drift` and enters the stop path: at
+While an environment is enabled or being enabled, every plan and apply of
+any root (`state`, `bootstrap`, `app_environment`) recomputes it against that
+baseline, and the post-apply check recomputes it once more. Any mismatch, or
+unreadable reach, while enabled, at any root or checkpoint, ends with `drift`
+or `authorization` and enters the stop path: at
 `app_environment` plan the run derives off and applies it; before apply it
-refuses the saved enabling plan; `bootstrap` refuses. In each case the
+refuses the saved enabling plan; `state` and `bootstrap` refuse. In each case the
 runbook's next step is an immediate derived-off delivery. A checked-in on
-setting that was delivered off doesn't block `bootstrap`.
+setting that was delivered off doesn't block `state` or `bootstrap`.
 Every root (`state`, `bootstrap`, `app_environment`) shares one concurrency
 group per environment with `queue: max`, so no other repository writer runs
 between the apply-time check and apply and no queued run is cancelled. While the
 checked-in setting is on, the identity script refuses role and assignment
-changes for that environment; return to off first. A change to the policy
+changes for that environment. The runbook orders any identity change only
+after a derived-off delivery is confirmed live. A change to the policy
 file invalidates evidence and decisions.
 
 ### Cutover and recovery (FR-001, FR-010)

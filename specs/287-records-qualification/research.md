@@ -90,9 +90,10 @@ already reads `appRoleAssignedTo`, so no new grant is needed. The deploy
 concurrency group is per root, so `bootstrap` could run between an
 `app_environment` check and apply.
 
-**Decision:** One CODEOWNERS-protected activation policy lists the sources
-and the owner's numeric ID. Recompute the audience on every `app_environment`
-and `bootstrap` plan and apply while enabled or enabling; share one
+**Decision:** One activation policy file lists the sources and the owner's
+numeric ID; its trust anchor is merge control on `main`, since CODEOWNERS
+only requests review. Recompute the audience on every plan and apply of any
+root while enabled or enabling; share one
 concurrency group per environment; make the identity script refuse changes
 while the checked-in setting is on. Mismatch returns recording to off or
 refuses. Rejected for now: a scheduled reconciliation (plan F3) and reading
