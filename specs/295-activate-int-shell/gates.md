@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -65,3 +65,7 @@ on the human's behalf.
 - 2026-12-21 — implement session: T004 (Phase 4: US2 — protect the working release)
 - 2026-12-21 — T004: test_images.py passed Linux scans, offline startup, 4 browser checks and 6 image tests. One image ran legacy → synthetic INT v2 → restored legacy with network-isolated test doubles, real startup selection, factory and sign-in. Direct and alias responses, metadata and gzip variants matched the active export before and after login. Wrong target, empty tenant, swapped metadata, damaged HTML, mixed factory and both stale review directions failed while a legacy server stayed ready. ci.py test (including browser rollback), 37 scan-harness tests and pre-commit checks passed. Owned Docker resources removed; no live action.
 - 2026-12-21 — paused after T004: Phase 4 done (886ec5c6). Resume T005 for the runbook, publisher checks and owner handoff. [Rollout and verification #297](https://github.com/PerfectThymeTech/allegro/issues/297) remains open. No deployment or activation.
+- 2026-12-21 — resumed: T005, owner checkpoints and activation handoff
+- 2026-12-21 — implement session: T005 (Phase 5: Cross-cutting verification and handoff)
+- 2026-12-21 — T005: Documented FR-006/007 and SC-003 owner checks and whole-release recovery. verify_docs.py passed (323 documents, 111 diagrams), ci.py check passed (1247 tests, 7 skipped), ci.py e2e and 10 fingerprint tests passed. No environment diff against main. Before merge, record named owners and the implementation revision in [open handoff #297](https://github.com/PerfectThymeTech/allegro/issues/297), require Project checks, scans and both independent reviews, and verify publisher provenance, integrity, pre-write scans, exclusive immutable writes and holds. Cross-ref writes are not atomic. No live action or authorization.
+- 2026-12-21 — implementation complete

@@ -217,9 +217,9 @@ Terraform passes the following nonsecret settings only to management:
 | `shell_v2.environment_description` | `CALLER_ENVIRONMENT_DESCRIPTION` |
 | `shell_v2.tenant_display_name` | `CALLER_TENANT_DISPLAY_NAME` |
 
-To review a candidate without activating it, add all four settings to the
-[management fingerprint input](runbooks/application-live-mode.md#compute-the-management-fingerprint)
-and pass `--shell-v2` before `--settings FILE` to the fingerprint tool. Each
+Follow the [owner checkpoints for review, rollout and rollback](runbooks/application-live-mode.md#console-v2-preview-in-int).
+To review without activating, add all four settings to the management fingerprint
+input and pass `--shell-v2` before `--settings FILE` to the fingerprint tool. Each
 value affects the hash. The selector does not replace the explicit review flag.
 Never use the candidate hash with a legacy image or registry. Keep the
 [rollout handoff](https://github.com/PerfectThymeTech/allegro/issues/297) open for separate

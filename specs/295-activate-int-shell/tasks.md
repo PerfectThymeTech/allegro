@@ -26,7 +26,7 @@ untouched. Record observations in ledger history or the PR, never here.
 
 ## Phase 5: Cross-cutting verification and handoff
 
-- [ ] T005 Document [owner checkpoints](contracts/release.md#handoff) in `docs/runbooks/application-live-mode.md` and link from `docs/environments.md` (FR-006–007). Include the exact review CLI, image and settings checks, previous combination, separate audience authorization, serving revision, SC-003 redacted evidence and whole-release rollback. Flag the linked open activation issue and publisher checks as pre-merge requirements on PR #296; do not deploy or claim live verification.
+- [X] T005 Document [owner checkpoints](contracts/release.md#handoff) in `docs/runbooks/application-live-mode.md` and link from `docs/environments.md` (FR-006–007). Include the exact review CLI, image and settings checks, previous combination, separate audience authorization, serving revision, SC-003 redacted evidence and whole-release rollback. Flag the linked open activation issue and publisher checks as pre-merge requirements on PR #296; do not deploy or claim live verification.
   Check: `verify_docs.py`, `ci.py check` and `ci.py e2e` (CI native and e2e jobs) pass. Inspect the runbook against FR-007 and confirm the diff has no active environment edits. Require all Project checks, security scans and both independent reviews before merge.
 
 ## Dependencies and implementation strategy
