@@ -1,13 +1,13 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 13
+analyze: passed
+analyze_passes: 14
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -72,3 +72,4 @@ on the human's behalf.
 - 2026-12-21 — analyze pass 12 on 4d6cf99: 2 findings (P1 MEDIUM, P2 MEDIUM); the 3 ms change itself is clean. P1 applied as a technical correction: #287 builds a refuse-only production-representative gate behind a narrow verifier interface; F4 adds the format-specific verifier with the policy entry. P2 posted as a question (where the production-representative run may enable recording); 1 finding posted as questions.
 - 2026-12-22 — Analysis pass 12: @marvinbuss answered Q1: A in the live session. The production-representative run may turn recording on only in an isolated test deployment (Constitution VIII) created by the workflow the activation policy names, never a checked-in environment, binding the candidate's digest and configuration fingerprint as inputs. Applied to spec FR-009 and Clarifications, plan F4 and T001. No approval.
 - 2026-12-22 — analyze pass 13 on d4c5126: P1 and P2 resolved, 1 finding (A1 LOW). Applied as a technical correction completing the Q1: A answer: FR-008, SC-004 and the contract's route denial apply to checked-in environments; FR-009's isolated production-representative test deployment is not an enabling route under that rule.
+- 2026-12-22 — analyze passed after 14 passes; waiting for approval. Design cb02ed0 (https://github.com/PerfectThymeTech/allegro/tree/cb02ed03c16bf9a146a1aa596713dc8fb23e55c7/specs/287-records-qualification) adopts the 2026-12-21 budget decision and Q1: A; no unresolved findings or accepted risks; 14/14 FRs and SCs mapped to 10 tasks; checklist 16/16. Runtime, infrastructure/delivery and security/privacy re-reviews of the delta are required before implementation approval. No approval, qualification or live operation recorded.
