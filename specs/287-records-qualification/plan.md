@@ -109,9 +109,11 @@ in an isolated test target against the same limits, from the protected workflow 
 names (follow-up F4; until then activation is refused with `measurements`);
 (2) a plan-only
 `app_environment` dispatch of the candidate commit (`apply_changes=false`,
-which derives off) verifies both qualifications, resolves the audience,
-computes the return-to-off proof from a speculative enabled plan it never
-applies and publishes the content-free summary; (3) the owner's separate
+which derives off) verifies both qualifications, checks each report's
+measured inputs against the candidate, then independently resolves the
+effective settings and audience and computes the return-to-off proof from a
+speculative enabled plan it never applies, binds that delivery proof to the
+result ([Q1: A](spec.md#session-2026-12-22)) and publishes the content-free summary; (3) the owner's separate
 dispatch selects that summary and rechecks everything at plan and before
 apply. Each apply's private manifest records the derived setting and the
 audience fingerprint.

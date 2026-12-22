@@ -55,6 +55,22 @@ with observed bindings (B5), now in FR-003, FR-004, FR-008 and FR-009.
   FR-009). After the `cb02ed0` re-reviews, FR-009 replaces those input
   bindings with observed values and checked isolation evidence.
 
+### Session 2026-12-22
+
+- Q: How should the native reports bind the candidate when trusted delivery
+  computes the return-to-off proof only after measurement? → A: [Option A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7942821804)
+  (analysis I1). Reports bind the measured inputs only; trusted verification
+  checks them, then binds the independently observed effective settings,
+  audience and return-to-off proof before authorization and rechecks before
+  apply (FR-007, FR-009).
+- Q: How should the gate prove that the synthetic target doesn't use a
+  checked-in environment's endpoints? → A: [Option A](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7942821804)
+  (analysis U1). At both reads, verify from private observed evidence that
+  the management, data store, text and live endpoints the target uses
+  resolve to resources in its declared isolated scope; reject missing,
+  unresolved or shared destinations. A matching performance projection is
+  not isolation evidence (FR-009).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Merge without activating (Priority: P1)
@@ -156,7 +172,9 @@ substituted image or approval for another audience.
   insufficient resolution and non-finite values. Never pool groups.
 - **FR-007**: Runtime and infrastructure owners must produce verifiable CI
   results bound to the **exact runtime image, source revision and deployment
-  configuration together**. Identify origin, run, conditions and measurements
+  configuration together**. Measurement reports bind the measured inputs;
+  trusted verification adds the independently observed delivery proof
+  (FR-009) before authorization. Identify origin, run, conditions and measurements
   without caller content or secrets. Reject missing, failed, skipped, stale,
   mismatched, altered, duplicate, incomplete or untrusted results. Changes to any part
   of the candidate or to qualification rules invalidate the evidence.
@@ -192,7 +210,10 @@ substituted image or approval for another audience.
   synthetic driver, synthetic data only and cleanup confirmed. The result
   must report what was observed running there (the digest serving all
   traffic and the performance-relevant runtime settings), never echoed
-  inputs, and must match the same projection of the candidate. Missing,
+  inputs, and must match the same projection of the candidate. Separately,
+  at both reads, private observed evidence must show that the management,
+  data store, text and live endpoints it used belong to the isolated
+  scope; a matching projection never proves isolation. Missing,
   unverifiable or mismatched evidence refuses activation. Activation itself
   stays bound to the full candidate. Record independent reviews and applicable
   live checks separately, with owner, target and revision. Any affected live

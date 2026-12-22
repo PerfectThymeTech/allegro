@@ -2,7 +2,7 @@
 feature: 287-records-qualification
 gate: analyze
 round: 17
-status: open
+status: answered
 ---
 
 # Design decisions after analysis pass 17

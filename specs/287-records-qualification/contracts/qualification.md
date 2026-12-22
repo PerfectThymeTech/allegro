@@ -12,10 +12,15 @@ verifier denies. Missing, skipped, failed or mismatched contract
 tests block integration. Never reconstruct samples from log output.
 
 Use versioned, bounded JSON, one result per native job. Require exactly
-the [candidate fields](../data-model.md), OS, runner and
+the measured inputs: repository, publisher receipt, runtime source SHA,
+image digest, deployment SHA, environment, reviewed configuration
+fingerprint (`configuration_sha256`) and qualification policy revision; and
+OS, runner and
 Python versions, locked dependency and workload revisions, timer resolution,
 and seeds 0–4 exactly once in **each** of healthy, delayed, failed,
-recovering and overloaded. Reject duplicate keys, unknown fields, invalid
+recovering and overloaded. Reports never carry the effective settings,
+audience or return-to-off proof: native jobs have no delivery access, and
+trusted verification adds them. Reject duplicate keys, unknown fields, invalid
 types, unbounded values and unexpected files. Treat artifacts only as data.
 
 Each pair identifies identical synthetic inputs, order of sides and the two
@@ -61,9 +66,12 @@ No rounding, pooling or rerun selection.
   Never treat the harness qualification, a fixture or a supplied verdict as
   production-representative.
 - A plan-only `app_environment` dispatch of the candidate commit
-  (`apply_changes=false`, deriving off) is the verification run. It verifies
-  the qualification, resolves the audience, computes the return-to-off proof
-  from a speculative enabled plan it never applies and publishes a
+  (`apply_changes=false`, deriving off) is the verification run. After the
+  measurements it checks every report's measured inputs against the
+  candidate (rejecting any mismatch with `provenance`), then independently
+  resolves the effective settings and full audience, computes the
+  return-to-off proof from a speculative enabled plan it never applies,
+  binds the complete candidate record to the result, and publishes a
   content-free summary identifying that result,
   candidate, environment and full runtime audience. Only a subsequent protected app-environment dispatch
   by the activation owner explicitly selecting activation, that result and
@@ -200,6 +208,16 @@ change. Until then the policy entry is empty and the gate refuses with
   data-plane assignment on its data store, names a target identity, and its
   current and previous permit key hashes differ from the reported target
   thumbprints. Unreadable evidence refuses with `provenance`.
+- **Endpoint ownership, observed at both reads.** Independently of
+  projection `v1`, the verifier resolves every endpoint the running target
+  uses (management, data store, text model and live model, taken from the
+  active revision's settings) to an Azure resource ID and confirms that each
+  lies in the target's declared subscription and resource groups. It keeps
+  the resolved IDs as private evidence and reports only their fingerprint
+  and outcome. Trusted delivery also confirms that none of them is a
+  resource of the activating environment. A missing, unresolved,
+  out-of-scope or shared destination refuses with `provenance`. A matching
+  performance projection is never isolation evidence.
 - **Measurements.** The same paired workload, arithmetic and limits as the
   producer contract above, on Linux only (the deployed image's platform),
   in all five modes and both boundaries: 10 groups, five matched pairs each,
@@ -213,8 +231,8 @@ change. Until then the policy entry is empty and the gate refuses with
   the observed digest equals the candidate's at both reads, observed
   projection `v1` equals the same projection derived from the candidate's
   enabled configuration (the speculative enabled plan in the verification
-  run, the saved enabling plan at the decision), and every isolation check
-  passes. This binding
+  run, the saved enabling plan at the decision), and every isolation and
+  endpoint-ownership check passes. This binding
   supplements the full candidate binding of activation; it never replaces it.
 
 ## Provisioning candidate (FR-003–004)
