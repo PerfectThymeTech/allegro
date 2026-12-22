@@ -1,0 +1,926 @@
+"""Single-channel Test Lab journeys on the explicitly opted-in editor double."""
+
+import json
+import re
+
+import pytest
+from playwright.sync_api import Error, expect
+
+from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to
+from tests.conftest import configuration_graph_document
+
+pytestmark = pytest.mark.browser
+PRIVATE_MARKER = "synthetic-lab-private-132"
+
+
+@pytest.fixture(scope="module")
+def lab_host(editor_host_factory):
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=(
+            "frame-one",
+            "lab-click",
+            "lab-role",
+            "lab-denied",
+            "lab-late",
+            "lab-voice",
+            "lab-clock",
+            "lab-end",
+            "lab-revoke",
+            "lab-device",
+            "lab-replace",
+            "lab-missing",
+            "lab-display",
+            "lab-private",
+            *(
+                f"lab-race-{code}-{cleanup}"
+                for code in ("inactivity", "time_limit", "ended_by_server")
+                for cleanup in ("complete", "pending")
+            ),
+        ),
+        mode="local",
+        shell_v2=DISPLAY,
+        test_lab=True,
+        privacy_marker=PRIVATE_MARKER,
+    ) as host:
+        yield host
+    assert all(process.poll() is not None for process in host["processes"])
+    host["check_privacy"]()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("reduced", [False, True])
+def test_lab_responsive_keyboard_and_motion(browser, lab_host, theme, reduced):
+    with new_context(browser, lab_host, stored=theme, reduced=reduced) as context:
+        context.add_cookies(lab_host["sessions"]["lab-display"])
+        page = context.new_page()
+        page.goto(lab_host["ui"] + "/configuration/test", wait_until="networkidle")
+        new = page.get_by_role("button", name="New session")
+        expect(new).to_be_enabled()
+        expect_theme(page, theme)
+        thread = page.get_by_role("region", name="Conversation")
+        tabs = page.get_by_role("tablist", name="Behind the scenes")
+        menu = page.get_by_role("button", name="Menu", exact=True)
+        for width in (1181, 1180, 768, 767, 320):
+            page.set_viewport_size({"width": width, "height": 800})
+            expect(menu).to_be_visible(visible=width < 768)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            conversation, panel = thread.bounding_box(), tabs.bounding_box()
+            assert conversation and panel
+            if width > 1180:
+                assert panel["x"] >= conversation["x"] + conversation["width"]
+            else:
+                assert panel["y"] >= conversation["y"] + conversation["height"]
+            if width == 1181:
+                tab_to(page, new)
+            else:
+                for _ in range(10):
+                    page.keyboard.press("Shift+Tab")
+                    if new.evaluate("button => button === document.activeElement"):
+                        break
+            expect(new).to_be_focused()
+            assert new.evaluate("button => getComputedStyle(button).outlineStyle !== 'none'")
+            page.keyboard.press("Enter")
+            dialog = page.get_by_role("dialog")
+            expect(dialog.get_by_role("radio", name="Text")).to_be_focused()
+            assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+            page.keyboard.press("Escape")
+            expect(new).to_be_focused()
+            tab_to(page, page.get_by_role("tab", name="Trace"))
+            page.keyboard.press("ArrowRight")
+            expect(page.get_by_role("tab", name="Session")).to_be_focused()
+            expect(page.get_by_text("No session yet", exact=True)).to_be_visible()
+            page.keyboard.press("ArrowLeft")
+            expect(page.get_by_text("No trace yet", exact=True)).to_be_visible()
+            if reduced:
+                assert page.evaluate(MOTION) == {"animations": [], "transitions": []}
+        assert page.evaluate("performance.getEntriesByType('navigation')[0].type") != "reload"
+
+
+def test_lab_private_content_never_enters_shell_or_diagnostics(browser, lab_host):
+    with browser.new_context(ignore_https_errors=True) as context:
+        context.add_cookies(lab_host["sessions"]["lab-private"])
+        page = context.new_page()
+        leaks = []
+
+        def inspect(value):
+            if PRIVATE_MARKER in str(value):
+                leaks.append(True)
+
+        def observe(socket):
+            inspect(socket.url)
+            if not socket.url.endswith("/v1/console/sessions"):
+                socket.on("framesent", inspect)
+                socket.on("framereceived", inspect)
+
+        page.on("websocket", observe)
+        page.on("request", lambda request: inspect((request.url, request.post_data_buffer)))
+        page.on("console", lambda message: inspect(message.text))
+        page.on("pageerror", inspect)
+        page.goto(lab_host["ui"] + "/test", wait_until="networkidle")
+        message = page.get_by_label("Message", exact=True)
+        message.fill(PRIVATE_MARKER)
+        message.press("Enter")
+        expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+        page.get_by_role("button", name="End", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("Ended")
+        assert page.locator("#test-messages").evaluate(
+            "(thread, marker) => thread.textContent.includes(marker)", PRIVATE_MARKER
+        )
+        inspect(page.evaluate("JSON.stringify([location.href, localStorage, sessionStorage])"))
+        page.reload(wait_until="networkidle")
+        expect(page.locator("#test-status")).to_have_text("Not started")
+        inspect(page.locator("body").inner_text())
+        inspect(context.storage_state(indexed_db=True))
+        lab_host["check_privacy"]()
+        assert not leaks
+
+
+@pytest.mark.parametrize("shell", [None, DISPLAY | {"code": "INT"}], ids=["legacy", "int-v2"])
+def test_lab_unselected_host_preserves_published_test(browser, editor_host_factory, shell):
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=("frame-one",),
+        mode="local",
+        shell_v2=shell,
+    ) as host:
+        context, page = signed_in(browser, host, target="/test")
+        try:
+            page.evaluate("localStorage.setItem('test_lab', 'true')")
+            page.goto(host["ui"] + "/test?test_lab=true#lab", wait_until="networkidle")
+            start = page.get_by_role("button", name="Start published test")
+            expect(start).to_be_enabled()
+            expect(page.get_by_role("button", name="New session")).to_have_count(0)
+            expect(page.get_by_label("Mode", exact=True)).to_have_value("text")
+            start.press("Enter")
+            expect(page.locator("#test-status")).to_have_text("ready")
+            page.get_by_role("button", name="Stop test").press("Enter")
+            expect(page.locator("#test-status")).to_have_text("ended")
+            expect(page.locator("#test-messages")).to_be_empty()
+            expect(start).to_be_enabled()
+        finally:
+            context.close()
+
+
+def test_lab_denies_tester_only_including_availability(browser, lab_host):
+    context, page = signed_in(browser, lab_host, user="lab-role", roles="tester", target="/test")
+    try:
+        expect(page.get_by_text("Role required", exact=True)).to_be_visible()
+        expect(page.get_by_label("Message", exact=True)).to_have_count(0)
+        probe = lab_host["ui"] + "/v1/console/recording-availability"
+        headers = {"Origin": lab_host["ui"]}
+        denied = context.request.get(probe, headers=headers)
+        assert denied.status == 403 and denied.json() == {"available": False}
+        assert denied.headers["cache-control"] == "no-store"
+        assert context.request.get(lab_host["ui"] + "/_test/tester-only/true").ok
+        assert context.request.get(probe, headers=headers).status == 200
+        page.reload()
+        message = page.get_by_label("Message", exact=True)
+        expect(message).to_be_visible()
+        message.fill("Unsent fixture draft")
+        assert context.request.get(lab_host["ui"] + "/_test/tester-only/false").ok
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(page.get_by_text("Role required", exact=True)).to_be_visible(timeout=5000)
+        expect(message).to_have_count(0)
+    finally:
+        context.request.get(lab_host["ui"] + "/_test/tester-only/false")
+        context.close()
+
+
+def test_lab_keyboard_first_send_is_once_after_ready_and_leaving_stops(browser, lab_host):
+    context = browser.new_context(ignore_https_errors=True)
+    context.add_cookies(lab_host["sessions"]["frame-one"])
+    page = context.new_page()
+    tickets, wire = [], []
+
+    def observe(socket):
+        if socket.url.endswith("/v1/console/sessions"):
+            wire.append("socket")
+            for event in ("framesent", "framereceived"):
+                socket.on(event, lambda data: wire.append(json.loads(data)["type"]))
+
+    page.on("websocket", observe)
+    page.on(
+        "request", lambda req: tickets.append(req.method) if req.url.endswith("/tickets") else None
+    )
+    page.add_init_script("""window.captureCount = 0;
+        navigator.mediaDevices.getUserMedia = async () => {
+            window.captureCount++; throw Error();
+        };""")
+    try:
+        page.goto(lab_host["ui"] + "/test")
+        message = page.get_by_label("Message", exact=True)
+        expect(message).to_be_visible()
+        expect(page.get_by_test_id("nav-test")).to_have_attribute("aria-current", "page")
+        message.fill("discard me")
+        page.reload()
+        expect(message).to_have_value("")
+        expect(page.locator("#test-status")).to_have_text("Not started")
+        expect(page.locator("#test-session")).to_be_hidden()
+        assert not wire and not tickets and page.evaluate("captureCount") == 0
+        message.fill("   ")
+        message.press("Enter")
+        message.fill("é" * 2048 + "x")
+        message.press("Enter")
+        expect(page.get_by_role("alert").filter(has_text="4 KiB")).to_be_visible()
+        message.fill("  First")
+        message.press("Space")
+        message.press("Shift+Enter")
+        message.press("a")
+        message.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+        message.dispatch_event("keydown", {"key": "Enter", "repeat": True})
+        expect(message).to_have_value("  First \na")
+        assert not wire and not tickets
+        lookups = []
+        page.on(
+            "request", lambda req: lookups.append(req.url) if "/configuration" in req.url else None
+        )
+        message.press("Enter")
+        message.press("Enter")
+        expect(page.locator("#test-status")).to_contain_text("Live")
+        expect(message).to_be_focused()
+        expect(message).to_have_value("")
+        thread = page.get_by_role("region", name="Conversation")
+        expect(thread).to_contain_text("Synthetic shared reply")
+        caller = thread.locator('[data-speaker="user"]')
+        expect(caller).to_have_count(1)
+        assert "First \na" in caller.inner_text() and "  First" not in caller.inner_text()
+        assert wire.index("ready") < wire.index("text.submit")
+        expect(page.get_by_role("button", name="Start voice")).to_be_disabled()
+        message.press("Space")
+        message.press("Enter")
+        assert wire.count("text.submit") == wire.count("socket") == 1
+        assert tickets == ["POST"] and page.evaluate("captureCount") == 0
+        expect(thread).to_have_attribute("aria-live", "off")
+        expect(thread.locator("article")).to_have_count(3)
+        expect(thread.locator('[data-speaker="assistant"]')).to_have_count(2)
+        expect(thread.locator('article[data-turn="assistant"] header strong')).to_have_text(
+            ["Agent", "Agent"]
+        )
+        expect(thread.get_by_text("· Agent", exact=True)).to_have_count(0)
+        expect(thread).not_to_contain_text("agent-")
+        bar = page.locator("#test-session")
+        expect(bar).to_be_visible()
+        expect(bar).to_contain_text("Text")
+        expect(bar).to_contain_text("Now with")
+        expect(bar.locator("#test-agent-label")).to_have_text("Agent")
+        expect(bar.get_by_text("Agent", exact=True)).to_be_visible()
+        expect(page.locator("#test-elapsed")).to_have_text(re.compile(r"00:\d\d"))
+        expect(page.locator("#test-completion")).to_have_attribute("aria-live", "polite")
+        expect(page.locator("#test-completion")).to_contain_text("Synthetic shared reply")
+        assert "agent.changed" in wire and wire.count("text.completed") == 2 and not lookups
+        page.get_by_test_id("nav-overview").click()
+        expect(page.get_by_test_id("test-left-notice")).to_be_visible()
+        page.get_by_test_id("nav-test").click()
+        expect(page.locator("#test-status")).to_have_text("Not started")
+        expect(thread).not_to_contain_text("First")
+        expect(page.locator("#test-completion")).to_be_empty()
+        assert tickets == ["POST"]
+    finally:
+        context.close()
+
+
+def test_lab_send_button_accepts_exact_utf8_limit(browser, lab_host):
+    context, page = signed_in(browser, lab_host, user="lab-click", target="/test")
+    try:
+        message = page.get_by_label("Message", exact=True)
+        message.fill("é" * 2048)
+        send = page.get_by_role("button", name="Send text")
+        send.dblclick()
+        expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+        expect(page.locator('[data-speaker="user"]')).to_have_count(1)
+        expect(message).to_be_focused()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("departure", ["hide", "revoke"])
+def test_lab_end_keeps_only_read_only_thread_until_departure(browser, lab_host, departure):
+    user = "lab-revoke" if departure == "revoke" else "lab-end"
+    context, page = signed_in(browser, lab_host, user=user, target="/test")
+    try:
+        end = page.get_by_role("button", name="End", exact=True)
+        expect(end).to_be_hidden()
+        message = page.get_by_label("Message", exact=True)
+        message.fill("Synthetic review")
+        message.press("Enter")
+        thread = page.locator("#test-messages")
+        expect(thread).to_contain_text("Synthetic shared reply")
+        message.fill("unsent")
+        end.press("Enter", timeout=3000)
+        expect(page.locator("#test-status")).to_have_text("Ended")
+        expect(thread).to_contain_text("Synthetic review")
+        expect(thread).to_contain_text("Synthetic shared reply")
+        expect(page.locator("#test-session")).to_be_visible()
+        expect(end).to_be_hidden()
+        expect(message).to_have_value("")
+        expect(message).not_to_be_editable()
+        expect(page.get_by_role("button", name="Start voice")).to_be_disabled()
+        expect(page.locator("#test-completion")).to_contain_text("Synthetic shared reply")
+        if departure == "hide":
+            page.evaluate("""() => {
+                Object.defineProperty(document, 'visibilityState', {value: 'hidden'});
+                document.dispatchEvent(new Event('visibilitychange'));
+            }""")
+            expect(thread).to_be_empty()
+            expect(page.locator("#test-completion")).to_be_empty()
+            with page.expect_navigation():
+                page.evaluate(
+                    "dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}))"
+                )
+            expect(page.locator("#test-status")).to_have_text("Not started")
+        else:
+            login = lab_host["management"] + "/_test/login/lab-revoke?roles=editor"
+            assert context.request.get(login).ok
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+            expect(page.get_by_text("Role required", exact=True)).to_be_visible()
+            expect(message).to_have_count(0)
+        expect(page.locator("body")).not_to_contain_text("Synthetic review")
+        expect(page.locator("body")).not_to_contain_text("Synthetic shared reply")
+    finally:
+        context.close()
+
+
+@pytest.fixture
+def voice_page(browser, lab_host, request):
+    context = browser.new_context(ignore_https_errors=True)
+    context.add_cookies(lab_host["sessions"][request.param])
+    page = context.new_page()
+    page.route(
+        "**/v1/console/recording-availability",
+        lambda route: (
+            route.abort()
+            if request.param == "lab-denied"
+            else route.fulfill(json={"available": True})
+        ),
+    )
+    page.add_init_script("""
+        window.media = {requests: 0, stopped: 0, tickets: [], commands: [], frames: 0};
+        navigator.mediaDevices.getUserMedia = async () => {
+            media.requests++;
+            throw new DOMException("Synthetic", "NotAllowedError");
+        };
+        const nativeFetch = window.fetch;
+        window.fetch = (url, init) => {
+            if (url === '/v1/console/tickets') {
+                const {mode, record = false} = JSON.parse(init.body);
+                media.tickets.push([mode, record, media.requests]);
+            }
+            return nativeFetch(url, init);
+        };
+    """)
+    try:
+        page.goto(lab_host["ui"] + "/test", wait_until="networkidle")
+        expect(page.get_by_role("button", name="Start voice")).to_be_enabled(timeout=5000)
+        yield page
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("voice_page", ["lab-denied"], indirect=True)
+def test_lab_failed_probe_devices_and_denied_mic_leave_text_available(voice_page):
+    page = voice_page
+    expect(page.get_by_role("switch", name="Record this session")).to_be_hidden()
+    page.evaluate("""() => {
+        navigator.mediaDevices.enumerateDevices = async () => {
+            throw Error("Synthetic device failure");
+        };
+    }""")
+    devices = page.get_by_role("button", name="Audio devices")
+    devices.press("Space")
+    microphone = page.get_by_label("Microphone", exact=True)
+    expect(microphone).to_be_focused()
+    expect(microphone).to_have_value("")
+    expect(page.get_by_label("Output", exact=True)).to_have_value("")
+    expect(page.locator("#test-device-status")).to_contain_text("Unavailable")
+    page.keyboard.press("Escape")
+    expect(devices).to_be_focused()
+    page.get_by_role("tab", name="Trace").press("Space")
+    page.get_by_label("Message", exact=True).press("Space")
+    assert page.evaluate("media.requests") == 0
+    page.get_by_role("region", name="Conversation").press("Space")
+    expect(page.locator("#test-error")).to_contain_text("Permission denied")
+    assert page.evaluate("media.requests === 1 && !media.tickets.length")
+    message = page.get_by_label("Message", exact=True)
+    message.fill("Text instead")
+    message.press("Enter")
+    expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+    assert page.evaluate("media.tickets") == [["text", False, 1]]
+
+
+@pytest.mark.parametrize("voice_page", ["lab-late"], indirect=True)
+def test_lab_permission_locks_consent_and_disposes_late_tracks(voice_page):
+    page = voice_page
+    page.evaluate("""() => {
+        navigator.mediaDevices.getUserMedia = () => {
+            media.requests++;
+            return new Promise(resolve => media.resolve = resolve);
+        };
+    }""")
+    choice = page.get_by_role("switch", name="Record this session")
+    expect(choice).not_to_be_checked()
+    expect(page.locator("#test-record-note")).to_contain_text("30 days")
+    choice.press("Space")
+    expect(choice).to_be_checked()
+    assert page.evaluate("media.requests") == 0
+    page.get_by_role("button", name="Start voice").click()
+    expect(choice).to_be_disabled()
+    expect(page.locator("#test-status")).to_have_text("Connecting…")
+    page.get_by_role("region", name="Conversation").press("Space")
+    # Check the reset synchronously: pagehide can unmount the authorized controls.
+    assert choice.evaluate("""choice => {
+        window.dispatchEvent(new Event("pagehide"));
+        media.resolve({getTracks: () => [{stop: () => media.stopped++}]});
+        return choice.ariaChecked === "false";
+    }""")
+    page.wait_for_function("media.stopped === 1")
+    assert page.evaluate("media.requests === 1 && !media.tickets.length")
+
+
+@pytest.mark.parametrize("voice_page", ["lab-late"], indirect=True)
+def test_lab_retry_needs_fresh_voice_consent(voice_page):
+    page = voice_page
+    choice = page.get_by_role("switch", name="Record this session")
+    choice.click()
+    page.get_by_role("button", name="Start voice").click()
+    expect(page.locator("#test-error")).to_contain_text("Permission denied")
+    expect(choice).to_be_visible()
+    expect(choice).not_to_be_checked()
+    expect(page.get_by_role("button", name="Start voice")).to_be_enabled()
+    assert page.evaluate("media.requests === 1 && !media.tickets.length")
+
+
+def install_synthetic_microphone(page):
+    page.evaluate("""() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function(value) {
+            if (this.url.endsWith('/v1/console/sessions')) {
+                media.socket = this;
+                if (value instanceof ArrayBuffer) media.frames++;
+                else media.commands.push(JSON.parse(value).type);
+            }
+            return send.call(this, value);
+        };
+        const createGain = AudioContext.prototype.createGain;
+        AudioContext.prototype.createGain = function() {
+            return media.gain = createGain.call(this);
+        };
+        navigator.mediaDevices.getUserMedia = async () => {
+            media.requests++;
+            const source = new AudioContext({sampleRate: 24000});
+            const oscillator = source.createOscillator();
+            const destination = source.createMediaStreamDestination();
+            oscillator.connect(destination); oscillator.start(); await source.resume();
+            const track = media.track = destination.stream.getAudioTracks()[0];
+            const stop = track.stop.bind(track);
+            track.stop = () => { stop(); oscillator.stop(); void source.close(); media.stopped++; };
+            return destination.stream;
+        };
+    }""")
+
+
+@pytest.mark.parametrize(
+    ("voice_page", "missing"),
+    [("lab-replace", False), ("lab-missing", True)],
+    indirect=["voice_page"],
+)
+def test_lab_new_session_serializes_replacement_and_requires_fresh_consent(voice_page, missing):
+    page = voice_page
+    install_synthetic_microphone(page)
+    page.evaluate("""() => {
+        media.identities = new Set();
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function(value) {
+            if (this.url.endsWith('/v1/console/sessions') && typeof value === 'string' &&
+                JSON.parse(value).type === 'authenticate') {
+                const deliver = this.onmessage;
+                this.onmessage = event => {
+                    if (typeof event.data === 'string') {
+                        const message = JSON.parse(event.data);
+                        if (message.type === 'ready') media.identities.add(message.sessionId);
+                        if (message.type === 'ended') {
+                            media.release = () => { deliver(event); deliver(event); };
+                            return;
+                        }
+                    }
+                    deliver(event);
+                };
+            }
+            return send.call(this, value);
+        };
+    }""")
+    new = page.get_by_role("button", name="New session")
+    dialog = page.get_by_role("dialog")
+    status = page.locator("#test-status")
+    message = page.get_by_label("Message", exact=True)
+    thread = page.locator("#test-messages")
+    new.press("Enter", timeout=3000)
+    dialog.get_by_role("radio", name="Text").check()
+    dialog.get_by_role("button", name="Start").click()
+    expect(status).to_have_text("Live")
+    message.fill("Previous thread")
+    message.press("Enter")
+    expect(thread).to_contain_text("Synthetic shared reply")
+    message.fill("Previous draft")
+    for index, channel in enumerate(("Voice", "Text"), 1):
+        new.press("Enter")
+        expect(dialog).to_have_accessible_name("End this session and start a new one?")
+        dialog.get_by_role("radio", name=channel).check()
+        if index == 1:
+            page.keyboard.press("Escape")
+            expect(message).to_have_value("Previous draft")
+            expect(thread).to_contain_text("Previous thread")
+        else:
+            dialog.get_by_role("button", name="Cancel").click()
+            assert page.evaluate("media.track.enabled && !media.stopped")
+        expect(new).to_be_focused()
+        expect(status).to_have_text("Live")
+        new.click()
+        dialog.get_by_role("radio", name=channel).check()
+        dialog.get_by_role("button", name="End and start new").evaluate(
+            "button => {button.click(); button.click()}"
+        )
+        page.wait_for_function("!!media.release")
+        expect(status).to_have_text("Stopping…")
+        expect(new).to_be_disabled()
+        assert page.evaluate("media.tickets.length") == index
+        assert page.evaluate("media.stopped") == index - 1
+        if missing:
+            expect(status).to_have_text("Cleanup pending", timeout=15000)
+            page.evaluate("media.release()")
+            expect(new).to_be_disabled()
+            expect(thread).to_be_empty()
+            assert page.evaluate("media.tickets.length === 1 && !media.requests")
+            return
+        page.evaluate("media.release(); media.release = null")
+        if channel == "Voice":
+            mic = page.get_by_role("button", name="Start voice")
+            expect(mic).to_be_focused()
+            expect(thread).to_be_empty()
+            expect(page.locator("#test-completion")).to_be_empty()
+            assert page.evaluate("media.requests") == 0
+            page.get_by_role("switch", name="Record this session").click()
+            mic.press("Enter")
+        expect(status).to_have_text("Live")
+        expect(message).to_have_value("")
+        expect(thread).not_to_contain_text("Previous thread")
+        assert page.evaluate("media.identities.size") == index + 1
+    page.get_by_role("button", name="End", exact=True).click()
+    page.wait_for_function("!!media.release")
+    page.evaluate("media.release()")
+    expect(status).to_have_text("Ended")
+    new.click()
+    dialog.get_by_role("radio", name="Voice").check()
+    dialog.get_by_role("button", name="Start").click()
+    expect(page.get_by_role("button", name="Start voice")).to_be_focused()
+    expect(page.get_by_role("switch", name="Record this session")).not_to_be_checked()
+    assert page.evaluate("media.tickets") == [
+        ["text", False, 0],
+        ["speech", True, 1],
+        ["text", False, 1],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("voice_page", "code", "cleanup"),
+    [
+        (f"lab-race-{code}-{cleanup}", code, cleanup)
+        for code in ("inactivity", "time_limit", "ended_by_server")
+        for cleanup in ("complete", "pending")
+    ],
+    indirect=["voice_page"],
+)
+def test_lab_server_end_after_replacement_stop_starts_once_after_cleanup(voice_page, code, cleanup):
+    page = voice_page
+    install_synthetic_microphone(page)
+    # The service can end the call while the tester's stop is in flight. Hold
+    # the stop receipt, then deliver it as that normal server end, twice.
+    page.evaluate(
+        """([code, cleanupStatus]) => {
+        media.identities = [];
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function(value) {
+            if (this.url.endsWith('/v1/console/sessions') && typeof value === 'string' &&
+                JSON.parse(value).type === 'authenticate') {
+                const deliver = this.onmessage;
+                this.onmessage = event => {
+                    if (typeof event.data === 'string') {
+                        const message = JSON.parse(event.data);
+                        if (message.type === 'ready') media.identities.push(message.sessionId);
+                        if (message.type === 'ended') {
+                            const data = JSON.stringify({...message, code, cleanupStatus});
+                            media.release = () => {
+                                deliver(new MessageEvent('message', {data}));
+                                deliver(new MessageEvent('message', {data}));
+                            };
+                            return;
+                        }
+                    }
+                    deliver(event);
+                };
+            }
+            return send.call(this, value);
+        };
+    }""",
+        [code, cleanup],
+    )
+    new = page.get_by_role("button", name="New session")
+    dialog = page.get_by_role("dialog")
+    status = page.locator("#test-status")
+    message = page.get_by_label("Message", exact=True)
+    thread = page.locator("#test-messages")
+    message.fill("Previous thread")
+    message.press("Enter")
+    expect(status).to_have_text("Live")
+    expect(thread).to_contain_text("Synthetic shared reply")
+    message.fill("Previous draft")
+    new.click()
+    dialog.get_by_role("radio", name="Text").check()
+    dialog.get_by_role("button", name="End and start new").click()
+    page.wait_for_function("!!media.release")
+    expect(status).to_have_text("Stopping…")
+    expect(new).to_be_disabled()
+    page.wait_for_timeout(750)
+    assert page.evaluate("[media.tickets.length, media.identities.length]") == [1, 1]
+    # Read the view in the receipt's own task: the purge precedes any fresh start.
+    released = page.evaluate("""() => {
+        media.release();
+        const thread = document.querySelector('#test-messages');
+        return [thread.querySelectorAll('article').length,
+            thread.textContent.includes('Previous thread'),
+            document.querySelector('#test-completion').textContent,
+            document.querySelector('#test-text').value];
+    }""")
+    assert released == [0, False, "", ""]
+    if cleanup == "pending":
+        expect(status).to_have_text("Cleanup pending")
+        expect(new).to_be_disabled()
+        # A pending end may keep only its public reason row, never earlier turns.
+        expect(thread.locator("article")).to_have_count(0)
+        expect(page.locator("#test-completion")).to_be_empty()
+    else:
+        expect(status).to_have_text("Live")
+        expect(message).to_be_focused()
+        # Only the fresh session's greeting, with fresh consent.
+        expect(thread.locator('[data-speaker="assistant"]')).to_have_count(1)
+        expect(thread.locator('[data-speaker="user"]')).to_have_count(0)
+        expect(page.locator("#test-error-hint")).to_be_empty()
+        expect(page.locator("#test-record")).to_have_attribute("aria-checked", "false")
+    expect(thread).not_to_contain_text("Previous thread")
+    expect(message).to_have_value("")
+    page.wait_for_timeout(750)
+    sessions = 1 if cleanup == "pending" else 2
+    assert page.evaluate("[media.identities.length, new Set(media.identities).size]") == [
+        sessions,
+        sessions,
+    ]
+    assert page.evaluate("media.tickets") == [["text", False, 0]] * sessions
+    assert page.evaluate("media.requests") == 0
+
+
+@pytest.mark.parametrize("voice_page", ["lab-device"], indirect=True)
+def test_lab_device_loss_stops_tracks_and_keeps_failure_reason(voice_page):
+    page = voice_page
+    install_synthetic_microphone(page)
+    page.get_by_role("button", name="Start voice").click()
+    expect(page.locator("#test-status")).to_have_text("Live")
+    assert page.evaluate("""() => {
+        navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+        return media.stopped === 1 && media.track.readyState === 'ended';
+    }""")
+    expect(page.locator("#test-status")).to_have_text("Failed")
+    expect(page.locator("#test-error")).to_have_text("Unavailable")
+    expect(page.locator("#test-error-hint")).to_contain_text("a few seconds")
+    expect(page.locator("#test-messages")).to_be_empty()
+
+
+@pytest.mark.parametrize("voice_page", ["lab-voice"], indirect=True)
+def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
+    page = voice_page
+    install_synthetic_microphone(page)
+    page.get_by_role("switch", name="Record this session").click()
+    page.get_by_role("button", name="Start voice").press("Enter")
+    expect(page.locator("#test-status")).to_have_text("Live")
+    expect(page.locator("#test-session")).to_contain_text("Voice")
+    expect(page.locator("#test-record-note")).to_have_text("This session is not recorded.")
+    expect(page.get_by_label("Message", exact=True)).not_to_be_editable()
+    assert page.evaluate("media.tickets") == [["speech", True, 1]]
+    mic = page.get_by_role("button", name="Listening")
+    mute = page.get_by_role("button", name="Mute microphone")
+    output = page.get_by_role("button", name="Mute replies")
+    expect(mic).to_have_attribute("aria-pressed", "true")
+    output.click()
+    expect(output).to_have_attribute("aria-pressed", "true")
+    page.wait_for_function("media.frames > 0 && media.commands.includes('audio.played')")
+    assert page.evaluate("media.gain.gain.value === 0 && media.track.enabled")
+    page.wait_for_function("""() => {
+        if (media.socket.bufferedAmount) return false;
+        document.getElementById('test-mute').click();
+        return true;
+    }""")
+    expect(mute).to_have_attribute("aria-pressed", "true")
+    expect(mic).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate("!media.track.enabled")
+    thread = page.get_by_role("region", name="Conversation")
+    thread.dispatch_event("keydown", {"key": " ", "repeat": True})
+    expect(mic).to_have_attribute("aria-pressed", "false")
+    thread.press("Space")
+    expect(mic).to_have_attribute("aria-pressed", "true")
+    expect(mute).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate("media.track.enabled && media.gain.gain.value === 0")
+    output.press("Space")
+    expect(output).to_have_attribute("aria-pressed", "false")
+    assert page.evaluate("media.gain.gain.value === 1 && media.requests === 1")
+    assert not {"input.mute", "output.interrupt", "text.submit"} & set(
+        page.evaluate("media.commands")
+    )
+    page.get_by_test_id("nav-overview").click()
+    page.wait_for_function("media.stopped === 1")
+
+
+@pytest.fixture(scope="module")
+def clip_markup(browser, lab_host):
+    context, page = signed_in(browser, lab_host, user="lab-clock", target="/test")
+    try:
+        return page.locator("#test-clip").evaluate("clip => clip.outerHTML")
+    finally:
+        context.close()
+
+
+@pytest.fixture
+def voice_clock(page, clip_markup):
+    from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
+    from tests.lab_audio_js import LAB_CODE
+
+    page.set_content(
+        '<div id="test-messages"></div><div id="test-completion"></div>'
+        '<div id="test-error-hint" role="status"></div>'
+        '<div id="test-status"><span>Live</span></div><span id="test-elapsed"></span>' + clip_markup
+    )
+    page.add_script_tag(content=BUDGET_CODE + ENGINE_CODE + LAB_CODE)
+    page.clock.install(time="2029-12-31T23:59:59Z")
+    page.clock.pause_at("2030-01-01T00:00:00Z")
+    page.evaluate("""() => {
+        window.lab = createLabEngine({begin: () => {}, control: () => {}});
+        lab.mode = 'speech'; lab.terminal = false; lab.outputMuted = true;
+        lab.snapshot = {status: 'ready', mode: 'speech', sessionId: 'fixture', generation: 1};
+        window.spoken = [];
+        new MutationObserver(records => {
+            for (const r of records) for (const n of r.addedNodes) spoken.push(n.textContent);
+        }).observe(document.getElementById('test-completion'), {childList: true});
+        let sequence = 1;
+        window.receive = (type, fields) => lab.message(JSON.stringify({
+            type, sequence: ++sequence, sessionId: 'fixture', generation: 1, ...fields
+        }), lab.epoch);
+        window.words = (speaker, fragment, start_ms, end_ms) =>
+            receive('transcript.delta', {speaker, fragment, start_ms, end_ms});
+    }""")
+    return page
+
+
+def test_lab_voice_deadline_ignores_blank_status_audio_and_handover(voice_clock):
+    page = voice_clock
+    page.evaluate("words('assistant', 'First', 100, 600)")
+    page.clock.run_for(500)
+    page.evaluate("""() => {
+        receive('history.condensed', {});
+        words('assistant', ' reply', 0, 3400);
+    }""")
+    page.clock.run_for(999)
+    page.evaluate("""() => {
+        words('user', '  ', 0, 9999);
+        receive('agent.changed', {agentId: 'next', communityId: null});
+        const frame = new ArrayBuffer(11), view = new DataView(frame);
+        view.setUint8(0, 1); view.setUint32(1, 1); view.setUint32(5, 1);
+        view.setInt16(9, -16384, true);
+        lab.budget.receive(frame);
+    }""")
+    assert page.evaluate("spoken") == []
+    page.clock.run_for(1)
+    assert page.evaluate("spoken") == ["Agent: First reply"]
+    clip = page.locator("article [data-clip]")
+    assert clip.inner_text() == "3.4 s"
+    assert clip.locator('[aria-hidden="true"] > span').evaluate("bar => bar.style.height") == "50%"
+    assert page.locator("article").count() == 1
+    page.evaluate("words('assistant', 'Later', 3400, 3600)")
+    page.clock.run_for(2000)
+    assert page.evaluate("spoken") == ["Agent: First reply", "Agent: Later"]
+    assert clip.last.inner_text() == "0.2 s"
+    assert clip.last.locator('[aria-hidden="true"]').count() == 0
+
+
+@pytest.mark.parametrize("gap", [1000, 1500])
+def test_lab_late_timer_speaker_change_and_end_never_repeat(voice_clock, gap):
+    page = voice_clock
+    page.evaluate(
+        """gap => {
+        window.setTimeout = callback => { window.late = callback; return 1; };
+        let now = 0;
+        performance.now = () => now;
+        words('user', 'One', 0, 400);
+        const stale = late;
+        now = gap;
+        words('user', 'Two', 500, 600);
+        stale();
+        words('assistant', 'Goodbye', 700, 1500);
+        receive('ended', {code: 'ended_by_server', cleanupStatus: 'complete',
+            correlationId: 'fixture-end'});
+        late();
+    }""",
+        gap,
+    )
+    assert page.evaluate("spoken") == ["You: One", "You: Two", "Agent: Goodbye"]
+    assert page.locator("article").count() == 3
+    assert page.locator("[data-kind=status]").count() == 1
+
+
+def test_lab_departure_suppresses_unfinished_voice(voice_clock):
+    page = voice_clock
+    page.evaluate("""() => {
+        window.setTimeout = callback => { window.late = callback; return 1; };
+        words('user', 'Discard', 10, 500);
+        const stale = late;
+        lab.leave();
+        stale();
+    }""")
+    page.clock.run_for(2000)
+    assert page.evaluate("spoken") == []
+    assert page.locator("#test-messages").inner_text() == ""
+
+
+def test_lab_ten_minute_watchdog_purges_unfinished_words(voice_clock):
+    page = voice_clock
+    page.evaluate("""() => {
+        lab.snapshot.expiresAt = new Date(Date.now() + 600000).toISOString();
+        lab.clock = {utc: Date.now(), tick: performance.now()};
+        lab.watch();
+    }""")
+    page.clock.run_for(598900)
+    assert page.evaluate("!lab.terminal")
+    page.evaluate("words('user', 'Discard', 0, 10)")
+    page.clock.run_for(1100)
+    assert page.evaluate("lab.terminal && lab.snapshot.code === 'lifetime_expired'")
+    assert page.locator("#test-status").inner_text() == "Failed"
+    assert page.locator("#test-messages").inner_text() == ""
+    assert page.evaluate("spoken") == []
+
+
+@pytest.mark.parametrize(
+    ("code", "limit"),
+    [
+        ("stopped", None),
+        ("inactivity", None),
+        ("time_limit", None),
+        ("ended_by_server", None),
+        ("inactivity", "rows"),
+        ("time_limit", "bytes"),
+    ],
+)
+def test_lab_confirmed_end_freezes_voice_and_fences_late_events(voice_clock, code, limit):
+    from management_app.state.test_console import SERVER_END_ROWS
+
+    page = voice_clock
+    page.evaluate("lab.report('ready', null, 'active')")
+    page.clock.run_for(2500)
+    page.evaluate(
+        """([code, limit]) => {
+        if (limit === 'rows') for (let i = 0; i < 127; i++) lab.status('Checking.');
+        if (limit === 'bytes') lab.contentBytes = 262144 - 'Agent: Goodbye'.length;
+        words('assistant', 'Goodbye', 0, 500);
+        receive('ended', {code, cleanupStatus: 'complete', correlationId: 'fixture-end'});
+        receive('error', {code:'forbidden', cleanupStatus:'complete', correlationId:'late'});
+    }""",
+        [code, limit],
+    )
+    page.clock.run_for(3000)
+    assert page.locator("#test-status").inner_text() == "Ended"
+    assert page.locator("#test-elapsed").inner_text() == "00:02"
+    assert not page.evaluate("lab.canWrite()")
+    assert page.locator("article").count() == 1
+    assert page.locator("article [data-speaker]").inner_text() == "Goodbye"
+    assert page.locator("[data-clip]").inner_text() == "0.5 s"
+    assert page.evaluate("spoken") == ["Agent: Goodbye"]
+    if code in SERVER_END_ROWS:
+        assert page.locator("body").inner_text().count(SERVER_END_ROWS[code]) == 1
+    if limit:
+        assert page.locator("#test-error-hint").inner_text() == SERVER_END_ROWS[code]
+        assert page.locator("#test-messages > *").count() == (128 if limit == "rows" else 1)
+        assert page.evaluate("lab.rowCount <= 128 && lab.contentBytes <= 262144")
+    page.evaluate("lab.startFresh('speech')" if limit == "bytes" else "lab.leave()")
+    assert page.locator("#test-error-hint").inner_text() == ""
+    assert page.locator("#test-messages").inner_text() == ""
+    assert page.locator("#test-completion").inner_text() == ""
+
+
+def test_lab_voice_limit_counts_overhead_before_rendering(voice_clock):
+    page = voice_clock
+    page.evaluate("""() => {
+        for (let i = 0; i < 15; i++) words('user', 'x'.repeat(4096), 0, 100);
+        words('user', 'x'.repeat(4096 - 'You: '.length), 100, 200);
+    }""")
+    assert page.evaluate("lab.transcriptBytes") == 65536
+    with pytest.raises(Error, match="volatile_content_limit"):
+        page.evaluate("words('user', '!', 200, 300)")
+    assert "!" not in page.locator("#test-messages").inner_text()
+    assert page.evaluate("spoken") == []

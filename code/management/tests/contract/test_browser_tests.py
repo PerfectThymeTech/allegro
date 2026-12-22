@@ -274,24 +274,102 @@ def test_tester_only_tests_ships_off():
     ],
 )
 def test_console_roles_follow_the_tester_only_switch(
-    browser_identity, monkeypatch, switch, roles, allowed
+    ticket_api, monkeypatch, switch, roles, allowed
 ):
+    from starlette.websockets import WebSocketDisconnect
+
     from management_app import security
     from management_app.security import Principal
 
-    client, identity, _keys, _ticket = browser_identity
+    client, identity, _, _, clock, *_ = ticket_api
     monkeypatch.setattr(security, "TESTER_ONLY_TESTS", switch)
     ticket = identity.sessions.issue(
-        Principal("role-mix", identity.policy.tenant_id, int(time.time()) + 900, roles)
+        Principal("role-mix", identity.policy.tenant_id, int(clock[0].timestamp()) + 900, roles)
     )
-    response = client.post("/ticket-authorization", headers=browser_headers(identity, ticket))
-    assert response.status_code == (200 if allowed[switch] else 403)
+    headers = browser_headers(identity, ticket)
+    expected = 200 if allowed[switch] else 403
+    assert client.post("/ticket-authorization", headers=headers).status_code == expected
+
+    # The shipped, unbound probe returns only local unavailability to testers, not admission.
+    probe = client.get("/v1/console/recording-availability", headers=headers)
+    assert probe.status_code == (200 if "Configuration.Test" in roles else 403)
+    assert probe.headers["cache-control"] == "no-store"
+    assert probe.json() == {"available": False}
+
+    body = {"mode": "text", "requestId": "role-mix"}
+    response = client.post("/v1/console/tickets", json=body, headers=headers)
+    assert response.status_code == expected
+    assert response.headers["cache-control"] == "no-store"
+    if not allowed[switch]:
+        problem = response.json()
+        assert problem["code"] == "test_permission_denied"
+        assert set(problem) == {"type", "title", "status", "code", "correlation_id"}
+
+    headers.pop("X-CSRF-Token")
+    with pytest.raises(WebSocketDisconnect) as closed:
+        with client.websocket_connect(
+            "wss://management.example.invalid/v1/console/sessions",
+            subprotocols=["caller.console.v1"],
+            headers=headers,
+        ) as socket:
+            assert allowed[switch], "unauthorized socket upgraded"
+            socket.send_json(
+                {
+                    "type": "authenticate",
+                    "permit": response.json()["permit"],
+                    "requestId": body["requestId"],
+                }
+            )
+            socket.receive_json()
+    # Only a verified handoff reaches the fixture's unavailable relay.
+    assert (closed.value.code, closed.value.reason) == (
+        (1013, "test_unavailable") if allowed[switch] else (1008, "test_permission_denied")
+    )
+
+
+def test_tester_only_socket_rechecks_switch_after_ticket_issue(ticket_api, monkeypatch):
+    from starlette.websockets import WebSocketDisconnect
+
+    from management_app import security
+    from management_app.security import Principal
+
+    client, identity, _, _, clock, *_ = ticket_api
+    monkeypatch.setattr(security, "TESTER_ONLY_TESTS", True)
+    principal = Principal(
+        "tester-only",
+        identity.policy.tenant_id,
+        int(clock[0].timestamp()) + 900,
+        ("Configuration.Test",),
+    )
+    headers = browser_headers(identity, identity.sessions.issue(principal))
+    response = client.post(
+        "/v1/console/tickets", json={"mode": "text", "requestId": "before-change"}, headers=headers
+    )
+    assert response.status_code == 200
+    monkeypatch.setattr(security, "TESTER_ONLY_TESTS", False)
+    headers.pop("X-CSRF-Token")
+    with pytest.raises(WebSocketDisconnect) as denied:
+        with client.websocket_connect(
+            "wss://management.example.invalid/v1/console/sessions",
+            subprotocols=["caller.console.v1"],
+            headers=headers,
+        ):
+            pytest.fail("socket upgraded after tester-only access was withdrawn")
+    assert denied.value.code == 1008
 
 
 @pytest.mark.parametrize("switch", [False, True])
-def test_tester_only_sessions_never_read_or_write_configuration(
-    browser_identity, monkeypatch, switch
-):
+@pytest.mark.parametrize(
+    "roles",
+    [
+        ("Configuration.Manager", "Configuration.Test"),
+        ("Configuration.Manager",),
+        ("Configuration.Test",),
+        ("T",),
+        (),
+    ],
+)
+def test_configuration_access_still_requires_editor(browser_identity, monkeypatch, switch, roles):
     from fastapi import HTTPException
 
     from management_app import security
@@ -300,7 +378,7 @@ def test_tester_only_sessions_never_read_or_write_configuration(
     _client, identity, _keys, _ticket = browser_identity
     monkeypatch.setattr(security, "TESTER_ONLY_TESTS", switch)
     ticket = identity.sessions.issue(
-        Principal("tester-only", identity.policy.tenant_id, int(time.time()) + 900, ("T",))
+        Principal("role-mix", identity.policy.tenant_id, int(time.time()) + 900, roles)
     )
     for method in ("GET", "PUT"):
         request = Request(
@@ -317,9 +395,12 @@ def test_tester_only_sessions_never_read_or_write_configuration(
                 "server": ("management", 443),
             }
         )
-        with pytest.raises(HTTPException) as refused:
-            asyncio.run(identity.require_manager(request))
-        assert refused.value.status_code == 403
+        if identity.policy.manager_role in roles:
+            assert asyncio.run(identity.require_manager(request)) == "role-mix"
+        else:
+            with pytest.raises(HTTPException) as refused:
+                asyncio.run(identity.require_manager(request))
+            assert refused.value.status_code == 403
 
 
 @pytest.mark.parametrize(

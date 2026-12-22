@@ -115,6 +115,17 @@ def test_local_mode_keeps_the_existing_shell(monkeypatch: pytest.MonkeyPatch) ->
     assert not isinstance(create_app_from_environment(), LiveManagementApplication)
 
 
+def assert_published_console(pages):
+    from management_app.state.test_console import TestConsoleState
+
+    page = pages["test"]
+    assert page.on_load == TestConsoleState.enter_view
+    rendered = str(page.component().render())
+    for control in ("test-mode", "Start published test", "Stop test"):
+        assert control in rendered
+    assert 'to:"/test"' in str(pages["configuration/test"].component().render())
+
+
 @pytest.mark.parametrize("selected", [LEGACY, V2])
 def test_container_and_factory_must_agree_before_serving(monkeypatch, tmp_path, selected):
     from management_app import start
@@ -240,15 +251,18 @@ def test_invalid_shell_refuses_start_before_export_or_server(monkeypatch, capsys
 
 
 @pytest.mark.parametrize(
-    "labels",
+    "labels,v2_error",
     [
-        {},
-        DISPLAY,
-        {"CALLER_TENANT_DISPLAY_NAME": "bad\nlabel"},
-        DISPLAY | {"CALLER_ENVIRONMENT_CODE": " "},
+        ({}, "settings_missing"),
+        (DISPLAY, None),
+        ({"CALLER_TENANT_DISPLAY_NAME": "bad\nlabel"}, "settings_missing"),
+        (DISPLAY | {"CALLER_ENVIRONMENT_CODE": " "}, "settings_missing"),
+        (DISPLAY | {"CALLER_TENANT_DISPLAY_NAME": "bad\nlabel"}, "settings_invalid"),
     ],
 )
-def test_legacy_release_ignores_shell_settings_on_upgrade_and_rollback(monkeypatch, labels):
+def test_legacy_release_ignores_shell_settings_on_upgrade_and_rollback(
+    monkeypatch, labels, v2_error
+):
     for name in ("CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"):
         monkeypatch.delenv(name, raising=False)
     values = complete() | labels | {"CALLER_REVIEWED_FINGERPRINT": UNBOUND_FINGERPRINT}
@@ -256,26 +270,38 @@ def test_legacy_release_ignores_shell_settings_on_upgrade_and_rollback(monkeypat
     assert settings.live().display is None
     assert fingerprint_of(values) == UNBOUND_FINGERPRINT
     settings.require_fingerprint(reviewed_fingerprint(settings.live()))
+    assert_published_console(export_app()._unevaluated_pages)
+    if v2_error:
+        with pytest.raises(StartupError, match=f"^{v2_error}$"):
+            settings.live(registry=V2)
 
 
-def test_rollback_restores_the_export_and_requires_the_legacy_review(monkeypatch):
+@pytest.mark.parametrize("code", ["TST", "INT", "DEV", "PRD"])
+def test_rollback_restores_the_export_and_requires_the_legacy_review(monkeypatch, code):
     for name in ("CALLER_RECORDING_ACCOUNT", "CALLER_RECORDING_ENVIRONMENT"):
         monkeypatch.delenv(name, raising=False)
     legacy = complete() | {"CALLER_REVIEWED_FINGERPRINT": UNBOUND_FINGERPRINT}
     load(monkeypatch, legacy)
     baseline = export_app()._unevaluated_pages
+    assert_published_console(baseline)
 
-    candidate = legacy | DISPLAY
+    candidate = legacy | DISPLAY | {"CALLER_ENVIRONMENT_CODE": code}
+    settings = load(monkeypatch, candidate)
+    with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+        settings.require_fingerprint(reviewed_fingerprint(settings.live(registry=V2)))
     candidate["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(candidate, registry=V2)
     settings = load(monkeypatch, candidate)
     settings.require_fingerprint(reviewed_fingerprint(settings.live(registry=V2)))
-    assert "channels" in export_app(registry=V2)._unevaluated_pages
+    upgraded = export_app(registry=V2)._unevaluated_pages
+    assert "channels" in upgraded
+    assert_published_console(upgraded)
     with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
         settings.require_fingerprint(reviewed_fingerprint(settings.live()))
 
     restored = load(monkeypatch, legacy)
     restored.require_fingerprint(reviewed_fingerprint(restored.live()))
     pages = export_app()._unevaluated_pages
+    assert_published_console(pages)
     assert [(path, page.title) for path, page in pages.items()] == [
         (path, page.title) for path, page in baseline.items()
     ]
