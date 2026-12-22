@@ -9,7 +9,7 @@ tasks: done
 analyze: passed
 analyze_passes: 7
 accepted_risks: 0
-approval: pending
+approval: approved
 approved_by: marvinbuss
 implement: in-progress
 converge: pending
@@ -213,3 +213,4 @@ on the human's behalf.
 - 2026-12-22 — T070: test_cold_replica_converges_without_replacing_a_newer_pair. A restarted replica b first read the older committed pair (success at 00:00:00) while replica a had committed failure at about 00:01:02. A conditional save based on that read raised RecordConflict and left the stored pair unchanged. A newer local call took precedence, and after the 2 s propagation the same reader returned the latest committed pair. Check: test_record_last_call.py plus test_status_endpoint.py, 42 passed, Ruff clean. A temporary mutant without the ETag condition failed the new test; source restored. No runtime code, permission, consistency, TTL or schema change. T065 remains open.
 - 2026-12-22 — review round 36: 0 applied, 0 rejected, 4 escalated
 - 2026-12-22 — Ledger sequencing: after merging triage round 36 (5f1f97f1), SDD gates' date-ordered gates.md scan took that triage commit's carried-over 'approved' for the approval point and flagged the FR-025 artifacts. Briefly set approval back to pending in order to re-record the same human approval. No artifact changed: spec.md, plan.md and tasks.md match the approved 4d9e4ac3 except the T070 tick.
+- 2026-12-22 — Re-recorded @marvinbuss's 2026-12-22 direct approval (live form, option A) of revision 4d9e4ac3 for this integrated head. It is the same approval for unchanged artifacts, not a new decision. Follow-up for a separate harness PR: approved_commit in tooling/ci/sdd_gates.py should follow ancestry, not commit dates, across merges.
