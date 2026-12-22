@@ -88,6 +88,14 @@ if fixture.get("shell_v2") is not None:
         V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
     )
 
+test_lab = fixture.get("test_lab", False)
+if not isinstance(test_lab, bool):
+    raise ValueError("invalid_test_lab_opt_in")
+if test_lab:
+    from tests.lab_page import lab_registry
+
+    registry = lab_registry(registry)
+
 origin = fixture["origin"]
 fixture_namespace = uuid5(NAMESPACE_URL, fixture_path.resolve().as_uri())
 policy = EntraPolicy(
@@ -214,6 +222,28 @@ async def fixture_faults(request, call_next):
         if fault.get("fail"):
             return JSONResponse({"code": "fixture_failure"}, status_code=503)
     return await call_next(request)
+
+
+if test_lab:
+
+    @api.middleware("http")
+    async def guard_lab_availability(request, call_next):
+        if request.url.path == "/v1/console/recording-availability":
+            try:
+                roles = identity.browser_session(request, mutation=False).principal.roles
+                if "test" not in registry.allowed_pages(
+                    editor=policy.manager_role in roles,
+                    tester=test_role in roles,
+                    tester_only_tests=management_security.TESTER_ONLY_TESTS,
+                ):
+                    raise HTTPException(403)
+            except HTTPException as error:
+                return JSONResponse(
+                    {"available": False},
+                    status_code=error.status_code,
+                    headers={"Cache-Control": "no-store"},
+                )
+        return await call_next(request)
 
 
 @api.get("/_test/fault")
