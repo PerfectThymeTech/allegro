@@ -489,7 +489,7 @@ the runtime cannot be reached the settings are read-only with an explanation.
 
 ## Test Page Endings
 
-A test the tester stops clears its conversation. A voice call the service ended after a goodbye
+In the shipped console, **Stop test** clears the conversation. A voice call the service ended after a goodbye
 (see [server-side end](conversation-endpoints.md#server-side-end)) keeps its conversation, the
 goodbye included, and adds a status row that says why it ended:
 
@@ -502,6 +502,44 @@ goodbye included, and adds a status row that says why it ended:
 The conversation stays until the next start or a mode change. A test that failed shows its error
 and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot
 within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state/test_console.py`.
+
+### Test Lab fixture lifecycle
+
+Only the isolated editor double substitutes the [Test Lab conversation](configuration-guide.md#test-lab-conversation-local-fixture-only)
+on a copy of `V2`. Export and serving use the same copy. The shipped page,
+the plain v2 binding and the shared `LiveAudio` engine stay unchanged.
+
+```mermaid
+flowchart TD
+    Idle -->|First send or explicit mic action| Connecting
+    Connecting -->|Ready| Live
+    Live -->|New session| Choose[Choose channel and confirm]
+    Choose -->|Cancel or Escape| Live
+    Choose -->|Confirm| Stop[Stop media and await cleanup]
+    Live -->|End| Stop
+    Stop -->|Confirmed normal end| Review[Read-only thread]
+    Stop -->|Confirmed replacement| Fresh[Clear view and start fresh]
+    Review -->|New session| Fresh
+    Fresh -->|Text or fresh mic gesture| Connecting
+    Stop -->|Missing receipt| Pending[No automatic restart]
+```
+
+One browser engine owns the channel, clock, draft, media and thread. Reflex
+receives only the mode and bounded control metadata. Without a display name
+already authorized for the pinned revision and current agent, the bar,
+bubbles and announcements say “Agent”, never an ID. A handover updates
+**Now with** and turns an unfinished reply's earlier name neutral, without a
+handover row. The streaming region is not live; a separate
+polite region announces each completed turn once. For example, “Your balance”
+at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
+the speaker changes or the session ends sooner. Later words start a new row.
+This display rule does not imply recognition finality or consent.
+
+Normal service endings keep the goodbye and reason. Departure, hidden pages,
+loss of authorization and replacement purge even ended views, announcements
+and unfinished words. A cached return reloads rather than resuming. A failed
+test keeps its recovery notice, not a reusable conversation. See the
+[fixture checks and rollback](testing.md#test-lab-verification).
 
 ## Tests
 

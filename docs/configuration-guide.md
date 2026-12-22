@@ -639,6 +639,38 @@ unsaved draft are not routing authority: every new test refreshes the current pu
 starts its global Welcome/Routing flow and displays the runtime's pinned revision and agent.
 Use Text or Speech explicitly. Text shares the configured backend without microphone or Live.
 
+### Test Lab conversation (local fixture only)
+
+The shipped console uses **Start published test** and **Stop test**. Stop clears
+the thread. The following controls exist only in the [synthetic Test Lab
+fixture](testing.md#test-lab-verification), not in `int` or a plain v2 shell.
+Use synthetic content only. The server requires both editor and tester roles,
+or tester alone when `TESTER_ONLY_TESTS` permits it.
+
+- **Text:** Type in Message and press Enter. Shift+Enter adds a line; Space
+  inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
+  Text and sends once the session is live.
+- **Voice:** Check **Audio devices** and the recording disclosure, if offered,
+  before pressing the mic. The simulated choice starts off each time. Permission
+  denial leaves Text available. Outside interactive controls, Space invokes
+  the available mic action. During Voice, **Mute microphone** stops capture;
+  **Mute replies** silences playback without hiding transcripts.
+- **New session:** Choose Text or Voice. During a live test, Cancel or Escape
+  returns to the same conversation. **End and start new** waits for confirmed
+  cleanup, then starts fresh. For Voice, review the choice and press the mic
+  again. Typing and shortcuts never switch channels.
+- **End:** Capture and playback stop immediately. Only a confirmed normal end
+  leaves the bounded thread and final time visible, read-only. Follow any
+  failure notice. If cleanup is pending, reload before trying again; a timer
+  or a closed socket does not prove the slot is free.
+
+The bar shows elapsed time since admission and the current agent, using
+**Agent** when no name is authorized. Trace and Session are empty tabs.
+Starting fresh, leaving, hiding the page or losing access clears the local
+view. This does not change owner-only Text history (30 days after the last
+turn) or session-only Voice transcripts. Waveforms use temporary levels, not
+saved audio.
+
 ### Optional test recording
 
 All checked-in environments, including `int`, are unbound. Speech works without a
@@ -655,8 +687,8 @@ locks during startup and the call. “This session is recorded.” means the bac
 the request at start, not that storage succeeded. Otherwise the line says “This session is
 not recorded.” Permission failure, stopping, disconnecting or changing modes clears the
 choice. Reloads and other tabs never inherit it. If availability cannot be verified, the
-control stays hidden and you can still make an unrecorded call. Test Lab (#132) should keep
-this pattern; its live meters do not require recording.
+control stays hidden and you can still make an unrecorded call. The Test Lab fixture
+simulates this choice without activating recording.
 
 The central voice backend, not the browser, enforces availability for **all** authorized test
 clients. Terraform's `app_environment.recordings` binds `account_name` and `enabled` (default

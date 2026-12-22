@@ -310,6 +310,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): five bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
+| `test_test_lab.py`, `test_test_console_formatting.py` | [Synthetic Test Lab](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
@@ -331,6 +332,37 @@ URL fragments. Use `theme.var()` instead of literal colours.
 families in Python and embedded CSS/JS.
 It accepts registered typography tokens written as `theme.var("fs-14")`, an imported `var("fs-14")`,
 or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in both themes.
+
+### Test Lab verification
+
+Use the [prepared management runner](#running-management-tests) and the
+[fixture matrix](../specs/132-test-lab-conversation/quickstart.md). Run
+`frontend`, `quick`, `check` and `test` sequentially. Only the opted-in
+local editor double serves the [conversation fixture](management-frontend.md#test-lab-fixture-lifecycle).
+Use synthetic identities, fake media and the local runtime double. Do not
+target a deployed console or collect caller content as evidence.
+
+Exercise the keyboard journey at 320, 767, 768, 1180 and 1181 px in both
+themes with and without reduced motion. Check focus return, the empty tabs,
+announcement mutations and both replacement directions. Verify that a
+missing receipt blocks restart, that the private marker stays out of shell
+traffic, storage and diagnostics, and that teardown stops the owned host.
+
+For rollback, remove the fixture selection and restore the previous matched
+frontend, server, settings and reviewed fingerprint. Recheck sign-in, roles,
+the bookmark, Start, Stop and departure. Compare base, proposed and restored
+wheels, image inputs, routes, built assets and every environment, including
+`int` and a synthetic matched v2 shell. Expect the same published console or
+the same refusal, never the fixture. Repeat when the base or packaging changes.
+Missing evidence blocks merge; no migration or live rollback is needed.
+
+Browser tests do not verify actual speech output or physical devices. Before
+release the page owner checks real devices, screen-reader output, WCAG 2.2 AA
+and visual fit. Before first activation or any affected live work, whichever
+comes first, the page owner records both independent domain decisions,
+redacted evidence and blocker resolution against the resulting revision in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299). Neither this
+fixture nor a shell rollout authorizes that work.
 
 ### Shared controls gallery
 

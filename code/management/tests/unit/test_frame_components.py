@@ -16,6 +16,112 @@ def test_shipped_registry_matches_legacy_shell():
     assert tuple((p.id, p.label, p.icon) for p in LEGACY.pages) == SIDEBAR
 
 
+@pytest.mark.parametrize("name", ["RELEASE", "LEGACY", "V2"])
+def test_shipped_test_route_keeps_the_published_console(name):
+    from management_app import page_registry
+    from management_app.pages.test_console import test_console_content
+    from management_app.state.test_console import TestConsoleState
+
+    registry = getattr(page_registry, name)
+    page = next(page for page in registry.pages if page.id == "test")
+    assert (page.route, page.access, page.aliases) == ("/test", "test", ("/configuration/test",))
+    assert page.bind(registry) == (test_console_content, TestConsoleState.enter_view)
+    assert registry.return_path("/test?lab=true") is None
+    assert registry.return_path("/test#lab") is None
+
+
+def test_lab_changes_only_the_fixture_test_binding():
+    from management_app.management_app import export_app
+    from management_app.page_registry import LEGACY, V2
+    from management_app.pages.test_console import test_console_content
+    from management_app.state.test_console import TestConsoleState
+    from tests.lab_page import lab_content, lab_registry
+
+    with pytest.raises(ValueError, match="v2"):
+        lab_registry(LEGACY)
+    fixture = lab_registry(V2)
+    assert fixture is not V2 and fixture.v2
+    for original, candidate in zip(V2.pages, fixture.pages, strict=True):
+        if original.id != "test":
+            assert candidate == original
+            continue
+        assert replace(candidate, bind=original.bind) == original
+        assert original.bind(V2) == (test_console_content, TestConsoleState.enter_view)
+        assert candidate.bind(fixture) == (lab_content, TestConsoleState.enter_view)
+
+    pages = export_app(registry=fixture)._unevaluated_pages
+    assert pages["test"].on_load == TestConsoleState.enter_view
+    assert 'to:"/test"' in str(pages["configuration/test"].component().render())
+    rendered = str(pages["test"].component().render())
+    for marker in ("CallerLeaveNotice", "Role required", 'when:"allowed"', "Behind the scenes"):
+        assert marker in rendered
+    for registry in (LEGACY, V2):
+        shipped = export_app(registry=registry)._unevaluated_pages["test"]
+        markup = str(shipped.component().render())
+        assert "Start published test" in markup and "Behind the scenes" not in markup
+
+
+@pytest.mark.parametrize("name", ["RELEASE", "LEGACY", "V2"])
+def test_lab_fixture_does_not_change_server_or_export_defaults(monkeypatch, name):
+    from management_app import page_registry
+    from management_app.frontend_export import export_editor
+    from management_app.management_app import create_app, export_app
+    from management_app.pages.test_console import test_console_content
+    from management_app.state.test_console import TestConsoleState
+    from tests.lab_page import lab_registry
+
+    registry = getattr(page_registry, name)
+    monkeypatch.setenv("TEST_LAB", "true")
+    monkeypatch.setenv("CALLER_TEST_LAB", "true")
+    before = registry.routes.copy()
+    candidate = lab_registry(page_registry.V2)
+    assert candidate is not registry
+    for application in (create_app(editor=export_editor(), registry=registry), export_app()):
+        pages = application._unevaluated_pages
+        assert pages["test"].on_load == TestConsoleState.enter_view
+        rendered = str(pages["test"].component().render())
+        assert "Start published test" in rendered and "Stop test" in rendered
+        assert "CallerLabAudio" not in rendered and "test-channel-dialog" not in rendered
+    assert registry.routes == before
+    test = next(page for page in registry.pages if page.id == "test")
+    assert test.bind(registry) == (test_console_content, TestConsoleState.enter_view)
+
+
+def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs():
+    from management_app.pages.test_console import TEXT_RETENTION_NOTICE
+    from management_app.state.test_console import TestConsoleState
+    from tests.lab_page import lab_content
+
+    (guard,) = lab_content().render()["children"]
+    assert guard["cond_state"] == str(TestConsoleState.authorized)
+    denied = str(guard["false_value"])
+    assert "Unavailable" in denied and "New session" not in denied and "test-text" not in denied
+    header, grid = guard["true_value"]["children"]
+    assert '"Test Lab"' in str(header) and '"aria-label":"New session"' in str(header)
+    conversation, panel = map(str, grid["children"])
+    order = [
+        conversation.index(marker)
+        for marker in (
+            '"Not started"',
+            'id:"test-messages"',
+            '"aria-label":"Message"',
+            '"aria-label":"Send text"',
+            '"aria-label":"Start voice"',
+        )
+    ]
+    assert order == sorted(order)
+    assert "rule_notices" in conversation and TEXT_RETENTION_NOTICE in conversation
+    assert 'id:"test-error"' in conversation and 'id:"test-error-hint"' in conversation
+    assert '"aria-live":"off"' in conversation and '"aria-label":"Conversation"' in conversation
+    assert 'autoComplete:"off"' in conversation and "onChange:" not in conversation
+    assert '"aria-label":"Behind the scenes"' in panel and 'activationMode:"automatic"' in panel
+    assert panel.index('"Trace"') < panel.index('"Session"')
+    assert "No trace yet" in panel and "No session yet" in panel
+    css = str(grid["props"])
+    assert '["gridTemplateColumns"] : "minmax(0, 1fr) minmax(' in css
+    assert '["@media (max-width: 1180px)"] : ({ ["gridTemplateColumns"] : "minmax(0, 1fr)"' in css
+
+
 def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
     from management_app.page_registry import V2
 
