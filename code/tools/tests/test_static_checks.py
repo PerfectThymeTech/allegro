@@ -2645,6 +2645,57 @@ def test_hung_renderer_releases_its_profile_before_reporting(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize(
+    "kill_error,wait_error,notes",
+    [
+        ("gone", None, []),
+        ("lookup", None, []),
+        ("denied", None, ["renderer_process_cleanup_failed"]),
+        ("gone", "running", ["renderer_process_cleanup_failed"]),
+    ],
+)
+def test_job_cleanup_accepts_launcher_exit_between_poll_and_kill(
+    tmp_path, monkeypatch, kill_error, wait_error, notes
+):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import verify_docs as docs
+
+    errors = {
+        "gone": docs.psutil.NoSuchProcess(123),
+        "lookup": ProcessLookupError(),
+        "denied": docs.psutil.AccessDenied(123),
+    }
+    job = Mock()
+    process = Mock()
+    # The job is empty, but the launcher's handle is not yet signalled when polled.
+    process.poll.return_value = None
+    process.kill.side_effect = errors[kill_error]
+
+    def wait(timeout):
+        if timeout != 5:
+            raise subprocess.TimeoutExpired("renderer", timeout)
+        if wait_error:
+            raise docs.psutil.TimeoutExpired(timeout, 123)
+        return 1
+
+    process.wait.side_effect = wait
+    monkeypatch.setattr(docs, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(docs, "WindowsJob", lambda: job)
+    monkeypatch.setattr(docs.psutil, "Popen", lambda *arguments, **options: process)
+    with pytest.raises(docs.RendererError, match="diagram_renderer_timeout:") as caught:
+        docs.run_renderer(["renderer"], {}, tmp_path / "renderer.log", timeout=1)
+    assert getattr(caught.value, "__notes__", []) == notes
+    job.attach.assert_called_once_with(process)
+    job.terminate.assert_called_once_with()
+    process.kill.assert_called_once_with()
+    if kill_error != "denied":
+        process.wait.assert_called_with(timeout=5)
+    job.kernel.CloseHandle.assert_called_once_with(job.handle)
+
+
+@pytest.mark.parametrize(
     "platform,node_available,script_available,error",
     [
         ("win32", True, True, None),
