@@ -955,6 +955,44 @@ def collect(delivery, history, **kwargs):
     )
 
 
+@pytest.mark.parametrize("oversized", ["response", "row"])
+def test_oversized_offline_input_leaves_gap_without_caching(delivery, oversized):
+    history = History()
+    raw = history.runs[3]
+    history.runs = [raw]
+    blob = history.workflows[raw["head_sha"]]
+    row = history.jobs["102/1"]["jobs"][0]
+    if oversized == "response":
+        field = "a" * (delivery.MAX_RESPONSE // 2)
+        blob.update(padding=field, extra=field)
+    else:
+        row["padding"] = "a" * delivery.MAX_RESPONSE
+    reader = delivery.Reader(REPO, history)
+
+    partial = delivery.collect(reader, START, END, cutoff=END)
+    assert partial.gaps == ["run:102"] and delivery.report(partial)["incomplete"]
+    assert 102 in partial.unfinished
+    assert not reader.cache
+    if oversized == "row":
+        assert not partial.runs[102].attempts[1].jobs
+        del row["padding"]
+    else:
+        del blob["padding"], blob["extra"]
+    recovered = delivery.collect(reader, START, END, cutoff=END)
+    assert not recovered.gaps and recovered.runs[102].required_s == 120
+
+
+def test_offline_response_limit_counts_escaped_json_bytes(delivery, monkeypatch):
+    payload = {"\u00e9": ["\U0001f600\n", True, None, -1.5]}
+    size = len(json.dumps(payload, separators=(",", ":")).encode())
+    reader = delivery.Reader(REPO, lambda *_: (payload, 1000))
+    monkeypatch.setattr(delivery, "MAX_RESPONSE", size)
+    assert reader.get("fixture") == payload
+    monkeypatch.setattr(delivery, "MAX_RESPONSE", size - 1)
+    with pytest.raises(delivery.Incomplete):
+        reader.get("fixture")
+
+
 @pytest.mark.parametrize("event", ["pull_request", "push", "merge_group", "workflow_dispatch"])
 @pytest.mark.parametrize(
     ("blob", "expected"),

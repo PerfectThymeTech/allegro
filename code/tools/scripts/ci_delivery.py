@@ -550,6 +550,38 @@ class Spanning(Incomplete):
 MAX_RESPONSE = 8 * 1024 * 1024
 
 
+def _response_budget(value: object, remaining: int) -> int:
+    """Count compact JSON bytes without serializing an entire decoded value."""
+    if remaining < 0:
+        raise Incomplete
+    if isinstance(value, str):
+        remaining -= 2  # Quotes; even an unescaped character takes a byte.
+        if len(value) > remaining:
+            raise Incomplete
+        for offset in range(0, len(value), 4096):
+            remaining -= len(json.dumps(value[offset : offset + 4096])) - 2
+            if remaining < 0:
+                raise Incomplete
+    elif isinstance(value, list):
+        remaining -= 2 + max(0, len(value) - 1)  # Brackets and commas.
+        for item in value:
+            remaining = _response_budget(item, remaining)
+    elif isinstance(value, dict):
+        remaining -= 2 + max(0, len(value) - 1) + len(value)  # Braces, commas and colons.
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise Incomplete
+            remaining = _response_budget(key, remaining)
+            remaining = _response_budget(item, remaining)
+    elif value is None or isinstance(value, (int, float)):
+        remaining -= len(json.dumps(value, allow_nan=False))
+    else:
+        raise Incomplete
+    if remaining < 0:
+        raise Incomplete
+    return remaining
+
+
 class Reader:
     """One shared request/time budget for discovery, detail, retries and slice reads."""
 
@@ -579,6 +611,7 @@ class Reader:
         try:
             value, remaining = self.fetch(path, params)
             self.left = min(self.left, remaining - self.reserve)
+            _response_budget(value, MAX_RESPONSE)
             return value
         except ValueError, OSError, RecursionError:
             raise Incomplete from None
