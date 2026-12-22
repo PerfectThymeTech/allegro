@@ -1,3 +1,8 @@
+output "evaluation_services" {
+  description = "Private evaluation model and Language services for a later reviewed consumer, null when synthetic_evaluation is absent."
+  value       = local.evaluation_services
+}
+
 output "environment_manifest" {
   description = "Non-secret description of the deployed environment for the environment check. It holds no secret value."
   value = {
@@ -43,7 +48,7 @@ output "environment_manifest" {
       module.data_store_endpoint.id,
       module.secret_store_endpoint.id,
       module.model_endpoint.id,
-    ], module.recording_endpoint[*].id, module.evaluation_endpoint[*].id)
+    ], module.recording_endpoint[*].id, module.evaluation_endpoint[*].id, [for endpoint in values(module.synthetic_endpoint) : endpoint.id])
     identity = {
       tenant_id                = var.environment.tenant_id
       management_app_client_id = var.app_environment.identity.management_app_client_id

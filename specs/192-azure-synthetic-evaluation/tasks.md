@@ -29,16 +29,16 @@ Goal: the net change contains only this increment.
 Goal: an optional object adds two private accounts and one deployment.
 Checkpoint: absent object plans no change.
 
-- [ ] T103 [US1] Add failing runs to `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl`: `off_when_omitted`, `existing_omitted_state`, `provision_on_existing_state`, `enabled_resources`, `longest_label_accepted`, `reject_64_character_label`, `reject_shared_names`, `reject_fractional_capacity`, `reject_other_environment`, `reject_other_tier` and `reject_runtime_model_name`, per US1 and FR-001, FR-002, FR-006–FR-010.
-- [ ] T104 [US1] Add the typed optional `synthetic_evaluation` attribute and its validation rules to `code/infra/terraform/app_environment/variables.tf` per data-model.md.
-- [ ] T105 [US1] Add the two accounts, the deployment and the two `private-endpoint` module calls in `code/infra/terraform/app_environment/synthetic_evaluation.tf`, and the `evaluation_services` output and manifest endpoints in `outputs.tf`, per FR-024 and the contract. Check: the T103 runs pass.
+- [X] T103 [US1] Add failing runs to `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl`: `off_when_omitted`, `existing_omitted_state`, `provision_on_existing_state`, `enabled_resources`, `longest_label_accepted`, `reject_64_character_label`, `reject_shared_names`, `reject_fractional_capacity`, `reject_other_environment`, `reject_other_tier` and `reject_runtime_model_name`, per US1 and FR-001, FR-002, FR-006–FR-010.
+- [X] T104 [US1] Add the typed optional `synthetic_evaluation` attribute and its validation rules to `code/infra/terraform/app_environment/variables.tf` per data-model.md.
+- [X] T105 [US1] Add the two accounts, the deployment and the two `private-endpoint` module calls in `code/infra/terraform/app_environment/synthetic_evaluation.tf`, and the `evaluation_services` output and manifest endpoints in `outputs.tf`, per FR-024 and the contract. Check: the T103 runs pass.
 
 ## Phase 3: User Story 2 - Block provisioning without current evidence (P1)
 
 Goal: missing, stale or insufficient evidence fails before any resource.
 
-- [ ] T106 [US2] Add failing runs: `reject_stale_evidence`, `reject_expired_evidence`, `reject_future_evidence`, `reject_catalogue_reference`, `reject_placeholder_owner`, `reject_sizing_older_than_evidence`, `reject_other_subscription`, `reject_other_model_evidence` (model, version and SKU each), `reject_other_language_evidence` (tier and language each), `reject_other_region`, `reject_global_storage`, `reject_insufficient_model_capacity`, `reject_insufficient_quota` and `reject_insufficient_language`, per US2, FR-004 and SC-002.
-- [ ] T107 [US2] Add `terraform_data.synthetic_evidence` with the plan-time and apply-time preconditions, and make both accounts depend on it, per FR-004 and data-model.md. Check: the T106 runs pass.
+- [X] T106 [US2] Add failing runs: `reject_stale_evidence`, `reject_expired_evidence`, `reject_future_evidence`, `reject_catalogue_reference`, `reject_placeholder_owner`, `reject_sizing_older_than_evidence`, `reject_other_subscription`, `reject_other_model_evidence` (model, version and SKU each), `reject_other_language_evidence` (tier and language each), `reject_other_region`, `reject_global_storage`, `reject_insufficient_model_capacity`, `reject_insufficient_quota` and `reject_insufficient_language`, per US2, FR-004 and SC-002.
+- [X] T107 [US2] Add `terraform_data.synthetic_evidence` with the plan-time and apply-time preconditions, and make both accounts depend on it, per FR-004 and data-model.md. Check: the T106 runs pass.
 
 ## Phase 4: User Story 3 - Hand over and remove the services (P2)
 

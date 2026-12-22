@@ -60,6 +60,70 @@ variable "app_environment" {
   type = object({
     resource_group_name = string
 
+    # Optional private evaluation AI services (#192); absent creates nothing.
+    synthetic_evaluation = optional(object({
+      names = object({
+        model    = string
+        language = string
+      })
+      capacity      = number
+      language_tier = string
+      # Each item is a reviewed, non-sensitive record: owner, observed and
+      # expiry dates (YYYY-MM-DD) and a reference, plus the checked facts.
+      evidence = object({
+        model = object({
+          owner           = string
+          observed        = string
+          expiry          = string
+          ref             = string
+          subscription_id = string
+          deployment      = string
+          version         = string
+          sku             = string
+          rpm_per_unit    = number
+          tpm_per_unit    = number
+          quota_tpm       = number
+        })
+        language = object({
+          owner         = string
+          observed      = string
+          expiry        = string
+          ref           = string
+          tier          = string
+          language      = string
+          detection_rpm = number
+          pii_rpm       = number
+        })
+        # Private endpoint and managed identity support for both services.
+        network = object({
+          owner    = string
+          observed = string
+          expiry   = string
+          ref      = string
+        })
+        # Data use, provider access, monitoring, retention and deletion terms.
+        handling = object({
+          owner             = string
+          observed          = string
+          expiry            = string
+          ref               = string
+          processing_region = string
+          global_processing = string
+        })
+        # Combined peak demand of synthetic CI and the evaluation application.
+        sizing = object({
+          owner         = string
+          observed      = string
+          expiry        = string
+          ref           = string
+          rpm           = number
+          tpm           = number
+          detection_rpm = number
+          pii_rpm       = number
+        })
+      })
+    }))
+
     recordings = optional(object({
       account_name = string
       enabled      = optional(bool, false)
@@ -185,6 +249,21 @@ variable "app_environment" {
       })
     })
   })
+
+  validation {
+    condition = var.app_environment.synthetic_evaluation == null ? true : try(
+      var.environment.name == "int" && var.environment.location == "swedencentral" &&
+      alltrue([for name in values(var.app_environment.synthetic_evaluation.names) :
+        can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", name)) && name != var.app_environment.model.account_name
+      ]) &&
+      var.app_environment.synthetic_evaluation.names.model != var.app_environment.synthetic_evaluation.names.language &&
+      contains(["S", "S0"], var.app_environment.synthetic_evaluation.language_tier) &&
+      var.app_environment.synthetic_evaluation.capacity > 0 &&
+      floor(var.app_environment.synthetic_evaluation.capacity) == var.app_environment.synthetic_evaluation.capacity,
+      false
+    )
+    error_message = "synthetic_evaluation requires int in Sweden Central, two distinct lowercase account names of one DNS label (at most 63 characters) other than the runtime model account, Language tier S or S0 and a positive whole capacity."
+  }
 
   validation {
     condition = var.app_environment.evaluation == null ? true : try(
