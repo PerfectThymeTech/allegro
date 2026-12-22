@@ -21,8 +21,8 @@ Their IDs aren't reused.
 
 Goal: the net change contains only this increment.
 
-- [ ] T101 Restore every path outside `specs/192-azure-synthetic-evaluation/` and `code/infra/terraform/app_environment/` to `origin/main`, and delete the files that exist only in this branch, per plan: removal from the net diff. Check: `git diff --stat origin/main -- . ':!specs/192-azure-synthetic-evaluation' ':!code/infra/terraform/app_environment'` is empty.
-- [ ] T102 Restore `code/infra/terraform/app_environment/` to `origin/main`: delete `synthetic_app.tf`, `synthetic_control.tf` and the old synthetic tests, and restore `modules/private-endpoint/outputs.tf`, `variables.tf` and `outputs.tf`. Check: `terraform test` passes on the restored root.
+- [X] T101 Restore every path outside `specs/192-azure-synthetic-evaluation/` and `code/infra/terraform/app_environment/` to `origin/main`, and delete the files that exist only in this branch, per plan: removal from the net diff. Check: `git diff --stat origin/main -- . ':!specs/192-azure-synthetic-evaluation' ':!code/infra/terraform/app_environment'` is empty.
+- [X] T102 Restore `code/infra/terraform/app_environment/` to `origin/main`: delete `synthetic_app.tf`, `synthetic_control.tf` and the old synthetic tests, and restore `modules/private-endpoint/outputs.tf`, `variables.tf` and `outputs.tf`. Check: `terraform test` passes on the restored root.
 
 ## Phase 2: User Story 1 - Provision the private evaluation services (P1)
 

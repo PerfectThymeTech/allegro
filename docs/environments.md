@@ -38,50 +38,6 @@ root only the `environment` object and its own object, written to a temporary fi
 A second environment is a copy of the folder with different names and a different subscription; no
 module, script or workflow changes.
 
-### Synthetic evaluation inputs
-
-Leave `app_environment.synthetic_evaluation` absent (or set only `"mode": "off"`).
-The offline validator recognizes two other record shapes in `int` in Sweden Central:
-`enabled` requires dedicated names, a Language tier, model capacity, a pinned release,
-sizing and evidence; `retire` takes only the mode and the previous release. Neither
-record authorizes delivery. The validator rejects unknown fields, duplicate keys and
-categories, and reports only fixed field names and problem codes; an unknown workload
-name is reported at `sizing.workloads`. Only a hash, commit, digest, name or reference
-that passes its own check at its declared field is exempt from the secret-like value
-check; lookalike fields and invalid values are scanned as usual. Use opaque references
-of up to 39 letters, digits, hyphens or underscores starting with a letter or digit,
-not URLs, credentials or sample content. See the [record definitions](../specs/192-azure-synthetic-evaluation/data-model.md).
-
-Both release records pin this repository, full source and control commits, the dedicated
-workflow and image, first build attempt, artifact and review IDs, successful scan, fixture
-hash, expected counts and model version. The archive checksum and registry manifest digest
-are distinct `sha256:` values. A valid shape proves neither provenance nor review.
-
-Protected delivery of either shape also needs the separate, closed
-`app_environment.synthetic_controller` object: `source_sha` (trusted main),
-`digest` (the independent `synthetic-control` image), `api_client_id`
-(dedicated tenant API), `owner_id` (immutable GitHub owner ID as decimal text)
-and `reviewers` (positive numeric platform-owner user IDs). Omit it when off.
-These are bindings, not permissions. See the [delivery checks](runbooks/terraform-delivery.md#protected-evaluation-delivery).
-
-`synthetic_evidence.evidence_errors` checks an enabled record against the target subscription
-and the current UTC date. The sizing fingerprint is SHA-256 of the compact, sorted JSON object
-`{"record": …, "subscription_id": …}` excluding only `record.sizing.fingerprint`.
-Recalculate it with `sizing_fingerprint` after changing inputs and obtain fresh review.
-It detects mismatches, not approval. Validate again before applying a saved plan: observations
-are valid through day 30 or the earlier expiry, inclusive.
-
-Record each workload's peak model requests (`r`), charged tokens per request (`k`),
-detection (`d`) and PII (`p`) requests per minute. Include retries in the application peaks;
-CI never retries. Supply a conservative one-second burst bound for each operation and
-separate reserves for both windows. Both workloads must fit together, including the model
-capacity units and independent Language limits. The schedule must accommodate all calls,
-review, queuing, startup, verification and cancellation margin in **less than 1,800 seconds**.
-Price all permitted calls even if abandoned. Include control and telemetry in the run estimate,
-and ongoing services in the hourly estimate alongside residual compute. Alerts do not cap costs.
-These offline checks do not replace protected delivery checks, independent controller review or
-owner confirmation. No live evaluation is enabled by this configuration validator.
-
 ## Deployments
 
 Three Terraform roots deliver an environment. Each root keeps one file per service and one module call per

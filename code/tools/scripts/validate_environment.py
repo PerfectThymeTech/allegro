@@ -13,8 +13,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from synthetic_evidence import REGION, SIZING, controller_errors, declared_values, structure_errors
-
 ROOT = Path(__file__).resolve().parents[3]
 ENVIRONMENTS = ROOT / "code/infra/environments"
 ENVIRONMENT_NAMES = ("int", "dev", "tst", "prd")
@@ -31,13 +29,6 @@ SECRET_KEY_ALLOWED = {
     "secret_store",
     "signing_key",
     "key_id",
-    "api_client_id",
-    "dispatch_client",
-    "input_tokens",
-    "output_tokens",
-    "context_tokens",
-    "per_thousand_tokens",
-    "tokens_per_second",
     "soft_delete_days",
     "max_input_tokens",
     "max_output_tokens",
@@ -46,48 +37,8 @@ SECRET_VALUE = re.compile(
     r"-----BEGIN|AccountKey=|SharedAccessSignature|eyJ[A-Za-z0-9_-]{10,}\.|[A-Za-z0-9+/=]{40,}"
 )
 REVIEWED_FINGERPRINT = "app_environment.application.reviewed_fingerprint"
-EVALUATION = "app_environment.synthetic_evaluation"
 SHELL_LABELS = {"environment_name", "environment_description", "tenant_display_name"}
 SHA256_HEX = re.compile(r"[0-9a-f]{64}")
-SYNTHETIC_HASH_FIELDS = {
-    "fingerprint",
-    "checksum",
-    "digest",
-    "fixture_hash",
-    "source_sha",
-    "control_sha",
-}
-SYNTHETIC_REFERENCE_FIELDS = {
-    "source_sha",
-    "control_sha",
-    "review_id",
-    "run_id",
-    "artifact_id",
-    "repository_id",
-    "pr",
-    "workflow",
-    "image",
-    "model",
-    "deployment",
-    "version",
-    "sku",
-    "eligibility",
-    "availability",
-    "tier",
-    "language",
-    "private_dns",
-    "managed_identities",
-    "data_use",
-    "provider_access",
-    "monitoring",
-    "retention",
-    "deletion",
-    "regional_processing_and_storage",
-    "global_processing",
-    "observed",
-    "expiry",
-    "ref",
-}
 LOCATION = re.compile(r"[a-z0-9]{3,30}")
 FOUNDRY_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,62}[a-z0-9]")
 DEPLOYMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
@@ -191,87 +142,22 @@ def secret_like(value: str) -> bool:
 
 
 def scan_secrets(value: Any, path: str, report: Report, file: str) -> None:
-    """Report secret-like keys and values without echoing either.
-
-    Scanned from the root, a synthetic value is exempt only at a declared schema location,
-    only when it passes that location's own validator and only for the identifier fields.
-    Lookalike keys, unknown containers and invalid values keep the plain secret checks.
-    """
-    app = value.get("app_environment") if not path and isinstance(value, dict) else None
-    evaluation, controller = (
-        declared_values(app.get("synthetic_evaluation"), app.get("synthetic_controller"))
-        if isinstance(app, dict)
-        else (set(), set())
-    )
-    declared = {("app_environment", "synthetic_evaluation", *item) for item in evaluation} | {
-        ("app_environment", "synthetic_controller", *item) for item in controller
-    }
-
-    def synthetic_setting(setting_path: str) -> str:
-        prefix = (
-            EVALUATION
-            if setting_path.startswith(EVALUATION)
-            else (
-                "app_environment.synthetic_controller"
-                if setting_path.startswith("app_environment.synthetic_controller")
-                else None
-            )
-        )
-        if prefix is None:
-            return setting_path
-        remainder = setting_path[len(prefix) :].lstrip(".")
-        parts = remainder.split(".")
-        if parts[:2] == ["sizing", "workloads"] and len(parts) >= 3:
-            # Only the two declared workload names may appear; any other name is input.
-            if parts[2] in SIZING["workloads"]:
-                return f"{prefix}.sizing.workloads.{parts[2]}"
-            return f"{prefix}.sizing.workloads"
-        # A list index locates an entry without naming it; report its declared container.
-        head = parts[0].split("[", 1)[0]
-        if head in {"release", "evidence", "names", "sizing", "controller", "job"}:
-            return f"{prefix}.{head}"
-        return prefix
-
-    def exempt(setting_path: str, location: tuple[str | int, ...], text: str) -> bool:
-        if setting_path.startswith(EVALUATION) or setting_path.startswith(
-            "app_environment.synthetic_controller"
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_path = f"{path}.{key}" if path else key
+            if SECRET_KEY.search(key) and key not in SECRET_KEY_ALLOWED:
+                report.error(file, child_path, "secret_like_key")
+            scan_secrets(child, child_path, report, file)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            scan_secrets(child, f"{path}[{index}]", report, file)
+    elif isinstance(value, str) and ".image." not in f".{path}." and secret_like(value):
+        if not (
+            GUID.fullmatch(value)
+            or value.startswith("/subscriptions/")
+            or (path == REVIEWED_FINGERPRINT and SHA256_HEX.fullmatch(value))
         ):
-            return location in declared and (
-                location[:3] == ("app_environment", "synthetic_evaluation", "names")
-                or location[-1] in SYNTHETIC_HASH_FIELDS | SYNTHETIC_REFERENCE_FIELDS
-            )
-        return bool(
-            ".image." in f".{setting_path}."
-            or GUID.fullmatch(text)
-            or text.startswith("/subscriptions/")
-            or (setting_path == REVIEWED_FINGERPRINT and SHA256_HEX.fullmatch(text))
-        )
-
-    def visit(item: Any, item_path: str, location: tuple[str | int, ...]) -> None:
-        synthetic = item_path.startswith(EVALUATION) or item_path.startswith(
-            "app_environment.synthetic_controller"
-        )
-        if isinstance(item, dict):
-            for key, child in item.items():
-                child_path = f"{item_path}.{key}" if item_path else key
-                if SECRET_KEY.search(key) and key not in SECRET_KEY_ALLOWED:
-                    report.error(
-                        file,
-                        synthetic_setting(child_path) if synthetic else child_path,
-                        "secret_like_key",
-                    )
-                visit(child, child_path, (*location, key))
-        elif isinstance(item, list):
-            for index, child in enumerate(item):
-                visit(child, f"{item_path}[{index}]", (*location, index))
-        elif isinstance(item, str) and secret_like(item) and not exempt(item_path, location, item):
-            report.error(
-                file,
-                synthetic_setting(item_path) if synthetic else item_path,
-                "secret_like_value",
-            )
-
-    visit(value, path, ())
+            report.error(file, path, "secret_like_value")
 
 
 def check_environment(data: dict[str, Any], name: str, report: Report, file: str) -> None:
@@ -519,32 +405,6 @@ def check_app_environment(data: dict[str, Any], report: Report, file: str) -> No
     if key_id is not None and not KEY_ID.fullmatch(key_id):
         report.error(file, "app_environment.signing_key.key_id", "invalid_format")
     get(data, "app_environment.monitoring.workspace_name", report, file)
-    app = data.get("app_environment")
-    if isinstance(app, dict) and "synthetic_controller" in app:
-        for field, code in sorted(controller_errors(app["synthetic_controller"], data)):
-            path = "app_environment.synthetic_controller"
-            report.error(file, f"{path}.{field}" if field else path, code)
-    if not isinstance(app, dict) or "synthetic_evaluation" not in app:
-        return
-    record = app["synthetic_evaluation"]
-    errors = structure_errors(record)
-    for field, code in sorted(errors):
-        report.error(file, f"{EVALUATION}.{field}" if field else EVALUATION, code)
-    if errors or record["mode"] == "off":
-        return
-    env = data["environment"]
-    if env.get("name") != "int" or env.get("location") != REGION:
-        report.error(file, EVALUATION, "unsupported_environment")
-    if record["mode"] == "enabled" and not report.errors:
-        existing = {
-            data["state"]["storage_account_name"],
-            app["model"]["account_name"],
-            app["container_apps"]["runtime"]["app_name"],
-            app["container_apps"]["management"]["app_name"],
-        }
-        for key, value in record["names"].items():
-            if value in existing:
-                report.error(file, f"{EVALUATION}.names.{key}", "must_differ")
 
 
 def check_variable_file(directory: Path, name: str, report: Report) -> dict[str, Any] | None:

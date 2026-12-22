@@ -17,7 +17,6 @@ or claim production acceptance. Start with [release gates](../acceptance/release
 | Both-service metrics, fixed labels and environment alerts | [Monitoring](monitoring.md) |
 | Protected remote state, first creation and recovery | [Terraform state](terraform-state.md) |
 | The three roots, plan, protected apply, repeat check and teardown | [Terraform delivery](terraform-delivery.md) |
-| Protected synthetic runs, shutdown and retirement in `int` | [Synthetic evaluation](synthetic-evaluation.md) |
 | Services, modules and reviewed inputs of an environment | [Platform](platform.md) |
 | Identities, roles, network boundaries and secrets | [Platform security](platform-security.md) |
 | Bringing an environment up, changing, recovering and removing it | [Environment bring-up](environment-bring-up.md) |
