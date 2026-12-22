@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 15
+review_rounds: 16
 updated: 2026-12-22
 ---
 
@@ -172,3 +172,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-21 — review round 15: 0 applied, 0 rejected, 3 escalated (triage round limit reached)
 - 2026-12-22 — T019 done at aade2d54: fixture recovery teardown, TeardownHarness, teardown_pending marker, regression 11, runbook and testing docs (threads 5008913983, 4998881802, 5006099385)
 - 2026-12-22 — T020 done: regression 12 live parity and owner-read isolation
+- 2026-12-22 — review round 16: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
