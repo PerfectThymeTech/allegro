@@ -518,6 +518,61 @@ def test_draft_socket_rechecks_entitlement_and_revokes_open_sessions(
     assert not environment.container.batches
 
 
+def test_draft_revocation_stays_in_its_environment_and_sign_out_stays_global(
+    draft_access, draft_environments
+):
+    one, two = draft_environments
+    owner = one.owners[0]
+    identity = draft_access.identity
+    other = DraftAccess(identity=identity, authority=two)
+    old = request_for(identity.sessions.issue(owner))
+    guards = DraftEventGuard(access=draft_access), DraftEventGuard(access=other)
+    for guard in guards:
+        guard.connect("sid", {"QUERY_STRING": "token=tab", "asgi.scope": old.scope})
+    scopes = draft_access.require(old), other.require(old)
+
+    # Revoking in one environment ends its sessions and sockets there and nowhere else.
+    one.revoke(owner)
+    with pytest.raises(HTTPException) as denied:
+        draft_access.require(old)
+    assert denied.value.status_code == 401
+    with pytest.raises(HTTPException):
+        guards[0].draft_scope("sid", "tab")
+    assert "sid" not in guards[0]._connections
+    assert other.require(old) == scopes[1] and guards[1].draft_scope("sid", "tab") == scopes[1]
+    other.recheck(scopes[1])
+
+    # A regrant with no request in between still refuses the old session there.
+    one.grants.add((owner.tenant_id, owner.actor_id))
+    for attempt in (lambda: draft_access.require(old), lambda: draft_access.recheck(scopes[0])):
+        with pytest.raises(HTTPException) as denied:
+            attempt()
+        assert denied.value.status_code == 401
+    fresh = request_for(identity.sessions.issue(owner))
+    assert draft_access.require(fresh).actor_id == other.require(fresh).actor_id == owner.actor_id
+
+    # A denial in the second environment, found on a request, is also local to it.
+    two.grants.discard((owner.tenant_id, owner.actor_id))
+    with pytest.raises(HTTPException) as denied:
+        other.require(fresh)
+    assert denied.value.status_code == 403
+    two.grants.add((owner.tenant_id, owner.actor_id))
+    assert draft_access.require(fresh).actor_id == owner.actor_id
+    with pytest.raises(HTTPException):
+        other.require(fresh)
+
+    # Explicit sign-out stays global: the session ends in every environment.
+    identity.sessions.revoke(old.cookies[COOKIE])
+    with pytest.raises(HTTPException):
+        other.require(old)
+    with pytest.raises(HTTPException):
+        guards[1].draft_scope("sid", "tab")
+    identity.sessions.revoke_actor(owner)
+    with pytest.raises(HTTPException):
+        draft_access.require(fresh)
+    assert not identity.sessions._scoped_revocations
+
+
 @pytest.mark.parametrize("cause", ["current", "revoked", "expired"])
 @pytest.mark.parametrize("page", ["studio", "settings", "refresh", "review"])
 def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
