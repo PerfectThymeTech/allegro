@@ -45,7 +45,7 @@ Goal: missing, stale or insufficient evidence fails before any resource.
 Goal: reviewed removal deletes exactly the evaluation resources.
 
 - [X] T108 [P] [US3] Add the failing `teardown_by_removal` run, and failing tests to `code/tools/tests/test_terraform_delivery.py` whose names contain `removable`: the exact deletion of all six evaluation addresses passes without `destroy`; a partial set, a replacement of an evaluation resource, a create or update in the same plan, and another deletion each raise `terraform_destructive_plan_blocked`; per FR-025, SC-004 and the approval comment.
-- [ ] T109 [US3] Add the `REMOVABLE` address set to `code/tools/scripts/terraform_delivery.py` and accept, in `plan_changes`, only a plan that deletes exactly those six addresses and makes no other resource change, per the contract. Check: the T108 tests pass.
+- [X] T109 [US3] Add the `REMOVABLE` address set to `code/tools/scripts/terraform_delivery.py` and accept, in `plan_changes`, only a plan that deletes exactly those six addresses and makes no other resource change, per the contract. Check: the T108 tests pass.
 
 ## Phase 5: Documentation
 
