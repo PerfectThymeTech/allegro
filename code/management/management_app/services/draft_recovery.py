@@ -176,6 +176,7 @@ class DraftRecovery:
         """One pass under the hard budget `B`; a failure never ends the pass early."""
         outcomes: list[Outcome] = []
         at_risk = 0
+        entries: list[PendingEntry] | None = None
         try:
             async with self.clock.timeout(self.parameters.budget):
                 try:
@@ -193,7 +194,8 @@ class DraftRecovery:
                     outcomes.append(await self._attempt(entry))
         except TimeoutError:
             draft_alert("overrun")
-            return PassReport(tuple(outcomes), at_risk, overrun=True)
+            # A snapshot still unread when the budget ran out is as unreadable as a failed one.
+            return PassReport(tuple(outcomes), at_risk, unavailable=entries is None, overrun=True)
         return PassReport(tuple(outcomes), at_risk)
 
     async def run(self) -> None:
@@ -225,8 +227,9 @@ class DraftRecovery:
         """Stop the schedule, run one final pass and read the pending count: at most `t + B + t`.
 
         Emits `teardown_clean`, `teardown_pending` with the count, or `teardown_unknown` when the
-        schedule would not stop or the count is unreadable. Disposal belongs to the fixture that
-        owns the partition and sink, and the task can never start again.
+        schedule would not stop, the final pass could not read its snapshot or the count is
+        unreadable. A readable count never stands in for an unread snapshot. Disposal belongs to
+        the fixture that owns the partition and sink, and the task can never start again.
         """
         if self.torn_down:
             raise RuntimeError("draft_recovery_torn_down")
@@ -234,7 +237,9 @@ class DraftRecovery:
         if not await self.cancel():
             draft_alert("teardown_unknown")
             return "teardown_unknown", None
-        await self.run_pass()
+        if (await self.run_pass()).unavailable:
+            draft_alert("teardown_unknown")
+            return "teardown_unknown", None
         try:
             async with self.clock.timeout(self.parameters.attempt):
                 count = await self.partition.pending_count()

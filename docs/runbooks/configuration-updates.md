@@ -182,7 +182,7 @@ investigates `draft.audit` events using fixed reason and correlation IDs.
 | `unavailable` | The recovery task emits this once a fixture starts it. A pass could not read the pending index, so it attempted nothing. Restore the partition; the next pass retries. |
 | `teardown_clean` | The recovery task emits this once a fixture starts it. Teardown found no pending receipts before disposing of the synthetic data. No action. |
 | `teardown_pending` | The recovery task emits this once a fixture starts it. The count is the number of receipts still pending at teardown. The test fails unless it deliberately leaves receipts pending. Investigate as for `backlog`; the synthetic data is still disposed of. |
-| `teardown_unknown` | The recovery task emits this once a fixture starts it. Teardown could not count pending receipts in time. The test always fails and the synthetic data is still disposed of. Investigate the stalled dependency. |
+| `teardown_unknown` | The recovery task emits this once a fixture starts it. Teardown could not stop the schedule, its final pass could not read the pending index, or it could not count pending receipts in time. A readable count never replaces an unread final snapshot. The test always fails and the synthetic data is still disposed of. Investigate the stalled dependency. |
 
 Investigate the first backlog alert before the audit deadline. Only a verified
 append or exact duplicate permits conditional acknowledgement. The host limits

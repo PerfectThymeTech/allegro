@@ -1118,6 +1118,9 @@ def disposed(repo, sink):
         ("stalled", True, "teardown_pending"),
         ("index", False, "teardown_unknown"),
         ("index", True, "teardown_unknown"),
+        ("snapshot", False, "teardown_unknown"),
+        ("snapshot", True, "teardown_unknown"),
+        ("snapshot_stalled", True, "teardown_unknown"),
     ],
 )
 def test_teardown_outcome_fails_unless_expected_and_always_disposes(
@@ -1131,6 +1134,17 @@ def test_teardown_outcome_fails_unless_expected_and_always_disposes(
     async def unavailable(*args):
         raise RuntimeError("synthetic index outage")
 
+    async def stalled(*args):
+        await env.manual.sleep(10 * TEARDOWN_CLOCK_SECONDS)
+        return []
+
+    counts = []
+    readable_count = container.pending_count
+
+    async def counted():
+        counts.append(await readable_count())
+        return counts[-1]
+
     async def scenario():
         await save(repo, scopes[0], env)
         sink.offline = fault == "offline"
@@ -1139,12 +1153,25 @@ def test_teardown_outcome_fails_unless_expected_and_always_disposes(
             if fault == "index":
                 patch.setattr(container, "pending_snapshot", unavailable)
                 patch.setattr(container, "pending_count", unavailable)
+            if fault.startswith("snapshot"):
+                # Only the final pass's snapshot fails; the count stays readable throughout.
+                patch.setattr(
+                    container, "pending_snapshot", unavailable if fault == "snapshot" else stalled
+                )
+                patch.setattr(container, "pending_count", counted)
+                assert await container.pending_count() == 1
             async with harness.hosted():
                 pass
 
     asyncio.run(scenario())
     assert harness.outcome == outcome
     assert reasons(caplog)[-1] == outcome
+    if fault.startswith("snapshot"):
+        assert counts == [1]
+        assert reasons(caplog)[-2:] == [
+            "unavailable" if fault == "snapshot" else "overrun",
+            "teardown_unknown",
+        ]
     assert disposed(repo, sink)
     assert 0 <= harness.elapsed <= TEARDOWN_CLOCK_SECONDS
     if outcome == ("teardown_pending" if marked else "teardown_clean"):
