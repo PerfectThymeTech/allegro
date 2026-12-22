@@ -1,53 +1,49 @@
 ---
 feature: 287-records-qualification
 gate: analyze
-round: 19
+round: 20
 status: open
 ---
 
-# Implementation decision after analysis pass 19
+# Implementation decision after analysis pass 20
 
-The [pass 17 answers](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7942821804)
-(Q1: A, Q2: A) are applied. [Design 27aecfc](https://github.com/PerfectThymeTech/allegro/tree/27aecfc3104600aac61860b3c43771451bc0558b/specs/287-records-qualification)
-passed analysis pass 19 with no unresolved findings and no accepted risks;
-the requirements checklist is 16/16. The 3 ms/turn and 0.1 ms/frame limits,
-all five modes and isolated synthetic qualification are unchanged.
+[Design 22df5551](https://github.com/PerfectThymeTech/allegro/tree/22df5551856451878ea7e24f6ac4e2be8338e85e/specs/287-records-qualification)
+fixes the three blockers from the reviews of `27aecfc`. Targeted analysis
+pass 20 found nothing unresolved and there are no accepted risks. The
+3 ms/turn and 0.1 ms/frame limits, all five modes, both boundaries and
+isolated synthetic qualification are unchanged.
 
-## Required independent re-reviews
+## Required independent rechecks
 
-Before approval, each owner re-reviews the [delta from cb02ed0 to 27aecfc](https://github.com/PerfectThymeTech/allegro/compare/cb02ed03c16bf9a146a1aa596713dc8fb23e55c7...27aecfc3104600aac61860b3c43771451bc0558b)
-and records a decision on PR #291 with owner, revision, scope, evidence and
-any blockers (Constitution XIV).
+Only the [delta from 27aecfc](https://github.com/PerfectThymeTech/allegro/compare/27aecfc3104600aac61860b3c43771451bc0558b...22df5551856451878ea7e24f6ac4e2be8338e85e)
+needs a recheck. Each owner records a decision on PR #291 with owner,
+revision, scope, evidence and any blockers (Constitution XIV).
 
-- **Runtime:** native reports bind only the measured inputs; observed digest
-  serving all traffic at both reads; projection `v1` including text and
-  live deployments; the isolated Linux run in all five modes and both
-  boundaries; 3 ms/turn, 0.1 ms/frame, exact loss and full parity.
-- **Infrastructure/delivery:** B4's declared, separately authorized
-  provisioning set, partial-set recovery and refusal of combined activation;
-  B5's policy-only isolated target refused by normal delivery; the
-  verification run binding settings, audience and return-to-off proof before
-  authorization; target-side and delivery-side isolation and endpoint
-  ownership checks.
-- **Security/privacy:** synthetic driver only, restricted ingress, separate
-  identities and state, cleanup, assignment checks, permit key hashes,
-  private endpoint-ownership evidence, federated credentials via Graph and
-  Resource Manager, refusal on unreadable reach, the F3 reconciliation gate
-  and both identity-script guardrails.
+- **Runtime (B1, B2):** the contract's *Observed running configuration*,
+  *Measurements* and *Gate* bullets, FR-009, the matching T008 cases and the
+  quickstart rows.
+- **Infrastructure/delivery (B6):** the contract's provisioning section, the
+  return-to-off proof, FR-004, the matching T002 and T008 cases and the
+  quickstart rows.
+- **Security/privacy:** the [approval of 27aecfc](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7943622769)
+  is reused. The delta adds reads of the isolated target and a stop that
+  creates and grants nothing; its notes are recorded at their follow-up
+  checkpoints in the plan.
 
 ## Q1: Implementation decision
 
-**Question:** After all three re-reviews are recorded without blockers, do you approve the spec, plan and tasks at 27aecfc for implementation?
+**Question:** After both rechecks are recorded without blockers, do you approve the spec, plan and tasks at 22df5551 for implementation?
 
 Why it matters: Approval starts implementation of the two controls. It does
 not move a required check, complete T065, qualify a candidate or authorize
 provisioning, the production-representative run, deployment, activation,
-release or merge. Activation still needs follow-ups F1 to F5.
+release or merge. Activation still needs follow-ups F1 to F5; F2 must also
+remove the runtime's dependency on the module that holds the records set.
 
-**Recommended:** Option A: every review blocker and both pass-17 decisions
-are resolved, and a fresh analysis pass found nothing unresolved.
+**Recommended:** Option A: the three review blockers are corrected, and
+targeted analysis found nothing unresolved.
 
 | Option | Description |
 | --- | --- |
-| A | After the re-reviews, `@copilot approve` with links to the decisions |
+| A | After the rechecks, `@copilot approve` with links to the decisions |
 | B | `@copilot Q1: B` and describe the requested changes |
