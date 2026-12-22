@@ -297,6 +297,9 @@ under `code/management/tests/`:
   of in every case. Fixture-owned audit sinks fail through teardown with their `offline` switch,
   never with `monkeypatch`. The [runbook](runbooks/configuration-updates.md#fixture-teardown)
   describes the outcomes and the watchdog.
+- Each fixture environment owns one `SyntheticBinding` (`Environment.binding` in
+  `tests/conftest.py`). Pass the same object to its draft authority, `SyntheticPartition` and
+  disposable audit sink; `compose_synthetic_drafts` refuses any other combination.
 
 The browser host selects its own registry. To check the deployed selection path separately,
 `tests/integration/test_live_composition.py` starts the management factory with a synthetic

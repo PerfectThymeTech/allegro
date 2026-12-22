@@ -502,7 +502,11 @@ The [private draft contract](../specs/129-per-user-drafts/contracts/drafts.md)
 exists only in a disposable test host. It binds environment, tenant and actor
 on the server. Every request and socket event requires a current authorized
 editor session; writes also require same-origin and CSRF checks. Role loss
-revokes access immediately without deleting work. Testers, peers and runtime
+revokes access immediately without deleting work. Draft revocation is local to
+the environment whose authority denied the owner: it ends the owner's current
+sessions and sockets there, and a later regrant requires a fresh session, but
+it leaves the owner's sessions for other environments intact. Sign-out and
+actor-wide revocation stay global. Testers, peers and runtime
 cannot read draft content. Overlap checks return only intersections with the
 owner's changed targets, never peer identities, values or counts.
 
@@ -536,9 +540,13 @@ Committed receipts can outlive their owner's access, so the disposable host
 also delivers them itself (FR-009). One recovery task per fixture runs a pass at
 start and then every 300 seconds. Only `compose_synthetic_drafts` builds it, over
 a `SyntheticPartition` and an audit sink marked disposable, and it is returned
-unstarted. Before mounting any route, the builder also requires the partition
-to declare the same environment reference as the host's draft authority, and
-it refuses an app that already serves `/v2/configuration`, anything at or
+unstarted. Before mounting any route, the builder requires the host's draft
+authority, the partition and the audit sink to carry the same fixture-owned
+`SyntheticBinding`, compared by identity, whose environment reference matches
+the draft access. A lookalike binding with the same reference, an unbound
+component or one from another host is refused, so one host's authority can
+never be composed with another host's partition or sink. The builder also
+refuses an app that already serves `/v2/configuration`, anything at or
 beneath `/draft/v1`, or a mount that covers that namespace. The live
 composition never imports the task, and the browser host never starts it.
 
