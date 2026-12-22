@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 37
+review_rounds: 38
 updated: 2026-12-22
 ---
 
@@ -215,3 +215,4 @@ on the human's behalf.
 - 2026-12-22 — Ledger sequencing: after merging triage round 36 (5f1f97f1), SDD gates' date-ordered gates.md scan took that triage commit's carried-over 'approved' for the approval point and flagged the FR-025 artifacts. Briefly set approval back to pending in order to re-record the same human approval. No artifact changed: spec.md, plan.md and tasks.md match the approved 4d9e4ac3 except the T070 tick.
 - 2026-12-22 — Re-recorded @marvinbuss's 2026-12-22 direct approval (live form, option A) of revision 4d9e4ac3 for this integrated head. It is the same approval for unchanged artifacts, not a new decision. Follow-up for a separate harness PR: approved_commit in tooling/ci/sdd_gates.py should follow ancestry, not commit dates, across merges.
 - 2026-12-22 — review round 37: 0 applied, 0 rejected, 7 escalated (triage round limit reached; five Python exception syntax findings, Cosmos query fan-out, and initial record creation)
+- 2026-12-22 — review round 38: 0 applied, 0 rejected, 1 escalated (triage round limit reached; r5009967386: Python 3.15 admission exception syntax)
