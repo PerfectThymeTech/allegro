@@ -11,7 +11,7 @@ analyze_passes: 14
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 16
 converge_gap_passes: 0
@@ -369,3 +369,5 @@ live authorization or waiver is recorded here.
 - 2026-12-22 — T109 done: REMOVABLE (six addresses) in terraform_delivery.plan_changes; without destroy a pure delete is accepted only when the deletions equal REMOVABLE exactly and no other resource is created, updated or replaced; destroy plans unchanged. test_terraform_delivery.py 57 passed; mutation probes killed (no mixed-change check, no exact-set check, set instead of multiset, REPLACEABLE replacement not counted as change)
 - 2026-12-22 — T110 done: docs/environments.md Private evaluation services (object, evidence, output, #252 handoff, teardown, Mermaid flow) and docs/runbooks/terraform-delivery.md second deletion exception; 16 history links in gates.md and research.md to retired sections repointed to the preserved 97b17a90 permalinks (text unchanged); verify_docs.py documentation_verified (374 documents, 117 Mermaid diagrams)
 - 2026-12-22 — T111: offline checks pass at aff05cc: ci.py prepare ok; ci.py check ok (1410 passed, 7 skipped; fixed structure check by moving the model version into a local); ci.py test ok (1154 passed); terraform validate ok; focused test 29/29; delivery -k removable 2 passed
+- 2026-12-22 — T112: inactive comparison vs origin/main 3f9c96a (ancestor of HEAD): no environment file sets synthetic_evaluation; all 4 resource/module blocks use count or for_each; off_when_omitted, existing_omitted_state and teardown_by_removal pass; net diff limited to app_environment Terraform, terraform_delivery.py and its test, two docs and the feature directory
+- 2026-12-22 — implement done: T108-T112 completed in one session on @marvinbuss request (comment 7931839449)
