@@ -135,7 +135,8 @@ No rounding, pooling or rerun selection.
   every root shares one concurrency group per environment with `queue: max`.
   `Initialize-Identity.ps1` refuses role and assignment changes for an
   environment while its checked-in setting is on or its live setting is on or
-  unreadable. `Set-DeploymentFederation.ps1` refuses federation changes to an
+  unreadable; a runtime confirmed absent by a successful read (no apps
+  resource group, or no runtime in it) is not on, as during bring-up. `Set-DeploymentFederation.ps1` refuses federation changes to an
   identity whose client ID is `environment.client_id` of any checked-in
   environment whose checked-in setting is on; its documented rights can't
   read the runtime. Both are guardrails; delivery's recheck is the control. After every `app_environment` apply confirm
@@ -181,18 +182,24 @@ change. Until then the policy entry is empty and the gate refuses with
   maximum replicas, every runtime container setting except those named in the
   policy's `environment_specific_settings` (limited to resource names,
   endpoints, client IDs and key material), the data store's capacity mode, throughput
-  and consistency level, and the model deployment's model, version, SKU and
-  capacity. Values the run received as inputs never count; a missing
+  and consistency level, and each model deployment (text and live): model,
+  version, SKU and capacity. Values the run received as inputs never count; a missing
   observed field refuses.
-- **Isolation evidence, observed.** State backend and key, subscription and
-  resource groups, app registrations, managed identities, permit key
-  thumbprints and data store accounts all differ from every checked-in
-  environment's; role assignments to the target's runtime and management
-  roles hold only the synthetic driver's service principal (no user or
-  group); ingress allows only the driver CIDR; the target's identities hold
-  no role on any checked-in environment's resource groups; the workload uses
-  the synthetic seeds only; and after the run the target's resource groups
-  are observed absent. Unreadable evidence refuses.
+- **Isolation evidence, observed in two parts.** *Target side*, reported by
+  the verifier from the target's own subscription: its state backend and
+  key, subscription, resource groups, app registrations, managed identities,
+  permit key thumbprints and data store accounts; role assignments to its
+  runtime and management roles hold only the synthetic driver's service
+  principal (no user or group); ingress allows only the driver CIDR; the
+  workload uses the synthetic seeds only; and after the run its resource
+  groups are observed absent. Those identifiers must differ from every
+  checked-in environment's configuration (T003). *Checked-in side*, checked
+  by trusted delivery with its existing read of the activating environment
+  at the verification run and again at the decision's plan: no role
+  assignment at that environment's subscription or resource groups, and no
+  data-plane assignment on its data store, names a target identity, and its
+  current and previous permit key hashes differ from the reported target
+  thumbprints. Unreadable evidence refuses with `provenance`.
 - **Measurements.** The same paired workload, arithmetic and limits as the
   producer contract above, on Linux only (the deployed image's platform),
   in all five modes and both boundaries: 10 groups, five matched pairs each,

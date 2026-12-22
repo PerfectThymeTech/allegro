@@ -229,7 +229,8 @@ group per environment with `queue: max`, so no other repository writer runs
 between the apply-time check and apply and no queued run is cancelled. While the
 checked-in setting is on, or the live setting is on or unreadable,
 `Initialize-Identity.ps1` refuses role and assignment changes for that
-environment; `Set-DeploymentFederation.ps1` refuses federation changes to
+environment (a runtime confirmed absent by a successful read, as during
+bring-up, is not on); `Set-DeploymentFederation.ps1` refuses federation changes to
 an identity used by any checked-in environment whose setting is on. They are guardrails;
 delivery's recheck and the F3 reconciliation are the controls. The runbook orders any identity change only
 after a reviewed commit turns that checked-in setting off and its delivery
