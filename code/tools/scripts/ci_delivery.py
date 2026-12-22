@@ -88,6 +88,10 @@ OUTCOMES = (
     "stale",
     "startup_failure",
 )
+SIGNAL_OUTCOMES = ("success", "failure", "timed_out")
+NON_SIGNAL_OUTCOMES = tuple(
+    outcome for outcome in (*OUTCOMES, "unknown") if outcome not in SIGNAL_OUTCOMES
+)
 
 
 @dataclass
@@ -819,7 +823,7 @@ def _signals(run: Run) -> None:
     if run.event in ("workflow_dispatch", "schedule"):
         run.exclusion = "diagnostic"
         return
-    if run.conclusion in (None, "cancelled", "skipped"):
+    if run.conclusion not in SIGNAL_OUTCOMES:
         run.exclusion = run.conclusion or "unfinished"
         return
     signal_ends = []
@@ -834,7 +838,7 @@ def _signals(run: Run) -> None:
             not job.completed_at
             or not job.started_at
             or job.reason == "invalid"
-            or job.conclusion not in ("failure", "timed_out", "success")
+            or job.conclusion not in SIGNAL_OUTCOMES
         ):
             run.exclusion = name
             return
@@ -842,11 +846,7 @@ def _signals(run: Run) -> None:
         if name == "project":
             run.project_s = _seconds(run.created_at, job.completed_at)
     if run.event in ("pull_request", "merge_group"):
-        if not run.sdd_completed_at or run.sdd_conclusion not in (
-            "failure",
-            "timed_out",
-            "success",
-        ):
+        if not run.sdd_completed_at or run.sdd_conclusion not in SIGNAL_OUTCOMES:
             run.exclusion = "sdd"
             return
         signal_ends.append(run.sdd_completed_at)
@@ -1246,9 +1246,8 @@ def _restore_run(values, repository):
             "dependency-review",
             "sdd",
             "diagnostic",
-            "cancelled",
-            "skipped",
             "unfinished",
+            *NON_SIGNAL_OUTCOMES,
         )
     )
     legs = set(BASELINE) | {"history"}
@@ -1401,9 +1400,7 @@ def _metric(samples, comparable):
     known = [(r, value) for r, value in samples if value is not None]
     result = distribution([v for _, v in known], len({r.id for r, _ in known}))
     result["excluded"] = len(samples) - len(known)
-    result["completed_runs"] = len(
-        {r.id for r, _ in known if r.conclusion in ("success", "failure", "timed_out")}
-    )
+    result["completed_runs"] = len({r.id for r, _ in known if r.conclusion in SIGNAL_OUTCOMES})
     result["provisional"] = not comparable or result["completed_runs"] < 30
     return result
 

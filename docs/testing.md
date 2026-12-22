@@ -234,9 +234,12 @@ by ref with cancellation enabled.
 `Project checks` reports the application aggregate only. For PRs and merge
 groups, **Last required** uses the last applicable result across Project,
 Harness, Dependency review and SDD gates. A `main` push has the first three,
-not SDD. Manual runs are diagnostic. A completed failure is a timing signal,
-not a pass. A missing, ambiguous, stale, skipped or cancelled signal leaves
-required latency unavailable; never substitute the Project timestamp.
+not SDD. Manual runs are diagnostic. Only `success`, `failure` and `timed_out`
+run conclusions are eligible for Project and required-result latency. Other
+outcomes still retain observed runner demand and first-failure evidence.
+A completed failure is a timing signal, not a pass. A missing, ambiguous,
+stale, skipped or cancelled signal leaves required latency unavailable;
+never substitute the Project timestamp.
 Keep earlier attempts in runner cost, counting each execution ID once.
 Do not borrow required results from an earlier attempt or a later event
 on the same head. For dispatch, `checkout` records the observed SHA per

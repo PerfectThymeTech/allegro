@@ -1913,6 +1913,51 @@ def test_slice_run_signals_must_match_a_fresh_reduction(delivery):
             delivery.load_slice(mutated(key, **values), repository=REPO, cutoff=END)
 
 
+@pytest.mark.parametrize(
+    ("provider", "outcome", "latency"),
+    [
+        ("success", "success", 120),
+        ("failure", "failure", 120),
+        ("timed_out", "timed_out", 120),
+        ("neutral", "neutral", None),
+        ("stale", "stale", None),
+        ("unrecognized", "unknown", None),
+    ],
+)
+def test_run_conclusion_controls_signals_not_demand_or_first_failure(
+    delivery, provider, outcome, latency
+):
+    history = History()
+    raw = history.runs[3]
+    history.runs = [raw]
+    raw["conclusion"] = provider
+    history.jobs["102/1"]["jobs"][0]["conclusion"] = "failure"
+    data = collect(delivery, history)
+    saved = delivery.dump_slice(data)
+    restored = delivery.load_slice(saved, repository=REPO, cutoff=END)
+    for snapshot in (data, restored):
+        assert not snapshot.gaps
+        run = snapshot.runs[102]
+        assert run.conclusion == outcome
+        assert (run.project_s, run.required_s) == (latency, latency)
+        assert (run.first_failure_s, run.failure_source) == (70, "job")
+        report = delivery.report(snapshot)
+        assert report["demand"]["main"]["total_minutes"] > 0
+        cohort = report["cohorts"][0]
+        assert cohort["outcomes"] == {outcome: 1}
+        assert (
+            cohort["project_s"]["observations"]
+            == cohort["required_s"]["observations"]
+            == (int(latency is not None))
+        )
+        assert cohort["first_failure_s"]["observations"] == 1
+    if latency is None:
+        values = json.loads(saved)
+        values["runs"]["102"].update(exclusion=None, project_s=120, required_s=120)
+        with pytest.raises(ValueError, match="Invalid reporting slice"):
+            delivery.load_slice(json.dumps(values).encode(), repository=REPO, cutoff=END)
+
+
 def test_phase_longer_than_its_job_is_rejected_without_losing_provider_facts(delivery):
     history = History()
     notices = response("annotations_by_check")
