@@ -35,6 +35,7 @@ from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.configuration_repository import (
     ContainerPort,
     CosmosConfigurationRepository,
+    SyntheticBinding,
     SyntheticPartition,
 )
 from management_app.adapters.draft_repository import DraftRepository
@@ -150,13 +151,18 @@ def compose_synthetic_drafts(
     is returned unstarted: the fixture that owns the loop starts and stops it.
     """
     partition = getattr(getattr(repository, "writer", None), "container", None)
+    binding = partition.binding if isinstance(partition, SyntheticPartition) else None
     if (
         not isinstance(repository, DraftRepository)
         or not isinstance(access, DraftAccess)
         or not isinstance(partition, SyntheticPartition)
-        # Authority and partition must come from the same disposable environment.
-        or partition.environment_ref != access.environment_ref
+        # One fixture-owned binding, compared by identity, ties authority, partition and sink
+        # to a single disposable host; a matching `environment_ref` string alone is not enough.
+        or not isinstance(binding, SyntheticBinding)
+        or binding.environment_ref != access.environment_ref
+        or getattr(access.authority, "binding", None) is not binding
         or not isinstance(sink, DisposableAuditSink)
+        or sink.binding is not binding
         or not callable(getattr(sink, "create_item", None))
         or not callable(getattr(sink, "read_item", None))
         or any(_claims_draft_namespace(route) for route in api.routes)

@@ -203,6 +203,7 @@ if fixture.get("synthetic_drafts") is True:
     from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import (
         GuardedConfigurationRepository,
+        SyntheticBinding,
         SyntheticPartition,
     )
     from management_app.adapters.draft_repository import DraftRepository
@@ -211,11 +212,16 @@ if fixture.get("synthetic_drafts") is True:
     from management_app.services.draft_recovery import SystemClock
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 
+    binding = SyntheticBinding(fixture_namespace.hex)
+
     class FixtureAuthority:
-        environment_ref = fixture_namespace.hex
+        environment_ref = binding.environment_ref
         editors = {
             str(uuid5(fixture_namespace, "manager/" + name)) for name in fixture["identities"]
         }
+
+        def __init__(self):
+            self.binding = binding
 
         def authorized(self, principal):
             return principal.actor_id in self.editors
@@ -230,8 +236,9 @@ if fixture.get("synthetic_drafts") is True:
             self.documents[body["id"]]["_ts"] = int(time.time())
             return result
 
-    partition = SyntheticPartition(environment_ref=FixtureAuthority.environment_ref)
+    partition = SyntheticPartition(binding=binding)
     sink = FixtureAudit()
+    sink.binding = binding
     repository = GuardedConfigurationRepository(partition, validator)
     # The browser host never starts recovery; the system clock only satisfies the builder.
     guard = compose_synthetic_drafts(

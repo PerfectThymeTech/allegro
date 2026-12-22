@@ -159,6 +159,7 @@ def draft_host(access, configuration_graph, validator, *, expect_pending):
             return created
 
     sink = DraftSink()
+    sink.binding = env.binding
 
     def dispose():
         env.container.items.clear()

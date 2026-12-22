@@ -519,7 +519,7 @@ def draft_store(request, validator, draft_environments, draft_access):
     container = (
         env.container
         if request.param == "double"
-        else SyntheticPartition(clock=env.clock, environment_ref=env.environment_ref)
+        else SyntheticPartition(clock=env.clock, binding=env.binding)
     )
     writer = GuardedConfigurationRepository(container, validator)
     owner = env.owners[0]
@@ -532,6 +532,7 @@ def draft_store(request, validator, draft_environments, draft_access):
             return await super().create_item(body=body, retry_write=retry_write)
 
     sink = StoreSink()
+    sink.binding = env.binding
 
     def dispose():
         container.items.clear()

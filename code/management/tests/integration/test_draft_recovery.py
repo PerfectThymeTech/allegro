@@ -23,6 +23,7 @@ from management_app.adapters.configuration_repository import (
     DraftCapacityExceeded,
     GuardedConfigurationRepository,
     PendingEntry,
+    SyntheticBinding,
     SyntheticPartition,
 )
 from management_app.adapters.draft_repository import (
@@ -71,7 +72,7 @@ def recovery_store(request, validator, configuration_graph, draft_environments):
     container = (
         env.container
         if request.param == "double"
-        else SyntheticPartition(clock=env.clock, environment_ref=env.environment_ref)
+        else SyntheticPartition(clock=env.clock, binding=env.binding)
     )
     writer = GuardedConfigurationRepository(container, validator)
     asyncio.run(writer.initialize(configuration_graph, actor_id=env.owners[0].actor_id))
@@ -361,6 +362,7 @@ class RecoverySink(AuditContainerDouble, DisposableAuditSink):
     """
 
     manual: ManualClock | None = None
+    binding: SyntheticBinding | None = None
     down: bool = False
     offline: bool = False
     stalled: set = field(default_factory=set)
@@ -385,7 +387,7 @@ def recovery_host(request, recovery_store, draft_access):
     """The full schedule: the scenario enters `harness.hosted()`; teardown runs on its exit."""
     repo, env, scopes = recovery_store
     container = repo.writer.container
-    sink = RecoverySink(manual=env.manual)
+    sink = RecoverySink(manual=env.manual, binding=env.binding)
 
     def dispose():
         container.items.clear()
@@ -835,7 +837,7 @@ def test_builder_refuses_unsafe_parameters_sinks_repositories_and_clocks(
     recovery_store, draft_access
 ):
     repo, env, _ = recovery_store
-    sink = RecoverySink(manual=env.manual)
+    sink = RecoverySink(manual=env.manual, binding=env.binding)
     for values in (
         {"budget": 61},
         {"interval": 60},
@@ -878,23 +880,61 @@ def test_builder_binds_authority_and_partition_to_one_environment(
         return DraftRepository(writer, one.clock, 3600, AUDIT_SECONDS)
 
     unbound = SyntheticPartition(clock=one.clock)
-    for authority, container in ((two, one.container), (one, two.container), (one, unbound)):
+    # Same reference string, different storage: only the shared binding object composes.
+    lookalike = SyntheticPartition(clock=one.clock, binding=SyntheticBinding(one.environment_ref))
+    assert lookalike.environment_ref == one.environment_ref
+    for authority, container in (
+        (two, one.container),
+        (one, two.container),
+        (one, unbound),
+        (one, lookalike),
+    ):
         app = FastAPI()
         with pytest.raises(ValueError, match="isolated_draft_host_required"):
             compose_synthetic_drafts(
                 app,
                 DraftAccess(identity=identity, authority=authority),
                 repository_over(container),
-                RecoverySink(manual=one.manual),
+                RecoverySink(manual=one.manual, binding=one.binding),
                 one.manual,
             )
         assert not any(path.startswith("/draft") for path in served(app))
+    # A disposable sink owned by another host, by a lookalike, or by no host is refused too.
+    for binding in (two.binding, SyntheticBinding(one.environment_ref), None):
+        app = FastAPI()
+        foreign = RecoverySink(manual=one.manual, binding=binding)
+        with pytest.raises(ValueError, match="isolated_draft_host_required"):
+            compose_synthetic_drafts(
+                app,
+                DraftAccess(identity=identity, authority=one),
+                repository_over(one.container),
+                foreign,
+                one.manual,
+            )
+        assert not any(path.startswith("/draft") for path in served(app))
+
+    # An authority that names the environment but holds no binding never composes either.
+    class Unbound:
+        environment_ref = one.environment_ref
+        authorized = one.authorized
+        bind_revocation = one.bind_revocation
+
+    app = FastAPI()
+    with pytest.raises(ValueError, match="isolated_draft_host_required"):
+        compose_synthetic_drafts(
+            app,
+            DraftAccess(identity=identity, authority=Unbound()),
+            repository_over(one.container),
+            RecoverySink(manual=one.manual, binding=one.binding),
+            one.manual,
+        )
+    assert not any(path.startswith("/draft") for path in served(app))
     app = FastAPI()
     drafts = compose_synthetic_drafts(
         app,
         DraftAccess(identity=identity, authority=one),
         repository_over(one.container),
-        RecoverySink(manual=one.manual),
+        RecoverySink(manual=one.manual, binding=one.binding),
         one.manual,
     )
     assert drafts.recovery.partition is one.container
@@ -926,7 +966,11 @@ def test_builder_refuses_any_route_in_the_draft_namespace(recovery_store, draft_
     before = list(app.routes)
     with pytest.raises(ValueError, match="isolated_draft_host_required"):
         compose_synthetic_drafts(
-            app, draft_access, repo, RecoverySink(manual=env.manual), env.manual
+            app,
+            draft_access,
+            repo,
+            RecoverySink(manual=env.manual, binding=env.binding),
+            env.manual,
         )
     assert app.routes == before
 
@@ -937,7 +981,9 @@ def test_builder_keeps_unrelated_routes(recovery_store, draft_access):
     for path in ("/draft/v10", "/drafts", "/health"):
         app.add_api_route(path, lambda: {})
     app.mount("/static", FastAPI())
-    compose_synthetic_drafts(app, draft_access, repo, RecoverySink(manual=env.manual), env.manual)
+    compose_synthetic_drafts(
+        app, draft_access, repo, RecoverySink(manual=env.manual, binding=env.binding), env.manual
+    )
     assert {"/draft/v10", "/drafts", "/health", "/static", "/draft/v1"} <= served(app)
 
 
@@ -994,7 +1040,7 @@ def test_lost_acknowledgement_race_without_an_acknowledgement_stays_pending(
 def teardown_host(recovery_store, draft_access, *, expect_pending):
     repo, env, scopes = recovery_store
     container = repo.writer.container
-    sink = RecoverySink(manual=env.manual)
+    sink = RecoverySink(manual=env.manual, binding=env.binding)
 
     def dispose():
         container.items.clear()

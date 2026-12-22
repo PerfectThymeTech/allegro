@@ -340,12 +340,16 @@ def draft_environments():
 
     class Environment:
         def __init__(self, reference):
+            from management_app.adapters.configuration_repository import SyntheticBinding
+
             self.environment_ref = reference
+            # The one binding this host's authority, partition and audit sink all share.
+            self.binding = SyntheticBinding(reference)
             self.owners = owners
             self.manual = ManualClock(start.timestamp())
             # The repository, partition and recovery task all read this one clock.
             self.clock = self.manual.now
-            self.container = ContainerDouble(clock=self.clock, environment_ref=reference)
+            self.container = ContainerDouble(clock=self.clock, binding=self.binding)
             self.grants = {(owner.tenant_id, owner.actor_id) for owner in owners}
             self.listeners = []
 

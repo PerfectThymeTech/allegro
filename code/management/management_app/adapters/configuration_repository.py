@@ -563,6 +563,18 @@ class PendingEntry:
     deadline: float
 
 
+@dataclass(frozen=True, eq=False, slots=True)
+class SyntheticBinding:
+    """One disposable host's environment, compared by object identity and never by value.
+
+    The fixture that owns a host creates one and gives the same object to its authority,
+    partition and audit sink. The draft builder accepts only that exact object in all three,
+    so two hosts that reuse an `environment_ref` string still never compose.
+    """
+
+    environment_ref: str
+
+
 @dataclass
 class SyntheticPartition:
     """Disposable, single-partition local storage. Never wraps a client or live container."""
@@ -570,7 +582,7 @@ class SyntheticPartition:
     items: dict[str, Document] = field(default_factory=dict, repr=False)
     clock: Callable[[], float] = field(default=time.time, repr=False)
     # The disposable environment this partition belongs to; the draft host must match it.
-    environment_ref: str | None = None
+    binding: SyntheticBinding | None = None
     guarded: bool = field(default=False, init=False)
     initialized: bool = field(default=False, init=False)
     setup: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
@@ -579,6 +591,10 @@ class SyntheticPartition:
     pending_receipts: dict[str, OrderedDict[str, float]] = field(
         default_factory=dict, init=False, repr=False
     )
+
+    @property
+    def environment_ref(self) -> str | None:
+        return None if self.binding is None else self.binding.environment_ref
 
     async def read_item(
         self, *, item: str, partition_key: str, initial_headers: dict[str, str]

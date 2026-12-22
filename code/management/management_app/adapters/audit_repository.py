@@ -14,7 +14,11 @@ from typing import Protocol
 
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
-from management_app.adapters.configuration_repository import COSMOS_METADATA, Document
+from management_app.adapters.configuration_repository import (
+    COSMOS_METADATA,
+    Document,
+    SyntheticBinding,
+)
 from management_app.services.audit import (
     AuditRecord,
     DraftReceipt,
@@ -41,8 +45,11 @@ class DisposableAuditSink:
     """Marks an in-process, disposable audit container that synthetic drafts may write to.
 
     A method-compatible stand-in without this marker is refused, as is a partition that isn't
-    a `SyntheticPartition`; no shipped container carries it.
+    a `SyntheticPartition`; no shipped container carries it. `binding` names the one disposable
+    host that owns the sink; the draft builder refuses a sink bound to any other host.
     """
+
+    binding: SyntheticBinding | None = None
 
 
 class LocalAuditRepository:
