@@ -1625,12 +1625,8 @@ def test_gap_resume_does_not_mask_a_new_same_head_occurrence(delivery):
     assert resumed.runs[103].required_s is None and resumed.runs[104].required_s == 180
 
 
-def test_bad_deflate_stream_has_a_fixed_archive_error(delivery):
-    data = collect(delivery, History())
-    stream = io.BytesIO()
-    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("delivery.json", delivery.dump_slice(data))
-    content = stream.getvalue()
+@pytest.fixture
+def reporting_metadata():
     source = dict(
         id=44,
         repository={"full_name": REPO},
@@ -1640,9 +1636,39 @@ def test_bad_deflate_stream_has_a_fixed_archive_error(delivery):
         status="completed",
         conclusion="success",
     )
-    artifact = dict(
-        created_at=END, expired=False, size_in_bytes=len(content), workflow_run={"id": 44}
-    )
+    artifact = dict(created_at=END, expired=False, size_in_bytes=1, workflow_run={"id": 44})
+    return artifact, source
+
+
+@pytest.mark.parametrize("field", ["artifact", "source", "workflow_run", "repository"])
+@pytest.mark.parametrize("shape", ["missing", "null", "array"])
+def test_malformed_reporting_metadata_is_rejected(delivery, reporting_metadata, field, shape):
+    artifact, source = reporting_metadata
+    invalid = {"missing": {}, "null": None, "array": []}[shape]
+    if field == "artifact":
+        artifact = invalid
+    elif field == "source":
+        source = invalid
+    else:
+        parent = artifact if field == "workflow_run" else source
+        if shape == "missing":
+            del parent[field]
+        else:
+            parent[field] = invalid
+
+    assert delivery.trusted_artifact(artifact, source, REPO, END) is False
+    with pytest.raises(ValueError, match="^Rejected reporting archive$"):
+        delivery.read_artifact(b"", artifact, source, REPO, END)
+
+
+def test_bad_deflate_stream_has_a_fixed_archive_error(delivery, reporting_metadata):
+    data = collect(delivery, History())
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("delivery.json", delivery.dump_slice(data))
+    content = stream.getvalue()
+    artifact, source = reporting_metadata
+    artifact["size_in_bytes"] = len(content)
     assert delivery.read_artifact(content, artifact, source, REPO, END) == data
     broken = bytearray(content)
     broken[30 + len("delivery.json")] |= 6  # Reserved DEFLATE block type.

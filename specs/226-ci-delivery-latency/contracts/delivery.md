@@ -155,8 +155,11 @@ on later schedules without starting tests or increasing permissions.
   IDs, gaps and continuation position alongside versioned, validated
   observations. Keep sanitized reporting artifacts for 14 days, never
   raw responses or credentials. Accept only artifacts from this repository's
-  scheduled reporting workflow on the default branch. Bound compressed
-  and decoded sizes and validate the schema again on read.
+  scheduled reporting workflow on the default branch. The artifact and
+  independently supplied source metadata must be JSON objects, including the
+  artifact's `workflow_run` and the source's `repository`. Reject absent or
+  non-object metadata before opening the archive. Bound compressed and
+  decoded sizes and validate the schema again on read.
 - Reconcile overlaps by [provider IDs](../data-model.md#identity-and-lifecycle).
   Keep the newest valid observation at or before cutoff per execution.
   Refresh unfinished jobs, independent signals and the window's run list

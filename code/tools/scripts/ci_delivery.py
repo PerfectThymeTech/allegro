@@ -1119,6 +1119,13 @@ MAX_SLICE = 32 * 1024 * 1024
 
 def trusted_artifact(artifact, source, repository, cutoff):
     """Source is independently retrieved Actions metadata, not part of the archive."""
+    if not isinstance(artifact, dict) or not isinstance(source, dict):
+        return False
+    workflow_run = artifact.get("workflow_run")
+    source_repository = source.get("repository")
+    if not isinstance(workflow_run, dict) or not isinstance(source_repository, dict):
+        return False
+
     created = _clock(artifact.get("created_at"))
     return bool(
         created
@@ -1130,8 +1137,8 @@ def trusted_artifact(artifact, source, repository, cutoff):
         and _positive(artifact.get("size_in_bytes"))
         and artifact["size_in_bytes"] <= MAX_RESPONSE
         and _positive(source.get("id"))
-        and source["id"] == artifact.get("workflow_run", {}).get("id")
-        and source.get("repository", {}).get("full_name") == repository
+        and source["id"] == workflow_run.get("id")
+        and source_repository.get("full_name") == repository
         and source.get("event") == "schedule"
         and source.get("head_branch") == "main"
         and source.get("path") == ".github/workflows/ci-delivery.yml"

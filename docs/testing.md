@@ -130,6 +130,9 @@ Use a completed UTC interval of at most seven days, excluding the end. Add `--ru
 for a single run, `--format json` for the complete records or `--boundary UTC` for
 before/after demand. Exit 1 means missing history (including a quota stop); 2 means
 invalid arguments. The reader never starts tests. Scheduled collection is not wired.
+In offline artifact replay, missing or malformed provenance fails with
+`Rejected reporting archive` before archive contents are read. See the
+[slice recovery rules](../specs/226-ci-delivery-latency/contracts/delivery.md#incremental-collection).
 
 Compare like workflow versions, suites, platforms, event classes and cache states.
 Historical Windows results stay with their original suite. For the independent

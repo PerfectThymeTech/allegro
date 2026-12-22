@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 0
-review_rounds: 12
-updated: 2026-12-21
+review_rounds: 13
+updated: 2026-12-22
 ---
 
 # Gate ledger: 226-ci-delivery-latency
@@ -302,3 +302,4 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-22 — converged after 3 pass(es); tests green
 - 2026-12-22 — Converge pass 3 after review round 11 on head 3c9c5877 (origin/main beb80d51 merged): changes stay within T009, FR-001 and FR-008; all 31 tasks remain checked; no new tasks; spec, plan and tasks unchanged. ci.py check passed (uv lock checks, pre-commit with lint, format, runtime and management types, whitespace, strict module reachability, credential-free Terraform, secrets and publication guard; environment, Terraform structure and product name). code/tools/tests: 1830 passed, 11 skipped, 1 failed, 4 errors; the failure is the known 45 s failure-gate subprocess timeout under host load and the errors were a stale local Terraform module install from main's new evaluation-storage module; after an offline lock-verified init all five passed individually. Requires fresh CI and independent reviews on the new head; no live claim, activation or merge.
 - 2026-12-21 — review round 12: 3 applied (verified existing fixes), 0 rejected, 3 escalated. On aa5f3a0a672d, 13 targeted offline delivery regressions passed for E4999012431, E4999012491 and E5006115018; no source or test inputs changed. Round limit reached for three new findings (r5009293227, r5009293260, r5009293315): malformed artifact metadata and two stale PR description statements.
+- 2026-12-22 — review round 13: 3 applied (one fix, two verified PR description edits), 0 rejected, 0 escalated. E5009293227: reject missing, null and non-object reporting metadata via the fixed archive error before reading content; 8 of 12 new cases failed before the fix. Final patch: 261 delivery/observer tests, 8 provenance/trigger checks and affected lint, format, whitespace and module checks passed. E5009293260 and E5009293315: verified the maintainer’s PR description against the offline tooling diff, the approved plan and the unchanged ready_for_review trigger. No workflow changes or gates reopened.
