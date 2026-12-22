@@ -53,5 +53,5 @@ Goal: reviewed removal deletes exactly the evaluation resources.
 
 ## Phase 6: Verification
 
-- [ ] T111 Run every command in [Offline checks](quickstart.md#offline-checks); all pass. Record the results with `gates.py log`.
+- [X] T111 Run every command in [Offline checks](quickstart.md#offline-checks); all pass. Record the results with `gates.py log`.
 - [ ] T112 Run the [inactive comparison](quickstart.md#inactive-comparison) against current `origin/main`; no environment file sets the object and existing resources plan no change. Record the result with `gates.py log`.
