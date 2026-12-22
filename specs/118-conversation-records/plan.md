@@ -242,7 +242,10 @@ Preserve `GET /v1/status` and its reachability cache; read durable pairs
 concurrently with probes under a separate one-second timeout, falling back
 per model to local status. Select the newest known timestamp/outcome pair
 per model. Flush the latest pending pair at the first eligible minute even
-when traffic stops. Only committed updates survive restart (R5).
+when traffic stops. Only committed updates survive restart (R5). A cold
+replica may briefly read an older committed pair under Session consistency;
+status converges on later reads, and ETag-conditioned writes cannot replace
+a newer pair (2026-12-22 decision, R5). No permission or consistency change.
 
 ### Operations
 

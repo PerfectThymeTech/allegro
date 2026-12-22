@@ -163,8 +163,9 @@ flush the newest dirty pair at eligibility. Compare **pairs** by UTC
 timestamp, deterministic outcome tie-break, never move backwards on a
 race. On conflict retain dirty state for next eligible slot. No probes
 or status reads refresh this data. With no observed call return nulls.
-Recover the latest committed pair after restart. A newer local observation
-may be lost before the trailing flush commits (R5).
+Converge to the latest committed pair after restart. Until replication
+reaches a cold replica, its reads may return an older committed pair (R5).
+A newer local observation may be lost before the trailing flush commits (R5).
 
 ## Read projections
 

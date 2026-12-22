@@ -3,20 +3,20 @@ feature: 118-conversation-records
 issue: 118
 awaiting: agent
 clarify: passed
-clarify_rounds: 7
+clarify_rounds: 8
 plan: done
 tasks: done
 analyze: passed
-analyze_passes: 6
+analyze_passes: 7
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
 review_rounds: 35
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # Gate ledger: 118-conversation-records
@@ -202,3 +202,9 @@ on the human's behalf.
 - 2026-12-21 — review round 34: 0 applied, 0 rejected, 2 escalated (r5009290662: cold-replica model-status freshness; r5009290720: terminal snapshot guard; triage round limit reached)
 - 2026-12-22 — T065 requalification under 3 ms is blocked, not passed. Linux: Native checks at 71990398 (job 157187515804) and 6d641ea4 (157198003715) were cancelled about 12 to 14 minutes in, when triage ledger pushes for rounds 33 and 34 superseded the head, before the latency suite reported. Windows: dispatched Windows validation 50920228357 at 71990398 stopped in the check step on the pre-existing test_hung_renderer_releases_its_profile_before_reporting failure, which also fails nightly on main (50763453989, 50599278194), so its test step never ran. Local Windows rerun pinned to the first 12 processors: turn medians healthy 1.875, delayed 20.1465, failed -1.6805, recovering -18.8161, overloaded 7.013 ms (spreads 77.9, 78.5, 151.9, 110.5, 38.7); frame medians 0.0574 or below. The failing modes changed between local runs, so this workstation cannot resolve 3 ms. No threshold or methodology change.
 - 2026-12-21 — review round 35: 0 applied, 0 rejected, 3 escalated (triage round limit reached; r5009405468: runtime admission clock differs from store write clock; r5009405524: idle deadline differs from retention expiry; r5009538543: existing terminal submission guard)
+- 2026-12-22 — Additional confirmation: on 2026-12-22 @marvinbuss directly confirmed, in the approval form relayed by the coordinating session, the amendment at 2ce61ed8 for T069 and T065 requalification: 3 ms/turn, 0.1 ms/frame and all other coverage unchanged, and production-representative qualification before first activation. Earlier history is unchanged.
+- 2026-12-22 — Reopened clarify and every later gate (Constitution XI) for FR-025. On 2026-12-22 @marvinbuss chose eventual freshness for the status last-call pair on a cold replica after restart, in response to review r5009290662. Under Session consistency a newly started client can first read an older committed pair. No permission, consistency, TTL, latency, activation or schema change. The R9 turn budget and T065's open state are unchanged.
+- 2026-12-22 — Clarify round 8: integrated the explicit 2026-12-22 answer in the Session 2026-12-22 clarification, FR-025, SC-006 and US5 scenario 2. One answered, none deferred. A fresh scan of scope, compatibility, privacy, privileges and acceptance found no new question. The checklist is 16/16 unchanged.
+- 2026-12-22 — Plan and design updated: R5 freshness paragraph, data-model last-call recovery, plan status paragraph and the status section of docs/conversation-endpoints.md. Writes stay ETag-conditioned and the newest local pair wins. A primary-only stored-procedure read (new permission) and stronger account consistency were rejected.
+- 2026-12-22 — Tasks updated: new T070 adds cold-replica convergence coverage before T065. No other task block changed.
+- 2026-12-22 — Analyze pass 7 (FR-025 freshness): no unresolved findings, 0 accepted risks, 16/16 checklist items. FR-025, SC-006, US5 scenario 2, R5, the data model, plan and endpoint docs agree. T070 covers the cold read, local precedence, the stale conditional write and convergence, with a check command. The 2026-12-14 answer 'latest committed pair' stays as history, refined by the 2026-12-22 decision. No permission or consistency change (II, VIII); tests ship with the change (IX). R9 and T065 are unchanged. Analyze passed after 7 passes; waiting for approval.

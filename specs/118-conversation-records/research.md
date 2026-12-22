@@ -126,8 +126,18 @@ separately from handshakes and non-billable `check()` probes.
 **Rationale.** Existing `api/status.py` and the strict client in
 `code/management/management_app/adapters/runtime_status_client.py` already
 agree on the fields. A second call inside the minute can be lost on a crash;
-recovery guarantees the latest committed pair, not a newer local observation.
+recovery converges to the latest committed pair (see Freshness below), not a
+newer local observation.
 A strict immediate guarantee conflicts with the cap.
+
+**Freshness (2026-12-22 decision).** The account uses Session consistency
+(R2). A restarted replica's new client has no session token, so its first point
+read can return an older committed pair until replication reaches it.
+@marvinbuss chose eventual freshness: status converges on later reads
+without a restart. ETag-conditioned writes reject a pair based on that stale
+read, so stored state never moves backwards. The local pair still wins when it
+is newer. Rejected: a primary-only read through a stored procedure, which needs
+a new permission, and a stronger account consistency.
 
 **Rejected.** Per-call writes break FR-024. Replica-local state or deriving
 last use from expiring conversation records cannot answer after restart

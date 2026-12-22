@@ -783,8 +783,10 @@ the existing codes, or `503 status_unavailable`. The full body is in the
   It flushes pending changes when the minute ends, even without more traffic. A read failure before
   the write leaves the newest pair pending for retry after backoff. A restart recovers the last
   committed pair, not an unflushed update. Status selects the newer local or committed
-  pair. Each store read runs alongside the probes with a one-second timeout; a failed read
-  falls back to that model's local pair without changing reachability.
+  pair. A replica that has just restarted may briefly read an older committed pair until
+  replication reaches it; later reads converge without a restart, and conditional writes never
+  replace a newer committed pair. Each store read runs alongside the probes with a one-second
+  timeout; a failed read falls back to that model's local pair without changing reachability.
 - Reachability means a token for the Foundry scope was obtained and a TLS connection to the host
   succeeded within 2 seconds; no model request is sent. Results are reused for 60 seconds and at
   most one check per model runs at a time. Each check emits `status.probe`.

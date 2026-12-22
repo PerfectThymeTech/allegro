@@ -79,6 +79,10 @@ consume it later, and #125 adds per-turn timing to the record.
 
 - Q: Linux turn medians ranged from 1.28 to 2.56 ms across hosted and local runs, and profiling attributes much of the remainder to encoding stored authority data in its existing format. What turn latency may recording add? → A: @marvinbuss decided on 2026-12-21 in the live session: a median paired p95 increase of at most 3 ms/turn, superseding the 1 ms/turn answer of analysis pass 1. Keep 0.1 ms/frame and every existing load, parity, reliability and data-loss test. Require production-representative qualification before first activation. No storage-format change, and no other threshold, correctness, review or safety change ([R9](research.md#r9-turn-latency-budget-of-3-ms)).
 
+### Session 2026-12-22
+
+- Q: Under the account's Session consistency, a replica that restarts can first read an older committed last-call pair until replication reaches it. Must its first status read already show the latest committed pair? → A: @marvinbuss chose eventual freshness on 2026-12-22. A cold replica may briefly show an older committed pair, and no particular read is guaranteed fresh. Status converges to the latest committed pair without a restart or manual step. Keep the newest locally known pair, and keep conditional writes that cannot overwrite a newer committed pair. No permission, consistency, TTL, latency, activation or schema change ([R5](research.md#r5-durable-last-call-is-not-a-reachability-probe)).
+
 ## User Scenarios & Testing *(mandatory)*
 
 The seven stories describe enabled behavior, tested offline. This increment
@@ -299,7 +303,8 @@ the status pair on two replicas with the latest committed call (SC-006).
    newest pair at the first eligible opportunity, even without another call.
 2. **Given** several replicas or a restart, **When** management calls the
    status endpoint, **Then** it returns the newest known local or committed
-   pair in its existing fields. A restart can lose an unflushed update.
+   pair in its existing fields. A restart can lose an unflushed update, and a
+   cold replica may briefly show an older committed pair before it converges.
 
 ---
 
@@ -614,7 +619,11 @@ records and aggregates filtered by origin.
   instant even if no further call arrives.
 - **FR-025**: The status endpoint MUST return the newest known local or
   committed pair in `lastCallAt` and `lastCallOutcome` without schema changes.
-  Restart restores the latest committed pair; an unflushed update may be lost.
+  After a restart, status converges to the latest committed pair without a
+  restart or manual step. Until replication reaches the reading replica, it
+  may show an older committed pair; no particular read is guaranteed fresh.
+  Writes stay conditional and never replace a newer committed pair. An
+  unflushed update may be lost.
 
 **Resilience, telemetry and operations**
 
@@ -753,8 +762,10 @@ X–XVI) apply as usual through FR-013, FR-026, FR-029, FR-030 and the process.
   the metric exactly against independently observed lost logical work;
   superseded periodic checkpoints are not losses.
 - **SC-006**: After restart with a readable store and no new calls, status
-  recovers each model's latest committed time and outcome. Verify both loss
-  before the trailing flush and recovery after it commits.
+  converges to each model's latest committed time and outcome once that
+  commit is visible to the reading replica; an earlier read may show an older
+  committed pair. Verify both loss before the trailing flush and recovery
+  after it commits.
 - **SC-007**: No read returns a record after its retention, counted from its
   last write, has expired.
 - **SC-008**: In healthy integration, steady and burst qualification, each
