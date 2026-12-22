@@ -1,13 +1,13 @@
 ---
 feature: 287-records-qualification
 issue: 287
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 18
+analyze: passed
+analyze_passes: 19
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -80,3 +80,4 @@ on the human's behalf.
 - 2026-12-22 — analyze pass 17 on [970ff29e](https://github.com/PerfectThymeTech/allegro/tree/970ff29ec6227d8dcbfc51d468bd51d7ea00fc47/specs/287-records-qualification) after B4/B5: 2 findings posted as questions. I1 HIGH: native reports require delivery evidence computed later (T006–T008). U1 HIGH: observed endpoint isolation outside projection v1 (T008–T009). All 10 FRs and 4 SCs map to 10 unchecked tasks; checklist 16/16, no accepted risks. Preserve 3 ms/turn, 0.1 ms/frame, full loss and parity checks and mandatory isolated synthetic qualification. Reanalyze after answers, then obtain independent runtime, infrastructure/delivery and security/privacy re-reviews of the revised delta from cb02ed0 before intent approval. No implementation approval, qualification, T065 completion or live operation.
 - 2026-12-22 — Analysis pass 17: @marvinbuss answered Q1: A, Q2: A (https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7942821804). Q1: native reports bind only the measured inputs; the verification run checks them, then binds the independently resolved effective settings, audience and return-to-off proof before authorization, rechecked at the decision's plan and apply. Q2: at both reads, private observed evidence resolves the management, data store, text and live endpoints to resources in the isolated scope, independently of projection v1; missing, unresolved or shared destinations refuse with provenance. Applied to spec (Clarifications 2026-12-22, FR-007, FR-009), contract, plan, data model, T006, T008 and quickstart. 3 ms/turn, 0.1 ms/frame, five modes and isolated synthetic qualification preserved. No approval.
 - 2026-12-22 — analyze pass 18 on 9a2141c: I1 and U1 resolved; 1 finding (E1 MEDIUM) applied as a technical correction: delivery's half of endpoint ownership resolves the activating environment's own endpoints and confirms none lies in the target's declared scope, so no private IDs cross; F4 interface list includes endpoint ownership.
+- 2026-12-22 — analyze passed after 19 passes; waiting for approval. Design 27aecfc (https://github.com/PerfectThymeTech/allegro/tree/27aecfc3104600aac61860b3c43771451bc0558b/specs/287-records-qualification) applies the pass-17 answers and fixes; no unresolved findings or accepted risks; 14/14 FRs and SCs mapped to 10 tasks; checklist 16/16. Runtime, infrastructure/delivery and security/privacy re-reviews of cb02ed0 to 27aecfc required before implementation approval. No approval, provisioning, qualification or live operation.
