@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 7
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
@@ -208,3 +208,6 @@ on the human's behalf.
 - 2026-12-22 — Plan and design updated: R5 freshness paragraph, data-model last-call recovery, plan status paragraph and the status section of docs/conversation-endpoints.md. Writes stay ETag-conditioned and the newest local pair wins. A primary-only stored-procedure read (new permission) and stronger account consistency were rejected.
 - 2026-12-22 — Tasks updated: new T070 adds cold-replica convergence coverage before T065. No other task block changed.
 - 2026-12-22 — Analyze pass 7 (FR-025 freshness): no unresolved findings, 0 accepted risks, 16/16 checklist items. FR-025, SC-006, US5 scenario 2, R5, the data model, plan and endpoint docs agree. T070 covers the cold read, local precedence, the stale conditional write and convergence, with a check command. The 2026-12-14 answer 'latest committed pair' stays as history, refined by the 2026-12-22 decision. No permission or consistency change (II, VIII); tests ship with the change (IX). R9 and T065 are unchanged. Analyze passed after 7 passes; waiting for approval.
+- 2026-12-22 — Approved for implementation by @marvinbuss on 2026-12-22, directly in the live approval form (option A), for revision 4d9e4ac3: T070 FR-025 eventual-freshness coverage. T065 requalification under R9 stays covered by the earlier confirmed approval. No activation, live operation, permission, consistency or merge authorization.
+- 2026-12-22 — Implement session: T070 (Phase 14); T065 remains open.
+- 2026-12-22 — T070: test_cold_replica_converges_without_replacing_a_newer_pair. A restarted replica b first read the older committed pair (success at 00:00:00) while replica a had committed failure at about 00:01:02. A conditional save based on that read raised RecordConflict and left the stored pair unchanged. A newer local call took precedence, and after the 2 s propagation the same reader returned the latest committed pair. Check: test_record_last_call.py plus test_status_endpoint.py, 42 passed, Ruff clean. A temporary mutant without the ETag condition failed the new test; source restored. No runtime code, permission, consistency, TTL or schema change. T065 remains open.

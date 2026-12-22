@@ -2,13 +2,19 @@
 
 import asyncio
 import json
+from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
 from caller_runtime.adapters.gpt_live import GptLiveAdapter
-from caller_runtime.adapters.record_repository import RecordRepository, RecordUnavailable
+from caller_runtime.adapters.record_repository import (
+    LastCall,
+    RecordConflict,
+    RecordRepository,
+    RecordUnavailable,
+)
 from caller_runtime.adapters.status_probe import StatusProbe
 from caller_runtime.services.record_writer import RecordWriter
 from tests.contract.test_status_endpoint import Credential, counting
@@ -173,6 +179,44 @@ async def test_timed_out_attempt_cannot_drop_a_newer_pending_call(virtual):
         assert len(virtual.attempts) == 2
         assert virtual.attempts[1].time - virtual.attempts[0].time >= 60
         assert virtual._container.records["model:text"]["lastCallOutcome"] == "failure"
+
+
+async def test_cold_replica_converges_without_replacing_a_newer_pair(virtual):
+    """FR-025 eventual freshness (R5): a restarted replica may first read an older pair."""
+    a, writer_a, replica_a = instance(virtual, "a")
+    async with running(virtual, writer_a):
+        a.record_call("text", True)
+        await advance(virtual, 61)
+        replica_a.propagation_delay = 2
+        a.record_call("text", False)
+        await advance(virtual, 1)
+    latest = dict(virtual._container.records["model:text"])
+    assert latest["lastCallOutcome"] == "failure"
+
+    # A restarted replica has an empty local cache and has not yet seen the newest commit.
+    cold, writer_b, replica_b = instance(virtual, "b")
+    stale = await writer_b.load_call("text")
+    assert stale is not None and stale.outcome == "success"
+    assert cold.last_call("text", stale) == ("success", "2026-12-01T00:00:00Z")
+
+    async def attempt():
+        return None
+
+    repository = RecordRepository(container=replica_b, utc_now=virtual.clock.utc_now)
+    with pytest.raises(RecordConflict):
+        await repository.save_call(
+            "text", LastCall(stale.at + timedelta(seconds=1), "success"), attempt
+        )
+    assert virtual._container.records["model:text"] == latest
+
+    cold.record_call("text", True)
+    local = cold.last_call("text", stale)
+    assert local[0] == "success" and local[1] != "2026-12-01T00:00:00Z"
+
+    await advance(virtual, 2)
+    converged = await writer_b.load_call("text")
+    assert converged is not None and converged > stale and converged.outcome == "failure"
+    assert cold.last_call("text", converged) == local
 
 
 @pytest.mark.parametrize(
