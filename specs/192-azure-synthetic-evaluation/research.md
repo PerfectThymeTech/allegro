@@ -57,7 +57,7 @@ Base for this assessment: [PR head `637b070a`](https://github.com/PerfectThymeTe
 including `main` at `4dea47dd`. The [maintainer answer](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897123265)
 selects the direction, not implementation. The [requested reassessment](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897448995)
 does not dispose of any review thread. Earlier proposals below are historical
-where superseded by the [pass 15 delta](plan.md#pass-15-offline-delta).
+where superseded by the [pass 15 delta](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/plan.md#pass-15-offline-delta).
 
 | Finding | Evidence at the assessed revision | Disposition proposed for approval |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ not granting it or certifying the final candidate.
 
 Six credential-free synthetic Terraform runs and 19 focused off/invalid,
 promotion and hold tests passed on the integrated tree. These are not proof
-of the full upgrade/rollback matrix or live state. Require [final evidence](quickstart.md#disabled-increment-proof)
+of the full upgrade/rollback matrix or live state. Require [final evidence](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/quickstart.md#disabled-increment-proof)
 before merge. Reject a blanket waiver, flag-only evidence or relying on
 absence of the synthetic workflow alone: delivery, reads, grants, automatic
 build contexts and rollback can change independently.
@@ -177,7 +177,7 @@ lists `gpt-6-luna` `2026-09-22` in Sweden Central. The
 lists Chat Completions and 922,000 input / 128,000 output / 1,050,000 context
 tokens. [Published Tier 1 limits](https://learn.microsoft.com/en-us/azure/foundry/openai/quotas-limits)
 for this SKU are 250 RPM and 250,000 TPM. The
-[offline sizing example](../../code/tools/tests/synthetic_fixtures.py)
+[offline sizing example](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/code/tools/tests/synthetic_fixtures.py)
 requires 2 + 3 + 1 reserve = 6 RPM and 2 × 1,000 + 3 × 2,000 + 1,000
 reserve = 9,000 TPM. Its 1,000 input / 1,000 output / 2,000 context ceiling
 fits the catalogue. Including reserve, detection needs 8 RPM and PII 10 RPM,
@@ -201,8 +201,8 @@ adopt the [observable controls](https://github.com/PerfectThymeTech/allegro/pull
 with Q4 B. Use public Container Apps API `2026-07-01` documentation to
 design automated tests, not to claim tenant behavior. No separate platform
 certification at any stage. Earlier comparisons below explain alternatives,
-not additional requirements. See the [implementation boundary](plan.md#implementation-and-deployment-boundaries)
-and [contract](contracts/evaluation.md#run-control).
+not additional requirements. See the [implementation boundary](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/plan.md#implementation-and-deployment-boundaries)
+and [contract](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/contracts/evaluation.md#run-control).
 
 Keep the same path: standard hosted `main` workflow → authenticated HTTPS
 controller → ARM → private manual job. Only the synthetic entry point uses
@@ -307,7 +307,7 @@ failure, inconsistent exit data and alert escalation.
 
 **Residual:** terminal metadata is not an exhaustive process history or
 provider drain certificate. Fixed resources bound a rate, not total spend
-under uncertain cleanup. Q4 B uses [priced exposure](data-model.md#capacity-and-cost)
+under uncertain cleanup. Q4 B uses [priced exposure](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/data-model.md#capacity-and-cost)
 and owner-reviewed limits, alerts and escalation before enabling. Reconcile
 outstanding reservations separately from the named exit; uncertainty about
 either prevents slot reuse.
@@ -358,7 +358,7 @@ reruns, bypass and any change from the displayed tuple. Qualify audience
 encoding, discovery keys, clock precision and immutable workflow pinning;
 never substitute token issue time or job start for request time.
 
-**Work cutoff versus cleanup.** Use the [contract](contracts/evaluation.md#work-cutoff-and-cleanup)
+**Work cutoff versus cleanup.** Use the [contract](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/contracts/evaluation.md#work-cutoff-and-cleanup)
 on that same path. Refuse admission unless the remaining budget covers
 the suite, clock uncertainty, final verification and stopping **work**.
 Do not reserve time for observing process disappearance. A replica timeout
@@ -373,7 +373,7 @@ Separately, named stop can return 202. Exact GET exposes `endTime` and
 `detailedStatus.replicas[].containers[]` status and exit codes, not a
 guarantee of completeness. Use the corroborated exit and pending-work checks above.
 Missing evidence keeps the slot closed, even indefinitely. Include residual
-compute and outstanding service charges in [sizing](data-model.md#capacity-and-cost).
+compute and outstanding service charges in [sizing](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/data-model.md#capacity-and-cost).
 The earlier comparisons below preserve the reasons for rejection under their
 original assumptions; their ARM-only proof and shutdown-by-deadline tests
 are **historical**, not current acceptance criteria.
@@ -422,7 +422,7 @@ Test whether the protected `int-evaluation` principal can be limited to Automati
 on an otherwise empty, single-runbook account, not Operator, streams,
 resume, host control or infrastructure writes. Even these job permissions
 are **not established as conforming**: account-wide reads, caller-controlled
-`runOn` and stored inputs/errors are wider than the [run contract](contracts/evaluation.md#run-control).
+`runOn` and stored inputs/errors are wider than the [run contract](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/contracts/evaluation.md#run-control).
 Require proof of request isolation, a single allowed worker identity and
 summary-only access, or reject the bridge. Filtering after download is too
 late. No direct provider, application or control-store access from GitHub.
@@ -431,7 +431,7 @@ late. No direct provider, application or control-store access from GitHub.
 
 1. **Grant.** Only the reviewed protected main workflow after approval could
    issue a verifiable, audience-bound statement over request name, dispatch
-   and attempt, original UTC request time, expiry and [promoted release](data-model.md#reviewed-revision)
+   and attempt, original UTC request time, expiry and [promoted release](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/data-model.md#reviewed-revision)
    including SHA, digest, fixture and evidence fingerprint. Pass an opaque
    reference, never credentials. [Workflow approval history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run)
    identifies a run and environment, not that statement. Neither job API
@@ -460,7 +460,7 @@ late. No direct provider, application or control-store access from GitHub.
    No suite on restart or replacement. Only the evaluator uses private model
    and Language endpoints; no application stores.
 4. **Verify.** Join request → relay job ID → host ID → single claim →
-   authenticated [complete result](contracts/evaluation.md#result-v1) and
+   authenticated [complete result](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/contracts/evaluation.md#result-v1) and
    independent host exit evidence. Match release, checks and counts before
    projecting only FR-021 fields for that reference via ARM. No logs, raw
    output, generic success or “latest” lookup. Serialize cancellation with
@@ -560,7 +560,7 @@ flowchart LR
 | --- | --- |
 | #192, before #183 uses it | Keep the existing `int` root, hosted plan/apply and ARM deployment including the dedicated model. Qualify the synthetic host and controls independently with smoke. T046 consumes #192 outputs, never duplicates accounts. |
 | #183 maintainer, only after its own review and reapproval | Replace the VNet-runner wording in the plan, dependencies and open question with protected Azure execution. Bring forward only the synthetic target, dependency/image checks and scan slice of T044 after T031; keep the normal service image checks in T044. No change to T042, application-specific T043 tests, T045 or full T046. |
-| Platform owner then #183 maintainer | After prerequisite merge and authorization use [ordinary delivery](quickstart.md#protected-deployment-and-operation). Record merged references and actual results in #183 before unblocking work on T033. This permits neither ticking T033 nor skipping its suite. |
+| Platform owner then #183 maintainer | After prerequisite merge and authorization use [ordinary delivery](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/quickstart.md#protected-deployment-and-operation). Record merged references and actual results in #183 before unblocking work on T033. This permits neither ticking T033 nor skipping its suite. |
 | #183, within T033 | Author `test_release.py` and scorer **before** selecting the target. Freeze and review the resulting head including the test, build and bind it, then run the real suite on that unmerged revision. Keep T033 open until verified; do not silently continue dependent US4/US6 on doubles. |
 | #183, after T033 | Keep T046 dependent on T033 and T042–T045. Leave application storage, signing, internal API, purge, app grants and T048 operational checks later. Recheck the exact final head before merge; new commits, including task edits, invalidate prior revision approval. Record final proof outside the tested tree on the PR to avoid changing its SHA again. |
 
@@ -598,7 +598,7 @@ does not proxy it. A bare app start therefore fails FR-016/019/020.
 Before selecting compute, require proof of these properties for **both**
 smoke and suite:
 
-1. **Only approved work.** Use the [trusted handoff](contracts/evaluation.md#dispatch-and-publication)
+1. **Only approved work.** Use the [trusted handoff](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/contracts/evaluation.md#dispatch-and-publication)
    for the exact reviewed head, separate unprivileged build and trusted
    publisher. Bind the verified digest, fixture, fixed entry point, deployment
    version and evidence to the protected run approval. Recheck the current
@@ -647,7 +647,7 @@ no target-SHA dispatch or separate `int-evaluation` job. [Release review](../../
 is a read-only preflight. A script cannot narrow the enclosing job's token
 or add a reviewer environment. Existing PR CI must remain unprivileged.
 
-The [gap](contracts/evaluation.md#dispatch-and-publication) is limited to
+The [gap](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/contracts/evaluation.md#dispatch-and-publication) is limited to
 manual dispatch on trusted main, isolated reviewed builds, separate
 publication and protected run/observation. A thin dispatch-only path with
 separate permissions could extend `images.yml` without changing push/tag
@@ -678,7 +678,7 @@ and [provider handling](https://learn.microsoft.com/en-us/azure/foundry/responsi
 Only inference can be global. Neither private routing nor stateless requests
 prove retention or monitoring terms. Do not inherit #119's illustrative throughput
 or assume a catalogue entry supplies capacity. Recompute both workloads together
-from the [sizing inputs](data-model.md#capacity-and-cost); never auto-select Sol.
+from the [sizing inputs](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/data-model.md#capacity-and-cost); never auto-select Sol.
 
 ## 2. Hosted delivery is not ARM-only
 
@@ -741,7 +741,7 @@ Compare an in-process watchdog (no new identity, but shares the failure)
 with **one independent regional watchdog** and one durable control record
 per environment. The latter is the smallest candidate here that can act
 after loss of both GitHub and the evaluator supervisor. Its functions,
-authority, fencing and proof are specified in the [run contract](contracts/evaluation.md#run-control).
+authority, fencing and proof are specified in the [run contract](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/contracts/evaluation.md#run-control).
 It could share the VNet-integrated environment but not the evaluator's
 process, revision, credentials or deployment lifecycle. A common regional
 or control-plane failure remains a risk. Include reserved watchdog compute,
@@ -798,7 +798,7 @@ mock is regression coverage only, not platform qualification.
 
 The [maintainer choices](spec.md#session-2026-12-18) require fresh approval:
 
-- Follow the [deployment procedure](../../docs/runbooks/terraform-delivery.md#protected-evaluation-delivery)
+- Follow the [deployment procedure](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/docs/runbooks/terraform-delivery.md#protected-evaluation-delivery)
   and [Lease Blob contract](https://learn.microsoft.com/en-us/rest/api/storageservices/lease-blob).
   A derived lease ID is not acquisition. Boot repair could silently authorize
   restored state. Model conditional first acquisition in isolation only.

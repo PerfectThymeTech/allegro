@@ -49,7 +49,7 @@ Goal: reviewed removal deletes exactly the evaluation resources.
 
 ## Phase 5: Documentation
 
-- [ ] T110 [P] Document enabling, evidence, the output and teardown in `docs/environments.md`, and the deletion exception in `docs/runbooks/terraform-delivery.md`, per Constitution III and quickstart.md.
+- [X] T110 [P] Document enabling, evidence, the output and teardown in `docs/environments.md`, and the deletion exception in `docs/runbooks/terraform-delivery.md`, per Constitution III and quickstart.md.
 
 ## Phase 6: Verification
 
