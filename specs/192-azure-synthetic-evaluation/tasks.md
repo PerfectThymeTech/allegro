@@ -1,5 +1,7 @@
 # Tasks: Private evaluation services on Azure (increment 1)
 
+Issue: #310, a sub-issue of #192. #192 stays open for the deferred scope.
+
 Input: [spec](spec.md), [plan](plan.md), [research](research.md),
 [data model](data-model.md), [contract](contracts/evaluation.md) and
 [validation guide](quickstart.md). Paths are repository-relative. `[P]`
@@ -42,8 +44,8 @@ Goal: missing, stale or insufficient evidence fails before any resource.
 
 Goal: reviewed removal deletes exactly the evaluation resources.
 
-- [ ] T108 [P] [US3] Add the failing `teardown_by_removal` run, and failing tests to `code/tools/tests/test_terraform_delivery.py` whose names contain `removable`: deletion of evaluation addresses passes without `destroy`; a plan that also deletes another resource, and a replacement of an evaluation resource, raise `terraform_destructive_plan_blocked`; per FR-025 and SC-004.
-- [ ] T109 [US3] Add the `REMOVABLE` address set to `code/tools/scripts/terraform_delivery.py` and accept pure deletions of those addresses in `plan_changes`, per the contract. Check: the T108 tests pass.
+- [ ] T108 [P] [US3] Add the failing `teardown_by_removal` run, and failing tests to `code/tools/tests/test_terraform_delivery.py` whose names contain `removable`: the exact deletion of all six evaluation addresses passes without `destroy`; a partial set, a replacement of an evaluation resource, a create or update in the same plan, and another deletion each raise `terraform_destructive_plan_blocked`; per FR-025, SC-004 and the approval comment.
+- [ ] T109 [US3] Add the `REMOVABLE` address set to `code/tools/scripts/terraform_delivery.py` and accept, in `plan_changes`, only a plan that deletes exactly those six addresses and makes no other resource change, per the contract. Check: the T108 tests pass.
 
 ## Phase 5: Documentation
 

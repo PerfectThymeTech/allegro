@@ -60,7 +60,8 @@ All numeric evidence values are positive whole numbers, and:
 | `azurerm_cognitive_account.synthetic["model"]` | AIServices S0 account for the model. |
 | `azurerm_cognitive_account.synthetic["language"]` | TextAnalytics account at the tier. |
 | `azurerm_cognitive_deployment.synthetic[0]` | `gpt-6-luna` `2026-09-22`, Global Standard, `NoAutoUpgrade`. |
-| `module.synthetic_endpoint["model"]`, `module.synthetic_endpoint["language"]` | Private endpoints in the existing subnet and DNS zones. |
+| `module.synthetic_endpoint["model"].azurerm_private_endpoint.this`, `module.synthetic_endpoint["language"].azurerm_private_endpoint.this` | Private endpoints in the existing subnet and DNS zones. |
 
-These are the only addresses that the delivery may delete without a destroy
-plan ([contract](contracts/evaluation.md#teardown)).
+These six addresses are the only exact set that the delivery may delete
+without a destroy plan, all together and with no other change
+([contract](contracts/evaluation.md#teardown)).

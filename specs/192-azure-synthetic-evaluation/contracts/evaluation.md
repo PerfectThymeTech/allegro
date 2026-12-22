@@ -35,12 +35,15 @@ Terraform's error and creates nothing.
 
 ## Teardown
 
-Removing the object plans a pure `delete` of each address listed in the
-[data model](../data-model.md#resources). `terraform_delivery.plan_changes`
-accepts these deletions without `destroy`. It keeps raising
-`terraform_destructive_plan_blocked` for:
+Removing the object plans a pure `delete` of each of the six addresses
+listed in the [data model](../data-model.md#resources).
+`terraform_delivery.plan_changes` accepts that plan without `destroy` only
+when all six are deleted and every other resource change is `no-op` or
+`read`. It keeps raising `terraform_destructive_plan_blocked` for:
 
-- any other deletion, even in the same plan;
-- a replacement of an evaluation resource, for example after a name change.
+- a deletion of only some of the six;
+- a replacement of an evaluation resource, for example after a name change;
+- any create, update or other deletion in the same plan;
+- any other deletion.
 
 The plan is reviewed and applied like any other.

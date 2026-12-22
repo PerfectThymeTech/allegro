@@ -2,7 +2,7 @@
 feature: 192-azure-synthetic-evaluation
 gate: analyze
 round: 13
-status: open
+status: answered
 ---
 
 # Increment 1 analyze decisions
@@ -30,6 +30,12 @@ exception?
 **Recommended:** A. It is the smallest change that makes Q3 A usable, and
 every other deletion stays blocked.
 
+**Answer:** @marvinbuss chose A on 2026-12-22
+([comment](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7931007308)),
+limited to the exact evaluation-only deletion plan: the five dedicated Azure
+resources and the evidence record, with no mixed changes, replacements or
+other deletions.
+
 ## Q2: Evidence-rule test coverage
 
 **Question:** Pass 13 found that SC-002 requires a test for each US2 rule,
@@ -45,3 +51,6 @@ remediation?
 | B | Name other coverage. |
 
 **Recommended:** A. Each rule then has one failing case.
+
+**Answer:** @marvinbuss chose A on 2026-12-22, as compact offline Terraform
+cases in the existing test setup, with no separate test system or live runs.

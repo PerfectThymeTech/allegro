@@ -1,6 +1,6 @@
 # Implementation Plan: Private evaluation AI services on Azure (#192, increment 1)
 
-**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-22 | **Spec**: [#192 increment 1](spec.md)
+**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-22 | **Spec**: [#192 increment 1](spec.md) | **Issue**: #310 (sub-issue of #192)
 
 ## Summary
 
@@ -108,13 +108,21 @@ permission change is needed.
 
 ### Delivery (`code/tools/scripts/terraform_delivery.py`)
 
-`plan_changes` accepts a pure `["delete"]` action without `destroy` when its
-address is an evaluation resource (`REMOVABLE`: the evidence check, the two
-accounts, the deployment and the two endpoint modules). Replacing an
-evaluation resource and deleting any other resource still fail with
-`terraform_destructive_plan_blocked`, so a plan that mixes the two is
-blocked. Plan and apply both call the same function, so both enforce it.
+Without `destroy`, `plan_changes` accepts a deletion only as the exact
+evaluation teardown ([approval](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7931007308)).
+The plan must give a pure `["delete"]` action to all six resource addresses
+in `REMOVABLE` and to nothing else:
 
+- `terraform_data.synthetic_evidence[0]`;
+- `azurerm_cognitive_account.synthetic["model"]` and `["language"]`;
+- `azurerm_cognitive_deployment.synthetic[0]`;
+- `module.synthetic_endpoint["model"].azurerm_private_endpoint.this` and
+  `["language"]`.
+
+Every other resource change must be `no-op` or `read`. Output changes are
+counted as before. A partial set, a replacement, a create or update, or any
+other deletion fails with `terraform_destructive_plan_blocked`. Plan and
+apply both call the same function, so both enforce it.
 ### Documentation
 
 - `docs/environments.md`: a section on the object, evidence and teardown.
