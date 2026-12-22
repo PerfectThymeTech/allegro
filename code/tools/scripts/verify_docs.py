@@ -371,7 +371,10 @@ def run_renderer(
             finally:
                 # The suspended launcher may not have joined the job if attach failed.
                 if process.poll() is None:
-                    process.kill()
+                    try:
+                        process.kill()
+                    except ProcessLookupError, psutil.NoSuchProcess:
+                        pass  # Job termination can finish between the poll and the kill.
                 process.wait(timeout=5)
 
         with cleanup_on_exit(PROCESS_CLEANUP, stop_renderer):
