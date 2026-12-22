@@ -354,6 +354,57 @@ def test_capacity_is_never_exceeded_under_concurrent_batches(recovery_store):
     asyncio.run(scenario())
 
 
+def test_refused_batches_write_nothing_beside_a_simulated_concurrent_writer(
+    validator, configuration_graph, draft_environments
+):
+    env = draft_environments[0]
+    container = env.container
+    writer = GuardedConfigurationRepository(container, validator)
+    asyncio.run(writer.initialize(configuration_graph, actor_id=env.owners[0].actor_id))
+    assert "security-authority" in container.items
+
+    def admission_batch(n):
+        current = copy.deepcopy(container.items["security-authority"])
+        etag = current.pop("_etag")
+        replace = ("replace", ("security-authority", current), {"if_match_etag": etag})
+        return [*receipt_batch(env, n), replace]
+
+    async def run(operations):
+        await container.execute_item_batch(
+            batch_operations=operations, partition_key="default", retry_write=0
+        )
+
+    async def scenario():
+        fill_pending(container, env, PENDING_CAPACITY)
+        stored, batches = copy.deepcopy(container.items), list(container.batches)
+
+        # A real capacity refusal: no item, ETag, receipt or batch changes.
+        with pytest.raises(DraftCapacityExceeded):
+            await run(admission_batch(1))
+        assert container.items == stored and container.batches == batches
+        assert not container.concurrent_writes
+        assert await container.pending_count() == PENDING_CAPACITY
+
+        # A concurrent writer wins first. The refused command meets its stale precondition
+        # before capacity, keeps its 412, and the only change is the other writer's.
+        operations = admission_batch(2)
+        container.authority_conflict = True
+        with pytest.raises(CosmosBatchOperationError) as conflict:
+            await run(operations)
+        assert conflict.value.status_code == 412
+        assert container.concurrent_writes == ["security-authority"]
+        winner = container.items["security-authority"]
+        assert winner["_etag"] == '"concurrent-admission"'
+        assert winner["admissionSequence"] == stored["security-authority"]["admissionSequence"] + 1
+        assert {k: v for k, v in container.items.items() if k != "security-authority"} == {
+            k: v for k, v in stored.items() if k != "security-authority"
+        }
+        assert container.batches == batches
+        assert await container.pending_count() == PENDING_CAPACITY
+
+    asyncio.run(scenario())
+
+
 @dataclass(eq=False)
 class RecoverySink(AuditContainerDouble, DisposableAuditSink):
     """A disposable sink on the scenario's clock. A stalled create awaits an unresolved future.

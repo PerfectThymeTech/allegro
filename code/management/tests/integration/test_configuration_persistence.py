@@ -125,6 +125,8 @@ class ContainerDouble(SyntheticPartition):
     sequence: int = 0
     fail_operation: int | None = None
     authority_conflict: bool = False
+    # Writes by a simulated concurrent writer, which lands before this batch is evaluated.
+    concurrent_writes: list = field(default_factory=list)
     reads: list = field(default_factory=list)
     attempts: int = 0
 
@@ -143,9 +145,12 @@ class ContainerDouble(SyntheticPartition):
         self.attempts += 1
         assert partition_key == "default" and retry_write == 0
         if self.authority_conflict and "security-authority" in self.items:
+            # A separate winning writer commits first and persists; this batch then meets its
+            # preconditions before capacity admission, and on refusal writes nothing itself.
             self.authority_conflict = False
             self.items["security-authority"]["admissionSequence"] += 1
             self.items["security-authority"]["_etag"] = '"concurrent-admission"'
+            self.concurrent_writes.append("security-authority")
         candidate = copy.deepcopy(self.items)
         responses = []
         for index, operation in enumerate(batch_operations):
