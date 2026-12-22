@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 35
+review_rounds: 36
 updated: 2026-12-22
 ---
 
@@ -211,3 +211,4 @@ on the human's behalf.
 - 2026-12-22 — Approved for implementation by @marvinbuss on 2026-12-22, directly in the live approval form (option A), for revision 4d9e4ac3: T070 FR-025 eventual-freshness coverage. T065 requalification under R9 stays covered by the earlier confirmed approval. No activation, live operation, permission, consistency or merge authorization.
 - 2026-12-22 — Implement session: T070 (Phase 14); T065 remains open.
 - 2026-12-22 — T070: test_cold_replica_converges_without_replacing_a_newer_pair. A restarted replica b first read the older committed pair (success at 00:00:00) while replica a had committed failure at about 00:01:02. A conditional save based on that read raised RecordConflict and left the stored pair unchanged. A newer local call took precedence, and after the 2 s propagation the same reader returned the latest committed pair. Check: test_record_last_call.py plus test_status_endpoint.py, 42 passed, Ruff clean. A temporary mutant without the ETag condition failed the new test; source restored. No runtime code, permission, consistency, TTL or schema change. T065 remains open.
+- 2026-12-22 — review round 36: 0 applied, 0 rejected, 4 escalated
