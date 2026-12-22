@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 41
+review_rounds: 42
 updated: 2026-12-22
 ---
 
@@ -219,3 +219,4 @@ on the human's behalf.
 - 2026-12-22 — review round 39: 1 applied (existing T070), 13 rejected, 0 escalated; verified at 96f623c7b9a5. 444 backend tests, 48 static Cosmos and Terraform checks, and 9 offline probes passed. No runtime, contract or permission changes; Azure textOrder execution remains pre-activation evidence.
 - 2026-12-22 — review round 40: 0 applied, 0 rejected, 1 escalated (triage round limit reached; r5020562981: text history size preflight omits order markers)
 - 2026-12-22 — review round 41: 0 applied, 1 rejected, 0 escalated; r5020562981 verified at 7a64919a5d97. The 25 offline cases passed, including 11 focused probes for both order markers, pending goodbye, and the small-history bound. Kept the 512 KiB limit, condensation policy, and marker-free behavior unchanged.
+- 2026-12-22 — review round 42: 0 applied, 0 rejected, 3 escalated
