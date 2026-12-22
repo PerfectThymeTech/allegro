@@ -110,8 +110,10 @@ No rounding, pooling or rerun selection.
   saved plan, Terraform state and the existing Graph `Application.Read.All`
   read. The fingerprint hashes each permit public key, not only its key ID,
   and includes the issuer and subject of every federated credential on a
-  listed application identity read the same way; if those can't be read,
-  the owner's decision lists the current subjects and any change mismatches.
+  listed identity: app registrations through that Graph read, and the
+  deployment managed identity through a Resource Manager read with
+  delivery's existing access. An unreadable credential list is unreadable
+  reach.
   Compare the runtime identity and canonical audience fingerprint to
   that reference and bind both to the saved plan. A token
   audience or dispatch label is not routing evidence. Deny incomplete,
@@ -131,11 +133,12 @@ No rounding, pooling or rerun selection.
   immediately before any enabling apply, including changes retaining enabled
   state. Require exclusive writer control and drift protection through apply:
   every root shares one concurrency group per environment with `queue: max`.
-  The identity scripts (`Initialize-Identity.ps1` and
-  `Set-DeploymentFederation.ps1`) refuse role, assignment and federation
-  changes for an environment while its checked-in setting is on or its live
-  setting is on or unreadable; they are guardrails, and delivery's recheck is
-  the control. After every `app_environment` apply confirm
+  `Initialize-Identity.ps1` refuses role and assignment changes for an
+  environment while its checked-in setting is on or its live setting is on or
+  unreadable. `Set-DeploymentFederation.ps1` refuses federation changes to an
+  identity whose client ID is `environment.client_id` of any checked-in
+  environment whose checked-in setting is on; its documented rights can't
+  read the runtime. Both are guardrails; delivery's recheck is the control. After every `app_environment` apply confirm
   the active revision runs the derived setting (and, when on, the authorized
   digest) with all traffic, and after an enabling apply recompute the
   audience fingerprint; a mismatch ends with `drift` and enters the stop
@@ -164,8 +167,8 @@ change. Until then the policy entry is empty and the gate refuses with
 
 - **Isolated test target.** Declared only in the activation policy's
   `production_representative.targets` with its name, Terraform state backend
-  and key, GitHub environment, deployment identity and synthetic driver
-  CIDR. Its configuration lives outside `code/infra/environments/`. Normal
+  and key, GitHub environment, deployment identity, subscription ID, resource
+  group names and synthetic driver CIDR. Its configuration lives outside `code/infra/environments/`. Normal
   delivery accepts only `code/infra/environments/<name>` and refuses any
   declared target name; no checked-in environment may share a declared
   target's name, state backend or key, GitHub environment, identity,
@@ -175,9 +178,9 @@ change. Until then the policy entry is empty and the gate refuses with
   state at the start and end of measurement and reports: the active revision,
   its image digest and traffic weight 100 at both reads, and projection `v1`.
   Projection `v1` holds the image digest, region, CPU, memory, minimum and
-  maximum replicas, every runtime container setting except the
-  environment-specific ones the policy lists (resource names, endpoints,
-  client IDs and key material), the data store's capacity mode, throughput
+  maximum replicas, every runtime container setting except those named in the
+  policy's `environment_specific_settings` (limited to resource names,
+  endpoints, client IDs and key material), the data store's capacity mode, throughput
   and consistency level, and the model deployment's model, version, SKU and
   capacity. Values the run received as inputs never count; a missing
   observed field refuses.
@@ -196,11 +199,15 @@ change. Until then the policy entry is empty and the gate refuses with
   no pooling or rerun selection. A missing mode or boundary refuses.
 - **Gate.** Refuse with `measurements` when the policy entry is empty, names
   a verifier format the repository doesn't contain, or the measurements fail.
-  Refuse with `provenance` unless the result comes from the protected-main
-  run of the policy-named workflow with its own separate authorization, the
-  observed digest equals the candidate's at both reads, observed projection
-  `v1` equals the same projection derived from the candidate's planned
-  effective configuration, and every isolation check passes. This binding
+  Refuse with `provenance` when no result exists or unless the result comes
+  from the protected-main run of the policy-named workflow, that run deployed
+  to the target's declared GitHub environment with required reviewers,
+  self-review prevented and an approved review (its separate authorization),
+  the observed digest equals the candidate's at both reads, observed
+  projection `v1` equals the same projection derived from the candidate's
+  enabled configuration (the speculative enabled plan in the verification
+  run, the saved enabling plan at the decision), and every isolation check
+  passes. This binding
   supplements the full candidate binding of activation; it never replaces it.
 
 ## Provisioning candidate (FR-003–004)
@@ -218,8 +225,10 @@ change. Until then the policy entry is empty and the gate refuses with
   set. A commit that also turns the runtime setting on is refused.
 - **Delivery.** Derive the effective provisioning input: on when the declared
   set already exists in state, or when a current provisioning decision
-  exists for this delivery attempt; otherwise off, creating nothing. A
-  partly existing set refuses with `state`. A provisioning decision is the
+  exists for this delivery attempt; otherwise off, creating nothing. For a
+  partly existing set, a current provisioning decision plans only the missing
+  declared members and nothing else; without one, refuse with `state`, and
+  the recovery is a new provisioning decision. A provisioning decision is the
   activation owner's separate protected dispatch selecting provisioning for
   that environment, checked like an activation decision (numeric actor ID,
   original event, first attempt, bound to the saved plan, no replay). Refuse

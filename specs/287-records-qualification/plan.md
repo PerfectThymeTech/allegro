@@ -178,14 +178,16 @@ off, creating nothing, unless the set already exists or the activation
 owner's separate provisioning decision covers this attempt (Constitution
 VIII: it expands privileges). It refuses with `state` anything outside the
 set, any deletion, any runtime-setting or audience change, and a partly
-existing set. Provisioning needs no qualification. Until F2 declares a set,
+existing set without a current decision; with one, it plans only the
+missing declared members, which is the recovery. Provisioning needs no qualification. Until F2 declares a set,
 any records provisioning is refused, so #287 builds and tests this route
 against fixture policies only.
 
 **Fixed audience (FR-008, FR-009).** `.github/records-activation.json`,
 owned by @marvinbuss, pins the activation owner's
-numeric GitHub ID, the production-representative workflow, verifier format
-and isolated test targets (empty until F4), the scheduled reconciliation
+numeric GitHub ID, the production-representative workflow, verifier format,
+`environment_specific_settings` exclusions and isolated test targets with
+their subscription and resource groups (empty until F4), the scheduled reconciliation
 (empty until F3), and per environment every reach source and the
 provisioning setting and declared set (empty until F2). Each empty entry
 refuses the step that needs it. CODEOWNERS
@@ -208,9 +210,11 @@ Graph `Application.Read.All` read (as `check_environment.py` does) and hashes
 them canonically. Unreadable or unlisted reach denies `authorization`. The
 audience is fixed at the granularity of assigned groups and principals: it
 covers current and future group members. Federated credential issuers and
-subjects of listed identities are part of the fingerprint where the existing
-Graph read returns them; otherwise the owner's decision lists them and any
-change mismatches.
+subjects of listed identities are in the fingerprint: app registrations
+through the Graph read, the deployment managed identity through a Resource
+Manager read with delivery's existing access. If T001 finds no such read,
+the credentials are unreadable reach and activation stays refused until a
+separately reviewed read grant.
 While an environment is enabled or being enabled, every plan and apply of
 any root (`state`, `bootstrap`, `app_environment`) recomputes it against the
 reference above, and the post-apply check recomputes it once more. Any mismatch, or
@@ -224,8 +228,9 @@ Every root (`state`, `bootstrap`, `app_environment`) shares one concurrency
 group per environment with `queue: max`, so no other repository writer runs
 between the apply-time check and apply and no queued run is cancelled. While the
 checked-in setting is on, or the live setting is on or unreadable,
-`Initialize-Identity.ps1` and `Set-DeploymentFederation.ps1` refuse role,
-assignment and federation changes for that environment. They are guardrails;
+`Initialize-Identity.ps1` refuses role and assignment changes for that
+environment; `Set-DeploymentFederation.ps1` refuses federation changes to
+an identity used by any checked-in environment whose setting is on. They are guardrails;
 delivery's recheck and the F3 reconciliation are the controls. The runbook orders any identity change only
 after a reviewed commit turns that checked-in setting off and its delivery
 is confirmed live. A change to the policy
