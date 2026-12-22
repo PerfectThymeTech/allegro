@@ -318,8 +318,8 @@ re-reviews):
   activation-policy entry before first activation. Per the [Q1 answer](spec.md#session-2026-12-21)
   that workflow may turn recording on only in an isolated test target
   (Constitution VIII), never a checked-in environment. F4 must satisfy the
-  contract's isolated-target, observed-configuration and isolation-evidence
-  interface. #287 builds only the refuse-only gate and its interface. F5 (S2-N5): before
+  contract's isolated-target, observed-configuration, isolation-evidence and
+  endpoint-ownership interface. #287 builds only the refuse-only gate and its interface. F5 (S2-N5): before
   first activation or before anyone else gets write or bypass on `main`,
   a dedicated ruleset PR adds CODEOWNERS entries for the policy file,
   `terraform_delivery.py`, `records_qualification.py` and the identity

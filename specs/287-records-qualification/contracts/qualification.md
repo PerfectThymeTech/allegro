@@ -214,8 +214,12 @@ change. Until then the policy entry is empty and the gate refuses with
   active revision's settings) to an Azure resource ID and confirms that each
   lies in the target's declared subscription and resource groups. It keeps
   the resolved IDs as private evidence and reports only their fingerprint
-  and outcome. Trusted delivery also confirms that none of them is a
-  resource of the activating environment. A missing, unresolved,
+  and outcome. At the verification run and again at the decision's plan,
+  trusted delivery resolves the activating environment's own management,
+  data store, text and live endpoints to resource IDs with its existing
+  state and Resource Manager read, and confirms none lies in the target's
+  declared subscription or resource groups. The two checks together prove
+  the endpoints are disjoint without moving private IDs between them. A missing, unresolved,
   out-of-scope or shared destination refuses with `provenance`. A matching
   performance projection is never isolation evidence.
 - **Measurements.** The same paired workload, arithmetic and limits as the
