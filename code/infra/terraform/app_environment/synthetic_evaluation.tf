@@ -7,6 +7,8 @@ locals {
   evidence    = try(local.evaluation.evidence, {})
   reference   = "(?i)^[a-z0-9][a-z0-9_-]{0,38}$"
   placeholder = "(?i)^(catalog(ue)?([-_].*)?|unknown|none|pending|tbd)$"
+  # The reviewed evaluation model version (FR-006); never upgraded automatically.
+  synthetic_model_version = "2026-09-22"
 
   synthetic_zones = local.evaluating ? {
     model    = [local.zones.openai, local.zones.cognitive, local.zones.ai_services]
@@ -51,7 +53,7 @@ resource "terraform_data" "synthetic_evidence" {
     precondition {
       condition = try(
         local.evidence.model.subscription_id == var.environment.subscription_id &&
-        local.evidence.model.deployment == "gpt-6-luna" && local.evidence.model.version == "2026-09-22" &&
+        local.evidence.model.deployment == "gpt-6-luna" && local.evidence.model.version == local.synthetic_model_version &&
         local.evidence.model.sku == "GlobalStandard" &&
         local.evidence.language.tier == local.evaluation.language_tier && local.evidence.language.language == "en" &&
         local.evidence.handling.processing_region == "swedencentral" &&
@@ -108,7 +110,7 @@ resource "azurerm_cognitive_deployment" "synthetic" {
   model {
     format  = "OpenAI"
     name    = "gpt-6-luna"
-    version = "2026-09-22"
+    version = local.synthetic_model_version
   }
   sku {
     name     = "GlobalStandard"
