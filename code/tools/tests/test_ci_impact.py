@@ -348,6 +348,22 @@ def test_inconsistent_or_restricted_snapshots_force_full(predict, path, value):
     assert selection.buckets == ("full",) and selection.reason == "incomplete"
 
 
+@pytest.mark.parametrize(
+    ("earlier", "later"),
+    [
+        (rename("docs/old.md", "docs/one.md"), rename("docs/old.md", "docs/two.md")),
+        (change("docs/old.md", "removed"), rename("docs/old.md", "docs/two.md")),
+        (rename("docs/old.md", "docs/one.md"), change("docs/old.md")),
+    ],
+)
+def test_snapshot_rejects_rename_path_collisions_across_pages(predict, earlier, later):
+    snapshot = draft_snapshot()
+    snapshot["pages"][0]["files"][1] = earlier
+    snapshot["pages"][1]["files"][0] = later
+    selection = predict(snapshot)
+    assert (selection.buckets, selection.reason) == (("full",), "incomplete")
+
+
 def test_invalid_or_unavailable_page_evidence_cannot_reduce_validation(predict):
     snapshot = draft_snapshot()
     for invalid in (None, {}, [], snapshot | {"error": "unavailable"}, snapshot | {"pages": []}):

@@ -176,10 +176,17 @@ def predict(snapshot: object) -> Selection:
         ):
             return INCOMPLETE
         for item in page["files"]:
-            if not isinstance(item, dict) or not isinstance(item.get("filename"), str):
+            if not isinstance(item, dict) or len(changes) >= count:
                 return INCOMPLETE
-            if item["filename"] in seen or len(changes) >= count:
-                return INCOMPLETE
-            seen.add(item["filename"])
+            keys = (
+                ("filename", "previous_filename")
+                if item.get("status") == "renamed"
+                else ("filename",)
+            )
+            for key in keys:
+                path = item.get(key)
+                if not isinstance(path, str) or path in seen:
+                    return INCOMPLETE
+                seen.add(path)
             changes.append(item)
     return classify(changes, complete=len(changes) == count)

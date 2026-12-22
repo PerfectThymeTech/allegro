@@ -319,7 +319,8 @@ Use the [delivery replay tests](../code/tools/tests/test_ci_delivery.py)
 with `-k shadow` to inspect the synthetic cases. `ci_impact.predict`
 checks that the event, both PR snapshots and every supplied diff page
 describe the same merge-base-to-head change. A changed base or head,
-restricted fork, truncation, duplicate file or missing page selects `full`.
+restricted fork, truncation, missing page or duplicate path on either side
+of a rename (even across pages) selects `full`.
 No diff is fetched. A full fallback is a prediction; an absent producer
 is not. A producer that ran without a selection is a reporting defect.
 
