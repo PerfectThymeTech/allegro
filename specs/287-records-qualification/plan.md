@@ -150,7 +150,8 @@ fails as today, so drift checks keep working while recording is on.
 configurations against the same current state. Refuse activation with `state`
 unless the two plans differ only by the runtime setting changing in place,
 and neither deletes, imports, hits `prevent_destroy`, or creates or grants a
-records resource. This holds for a first activation with an image change, an
+records resource, and unless a runtime-only stop plan (below) lists no
+declared records member. This holds for a first activation with an image change, an
 enabled upgrade or rollback and a redelivery with a new decision. The off
 change is then the emergency stop: never qualified, and never refused for
 audience reasons. When apply was requested and the derived-off plan passes
@@ -175,15 +176,27 @@ set (container, stored procedure, records role definition and one role
 assignment to the runtime's managed identity). CI classifies the commit,
 keeps every check and proves the runtime stays off with no record writes, no
 new ordering fields, no audience change and only the declared set added; a
-commit that also turns recording on is refused. Delivery derives provisioning
-off, creating nothing, unless the set already exists or the activation
+commit that also turns recording on is refused. Delivery creates no declared
+member unless the activation
 owner's separate provisioning decision covers this attempt (Constitution
 VIII: it expands privileges). It refuses with `state` anything outside the
-set, any deletion, any runtime-setting or audience change, and a partly
-existing set without a current decision; with one, it plans only the
-missing declared members, which is the recovery. Provisioning needs no qualification. Until F2 declares a set,
+set, any deletion, any runtime-setting or audience change, and creating a
+declared member without a current decision or while recording is enabled.
+Existence comes from the refreshed plan, not stored state. Provisioning needs no qualification. Until F2 declares a set,
 any records provisioning is refused, so #287 builds and tests this route
 against fixture policies only.
+
+*Stop before recovery (B6).* While an environment is enabled, an incomplete
+declared set must neither block the stop nor be repaired by it. When the full
+derived-off plan acts on a declared member or can't be produced, delivery
+instead applies a runtime-only stop plan (Terraform `-target` on the
+runtime's container app), confirms the stop and ends with `state`. Missing
+members stay absent. Recovery is a new provisioning decision after the
+confirmed stop. This only works if the runtime doesn't depend on the set, so
+the return-to-off proof checks that before activation; #182's runtime
+currently depends on the module that holds it, which F2 must change. See the
+[contract](contracts/qualification.md#provisioning-candidate-fr-003004) and
+[decision](research.md#stop-without-repairing-the-records-set).
 
 **Fixed audience (FR-008, FR-009).** `.github/records-activation.json`,
 owned by @marvinbuss, pins the activation owner's
@@ -267,7 +280,11 @@ assigned, not dynamic, because delivery can't read group types.
 Blockers B1–B3 (infrastructure/delivery) and B1 (security/privacy) are
 resolved above. The `cb02ed0` re-reviews resolved B1–B3 and found B4
 (provisioning route) and B5 (isolated test targets and observed bindings),
-resolved above and in the [contract](contracts/qualification.md). Nonblocking
+resolved above and in the [contract](contracts/qualification.md). The
+`27aecfc` reviews approved security and found runtime B1 (per-pair parity,
+loss, drain and recovery) and B2 (both sides observed), resolved in the
+contract's production-representative section, and delivery B6 (stop with an
+incomplete set), resolved above. Nonblocking
 notes, by review (R runtime, D delivery, S security; R2, D2 and S2 for the
 re-reviews):
 
@@ -302,11 +319,32 @@ re-reviews):
   safely; the runbook says to redeliver to refresh it. D2-N3: the runbook
   explains that a transient read failure on a never-enabled environment
   reports `drift`.
+- **`27aecfc` review notes, recorded for their checkpoints (R3, D3, S3), not
+  built here:**
+  - *F4 review:* the projection names the runtime, data store and model
+    regions separately, plus data store connectivity; the exact role
+    assignments allowed inside the target (its own runtime, management and
+    deployment identities plus the driver); verifier reads use only the
+    target identity; a fixed allowlist for `environment_specific_settings`,
+    with every excluded endpoint or resource name still resolved; the driver's
+    egress is narrow, or ingress is described as defense in depth only; the
+    private evidence store is named.
+  - *T008 review:* delivery's assignment reads cover the activating
+    environment's scopes and below, inherited management-group assignments
+    and Entra app-role assignments.
+  - *F3 review:* the same full fingerprint, a bounded schedule and a separate
+    read-only identity.
+  - *T010 review:* tell a confirmed not-found from a denied or failed read;
+    `Invoke-Az -AllowFailure` returning null is not proof of absence.
+  - *T007 review:* the environment name in native reports is a label, not an
+    observed binding.
 - **Follow-ups (owner @marvinbuss):** F1 (R-N1): the #118 owner adds a #118
   task for the test-only exporter and its contract tests, reviewed by a
   runtime reviewer other than its author, before T007. F2 (D-B1): the #118
   owner separates records provisioning from the runtime setting before any
-  activation; #287 refuses the combined switch meanwhile. F3 (D-N5): a
+  activation, and keeps the runtime free of any reference to or dependency
+  on the declared set, including through a module's `depends_on`; #287
+  refuses the combined switch meanwhile. F3 (D-N5): a
   scheduled read-only audience reconciliation while any environment is
   enabled, before first activation. Activation is refused while its policy
   entry is empty; on a mismatch it notifies the owner and dispatches the
@@ -318,7 +356,8 @@ re-reviews):
   activation-policy entry before first activation. Per the [Q1 answer](spec.md#session-2026-12-21)
   that workflow may turn recording on only in an isolated test target
   (Constitution VIII), never a checked-in environment. F4 must satisfy the
-  contract's isolated-target, observed-configuration, isolation-evidence and
+  contract's isolated-target, observed-configuration (both sides of every
+  pair), per-pair measurement, isolation-evidence and
   endpoint-ownership interface. #287 builds only the refuse-only gate and its interface. F5 (S2-N5): before
   first activation or before anyone else gets write or bypass on `main`,
   a dedicated ruleset PR adds CODEOWNERS entries for the policy file,

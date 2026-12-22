@@ -47,11 +47,37 @@ forever ([delivery re-review B4](https://github.com/PerfectThymeTech/allegro/pul
 
 **Decision:** Treat it like the enabling route. A provisioning candidate
 adds only the set the activation policy declares, with the runtime off and
-the audience unchanged. Delivery derives provisioning off unless the set
-already exists or the owner's separate decision covers the attempt, because
+the audience unchanged. Delivery creates no declared member unless
+the owner's separate decision covers the attempt, because
 the role assignment expands privileges (Constitution VIII). Rejected:
 letting the activation decision provision, which recreates the combined
 switch B1 refused.
+
+## Stop without repairing the records set
+
+If a declared grant disappears while recording is on, the full derived-off
+plan recreates it, which needs a provisioning decision, so a refusal would
+trap the stop ([delivery B6](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7943605225)).
+Turning the provisioning setting off instead plans to destroy the remaining
+members and hits `prevent_destroy`.
+
+**Decision:** While enabled, stop with a plan limited to the runtime
+(`-target`) and leave the set as found; recovery is a later provisioning
+decision. A disposable local rehearsal (Terraform 1.17.1, no cloud, one
+`prevent_destroy` member deleted) confirmed it: the full plan listed the
+missing member as a create, provisioning off failed, and the runtime-only
+plan listed no member, applied one change and left the member absent, and
+the next full plan still showed it missing. When the runtime instead had
+`depends_on` for the module holding the set, the runtime-only plan listed
+every member and planned to recreate the missing one.
+[#182's runtime](https://github.com/PerfectThymeTech/allegro/blob/d758e53f30de6b06092bdccb173afb2cfc8a76c3/code/infra/terraform/app_environment/container_apps.tf)
+has that dependency on `module.data_store` today, so F2 must remove it and
+the return-to-off proof checks it. T008 repeats the cases offline with the
+pinned Terraform version. Targeting is only for this stop: Terraform warns
+against routine use because the plan is deliberately incomplete, and the run
+still ends with `state`. Rejected: recreating the grant during a stop, which
+expands privileges without a decision; and one provisioning input per
+member, which adds interface and still changes grants in place.
 
 ## Bind production-representative results to what ran
 
@@ -67,6 +93,11 @@ entries name the target and verifier; normal delivery refuses the target.
 Require Linux, the deployed image's platform, in all five modes, keeping the
 accepted coverage; this may make F4 harder because failure modes need fault
 injection against real services. Activation keeps the full candidate binding.
+Timing alone could pass while the enabled side loses records or changes
+caller output, and an unread disabled side could run a smaller or different
+deployment and inflate or hide the delta ([runtime B1, B2](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7943593389)).
+So reuse the producer contract's per-pair rules unchanged and observe both
+sides of every pair, allowing only the recording setting to differ.
 
 ## Bind the deployed image, not just the checkout
 

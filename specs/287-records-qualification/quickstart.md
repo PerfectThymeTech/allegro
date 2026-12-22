@@ -33,14 +33,18 @@ interfaces. No cloud credentials, live state, publishing or apply.
    | One turn median at 3,000,001 ns; another at 2,000,000 ns (over the former 1 ms limit) | The first is rejected, the second accepted |
    | Empty production-representative policy entry or unregistered format | Refuse activation with `measurements`; zero enabling effects |
    | No production-representative result, one for another digest or projection, or a run without an approved non-self environment review | Refuse activation with `provenance`; zero enabling effects |
-   | Production-representative result (verifier double) with observed digest serving all traffic, matching projection `v1`, passing isolation evidence and Linux results in all five modes | Gate passes; activation still needs the owner's decision |
+   | Production-representative result (verifier double) with, on both sides of every pair, the candidate's digest serving all traffic and projections `v1` equal except the records setting; passing isolation evidence; and Linux results in all five modes and both boundaries with every per-pair rule met | Gate passes; activation still needs the owner's decision |
    | Same result but echoing inputs without observed values, a projection or digest mismatch, traffic below 100%, a shared state, identity, permit key, data store or endpoint with `int`, a group role assignment, unconfirmed cleanup or a missing mode | Refuse with `provenance` or `measurements`; zero enabling effects |
-   | Matching projection `v1` but an endpoint missing, unresolved, outside the target's scope or owned by `int` at either read | Refuse with `provenance`; projection never proves isolation |
+   | Every timing inside the limits, but one pair with a parity mismatch, losses unequal to reported drops, a healthy loss, failed drain or recovery, or disabled-side record writes | Refuse with `measurements`; zero enabling effects |
+   | Disabled side unread at start or end, on another digest, below 100% traffic, with recording on or with any other projection difference; or a side that changes between its reads | Refuse with `provenance`; zero enabling effects |
+   | Matching projection `v1` but an endpoint missing, unresolved, outside the target's scope or owned by `int` at any read | Refuse with `provenance`; projection never proves isolation |
    | Native report whose measured inputs differ from the candidate, or that carries delivery proof fields | Refuse; the verification run, not the report, binds settings, audience and return-to-off proof |
    | Delivery to a declared isolated test target through a normal route | Refused; only the policy-named workflow may use it |
    | Provisioning candidate creating exactly the declared set, with the owner's provisioning decision | Runtime stays off; only the declared set is created; no qualification needed |
    | Provisioning candidate without a decision; with an extra resource, a deletion, an audience or runtime-setting change; with an empty declared set; or combined with enabling | Derives provisioning off, or refuses with `state`; nothing created |
-   | Partly existing declared set, with and without a provisioning decision | With: plans only the missing members. Without: refuses with `state`; recovery is a new decision |
+   | Enabled, with a declared member missing (including one still in stored state), all missing, or one changed or unreadable; with and without a provisioning decision | Applies only the runtime-only stop plan, confirms the stop, creates nothing in the set and ends with `state` |
+   | Not enabled, same incomplete set | With a new decision on a commit with the setting off: creates only the missing members. Without one, or with a changed member: refuses with `state`; nothing created |
+   | Candidate whose runtime depends on the declared set, so its runtime-only stop plan lists a member | Refuse activation with `state` |
    | Empty F3 reconciliation entry | Refuse activation with `authorization` |
    | Change one sample group, job, digest, revision, policy or target; skip a required check | Reject; no substitution by fixture, tag or old approval |
    | At plan and again before apply: omit a route, authorize only a subset, or change a route without changing its audience label | Deny with zero effects; only exact verified coverage of the full runtime audience can pass |

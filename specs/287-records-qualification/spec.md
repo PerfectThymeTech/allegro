@@ -28,7 +28,13 @@ FR-003, FR-004, FR-008, FR-009 and SC-004 now carry them. The re-reviews of
 [runtime](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930675992),
 [security](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7930743759))
 added a named provisioning route (B4) and checkable isolated test targets
-with observed bindings (B5), now in FR-003, FR-004, FR-008 and FR-009.
+with observed bindings (B5), now in FR-003, FR-004, FR-008 and FR-009. The
+reviews of `27aecfc` approved [security](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7943622769)
+and asked for per-pair parity, loss and both-side evidence in the
+production-representative result ([runtime](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7943593389)
+B1, B2; FR-009) and a stop that works with part of the records set missing
+([delivery](https://github.com/PerfectThymeTech/allegro/pull/291#issuecomment-7943605225)
+B6; FR-004).
 
 ## Clarifications
 
@@ -102,6 +108,8 @@ substituted image or approval for another audience.
   delivers recording off. Other deliveries to that environment still proceed.
 - A candidate whose return to off would delete or ungrant anything cannot be
   activated, even if it qualifies.
+- If part of the declared records set is missing while recording is on, the
+  return to off still proceeds and recreates nothing.
 - Provisioning the records set and activating are separate reviewed commits
   and separate owner decisions; a commit that does both is refused.
 - A production-representative result that only repeats the candidate's
@@ -153,7 +161,11 @@ substituted image or approval for another audience.
   Until a set is declared, refuse any records provisioning. Before
   authorization of activation, prove for the exact candidate that
   returning to off changes only the runtime setting, with no deletion or
-  refused destroy. Otherwise refuse activation. Never refuse that return to off.
+  refused destroy, and doesn't depend on the declared set. Otherwise refuse
+  activation. Never refuse that return to off, even when members of the set
+  are missing or changed: it then turns off only the runtime, leaves the set
+  as found and reports the gap. Restoring missing members is a separate
+  provisioning authorization after the stop is confirmed.
 
 **Enabled-mode qualification and activation**
 
@@ -200,7 +212,8 @@ substituted image or approval for another audience.
   evidence substitutes for that decision. Before authorization, also require
   a passing production-representative qualification of the same image
   digest against the same per-group limits on the deployed (Linux) platform
-  in all five modes. It is a live operation needing its own prior
+  in all five modes and both boundaries, with FR-005's comparison, loss and
+  recovery rules met by every pair. It is a live operation needing its own prior
   authorization and reviews, and it is not an activation: it may turn
   recording on only in an *isolated test target*, never a checked-in
   environment. An isolated test target is declared in the activation policy,
@@ -208,10 +221,12 @@ substituted image or approval for another audience.
   isolation from observed state: nothing shared with any checked-in
   environment, no human or group role assignment, ingress limited to the
   synthetic driver, synthetic data only and cleanup confirmed. The result
-  must report what was observed running there (the digest serving all
+  must report what was observed running there at the start and end of both
+  sides of every pair (the digest serving all
   traffic and the performance-relevant runtime settings), never echoed
-  inputs, and must match the same projection of the candidate. Separately,
-  at both reads, private observed evidence must show that the management,
+  inputs. The sides may differ only in the recording setting, and the enabled
+  side must match the same projection of the candidate. Separately,
+  at every read, private observed evidence must show that the management,
   data store, text and live endpoints it used belong to the isolated
   scope; a matching projection never proves isolation. Missing,
   unverifiable or mismatched evidence refuses activation. Activation itself
@@ -269,7 +284,8 @@ substituted image or approval for another audience.
   any widened audience, refuse a candidate without a proven return to off
   or without a matching production-representative result, refuse
   provisioning outside the declared set or combined with activation, and demonstrate
-  safe recovery to off using the runbook.
+  safe recovery to off using the runbook, including with part of the declared
+  set missing and none of it recreated.
 
 ## Assumptions
 

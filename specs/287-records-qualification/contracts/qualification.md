@@ -89,11 +89,15 @@ No rounding, pooling or rerun selection.
   plan the candidate's enabled and off configurations against the same
   current state; refuse with `state` unless they differ only by the runtime
   setting changing in place and neither deletes, imports, hits
-  `prevent_destroy`, or creates or grants a records resource. When apply was
+  `prevent_destroy`, or creates or grants a records resource, and unless a
+  speculative [runtime-only stop plan](#provisioning-candidate-fr-003004) of
+  the off configuration lists no declared records member, not even as
+  unchanged. When apply was
   requested and the derived-off plan passes the existing plan checks, apply
   it before ending with any refusal code, even if audience resolution failed;
-  otherwise end with the code and no apply. Never refuse that return to off
-  for audience reasons.
+  otherwise end with the code and no apply. While enabled, an incomplete
+  declared set selects the runtime-only stop plan instead of refusing. Never
+  refuse that return to off for audience reasons.
 - An environment is enabled while its runtime's live setting is on, or while
   the most recent `app_environment` apply job that reached `terraform apply`
   recorded on and didn't fully succeed. The live setting is on when the
@@ -183,9 +187,14 @@ change. Until then the policy entry is empty and the gate refuses with
   target's name, state backend or key, GitHub environment, identity,
   subscription and resource group. Only the policy-named workflow may turn
   recording on there.
-- **Observed running configuration.** The verifier reads the target's live
-  state at the start and end of measurement and reports: the active revision,
-  its image digest and traffic weight 100 at both reads, and projection `v1`.
+- **Observed running configuration.** For every pair the verifier reads the
+  target's live state at the start and end of **each side**, enabled and
+  disabled, and reports for each read: the active revision, its image digest
+  and traffic weight, and projection `v1`. Both sides must run the
+  candidate's digest with traffic weight 100, and a side's two reads must be
+  identical. The two sides' projections must be equal except for the records
+  runtime setting, observed on for the enabled side and off for the disabled
+  side. A missing read or any other difference refuses with `provenance`.
   Projection `v1` holds the image digest, region, CPU, memory, minimum and
   maximum replicas, every runtime container setting except those named in the
   policy's `environment_specific_settings` (limited to resource names,
@@ -208,7 +217,7 @@ change. Until then the policy entry is empty and the gate refuses with
   data-plane assignment on its data store, names a target identity, and its
   current and previous permit key hashes differ from the reported target
   thumbprints. Unreadable evidence refuses with `provenance`.
-- **Endpoint ownership, observed at both reads.** Independently of
+- **Endpoint ownership, observed at every read.** Independently of
   projection `v1`, the verifier resolves every endpoint the running target
   uses (management, data store, text model and live model, taken from the
   active revision's settings) to an Azure resource ID and confirms that each
@@ -225,15 +234,23 @@ change. Until then the policy entry is empty and the gate refuses with
 - **Measurements.** The same paired workload, arithmetic and limits as the
   producer contract above, on Linux only (the deployed image's platform),
   in all five modes and both boundaries: 10 groups, five matched pairs each,
-  no pooling or rerun selection. A missing mode or boundary refuses.
+  no pooling or rerun selection. A missing mode or boundary refuses. Every
+  pair also meets the producer contract's per-pair rules, and the result
+  reports their counts and outcomes: ordered event, output, submission and
+  completion parity; mode-specific fault/queue and drain assertions;
+  independently counted logical losses equal to reported drops; zero healthy
+  loss; the expected failure/recovery behavior; and a disabled side with
+  recording absent. A missing or failed outcome refuses with `measurements`,
+  even when every timing is within the limits.
 - **Gate.** Refuse with `measurements` when the policy entry is empty, names
-  a verifier format the repository doesn't contain, or the measurements fail.
+  a verifier format the repository doesn't contain, or any timing or per-pair
+  rule under *Measurements* fails.
   Refuse with `provenance` when no result exists or unless the result comes
   from the protected-main run of the policy-named workflow, that run deployed
   to the target's declared GitHub environment with required reviewers,
   self-review prevented and an approved review (its separate authorization),
-  the observed digest equals the candidate's at both reads, observed
-  projection `v1` equals the same projection derived from the candidate's
+  both sides of every pair pass *Observed running configuration*, the enabled
+  side's projection `v1` equals the same projection derived from the candidate's
   enabled configuration (the speculative enabled plan in the verification
   run, the saved enabling plan at the decision), and every isolation and
   endpoint-ownership check passes. This binding
@@ -252,16 +269,46 @@ change. Until then the policy entry is empty and the gate refuses with
   the runtime setting is off, no record writes or new ordering fields occur,
   no audience source changes, and the only added resources are the declared
   set. A commit that also turns the runtime setting on is refused.
-- **Delivery.** Derive the effective provisioning input: on when the declared
-  set already exists in state, or when a current provisioning decision
-  exists for this delivery attempt; otherwise off, creating nothing. For a
-  partly existing set, a current provisioning decision plans only the missing
-  declared members and nothing else; without one, refuse with `state`, and
-  the recovery is a new provisioning decision. A provisioning decision is the
+- **Existence.** Judge each declared member from the refreshed full plan,
+  never from stored state alone: no action means it exists, a create means
+  it is *missing*, and an update or replacement means it is *changed*. The
+  set is *complete* when every member exists, otherwise *incomplete*.
+- **Delivery.** Derive the provisioning input on when stored state records
+  any declared member, so that no plan destroys the set, or when a current
+  provisioning decision covers this attempt; otherwise off, creating
+  nothing. The input alone never authorizes a create. A *provisioning plan*
+  is one that creates a declared member; an ordinary delivery or stop with a
+  complete set isn't one. It needs a current provisioning decision and an
+  environment that isn't enabled, and creates only the missing members. A
+  provisioning decision is the
   activation owner's separate protected dispatch selecting provisioning for
   that environment, checked like an activation decision (numeric actor ID,
   original event, first attempt, bound to the saved plan, no replay). Refuse
-  with `state` a provisioning plan that creates anything outside the declared
-  set, deletes anything, changes the runtime setting or any audience source,
-  or comes from a commit that also enables recording. Provisioning needs no
-  qualification; removing the set is separately authorized reconciliation.
+  with `state` a provisioning plan without that decision, or one that creates
+  anything outside the declared set, updates, replaces or deletes a declared
+  member, deletes anything else, changes the runtime setting or any audience
+  source, or comes from a commit that also enables recording. Provisioning
+  needs no qualification; removing the set or correcting a changed member is
+  separately authorized reconciliation.
+- **Stop with an incomplete set.** While the environment is enabled, the
+  return to off comes before provisioning, and no provisioning decision
+  applies: one supplied is spent and creates nothing. If the full derived-off
+  plan acts on any declared member, or Terraform can't produce it (for
+  example, a member is unreadable), delivery discards it and saves a
+  *runtime-only stop plan*: the same derived-off inputs, limited with
+  Terraform's `-target` to the runtime's container app and what it depends
+  on. That plan must pass the existing plan checks, turn the runtime setting
+  off or find it off, and list no declared member. With apply requested,
+  delivery applies it, runs the usual post-apply stop check and then ends
+  with `state`, so the incomplete set stays visible. Missing members stay
+  absent and changed ones stay as they are; nothing in the set is created,
+  granted, imported or repaired. A plan-only run ends with `state` and
+  applies nothing.
+- **Recovery is separate.** Once that stop is confirmed, restoring missing
+  members takes a new provisioning decision on a reviewed commit whose
+  runtime setting is off. Without one, a delivery that would create or change
+  a declared member refuses with `state`; recording is already off.
+- **Runtime independence.** The runtime's configuration must not reference or
+  depend on the declared set, directly or through a module (F2). Otherwise
+  the runtime-only plan would recreate a missing grant. The return-to-off
+  proof checks this before activation.
