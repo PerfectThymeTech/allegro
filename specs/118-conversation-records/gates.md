@@ -15,8 +15,8 @@ implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
-review_rounds: 35
-updated: 2026-12-21
+review_rounds: 36
+updated: 2026-12-22
 ---
 
 # Gate ledger: 118-conversation-records
@@ -202,3 +202,4 @@ on the human's behalf.
 - 2026-12-21 — review round 34: 0 applied, 0 rejected, 2 escalated (r5009290662: cold-replica model-status freshness; r5009290720: terminal snapshot guard; triage round limit reached)
 - 2026-12-22 — T065 requalification under 3 ms is blocked, not passed. Linux: Native checks at 71990398 (job 157187515804) and 6d641ea4 (157198003715) were cancelled about 12 to 14 minutes in, when triage ledger pushes for rounds 33 and 34 superseded the head, before the latency suite reported. Windows: dispatched Windows validation 50920228357 at 71990398 stopped in the check step on the pre-existing test_hung_renderer_releases_its_profile_before_reporting failure, which also fails nightly on main (50763453989, 50599278194), so its test step never ran. Local Windows rerun pinned to the first 12 processors: turn medians healthy 1.875, delayed 20.1465, failed -1.6805, recovering -18.8161, overloaded 7.013 ms (spreads 77.9, 78.5, 151.9, 110.5, 38.7); frame medians 0.0574 or below. The failing modes changed between local runs, so this workstation cannot resolve 3 ms. No threshold or methodology change.
 - 2026-12-21 — review round 35: 0 applied, 0 rejected, 3 escalated (triage round limit reached; r5009405468: runtime admission clock differs from store write clock; r5009405524: idle deadline differs from retention expiry; r5009538543: existing terminal submission guard)
+- 2026-12-22 — review round 36: 0 applied, 0 rejected, 4 escalated
