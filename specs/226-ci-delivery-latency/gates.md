@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 0
-review_rounds: 14
+review_rounds: 15
 updated: 2026-12-22
 ---
 
@@ -304,3 +304,4 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-21 — review round 12: 3 applied (verified existing fixes), 0 rejected, 3 escalated. On aa5f3a0a672d, 13 targeted offline delivery regressions passed for E4999012431, E4999012491 and E5006115018; no source or test inputs changed. Round limit reached for three new findings (r5009293227, r5009293260, r5009293315): malformed artifact metadata and two stale PR description statements.
 - 2026-12-22 — review round 13: 3 applied (one fix, two verified PR description edits), 0 rejected, 0 escalated. E5009293227: reject missing, null and non-object reporting metadata via the fixed archive error before reading content; 8 of 12 new cases failed before the fix. Final patch: 261 delivery/observer tests, 8 provenance/trigger checks and affected lint, format, whitespace and module checks passed. E5009293260 and E5009293315: verified the maintainer’s PR description against the offline tooling diff, the approved plan and the unchanged ready_for_review trigger. No workflow changes or gates reopened.
 - 2026-12-22 — review round 14: 0 applied, 0 rejected, 3 escalated (triage round limit reached; r5014207221 reader response bound, r5014207281 run conclusion eligibility, r5014207357 duplicate rename paths). No implementation changes.
+- 2026-12-22 — review round 15: 3 applied, 0 rejected, 0 escalated. Maintainer decisions r5024461641, r5024461640 and r5024461639: reject oversized offline responses before caching, exclude non-signal conclusions from Project and required-result latency without dropping demand or first failure, and fall back to full for ambiguous rename paths. Nine new cases reproduced the defects; on the matching patch 268 replay, impact and policy tests passed, with Ruff, strict module reachability and Markdown/local-link checks passing. No workflow changes or gates reopened.
