@@ -1,10 +1,13 @@
 """The Channels page of the v2 shell in a real browser: sections, voice cards and publishing."""
 
+import re
+
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
 from tests.browser.test_settings_page import client, open_page
+from tests.browser.test_theme import contrast
 
 pytestmark = pytest.mark.browser
 
@@ -42,6 +45,23 @@ def channels(browser: Browser, service):
     context, page = open_page(browser, service, next(service["unused"]), "/channels")
     yield page
     context.close()
+
+
+# The colours as painted: every ancestor's background from the root down, then the property.
+PAINTED = """(element, property) => {
+  const context = Object.assign(document.createElement('canvas'), {width: 1, height: 1})
+    .getContext('2d', {willReadFrequently: true});
+  const paint = (colour) => {
+    context.fillStyle = colour;
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  };
+  const layers = [];
+  for (let node = element; node; node = node.parentElement) layers.unshift(node);
+  let background = paint('white');
+  for (const node of layers) background = paint(getComputedStyle(node).backgroundColor);
+  return [background, paint(getComputedStyle(element)[property])];
+}"""
 
 
 def active(host: dict) -> dict:
@@ -259,3 +279,29 @@ def test_unreachable_service_makes_every_section_read_only(browser: Browser, ser
         expect(changes(page)).to_have_count(0)
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme: str) -> None:
+    """SC-003: marks and the selected card stand out, and nothing scrolls sideways."""
+    page = channels
+    page.emulate_media(color_scheme=theme)
+    page.evaluate("theme => localStorage.setItem('theme', theme)", theme)
+    page.reload()
+    card = page.locator("label", has=page.get_by_role("radio", name="Brise"))
+    card.click()
+    expect(page.get_by_role("radio", name="Brise")).to_be_checked()
+    expect(page.locator("html")).to_have_class(re.compile(rf"\b{theme}\b"))
+    page.wait_for_timeout(300)
+    mark = changes(group(page, "Voice"))
+    assert contrast(*mark.evaluate(PAINTED, "color")) >= 4.5
+    assert contrast(*card.evaluate(PAINTED, "borderTopColor")) >= 3
+    for width in (1180, 360):
+        page.set_viewport_size({"width": width, "height": 900})
+        for name in ("Voice", "Text", "Handovers", "Service"):
+            section(page, name).click()
+            expect(section(page, name)).to_have_attribute("aria-current", "true")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
+                name,
+                width,
+            )

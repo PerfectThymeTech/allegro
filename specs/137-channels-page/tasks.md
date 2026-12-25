@@ -18,7 +18,7 @@ the PR, never here.
 
 ## Phase 3: Look and access
 
-- [ ] T004 Check every section in both themes (FR-008, SC-003). First extend `code/management/tests/browser/test_channels_page.py` for names, states, contrast of change marks and selected cards, and no sideways scrolling at 1180 px and 360 px, then fix what it finds in `code/management/management_app/pages/channels.py`. Compare the page with the images in #137 in a browser.
+- [X] T004 Check every section in both themes (FR-008, SC-003). First extend `code/management/tests/browser/test_channels_page.py` for names, states, contrast of change marks and selected cards, and no sideways scrolling at 1180 px and 360 px, then fix what it finds in `code/management/management_app/pages/channels.py`. Compare the page with the images in #137 in a browser.
   Check: `pytest tests/browser/test_channels_page.py` and `ci.py check` (quickstart 2 and 3) pass.
 
 ## Dependencies
