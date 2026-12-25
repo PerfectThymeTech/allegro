@@ -11,7 +11,7 @@ analyze_passes: 8
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -180,3 +180,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-25 — harness 2.0.0 migration: gates reopened for the sdd-scope record; finished tasks stay ticked
 - 2026-12-25 — analyze pass 8: no findings; specification intent, contract, model and task wording match the clean pass 7, and the new evidence labels match the shipped dialog and its keyboard test. Agent decisions: none
 - 2026-12-25 — Approval: [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-8075211934) approved implementation at f7b03274 on the harness 2.0.0 record (track high-risk), after clean analysis pass 8. It covers the scope facts in spec.md and the two secret-scan allowlist comments. Not included: shipped entry points, permissions, retention, live data, deployment or activation. Recorded under the user's standing instruction of 2026-12-25.
+- 2026-12-25 — T021: verify_docs.py validated every document's links and fragments, and all 7 diagrams in the four FR-009 documents rendered; no documentation change was needed. The trace of a revoked owner's pending receipt holds: host delivery, or an at_risk alert, with no proof claimed after deletion. Foundation CI run 51840128955 at f7b03274 failed two test-only checks, one order dependent and one location dependent; both are corrected in a063cae3

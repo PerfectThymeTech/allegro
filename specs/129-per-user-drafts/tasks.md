@@ -181,7 +181,7 @@ without a runbook row.
   - User reads do no cross-owner work, and their responses keep the same shape and owner data, excluding the fresh `operation` value.
   - Alerts contain no content, actor, owner or operation.
   - Operation counts are unchanged while drafts are disabled.
-- [ ] T021 [P] Check the FR-009 documentation that T017–T019 shipped, in `docs/security.md`, `docs/runbooks/configuration-updates.md`, `docs/configuration-guide.md` and `docs/testing.md` (SC-006). Fix only broken links, fragments or diagrams. The global cap stays described as a known availability trade-off, as decided by the security review and approval, not as an accepted risk.
+- [X] T021 [P] Check the FR-009 documentation that T017–T019 shipped, in `docs/security.md`, `docs/runbooks/configuration-updates.md`, `docs/configuration-guide.md` and `docs/testing.md` (SC-006). Fix only broken links, fragments or diagrams. The global cap stays described as a known availability trade-off, as decided by the security review and approval, not as an accepted risk.
 
   **Docs**: links and fragments resolve and diagrams render. Trace a revoked owner's pending receipt to its delivery or to an `at_risk` alert, with no proof claimed after deletion.
 
