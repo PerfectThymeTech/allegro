@@ -351,9 +351,10 @@ def reverted(repository):
     return introduction
 
 
-def candidate_checkout(repository, base, head, tree="HEAD^{tree}"):
+def candidate_checkout(repository, base, head, tree="HEAD^{tree}", extra=()):
+    parents = [arg for parent in (base, head, *extra) for arg in ("-p", parent)]
     merge = run(
-        repository, "git", "commit-tree", oid(repository, tree), "-p", base, "-p", head, "-m", "PR"
+        repository, "git", "commit-tree", oid(repository, tree), *parents, "-m", "PR"
     ).stdout.strip()
     run(repository, "git", "update-ref", "refs/heads/test-merge", merge)
     work = repository.parent / "candidate"
@@ -610,6 +611,57 @@ def test_candidate_binds_event_to_actual_checkout_and_both_parents(repository):
     push = {"GITHUB_EVENT_NAME": "push", "GITHUB_SHA": merge, "GITHUB_REF": "refs/heads/main"}
     candidate(work, push)
     assert "publication_input_invalid" in candidate(work, push | {"GITHUB_SHA": head}, 1)
+
+
+@pytest.mark.parametrize("event_name", ["pull_request", "workflow_dispatch"])
+@pytest.mark.parametrize("private", [None, "main", "pull", "merge"])
+def test_candidate_scans_from_moved_base(repository, event_name, private):
+    recorded = oid(repository)
+    run(repository, "git", "checkout", "-b", "pull")
+    introduction = reverted(repository) if private == "pull" else None
+    run(repository, "git", "commit", "--allow-empty", "-m", "Pull request")
+    head = oid(repository)
+    run(repository, "git", "checkout", "main")
+    if private == "main":
+        reverted(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Main moved")
+    moved = oid(repository)
+    tree = "HEAD^{tree}"
+    if private == "merge":
+        (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+        run(repository, "git", "add", str(LOCK))
+        tree = run(repository, "git", "write-tree").stdout.strip()
+    work, event = candidate_checkout(repository, moved, head, tree)
+    if private == "merge":
+        introduction = event["GITHUB_SHA"]
+    event["PUBLICATION_BASE"] = recorded
+    if event_name == "workflow_dispatch":
+        event.update(
+            GITHUB_EVENT_NAME=event_name, PUBLICATION_MERGE=event["GITHUB_SHA"], GITHUB_SHA=head
+        )
+    error = candidate(work, event, int(private is not None))
+    if private == "main":
+        # Full ancestry still fails, but no commit is attributed to the pull request.
+        assert error.strip() == FULL_HISTORY_DIAGNOSTIC
+    elif private:
+        assert f"publication_history_contains_private_origin: {introduction} " in error
+
+
+@pytest.mark.parametrize("case", ["older", "sibling", "octopus"])
+def test_candidate_refuses_first_parent_outside_recorded_base(repository, case):
+    older = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Recorded base")
+    recorded = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Pull request")
+    head = oid(repository)
+    sibling = run(
+        repository, "git", "commit-tree", "HEAD^{tree}", "-p", older, "-m", "Sibling"
+    ).stdout.strip()
+    first = {"older": older, "sibling": sibling, "octopus": recorded}[case]
+    extra = [sibling] if case == "octopus" else []
+    work, event = candidate_checkout(repository, first, head, extra=extra)
+    event["PUBLICATION_BASE"] = recorded
+    assert "publication_input_invalid" in candidate(work, event, 1)
 
 
 @pytest.mark.parametrize("missing", ["shallow", "ancestor", "blob"])
