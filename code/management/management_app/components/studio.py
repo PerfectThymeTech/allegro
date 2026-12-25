@@ -111,7 +111,7 @@ function StudioNode({id, data, selected}) {
 }
 const studioNodeTypes = {studio: StudioNode};
 const studioFit = {
-    padding: {top: "128px", right: "24px", bottom: "24px", left: "24px"}, maxZoom: 1
+    padding: {top: "144px", right: "24px", bottom: "24px", left: "24px"}, maxZoom: 1
 };
 const studioEdge = (edge, nodes) => {
     const line = studioLines[edge.data.kind];

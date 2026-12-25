@@ -64,3 +64,4 @@ on the human's behalf.
 - 2026-12-25 — legend capped at 480 px so it stays a compact box at the top right (Q1 A); it covers no canvas item at 1600, 1440, 1280, 960 and 800 px in either theme; main merged. Still waiting for the maintainer's personal confirmation before convergence
 - 2026-12-25 — confirmed by @marvinbuss: P136-C1 Q1 A, Q2 B, Q3 A, Q4 A and P136-A1 Q5 A for the plan at 9cadfa67 (https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8077641293; Copilot posted the comment on his instruction after he approved its exact text). The wait is over
 - 2026-12-25 — scope reassessed before convergence: issue #136 unchanged since the spec, spec.md and plan.md identical to 9cadfa67, tasks.md differs only in ticks, diff within the approved scope
+- 2026-12-25 — convergence comparison: on short windows the open legend could touch the top cards; the canvas now leaves 144 px above them (checked at 1440x480, 1440x560, 1600x640 and 1024x600)
