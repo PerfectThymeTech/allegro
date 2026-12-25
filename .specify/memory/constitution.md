@@ -179,9 +179,9 @@ planned deferrals. Record the approved revision, decisions and approver in `gate
 material clarification and analysis questions with recommendations; a person MAY answer and
 approve the resulting intent in one response. A person MUST answer every question in the first
 clarification round and decide every CRITICAL and HIGH analysis finding and how to deliver a
-plan that is too large for one review. Apart from the agent decisions below, agents MUST NOT
-answer for people, approve or infer consent. Before approval, resolve blocking ambiguity and
-fix CRITICAL and HIGH analysis findings. Only a person may accept a LOW or MEDIUM risk, with a
+plan that is too large for one review. Apart from the agent and delegated decisions below, agents
+MUST NOT answer for people, approve or infer consent. Before approval, resolve blocking ambiguity
+and fix CRITICAL and HIGH analysis findings. Only a person may accept a LOW or MEDIUM risk, with a
 reason. Apply XIV to other nonblocking findings.
 
 **Agent decisions.** After the first clarification round, an agent MAY settle a remaining
@@ -192,12 +192,23 @@ recommendation it can defend; or when a finding comes back after its fix. The ap
 MUST list every agent decision. Approving confirms them, and the person can overturn any of them
 instead.
 
+**Delegated decisions.** A maintainer MAY give a written standing instruction that lets Copilot
+take its recommended option in a person's place. It can cover clarification answers, intent and
+plan approvals, decisions on analysis and review findings (including escalated threads),
+assessment verdicts, lifting holds, and merging. The instruction MUST be linkable and name what it
+covers. The maintainer can revoke it, or overturn any single decision, at any time. A decision it
+covers meets the rules here that require a person's decision. Record it as decided by Copilot under
+that instruction, with the link, never as made by the person. An instruction never covers live Azure
+provisioning, deployment, activation or release, or skipping required checks or independent
+reviews. Without an instruction, the other rules apply unchanged.
+
 Reuse approval for implementation details, technical corrections, task sequencing and
 editorial fixes within those bounds. Cite the decision and relevant evidence, not another
 sign-off. Changes to approved intent, risk acceptance, privacy, privileges, safety, material
 cost or external commitments MUST return to a human before affected work proceeds. Reopen
-only those decisions and their dependencies. Only a human may accept an assessment verdict
-or merge a PR. Intent approval does not authorize deployment, activation or release.
+only those decisions and their dependencies. Only a human, or Copilot under a
+standing instruction, may accept an assessment verdict or merge a PR. Intent approval does not
+authorize deployment, activation or release.
 
 ### XII. Retired (merged into IX)
 
@@ -326,7 +337,7 @@ human decisions and execution limits still apply.
 | --- | --- |
 | Implementation | Approve bounded intent once (XI). Cover applicable feasibility, call targets, contracts, risks, tests and recovery at the depth required by X. Complete domain reviews or explicitly approve X's limited deferral. |
 | Routine publication | Enforce XV's scans, provenance, integrity, immutable artifact writes and holds. No additional approval, including for a disabled increment. |
-| Merge | Prove correctness, regression coverage, safe defaults and any claimed inactivity (IX, X, XIII). Pass affected builds, type checks and lint, security, secret and dependency scans, applicable policy and Terraform checks, all required CI including `SDD gates`, and independent code and spec reviews (XIV). Clear blockers and check publication triggers (XV). Human merge MUST NOT activate unqualified behavior. |
+| Merge | Prove correctness, regression coverage, safe defaults and any claimed inactivity (IX, X, XIII). Pass affected builds, type checks and lint, security, secret and dependency scans, applicable policy and Terraform checks, all required CI including `SDD gates`, and independent code and spec reviews (XIV). Clear blockers and check publication triggers (XV). Merging MUST NOT activate unqualified behavior. |
 | Routine development plan / apply | One authorized maintainer invocation under VIII covers both steps, including isolated pre-merge PR testing. Bind the plan to the target and revision; record the result and any recovery or cleanup afterward. |
 | All other Terraform plan / apply | An environment reviewer other than the run author approves planning, then reviews the exact plan, impact, cost and recovery before separately approving apply. Apply only that verified plan; changes require fresh review. Verify deployed state afterward. |
 | First activation or affected live operation, whichever comes first | For a deferral (X), complete all deferred reviews and resolve findings before activating or undertaking affected live planning, provisioning, deployment or qualification. Obtain separate human authorization for the action. Neither distribution alone (XV) nor an isolated test outside the deferred capability (X) triggers this gate. |
@@ -351,8 +362,10 @@ approvals and evidence; do not rewrite plans just to change format. For a change
 who owns it and when it is due. Update affected artifacts and the ledger, and obtain human
 approval of the delta and dependent decisions (XI). Deferral is not completion.
 
-This amendment grants no retroactive waiver or operational permission. Hold owners alone
-may lift explicit holds. Until separately changed, comply with all existing harness, artifact,
-gate reset, review, CI, GitHub and environment requirements, even where stricter.
+This amendment grants no retroactive waiver or operational permission. Only hold owners, or
+Copilot under a standing instruction (XI), may lift explicit holds. Until separately changed,
+comply with all existing harness, artifact, gate reset, review, CI, GitHub and environment
+requirements, even where stricter. Where they ask for a person's decision, a delegated decision
+(XI) meets them.
 
-**Version**: 8.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-25
+**Version**: 9.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-25
