@@ -6,7 +6,7 @@ never here.
 
 ## Phase 1: Foundation — comparison
 
-- [ ] T001 Compare two revisions (FR-005, SC-002). First add `code/management/tests/unit/test_revision_changes.py`, then the pure titles and changes in `code/management/management_app/services/revision_changes.py` as [data](data-model.md) defines `Row.title` and `Change`: every kind, changed, added and removed objects, names instead of identifiers, defaults, context gaps and ignored layout.
+- [X] T001 Compare two revisions (FR-005, SC-002). First add `code/management/tests/unit/test_revision_changes.py`, then the pure titles and changes in `code/management/management_app/services/revision_changes.py` as [data](data-model.md) defines `Row.title` and `Change`: every kind, changed, added and removed objects, names instead of identifiers, defaults, context gaps and ignored layout.
   Check: the quickstart unit test and `ci.py quick` pass; each kind of publishable edit gives a change and equal content gives none.
 
 ## Phase 2: US1 — see what is live and what came before (P1)

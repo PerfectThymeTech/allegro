@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-25 — analyze passed after 1 pass(es) on a4be2f6e with no findings; waiting for approval
 - 2026-12-25 — approved for implementation by @marvinbuss on a2bd6128 (design a4be2f6e): PR 321 comment 8075581994
 - 2026-12-25 — scope compared with issue 138 and the approved design: unchanged; implement session: T001-T006, all tasks in one local session as the maintainer's coordinator instructed
+- 2026-12-25 — T001: 22 comparison tests pass; ci.py quick has only the local symlink-privilege failure in test_start.py (WinError 1314), which predates the change

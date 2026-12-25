@@ -1,0 +1,208 @@
+"""Titles and changes of configuration revisions."""
+
+import copy
+
+import pytest
+
+from management_app.models.configuration import ConfigurationGraph
+from management_app.services.revision_changes import compare, revision_row
+
+
+def changes(before, after):
+    return [(item["kind"], item["title"], item["summary"]) for item in compare(before, after)]
+
+
+def stamped(graph, *agents, number=12):
+    return {
+        **graph,
+        "id": f"revision-{number}",
+        "revisionNumber": number,
+        "createdAt": "2026-12-02T09:14:00Z",
+        "createdBy": "actor-secret",
+        "publication": {
+            "publishedByName": "System Administrator",
+            "agentStamps": {
+                agent["agentId"]: {"revisionNumber": number if agent["agentId"] in agents else 1}
+                for agent in graph["agents"]
+            },
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("agents", "title"),
+    [
+        ((), "Configuration update"),
+        (("agent-alpha",), "agent-alpha"),
+        (("agent-alpha", "agent-beta"), "agent-alpha and agent-beta"),
+        (("agent-welcome", "agent-alpha", "agent-beta"), "agent-welcome and 2 more"),
+    ],
+)
+def test_row_names_the_agents_that_the_revision_changed(configuration_graph, agents, title):
+    assert revision_row(stamped(configuration_graph, *agents), "revision-12") == {
+        "id": "revision-12",
+        "number": 12,
+        "publishedAt": "2026-12-02T09:14:00Z",
+        "author": "System Administrator",
+        "title": title,
+        "live": True,
+    }
+
+
+def test_row_without_a_publication_record_never_shows_the_account(configuration_graph):
+    revision = stamped(configuration_graph)
+    del revision["publication"]
+    row = revision_row(revision, "revision-13")
+    assert (row["author"], row["title"], row["live"]) == ("", "Configuration update", False)
+    assert "actor-secret" not in str(row)
+    first = stamped(configuration_graph, "agent-alpha", number=1)
+    assert revision_row(first, "revision-13")["title"] == "First revision"
+
+
+def edited(graph, path, value):
+    result = copy.deepcopy(graph)
+    *parents, last = path
+    target = result
+    for key in parents:
+        target = target[key]
+    if value is None:
+        del target[last]
+    else:
+        target[last] = value
+    return result
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "expected"),
+    [
+        (("agents", 3, "prompt"), "New", ("Agent", "agent-alpha · Prompt", "Changed")),
+        (("agents", 3, "name"), "Billing", ("Agent", "Billing · Name", "Changed")),
+        (("agents", 3, "textAddition"), "Hi", ("Agent", "agent-alpha · Text addition", "Changed")),
+        (
+            ("agents", 3, "capabilityAssignments"),
+            [],
+            ("Agent", "agent-alpha · Capability assignments", "Changed"),
+        ),
+        (("agents", 4), None, ("Agent", "agent-beta", "Removed")),
+        (
+            ("communities", 0, "entryAgentId"),
+            "agent-beta",
+            ("Community", "alpha · Entry agent", "Changed"),
+        ),
+        (("communities", 0, "routable"), False, ("Community", "alpha · Routable", "Changed")),
+        (
+            ("relationships",),
+            [
+                {
+                    "relationshipId": "one",
+                    "sourceAgentId": "agent-alpha",
+                    "targetAgentId": "agent-beta",
+                    "allowedContextFields": [],
+                }
+            ],
+            ("Handover", "agent-alpha → agent-beta", "Added"),
+        ),
+        (
+            ("communityConnections",),
+            [
+                {
+                    "connectionId": "one",
+                    "sourceCommunityId": "community-alpha",
+                    "targetCommunityId": "community-beta",
+                    "allowedContextFields": [],
+                }
+            ],
+            ("Handover", "alpha → beta", "Added"),
+        ),
+        (("tools", 0, "enabled"), False, ("Tool", "Public lookup · Enabled", "Changed")),
+        (
+            ("mcpConnections", 0, "enabled"),
+            False,
+            ("Tool", "Reviewed connection · Enabled", "Changed"),
+        ),
+        (
+            ("conversationSettings",),
+            {"voiceInstructions": "Speak slowly"},
+            ("Channel", "Voice instructions", "Changed"),
+        ),
+    ],
+)
+def test_every_kind_of_edit_is_one_change(capability_graph, path, value, expected):
+    after = edited(capability_graph, path, value)
+    assert changes(capability_graph, after) == [expected]
+    assert compare(after, copy.deepcopy(after)) == []
+
+
+def test_every_configurable_section_is_compared(capability_graph):
+    """A new section of the graph must be added to the comparison or excluded here on purpose."""
+    from management_app.services.revision_changes import SECTIONS
+
+    compared = {section for _, section, _ in SECTIONS} | {"conversationSettings"}
+    fields = {field.alias or name for name, field in ConfigurationGraph.model_fields.items()}
+    assert fields - compared == {"schemaVersion", "layout"}
+
+
+def test_values_read_as_an_editor_sees_them(capability_graph):
+    before = capability_graph
+    del before["communities"][0]["routable"]
+    after = copy.deepcopy(before)
+    after["communities"][0]["routable"] = True
+    after["layout"] = {"communities": [{"nodeId": "alpha", "x": 1, "y": 1}]}
+    assert compare(before, after) == []
+
+    after["agents"][3]["enabled"] = False
+    after["agents"][3]["communityId"] = None
+    after["conversationSettings"] = {"idleTimeoutSeconds": 45, "quietHandover": True}
+    texts = {
+        item["title"]: [line["text"] for line in item["lines"]] for item in compare(before, after)
+    }
+    assert texts == {
+        "agent-alpha · Community": ["alpha", "None"],
+        "agent-alpha · Enabled": ["Yes", "No"],
+        "Idle timeout": ["Default", "45 s"],
+        "Quiet handover": ["Default", "Yes"],
+    }
+
+
+def test_added_objects_list_their_fields_by_name(configuration_graph):
+    before = copy.deepcopy(configuration_graph)
+    added = before["agents"].pop(3)
+    added["prompt"] = "One\nTwo"
+    after = copy.deepcopy(before)
+    after["agents"].insert(3, added)
+    (change,) = compare(before, after)
+    texts = [line["text"] for line in change["lines"]]
+    assert change["added"] == len(texts) and change["removed"] == 0
+    assert "Community: alpha" in texts
+    assert texts[texts.index("Prompt:") + 1 :][:2] == ["One", "Two"]
+
+
+def test_lines_are_numbered_with_gaps_for_unchanged_text(configuration_graph):
+    before, after = copy.deepcopy(configuration_graph), copy.deepcopy(configuration_graph)
+    lines = [f"Line {number}" for number in range(1, 21)]
+    before["agents"][3]["prompt"] = "\n".join(lines)
+    lines[9] = "Changed"
+    after["agents"][3]["prompt"] = "\n".join(lines)
+    (change,) = compare(before, after)
+    assert (change["added"], change["removed"]) == (1, 1)
+    assert [(line["kind"], line["old"], line["new"], line["text"]) for line in change["lines"]] == [
+        ("gap", None, None, "6 unchanged lines"),
+        ("unchanged", 7, 7, "Line 7"),
+        ("unchanged", 8, 8, "Line 8"),
+        ("unchanged", 9, 9, "Line 9"),
+        ("removed", 10, None, "Line 10"),
+        ("added", None, 10, "Changed"),
+        ("unchanged", 11, 11, "Line 11"),
+        ("unchanged", 12, 12, "Line 12"),
+        ("unchanged", 13, 13, "Line 13"),
+        ("gap", None, None, "7 unchanged lines"),
+    ]
+
+
+def test_a_swap_between_objects_of_the_same_name_is_still_visible(configuration_graph):
+    before = configuration_graph
+    before["communities"][1]["name"] = "alpha"
+    after = copy.deepcopy(before)
+    after["agents"][3]["communityId"] = "community-beta"
+    (change,) = compare(before, after)
+    assert [line["text"] for line in change["lines"]] == ["community-alpha", "community-beta"]
