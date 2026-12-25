@@ -2,7 +2,7 @@
 feature: 137-channels-page
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval: #137
@@ -26,3 +26,5 @@ service is unreachable, values that are not stored show as unknown.
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them) |
+
+**Answer:** A ([recorded for @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/320#issuecomment-8075649855)), for design bd5d725.
