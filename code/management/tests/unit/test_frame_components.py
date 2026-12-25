@@ -541,3 +541,33 @@ def test_theme_toggle_sits_directly_before_the_profile_trigger():
     assert "CallerSessionGate" in children[index] and '"allowed"' in children[index]
     assert "open-profile" in children[index + 1]
     assert all("open-profile" not in child for child in children[: index + 1])
+
+
+def test_a_fault_in_the_v2_canvas_data_cannot_reach_the_legacy_editor(
+    monkeypatch, configuration_graph
+):
+    import reflex as rx
+
+    from management_app.pages.studio import StudioState
+    from management_app.services import graph_view
+    from management_app.state.configuration_editor import ConfigurationEditorState
+    from management_app.state.editor_draft import EditorDraft
+
+    def values(cls):
+        root = rx.State(_reflex_internal_init=True)
+        state = root.get_substate(cls.get_full_name().split("."))
+        state._draft = EditorDraft.from_revision(configuration_graph, '"etag-one"')
+        state.authorized = True
+        return state
+
+    studio = values(StudioState)
+    assert all(node["data"]["card"] for node in studio.studio_nodes) and studio.studio_paths
+    assert not {"studio_nodes", "studio_paths"} & set(ConfigurationEditorState.computed_vars)
+
+    def broken(graph):
+        raise RuntimeError("synthetic")
+
+    monkeypatch.setattr(graph_view, "cards", broken)
+    monkeypatch.setattr(graph_view, "paths", broken)
+    legacy = values(ConfigurationEditorState)
+    assert legacy.graph_nodes and legacy.graph_edges

@@ -6,7 +6,7 @@ item, or "Add a community" and Tools when nothing is selected. All panels, rules
 those of the legacy page (`community_agent.py`).
 """
 
-from typing import cast
+from typing import Any, cast
 
 import reflex as rx
 
@@ -24,7 +24,9 @@ from management_app.pages.community_agent import (
     settings_panel,
 )
 from management_app.pages.tools import tools
+from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.state.configuration_editor import node_id
 from management_app.theme import var
 
 PAGE_CSS = f"""
@@ -61,11 +63,49 @@ PAGE_CSS = f"""
 """
 
 
-class StudioState(rx.State):
-    """Which side panels of this tab are open."""
+class StudioState(Editor):
+    """The canvas data and the open side panels of the v2 page.
+
+    The legacy console never imports this module, so a fault here can't reach its editor.
+    """
 
     outline_open: bool = False
     drawer_open: bool = False
+
+    @rx.var(cache=False)
+    def studio_nodes(self) -> list[dict[str, Any]]:
+        """The nodes of the editor with the content of their cards."""
+        if not self.authorized or self._draft is None:
+            return []
+        cards = graph_view.cards(self._draft.graph)
+        content = {
+            node_id(kind, identifier): card
+            for kind, group in (("community", "communities"), ("agent", "agents"))
+            for identifier, card in cards[group].items()
+        }
+        return [
+            node | {"data": node["data"] | {"card": content[node["id"]]}}
+            for node in self.graph_nodes
+        ]
+
+    @rx.var(cache=False)
+    def studio_paths(self) -> list[dict[str, Any]]:
+        """The edges of the canvas; it styles them by `kind`."""
+        if not self.authorized or self._draft is None:
+            return []
+        rows = []
+        for path in graph_view.paths(self._draft.graph):
+            item = "agent" if path["kind"] == "handover" else "community"
+            rows.append(
+                {
+                    "id": path["kind"] + "-" + path["id"],
+                    "source": node_id(item, path["source"]),
+                    "target": node_id(item, path["target"]),
+                    "data": {"kind": path["kind"]},
+                    "deletable": False,
+                }
+            )
+        return rows
 
     @rx.event
     def toggle_outline(self) -> None:
@@ -160,8 +200,8 @@ def studio_content() -> rx.Component:
                                 rx.el.div(outline(), class_name="studio-outline"),
                             ),
                             StudioCanvas.create(
-                                nodes=Editor.graph_nodes,
-                                edges=Editor.studio_paths,
+                                nodes=StudioState.studio_nodes,
+                                edges=StudioState.studio_paths,
                                 actor=Editor.actor_ref,
                                 on_link=Editor.link,
                                 on_pick=Editor.pick,

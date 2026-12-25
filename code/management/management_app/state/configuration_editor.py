@@ -207,7 +207,6 @@ class ConfigurationEditorState(rx.State):
         if not self.authorized or self._draft is None:
             return []
         view = graph_view.project(self._draft.graph)
-        cards = graph_view.cards(self._draft.graph)
         agents = {agent["agentId"]: agent for agent in self._draft.graph["agents"]}
         boxes = self._layout(view)
         nodes: list[Document] = []
@@ -253,7 +252,6 @@ class ConfigurationEditorState(rx.State):
                             if note
                         ),
                         "count": len(community["agentIds"]),
-                        "card": cards["communities"][community["communityId"]],
                     },
                 }
             )
@@ -288,7 +286,6 @@ class ConfigurationEditorState(rx.State):
                             "enabled": agent["enabled"],
                             "badges": self._badges(*labels),
                             "note": "" if agent["enabled"] else "Disabled",
-                            "card": cards["agents"][agent_id],
                         },
                     }
                 )
@@ -330,25 +327,6 @@ class ConfigurationEditorState(rx.State):
                 }
             )
         return edges
-
-    @rx.var(cache=False)
-    def studio_paths(self) -> list[Document]:
-        """The edges of the Agent Studio canvas; it styles them by `kind`."""
-        if not self.authorized or self._draft is None:
-            return []
-        rows: list[Document] = []
-        for path in graph_view.paths(self._draft.graph):
-            item = "agent" if path["kind"] == "handover" else "community"
-            rows.append(
-                {
-                    "id": path["kind"] + "-" + path["id"],
-                    "source": node_id(item, path["source"]),
-                    "target": node_id(item, path["target"]),
-                    "data": {"kind": path["kind"]},
-                    "deletable": False,
-                }
-            )
-        return rows
 
     @rx.var(cache=False)
     def outline(self) -> list[Document]:
