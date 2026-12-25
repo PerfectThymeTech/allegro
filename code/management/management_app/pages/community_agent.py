@@ -421,7 +421,11 @@ def community_agent_content(*, personal: bool = False) -> rx.Component:
                     Editor.authorized,
                     rx.vstack(
                         _messages(),
-                        saved_changes("studio", Editor.busy | Editor.dirty) if personal else None,
+                        *(
+                            (saved_changes("studio", Editor.busy | Editor.dirty),)
+                            if personal
+                            else ()
+                        ),
                         ConfigurationGraph.create(
                             nodes=Editor.graph_nodes,
                             edges=Editor.graph_edges,

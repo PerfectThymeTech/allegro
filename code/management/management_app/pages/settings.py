@@ -197,9 +197,11 @@ def settings_content(*, personal: bool = False) -> rx.Component:
                 content=rx.cond(
                     SettingsState.error == "",
                     rx.vstack(
-                        saved_changes("settings", SettingsState.busy | SettingsState.dirty)
-                        if personal
-                        else None,
+                        *(
+                            (saved_changes("settings", SettingsState.busy | SettingsState.dirty),)
+                            if personal
+                            else ()
+                        ),
                         rx.cond(
                             SettingsState.read_only,
                             rx.callout(
