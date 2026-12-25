@@ -28,7 +28,7 @@ never here.
 
 ## Phase 5: Documentation
 
-- [ ] T006 Document viewing history and comparing in `docs/configuration-guide.md`, which now says that no history screen exists, and the endpoints, page and shared components in `docs/management-frontend.md` (FR-009).
+- [X] T006 Document viewing history and comparing in `docs/configuration-guide.md`, which now says that no history screen exists, and the endpoints, page and shared components in `docs/management-frontend.md` (FR-009).
   Check: `verify_docs.py` and `ci.py check` pass; the guide says that the page needs the v2 shell and changes nothing.
 
 ## Dependencies and implementation strategy
