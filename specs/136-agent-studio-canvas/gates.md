@@ -1,7 +1,7 @@
 ---
 feature: 136-agent-studio-canvas
 issue: 136
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -62,3 +62,5 @@ on the human's behalf.
 - 2026-12-25 — T005: page compared with the #136 images in both themes (layout and character match; measurements and out-of-scope parts differ as the spec states). ci.py check passed: 1409 passed, 11 skipped, after running the documented Terraform prepare step that this clone lacked.
 - 2026-12-25 — implementation complete (T001-T005); convergence is not recorded until the maintainer personally confirms the approval and the clarify answers
 - 2026-12-25 — legend capped at 480 px so it stays a compact box at the top right (Q1 A); it covers no canvas item at 1600, 1440, 1280, 960 and 800 px in either theme; main merged. Still waiting for the maintainer's personal confirmation before convergence
+- 2026-12-25 — confirmed by @marvinbuss: P136-C1 Q1 A, Q2 B, Q3 A, Q4 A and P136-A1 Q5 A for the plan at 9cadfa67 (https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8077641293; Copilot posted the comment on his instruction after he approved its exact text). The wait is over
+- 2026-12-25 — scope reassessed before convergence: issue #136 unchanged since the spec, spec.md and plan.md identical to 9cadfa67, tasks.md differs only in ticks, diff within the approved scope

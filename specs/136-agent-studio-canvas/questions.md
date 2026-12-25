@@ -28,3 +28,8 @@ doesn't authorize merge, deployment or activation of the v2 shell.
 **Answer:** [@marvinbuss approved option A](https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8075524874)
 for T001 to T005 at design revision `ac5eb97`. Not included: changes to the legacy
 page's behavior, new APIs, permissions or stored data, and activating v2 (#297).
+
+**Confirmation:** the comment above was recorded by the maintainer's Copilot session.
+@marvinbuss confirmed P136-C1 (Q1: A, Q2: B, Q3: A, Q4: A) and P136-A1 (Q5: A, plan at
+`9cadfa67`) in [this comment](https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8077641293),
+which Copilot posted on his instruction after he approved its exact text.
