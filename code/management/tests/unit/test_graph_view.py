@@ -161,6 +161,27 @@ def test_cards_show_entry_additions_tools_and_the_number_of_routes(capability_gr
     assert "routes" not in result["communities"]["default-welcome"]
 
 
+@pytest.mark.parametrize(
+    "kind, field, value",
+    [
+        ("agents", "enabled", False),
+        ("agents", "communityId", "community-beta"),
+        ("communities", "entryAgentId", "agent-goodbye"),
+        ("communities", "entryAgentId", "missing"),
+    ],
+)
+def test_routing_count_requires_a_usable_entry(configuration_graph, kind, field, value):
+    from management_app.services.graph_view import cards
+
+    graph = configuration_graph
+    row = graph[kind][3 if kind == "agents" else 0]
+    original = row[field]
+    row[field] = value
+    assert cards(graph)["communities"]["default-routing"]["routes"] == 1
+    row[field] = original
+    assert cards(graph)["communities"]["default-routing"]["routes"] == 2
+
+
 def test_cards_keep_every_state_and_dim_what_no_caller_reaches(graph_v2):
     from management_app.services.graph_view import cards
 

@@ -196,7 +196,8 @@ def cards(graph: Mapping[str, Any]) -> dict[str, dict[str, Document]]:
     agents = _agents(graph)
     communities: dict[str, Document] = {}
     members: dict[str, Document] = {}
-    for community in project(graph)["communities"]:
+    groups = project(graph)["communities"]
+    for community in groups:
         states = [
             state
             for state, applies in (
@@ -211,8 +212,8 @@ def cards(graph: Mapping[str, Any]) -> dict[str, dict[str, Document]]:
         card: Document = {"states": states, "dim": dim}
         if community["communityId"] == "default-routing":
             card["routes"] = sum(
-                row["enabled"] is True and row.get("routable", True) is True
-                for row in graph["communities"]
+                row["enabled"] is True and row["routable"] is True and not row.get("invalid")
+                for row in groups
             )
         communities[community["communityId"]] = card
         for identifier in community["agentIds"]:

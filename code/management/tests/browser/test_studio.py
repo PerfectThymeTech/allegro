@@ -103,6 +103,13 @@ def test_items_and_paths_are_told_apart_by_text_icon_or_line(studio: Page):
         ("c-community-gamma", "Invalid"),
     ):
         expect(node(studio, identifier)).to_contain_text(text)
+    routing = node(studio, "c-default-routing")
+    expect(routing).to_have_attribute(
+        "aria-label", "Routing, default community, 1 agent, routes to 1 community"
+    )
+    outline(studio, "Gamma (Custom)").click()
+    inspector(studio).get_by_test_id("agent-settings").get_by_label("Enabled", exact=True).click()
+    expect(node(studio, "c-community-gamma")).not_to_contain_text("Invalid")
     for identifier, name in (
         ("c-default-routing", "Routing, default community, 1 agent, routes to 2 communities"),
         ("c-community-alpha", "alpha, community, 2 agents"),
