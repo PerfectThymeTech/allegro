@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 2
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 0
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -45,3 +45,5 @@ on the human's behalf.
 
 - 2026-12-25 — clarify round 1: Q1-Q4 decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), recommended option A each; no person answered them individually
 - 2026-12-25 — clarify round 2: clean full rescan; a repeated create or archive and unique names now stated as edge cases and assumptions
+- 2026-12-25 — agent decision Q5 (F1, LOW): name a test for the storage failure metric in T005 — new behavior needs a test in the same change; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+- 2026-12-25 — agent decision Q6 (F2, LOW): add a small diagram of the storage flow in T005 — constitution III asks for one; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
