@@ -6,6 +6,7 @@ matched text.
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -74,9 +75,25 @@ EXCLUDED_LINES = (
     REVIEWED_FINGERPRINT_LINE,
     GH_AW_SECRET_NAMES_LINE,
     GH_AW_VERIFICATION_LINE,
-    SCOPE_EVIDENCE_LINE,
-    FINAL_EVIDENCE_LINE,
 )
+_ROOT = Path(__file__).resolve().parents[3]
+
+
+def is_gate_evidence(filename: str, line: str) -> bool:
+    if not (re.fullmatch(SCOPE_EVIDENCE_LINE, line) or re.fullmatch(FINAL_EVIDENCE_LINE, line)):
+        return False
+    path = Path(filename).absolute()
+    if not path.is_relative_to(_ROOT):
+        return False
+    parts = path.relative_to(_ROOT).parts
+    if len(parts) != 3 or parts[0] != "specs" or parts[-1] != "gates.md":
+        return False
+    if not re.fullmatch(r"[0-9]{3,}-[a-z0-9]+(?:-[a-z0-9]+)*", parts[1]):
+        return False
+    try:
+        return path.resolve() == path
+    except OSError, RuntimeError:
+        return False
 
 
 def main() -> int:
@@ -91,6 +108,9 @@ def main() -> int:
             "--no-verify",
             "--json",
             *(argument for line in EXCLUDED_LINES for argument in ("--exclude-lines", line)),
+            "--filter",
+            f"file://{Path(__file__).resolve()}::is_gate_evidence",
+            "--",
             *sys.argv[1:],
         ],
         capture_output=True,

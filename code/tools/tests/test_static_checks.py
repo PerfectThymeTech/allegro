@@ -1587,8 +1587,20 @@ def final_evidence(text: str = "python3 -m unittest", key: str = "inputs") -> st
     return f"- 2026-12-25 \u2014 final-reassessment {json.dumps(record, separators=(',', ':'))}"
 
 
-def test_gate_evidence_lines_are_exempt(tmp_path: Path) -> None:
-    ledger = tmp_path / "gates.md"
+@pytest.fixture
+def ledger_scan(tmp_path: Path) -> tuple[Path, Path]:
+    script = tmp_path / "code/tools/scripts/check_secrets.py"
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(SCRIPTS / script.name, script)
+    ledger = tmp_path / "specs/001-count/gates.md"
+    ledger.parent.mkdir(parents=True)
+    return script, ledger
+
+
+def test_gate_evidence_lines_are_exempt_only_in_feature_ledger(
+    ledger_scan: tuple[Path, Path],
+) -> None:
+    script, ledger = ledger_scan
     lines = (
         scope_evidence(),
         observation_evidence(),
@@ -1596,20 +1608,28 @@ def test_gate_evidence_lines_are_exempt(tmp_path: Path) -> None:
         final_evidence(),
     )
     ledger.write_text("## History\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
-    result = invoke("check_secrets.py", str(ledger))
+    result = invoke(str(script), str(ledger))
     assert result.returncode == 0, result.stderr
+
+    other = script.parents[2] / "specs/001-count/gates.md"
+    other.parent.mkdir(parents=True)
+    shutil.copyfile(ledger, other)
+    result = invoke(str(script), str(ledger), str(other))
+    assert result.returncode == 1
+    reported = {line.rsplit(":", 2)[0] for line in result.stderr.splitlines()}
+    assert reported == {str(other)}
 
 
 def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None:
     monkeypatch.syspath_prepend(str(SCRIPTS))
-    from check_secrets import EXCLUDED_LINES
+    from check_secrets import FINAL_EVIDENCE_LINE
 
     keys = ("spec", "plan", "tasks", "constitution", "implementation", "tests", "config")
 
     def excluded(names: tuple[str, ...]) -> bool:
         digests = ",".join(f'"{name}":"{"0" * 64}"' for name in names)
         line = f'- 2026-12-25 \u2014 final-reassessment {{"inputs":{{{digests}}}}}'
-        return any(re.search(pattern, line) for pattern in EXCLUDED_LINES)
+        return re.fullmatch(FINAL_EVIDENCE_LINE, line) is not None
 
     assert excluded(keys[::-1])
     assert not excluded((*keys[:-1], keys[0]))
@@ -1617,7 +1637,8 @@ def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None
     assert not excluded((*keys, keys[0]))
 
 
-def test_secrets_in_or_next_to_gate_evidence_are_reported(tmp_path: Path) -> None:
+def test_secrets_in_or_next_to_gate_evidence_are_reported(ledger_scan: tuple[Path, Path]) -> None:
+    script, ledger = ledger_scan
     values = []
 
     def value(kind: str = "digest") -> str:
@@ -1648,10 +1669,9 @@ def test_secrets_in_or_next_to_gate_evidence_are_reported(tmp_path: Path) -> Non
     # Bare digests count only as the inputs of a finished pass, not elsewhere or in other entries.
     lines.append(final_evidence(key="outputs"))
     lines.append(final_evidence().replace("final-reassessment", "reassessment"))
-    ledger = tmp_path / "gates.md"
     # Every other line is valid evidence, which must not hide its neighbor.
     ledger.write_text("".join(f"{line}\n{scope_evidence()}\n" for line in lines), encoding="utf-8")
-    result = invoke("check_secrets.py", str(ledger))
+    result = invoke(str(script), str(ledger))
     assert result.returncode == 1
     reported = {int(line.rsplit(":", 2)[1]) for line in result.stderr.splitlines()}
     assert reported == set(range(1, 2 * len(lines), 2))

@@ -530,8 +530,8 @@ secret detection. They do not need cloud credentials. Whitespace checks never mu
 explicit formatting can use `check_whitespace.py --fix` with reviewed text-file paths.
 Secret failures report only file, line and detector type, never candidate values. Missing scan
 inputs or scanner errors are failures, not clean results.
-The scan skips the evidence lines that `gates.py log` writes to a feature's `gates.md`, whose commit
-SHAs and digests look like secrets. A `final-reassessment` input digest map is exempt only if it
+The scan skips the evidence lines that `gates.py log` writes only in `specs/<feature>/gates.md`,
+where commit SHAs and digests look like secrets. A `final-reassessment` input digest map is exempt only if it
 includes every expected input key exactly once. A line with any other long value, or with unusual
 text, is still reported.
 
