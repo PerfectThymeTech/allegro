@@ -17,7 +17,7 @@ commands run in `code/management`; each must pass. Record results in ledger hist
 
 ## Phase 2: User Story 1 — Save items as fixed versions (P1)
 
-- [ ] T002 [US1] Add the store in `code/management/management_app/adapters/evaluation_store.py` and
+- [X] T002 [US1] Add the store in `code/management/management_app/adapters/evaluation_store.py` and
   allow its two containers in `code/management/management_app/adapters/azure_clients.py` (FR-001,
   FR-002). Add the in-memory containers in `code/management/tests/evaluation_double.py`, and tests in
   `code/management/tests/integration/test_evaluation.py` and

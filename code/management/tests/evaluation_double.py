@@ -1,6 +1,13 @@
-"""Made-up evaluation items for tests of the module and of the pages that use it."""
+"""Made-up evaluation items and in-memory containers for the module and the pages that use it."""
 
+import asyncio
+import json
+from dataclasses import dataclass, field
 from typing import Any
+
+from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
+
+from management_app.adapters.evaluation_store import ITEMS, KINDS_IN_USE, VERSIONS
 
 JUDGE_ID = f"judge-{1:032x}"
 
@@ -60,3 +67,108 @@ HANDOVER_JUDGE: dict[str, Any] = {
     "gateThreshold": 95,
     "unsureToPeople": False,
 }
+
+
+PRIVATE = "synthetic-private-storage-details"
+
+
+@dataclass
+class _Double:
+    documents: dict[Any, dict[str, Any]] = field(default_factory=dict)
+    calls: list[str] = field(default_factory=list)
+    failing: bool = False
+    hanging: bool = False
+
+    async def _call(self, name: str) -> None:
+        self.calls.append(name)
+        await asyncio.sleep(3600 if self.hanging else 0)
+        if self.failing:
+            raise CosmosHttpResponseError(status_code=503, message=PRIVATE)
+
+
+@dataclass
+class ControlDouble(_Double):
+    """`evaluation-control`: point reads, the three queries, and all-or-nothing batches."""
+
+    sequence: int = 0
+
+    async def read_item(
+        self, *, item: str, partition_key: str, initial_headers: dict[str, str]
+    ) -> dict[str, Any]:
+        assert partition_key == "default"
+        assert initial_headers == {"x-ms-consistency-level": "Session"}
+        await self._call(f"read {item}")
+        if item not in self.documents:
+            raise CosmosHttpResponseError(status_code=404, message=PRIVATE)
+        return json.loads(json.dumps(self.documents[item]))
+
+    async def query_items(
+        self,
+        *,
+        query: str,
+        parameters: list[dict[str, object]],
+        partition_key: str,
+        max_item_count: int,
+    ):
+        assert partition_key == "default"
+        await self._call("query")
+        values = {str(entry["name"]): entry["value"] for entry in parameters}
+        rows = [json.loads(json.dumps(document)) for document in self.documents.values()]
+        items = [
+            row
+            for row in rows
+            if row["recordType"] == "evaluation-item-v1" and row["archived"] is False
+        ]
+        if query == ITEMS:
+            found: list[Any] = [row for row in items if row["kind"] == values["@kind"]]
+        elif query == KINDS_IN_USE:
+            found = [row["kind"] for row in items]
+        else:
+            assert query == VERSIONS
+            fields = ("version", "createdAt", "createdByName", "cases")
+            found = [
+                {name: row[name] for name in fields}
+                for row in rows
+                if row["recordType"] == "evaluation-version-v1" and row["itemId"] == values["@item"]
+            ]
+        for row in found:
+            yield row
+
+    async def execute_item_batch(
+        self, *, batch_operations: list[Any], partition_key: str, retry_write: int
+    ) -> list[dict[str, Any]]:
+        assert partition_key == "default" and retry_write == 0
+        await self._call("batch")
+        candidate = dict(self.documents)
+        for index, (action, arguments, *options) in enumerate(batch_operations):
+            document = json.loads(json.dumps(arguments[-1]))
+            assert document["organizationId"] == "default"
+            known = candidate.get(document["id"])
+            status = 200
+            if action == "create" and known is not None:
+                status = 409
+            elif action == "replace" and known is None:
+                status = 404
+            elif action == "replace" and options[0]["if_match_etag"] != known["_etag"]:
+                status = 412
+            if status != 200:
+                raise CosmosBatchOperationError(
+                    error_index=index, status_code=status, headers={}, message=PRIVATE
+                )
+            self.sequence += 1
+            candidate[document["id"]] = document | {"_etag": f'"made-up-{self.sequence}"'}
+        self.documents = candidate
+        return []
+
+
+class AuditDouble(_Double):
+    """`evaluation-audit`: records are only ever created."""
+
+    async def create_item(self, *, body: dict[str, Any], retry_write: int) -> dict[str, Any]:
+        assert retry_write == 0
+        await self._call(f"create {body['id']}")
+        key = body["dayBucket"], body["id"]
+        if key in self.documents:
+            raise CosmosHttpResponseError(status_code=409, message=PRIVATE)
+        self.documents[key] = json.loads(json.dumps(body))
+        return body
