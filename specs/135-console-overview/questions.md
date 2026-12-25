@@ -1,29 +1,38 @@
 ---
 feature: 135-console-overview
-gate: analyze
+gate: clarify
 round: 2
-status: answered
+status: open
+presentation_id: P135-2
 ---
 
-# Implementation approval: #135
+# Open questions: clarify round 2
 
-## Q6: Implementation approval
+The approved plan assumed that testers can read the configuration answer. They
+can't: the server refuses it to a tester's browser on purpose, so testers would
+always see "Live revision can't be read". Implementation of T003 is stopped.
 
-**Question:** Do you approve the spec, plan, and tasks for implementation?
+Answer in one pull request comment, for example `P135-2 Q7: A`.
+`Q7: recommended` accepts the recommendation.
 
-Why it matters: implementation of T001 to T003 starts once you approve. It adds
-the Overview to the v2 shell only; the shell stays off by default.
+## Q7: Live revision for testers
 
-Review the [design at ac7eaac](https://github.com/PerfectThymeTech/allegro/tree/ac7eaac5d33317ab3f0f918b943cd1fcb7b114e5/specs/135-console-overview).
-Three choices go beyond the issue: nothing is live when the active revision has
-no enabled community (Q3), a slow load offers **Retry** by failing within ten
-seconds rather than while loading (Q4), and a reachable model with no recorded
-call is Healthy (Q5).
+**Question:** How does a tester see the live revision?
+
+Why it matters: the issue promises it to testers, but the configuration that
+holds it also contains prompts they may not read.
+
+**Recommended:** Option A: it is the only option that meets the issue and keeps the configuration closed.
 
 | Option | Description |
 | --- | --- |
-| A | Approve: start implementation |
-| B | Request changes (describe them) |
+| A | The server gives editors and testers only the revision number and whether anything is live |
+| B | Testers see "Live revision can't be read"; only editors see the revision |
+| C | Let testers' browsers read the whole configuration answer |
 
-**Answer:** A, [recorded for @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8075589441) under
-the standing delegation, on 2026-12-25 for T001 to T003 at design revision `ac7eaac`.
+Depends on: none. Covers: FR-001, FR-002.
+
+Scope, premises and consequences: v2 page only, no new endpoint or role. Option A
+lets testers see two facts they can't see today, which makes this a high-risk
+change by the repository's rules. Option B departs from the issue. Option C
+exposes prompts and reverses a tested access rule.

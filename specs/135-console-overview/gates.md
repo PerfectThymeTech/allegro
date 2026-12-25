@@ -1,17 +1,17 @@
 ---
 feature: 135-console-overview
 issue: 135
-awaiting: agent
-clarify: passed
+awaiting: human
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -53,3 +53,5 @@ on the human's behalf.
 - 2026-12-25 — T001: the new cases failed before the change and pass after it; ci.py quick passes except test_start.py [link], which also fails on the unchanged base because Windows denies symlink creation here
 - 2026-12-25 — scope unchanged before T002: the diff holds only health_rows, its state values and tests
 - 2026-12-25 — T002: the new grid and time cases failed before the change; tests/browser/test_display.py passes (25)
+- 2026-12-25 — scope changed before T003: the approved plan (ac7eaac) wrongly assumed testers' browsers can read GET /v2/configuration; the server refuses them on purpose (test_live_tester_access.py), so the first acceptance criterion could not be met. The approval excluded permission changes, so all gates are reopened; access is now yes and the track high-risk. T001 and T002 are unaffected
+- 2026-12-25 — clarify round 2: Q7 posted as P135-2
