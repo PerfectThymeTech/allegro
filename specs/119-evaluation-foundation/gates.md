@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -66,3 +66,4 @@ on the human's behalf.
 - 2026-12-26 — T004 done. Scope compared with issue #119, the plan approved at 73c05ebc and the full diff: unchanged. The tests failed first (no read methods). Check: 33 passed; ruff and mypy clean.
 - 2026-12-26 — Scope compared with issue #119, the plan approved at 73c05ebc and the full diff: unchanged. T005 result: tests seen failing first (9 management, 1 settings contract), then 240 targeted management tests and 5 settings contract tests passed; one existing test needs a compiled frontend that this worktree lacks and is left to CI. ci.py check passed except the publication hook, which fails in worktrees (#307) and runs in CI. All document links are valid and the new diagram renders; CI renders the others.
 - 2026-12-26 — implementation complete: T001 to T005 done; scope compared with the issue, the approved plan and the full diff, unchanged
+- 2026-12-26 — converge pass 1 started: approval verified against the recorded decision for 73c05ebc, no design drift. Constitution 9.0.0 (#334) arrived with main and keeps existing approvals valid; issue #119 is unchanged. No scope change.
