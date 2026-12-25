@@ -198,9 +198,10 @@ plan approvals, decisions on analysis and review findings (including escalated t
 assessment verdicts, lifting holds, and merging. The instruction MUST be linkable and name what it
 covers. The maintainer can revoke it, or overturn any single decision, at any time. A decision it
 covers meets the rules here that require a person's decision. Record it as decided by Copilot under
-that instruction, with the link, never as made by the person. An instruction never covers live Azure
-provisioning, deployment, activation or release, or skipping required checks or independent
-reviews. Without an instruction, the other rules apply unchanged.
+that instruction, with the link, never as made by the person. An instruction never covers live
+operations (planning, provisioning, deployment, qualification, activation or release, in Azure or
+elsewhere), or skipping required checks or independent reviews. Without an instruction, the other
+rules apply unchanged.
 
 Reuse approval for implementation details, technical corrections, task sequencing and
 editorial fixes within those bounds. Cite the decision and relevant evidence, not another
@@ -366,6 +367,6 @@ This amendment grants no retroactive waiver or operational permission. Only hold
 Copilot under a standing instruction (XI), may lift explicit holds. Until separately changed,
 comply with all existing harness, artifact, gate reset, review, CI, GitHub and environment
 requirements, even where stricter. Where they ask for a person's decision, a delegated decision
-(XI) meets them.
+(XI) meets them. A check that does not accept delegated decisions yet still blocks.
 
 **Version**: 9.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-25
