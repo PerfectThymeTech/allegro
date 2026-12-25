@@ -1158,7 +1158,7 @@ run full recovery above.
 the `d071f5d` baseline with the direct, non-replacing route under identical
 modeled runners. Counts below are simulations, not live runner-allocation
 measurements; job starts list conflict plus freshness jobs. See
-[the detailed traces](../specs/202-scope-conflict-scans/research.md#t010-direct-route-replay).
+[the detailed traces](https://github.com/PerfectThymeTech/agentic-engineering/blob/v2.0.0/specs/202-scope-conflict-scans/research.md#t010-direct-route-replay).
 
 | Workload | Workflows before → after | Started jobs before → after | Reads before → after | Notices before → after |
 | --- | ---: | ---: | ---: | ---: |
