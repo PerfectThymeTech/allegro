@@ -1,4 +1,4 @@
-"""Save and archive made-up callers, datasets and judges.
+"""Save, archive and read made-up callers, datasets and judges.
 
 Every operation checks the role before it reads. A refusal carries a fixed code and field names,
 never the submitted text. Results name the author of a version, but never show the user's ID.
@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
+from management_app.adapters.evaluation_store import EvaluationStore, Item, Version, VersionInfo
 from management_app.models.evaluation import (
     ITEM_ID,
     ITEM_LIMITS,
@@ -25,6 +25,7 @@ from management_app.models.evaluation import (
     parse,
     summary,
 )
+from management_app.security import Principal
 from management_app.services.configuration_validation import encoded
 from management_app.services.secret_detection import SecretDetector
 
@@ -37,6 +38,15 @@ class Actor:
     tester: bool
 
 
+def actor_for(principal: Principal, manager_role: str, test_role: str | None) -> Actor:
+    return Actor(
+        key=principal.actor_id,
+        name=principal.display_name,
+        editor=manager_role in principal.roles,
+        tester=test_role is not None and test_role in principal.roles,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ItemView:
     id: str
@@ -47,6 +57,22 @@ class ItemView:
     author: str = field(repr=False)
     cases: int
     summary: dict[str, Any] = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class VersionView:
+    version: int
+    created_at: datetime
+    author: str = field(repr=False)
+    cases: int
+
+
+@dataclass(frozen=True, slots=True)
+class FullVersion:
+    # The item as it is now, so a page can tell whether this is the latest version.
+    item: ItemView
+    info: VersionView
+    content: dict[str, Any] = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +92,15 @@ def _view(item: Item) -> ItemView:
         author=item.changed_by_name,
         cases=item.cases,
         summary=item.summary,
+    )
+
+
+def _version_view(version: VersionInfo) -> VersionView:
+    return VersionView(
+        version=version.version,
+        created_at=version.created_at,
+        author=version.created_by_name,
+        cases=version.cases,
     )
 
 
@@ -162,6 +197,42 @@ class EvaluationService:
                 }
             )
             return await self._commit(item, None, etag)
+
+    async def items(self, actor: Actor, kind: Kind) -> list[ItemView]:
+        """The items that aren't archived, newest change first."""
+        self._require_reader(actor)
+        found = await self._store.items(kind)
+        found.sort(key=lambda item: (item.changed_at, item.id), reverse=True)
+        return [_view(item) for item in found]
+
+    async def counts(self, actor: Actor) -> dict[Kind, int]:
+        self._require_reader(actor)
+        return await self._store.counts()
+
+    async def versions(self, actor: Actor, kind: Kind, item_id: str) -> list[VersionView]:
+        """All versions of an item, newest first, without their content."""
+        self._require_reader(actor)
+        await self._current(kind, item_id)
+        found = await self._store.versions(item_id)
+        found.sort(key=lambda version: version.version, reverse=True)
+        return [_version_view(version) for version in found]
+
+    async def read(
+        self, actor: Actor, kind: Kind, item_id: str, version: int | None = None
+    ) -> FullVersion:
+        """One version, the latest by default; also of an archived item."""
+        self._require_reader(actor)
+        item, _ = await self._current(kind, item_id)
+        number = item.latest_version if version is None else version
+        found = await self._store.version(item_id, number)
+        if found is None:
+            raise EvaluationRefused("not_found")
+        return FullVersion(_view(item), _version_view(found), dump(found.content))
+
+    @staticmethod
+    def _require_reader(actor: Actor) -> None:
+        if not (actor.editor or actor.tester):
+            raise EvaluationRefused("forbidden")
 
     @staticmethod
     def _require_editor(actor: Actor) -> None:

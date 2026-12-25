@@ -35,7 +35,7 @@ commands run in `code/management`; each must pass. Record results in ledger hist
 
 ## Phase 3: User Story 2 — Read items without changing them (P1)
 
-- [ ] T004 [US2] Add `items`, `counts`, `versions`, `read` and `actor_for` in
+- [X] T004 [US2] Add `items`, `counts`, `versions`, `read` and `actor_for` in
   `code/management/management_app/services/evaluation.py`, with tests in
   `code/management/tests/integration/test_evaluation.py` (FR-003, FR-004): testers and editors get
   the same result with the author's name but never the ID (FR-011), lists and counts load no version and leave out archived items, archived

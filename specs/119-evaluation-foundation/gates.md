@@ -63,3 +63,4 @@ on the human's behalf.
 - 2026-12-26 — T001: scope unchanged against the approved design (models and their tests only). Tests, 23 passed; ruff and mypy clean
 - 2026-12-26 — T002 done. Scope compared with issue #119, the plan approved at 73c05ebc and the full diff: unchanged. The new tests failed first, because the store did not exist. Check: 48 passed (store, Azure clients, formats); ruff and mypy clean.
 - 2026-12-26 — T003 done. Scope compared with issue #119, the plan approved at 73c05ebc and the full diff: unchanged. A malformed ID raised a raw validation error in a test first and now gives not_found. Check: 22 passed; ruff and mypy clean.
+- 2026-12-26 — T004 done. Scope compared with issue #119, the plan approved at 73c05ebc and the full diff: unchanged. The tests failed first (no read methods). Check: 33 passed; ruff and mypy clean.

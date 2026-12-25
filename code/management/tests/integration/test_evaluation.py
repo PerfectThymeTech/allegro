@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import json
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -10,8 +11,9 @@ import pytest
 import management_app.adapters.evaluation_store as store_module
 from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
 from management_app.models.evaluation import EvaluationRefused, case_count, dump, parse, summary
+from management_app.security import Principal
 from management_app.services import evaluation as service_module
-from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.evaluation import Actor, EvaluationService, actor_for
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -355,3 +357,113 @@ def test_only_an_editor_changes_items(evaluation, actor):
         assert not evaluation.control.calls and not evaluation.audit.calls
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("kind", "content"), KINDS)
+def test_testers_and_editors_read_the_same_versions_without_the_authors_id(
+    evaluation, kind, content
+):
+    item_id, service = ITEM_IDS[kind], evaluation.service
+
+    async def scenario():
+        await evaluation.judge()
+        await service.save(EDITOR, kind, item_id, content, 0)
+        await service.save(EDITOR, kind, item_id, content | {"name": "Changed"}, 1)
+        await service.archive(EDITOR, kind, item_id, 2)
+        seen = [
+            (
+                await service.items(actor, "judge"),
+                await service.versions(actor, kind, item_id),
+                await service.read(actor, kind, item_id, 1),
+                await service.read(actor, kind, item_id),
+            )
+            for actor in (EDITOR, TESTER)
+        ]
+        assert seen[0] == seen[1]
+        _, versions, first, latest = seen[0]
+        assert [entry.version for entry in versions] == [2, 1]
+        assert first.content == content and first.info == versions[1]
+        assert latest.content["name"] == "Changed" and latest.info == versions[0]
+        assert {entry.author for entry in versions} == {EDITOR.name}
+        assert versions[0].cases == len(content.get("cases", ()))
+        assert latest.item.archived and latest.item.version == 2
+        assert (await service.save(EDITOR, "judge", JUDGE_ID, JUDGE, 1)).item.version == 2
+        found = [part for part in seen[0][:2] for part in part] + [first, latest]
+        assert EDITOR.key not in json.dumps([asdict(part) for part in found], default=str)
+
+    asyncio.run(scenario())
+
+
+def test_lists_and_counts_leave_out_archived_items_and_load_no_version(evaluation):
+    ids = [f"judge-{number:032x}" for number in range(1, 4)]
+
+    async def scenario():
+        service, control = evaluation.service, evaluation.control
+        for item_id in ids:
+            await service.save(EDITOR, "judge", item_id, JUDGE, 0)
+        await service.save(EDITOR, "dataset", ITEM_IDS["dataset"], DATASET, 0)
+        await service.save(EDITOR, "judge", ids[0], JUDGE | {"name": "Changed"}, 1)
+        await service.archive(EDITOR, "judge", ids[1], 1)
+        control.calls.clear()
+        items = await service.items(TESTER, "judge")
+        assert [(item.id, item.version) for item in items] == [(ids[0], 2), (ids[2], 1)]
+        assert "rubric" not in items[0].summary
+        assert await service.items(TESTER, "caller") == []
+        assert await service.counts(TESTER) == {"caller": 0, "dataset": 1, "judge": 2}
+        assert control.calls == ["query"] * 3
+
+    asyncio.run(scenario())
+
+
+def test_an_unknown_item_or_version_is_not_found(evaluation):
+    async def scenario():
+        service, control = evaluation.service, evaluation.control
+        await evaluation.judge()
+        for operation in (
+            service.read(TESTER, "judge", JUDGE_ID, 0),
+            service.read(TESTER, "judge", JUDGE_ID, 2),
+            service.read(TESTER, "judge", ITEM_IDS["judge"]),
+            service.versions(TESTER, "judge", ITEM_IDS["judge"]),
+        ):
+            await evaluation.refused("not_found", operation)
+        control.calls.clear()
+        for unusable in (JUDGE_ID, PRIVATE):
+            await evaluation.refused("not_found", service.read(TESTER, "dataset", unusable))
+            await evaluation.refused("not_found", service.versions(TESTER, "dataset", unusable))
+        assert not control.calls
+
+    asyncio.run(scenario())
+
+
+def test_a_user_without_a_role_is_refused_before_any_read(evaluation):
+    async def scenario():
+        service, control = evaluation.service, evaluation.control
+        await evaluation.judge()
+        control.calls.clear()
+        for operation in (
+            service.items(NOBODY, "judge"),
+            service.counts(NOBODY),
+            service.versions(NOBODY, "judge", JUDGE_ID),
+            service.read(NOBODY, "judge", JUDGE_ID),
+        ):
+            await evaluation.refused("forbidden", operation)
+        assert not control.calls
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("roles", "test_role", "editor", "tester"),
+    [
+        (("Manager",), "Tester", True, False),
+        (("Tester",), "Tester", False, True),
+        (("Manager", "Tester"), "Tester", True, True),
+        (("Tester",), None, False, False),
+        ((), "Tester", False, False),
+    ],
+)
+def test_a_principals_roles_decide_what_the_actor_may_do(roles, test_role, editor, tester):
+    principal = Principal(EDITOR.key, "made-up-tenant", 0, roles, EDITOR.name)
+    assert actor_for(principal, "Manager", test_role) == Actor(
+        EDITOR.key, EDITOR.name, editor, tester
+    )
