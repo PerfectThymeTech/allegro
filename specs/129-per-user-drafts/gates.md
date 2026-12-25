@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 8
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
@@ -179,3 +179,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-25 — reassessment {"approval":"b76f3647743eb55173c44bc03a3f6372da5df4a0","changes":"Compared the FR-009 recovery specification, plan and T016-T021 approved at e6c62b25 with the current branch: specification, contract, model and task wording are identical; review corrections stay within that intent.","scope":{"repair":false,"expected":"In the synthetic test host, an editor resumes one private saved draft across both pages, undoes chosen changes, and reviews and publishes it together; every committed action is attributed even if the editor loses access. Shipped entry points behave exactly as before.","source":null,"impact":{"internalOnly":{"value":"no","fact":"Adds an owner-visible draft journey, a draft contract and stored records, exercised only by the synthetic test host."},"intentChanged":{"value":"yes","fact":"Issue 129 replaces two tab-local drafts with one saved draft per editor and environment."},"interaction":{"value":"yes","fact":"The shell shows a draft pill and one shared review dialog, and both editors show change markers."},"interface":{"value":"yes","fact":"Adds the internal /draft/v1 contract; no deployed route registers it."},"data":{"value":"yes","fact":"Adds draft, publication marker and command receipt records to the synthetic partition only."},"access":{"value":"yes","fact":"Adds owner-only draft authorization with immediate revocation in the synthetic authority; grants no new access."},"security":{"value":"yes","fact":"Ownership, session, CSRF and host recovery boundaries protect the draft path."},"privacy":{"value":"yes","fact":"Drafts hold prompts and settings; audit, alerts and logs carry metadata only."},"breaking":{"value":"no","fact":"Existing routes, publication and shell are unchanged when drafts are not composed, which is every shipped entry point."},"destructive":{"value":"no","fact":"Discard and publish delete only the owner's confirmed synthetic draft; no live or existing record is overwritten or removed."},"irreversible":{"value":"no","fact":"Nothing is written to live stores, so reverting the merge needs no migration or cleanup."}}},"snapshot":"snapshot:0a848cd342ae380bde7ffca83a309ef2442941cb250d45f6630e25374c6de92f"}
 - 2026-12-25 — harness 2.0.0 migration: gates reopened for the sdd-scope record; finished tasks stay ticked
 - 2026-12-25 — analyze pass 8: no findings; specification intent, contract, model and task wording match the clean pass 7, and the new evidence labels match the shipped dialog and its keyboard test. Agent decisions: none
+- 2026-12-25 — Approval: [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-8075211934) approved implementation at f7b03274 on the harness 2.0.0 record (track high-risk), after clean analysis pass 8. It covers the scope facts in spec.md and the two secret-scan allowlist comments. Not included: shipped entry points, permissions, retention, live data, deployment or activation. Recorded under the user's standing instruction of 2026-12-25.
