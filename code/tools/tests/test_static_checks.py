@@ -2402,6 +2402,59 @@ def test_renderer_selects_sandboxed_ci_chrome_and_records_version(
         assert commands == []
 
 
+@pytest.mark.parametrize(
+    ("diagnostic", "reason"),
+    [
+        (
+            "Failed to download bun install script. You can install or update bun manually \n"
+            "from https://bun.com \nClient error '429 Too Many Requests' for url \n'https://x/y'",
+            "http_429",
+        ),
+        (
+            "Failed to download bun install script. You can install or update bun manually \n"
+            "from https://bun.com \n[Errno 111] Connection refused",
+            "no_http_status",
+        ),
+        (
+            "failed with exit code 1\ncurl: (22) The requested URL returned error: 504\n\n"
+            'error: Failed to download bun from \n"https://x/bun-v1.4.4/bun-linux-x64.zip"',
+            "http_504",
+        ),
+        (
+            "curl: (60) SSL certificate problem\nerror: Failed to download bun from \n'https://x'",
+            "no_http_status",
+        ),
+    ],
+)
+def test_bun_download_failure_reports_only_its_http_status(
+    monkeypatch, tmp_path, diagnostic, reason
+):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from ci import build_failure_category
+
+    log = tmp_path / "build.log"
+    log.write_text("Initializing the web directory.\n" + diagnostic, encoding="utf-8")
+    assert build_failure_category(log) == f"bun_download_failed:{reason}"
+
+
+def test_ci_and_the_management_image_provide_the_same_bun() -> None:
+    root = SCRIPTS.parents[2]
+    dockerfile = (root / "code/management/Dockerfile").read_text(encoding="utf-8")
+    image = re.search(r"^COPY --from=oven/bun:([\d.]+)-alpine@sha256:", dockerfile, re.MULTILINE)
+    assert image and image.start() < dockerfile.index("reflex init")
+    workflow = yaml.load(
+        (root / ".github/workflows/ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+    )
+    for name in ("native", "images"):
+        steps = workflow["jobs"][name]["steps"]
+        bun = next(i for i, s in enumerate(steps) if "/setup-bun@" in s.get("uses", ""))
+        frontend = next(
+            i for i, s in enumerate(steps) if s.get("run", "").endswith("ci.py frontend")
+        )
+        assert bun < frontend
+        assert steps[bun]["with"] == {"bun-version": image[1]}
+
+
 def test_build_failure_category_reads_bounded_log_tail(monkeypatch, tmp_path):
     monkeypatch.syspath_prepend(str(SCRIPTS))
     from ci import build_failure_category
