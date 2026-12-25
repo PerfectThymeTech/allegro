@@ -166,3 +166,54 @@ def test_the_page_fills_the_window_without_scrolling(studio: Page, size: tuple[i
     assert max(extra) <= 0, extra
     box = studio.get_by_test_id("studio-canvas").bounding_box()
     assert box and box["width"] >= 300 and box["height"] >= size[1] * 0.6
+
+
+def tab_to(page: Page, target: Locator, key: str = "Tab") -> None:
+    for _ in range(80):
+        if target.evaluate("element => element === document.activeElement"):
+            return
+        page.keyboard.press(key)
+    raise AssertionError("The keyboard does not reach the item")
+
+
+@pytest.mark.parametrize("width", [1440, 800])
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_editing_with_the_keyboard_only(studio: Page, width: int, theme: str):
+    drawer = width < 960
+    if theme == "dark":
+        studio.get_by_test_id("theme-toggle").click()
+    studio.set_viewport_size({"width": width, "height": 900})
+    panel, card = inspector(studio), node(studio, "a-agent-alpha")
+    close = panel.get_by_role("button", name="Close inspector", exact=True)
+    prompt = panel.get_by_test_id("agent-settings").get_by_label("Prompt", exact=True)
+    tab_to(studio, card)
+    studio.keyboard.press("Enter")
+    expect(prompt).to_be_visible()
+    if drawer:
+        expect(panel).to_be_focused()
+    tab_to(studio, prompt)
+    studio.keyboard.type("Edited by keyboard. ")
+    if drawer:
+        studio.keyboard.press("Escape")
+        expect(panel).to_be_hidden()
+    else:
+        tab_to(studio, close, "Shift+Tab")
+        studio.keyboard.press("Enter")
+        expect(close).to_be_hidden()
+    expect(card).to_be_focused()
+    expect(status(studio)).to_have_text("Unsaved")
+    studio.keyboard.press("Space")
+    expect(prompt).to_have_value(re.compile("Edited by keyboard. "))
+
+
+def test_the_drawer_offers_adding_and_tools_without_a_selection(studio: Page):
+    studio.set_viewport_size({"width": 800, "height": 900})
+    panel = inspector(studio)
+    expect(panel).to_be_hidden()
+    opener = studio.get_by_role("button", name="Add and tools", exact=True)
+    opener.click()
+    expect(panel).to_be_focused()
+    expect(panel.get_by_text("Add a community", exact=True)).to_be_visible()
+    panel.get_by_role("button", name="Close inspector", exact=True).click()
+    expect(panel).to_be_hidden()
+    expect(opener).to_be_focused()

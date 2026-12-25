@@ -12,7 +12,7 @@ import reflex as rx
 
 from management_app.components.configuration_graph import ConfigurationLeaveGuard, Interval
 from management_app.components.frame import page_content
-from management_app.components.studio import CANVAS_CSS, StudioCanvas
+from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
 from management_app.pages.community_agent import (
     NOTICE_SECONDS,
     OUTLINE_CSS,
@@ -50,7 +50,14 @@ PAGE_CSS = f"""
   min-height: 34px; margin-bottom: 8px; }}
 .studio-inspector form, .studio-inspector .rt-Grid {{
   grid-template-columns: minmax(0, 1fr) !important; }}
+.studio-bar > .studio-narrow {{ display: none; }}
 @media (max-width: 1199px) {{ .studio-inspector {{ width: 340px; }} }}
+@media (max-width: 959px) {{
+  .studio-bar > .studio-narrow {{ display: inline-flex; }}
+  .studio-inspector {{ position: absolute; inset: 0 0 0 auto; z-index: 10;
+    width: min(420px, 100%); box-shadow: {var("shadow")}; }}
+  .studio-inspector[data-open="false"] {{ display: none; }}
+}}
 """
 
 
@@ -58,10 +65,22 @@ class StudioState(rx.State):
     """Which side panels of this tab are open."""
 
     outline_open: bool = False
+    drawer_open: bool = False
 
     @rx.event
     def toggle_outline(self) -> None:
         self.outline_open = not self.outline_open
+
+    @rx.event
+    def open_drawer(self) -> None:
+        self.drawer_open = True
+
+    @rx.event
+    def close_drawer(self) -> None:
+        self.drawer_open = False
+
+
+CLOSE_INSPECTOR = [StudioState.close_drawer, Editor.close_community]
 
 
 def _bar() -> rx.Component:
@@ -77,6 +96,13 @@ def _bar() -> rx.Component:
                 aria_expanded=StudioState.outline_open,
                 on_click=StudioState.toggle_outline,
             ),
+            rx.button(
+                rx.icon("plus", size=16),
+                "Add and tools",
+                variant="outline",
+                class_name="studio-narrow",
+                on_click=StudioState.open_drawer,
+            ),
             *publish_actions(),
             class_name="studio-bar",
         ),
@@ -86,17 +112,17 @@ def _bar() -> rx.Component:
 def _inspector() -> rx.Component:
     return cast(
         rx.Component,
-        rx.el.aside(
+        StudioInspector.create(
             rx.el.header(
                 rx.heading("Inspector", size="3"),
                 rx.cond(
-                    Editor.selection_kind != "",
+                    StudioState.drawer_open | (Editor.selection_kind != ""),
                     rx.icon_button(
                         rx.icon("x", size=16),
                         aria_label="Close inspector",
                         title="Close inspector",
                         variant="ghost",
-                        on_click=Editor.close_community,
+                        on_click=CLOSE_INSPECTOR,
                     ),
                 ),
             ),
@@ -105,8 +131,9 @@ def _inspector() -> rx.Component:
                 settings_panel(),
                 rx.vstack(add_community_form(), tools(), width="100%", spacing="5"),
             ),
-            aria_label="Inspector",
-            class_name="studio-inspector",
+            open=StudioState.drawer_open | (Editor.selection_kind != ""),
+            selection=rx.Var.create(f"{Editor.selected_community_id}/{Editor.selected_agent_id}"),
+            on_close=CLOSE_INSPECTOR,
         ),
     )
 

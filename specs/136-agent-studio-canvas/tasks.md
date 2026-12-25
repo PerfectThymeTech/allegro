@@ -18,7 +18,7 @@ history or the PR, never here.
 
 ## Phase 3: US3 — keyboard and narrow windows (P1)
 
-- [ ] T004 [US3] Turn the inspector into a drawer below 960 px in `code/management/management_app/components/studio.py`, with the "Add and tools" button, focus on opening, Esc and Close, and focus return (FR-006–007). First add to `code/management/tests/browser/test_studio.py` one keyboard-only journey (select, edit, close, continue) in both themes at desktop size and in the drawer, including an unpublished edit that survives closing.
+- [X] T004 [US3] Turn the inspector into a drawer below 960 px in `code/management/management_app/components/studio.py`, with the "Add and tools" button, focus on opening, Esc and Close, and focus return (FR-006–007). First add to `code/management/tests/browser/test_studio.py` one keyboard-only journey (select, edit, close, continue) in both themes at desktop size and in the drawer, including an unpublished edit that survives closing.
   Check: `ci.py test` passes.
 
 ## Phase 4: Documentation and visual check

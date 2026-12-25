@@ -1,10 +1,18 @@
-"""The Agent Studio canvas of the v2 console: community groups, agent cards and their paths.
+"""The Agent Studio canvas and inspector of the v2 console.
 
 `StudioCanvas` draws the nodes and paths that `ConfigurationEditorState` derives. It shares the
 saved positions and collapse state with the legacy canvas (`configuration_graph.py`). Like there,
 the browser only reports a pick or a drawn link; the server owns selection and every rule. State
 shows as text, icon or line style, and each item's accessible name repeats it.
+
+`StudioInspector` is the panel beside the canvas. Below 960 px it is a drawer that opens for a
+selection or on request, takes the focus and gives it back when it closes.
 """
+
+from typing import Any
+
+import reflex as rx
+from reflex.utils.imports import ImportDict, ImportVar
 
 from management_app.components.configuration_graph import ConfigurationGraph
 from management_app.theme import var
@@ -202,6 +210,43 @@ function CallerStudioCanvas({nodes, edges, actor, onLink, onPick}) {
 }
 """
 
+INSPECTOR_CODE = """
+function CallerStudioInspector({open, selection, onClose, children}) {
+    const panel = useRef(null), opener = useRef(null), before = useRef(false);
+    const shown = !!open;
+    const isDrawer = () => window.matchMedia("(max-width: 959px)").matches;
+    useEffect(() => {
+        const active = document.activeElement;
+        const outside = active !== document.body && !panel.current.contains(active);
+        if (shown) {
+            if (outside) opener.current = active;
+            if (isDrawer()) panel.current.focus();
+        } else if (before.current && !outside) {
+            const back = opener.current && opener.current.isConnected ? opener.current
+                : document.querySelector(".studio-canvas");
+            if (back) back.focus();
+        }
+        before.current = shown;
+    }, [shown, selection]);
+    useEffect(() => {
+        if (!shown) return;
+        const close = event => {
+            if (event.key !== "Escape" || event.defaultPrevented || !isDrawer() ||
+                event.target.closest("[role=dialog], [role=alertdialog]")) return;
+            // Leaving a field sends its pending text before the panel closes.
+            panel.current.focus();
+            onClose();
+        };
+        document.addEventListener("keydown", close);
+        return () => document.removeEventListener("keydown", close);
+    }, [shown, onClose]);
+    return createElement("aside", {
+        ref: panel, tabIndex: -1, "aria-label": "Inspector", className: "studio-inspector",
+        "data-open": shown
+    }, children);
+}
+"""
+
 
 def _tone(name: str, family: str) -> str:
     return (
@@ -290,3 +335,24 @@ class StudioCanvas(ConfigurationGraph):
 
     def add_custom_code(self) -> list[str]:
         return [STUDIO_CODE]
+
+
+class StudioInspector(rx.Component):
+    """The settings panel; `on_close` runs for Esc in the drawer."""
+
+    tag = "CallerStudioInspector"
+    open: rx.Var[bool]
+    selection: rx.Var[str]
+    on_close: rx.EventHandler
+
+    def add_imports(self) -> ImportDict:
+        return {
+            "react": [ImportVar(tag=symbol) for symbol in ("createElement", "useEffect", "useRef")]
+        }
+
+    def add_custom_code(self) -> list[str]:
+        return [INSPECTOR_CODE]
+
+    @classmethod
+    def get_event_triggers(cls) -> dict[str, Any]:
+        return super().get_event_triggers() | {"on_close": lambda: []}
