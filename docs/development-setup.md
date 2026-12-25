@@ -531,9 +531,9 @@ explicit formatting can use `check_whitespace.py --fix` with reviewed text-file 
 Secret failures report only file, line and detector type, never candidate values. Missing scan
 inputs or scanner errors are failures, not clean results.
 The scan skips the evidence lines that `gates.py log` writes only in `specs/<feature>/gates.md`,
-where commit SHAs and digests look like secrets. A `final-reassessment` input digest map is exempt only if it
-includes every expected input key exactly once. A line with any other long value, or with unusual
-text, is still reported.
+where commit SHAs and digests look like secrets. A `final-reassessment` input digest map must
+include every expected key exactly once, with 64-character file digests and 40-character Git tree
+SHAs. Lines with other long values or unusual text are still scanned.
 
 Only Reflex's generated `reflex.lock/package.json` is exempt from whitespace checks because
 the framework rewrites it without a final newline on compilation. It remains secret-scanned;

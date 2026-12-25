@@ -1557,11 +1557,13 @@ def observation_evidence(text: str = "Counted twice", separators: tuple = (", ",
 
 def final_evidence(text: str = "python3 -m unittest", key: str = "inputs") -> str:
     """The shape that tooling/tests/test_gates.py builds and `gates.py log` completes."""
-    names = ("spec", "plan", "tasks", "constitution", "implementation", "tests", "config")
     snapshot = {
         "feature": "129-per-user-drafts",
         **{name: secrets.token_hex(20) for name in ("approval", "head", "base", "tree")},
-        key: {name: secrets.token_hex(32) for name in names},
+        key: {
+            **{name: secrets.token_hex(32) for name in ("spec", "plan", "tasks", "constitution")},
+            **{name: secrets.token_hex(20) for name in ("implementation", "tests", "config")},
+        },
     }
     run = "https://github.com/PerfectThymeTech/allegro/actions/runs/12345678901"
     remote = {"environment": "pr_head", "run": 12345678901, "attempt": 1}
@@ -1626,8 +1628,9 @@ def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None
 
     keys = ("spec", "plan", "tasks", "constitution", "implementation", "tests", "config")
 
-    def excluded(names: tuple[str, ...]) -> bool:
-        digests = ",".join(f'"{name}":"{"0" * 64}"' for name in names)
+    def excluded(names: tuple[str, ...], **overrides: int) -> bool:
+        widths = dict.fromkeys(keys[:4], 64) | dict.fromkeys(keys[4:], 40) | overrides
+        digests = ",".join(f'"{name}":"{"0" * widths[name]}"' for name in names)
         line = f'- 2026-12-25 \u2014 final-reassessment {{"inputs":{{{digests}}}}}'
         return re.fullmatch(FINAL_EVIDENCE_LINE, line) is not None
 
@@ -1635,6 +1638,8 @@ def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None
     assert not excluded((*keys[:-1], keys[0]))
     assert not excluded(keys[:-1])
     assert not excluded((*keys, keys[0]))
+    assert not excluded(keys, spec=40)
+    assert not excluded(keys, config=64)
 
 
 def test_secrets_in_or_next_to_gate_evidence_are_reported(ledger_scan: tuple[Path, Path]) -> None:
