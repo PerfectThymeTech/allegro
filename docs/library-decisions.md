@@ -116,3 +116,8 @@ automatic pong responses) for `ws` below 8.23.0. `engine.io-client` 6.6.8, the n
 framework override `ws: 8.23.0` (`PackageJson.OVERRIDES`; `ws` is not a direct dependency). The
 browser bundle uses the native `WebSocket`; `ws` serves only the Node side. Remove the override when
 `engine.io-client` accepts `ws` 8.23.0.
+
+On 2026-12-22 GHSA-67xj-gfww-g738 (Moderate, CPU exhaustion while parsing selectors) was published for
+`postcss-selector-parser` 7 below 7.1.8. `@tailwindcss/typography` 0.5.20 pins 6.0.10, which an earlier
+advisory already made us override to 7.1.6; `rxconfig.py` now sets that override to 7.1.8. Remove it when
+`@tailwindcss/typography` accepts a fixed release.
