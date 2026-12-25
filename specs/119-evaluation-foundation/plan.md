@@ -9,11 +9,19 @@ existing `evaluation-control` and `evaluation-audit` containers, and one service
 checks roles and limits. Pages call the service directly. It exists only when
 `CALLER_EVALUATION_STORAGE` is `enabled`, which no environment sets.
 
-Evidence: {"track": "standard", "reason": "intentChanged, data", "required": ["spec", "ledger", "scope", "expected outcome", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "integrity", "transition", "tasks", "current scope"]}
+Evidence: {"track": "high-risk", "reason": "intentChanged, data, privacy", "required": ["spec", "ledger", "scope", "expected outcome", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery", "tasks", "current scope"]}
 
-Rationale: Standard, because the change adds stored data and new behavior. It changes no role, grant, trust boundary, real data or infrastructure. It is reversible: nothing uses the containers until #273 switches the setting on.
+Rationale: Enhanced (high-risk in the harness), because every version stores the name and ID of an editor without an expiry. It changes no role, grant, trust boundary or infrastructure. It is reversible: nothing uses the containers until #273 switches the setting on.
 
-Checks: the targeted tests in [quickstart.md](quickstart.md) for versions, conflicts, limits, roles, audit and the missing setting, then the required CI jobs.
+Checks: the targeted tests in [quickstart.md](quickstart.md) for versions, conflicts, limits, roles, audit and the setting (missing, invalid, upgrade and rollback), then the required CI jobs.
+
+Impact: none in any environment on merge. Once switched on, editors and testers see who saved a version, and that name stays as long as the version.
+
+Rollout: none in this pull request. #273 switches the setting on, after the reviews below.
+
+Success and failure checks: tests prove the module is absent without the setting, stops the start when it is invalid, and changes nothing on upgrade and rollback; a settings test proves that Terraform sets it in no environment.
+
+Recovery: remove the setting and restore the reviewed fingerprint from before, then revert the pull request if needed. Both restore today's behavior. Stored items stay and are read by nothing.
 
 ## Technical Context
 
@@ -31,8 +39,7 @@ Checked before and after design; no violation.
 - **III**: `docs/architecture.md` and `docs/configuration-guide.md` change with the code.
 - **VII**: storage failures count in the existing dependency-failure metric.
 - **IX**: tests come first in each task, for normal, boundary and failure paths.
-- **X**: tests prove that an absent setting opens no evaluation container and keeps the
-  fingerprint, and that an invalid one stops the start. Undo by reverting the pull request.
+- **X**: Enhanced, with the disabled-increment exception under *Risks and deferred review*.
 - **XI**: clarify answers were decided by Copilot under the maintainer's standing
   instruction and are marked so. Implementation waits for approval.
 - **XVI**: one store class, no interface layer for a second one, no API, no settings per limit.
@@ -71,6 +78,24 @@ builds recordings, and `composition.py` sets `api.state.evaluation`. The issue n
 `settings.py`; `live.py`, `adapters/azure_clients.py` (allowed containers) and `metrics.py` (one
 dependency name) also need a few lines.
 
+## Risks and deferred review
+
+| Risk | Answer |
+| --- | --- |
+| A tester learns who works on the tests | Only the name is shown, never the ID. Without a role nothing is read |
+| A name stays after the editor has left | Accepted for this increment. Versions never change, and #130 shows their author. #273 decides about removal before switching on |
+| Audit records stay forever | Not needed. Recommended for #273: the expiry of the other audit containers, one Terraform value. The next change of an item would write its expired record again, so #273 checks that too |
+| Storage or audit fails | Fixed codes, no partial version, and the missing record is written before the next change |
+| Cost | None on merge. Once on, small documents in the existing serverless account; the limits bound their size |
+
+**Deferred with the approval of this plan:** the independent privacy review of the editor data, to
+#273, which @marvinbuss owns. He names an independent reviewer; owning it isn't reviewing it. Until that review is recorded there,
+nobody sets `CALLER_EVALUATION_STORAGE` in an environment, grants an identity access to
+`evaluation-control` or `evaluation-audit`, or writes data to them. Reviews of the pull request aren't deferred.
+
+**Why it is inactive everywhere:** the setting is absent, so no evaluation container is opened. Terraform doesn't know
+the setting, and no app identity has a grant on these containers.
+
 ## Project Structure
 
 ```text
@@ -87,6 +112,7 @@ code/management/tests/
 ├── unit/test_evaluation_models.py  new
 ├── integration/test_evaluation.py  new
 └── unit/test_live_settings.py, unit/test_azure_clients.py, integration/test_live_composition.py
+code/tools/tests/test_application_settings_contract.py    the setting is in no environment
 docs/architecture.md, docs/configuration-guide.md
 ```
 

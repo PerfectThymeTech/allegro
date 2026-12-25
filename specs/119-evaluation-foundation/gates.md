@@ -1,12 +1,12 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: pending
 clarify_rounds: 2
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 2
 accepted_risks: 0
 approval: pending
@@ -48,3 +48,7 @@ on the human's behalf.
 - 2026-12-25 — agent decision Q5 (F1, LOW): name a test for the storage failure metric in T005 — new behavior needs a test in the same change; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
 - 2026-12-25 — agent decision Q6 (F2, LOW): add a small diagram of the storage flow in T005 — constitution III asks for one; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
 - 2026-12-25 — analyze passed after 2 pass(es) at 65bed3d5, no findings left; waiting for approval
+- 2026-12-25 — Q7 answered A for 65bed3d5 by @marvinbuss: his own decision, given in the Copilot app on 2026-12-25 before any code. He saw a summary with Q1 to Q6, not the full files. Copilot posted the record: https://github.com/PerfectThymeTech/allegro/pull/335#issuecomment-8078177592
+- 2026-12-25 — approval of Q7 superseded before use and all gates reopened: the approved spec said privacy: no, but every version stores the editor's name and ID and every audit record the ID, without an expiry. Scope comparison with 65bed3d5: adds the privacy impact, FR-011, the Enhanced risk level, and upgrade and rollback proof; removes nothing. No code was written
+- 2026-12-25 — agent decision Q8: correct the spec to privacy: yes, keep the author's name in versions because #130 shows it, and leave the audit expiry to #273; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). The deferral of the privacy review is not part of it: only a person decides that
+- 2026-12-25 — agent decision Q10 (F3, LOW): recovery also restores the earlier reviewed fingerprint, because the setting changes it; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)

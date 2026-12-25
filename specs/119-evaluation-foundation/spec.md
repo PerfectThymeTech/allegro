@@ -21,9 +21,9 @@
     "interaction": {"value": "no", "fact": "Issue 119 has no screen; issues 130, 131 and 140 add the pages"},
     "interface": {"value": "no", "fact": "Pages of the same app call the module directly; no HTTP route or shared contract is added"},
     "data": {"value": "yes", "fact": "Two new kinds of documents in the empty evaluation-control container and one in evaluation-audit"},
-    "access": {"value": "no", "fact": "The existing editor and tester roles apply; no role, grant or identity is added"},
+    "access": {"value": "no", "fact": "The existing editor and tester roles apply; no role, grant or identity is added, and the containers are empty, so no past data becomes readable"},
     "security": {"value": "no", "fact": "No new endpoint, credential or trust boundary, and the capability is off in every environment"},
-    "privacy": {"value": "no", "fact": "Only made-up text is accepted, and data marked as real is refused"},
+    "privacy": {"value": "yes", "fact": "Items hold made-up text only, but every version keeps the name and ID of the editor who saved it and every audit record keeps the ID, without an expiry"},
     "breaking": {"value": "no", "fact": "Existing pages, routes, documents and settings stay as they are"},
     "destructive": {"value": "no", "fact": "Nothing is overwritten or deleted; archiving only hides an item"},
     "irreversible": {"value": "no", "fact": "Removing the setting or reverting the pull request restores the current behavior"}
@@ -49,6 +49,9 @@ recommended option. No person answered these questions one by one.
   must not be archived. A missing judge would leave conversations without a score. (agent decision Q3)
 - Q: Can an archived item be restored? → A: No. No page asks for it, and a new item can
   start from an old version. (agent decision Q4)
+- Q: Is personal data stored? → A: Yes, about the editor. Each version keeps the name and ID of
+  the person who saved it. The first plan said no, which was wrong. The change is therefore
+  *Enhanced*, and the independent privacy review is proposed for #273. (agent decision Q8)
 
 ## User Scenarios & Testing
 
@@ -108,6 +111,10 @@ evaluation setting.
    the same as before.
 2. **Given** a setting with an invalid value, **when** the app starts,
    **then** it stops with today's fixed reason code for invalid settings.
+3. **Given** an environment without the setting, **when** it moves to this release
+   or back to the one before, **then** its settings and reviewed fingerprint stay valid unchanged.
+4. **Given** the setting was on and is removed, **when** the app starts, **then** the module is
+   absent and stored items are untouched. With the setting back, they read as before.
 
 ### Edge Cases
 
@@ -141,10 +148,13 @@ evaluation setting.
   action, kind, item, version, author and time. Logs and audit records never
   hold names or content.
 - **FR-008**: The capability is off unless the evaluation setting is present,
-  and it is set in no environment.
+  and it is set in no environment. This holds for a missing or invalid setting, an upgrade and a rollback.
 - **FR-009**: `docs/architecture.md` describes the module and no longer
   announces a separate evaluation service.
 - **FR-010**: A caller can only be saved with judges that exist and aren't archived.
+- **FR-011**: The only personal data stored is about the editor: the name and ID in items and
+  versions, and the ID in audit records. Editors and testers see the name, never the ID. No screen
+  or operation shows audit records.
 
 ### Key Entities
 
@@ -176,7 +186,9 @@ One version has at most 1 MB. Archived items don't count towards the limits.
 ## Assumptions
 
 - The app runs as one instance, as Terraform enforces today, so the number of items is checked inside the app.
-- Nothing is deleted.
+- Nothing is deleted. The name and ID of an editor stay as long as the version does, also after
+  the editor has left, and the app can't remove them. #130 shows the author of every version. Audit records don't
+  need to stay forever: #273 sets their expiry in Terraform, as for the other audit containers, before switching on.
 - Names don't have to be unique.
 - A caller points to judges, not to judge versions. A run (#126) records the versions it used. If
   a judge is archived later, the caller stays readable, and its next save must drop that judge.

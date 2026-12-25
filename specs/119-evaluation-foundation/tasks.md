@@ -30,7 +30,7 @@ commands run in `code/management`; each must pass. Record results in ledger hist
   save, change and archive each kind; two saves from one version; a repeated create; limits on items
   with archived ones left out; one version above 1 MB; missing or archived judges; a secret;
   refusals without the value; an audit failure, its later record, and a refusal while it still
-  fails; no change by a tester or a user without a role.
+  fails; an audit record without a name (FR-011); no change by a tester or a user without a role.
   Check: `uv run --locked pytest tests/integration/test_evaluation.py`.
 
 ## Phase 3: User Story 2 — Read items without changing them (P1)
@@ -38,7 +38,7 @@ commands run in `code/management`; each must pass. Record results in ledger hist
 - [ ] T004 [US2] Add `items`, `counts`, `versions`, `read` and `actor_for` in
   `code/management/management_app/services/evaluation.py`, with tests in
   `code/management/tests/integration/test_evaluation.py` (FR-003, FR-004): testers and editors get
-  the same result, lists and counts load no version and leave out archived items, archived
+  the same result with the author's name but never the ID (FR-011), lists and counts load no version and leave out archived items, archived
   versions stay readable, an unknown item gives `not_found`, and a user without a role is refused
   before any read.
   Check: `uv run --locked pytest tests/integration/test_evaluation.py`.
@@ -52,11 +52,14 @@ commands run in `code/management`; each must pass. Record results in ledger hist
   (FR-008). Describe the module in `docs/architecture.md` with a small Mermaid diagram, correct its sentence about a separate
   evaluation service (FR-009), and add the setting to `docs/configuration-guide.md`. Test in
   `code/management/tests/unit/test_live_settings.py`,
-  `code/management/tests/integration/test_live_composition.py` and
+  `code/management/tests/integration/test_live_composition.py`,
+  `code/tools/tests/test_application_settings_contract.py` and
   `code/management/tests/integration/test_evaluation.py`: a storage failure is counted once; absent, enabled and invalid; without
   the setting no evaluation container is opened and the fingerprint is unchanged; with it, the
-  fingerprint differs.
-  Check: both commands in the [quickstart](quickstart.md), then
+  fingerprint differs; settings and fingerprint from before this release still start it, and the
+  other way round; after switching off, stored items are untouched, and read as before once it is on
+  again; Terraform sets the setting in no environment.
+  Check: all commands in the [quickstart](quickstart.md), then
   `uv run --project code/tools --locked python code/tools/scripts/ci.py check` from the repository root.
 
 ## Requirement coverage
@@ -68,4 +71,5 @@ commands run in `code/management`; each must pass. Record results in ledger hist
 | FR-004, SC-003 | T003, T004 |
 | FR-005, FR-006 | T001, T003 |
 | FR-007, FR-010 | T003 |
+| FR-011 | T003, T004 |
 | FR-008, FR-009, SC-004 | T005 |

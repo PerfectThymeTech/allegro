@@ -9,6 +9,8 @@
 | The number of items is checked under a lock in the app | Terraform fixes the app to one instance | A counter document |
 | The setting is one switch, `enabled` | Container names are fixed in Terraform; the endpoint and database are already settings | A setting per container |
 | Reads use the account's session consistency | One client writes and reads; the ETag stops stale changes | Strong reads |
+| Versions keep the author's name without an expiry | #130 lists the author of every version, and versions never change | Only the ID: pages would need a lookup in Entra |
+| Audit expiry is left to #273 | One Terraform value, as for the other audit containers | A retention job or a delete function in the app |
 
 The issue comment of 2026-12-16 describes a wider design with its own service. The current
 issue text replaced it.
