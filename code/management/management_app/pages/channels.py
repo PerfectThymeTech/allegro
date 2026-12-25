@@ -170,7 +170,7 @@ def _voice(voice: Any) -> rx.Component:
                     flex="none",
                     width="34px",
                     height="34px",
-                    border_radius="50%",
+                    border_radius=var("r-pill"),
                     background=var("voice-soft"),
                     color=var("voice-ink"),
                 ),
