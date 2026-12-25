@@ -53,6 +53,20 @@ def test_out_of_range_values_name_the_allowed_range() -> None:
     }
 
 
+def test_digits_that_are_no_number_are_refused_without_breaking_the_shared_state() -> None:
+    """Both Settings pages compute the slider value from what is typed."""
+    from types import SimpleNamespace
+
+    from management_app.state.settings import SettingsState
+
+    typed = {"voice": "quartz", "maxOutputTokens": "\u00b2", "idleTimeoutSeconds": "\u00b2"}
+    assert set(check(typed, {"quartz"}, 1024)) == {"maxOutputTokens", "idleTimeoutSeconds"}
+    seconds = SettingsState.computed_vars["idle_seconds"].fget
+    assert seconds(SimpleNamespace(idle="60")) == 60
+    for text in ("", "\u00b2", "1.5", "9" * 5000):
+        assert seconds(SimpleNamespace(idle=text)) == 0
+
+
 def test_only_values_that_differ_from_the_defaults_are_published() -> None:
     same = {"voice": "marin", "maxOutputTokens": "1024", "idleTimeoutSeconds": "120"}
     assert chosen(same, DEFAULTS) == {}

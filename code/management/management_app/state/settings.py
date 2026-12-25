@@ -72,7 +72,7 @@ def check(values: dict[str, str], voices: set[str], max_tokens: int) -> dict[str
         ("idleTimeoutSeconds", *IDLE_RANGE),
     ):
         text = values[field].strip()
-        if not text.isdigit() or not low <= int(text) <= high:
+        if not text.isdecimal() or not low <= int(text) <= high:
             errors[field] = f"Integer, {low} to {high}."
     return errors
 
@@ -295,7 +295,7 @@ class SettingsState(rx.State):
     @rx.var
     def idle_seconds(self) -> int:
         """The idle timeout for the slider; 0 while it is unknown."""
-        return int(self.idle) if self.idle.isdigit() else 0
+        return int(self.idle) if self.idle.isdecimal() and len(self.idle) < 5 else 0
 
     @rx.var
     def changed(self) -> dict[str, bool]:

@@ -89,6 +89,13 @@ def group(page: Page, name: str):
     return page.get_by_role("group", name=name, exact=True)
 
 
+def use_theme(page: Page, theme: str) -> None:
+    page.emulate_media(color_scheme=theme)
+    page.evaluate("theme => localStorage.setItem('theme', theme)", theme)
+    page.reload()
+    expect(page.locator("html")).to_have_class(re.compile(rf"\b{theme}\b"))
+
+
 def changes(page: Page):
     return page.get_by_text("Changed", exact=True)
 
@@ -147,24 +154,32 @@ def test_changed_rules_are_confirmed_and_can_be_restored(channels: Page, service
     assert "voicePlatformRules" not in settings(service)
 
 
-def test_voice_and_timeout_are_published_by_keyboard(channels: Page, service) -> None:
-    """SC-001: from the section menu to the publication without a pointer."""
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_every_section_is_operated_by_keyboard(channels: Page, service, theme: str) -> None:
+    """SC-001 and SC-003: from the top of the page to the publication without a pointer."""
     page = channels
+    use_theme(page, theme)
     slider = page.get_by_role("slider", name="Idle timeout")
     expect(slider).to_be_enabled()
 
     def tab_to(target, key: str = "Tab") -> None:
-        for _step in range(40):
+        for _step in range(60):
             if target.evaluate("node => node === document.activeElement"):
                 return
             page.keyboard.press(key)
         raise AssertionError(f"{target} is not reachable with {key}")
 
-    section(page, "Voice").focus()
-    tab_to(page.locator("input[type=radio]:checked"))
+    tab_to(section(page, "Voice"))
+    english = page.get_by_role("button", name="English", exact=True)
+    tab_to(english)
+    page.keyboard.press("Enter")
+    expect(english).to_have_attribute("aria-pressed", "true")
+    chosen = page.locator("input[type=radio]:checked")
+    before = chosen.get_attribute("value")
+    tab_to(chosen)
     page.keyboard.press("ArrowRight")
-    expect(page.locator("input[type=radio]:checked")).not_to_have_value("marin")
-    voice = page.locator("input[type=radio]:checked").get_attribute("value")
+    expect(chosen).not_to_have_value(before)
+    voice = chosen.get_attribute("value")
     expect(page.locator("input[type=radio]:focus")).to_have_value(voice)
     tab_to(slider)
     page.keyboard.press("End")
@@ -173,7 +188,20 @@ def test_voice_and_timeout_are_published_by_keyboard(channels: Page, service) ->
     tab_to(page.get_by_role("button", name="Publish settings", exact=True), "Shift+Tab")
     page.keyboard.press("Enter")
     published(page)
-    assert settings(service) == {"voice": voice, "idleTimeoutSeconds": 119}
+    stored = {"idleTimeoutSeconds": 119} | ({"voice": voice} if voice != "marin" else {})
+    assert settings(service) == stored
+
+    for name, control in (
+        ("Text", page.get_by_label("Reply length limit (tokens)", exact=True)),
+        ("Handovers", page.get_by_role("switch", name="Announce agent changes")),
+        ("Service", None),
+    ):
+        tab_to(section(page, name))
+        page.keyboard.press("Enter")
+        expect(section(page, name)).to_have_attribute("aria-current", "true")
+        if control is not None:
+            tab_to(control)
+            tab_to(section(page, name), "Shift+Tab")
 
 
 def test_one_publication_covers_the_changes_of_every_section(channels: Page, service) -> None:
@@ -285,13 +313,10 @@ def test_unreachable_service_makes_every_section_read_only(browser: Browser, ser
 def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme: str) -> None:
     """SC-003: marks and the selected card stand out, and nothing scrolls sideways."""
     page = channels
-    page.emulate_media(color_scheme=theme)
-    page.evaluate("theme => localStorage.setItem('theme', theme)", theme)
-    page.reload()
+    use_theme(page, theme)
     card = page.locator("label", has=page.get_by_role("radio", name="Brise"))
     card.click()
     expect(page.get_by_role("radio", name="Brise")).to_be_checked()
-    expect(page.locator("html")).to_have_class(re.compile(rf"\b{theme}\b"))
     page.wait_for_timeout(300)
     mark = changes(group(page, "Voice"))
     assert contrast(*mark.evaluate(PAINTED, "color")) >= 4.5
