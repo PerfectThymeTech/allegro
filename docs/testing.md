@@ -191,7 +191,10 @@ A prior test pass, reused build or clean final lock cannot replace the
 An introduction followed by a revert still fails. The guard links to
 [package origin recovery](security.md#package-origin-recovery) for any history match.
 Range checks also report the introducing commit SHA; full-history scans omit the SHA.
-Missing ancestry or a test merge with the wrong parents also blocks the candidate.
+Missing ancestry or a test merge with the wrong parents also blocks the candidate:
+the second parent must be the PR head, and the first the recorded base or a descendant
+of it. The range check starts at that first parent, so a PR doesn't have to merge
+`main` each time it moves.
 After the range check, the guard scans reachable blobs in the isolated candidate's full
 ancestry, including binary or merge-only content in the base history.
 

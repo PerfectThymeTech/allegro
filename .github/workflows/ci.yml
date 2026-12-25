@@ -254,6 +254,11 @@ jobs:
         with:
           node-version: "24.22.3"
           package-manager-cache: false
+      # Reflex uses this Bun instead of downloading its own without a retry.
+      - name: Set up pinned Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
       - name: Prepare independent locked environments
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
       - name: Check source and tooling regressions
@@ -289,6 +294,11 @@ jobs:
         with:
           node-version: "24.22.3"
           package-manager-cache: false
+      # Reflex uses this Bun instead of downloading its own without a retry.
+      - name: Set up pinned Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
       - name: Prepare locked test environments
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py prepare
       - name: Prepare frontend and browser tools
