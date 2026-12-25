@@ -172,6 +172,7 @@ class DraftService:
             view.graph, previous_revision=view.live[0], publishing=True
         )
         self.access.recheck(scope)
+        self.repository.check_deadline(view)
         return body | {
             "version": self.repository.review_version(view, int(self.repository.clock())),
             "conflicts": conflicts,
@@ -263,4 +264,5 @@ class DraftService:
             pending = not await self._deliver(scope, receipt.operation_id)
             view = await self.repository.load(scope)
         self.access.recheck(scope)
+        self.repository.check_deadline(view)
         return self.response(view), pending

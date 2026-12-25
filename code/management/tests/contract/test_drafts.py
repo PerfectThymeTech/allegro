@@ -310,6 +310,39 @@ def test_review_only_intersects_saved_targets_and_warning_failure_is_advisory(
     assert publish(client, auth, body).status_code == 200
 
 
+@pytest.mark.parametrize("path", ["/draft/v1", "/draft/v1/review"])
+def test_reads_never_return_a_draft_that_expires_while_its_base_is_read(
+    draft_api, monkeypatch, path
+):
+    from management_app.adapters.configuration_repository import GuardedConfigurationRepository
+
+    client, access, _ = draft_api
+    environment = access.authority
+    auth = headers(access)
+    save = command(
+        client.get("/draft/v1", headers=auth).json(),
+        conversationSettings={"idleTimeoutSeconds": 45, "voiceInstructions": "Private draft text"},
+    )
+    assert client.put("/draft/v1", headers=auth, json=save).status_code == 200
+    environment.advance(3599)
+    # A session that outlives the draft: only the draft's own deadline can refuse the read.
+    owner = replace(environment.owners[0], expires_at=int(environment.clock()) + 3600)
+    ticket = access.identity.sessions.issue(owner)
+    auth = {"Cookie": f"{COOKIE}={ticket.cookie}", "Origin": ORIGIN, "X-CSRF-Token": ticket.csrf}
+    assert "Private draft text" in client.get(path, headers=auth).text
+    read = GuardedConfigurationRepository.read_revision
+
+    async def slow(self, identifier):
+        document = await read(self, identifier)
+        environment.advance(1)
+        return document
+
+    monkeypatch.setattr(GuardedConfigurationRepository, "read_revision", slow)
+    result = client.get(path, headers=auth)
+    assert result.status_code == 409
+    assert "Private draft text" not in result.text
+
+
 def test_closed_draft_commands_recheck_authority_and_never_publish(draft_api, configuration_graph):
     client, access, sink = draft_api
     auth = headers(access)

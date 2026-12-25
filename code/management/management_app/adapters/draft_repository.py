@@ -169,6 +169,11 @@ class DraftRepository:
                     break
         return sorted(matches)
 
+    def check_deadline(self, view: DraftView) -> None:
+        """Refuse a saved draft past its absolute deadline, however long the reads took."""
+        if view.created is not None and view.created.timestamp() + self.lifetime <= self.clock():
+            raise DraftConflict
+
     async def load(self, scope: DraftScope) -> DraftView:
         key = owner_key(scope)
         live, tag = await self.writer.observe()
@@ -392,13 +397,9 @@ class DraftRepository:
         def check() -> None:
             recheck(view.scope)
             self.check_version(view, view.version, reviewed=True)
-            if (
-                not view.stamps
-                or view.created is None
-                or view.base_etag != view.live[1]
-                or self.clock() >= view.created.timestamp() + self.lifetime
-            ):
+            if not view.stamps or view.created is None or view.base_etag != view.live[1]:
                 raise DraftConflict
+            self.check_deadline(view)
 
         now = datetime.fromtimestamp(self.clock(), UTC)
         receipt = self._receipt(view, operation, "draft.publish", view.base["id"], now)
