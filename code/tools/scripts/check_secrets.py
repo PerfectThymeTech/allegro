@@ -6,6 +6,7 @@ matched text.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -139,7 +140,7 @@ def is_gate_evidence(filename: str, line: str) -> bool:
     final_evidence = re.fullmatch(FINAL_EVIDENCE_LINE, line)
     if not final_evidence and not re.fullmatch(SCOPE_EVIDENCE_LINE, line):
         return False
-    path = Path(filename).absolute()
+    path = Path(os.path.abspath(filename))
     if not path.is_relative_to(_ROOT):
         return False
     parts = path.relative_to(_ROOT).parts
@@ -148,7 +149,7 @@ def is_gate_evidence(filename: str, line: str) -> bool:
     if not re.fullmatch(r"[0-9]{3,}-[a-z0-9]+(?:-[a-z0-9]+)*", parts[1]):
         return False
     try:
-        if path.resolve() != path:
+        if Path(filename).resolve() != path:
             return False
     except OSError, RuntimeError:
         return False
@@ -165,6 +166,10 @@ def main() -> int:
     if not sys.argv[1:] or not all(Path(name).is_file() for name in sys.argv[1:]):
         print("Secret scan requires existing files; no clean result is claimed.", file=sys.stderr)
         return 1
+    # The scanner imports the filter by module name: its file URLs can't hold a Windows drive.
+    search_path = [str(Path(__file__).resolve().parent)]
+    if inherited := os.environ.get("PYTHONPATH"):
+        search_path.append(inherited)
     result = subprocess.run(
         [
             sys.executable,
@@ -174,13 +179,14 @@ def main() -> int:
             "--json",
             *(argument for line in EXCLUDED_LINES for argument in ("--exclude-lines", line)),
             "--filter",
-            f"file://{Path(__file__).resolve()}::is_gate_evidence",
+            f"{Path(__file__).stem}.{is_gate_evidence.__name__}",
             "--",
             *sys.argv[1:],
         ],
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(search_path)},
     )
     if result.returncode == 0:
         return 0

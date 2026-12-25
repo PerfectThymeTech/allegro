@@ -1623,6 +1623,20 @@ def test_gate_evidence_lines_are_exempt_only_in_feature_ledger(
     assert reported == {str(other)}
 
 
+def test_scan_starts_from_another_directory(ledger_scan: tuple[Path, Path], monkeypatch) -> None:
+    script, ledger = ledger_scan
+    monkeypatch.chdir(script.parents[2])
+    name = os.path.relpath(ledger)
+    ledger.write_text(final_evidence() + "\n", encoding="utf-8")
+    result = invoke(str(script), name)
+    assert result.returncode == 0, result.stderr
+
+    ledger.write_text(f'signing_value = "{secrets.token_hex(32)}"\n', encoding="utf-8")
+    result = invoke(str(script), name)
+    assert result.returncode == 1
+    assert result.stderr.startswith(f"{name}:1: ")
+
+
 def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None:
     monkeypatch.syspath_prepend(str(SCRIPTS))
     from check_secrets import FINAL_EVIDENCE_LINE
