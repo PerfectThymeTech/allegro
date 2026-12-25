@@ -1,7 +1,7 @@
 ---
 feature: 136-agent-studio-canvas
 issue: 136
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,4 @@ on the human's behalf.
 - 2026-12-25 — correction: the approval in https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8075524874 was recorded by the maintainer's Copilot session, not by the maintainer; personal confirmation has been requested (constitution XI)
 - 2026-12-25 — correction: the clarify answers P136-C1 (https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8075251204) were posted by the implementing agent under a standing instruction, not by the maintainer; they need the same personal confirmation
 - 2026-12-25 — T005: page compared with the #136 images in both themes (layout and character match; measurements and out-of-scope parts differ as the spec states). ci.py check passed: 1409 passed, 11 skipped, after running the documented Terraform prepare step that this clone lacked.
+- 2026-12-25 — implementation complete (T001-T005); convergence is not recorded until the maintainer personally confirms the approval and the clarify answers
