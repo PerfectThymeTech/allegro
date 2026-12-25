@@ -39,6 +39,21 @@ sees what differs from live and publishes as before.
 
 Acceptance scenarios: US1 1-4 and US2 1-3 below are new cases.
 
+## Clarifications
+
+### Session 2026-12-25
+
+[Reply to C137-1](https://github.com/PerfectThymeTech/allegro/pull/320#issuecomment-8075331089), applying @marvinbuss's standing delegation to take the
+recommended options.
+
+- Q1: Is this the right page structure? → A: menu, settings, explainer (Voice
+  only), publishing in the page header.
+- Q2: Does this change need a new diagram? → A: not required.
+
+Visual decision: Q1 A, section menu, then settings cards, then the Voice explainer, with publishing in the page header; stacked in that order below 1180 px.
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Set up how the voice channel sounds and behaves (Priority: P1)

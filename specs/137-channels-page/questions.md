@@ -2,7 +2,7 @@
 feature: 137-channels-page
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C137-1
 ---
 
@@ -10,6 +10,8 @@ presentation_id: C137-1
 
 Answer on the pull request, for example: `@copilot C137-1 Q1: yes, Q2: yes`.
 `yes` accepts the recommendation. The issue already decides everything else.
+
+Answered: Q1 A, Q2 A in [this reply](https://github.com/PerfectThymeTech/allegro/pull/320#issuecomment-8075331089).
 
 ## Ready
 
