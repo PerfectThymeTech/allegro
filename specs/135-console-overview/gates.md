@@ -50,3 +50,5 @@ on the human's behalf.
 - 2026-12-25 — approved for implementation by @marvinbuss (Q6: A, design ac7eaac): https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8075589441
 - 2026-12-25 — scope unchanged before T001: issue #135, the approved design and an empty code diff match
 - 2026-12-25 — implement session: T001-T003 (Phase 1)
+- 2026-12-25 — T001: the new cases failed before the change and pass after it; ci.py quick passes except test_start.py [link], which also fails on the unchanged base because Windows denies symlink creation here
+- 2026-12-25 — scope unchanged before T002: the diff holds only health_rows, its state values and tests

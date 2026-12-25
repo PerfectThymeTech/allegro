@@ -5,7 +5,7 @@ check green. Paths are under `code/management/`; write each task's tests first.
 
 ## Phase 1: US1 — See what is live and what answers (P1)
 
-- [ ] T001 [US1] Add `health_rows` to `management_app/state/status.py` and keep its
+- [X] T001 [US1] Add `health_rows` to `management_app/state/status.py` and keep its
   result and check time in `StatusState` per [the states](data-model.md) (FR-003),
   with cases in `tests/unit/test_status_state.py` for all five states, their
   precedence, the 72-hour boundary, no recorded call and no secret or full URL.

@@ -1,6 +1,7 @@
-"""Status page state: the management `GET /v1/status` answer, shaped for display."""
+"""Status state: the management `GET /v1/status` answer, shaped for display."""
 
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Any
 
 import reflex as rx
@@ -10,6 +11,7 @@ from reflex_base.registry import RegistrationContext
 from management_app.state.editor_draft import EditorServices
 
 Document = dict[str, Any]
+IDLE_DAYS = 3
 
 
 def _field(label: str, value: str, instant: str = "") -> dict[str, str]:
@@ -84,10 +86,60 @@ def sections(body: Document) -> list[Document]:
     return rows
 
 
+def _health(title: str, detail: str, prefix: str, instant: object, state: str) -> dict[str, str]:
+    return {
+        "title": title,
+        "detail": detail,
+        "prefix": prefix,
+        "instant": instant if isinstance(instant, str) else "",
+        "state": state,
+    }
+
+
+def _model_health(title: str, model: Document, place: str, now: object) -> dict[str, str]:
+    detail = f"{model.get('deployment') or model.get('model') or ''} · {place}"
+    if model.get("reachable") is not True:
+        return _health(title, detail, "checked", model.get("checkedAt"), "Unreachable")
+    called = model.get("lastCallAt")
+    if not called:
+        return _health(title, detail, "no call yet", "", "Healthy")
+    state = "Healthy"
+    if model.get("lastCallOutcome") == "failure":
+        state = "Last call failed"
+    elif now:
+        age = datetime.fromisoformat(str(now)) - datetime.fromisoformat(str(called))
+        if age.days >= IDLE_DAYS:
+            state = f"Idle {age.days} days"
+    return _health(title, detail, "last call", called, state)
+
+
+def health_rows(body: Document) -> list[dict[str, str]]:
+    """The conversation service and both models, each in its most serious state."""
+    runtime, status = body.get("runtime") or {}, body.get("status")
+    checked = runtime.get("checkedAt")
+    if runtime.get("reachable") is not True or not isinstance(status, dict):
+        return [
+            _health("Conversation service", "No answer", "checked", checked, "Unreachable"),
+            *(
+                _health(title, "Needs the conversation service", "no check", "", "Not checked")
+                for title in ("Text model", "Voice model")
+            ),
+        ]
+    text, voice = status["text"], status["voice"]
+    host = str(text.get("endpointHost", "")).split(".")[0]
+    return [
+        _health("Conversation service", "Reachable", "checked", checked, "Healthy"),
+        _model_health("Text model", text, host, checked),
+        _model_health("Voice model", voice, str(voice.get("region", "")), checked),
+    ]
+
+
 class StatusState(rx.State):
     loading: bool = False
     error: str = ""
     cards: list[Document] = []
+    health: list[dict[str, str]] = []
+    checked_at: str = ""
 
     def _services(self) -> EditorServices:
         api = RegistrationContext.ensure_context().app.api_transformer
@@ -109,9 +161,11 @@ class StatusState(rx.State):
             )
             if response.status_code != 200:
                 raise ValueError("status_unavailable")
-            self.cards = sections(response.json())
+            body = response.json()
+            self.cards, self.health = sections(body), health_rows(body)
+            self.checked_at = self.health[0]["instant"]
         except Exception:
-            self.cards = []
+            self.cards, self.health, self.checked_at = [], [], ""
             self.error = "Status unavailable"
         finally:
             self.loading = False
