@@ -2,7 +2,7 @@
 feature: 136-agent-studio-canvas
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P136-A1
 ---
 
@@ -25,4 +25,6 @@ doesn't authorize merge, deployment or activation of the v2 shell.
 | A | Approve: start implementation |
 | B | Request changes (describe them) |
 
-**Answer:** _pending_
+**Answer:** [@marvinbuss approved option A](https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8075524874)
+for T001 to T005 at design revision `ac5eb97`. Not included: changes to the legacy
+page's behavior, new APIs, permissions or stored data, and activating v2 (#297).
