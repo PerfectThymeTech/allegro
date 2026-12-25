@@ -1,10 +1,13 @@
 """Status page shaping: every shown value is a host, a name, a region, a state or a time."""
 
+import asyncio
 import json
+from types import SimpleNamespace
 
+import httpx
 import pytest
 
-from management_app.state.status import health_rows, sections
+from management_app.state.status import StatusState, health_rows, sections
 from tests.contract.test_status_api import RUNTIME_BODY
 
 
@@ -158,3 +161,32 @@ def test_unreachable_service_leaves_both_models_not_checked() -> None:
     assert rows[0]["detail"] == "No answer"
     assert rows[1]["detail"] == "Needs the conversation service"
     assert (rows[1]["prefix"], rows[1]["instant"]) == ("no check", "")
+
+
+def test_an_invalid_last_call_time_fails_the_overview_rows_but_keeps_the_status_cards() -> None:
+    text = RUNTIME_BODY["text"] | {"lastCallAt": "not-a-time"}
+    body = {
+        "runtime": {"reachable": True, "checkedAt": CHECKED},
+        "status": RUNTIME_BODY | {"text": text},
+    }
+
+    async def request(*_args: object, **_options: object) -> httpx.Response:
+        return httpx.Response(200, json=body)
+
+    state = SimpleNamespace(
+        router=SimpleNamespace(session=SimpleNamespace(session_id="sid", client_token="token")),
+        _services=lambda: SimpleNamespace(request=request),
+        _show_health=lambda answer: StatusState._show_health(state, answer),
+        health=[{"state": "Healthy"}],
+        checked_at=CHECKED,
+    )
+
+    async def fetch() -> None:
+        async for _update in StatusState._fetch(state, False):
+            pass
+
+    asyncio.run(fetch())
+    assert [card["id"] for card in state.cards] == ["status-runtime", "status-text", "status-voice"]
+    assert (state.error, state.loading) == ("", False)
+    assert (state.health, state.checked_at) == ([], "")
+    assert state.health_error == "Status unavailable"

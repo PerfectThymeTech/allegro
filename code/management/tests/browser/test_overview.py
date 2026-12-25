@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect
 
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_status_page import fixture_call
@@ -82,12 +82,24 @@ def test_both_roles_see_the_live_revision_and_three_services(browser: Browser, h
         context.close()
 
 
-def test_neither_role_gets_no_access(browser: Browser, host):
+def test_neither_role_gets_no_access_and_starts_no_load(browser: Browser, host):
+    def reads(context: BrowserContext) -> int:
+        return context.request.get(host["management"] + "/_test/overview-reads").json()["count"]
+
+    context, page = signed_in(browser, host)
+    try:
+        expect_states(page, HEALTHY)
+        before = reads(context)
+        assert before >= 2
+    finally:
+        context.close()
     context, page = signed_in(browser, host, roles="none")
     try:
         expect(page.get_by_role("heading", name="No access")).to_be_visible()
         expect(health(page)).to_have_count(0)
         expect(page.get_by_text(LIVE)).to_have_count(0)
+        page.wait_for_timeout(1000)
+        assert reads(context) == before
     finally:
         context.close()
 
@@ -107,6 +119,25 @@ def test_the_header_and_service_health_load_and_fail_independently(browser: Brow
         expect_states(page, ["Unreachable", "Not checked", "Not checked"])
         expect(main_text(page)).to_contain_text("Loading live revision")
         expect(page.get_by_text(LIVE)).to_be_visible(timeout=15000)
+    finally:
+        context.close()
+
+
+def test_a_check_that_takes_ten_seconds_ends_in_retry(browser: Browser, host):
+    context, page = signed_in(browser, host)
+    try:
+        expect_states(page, HEALTHY)
+        fixture_call(host, "/_test/fault", path="/v1/status", delay=12)
+        refresh(page).click()
+        expect(refresh(page)).to_have_attribute("aria-busy", "true")
+        expect(health(page).get_by_role("alert")).to_contain_text(
+            "Status unavailable", timeout=15000
+        )
+        expect(refresh(page)).not_to_have_attribute("aria-busy", "true")
+        expect(health(page).get_by_role("listitem")).to_have_count(0)
+        fixture_call(host, "/_test/fault", path="/v1/status")
+        health(page).get_by_role("button", name="Retry", exact=True).click()
+        expect_states(page, HEALTHY)
     finally:
         context.close()
 

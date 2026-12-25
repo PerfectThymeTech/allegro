@@ -12,6 +12,7 @@ from management_app.state.editor_draft import EditorServices
 
 Document = dict[str, Any]
 IDLE_DAYS = 3
+UNAVAILABLE = "Status unavailable"
 
 
 def _field(label: str, value: str, instant: str = "") -> dict[str, str]:
@@ -139,6 +140,7 @@ class StatusState(rx.State):
     error: str = ""
     cards: list[Document] = []
     health: list[dict[str, str]] = []
+    health_error: str = ""
     checked_at: str = ""
 
     def _services(self) -> EditorServices:
@@ -148,8 +150,17 @@ class StatusState(rx.State):
             raise RuntimeError("status_unavailable")
         return services
 
+    def _show_health(self, body: Document) -> None:
+        # Only the Overview shows these rows, so they must not take the Status page down.
+        try:
+            self.health = health_rows(body)
+            self.checked_at = self.health[0]["instant"]
+        except Exception:
+            self.health, self.checked_at = [], ""
+            self.health_error = UNAVAILABLE
+
     async def _fetch(self, refresh: bool) -> AsyncIterator[None]:
-        self.loading, self.error = True, ""
+        self.loading, self.error, self.health_error = True, "", ""
         yield
         try:
             services = self._services()
@@ -162,11 +173,11 @@ class StatusState(rx.State):
             if response.status_code != 200:
                 raise ValueError("status_unavailable")
             body = response.json()
-            self.cards, self.health = sections(body), health_rows(body)
-            self.checked_at = self.health[0]["instant"]
+            self.cards = sections(body)
+            self._show_health(body)
         except Exception:
             self.cards, self.health, self.checked_at = [], [], ""
-            self.error = "Status unavailable"
+            self.error = self.health_error = UNAVAILABLE
         finally:
             self.loading = False
 

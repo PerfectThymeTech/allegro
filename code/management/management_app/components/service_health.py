@@ -86,7 +86,7 @@ def service_health() -> rx.Component:
             ),
             page_content(
                 loading=loading,
-                error=cast(rx.Var[str], StatusState.error),
+                error=cast(rx.Var[str], StatusState.health_error),
                 # Retry disappears when pressed, so focus moves to the result first.
                 on_retry=[rx.set_focus(_RESULT), StatusState.refresh],
                 content=rx.cond(

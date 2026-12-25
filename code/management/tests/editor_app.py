@@ -212,11 +212,14 @@ api.include_router(
     )
 )
 faults: dict[str, dict[str, float]] = {}
+overview_reads: list[str] = []
 
 
 @api.middleware("http")
 async def fixture_faults(request, call_next):
     # Delayed or failing responses for the page loading and error states.
+    if request.url.path == "/v1/status":
+        overview_reads.append(request.url.path)
     fault = faults.get(request.url.path)
     if fault and request.method == "GET":
         await asyncio.sleep(fault.get("delay", 0))
@@ -250,13 +253,19 @@ if test_lab:
 @api.get("/_test/fault")
 async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
     known = {"/v2/configuration", "/v1/status", "live-revision"}
-    if path not in known or not 0 <= delay <= 10:
+    # Past the ten seconds after which the pages give up.
+    if path not in known or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
     if delay == 0 and not fail and not nothing:
         faults.pop(path, None)
     else:
         faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
     return {"faults": faults}
+
+
+@api.get("/_test/overview-reads")
+async def fixture_overview_reads():
+    return {"count": len(overview_reads)}
 
 
 @api.get("/_test/tester-only/{enabled}")
@@ -294,6 +303,7 @@ api.state.test_console_services = ConsoleServices(
 
 async def overview_revision():
     # The Overview reads in process, so the HTTP faults above cannot reach it.
+    overview_reads.append("live-revision")
     fault = faults.get("live-revision", {})
     await asyncio.sleep(fault.get("delay", 0))
     if fault.get("fail"):
