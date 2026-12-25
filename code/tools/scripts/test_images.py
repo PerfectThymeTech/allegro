@@ -11,6 +11,7 @@ fails, and a failed container removal fails the run.
 """
 
 import json
+import re
 import subprocess
 import sys
 import time
@@ -21,7 +22,7 @@ from uuid import uuid4
 import httpx
 import jsonschema
 import psutil
-from ci import environment
+from ci import ChildOutput, build_failure_category, environment
 from smoke import ROOT, free_ports, stop
 
 CONTRACT = json.loads((ROOT / "code/contracts/foundation.openapi.json").read_text())
@@ -31,18 +32,32 @@ SCANNER = (
 
 
 def docker(*arguments: str) -> str:
-    result = subprocess.run(
-        ["docker", *arguments],
-        cwd=ROOT,
-        env=environment(),
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=900,
-    )
+    try:
+        result = subprocess.run(
+            ["docker", *arguments],
+            cwd=ROOT,
+            env=environment(),
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=900,
+        )
+    except subprocess.CalledProcessError as error:
+        if arguments[0] == "build":
+            error.add_note(f"image_build_failed:{build_failure(error.stderr or '')}")
+        raise
     return result.stdout.strip()
+
+
+def build_failure(stderr: str) -> str:
+    """Name the failed Dockerfile line and a safe category from BuildKit's closing summary."""
+    summary = stderr[-4096:]
+    output = ChildOutput()
+    output.feed(summary.encode())
+    line = re.search(r"^Dockerfile:(\d{1,4})$", summary, re.MULTILINE)
+    return f"{build_failure_category(output)}:line_{line[1] if line else 'unknown'}"
 
 
 def scan_arguments(image: str, cache: str) -> tuple[str, ...]:
