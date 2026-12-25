@@ -43,6 +43,66 @@ not implementation approval, a security review or an accepted risk.
 
 - Q: Does a test that deliberately leaves attribution pending fail at teardown? → A: No, if the test declares that it expects attribution to remain pending. Every other pending count fails the test, an unknown count always fails, and teardown alerts and disposes of the synthetic data in every case.
 
+## Scope and impact
+
+```sdd-scope
+{
+ "repair": false,
+ "expected": "In the synthetic test host, an editor resumes one private saved draft across both pages, undoes chosen changes, and reviews and publishes it together; every committed action is attributed even if the editor loses access. Shipped entry points behave exactly as before.",
+ "source": null,
+ "impact": {
+  "internalOnly": {
+   "value": "no",
+   "fact": "Adds an owner-visible draft journey, a draft contract and stored records, exercised only by the synthetic test host."
+  },
+  "intentChanged": {
+   "value": "yes",
+   "fact": "Issue 129 replaces two tab-local drafts with one saved draft per editor and environment."
+  },
+  "interaction": {
+   "value": "yes",
+   "fact": "The shell shows a draft pill and one shared review dialog, and both editors show change markers."
+  },
+  "interface": {
+   "value": "yes",
+   "fact": "Adds the internal /draft/v1 contract; no deployed route registers it."
+  },
+  "data": {
+   "value": "yes",
+   "fact": "Adds draft, publication marker and command receipt records to the synthetic partition only."
+  },
+  "access": {
+   "value": "yes",
+   "fact": "Adds owner-only draft authorization with immediate revocation in the synthetic authority; grants no new access."
+  },
+  "security": {
+   "value": "yes",
+   "fact": "Ownership, session, CSRF and host recovery boundaries protect the draft path."
+  },
+  "privacy": {
+   "value": "yes",
+   "fact": "Drafts hold prompts and settings; audit, alerts and logs carry metadata only."
+  },
+  "breaking": {
+   "value": "no",
+   "fact": "Existing routes, publication and shell are unchanged when drafts are not composed, which is every shipped entry point."
+  },
+  "destructive": {
+   "value": "no",
+   "fact": "Discard and publish delete only the owner's confirmed synthetic draft; no live or existing record is overwritten or removed."
+  },
+  "irreversible": {
+   "value": "no",
+   "fact": "Nothing is written to live stores, so reverting the merge needs no migration or cleanup."
+  }
+ }
+}
+```
+
+Visual decision: one provisional status pill, then **Review and publish**; either opens the same small dialog, read top to bottom as summary, warnings, any required update, then publish ([maintainer answer Q3 A](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896975436)).
+
+Acceptance scenarios: user stories 1 to 3 below state them for resuming, publishing and attribution.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Resume and undo work (Priority: P1)

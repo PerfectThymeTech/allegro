@@ -2,21 +2,21 @@
 feature: 129-per-user-drafts
 issue: 129
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 4
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 7
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: in-progress
+approval: pending
+approved_by:
+implement: pending
 converge: pending
 converge_passes: 2
 converge_gap_passes: 1
 review_rounds: 16
-updated: 2026-12-22
+updated: 2026-12-25
 ---
 
 # Gate ledger: 129-per-user-drafts
@@ -173,3 +173,8 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-22 — T019 done at aade2d54: fixture recovery teardown, TeardownHarness, teardown_pending marker, regression 11, runbook and testing docs (threads 5008913983, 4998881802, 5006099385)
 - 2026-12-22 — T020 done: regression 12 live parity and owner-read isolation
 - 2026-12-22 — review round 16: 0 applied, 0 rejected, 2 escalated (triage round limit reached)
+<!-- pragma: allowlist nextline secret -->
+- 2026-12-25 — reassessment {"approval":"f2a12ffa49812671a11a7b8f5404cc79c7c6754e","changes":"Compared the synthetic-only specification, plan and T001-T013 approved at 8b45fce3 with the current branch: outcome, exclusions and isolation are unchanged; FR-009 recovery was added later under its own approval.","scope":{"repair":false,"expected":"In the synthetic test host, an editor resumes one private saved draft across both pages, undoes chosen changes, and reviews and publishes it together; every committed action is attributed even if the editor loses access. Shipped entry points behave exactly as before.","source":null,"impact":{"internalOnly":{"value":"no","fact":"Adds an owner-visible draft journey, a draft contract and stored records, exercised only by the synthetic test host."},"intentChanged":{"value":"yes","fact":"Issue 129 replaces two tab-local drafts with one saved draft per editor and environment."},"interaction":{"value":"yes","fact":"The shell shows a draft pill and one shared review dialog, and both editors show change markers."},"interface":{"value":"yes","fact":"Adds the internal /draft/v1 contract; no deployed route registers it."},"data":{"value":"yes","fact":"Adds draft, publication marker and command receipt records to the synthetic partition only."},"access":{"value":"yes","fact":"Adds owner-only draft authorization with immediate revocation in the synthetic authority; grants no new access."},"security":{"value":"yes","fact":"Ownership, session, CSRF and host recovery boundaries protect the draft path."},"privacy":{"value":"yes","fact":"Drafts hold prompts and settings; audit, alerts and logs carry metadata only."},"breaking":{"value":"no","fact":"Existing routes, publication and shell are unchanged when drafts are not composed, which is every shipped entry point."},"destructive":{"value":"no","fact":"Discard and publish delete only the owner's confirmed synthetic draft; no live or existing record is overwritten or removed."},"irreversible":{"value":"no","fact":"Nothing is written to live stores, so reverting the merge needs no migration or cleanup."}}},"snapshot":"snapshot:0a848cd342ae380bde7ffca83a309ef2442941cb250d45f6630e25374c6de92f"}
+<!-- pragma: allowlist nextline secret -->
+- 2026-12-25 — reassessment {"approval":"b76f3647743eb55173c44bc03a3f6372da5df4a0","changes":"Compared the FR-009 recovery specification, plan and T016-T021 approved at e6c62b25 with the current branch: specification, contract, model and task wording are identical; review corrections stay within that intent.","scope":{"repair":false,"expected":"In the synthetic test host, an editor resumes one private saved draft across both pages, undoes chosen changes, and reviews and publishes it together; every committed action is attributed even if the editor loses access. Shipped entry points behave exactly as before.","source":null,"impact":{"internalOnly":{"value":"no","fact":"Adds an owner-visible draft journey, a draft contract and stored records, exercised only by the synthetic test host."},"intentChanged":{"value":"yes","fact":"Issue 129 replaces two tab-local drafts with one saved draft per editor and environment."},"interaction":{"value":"yes","fact":"The shell shows a draft pill and one shared review dialog, and both editors show change markers."},"interface":{"value":"yes","fact":"Adds the internal /draft/v1 contract; no deployed route registers it."},"data":{"value":"yes","fact":"Adds draft, publication marker and command receipt records to the synthetic partition only."},"access":{"value":"yes","fact":"Adds owner-only draft authorization with immediate revocation in the synthetic authority; grants no new access."},"security":{"value":"yes","fact":"Ownership, session, CSRF and host recovery boundaries protect the draft path."},"privacy":{"value":"yes","fact":"Drafts hold prompts and settings; audit, alerts and logs carry metadata only."},"breaking":{"value":"no","fact":"Existing routes, publication and shell are unchanged when drafts are not composed, which is every shipped entry point."},"destructive":{"value":"no","fact":"Discard and publish delete only the owner's confirmed synthetic draft; no live or existing record is overwritten or removed."},"irreversible":{"value":"no","fact":"Nothing is written to live stores, so reverting the merge needs no migration or cleanup."}}},"snapshot":"snapshot:0a848cd342ae380bde7ffca83a309ef2442941cb250d45f6630e25374c6de92f"}
+- 2026-12-25 — harness 2.0.0 migration: gates reopened for the sdd-scope record; finished tasks stay ticked
