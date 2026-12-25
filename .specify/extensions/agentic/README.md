@@ -24,6 +24,7 @@ branch. Each budget hook run leaves one line in the gitignored
 
 | Script | Purpose |
 | --- | --- |
+| `scripts/python/decisions.py` | Read-only clarify/analyze reconciliation (Python 3.9+). Accepts JSON on stdin, returns ready, blocked, settled and superseded choices plus finding dispositions on stdout. Invalid input or incomplete coverage stops the pass. Never fetches sources or writes gates. |
 | `scripts/bash/resolve-feature.sh`, `scripts/powershell/resolve-feature.ps1` | Find the active feature in a fresh checkout. Checks, in order: `SPECIFY_FEATURE_DIRECTORY`; `ISSUE_NUMBER`; the `NNN-slug` branch name; spec directories changed against the default branch (for `copilot/*` branches). Only when no issue or `NNN-` branch names a feature does it fall back to `.specify/feature.json`, and then to the only feature that hasn't converged. A stale pointer therefore never overrides an explicit issue. |
 | `scripts/python/gates.py` | Python helper (standard library only) for the gate ledger: `init`, `get`, `set`, `log`, `phase`, `status`, `check`, `progress` (tasks done and this session's scope), and `budget` (minutes left in a cloud agent session on GitHub Actions; exits non-zero under the reserve; `--format hook` is the `post_tool_use` hook's output). CI runs `check --require merge`. Two ledger kinds: SDD features (the default) and idea assessments (`init --kind assess`), each with its own keys, phases, labels, and merge rules. |
 
@@ -32,8 +33,15 @@ branch. Each budget hook run leaves one line in the gitignored
 | File | Owner | Purpose |
 | --- | --- | --- |
 | `specs/<NNN>-<slug>/gates.md` | Agent, human-gated | Ledger front matter, accepted risks, and history |
-| `specs/<NNN>-<slug>/questions.md` | Agent | Open questions for asynchronous answers. Answer with one PR comment that starts with `@copilot`. |
+| `specs/<NNN>-<slug>/questions.md` | Agent | Open questions and, for clarify/analyze, the decision list, presentation ID, partial replies and scan inventory. Answer with that ID and named ready IDs together in chat or one `@copilot` PR comment. |
 | `.specify/assessments/<NNN>-<slug>/gates.md`, `questions.md` | Agent, human-gated | The same for an idea assessment (`kind: assess`), next to the `assess` extension's artifacts |
+
+The [question template](templates/questions-template.md) defines the input
+fields and shared policy. Before applying replies and after a full scan,
+verify original human sources and run
+`python3 .specify/extensions/agentic/scripts/python/decisions.py` from the
+repository root. On restart reload the independent scan and versioned
+answers, not an old verification result. Keep approval separate.
 
 ## Install or update
 

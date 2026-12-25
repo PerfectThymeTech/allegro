@@ -25,8 +25,8 @@ that state, and resumes exactly where the last session stopped. See the
 | Start the agent (`sdd:ready`, or assign Copilot with `sdd-developer`) | ✅ | ✅ | ✅ (cloud session) | ✅ (delegate to cloud) | `/delegate`, `gh agent-task create` |
 | Watch session logs | ✅ Agents tab | ✅ native logs | ✅ | ✅ Agents view | `gh agent-task view --follow` |
 | Steer a running cloud session | ✅ prompt box | ✅ follow-up | ✅ | ✅ | `copilot --resume` / `/resume` |
-| Answer questions asynchronously (`@copilot Q1: B …`) | ✅ | ✅ | ✅ | ✅ | `gh pr comment` |
-| Answer questions live, one at a time | — | via CLI remote control | ✅ local session | ✅ agent mode | ✅ |
+| Answer questions asynchronously (`@copilot P42 Q1: B …`) | ✅ | ✅ | ✅ | ✅ | `gh pr comment` |
+| Answer questions live (one reply across groups) | — | via CLI remote control | ✅ local session | ✅ agent mode | ✅ |
 | Review, request changes, merge (**Merge when ready** adds it to the merge queue) | ✅ | ✅ | ✅ (via GitHub) | ✅ | `gh pr merge` |
 | Get notified when you're needed (a 🔔 comment @mentions you once per waiting round; see [Notifications](setup.md#notifications)) | ✅ | ✅ push notifications | ✅ | — | — |
 
@@ -63,8 +63,9 @@ request, and you answer with a comment whenever it suits you.
    `is:open label:sdd:needs-input`.
 2. Read the **SDD status** block. It lists each question with the recommended
    option. The full context is in `specs/<feature>/questions.md`.
-3. Comment `@copilot Q1: B, Q2: yes, Q3: 30 days`. A 👀 reaction confirms that
-   the agent started.
+3. For clarify or analyze decisions, copy the presentation ID from the list
+   and comment `@copilot P42 Q1: B, Q2: yes, Q3: 30 days`. A 👀 reaction
+   confirms that the agent started. Approval uses `@copilot approve` instead.
 4. For an escalated review thread, reply in that thread instead, from the
    **Files changed** tab or the conversation: `triage: apply`,
    `triage: reject <reason>`, or `triage: <instructions>`, or ask
@@ -80,10 +81,11 @@ Some people prefer a live interview over batched questions:
 1. On a laptop or in a Codespace, start `copilot` in the repository and run
    `/remote on`. Enable incoming connections in `/environments` first, and
    use `/keep-alive` so the machine stays awake.
-2. Run `/speckit-agentic-start 42`. The CLI session is live, so the agent asks
-   one question at a time.
-3. Open the session on GitHub Mobile (or scan the QR code) and answer each
-   question as it arrives.
+2. Run `/speckit-agentic-start 42`. The CLI session is live, so the agent
+   shows all ready, blocked and settled choices together and waits for one
+   reply naming the presentation ID and any ready question IDs.
+3. Open the session on GitHub Mobile (or scan the QR code) and answer the
+   ready questions in one reply.
 
 ### Continue at your desk
 
