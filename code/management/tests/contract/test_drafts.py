@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import copy
 from dataclasses import replace
 from datetime import timedelta
 
@@ -574,7 +575,9 @@ def test_draft_revocation_stays_in_its_environment_and_sign_out_stays_global(
 
 
 @pytest.mark.parametrize("cause", ["current", "revoked", "expired"])
-@pytest.mark.parametrize("page", ["studio", "settings", "refresh", "review"])
+@pytest.mark.parametrize(
+    "page", ["studio", "settings", "refresh", "review", "studio-save", "settings-save"]
+)
 def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
     draft_api, monkeypatch, page, cause
 ):
@@ -587,9 +590,11 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
     from management_app.state.configuration_editor import ConfigurationEditorState
     from management_app.state.drafts import DraftState
     from management_app.state.settings import SettingsState
+    from tests.contract.test_status_api import RUNTIME_BODY
 
     client, access, _ = draft_api
     env = access.authority
+    saving = page.endswith("-save")
     ticket = access.identity.sessions.issue(env.owners[0])
     auth = {"Cookie": f"{COOKIE}={ticket.cookie}", "Origin": ORIGIN, "X-CSRF-Token": ticket.csrf}
     view = client.get("/draft/v1", headers=auth).json()
@@ -609,7 +614,12 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
 
     async def request(sid, token, method, path="", **keywords):
         if path == "/v1/status":
-            return httpx.Response(200, json={"status": None})
+            return httpx.Response(200, json={"status": RUNTIME_BODY if saving else None})
+        if method == "PUT":
+            result = client.put(path, headers=auth, json=keywords["graph"])
+            assert result.status_code == 200
+            end_authorization()
+            return result
         if page in ("refresh", "review"):
             end_authorization()
         return httpx.Response(
@@ -628,7 +638,8 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
     editor = SimpleNamespace(dirty=False, busy=False)
 
     async def editor_get_state(self, owner):
-        end_authorization()
+        if not saving:
+            end_authorization()
         return draft_state
 
     async def draft_get_state(self, owner):
@@ -650,6 +661,38 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
         async for _update in events:
             pass
 
+    if saving:
+        studio = page == "studio-save"
+        state = (ConfigurationEditorState if studio else SettingsState)(_reflex_internal_init=True)
+        asyncio.run(drain(state.load()))
+        assert not state.error
+        if studio:
+            agent = state._draft.graph["agents"][0]["agentId"]
+            state.edit_agent(agent, "prompt", "Synthetic unsaved prompt")
+        else:
+            state.set_idle("50")
+
+        def adopted():
+            held = (
+                (state._draft.etag, state._settings) if studio else (state._revision, state._etag)
+            )
+            return copy.deepcopy((held, draft_state._views, draft_state.markers))
+
+        before = adopted()
+        asyncio.run(drain(state.save() if studio else state.publish()))
+        shown = state.status if studio else state.message
+        assert not state.busy
+        if cause == "current":
+            assert shown == "Draft saved" and adopted() != before
+            return
+        # The save committed while authorized, but its response is neither adopted nor shown.
+        assert adopted() == before and "Draft saved" not in shown
+        if studio:
+            assert state._draft.graph["agents"][0]["prompt"] == "Synthetic unsaved prompt"
+        else:
+            assert state.idle == "50" and state.dirty
+        assert "sid" not in guard._connections
+        return
     if page == "studio":
         state = ConfigurationEditorState(_reflex_internal_init=True)
         asyncio.run(drain(state.load()))

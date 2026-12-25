@@ -904,6 +904,11 @@ class ConfigurationEditorState(rx.State):
                 etag=submitted_etag,
                 path="/draft/v1" if personal else "/v2/configuration",
             )
+            if personal:
+                # Authorization may end during the save: recheck it before using the response.
+                services.guard.authorize(
+                    self.router.session.session_id, self.router.session.client_token
+                )
             current_draft = self._editing()
             if current_draft._identity != submitted_identity:
                 # The draft was reloaded while the save was in flight; its result is stale.

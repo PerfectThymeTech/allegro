@@ -24,7 +24,8 @@ def unavailable(monkeypatch):
             503, json={"code": "configuration_unavailable", "correlationId": "c" * 32}
         )
 
-    return SimpleNamespace(request=request), requests
+    guard = SimpleNamespace(authorize=lambda sid, token: None)
+    return SimpleNamespace(request=request, guard=guard), requests
 
 
 def saved_drafts():

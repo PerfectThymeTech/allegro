@@ -392,6 +392,11 @@ class SettingsState(rx.State):
                 etag=self._etag,
                 headers={CONFIRMATION_HEADER: "confirmed"} if confirmed else None,
             )
+            if personal:
+                # Authorization may end during the save: recheck it before using the response.
+                self._services().guard.authorize(
+                    self.router.session.session_id, self.router.session.client_token
+                )
             if response.status_code == 200:
                 self._revision = response.json()
                 self._etag = response.headers["ETag"]
