@@ -28,3 +28,8 @@ service is unreachable, values that are not stored show as unknown.
 | B | Request changes (describe them) |
 
 **Answer:** A ([recorded for @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/320#issuecomment-8075649855)), for design bd5d725.
+
+@marvinbuss [confirmed](https://github.com/PerfectThymeTech/allegro/pull/320#issuecomment-8077641732)
+C137-1 Q1: A, Q2: A and Q3: A for the plan at 2c54afac, which holds design
+bd5d725 unchanged. He approved that exact text in the Copilot app; Copilot
+posted it on his instruction.
