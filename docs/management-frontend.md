@@ -459,6 +459,26 @@ Node positions and collapsed communities are kept in this browser's local storag
 never sent to the server and are not part of a revision. The outline under the graph lists every
 node in graph order and is the keyboard and screen-reader way to select one.
 
+### Agent Studio canvas (v2)
+
+`pages/studio.py` arranges the panels, rules and events of the legacy page around the canvas of
+`components/studio.py`. Both canvases share the graph, the saved positions and the server-side
+selection. The v2 cards replace the icons and labels above with this set, which the canvas legend
+repeats:
+
+| Item | Shown as |
+|------|----------|
+| Default, custom | Dashed border with a lock and "Default"; solid border |
+| Unreachable, Invalid, Disabled | Icon and text on the community, icon on the agent card, and in the accessible name |
+| Entry agent, voice addition, text addition, tools | Flag, filled "V", filled "T", bolt with the number of tools; no addition is a dashed "V" or "T" |
+| Always, connection | Dashed line "always"; thick line "connection" |
+| Routing, handover, to Goodbye | Thin line; dash-dot line; dotted line |
+
+The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
+below that it is a drawer that opens for a selection or with **Add and tools**. The drawer takes
+the focus, and Esc or **Close inspector** returns it to the control that opened it. Every group and
+card is focusable, and Enter or Space opens its settings.
+
 ## Settings Page
 
 The voice drop-down is built from the runtime's catalog in the status response, grouped by

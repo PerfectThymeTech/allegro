@@ -309,6 +309,12 @@ that will be unreachable, and communities that block publishing) before it write
 is open, a newer publication by someone else shows a notice with its revision number; the draft
 is never replaced silently, and **Reload** is your choice.
 
+In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
+**Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
+the graph, **Outline** opens the list of communities and agents, and **Add a community** and the
+Tools section show when nothing is selected. All rules above apply unchanged. See
+[Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
+
 ## Settings Page
 
 Open **Settings** (`/settings`); it needs the editor role. It groups the service settings by topic:

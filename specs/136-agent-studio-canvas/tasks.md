@@ -23,7 +23,7 @@ history or the PR, never here.
 
 ## Phase 4: Documentation and visual check
 
-- [ ] T005 Describe the v2 page in `docs/management-frontend.md` and `docs/configuration-guide.md`, list the new browser file in `docs/testing.md`, and compare the page with the images in #136 in both themes as the quickstart describes (FR-001–008).
+- [X] T005 Describe the v2 page in `docs/management-frontend.md` and `docs/configuration-guide.md`, list the new browser file in `docs/testing.md`, and compare the page with the images in #136 in both themes as the quickstart describes (FR-001–008).
   Check: `ci.py check` (quickstart) passes and both themes match the layout and character of the images.
 
 ## Dependencies and implementation strategy
