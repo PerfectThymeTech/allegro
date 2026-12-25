@@ -6,7 +6,7 @@ history or the PR, never here.
 
 ## Phase 1: Foundation — view data and canvas
 
-- [ ] T001 Derive the [card and edge data](data-model.md) (FR-002–004). First extend `code/management/tests/unit/test_graph_view.py` for entry, additions, tool and routable counts, combined states and the five edge kinds. Implement it in `code/management/management_app/services/graph_view.py` and expose it in `code/management/management_app/state/configuration_editor.py` without changing what the legacy canvas shows.
+- [X] T001 Derive the [card and edge data](data-model.md) (FR-002–004). First extend `code/management/tests/unit/test_graph_view.py` for entry, additions, tool and routable counts, combined states and the five edge kinds. Implement it in `code/management/management_app/services/graph_view.py` and expose it in `code/management/management_app/state/configuration_editor.py` without changing what the legacy canvas shows.
   Check: `ci.py quick` (quickstart) passes.
 - [ ] T002 Add the v2 canvas in `code/management/management_app/components/studio.py`: groups, cards, edge styles, legend, link handles on hover or focus, and selection by click, Enter or Space (FR-002–004, FR-006). Move the position, collapse and hidden-edge logic of `code/management/management_app/components/configuration_graph.py` into a hook that both canvases use. Extend the pairs in `code/management/management_app/theme.py` only for new colour combinations.
   Check: `ci.py quick` passes and the unchanged `tests/browser/test_configuration_editor.py` still passes (`ci.py test`, CI management jobs).

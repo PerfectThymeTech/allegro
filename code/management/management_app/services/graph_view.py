@@ -191,6 +191,64 @@ def project(graph: Mapping[str, Any]) -> Document:
     return {"communities": communities, "links": links, "handovers": handovers, "errors": errors}
 
 
+def cards(graph: Mapping[str, Any]) -> dict[str, dict[str, Document]]:
+    """What the Agent Studio cards add to `project`, by community and by agent identifier."""
+    agents = _agents(graph)
+    communities: dict[str, Document] = {}
+    members: dict[str, Document] = {}
+    for community in project(graph)["communities"]:
+        states = [
+            state
+            for state, applies in (
+                ("default", community["fixed"]),
+                ("unreachable", community.get("unreachable")),
+                ("invalid", community.get("invalid")),
+                ("disabled", not community["enabled"]),
+            )
+            if applies
+        ]
+        dim = "unreachable" in states or "disabled" in states
+        card: Document = {"states": states, "dim": dim}
+        if community["communityId"] == "default-routing":
+            card["routes"] = sum(
+                row["enabled"] is True and row.get("routable", True) is True
+                for row in graph["communities"]
+            )
+        communities[community["communityId"]] = card
+        for identifier in community["agentIds"]:
+            agent = agents[identifier]
+            members[identifier] = {
+                "states": [] if agent["enabled"] else ["disabled"],
+                "dim": dim or not agent["enabled"],
+                "entry": identifier == community["entryAgentId"],
+                "voice": bool(agent.get("voiceAddition")),
+                "text": bool(agent.get("textAddition")),
+                "tools": len({row["toolId"] for row in agent["capabilityAssignments"]}),
+            }
+    return {"communities": communities, "agents": members}
+
+
+def paths(graph: Mapping[str, Any]) -> list[Document]:
+    """Every link and handover of `project`, plus the paths by which callers reach Goodbye."""
+    view = project(graph)
+    shown = {community["communityId"] for community in view["communities"]}
+    goodbye = [
+        {
+            "id": "goodbye-" + identifier,
+            "source": identifier,
+            "target": "default-goodbye",
+            "kind": "goodbye",
+        }
+        for identifier in (
+            row["communityId"]
+            for row in view["communities"]
+            if not row["fixed"] or row["communityId"] == "default-routing"
+        )
+        if "default-goodbye" in shown
+    ]
+    return [*view["links"], *view["handovers"], *goodbye]
+
+
 def check_community_change(graph: Mapping[str, Any], community_id: str) -> Refusal | None:
     """Delete, rename, modify or add an agent to a community."""
     for identifier, name, _role in DEFAULT_COMMUNITIES:
