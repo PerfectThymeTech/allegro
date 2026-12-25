@@ -473,7 +473,9 @@ children have stopped. Never clear other runs or restore the tracked lock wholes
 
 Reflex 0.11.0, Bun 1.4.4 and Node 24.22.3 completed export on native Windows through the
 approved feeds. Reflex 0.11.0 downloads Bun 1.4.4 itself; it falls back to npm when that download
-is blocked, so prepare Bun 1.4.4 first on a restricted network. npm loosens the saved pins and
+is blocked, so prepare Bun 1.4.4 first on a restricted network. A Bun 1.4.4 or later on `PATH`
+skips the download, which is how CI and the management image get it. A failed download is reported
+as `bun_download_failed` with its HTTP status. npm loosens the saved pins and
 replaces the Bun lock with its own **only in the disposable project**. The reviewed versions
 and integrity hashes in the checkout must remain byte-identical. Chromium installation and Linux
 system-library preparation are separate requirements, not implied by that successful export.
@@ -764,6 +766,7 @@ Action references were resolved from the official repositories' latest releases 
 | actions/setup-python | v7.1.0 | 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 |
 | astral-sh/setup-uv | v10.4.0 | 1db35dd8eee11c5894872e0b383ae6c406cf738d |
 | actions/setup-node | v7.1.0 | 949feb2413d6458794dcd2491c4babbbce0c15c1 |
+| oven-sh/setup-bun | v2.2.0 | 0c5077e51419868618aeaa5fe8019c62421857d6 |
 | azure/login | v3.1.0 | a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 |
 
 Local locked preparation, static checks, 49 runtime tests, 30 management tests and 25 tooling

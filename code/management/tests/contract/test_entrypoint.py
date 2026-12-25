@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -9,6 +10,8 @@ from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from packaging.version import Version
+from reflex import constants
 
 from management_app.fingerprint import fingerprint_of
 from management_app.live import (
@@ -456,6 +459,14 @@ def test_live_mode_takes_the_scheme_from_the_ingress(monkeypatch: pytest.MonkeyP
         }
         asyncio.run(application(scope, None, None))
     assert seen == ["https", "wss"]
+
+
+def test_the_image_provides_a_bun_that_reflex_accepts() -> None:
+    dockerfile = (Path(__file__).parents[2] / "Dockerfile").read_text(encoding="utf-8")
+    pinned = re.search(r"^COPY --from=oven/bun:([\d.]+)-alpine@sha256:", dockerfile, re.MULTILINE)
+    assert pinned
+    # An older Bun makes `reflex init` download its own again.
+    assert Version(pinned[1]) >= Version(constants.Bun.MIN_VERSION)
 
 
 def test_the_image_starts_the_factory_entrypoint_through_the_start_script() -> None:
