@@ -133,6 +133,14 @@ advisories remain Moderate. `@react-router/fs-routes` 8.5.2 (our pin), 8.5.3 (st
 default) and 8.5.4 (latest) all require `^10.2.5`. Each discovered the test route and excluded the
 404 route with 10.2.6. All nine imports with 11.0.1, 11.0.8 and 11.0.13 failed because `makeRe`
 is missing. The owner renewed only these two exceptions until **2026-12-28T08:46:15Z**.
+
+On **2026-12-25T16:24:00Z**, before that window ended, revalidation again found both fixes on the
+approved mirror (`gap_confirmed=false`) but no `minimatch` 10.x newer than 10.2.6. OSV still rates
+both advisories Moderate, fixed only in 11.0.1 and 11.0.8. `@react-router/fs-routes` 8.5.2 through
+8.5.5 (latest) all require `^10.2.5` and import `makeRe`, which 11.0.1, 11.0.8 and 11.0.18 (latest)
+don't export. Route discovery was not tested again. The owner renewed only these two exceptions
+until **2027-01-01T16:24:00Z**.
+
 Remove each exception as soon as a compatible backport or router upgrade resolves its advisory
 and passes route discovery and the dependency audit. Otherwise the policy fails closed at expiry.
 

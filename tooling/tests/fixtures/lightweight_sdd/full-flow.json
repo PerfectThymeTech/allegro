@@ -1,0 +1,28 @@
+{
+  "revision": "da212878636310652b7ab2d8a4748d9dae540526",
+  "clarify_rounds": [
+    {"gate": "clarify", "round": 1, "id": "Q1", "question": "Which input reproduces the double count?"},
+    {"gate": "clarify", "round": 2, "id": "Q1", "question": "Which input reproduces the double count?", "answer": "The same ID appears twice in one batch."}
+  ],
+  "approval": {"gate": "analyze", "round": 1, "id": "Q2", "question": "Implementation approval", "answer": "approve"},
+  "documents": {
+    "checklists/requirements.md": "- [X] The expected count is observable and linked to FR-001.\n",
+    "plan.md": "Use a Python set per batch, not a global cache that would merge batches. Run python3 -m unittest locally and in Linux CI. No persistence changes.\n",
+    "research.md": "Deduplicate by ID rather than object identity: duplicate records may be separate objects.\n",
+    "data-model.md": "A batch is a sequence of item IDs. The count is the number of distinct IDs in that sequence.\n",
+    "quickstart.md": "Run python3 -m unittest test_count. Two occurrences of the same ID must count as one.\n"
+  },
+  "tasks": "- [ ] T001 Reproduce FR-001 in test_count: two instead of one; T002 restores green.\n- [ ] T002 Deduplicate IDs per batch. Run python3 -m unittest test_count; expect one.\n",
+  "files": [
+    "checklists/requirements.md",
+    "data-model.md",
+    "gates.md",
+    "plan.md",
+    "questions.md",
+    "quickstart.md",
+    "research.md",
+    "spec.md",
+    "tasks.md"
+  ],
+  "clarifications": ["Q1"]
+}

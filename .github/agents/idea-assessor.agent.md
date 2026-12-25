@@ -1,7 +1,7 @@
 ---
 name: idea-assessor
 description: Assesses an idea issue with Spec Kit's assess extension (intake, research, define, shape, decide), asks the human the blocking questions, and drives the assessment to a human-accepted go, kill, or parked verdict. Writes only the assessment artifacts. Use for issues labeled assess:idea and for @copilot follow-ups on assessment pull requests.
-model: claude-opus-5.5
+model: claude-opus-5.6
 tools: ["*"]
 ---
 

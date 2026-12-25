@@ -160,9 +160,32 @@ jobs:
           r=.specify/extensions/agentic/scripts/bash/resolve-feature.sh
           dir=specs/999-smoke-test
           mkdir -p "$dir" && echo "# spec" > "$dir/spec.md"
+          cat >> "$dir/spec.md" <<'EOF'
+          ```sdd-scope
+          {"repair":false,"expected":"Explain the existing check in documentation","source":null,"impact":{
+            "internalOnly":{"value":"no","fact":"Public documentation"},
+            "intentChanged":{"value":"no","fact":"Existing rule"},
+            "interaction":{"value":"no","fact":"No interaction changes"},
+            "interface":{"value":"no","fact":"No API changes"},
+            "data":{"value":"no","fact":"No stored data"},
+            "access":{"value":"no","fact":"Same readers"},
+            "security":{"value":"no","fact":"No boundary change"},
+            "privacy":{"value":"no","fact":"No personal data"},
+            "breaking":{"value":"no","fact":"No caller changes"},
+            "destructive":{"value":"no","fact":"No deletion"},
+            "irreversible":{"value":"no","fact":"Revert documentation"}}}
+          ```
+          EOF
           python3 "$g" init --feature-dir "$dir" --issue 999
           python3 "$g" set --feature-dir "$dir" clarify=passed awaiting=human
-          python3 "$g" check --feature-dir "$dir"
+          python3 "$g" check --feature-dir "$dir" --require any
+          cp "$dir/spec.md" "$dir/valid"
+          head -1 "$dir/valid" > "$dir/spec.md"
+          if output=$(python3 "$g" check --feature-dir "$dir" --require any); then
+            echo "::error::missing scope should fail"; exit 1
+          fi
+          grep -Fq 'missing evidence: scope' <<< "$output"
+          mv "$dir/valid" "$dir/spec.md"
           if python3 "$g" check --feature-dir "$dir" --require merge; then echo "::error::merge check should fail"; exit 1; fi
           ISSUE_NUMBER=999 SPECIFY_FEATURE_NO_PERSIST=1 bash "$r" --json | grep -q '"FEATURE_DIR":"specs/999-smoke-test"'
           bash "$r" --hook

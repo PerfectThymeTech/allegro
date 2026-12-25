@@ -65,11 +65,46 @@ parallel, because the GitHub issue number becomes the feature number.
        own branch) or when you cannot create branches. No new branch is
        created.
      - `ISSUE_NUMBER=<N>` otherwise. The hook creates `<NNN>-<short-name>`.
-6. After the spec file is written (Outline step 7) and before the Mandatory
+6. **Capture scope before expanding the spec.** During the core spec write,
+   derive facts from the issue, applicable requirements and affected code,
+   not labels or change size. Start `spec.md` with the issue, observed and
+   expected behavior and exactly one fenced JSON object (three backticks
+   immediately followed by `sdd-scope`, closing with three backticks alone).
+   Include only:
+   - `repair` (boolean), `expected` (observable result), `source` and `impact`.
+   - `source`: null without a citation. For a repair verify one binding
+     statement against local history and record `kind` (`spec`, `contract`
+     or `manual`), `revision` (full 40-character commit SHA), `reference`
+     (repository-relative Markdown path with anchor, e.g.
+     `specs/042-count/spec.md#FR-001` or `docs/manual.md#L12-L13`) and
+     `authority` (why approved or binding). Never fetch or execute a link.
+     Do not change the cited feature. Unverified intent needs clarification.
+     Only an approved `spec` can select lightweight. A cited `manual` or
+     `contract` is a valid requirement link, but its authority is
+     self-asserted, so it selects at least standard.
+   - `impact`: include `internalOnly`, `intentChanged`, `interaction`,
+     `interface`, `data`, `access`, `security`, `privacy`, `breaking`,
+     `destructive`, `irreversible`. Each is an object with `value` (`yes`,
+     `no`, `unknown`) and `fact` (specific supporting evidence). Include new
+     interfaces and changes to access, security or privacy boundaries.
+     Record uncertainty rather than guessing. No track field.
+
+   Before reading status, ensure the gate ledger exists; `status` needs it
+   (idempotent; step 7 repeats it as a check):
+   `python3 .specify/extensions/agentic/scripts/python/gates.py init --feature-dir specs/<FEATURE_ID> --issue <ISSUE_NUMBER>`
+   (`--issue none` without an issue). Then run `gates.py status --format json
+   --feature-dir specs/<FEATURE_ID>` using the installed agentic script.
+   Follow `evidence.required` and `evidence.omitted` over generic template
+   instructions. For `lightweight`, keep a short spec: exact restored
+   requirement, expected and failing example, testable acceptance criteria,
+   scope, non-goals and applicable decisions. Preserve the quality checklist.
+   Otherwise use the full spec, including `Acceptance scenarios: <new cases>`
+   on one line when intent changes. Never invent evidence or request a track.
+7. After the spec file is written (Outline step 7) and before the Mandatory
    Post-Execution Hooks:
    - Add `**Issue**: #<ISSUE_NUMBER>` to the spec's header metadata, next to
      the branch and date lines.
-   - Create the gate ledger:
+   - Ensure the gate ledger exists (initialize only once):
      `python3 .specify/extensions/agentic/scripts/python/gates.py init --feature-dir specs/<FEATURE_ID> --issue <ISSUE_NUMBER>`
      (use `python` if `python3` is unavailable; use `--issue none` without an
      issue).

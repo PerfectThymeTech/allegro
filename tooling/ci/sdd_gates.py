@@ -12,11 +12,15 @@ Rules:
     passed (``gates.py check --require merge``).
   * A feature whose ledger says ``approval: approved`` fails when spec.md or
     plan.md changed, or a task in tasks.md was removed or reworded, since the
-    commit that recorded the approval (git history of gates.md). Such changes
-    reopen analyze and approval; ticking or adding tasks doesn't count.
+    commit that recorded the approval (git history of gates.md). Missing
+    approval history blocks advancement. Ticking or adding tasks isn't drift.
   * Ready pull requests (exempt ones included) need every review thread
     resolved and no review triage in progress. The SDD review triage resolves
     the threads it applies or rejects; escalated threads wait for a human.
+  * Ready feature pull requests need a completed Copilot code review that
+    covers their content, until two reviews completed since they last became
+    ready (code_review.py). In the merge queue this is the pull request's own
+    head, not the queue's commit.
   * An idea assessment pull request owns exactly one directory under
     .specify/assessments/ and contains evidence only: no feature specs and no
     behavior changes. An existing assessment can only be continued by a PR
@@ -25,10 +29,13 @@ Rules:
 
 Environment: BASE_SHA, HEAD_SHA, IS_DRAFT ("true"/"false"), EXEMPT
 ("true"/"false"), PR_BODY, UNRESOLVED_THREADS, ESCALATED_THREADS,
-TRIAGE_RUNNING ("true"/"false"), optional CHANGED_FILES (a file listing the
-pull request's own changed paths, one per line, used instead of
-``git diff BASE_SHA...HEAD_SHA``; the merge queue sets it), optional
-GITHUB_STEP_SUMMARY and GITHUB_OUTPUT.
+TRIAGE_RUNNING ("true"/"false"), optional CHANGED_FILES (legacy path list).
+Merge groups also require QUEUE_ENTRIES, QUEUE_BASE_REF, QUEUE_PR and
+APPROVAL_HISTORY (the pull request's own head, set only in the merge queue)
+from the live queue and event. COPILOT_REVIEWS and PR_EVENTS (JSON Lines
+files with all reviews and events of the pull request) and BASE_REF (its base
+branch), optional RESOLVED_THREADS (the escalated threads that are resolved on
+GitHub), GITHUB_STEP_SUMMARY and GITHUB_OUTPUT.
 """
 
 from __future__ import annotations
@@ -41,6 +48,8 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Callable, Optional
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 GATES = Path(".specify/extensions/agentic/scripts/python/gates.py")
 CLOSING_RE = re.compile(r"(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)")
@@ -97,6 +106,49 @@ def listed_files(path: str) -> list[str]:
     return [line.strip() for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def queue_members(entries: list, base: str, group: str, branch: str, number: int,
+                  head: str) -> dict[str, list[str]]:
+    """Bind the checked tree to the live queue prefix ending at this PR."""
+    def sha(value: str) -> bool:
+        return isinstance(value, str) and bool(re.fullmatch("[0-9a-f]{40}", value))
+
+    if (not all(map(sha, (base, group, head))) or not branch or not isinstance(entries, list)
+            or _git("rev-parse", "HEAD") != group + "\n"
+            or _git("merge-base", base, group) != base + "\n"
+            or _git("status", "--porcelain", "--untracked-files=all") != ""):
+        raise ValueError("unverified merge-group base, revision or checkout")
+    members = {}
+    numbers = set()
+    tree = base
+    for position, entry in enumerate(entries, 1):
+        pr = entry["pullRequest"]
+        revision, owner = pr["headRefOid"], pr["number"]
+        if (entry["position"] != position or pr["baseRefName"] != branch or not sha(revision)
+                or revision in members or type(owner) is not int or owner in numbers):
+            raise ValueError("ambiguous queue membership")
+        numbers.add(owner)
+        fork = (_git("merge-base", "--all", base, revision) or "").strip()
+        if not sha(fork):
+            raise ValueError("missing or ambiguous merge base")
+        # Repeat the queue's own merge. GitHub reports a stale base for a PR behind its branch,
+        # and a file changed on both sides matches neither side.
+        tree = (_git("merge-tree", "--write-tree", f"--merge-base={fork}", tree, revision) or "").strip()
+        if not sha(tree):
+            raise ValueError("queue member doesn't merge cleanly")
+        # No rename detection: a move touches both paths.
+        members[revision] = subprocess.check_output(
+            ["git", "diff", "--name-only", "-z", "--no-renames", fork, revision, "--"]).decode("utf-8").split("\0")[:-1]
+        if owner == number:
+            if revision != head or entry["headCommit"]["oid"] != group:
+                raise ValueError("stale queue entry or PR head")
+            break
+    else:
+        raise ValueError("missing queue entry")
+    if _git("rev-parse", f"{group}^{{tree}}") != tree + "\n":
+        raise ValueError("combined tree does not match the verified member changes")
+    return members
+
+
 def closing_issues(body: str) -> set[int]:
     return {int(n) for n in CLOSING_RE.findall(body or "")}
 
@@ -113,9 +165,10 @@ def existed_at(base: str) -> Callable[[str], bool]:
     return check
 
 
-def run_gates(*args: str) -> tuple[int, str]:
+def run_gates(*args: str, history: str = "HEAD", queue_head: str = "") -> tuple[int, str]:
     proc = subprocess.run([sys.executable, str(GATES), *args], capture_output=True, text=True,
-                          encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                          encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8",
+                                                 "APPROVAL_HISTORY": history, "SDD_QUEUE_HEAD": queue_head})
     return proc.returncode, (proc.stdout + proc.stderr).strip()
 
 
@@ -145,13 +198,15 @@ def _approval(ledger_text: str) -> str:
 def approved_commit(feature_dir: str, history: str = "HEAD") -> str:
     """The commit in `history` that last set the ledger's approval to `approved`,
     or '' when git history isn't available or approval never happened."""
-    log = _git("log", "--format=%H", "--reverse", history, "--", f"{feature_dir}/gates.md")
-    approved, previous = "", ""
+    log = _git("log", "--format=%H", history, "--", f"{feature_dir}/gates.md")
+    approved = ""
     for sha in (log or "").split():
         value = _approval(_git("show", f"{sha}:{feature_dir}/gates.md") or "")
-        if value == "approved" and previous != "approved":
+        if value == "approved":
             approved = sha
-        previous = value
+        elif approved:
+            # The oldest commit in the newest approved stretch is the baseline.
+            break
     return approved
 
 
@@ -183,7 +238,7 @@ def _task_blocks(text: str) -> tuple[dict[str, list[str]], list[str]]:
     return blocks, other
 
 
-def approval_drift(feature_dir: str, history: str = "HEAD") -> list[str]:
+def approval_drift(feature_dir: str, history: str = "HEAD", *, gate_output: str = "") -> list[str]:
     """The approved artifacts in the working tree that changed since approval
     while the ledger still says `approved`. `history` is the commit whose history
     records the approval: the pull request's head in the merge queue, where a
@@ -191,12 +246,23 @@ def approval_drift(feature_dir: str, history: str = "HEAD") -> list[str]:
     approval (docs/process.md), so an agent can't skip re-approval. Ticking a
     task and adding a task (converge does both) don't count."""
     ledger = Path(feature_dir) / "gates.md"
+    # The CI harness may come from a different revision than the installed
+    # validator. Check the checkout boundary before reading its approval data.
+    for name in ("gates.md", *APPROVED_ARTIFACTS):
+        path = Path(feature_dir) / name
+        try:
+            if (not path.absolute().is_relative_to(Path.cwd()) or path.absolute() != path.resolve()
+                    or path.is_symlink() or (path.exists() and not path.is_file())):
+                return [f"`{path}` must be a regular repository file without symlinks."]
+        except (OSError, RuntimeError):
+            return [f"Cannot verify `{path}` as a regular repository file."]
     if not ledger.exists() or _approval(ledger.read_text(encoding="utf-8")) != "approved":
         return []
     sha = approved_commit(feature_dir, history)
     if not sha:
-        return []
+        return ["Cannot verify approval history. Restore the pull request history before advancing."]
     changed = []
+    lost_constraint = False
     for name in APPROVED_ARTIFACTS:
         then = _git("show", f"{sha}:{feature_dir}/{name}")
         path = Path(feature_dir) / name
@@ -208,27 +274,35 @@ def approval_drift(feature_dir: str, history: str = "HEAD") -> list[str]:
             continue
         if name == "tasks.md":
             (then_tasks, then_other), (now_tasks, now_other) = _task_blocks(then), _task_blocks(now)
-            if (any(now_tasks.get(task) != block for task, block in then_tasks.items())
-                    or any(line not in now_other for line in then_other)):
+            lost_constraint = any(line not in now_other for line in then_other)
+            if lost_constraint or any(now_tasks.get(task) != block for task, block in then_tasks.items()):
                 changed.append(name)
         elif _lines(then) != _lines(now):
             changed.append(name)
     if not changed:
         return []
     shown = ", ".join(f"`{name}`" for name in changed)
-    return [f"{shown} changed after the implementation was approved (`{sha[:7]}`). Requirement, plan, or task "
-            "changes reopen analyze and approval: set `analyze=in-progress approval=pending implement=pending "
-            "converge=pending` in the ledger, run `/speckit-analyze`, ask for approval again, then implement and "
-            "converge the changed design."]
+    reset = "analyze=pending approval=pending approved_by= implement=pending converge=pending"
+    # Replay may require an earlier reset than the current diff alone. Only
+    # strengthen the advice; the independent drift check still fails.
+    replay = re.search(r"(?m)^  - Stale approval history; reopen (clarify|tasks)=pending\b", gate_output)
+    if "spec.md" in changed or (replay and replay[1] == "clarify"):
+        reset = "clarify=pending plan=pending tasks=pending " + reset
+    elif "plan.md" in changed or lost_constraint or replay:
+        reset = "tasks=pending " + reset
+    return [f"{shown} changed after the implementation was approved (`{sha[:7]}`). Set `{reset}` in the ledger, "
+            "log the change and resume the affected gates before implementing under fresh approval."]
 
 
-def waiting_round(ledger_dir: Path, label: str) -> str:
+def waiting_round(ledger_dir: Path, label: str, ledger: dict[str, str]) -> str:
     """Identifies the question round a ledger waits on, so each new round notifies once:
     the phase, the ledger's round counters, and questions.md's gate and round."""
-    parts = [label]
-    for key in ("clarify_rounds", "analyze_passes", "approval", "verdict"):
-        code, value = run_gates("get", "--feature-dir", str(ledger_dir), key)
-        parts.append(value.strip() if code == 0 else "")
+    # Unkeyed `get` returns only stored values. Preserve the keyed defaults for sparse ledgers.
+    assessment = ledger.get("kind") == "assess"
+    parts = [label, ledger.get("clarify_rounds", "0").strip(),
+             ledger.get("analyze_passes", "" if assessment else "0").strip(),
+             ledger.get("approval", "pending").strip(),
+             ledger.get("verdict", "pending" if assessment else "").strip()]
     questions = ledger_dir / "questions.md"
     front = re.match(r"\A---\r?\n(.*?)\r?\n---", questions.read_text(encoding="utf-8"), re.DOTALL) \
         if questions.exists() else None
@@ -238,7 +312,9 @@ def waiting_round(ledger_dir: Path, label: str) -> str:
     return "|".join(parts)
 
 
-def review_problems(draft: bool, unresolved: int, escalated: int, triage_running: bool) -> list[str]:
+def review_problems(draft: bool, unresolved: int, escalated: int, triage_running: bool,
+                    resolved: int = 0) -> list[str]:
+    """`resolved` of the `escalated` threads are resolved on GitHub without a decision."""
     if draft:
         return []
     problems = []
@@ -252,18 +328,55 @@ def review_problems(draft: bool, unresolved: int, escalated: int, triage_running
         parts = []
         if escalated:
             parts.append(f"{escalated} escalated to a human: reply in the thread with "
-                         "`triage: apply` or `triage: reject <reason>`")
+                         "`triage: apply` or `triage: reject <reason>`"
+                         + (f". {resolved} of them already resolved on GitHub, but without a decision: "
+                            "open the resolved conversation and reply there" if resolved else ""))
         if waiting:
             parts.append(f"{waiting} waiting for triage: the SDD review triage handles them, or add `sdd:re-triage`")
-        problems.append(f"{unresolved} unresolved review thread(s) ({'; '.join(parts)}).")
+        problems.append(f"{unresolved} review thread(s) still open or undecided ({'; '.join(parts)}).")
     return problems
+
+
+REVIEWS_NOT_LOADED = ("Copilot code review required: this branch's workflow didn't load the pull request's reviews and "
+                      "events. Update the branch from the default branch.")
+
+
+def _json_lines(path: str) -> list[dict]:
+    rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()]
+    if not all(isinstance(row, dict) for row in rows):
+        raise ValueError("not a list of objects")
+    return rows
+
+
+def review_required(reviews_file: str, events_file: str, base_branch: str, head: str) -> tuple[bool, str]:
+    """Whether the head still needs a Copilot code review, and what to tell people about it."""
+    import code_review  # here: only the merge gate needs it
+
+    try:
+        if not base_branch:
+            return True, REVIEWS_NOT_LOADED
+        reviews = _json_lines(reviews_file)
+        result = code_review.coverage(reviews, code_review.base_ref(base_branch), head)
+        if result.covered:
+            return False, ""
+        if not code_review.changes_requested(reviews) and code_review.requirement_ended(
+                reviews, _json_lines(events_file)):
+            return False, (f"No further Copilot code review is required: {code_review.LIMIT} completed since the pull "
+                           f"request became ready. Before merging, check what no review saw: {result.reason}. "
+                           "To have it reviewed, re-request a review from Copilot.")
+    except (OSError, ValueError):
+        return True, REVIEWS_NOT_LOADED
+    return True, (f"Copilot code review required: {result.reason}. Re-request a review from Copilot unless one is "
+                  "already running; this check refreshes when it finishes.")
 
 
 def evaluate(paths: list[str], draft: bool, exempt: bool,
              closes: Optional[set[int]] = None,
              existed_before: Optional[Callable[[str], bool]] = None,
              unresolved: int = 0, escalated: int = 0, triage_running: bool = False,
-             references: Optional[set[int]] = None, approval_history: str = "HEAD") -> dict:
+             references: Optional[set[int]] = None, approval_history: str = "HEAD", queue_head: str = "",
+             review: Callable[[], tuple[bool, str]] = lambda: (True, REVIEWS_NOT_LOADED),
+             resolved: int = 0) -> dict:
     result = {"ok": True, "messages": [], "features": [], "assessments": [], "phase": "", "label": "",
               "phase_labels": [], "needs_input": escalated > 0, "awaiting_human": False, "waiting_round": "",
               "issue": "", "status_md": "", "ledger_dir": ""}
@@ -278,7 +391,7 @@ def evaluate(paths: list[str], draft: bool, exempt: bool,
         result["ok"] = False
         result["messages"].append(message)
 
-    for problem in review_problems(draft, unresolved, escalated, triage_running):
+    for problem in review_problems(draft, unresolved, escalated, triage_running, resolved):
         fail(problem)
 
     if exempt:
@@ -313,20 +426,39 @@ def evaluate(paths: list[str], draft: bool, exempt: bool,
         if len(dirs) > 1:
             fail("One pull request must own exactly one feature directory; found " + ", ".join(dirs) + ".")
         ledgers, kind, allowed = dirs, "feature", closes
+        required, message = (False, "") if draft else review()
+        if required:
+            fail(message)
+        elif message:
+            result["messages"].append(message)
 
     require = "any" if draft else "merge"
     for d in ledgers:
-        code, output = run_gates("check", "--feature-dir", d, "--require", require)
+        code, output = run_gates("check", "--feature-dir", d, "--require", require,
+                                 history=approval_history, queue_head=queue_head)
         result["messages"].append(f"```text\n{output}\n```")
         if code != 0:
             result["ok"] = False
+            if kind == "feature" and "missing evidence: current scope" in output:
+                result["messages"].append(
+                    "Reassess the current change against its approval. Before completion, rerun full "
+                    "convergence and verify the final snapshot with `gates.py check --through completion`."
+                )
         if kind == "feature":
-            for problem in approval_drift(d, approval_history):
+            for problem in approval_drift(d, approval_history, gate_output=output):
                 fail(problem)
         if (Path(d) / "gates.md").exists():
             result["ledger_dir"] = result["ledger_dir"] or d
-            _, status_md = run_gates("status", "--feature-dir", d)
+            _, status_md = run_gates("status", "--feature-dir", d, history=approval_history, queue_head=queue_head)
             result["status_md"] += status_md + "\n"
+            code, fields = run_gates("get", "--feature-dir", d)
+            if code != 0:
+                fail(f"Cannot read gate metadata for `{d}`: {fields}")
+                continue
+            ledger = json.loads(fields)
+            issue = ledger.get("issue", "").strip()
+            if issue.isdigit():
+                result["issue"] = issue
             code, phase_json = run_gates("phase", "--feature-dir", d)
             if code == 0:
                 phase = json.loads(phase_json)
@@ -335,15 +467,12 @@ def evaluate(paths: list[str], draft: bool, exempt: bool,
                               awaiting_human=result["awaiting_human"] or phase["needs_input"],
                               needs_input=result["needs_input"] or phase["needs_input"])
                 if phase["needs_input"]:
-                    result["waiting_round"] = waiting_round(Path(d), phase["label"])
-            code, issue = run_gates("get", "--feature-dir", d, "issue")
-            if code == 0 and issue.strip().isdigit():
-                result["issue"] = issue.strip()
+                    result["waiting_round"] = waiting_round(Path(d), phase["label"], ledger)
             needs_owner = kind == "assessment" or (
                 bool(behavioral) and existed_before is not None and existed_before(d)
             )
             if needs_owner and allowed is not None:
-                owner = int(issue.strip()) if code == 0 and issue.strip().isdigit() else None
+                owner = int(issue) if issue.isdigit() else None
                 if owner not in allowed:
                     keyword = "Refs" if kind == "assessment" else "Closes"
                     fail(f"`{d}` belongs to issue #{owner if owner else '?'}, which this pull request "
@@ -364,13 +493,44 @@ def main() -> int:
     exempt = os.environ.get("EXEMPT", "false").lower() == "true"
     closes = closing_issues(os.environ.get("PR_BODY", ""))
     listed = os.environ.get("CHANGED_FILES", "")
-    paths = listed_files(listed) if listed else changed_files(base, head)
+    own_head = os.environ.get("APPROVAL_HISTORY")
+    history = own_head or "HEAD"
+    queue_head = ""
+    if os.environ.get("GITHUB_EVENT_NAME") == "merge_group" or history != "HEAD":
+        try:
+            entries = json.loads(Path(os.environ["QUEUE_ENTRIES"]).read_text(encoding="utf-8"))
+            members = queue_members(entries, base, head, os.environ["QUEUE_BASE_REF"],
+                                    int(os.environ["QUEUE_PR"]), history)
+        except (KeyError, TypeError, ValueError, OSError, subprocess.CalledProcessError) as exc:
+            print(f"Cannot verify merge-group attribution: {exc}", file=sys.stderr)
+            return 1
+        queue_head = head
+        paths = members.pop(history)
+        for entry, (revision, earlier) in zip(entries, members.items()):
+            # Each member has its own ownership/review run. Recheck its evidence
+            # here against the combined documents, without borrowing the last PR's history.
+            labels = entry["pullRequest"].get("labels") or {}
+            if any(label["name"] == "sdd:exempt" for label in labels.get("nodes", [])):
+                continue
+            for directory in feature_dirs(earlier):
+                code, output = run_gates("check", "--feature-dir", directory, "--require", "merge",
+                                         history=revision, queue_head=head)
+                drift = approval_drift(directory, revision, gate_output=output)
+                if code or drift:
+                    print(output, *drift, sep="\n", file=sys.stderr)
+                    return 1
+    else:
+        paths = listed_files(listed) if listed else changed_files(base, head)
     result = evaluate(paths, draft, exempt, closes, existed_at(base),
                       unresolved=int(os.environ.get("UNRESOLVED_THREADS") or 0),
                       escalated=int(os.environ.get("ESCALATED_THREADS") or 0),
                       triage_running=os.environ.get("TRIAGE_RUNNING", "false").lower() == "true",
                       references=referenced_issues(os.environ.get("PR_BODY", "")),
-                      approval_history=os.environ.get("APPROVAL_HISTORY") or "HEAD")
+                      approval_history=history, queue_head=queue_head,
+                      review=lambda: review_required(os.environ.get("COPILOT_REVIEWS", ""),
+                                                     os.environ.get("PR_EVENTS", ""),
+                                                     os.environ.get("BASE_REF", ""), own_head or head),
+                      resolved=int(os.environ.get("RESOLVED_THREADS") or 0))
 
     summary = ["## SDD gates", "", "✅ Passed" if result["ok"] else "❌ Failed", ""]
     if result["status_md"]:

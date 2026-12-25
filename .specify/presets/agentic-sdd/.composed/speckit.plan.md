@@ -15,6 +15,44 @@ scripts:
   py: scripts/python/setup_plan.py --json
 ---
 
+## Agentic SDD: select evidence before setup
+
+Resolve the feature with `.specify/extensions/agentic/scripts/bash/resolve-feature.sh --json`.
+Here `gates.py` means `python3 .specify/extensions/agentic/scripts/python/gates.py`
+with `--feature-dir <FEATURE_DIR>` after the subcommand. Require a passed
+clarify gate and run `gates.py check --through clarify` and
+`gates.py status --format json` **before** setup or writing any files.
+Stop for unresolved scope. Use `evidence.required` and `evidence.omitted`,
+not the current missing list. These rules override core output lists:
+
+- **lightweight**: instead of the core planning template, setup copy and
+  Phases 0–1, write only a short `plan.md` for the exact restored requirement,
+  bounded change, alternatives and test-first verification. Keep core hooks
+  and both Constitution Checks; do not create research, data model,
+  quickstart, contracts or diagrams, even temporarily; do not delete authored
+  work. No placeholder sections or questions about omitted evidence.
+- **standard** and **high-risk**: follow the full procedure with `research.md`,
+  `data-model.md` and `quickstart.md`. Add all applicable designs together:
+  `Compatibility:` in a populated `contracts/*.md` for an interface;
+  `Integrity:` and `Transition:` in the model for data; `Flow:`, `Layout:`,
+  `Reading order:` and `Accessible use:` in the plan for interactions.
+  Follow the human visual decision. Unless the spec's `Diagram decision:`
+  line says `not required`, add substantive `Diagram:` and `Diagram index:`
+  lines to the plan.
+  For high risk also include `Impact:`, `Rollout:`, `Success and failure checks:`
+  and `Recovery:` (rollback or recovery) in the plan.
+
+For every track retain the Constitution Check before and after design.
+Justify language, framework, hosting, storage and rejected alternatives.
+Name test and lint tools and applicable CI commands. Use each requested
+label at the start of a separate line with substantive text after the colon;
+include `Rationale:` and `Checks:` in the plan. Also write `Evidence: ` plus
+one line of JSON copied from the decision with only `track`, `reason` and
+`required` (in returned order). Complete the common ledger update below
+before post-execution hooks and the completion report.
+
+## Core plan procedure
+
 
 ## User Input
 
@@ -172,10 +210,12 @@ Command ends after Phase 1 design. Report branch, IMPL_PLAN path, and generated 
 - [ ] Completion reported to user with branch, plan path, and generated artifacts
 
 
-
 ## Agentic SDD: ledger update
 
-After `plan.md` is written successfully:
+After `plan.md` is written successfully, run `gates.py check --through plan`
+before claiming completion. On failure keep the plan pending and correct
+missing evidence; still invalidate stale approvals for changed plans.
+On success:
 
 1. Run
    `python3 .specify/extensions/agentic/scripts/python/gates.py set --feature-dir <FEATURE_DIR> plan=done`

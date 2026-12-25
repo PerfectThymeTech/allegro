@@ -13,8 +13,9 @@ from urllib.parse import quote
 import auto_continue as continuation
 
 WORKFLOW = "sdd-continuation-wait.yml"
-WAIT_SECONDS = 300
+WAIT_SECONDS = 1200  # A session can run for minutes after its last push.
 POLL_SECONDS = 30
+RECOVERY = "run SDD triage sweep with this PR number or comment `@copilot continue`"
 
 
 def valid_inputs(pr: str, handoff: str) -> bool:
@@ -22,7 +23,7 @@ def valid_inputs(pr: str, handoff: str) -> bool:
 
 
 def waiter_ids(repo: str, pr: int, key: str, since: str, deadline: float | None = None) -> list[int]:
-    # Finished runs count too: a timeout must not buy another five minutes.
+    # Finished runs count too: a timeout must not buy another wait.
     title = f"SDD continuation: PR #{pr} {key}"
     branch = os.environ["DEFAULT_BRANCH"]
     pages = continuation.gh_pages(f"repos/{repo}/actions/workflows/{WORKFLOW}/runs?event=workflow_dispatch"
@@ -70,7 +71,7 @@ def wait(repo: str, number: int, key: str) -> str:
             ids = waiter_ids(repo, number, key, session["created_at"], deadline)
             run_id = int(os.environ["GITHUB_RUN_ID"])
             if run_id not in ids:
-                return "couldn't confirm this run owns the handoff; use the next sweep or resume manually"
+                return f"couldn't confirm this run owns the handoff; {RECOVERY}"
             if min(ids) < run_id:
                 return "an earlier run owns this handoff"
         pages = continuation.gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100"
@@ -90,7 +91,7 @@ def wait(repo: str, number: int, key: str) -> str:
         delay = min(started + POLL_SECONDS, deadline) - time.monotonic()
         if delay > 0:
             time.sleep(delay)
-    return "timed out after five minutes; use the next sweep or resume manually"
+    return f"timed out after {WAIT_SECONDS // 60} minutes; {RECOVERY}"
 
 
 def main() -> int:
@@ -102,15 +103,14 @@ def main() -> int:
         print("Automatic continuation is disabled.")
         return 0
     if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1":
-        print("A re-run cannot renew the wait; use the normal sweep or resume manually.")
+        print(f"A re-run cannot renew the wait; {RECOVERY}.")
         return 0
     try:
         reason = wait(os.environ["GITHUB_REPOSITORY"], int(number), key)
     except subprocess.TimeoutExpired:
-        reason = "verification timed out; use the next sweep or resume manually"
+        reason = f"verification timed out; {RECOVERY}"
     except (subprocess.CalledProcessError, KeyError, ValueError) as err:
-        print(f"::warning::PR #{number}: couldn't verify or dispatch continuation ({err}); "
-              "check the next sweep or resume manually.")
+        print(f"::warning::PR #{number}: couldn't verify or dispatch continuation ({err}); {RECOVERY}.")
         return 1
     print(f"PR #{number}: {reason}.")
     return 0

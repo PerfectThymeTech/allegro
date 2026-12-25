@@ -101,11 +101,19 @@ class AgentRulesTest(unittest.TestCase):
 
     def test_rules_carry_the_implementing_agents_essentials(self):
         text = part("sdd-developer")
+        self.assertNotIn("every Spec Kit artifact, by path, in every SDD session", text)
         for rule in (
             "/speckit-agentic-start <issue>",
             # A live Auto follow-up without the custom agent asked for an explicit request before it would create
             # plan.md and tasks.md (#120): the platform asks for one before it writes new Markdown files.
-            "This repository explicitly requests every Spec Kit artifact, by path, in every SDD session",
+            "This repository explicitly requests the applicable artifacts",
+            "`specs/<NNN>-<slug>/spec.md`, `plan.md`, `tasks.md` and `gates.md`",
+            "For a proven lightweight repair",
+            "no placeholder designs",
+            "For standard and high-risk work",
+            "`research.md`, `data-model.md` and `quickstart.md`",
+            "`contracts/` for interfaces",
+            "before generating",
             "Never add a gate of your own or ask permission for the next step.",
             "Implement only after the ledger shows `approval: approved`",
             "Converge until the result is `Converged`",
@@ -155,7 +163,7 @@ class AgentRulesTest(unittest.TestCase):
         self.assertNotIn(title, part("idea-assessor"))
         for requirement in ("@copilot repair CI", "current head", "latest attempt", "approval: approved",
                             "untrusted", "root cause", "regression test", "never weaken",
-                            "human gates", "/speckit-converge", "Never mark ready"):
+                            "human gates", "don't run `/speckit-converge` again", "Never mark ready"):
             with self.subTest(requirement=requirement):
                 self.assertIn(requirement, repair)
 

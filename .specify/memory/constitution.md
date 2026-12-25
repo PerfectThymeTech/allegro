@@ -177,9 +177,20 @@ Before implementation, obtain **one explicit human intent approval per bounded f
 outcome, scope and exclusions, acceptance criteria, material design constraints, risks and
 planned deferrals. Record the approved revision, decisions and approver in `gates.md`. Batch
 material clarification and analysis questions with recommendations; a person MAY answer and
-approve the resulting intent in one response. Agents MUST NOT answer for people, approve or
-infer consent. Before approval, resolve blocking ambiguity and fix CRITICAL and HIGH analysis
-findings. Apply XIV to nonblocking findings.
+approve the resulting intent in one response. A person MUST answer every question in the first
+clarification round and decide every CRITICAL and HIGH analysis finding and how to deliver a
+plan that is too large for one review. Apart from the agent decisions below, agents MUST NOT
+answer for people, approve or infer consent. Before approval, resolve blocking ambiguity and
+fix CRITICAL and HIGH analysis findings. Only a person may accept a LOW or MEDIUM risk, with a
+reason. Apply XIV to other nonblocking findings.
+
+**Agent decisions.** After the first clarification round, an agent MAY settle a remaining
+question, or fix any other LOW or MEDIUM analysis finding, with its own recommendation, recorded
+as an agent decision. It MUST ask a person instead when the choice would change the agreed scope
+or outcome, contradict a person's answer, or weaken security or privacy; when it has no
+recommendation it can defend; or when a finding comes back after its fix. The approval request
+MUST list every agent decision. Approving confirms them, and the person can overturn any of them
+instead.
 
 Reuse approval for implementation details, technical corrections, task sequencing and
 editorial fixes within those bounds. Cite the decision and relevant evidence, not another
@@ -220,7 +231,11 @@ demonstrate why they do not apply. Escalate disputes and risk decisions to a hum
 
 For nonblocking analysis or review findings, record the reason and either the resolution
 or a linked follow-up with owner and checkpoint. Do not repeat approval or review just to
-revisit a disposition. No disposition waives a control. Independent reviewers MUST recheck
+revisit a disposition. After its second batch of fixes, review triage MAY instead record an agent
+reviewer's finding as a follow-up. The pull request MUST list that finding, so the person who
+merges sees it. This never covers a person's comment, or a finding that reports a wrong result
+(including a wrong merge or review decision), a security hole or a broken main flow.
+No disposition waives a control. Independent reviewers MUST recheck
 material changes, affected dependencies and related findings; reuse unaffected evidence.
 Repeat full review if impact is uncertain. Required CI still runs.
 Invoking a routine development run (VIII) is authorization, not self-review; neither that
@@ -261,7 +276,9 @@ improvements separately.
 
 The commit that lands on the default branch MUST be a Conventional Commit ending with
 `Refs #<issue>`. With squash merges, that is the pull request's title and body; branch commits
-aren't kept and aren't bound by this rule.
+aren't kept and aren't bound by this rule. The final line of a managed SDD pull request body MUST
+be `Refs #<issue>`. On its squash commit, only GitHub-generated co-author attribution and its
+separator may follow that line.
 
 ### XVII. Accessible Frontends
 
@@ -338,4 +355,4 @@ This amendment grants no retroactive waiver or operational permission. Hold owne
 may lift explicit holds. Until separately changed, comply with all existing harness, artifact,
 gate reset, review, CI, GitHub and environment requirements, even where stricter.
 
-**Version**: 7.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-18
+**Version**: 8.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-25

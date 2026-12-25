@@ -1,6 +1,8 @@
-# v1.7.12 predates Actions' larger concurrency queues. test_sweep_replay.py
-# checks this key, its value and the writer policy until actionlint supports it.
+# v1.7.12 predates Actions' larger concurrency queues (`queue: max`).
 paths:
+  .github/workflows/sdd-conflicts.yml:
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$'
   .github/workflows/sdd-triage-sweep.yml:
     ignore:
       - '^unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"$'
