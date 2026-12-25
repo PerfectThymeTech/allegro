@@ -1,7 +1,7 @@
 ---
 feature: 136-agent-studio-canvas
 issue: 136
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-25 — tasks created: 5 tasks in 4 phases
 - 2026-12-25 — analyze pass 1: two LOW factual slips in plan.md (Reflex version, constitution references) corrected by the agent; pass 2 clean, FR-001 to FR-008 and SC-001 to SC-004 covered
 - 2026-12-25 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-25 — implementation approval requested as P136-A1 for design revision ac5eb97
