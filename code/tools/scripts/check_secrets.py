@@ -6,6 +6,8 @@ matched text.
 """
 
 import json
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -27,13 +29,147 @@ GH_AW_VERIFICATION_LINE = (
     r"^\s*(?=.*needs\.activation\.outputs\.[s]ecret_verification_result == 'failed')"
     rf"""(?:if: "always\(\) && \({_CONDITION}\)\n?"|{_CONDITION}(?: \|\|)?\)?)$"""
 )
-EXCLUDED_LINES = (REVIEWED_FINGERPRINT_LINE, GH_AW_SECRET_NAMES_LINE, GH_AW_VERIFICATION_LINE)
+# Evidence that `gates.py log` writes to `specs/<feature>/gates.md` as one line of JSON. An excluded
+# line skips every detector, so these patterns describe the whole line: commit SHAs and digests only
+# under their own keys, and text that can't hold a value the scan would report. An unusual but
+# harmless line is still reported.
+_GIT_SHA = r"[0-9a-f]{40}"
+_SHA = rf'"{_GIT_SHA}"'
+_SNAPSHOT = r'"snapshot:[0-9a-f]{64}"'
+_RUN_URL = r"https://github\.com/PerfectThymeTech/allegro/(?:actions/runs|pull)/\d+(?!\w)"
+_SOURCE_ID = r"(?<![A-Za-z0-9])(?:FR|SC|US|AC|T)-?\d{1,3}(?![A-Za-z0-9])"
+# Not in the text: 20 letters and digits in a row, shorter runs that mix capitals and digits,
+# IP addresses, Slack, Artifactory and GitLab tokens, and private key headers.
+_VALUE = (
+    r"[A-Za-z0-9]{20}|(?=[A-Za-z0-9]{11}|[\w+/-]{16})(?=[\w+/-]{0,60}[A-Z])(?=[\w+/-]{0,60}\d)"
+    r"|(?:\d+\.){3}|xox|AKC|AP[0-9A-F][A-Za-z0-9]{8}|gl[a-z]{2,5}-[\w-]{20}|PRIVATE KEY"
+)
+# No quotes, `=`, `@` or escapes, except typographic characters and the apostrophe in "owner's".
+_TEXT = (
+    rf'"(?![0-9A-Fa-f]{{8,}}")(?:{_RUN_URL}|{_SOURCE_ID}'
+    rf"|(?!{_VALUE})[A-Za-z0-9 .,;:!?()\[\]/#+_%*<>&-]"
+    r"""|\\u2[01][0-9a-f]{2}|(?<=[a-z])'(?:s|t|re|ve|ll)(?=[ .,;:)]))++\""""
+)
+SCOPE_EVIDENCE_LINE = (
+    r"^- \d{4}-\d\d-\d\d \S{1,3} (?:reassessment|reproduction|regression) \{(?:"
+    rf'"(?:approval|revision)": ?{_SHA}|"(?:snapshot|revision)": ?{_SNAPSHOT}'
+    r'|"(?:changes|requirement|test|expected|actual|result|kind|reference|authority|value|fact)"'
+    rf": ?{_TEXT}"
+    r'|"[A-Za-z]{4,13}": ?\{|"repair": ?(?:true|false)|"source": ?null|\}|, ?)++$'
+)
+# The finished pass also records its inputs as bare digests, and keys that name checks and sources.
+_FILE_DIGEST_KEYS = ("spec", "plan", "tasks", "constitution")
+_CHECKED_INPUT_KEYS = ("implementation", "tests", "config")
+_INPUT_KEYS = _FILE_DIGEST_KEYS + _CHECKED_INPUT_KEYS
+_INPUT_FIELDS = frozenset(_INPUT_KEYS)
+_INPUT = (
+    rf'(?:"(?:{"|".join(_FILE_DIGEST_KEYS)})":"[0-9a-f]{{64}}"'
+    rf'|"(?:{"|".join(_CHECKED_INPUT_KEYS)})":"(?:{_GIT_SHA}|[0-9a-f]{{64}})")'
+)
+_INPUT_TAIL = len(_INPUT_KEYS) - 1
+# An exact member count plus the presence of each key rules out duplicates in any order.
+_INPUTS = "".join(rf'(?=(?:{_INPUT},){{0,{_INPUT_TAIL}}}"{key}":)' for key in _INPUT_KEYS)
+_INPUTS_OBJECT = rf'"inputs":\{{{_INPUTS}{_INPUT}(?:,{_INPUT}){{{_INPUT_TAIL}}}\}}'
+FINAL_EVIDENCE_LINE = (
+    r"^- \d{4}-\d\d-\d\d \S{1,3} final-reassessment \{(?:"
+    rf'"(?:approval|head|base|tree)":{_SHA}|"snapshot":{_SNAPSHOT}'
+    rf"|{_INPUTS_OBJECT}"
+    r'|"(?:type|changes|operation|purpose|feature|environment|scope|outcome|reference)"'
+    rf":{_TEXT}"
+    r'|"(?:ordinal|run|attempt|pass)":(?:\d+|null)'
+    rf"|{_TEXT}(?::(?=[\[{{]))?|[\[\]{{}},])++$"
+)
+EXCLUDED_LINES = (
+    REVIEWED_FINGERPRINT_LINE,
+    GH_AW_SECRET_NAMES_LINE,
+    GH_AW_VERIFICATION_LINE,
+)
+_ROOT = Path(__file__).resolve().parents[3]
+_SNAPSHOT_REVISIONS = ("approval", "head", "base", "tree")
+_SNAPSHOT_FIELDS = {"feature", "inputs", *_SNAPSHOT_REVISIONS}
+
+
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate gate evidence field")
+    return fields
+
+
+def _is_snapshot_path(path: tuple[str | int, ...]) -> bool:
+    if path in (
+        ("request", "selection", "snapshot"),
+        ("request", "current"),
+        ("request", "selection", "impact", "from"),
+    ):
+        return True
+    return (
+        len(path) == 4
+        and path[:2] == ("request", "results")
+        and isinstance(path[2], str)
+        and path[3] == "snapshot"
+    ) or (
+        len(path) == 5
+        and path[:3] == ("request", "selection", "history")
+        and isinstance(path[3], int)
+        and path[4] == "snapshot"
+    )
+
+
+def _input_maps_are_scoped(record: object, path: tuple[str | int, ...] = ()) -> bool:
+    if isinstance(record, dict):
+        inputs = record.get("inputs")
+        if isinstance(inputs, dict) and inputs.keys() == _INPUT_FIELDS:
+            return (
+                _is_snapshot_path(path)
+                and record.keys() == _SNAPSHOT_FIELDS
+                and isinstance(record["feature"], str)
+                and all(isinstance(value, str) for value in inputs.values())
+                and all(
+                    isinstance(value, str) and re.fullmatch(_GIT_SHA, value)
+                    for value in (record[key] for key in _SNAPSHOT_REVISIONS)
+                )
+            )
+        return all(_input_maps_are_scoped(value, (*path, key)) for key, value in record.items())
+    if isinstance(record, list):
+        return all(_input_maps_are_scoped(value, (*path, i)) for i, value in enumerate(record))
+    return True
+
+
+def is_gate_evidence(filename: str, line: str) -> bool:
+    final_evidence = re.fullmatch(FINAL_EVIDENCE_LINE, line)
+    if not final_evidence and not re.fullmatch(SCOPE_EVIDENCE_LINE, line):
+        return False
+    path = Path(os.path.abspath(filename))
+    if not path.is_relative_to(_ROOT):
+        return False
+    parts = path.relative_to(_ROOT).parts
+    if len(parts) != 3 or parts[0] != "specs" or parts[-1] != "gates.md":
+        return False
+    if not re.fullmatch(r"[0-9]{3,}-[a-z0-9]+(?:-[a-z0-9]+)*", parts[1]):
+        return False
+    try:
+        if Path(filename).resolve() != path:
+            return False
+    except OSError, RuntimeError:
+        return False
+    if not final_evidence:
+        return True
+    try:
+        payload = line.partition(" final-reassessment ")[2]
+        return _input_maps_are_scoped(json.loads(payload, object_pairs_hook=_unique_fields))
+    except ValueError, RecursionError:
+        return False
 
 
 def main() -> int:
     if not sys.argv[1:] or not all(Path(name).is_file() for name in sys.argv[1:]):
         print("Secret scan requires existing files; no clean result is claimed.", file=sys.stderr)
         return 1
+    # The scanner imports the filter by module name: its file URLs can't hold a Windows drive.
+    search_path = [str(Path(__file__).resolve().parent)]
+    if inherited := os.environ.get("PYTHONPATH"):
+        search_path.append(inherited)
     result = subprocess.run(
         [
             sys.executable,
@@ -42,11 +178,15 @@ def main() -> int:
             "--no-verify",
             "--json",
             *(argument for line in EXCLUDED_LINES for argument in ("--exclude-lines", line)),
+            "--filter",
+            f"{Path(__file__).stem}.{is_gate_evidence.__name__}",
+            "--",
             *sys.argv[1:],
         ],
         capture_output=True,
         text=True,
         check=False,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(search_path)},
     )
     if result.returncode == 0:
         return 0

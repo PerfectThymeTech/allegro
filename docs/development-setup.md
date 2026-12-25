@@ -530,6 +530,12 @@ secret detection. They do not need cloud credentials. Whitespace checks never mu
 explicit formatting can use `check_whitespace.py --fix` with reviewed text-file paths.
 Secret failures report only file, line and detector type, never candidate values. Missing scan
 inputs or scanner errors are failures, not clean results.
+The scan skips the evidence lines that `gates.py log` writes only in `specs/<feature>/gates.md`,
+where commit SHAs and digests look like secrets. A `final-reassessment` input digest map must
+be in a recognized snapshot and include every expected key exactly once. The spec, plan, tasks,
+and constitution require 64-character file digests; implementation, tests, and configuration can
+use 40-character Git SHAs or 64-character content digests. Lines with other long values or unusual
+text are still scanned.
 
 Only Reflex's generated `reflex.lock/package.json` is exempt from whitespace checks because
 the framework rewrites it without a final newline on compilation. It remains secret-scanned;
