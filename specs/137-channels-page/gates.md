@@ -56,3 +56,4 @@ on the human's behalf.
 - 2026-12-25 — approved for implementation by @marvinbuss (Q3: A, design bd5d725): https://github.com/PerfectThymeTech/allegro/pull/320#issuecomment-8075649855
 - 2026-12-25 — implement session: T001 to T004; scope compared with #137 and design bd5d725: unchanged. All phases in one local session, as the coordinator asked for no pauses
 - 2026-12-25 — T001 done: unit tests failed first (4 failed), then 13 passed in tests/unit/test_settings_state.py
+- 2026-12-25 — T002: Voice section on the v2 Channels page; Channels, Settings and settings-state suites pass, legacy page unchanged; frame suite passes after the v2 heading changed to Channels

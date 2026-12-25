@@ -1,0 +1,629 @@
+"""Channels page of the Console v2 shell (editor role): settings by section.
+
+A section menu, the settings of the open section and, for Voice, how a voice turn is built. It
+shares the draft, the checks and the publishing of the legacy Settings page (`SettingsState`).
+"""
+
+from typing import Any, cast
+
+import reflex as rx
+from reflex.event import EventHandler
+
+from management_app.components.configuration_graph import Interval
+from management_app.components.control_fields import field as text_field
+from management_app.components.control_fields import textarea
+from management_app.components.control_selection import slider, switch
+from management_app.components.controls import button, chip
+from management_app.components.display import card, page_container, page_header
+from management_app.components.frame import page_content
+from management_app.components.icons import IconName, icon
+from management_app.components.states import inline_notice
+from management_app.pages.community_agent import NOTICE_SECONDS
+from management_app.services.default_prompts import TEXT_LIMITS
+from management_app.state.settings import ALL_LANGUAGES, SettingsState
+from management_app.theme import var
+
+STATE = cast(Any, SettingsState)
+SET_TEXT = cast(EventHandler, SettingsState.set_text)
+RESTORE_TEXT = cast(EventHandler, SettingsState.restore_text)
+STACKED = "@media (max-width: 1180px)"
+MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
+ROW = {"display": "flex", "flex_wrap": "wrap", "align_items": "center", "gap": var("sp-8")}
+
+
+def _marks(name: str, default: Any = None) -> rx.Component:
+    """Whether the setting is the shipped default and whether it differs from live."""
+    return cast(
+        rx.Component,
+        rx.fragment(
+            rx.fragment() if default is None else rx.cond(default, chip("Default", size="sm")),
+            rx.cond(STATE.changed[name], chip("Changed", variant="draft", size="sm")),
+        ),
+    )
+
+
+def _error(name: str) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.cond(
+            STATE.field_errors.contains(name),
+            rx.el.span(
+                STATE.field_errors[name], id=f"channels-{name}-error", class_name="allegro-error"
+            ),
+        ),
+    )
+
+
+def _setting(name: str, label: str, help_text: Any, *children: Any) -> rx.Component:
+    """One setting as a named group, described by its visible help and any error."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            *children,
+            rx.el.p(help_text, id=f"channels-{name}-help", style=MUTED),
+            _error(name),
+            role="group",
+            aria_label=label,
+            aria_describedby=f"channels-{name}-help channels-{name}-error",
+            display="grid",
+            align_content="start",
+            gap=var("sp-8"),
+            min_width="0",
+        ),
+    )
+
+
+def _restore(on_click: Any, default: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            button(
+                "Restore default",
+                variant="ghost",
+                size="sm",
+                on_click=on_click,
+                disabled=STATE.read_only | default,
+            ),
+            margin_left="auto",
+        ),
+    )
+
+
+def _text(name: str, label: str, help_text: str) -> rx.Component:
+    default = STATE.defaulted[name].to(bool)
+    return card(
+        rx.el.div(
+            text_field(
+                f"channels-{name}",
+                label,
+                textarea(
+                    rx.cond(STATE.texts.contains(name), STATE.texts[name], "").to(str),
+                    on_change=lambda value, _edit, _reset: SET_TEXT(name, value),
+                    reset_id=STATE.reset_id,
+                    read_only=STATE.read_only,
+                ),
+                chip=rx.fragment(_marks(name, default), _restore(RESTORE_TEXT(name), default)),
+                hint=help_text,
+                error=rx.cond(STATE.field_errors.contains(name), STATE.field_errors[name], "").to(
+                    str
+                ),
+                byte_limit=TEXT_LIMITS[name][1],
+            ),
+            role="group",
+            aria_label=label,
+        )
+    )
+
+
+def _switch(
+    name: str, label: str, help_text: str, checked: Any, on_change: Any, *extra: Any
+) -> rx.Component:
+    return _setting(
+        name,
+        label,
+        help_text,
+        rx.el.div(
+            switch(label, checked, on_change=on_change, disabled=STATE.read_only),
+            *extra,
+            style=ROW,
+        ),
+    )
+
+
+def _language(language: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.button(
+            language,
+            type="button",
+            aria_pressed=STATE.voice_language == language,
+            on_click=STATE.set_voice_language(language),
+            class_name="allegro-control allegro-segment",
+        ),
+    )
+
+
+def _voice(voice: Any) -> rx.Component:
+    chosen = STATE.voice == voice["id"]
+    return cast(
+        rx.Component,
+        rx.cond(
+            (STATE.voice_language == ALL_LANGUAGES) | (STATE.voice_language == voice["language"]),
+            rx.el.label(
+                rx.el.input(
+                    type="radio",
+                    name="channels-voice",
+                    value=voice["id"],
+                    checked=chosen,
+                    on_change=STATE.set_voice(voice["id"]),
+                    class_name="allegro-sr-only",
+                ),
+                rx.el.span(
+                    icon("i-play", size=14),
+                    display="grid",
+                    place_items="center",
+                    flex="none",
+                    width="34px",
+                    height="34px",
+                    border_radius="50%",
+                    background=var("voice-soft"),
+                    color=var("voice-ink"),
+                ),
+                rx.el.span(
+                    rx.el.span(
+                        rx.el.span(voice["name"], font_weight=var("fw-600")),
+                        rx.cond(
+                            voice["default"].to(bool), chip("Default", variant="voice", size="sm")
+                        ),
+                        style=ROW,
+                    ),
+                    rx.el.span(
+                        voice["language"],
+                        rx.cond(voice["details"] != "", " · " + voice["details"].to(str), ""),
+                        font_size=var("fs-12"),
+                        color=var("fg-muted"),
+                    ),
+                    display="grid",
+                    flex="1",
+                    min_width="0",
+                    gap="2px",
+                ),
+                rx.cond(chosen, rx.el.span(icon("i-check", size=18), color=var("voice-ink"))),
+                style={
+                    "position": "relative",
+                    "display": "flex",
+                    "align_items": "center",
+                    "gap": var("sp-10"),
+                    "padding": var("sp-10"),
+                    "border": f"1px solid {var('control-line')}",
+                    "border_radius": var("r-10"),
+                    "background": var("surface-2"),
+                    "cursor": "pointer",
+                    "&:has(:checked)": {
+                        "border_color": var("voice-ink"),
+                        "box_shadow": f"0 0 0 1px {var('voice-ink')}",
+                    },
+                    "&:has(:focus-visible)": {
+                        "outline": f"2px solid {var('focus')}",
+                        "outline_offset": "3px",
+                    },
+                },
+            ),
+        ),
+    )
+
+
+def _voices() -> rx.Component:
+    return card(
+        _setting(
+            "voice",
+            "Voice",
+            "The voice spoken replies use in voice conversations.",
+            rx.el.div(
+                rx.el.p(
+                    "Selected: ",
+                    rx.el.strong(STATE.voice_name),
+                    margin="0",
+                    data_testid="channels-voice-name",
+                ),
+                _marks("voice"),
+                rx.cond(
+                    ~STATE.read_only,
+                    rx.el.div(
+                        rx.foreach(STATE.voice_languages, _language),
+                        role="group",
+                        aria_label="Filter voices by language",
+                        class_name="allegro-control allegro-segments",
+                        margin_left="auto",
+                    ),
+                ),
+                style=ROW,
+            ),
+            rx.cond(
+                ~STATE.read_only,
+                rx.el.div(
+                    rx.foreach(STATE.voices, _voice),
+                    role="radiogroup",
+                    aria_label="Voices",
+                    display="grid",
+                    grid_template_columns="repeat(auto-fill, minmax(min(100%, 210px), 1fr))",
+                    gap=var("sp-10"),
+                ),
+            ),
+        ),
+        title="Voice",
+        subtext=rx.cond(STATE.read_only, "", STATE.voice_summary),
+    )
+
+
+def _timing() -> rx.Component:
+    return card(
+        rx.el.div(
+            _setting(
+                "idleTimeoutSeconds",
+                "Idle timeout",
+                "30 to 120 seconds. A conversation ends after this long without the caller "
+                "speaking or writing.",
+                rx.cond(
+                    STATE.idle_seconds > 0,
+                    slider(
+                        "Idle timeout",
+                        STATE.idle_seconds,
+                        minimum=30,
+                        maximum=120,
+                        step=1,
+                        unit=" s",
+                        spoken_unit="seconds",
+                        on_change=lambda value, _edit, _reset: STATE.set_idle(value.to_string()),
+                        reset_id=STATE.reset_id,
+                        disabled=STATE.read_only,
+                    ),
+                    rx.el.span("Idle timeout: unknown"),
+                ),
+                rx.el.div(_marks("idleTimeoutSeconds")),
+            ),
+            _switch(
+                "quietHandover",
+                "Quiet update on delegation",
+                "When on, the speaking model gets a short silent note that the work started each "
+                "time it hands a request to the agents.",
+                STATE.quiet_handover,
+                STATE.set_quiet_handover,
+                _marks("quietHandover", STATE.quiet_default),
+                _restore(STATE.restore_quiet_handover, STATE.quiet_default),
+            ),
+            display="grid",
+            grid_template_columns="repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
+            gap=var("sp-24"),
+        ),
+        title="Conversation timing",
+    )
+
+
+def _layer(mark: str, label: str, place: str) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.strong(mark, color=var("fg-muted"), min_width=var("sp-14")),
+            rx.el.span(label, flex="1", min_width="0"),
+            rx.el.span(place, font_size=var("fs-12"), color=var("fg-muted")),
+            display="flex",
+            align_items="baseline",
+            gap=var("sp-8"),
+            padding=f"{var('sp-6')} {var('sp-10')}",
+            background=var("surface"),
+            border=f"1px solid {var('line')}",
+            border_radius=var("r-8"),
+        ),
+    )
+
+
+def _receiver(symbol: IconName, name: str, family: str, note: str, *layers: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.section(
+            rx.el.h3(
+                icon(symbol, size=18),
+                name,
+                style=ROW | {"margin": "0", "font_size": var("fs-13")},
+            ),
+            rx.el.ol(
+                *layers,
+                display="grid",
+                gap=var("sp-6"),
+                margin="0",
+                padding="0",
+                list_style="none",
+            ),
+            rx.el.p(note, style=MUTED),
+            aria_label=name,
+            display="grid",
+            gap=var("sp-8"),
+            padding=var("sp-12"),
+            background=var("surface-2"),
+            border=f"1px solid {var(f'{family}-line')}",
+            border_radius=var("r-10"),
+        ),
+    )
+
+
+def _explainer() -> rx.Component:
+    return card(
+        rx.el.div(
+            _receiver(
+                "i-mic",
+                "Frontend model",
+                "voice",
+                "Listens, speaks and manages turn-taking. It never sees the agents' instructions.",
+                _layer("A", "Frontend model instructions", "this page"),
+                _layer("B", "What each community handles", "Studio"),
+            ),
+            rx.el.p(
+                icon("i-handover", size=14),
+                "hands over the request, gets back text to say",
+                style=MUTED | ROW | {"justify_content": "center"},
+            ),
+            _receiver(
+                "i-bot",
+                "Backend agent",
+                "agent",
+                "Does the work. Parts that are empty are left out.",
+                _layer("1", "Voice platform rules", "this page"),
+                _layer("2", "Voice global prompt", "this page"),
+                _layer("3", "Agent prompt", "Studio"),
+                _layer("4", "Voice addition", "Studio"),
+            ),
+            rx.el.p(
+                "In text conversations there is no frontend model: the same agents answer "
+                "directly, with the text platform rules, global prompt and addition.",
+                style=MUTED,
+            ),
+            display="grid",
+            gap=var("sp-10"),
+        ),
+        title="How a voice turn is built",
+    )
+
+
+def _voice_section() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.fragment(
+            _voices(),
+            _timing(),
+            _text(
+                "voiceInstructions",
+                "Frontend model instructions",
+                "Guide the model that speaks with the caller. It never sees the agents' "
+                "instructions.",
+            ),
+            _text(
+                "voicePlatformRules",
+                "Voice platform rules",
+                "Added first to every agent's instructions in voice conversations.",
+            ),
+            _text(
+                "voiceGlobalPrompt",
+                "Voice global prompt",
+                "Added after the platform rules for every agent in voice conversations.",
+            ),
+        ),
+    )
+
+
+def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
+    planned = key == "telephony"
+    props: dict[str, Any] = (
+        {"aria_disabled": True, "aria_describedby": "channels-telephony-help"}
+        if planned
+        else {
+            "aria_current": rx.cond(STATE.section == key, "true", "false"),
+            "on_click": STATE.set_section(key),
+        }
+    )
+    return cast(
+        rx.Component,
+        rx.el.button(
+            icon(symbol, size=18),
+            rx.el.span(label, flex="1", text_align="start"),
+            chip("Planned", size="sm")
+            if planned
+            else rx.cond(STATE.changed_sections[key], chip("Changed", variant="draft", size="sm")),
+            type="button",
+            style={
+                "font": "inherit",
+                "display": "flex",
+                "align_items": "center",
+                "gap": var("sp-10"),
+                "min_height": "36px",
+                "padding": f"0 {var('sp-10')}",
+                "border": "none",
+                "border_radius": var("r-8"),
+                "background": "none",
+                "color": var("fg-muted" if planned else "fg-2"),
+                "cursor": "default" if planned else "pointer",
+                '&[aria-current="true"]': {
+                    "background": var("active-bg"),
+                    "color": var("fg"),
+                    "font_weight": var("fw-600"),
+                    "box_shadow": f"inset 3px 0 0 {var('voice-ink')}",
+                },
+            },
+            **props,
+        ),
+    )
+
+
+def _menu() -> rx.Component:
+    return card(
+        rx.el.nav(
+            _menu_item("voice", "Voice", "i-mic"),
+            _menu_item("text", "Text", "i-chat"),
+            _menu_item("telephony", "Telephony", "i-phone"),
+            _menu_item("handovers", "Handovers", "i-handover"),
+            _menu_item("service", "Service", "i-status"),
+            aria_label="Channel sections",
+            display="grid",
+            grid_template_columns="repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
+            gap=var("sp-4"),
+        ),
+        rx.el.p(
+            "Telephony is planned and not available yet.",
+            id="channels-telephony-help",
+            style=MUTED | {"margin_top": var("sp-10")},
+        ),
+    )
+
+
+def _reload_notice(message: Any, on_click: Any, role: str, test_id: str) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.span(message),
+            button("Reload", size="sm", on_click=on_click),
+            role=role,
+            data_testid=test_id,
+            style=ROW,
+            padding=f"{var('sp-10')} {var('sp-12')}",
+            color=var("warn-ink"),
+            background=var("warn-soft"),
+            border=f"1px solid {var('warn-line')}",
+            border_radius=var("r-10"),
+        ),
+    )
+
+
+def _notices() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.cond(
+                STATE.read_only,
+                rx.el.div(
+                    inline_notice(
+                        "warning",
+                        "The conversation service cannot be reached, so the voices and limits it "
+                        "supports are unknown. Settings are read-only until it is reachable "
+                        "again.",
+                    ),
+                    role="status",
+                    data_testid="settings-read-only",
+                ),
+            ),
+            rx.cond(
+                STATE.notice_revision > 0,
+                _reload_notice(
+                    "Another manager published revision "
+                    + STATE.notice_revision.to(str)
+                    + ". Your settings are unchanged.",
+                    STATE.reload,
+                    "status",
+                    "settings-revision-notice",
+                ),
+            ),
+            rx.cond(
+                STATE.conflict != "",
+                _reload_notice(STATE.conflict, STATE.rebase, "alert", "settings-conflict"),
+            ),
+            rx.cond(
+                STATE.field_errors.length() > 0,
+                rx.el.p(
+                    "Not published. Correct the settings marked with an error.",
+                    role="alert",
+                    margin="0",
+                    color=var("danger-ink"),
+                ),
+            ),
+            rx.el.p(STATE.message, role="status", margin="0", data_testid="settings-status"),
+            display="grid",
+            gap=var("sp-8"),
+            margin_bottom=var("sp-14"),
+        ),
+    )
+
+
+def _confirmation() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.alert_dialog.root(
+            rx.alert_dialog.content(
+                rx.alert_dialog.title("Publish changed platform rules?"),
+                rx.alert_dialog.description(
+                    "This can break voice or text behavior. Publish anyway?"
+                ),
+                rx.flex(
+                    button("Cancel", on_click=STATE.cancel_confirmation),
+                    button("Publish anyway", variant="danger", on_click=STATE.publish_confirmed),
+                    justify="end",
+                    gap=var("sp-10"),
+                    margin_top=var("sp-20"),
+                ),
+                on_escape_key_down=STATE.cancel_confirmation,
+            ),
+            open=STATE.confirm_open,
+        ),
+    )
+
+
+def _sections() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            _menu(),
+            rx.el.div(
+                rx.match(
+                    STATE.section,
+                    ("voice", _voice_section()),
+                    rx.fragment(),
+                ),
+                display="grid",
+                grid_template_columns="minmax(0, 1fr)",
+                gap=var("sp-14"),
+                min_width="0",
+            ),
+            rx.cond(STATE.section == "voice", _explainer()),
+            data_section=STATE.section,
+            style={
+                "display": "grid",
+                "font_size": var("fs-13"),
+                "align_items": "start",
+                "gap": var("sp-14"),
+                "grid_template_columns": "220px minmax(0, 1fr)",
+                '&[data-section="voice"]': {
+                    "grid_template_columns": "220px minmax(0, 1fr) 320px",
+                },
+                STACKED: {
+                    '&, &[data-section="voice"]': {"grid_template_columns": "minmax(0, 1fr)"}
+                },
+            },
+        ),
+    )
+
+
+def channels_content() -> rx.Component:
+    return page_container(
+        page_header(
+            "Channels",
+            subtitle="How Allegro sounds and writes. Published changes apply to new conversations; "
+            "running ones keep their values.",
+            actions=[
+                button(
+                    "Publish settings",
+                    variant="primary",
+                    on_click=STATE.publish,
+                    disabled=STATE.read_only | STATE.loading | (STATE.error != ""),
+                    busy=STATE.busy,
+                )
+            ],
+        ),
+        Interval.create(seconds=NOTICE_SECONDS, on_tick=STATE.check_revision),
+        page_content(
+            loading=STATE.loading,
+            error=STATE.error,
+            on_retry=STATE.load,
+            content=rx.cond(
+                STATE.error == "",
+                rx.fragment(_notices(), _sections(), _confirmation()),
+            ),
+        ),
+    )

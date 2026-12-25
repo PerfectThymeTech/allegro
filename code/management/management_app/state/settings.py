@@ -287,6 +287,12 @@ class SettingsState(rx.State):
         )
 
     @rx.var
+    def voice_name(self) -> str:
+        """The chosen voice, named by its ID when the catalog does not hold it."""
+        names = {voice["id"]: voice["name"] for voice in self.voices}
+        return str(names.get(self.voice, self.voice)) or "unknown"
+
+    @rx.var
     def idle_seconds(self) -> int:
         """The idle timeout for the slider; 0 while it is unknown."""
         return int(self.idle) if self.idle.isdigit() else 0
