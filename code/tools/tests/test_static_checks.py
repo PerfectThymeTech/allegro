@@ -1461,6 +1461,7 @@ def test_frontend_lock_resolves_overrides_past_the_advisories(package: str, fixe
     ]
     assert versions and all(Version(version) >= Version(fixed) for version in versions)
 
+
 def test_secret_rejected_without_value_disclosure(tmp_path: Path) -> None:
     source = tmp_path / "fixture.py"
     candidate = "AKIA" + "".join(
