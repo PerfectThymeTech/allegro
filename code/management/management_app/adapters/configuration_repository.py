@@ -53,7 +53,8 @@ COSMOS_METADATA = frozenset({"_rid", "_self", "_attachments", "_ts", "_etag"})
 # What a history list shows; only revisions have a graph hash. Prompts and settings stay behind.
 REVISIONS_QUERY = (
     "SELECT TOP @limit c.id, c.revisionNumber, c.createdAt, c.publication, "
-    "ARRAY(SELECT a.agentId, a.name FROM a IN c.agents) AS agents FROM c "
+    'ARRAY(SELECT VALUE {"agentId": a.agentId, "name": a.name} FROM a IN c.agents) AS agents '
+    "FROM c "
     "WHERE IS_DEFINED(c.graphHash) AND c.id != @exclude AND c.revisionNumber < @before "
     "ORDER BY c.revisionNumber DESC"
 )

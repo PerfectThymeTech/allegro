@@ -115,6 +115,12 @@ def _fields(
         if removed == added:
             # Different objects can share a name; their identifiers then tell them apart.
             removed, added = _lines(key, before, {}), _lines(key, after, {})
+        if removed == added:
+            # Quotes tell text such as "Default" or "None" apart from an unset or empty value.
+            removed, added = (
+                [json.dumps(value)] if isinstance(value, str) else lines
+                for value, lines in ((before, removed), (after, added))
+            )
         label = f"{title} · {_label(key)}" if title else _label(key)
         changes.append(_change(kind, label, "Changed", removed, added))
     return changes

@@ -4,6 +4,7 @@ import ssl
 
 import httpx
 import pytest
+from axe_playwright_python.sync_playwright import Axe
 from playwright.sync_api import Browser, Page, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
@@ -159,6 +160,12 @@ def tab_to(page: Page, target) -> None:
     raise AssertionError("not reachable with Tab")
 
 
+def check_axe(page: Page) -> None:
+    wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
+    result = Axe().run(page, context="#caller-content", options={"runOnly": wcag})
+    assert result.response["passes"] and not result.violations_count, result.generate_report()
+
+
 def pick_last_option(page: Page) -> None:
     options = page.get_by_role("option")
     page.keyboard.press("Enter")
@@ -194,9 +201,10 @@ def test_keyboard_journey_through_history_and_comparison(browser: Browser, relea
         page.keyboard.press("Enter")
         expect(detail).to_contain_text("Answer from release 23.")
         _check_visual_contrast(page.locator("#caller-content"))
+        check_axe(page)
 
         compare = page.get_by_role("button", name="Compare revisions", exact=True)
-        compare.focus()
+        tab_to(page, compare)
         page.keyboard.press("Enter")
         comparison = page.get_by_role("region", name="Comparison", exact=True)
         older = comparison.get_by_role("combobox", name="From", exact=True)
@@ -212,6 +220,7 @@ def test_keyboard_journey_through_history_and_comparison(browser: Browser, relea
         expect(comparison).to_contain_text("Answer from release 6.")
         expect(comparison).to_contain_text("Answer from release 25.")
         _check_visual_contrast(comparison)
+        check_axe(page)
 
         tab_to(page, newer)
         pick_last_option(page)
@@ -219,7 +228,7 @@ def test_keyboard_journey_through_history_and_comparison(browser: Browser, relea
         expect(comparison.get_by_role("list")).to_have_count(0)
 
         close = comparison.get_by_role("button", name="Close", exact=True)
-        close.focus()
+        tab_to(page, close)
         page.keyboard.press("Enter")
         expect(compare).to_be_focused()
         expect(detail).to_contain_text("Changes since R22")

@@ -164,6 +164,27 @@ def test_values_read_as_an_editor_sees_them(capability_graph):
     }
 
 
+@pytest.mark.parametrize(
+    ("path", "unset", "word"),
+    [
+        (("conversationSettings",), {}, "Default"),
+        (("conversationSettings",), {"voiceInstructions": None}, "None"),
+    ],
+)
+def test_text_that_spells_an_unset_value_is_still_a_visible_edit(
+    configuration_graph, path, unset, word
+):
+    without = edited(configuration_graph, path, unset)
+    literal = edited(configuration_graph, path, {"voiceInstructions": word})
+    for before, after, shown in (
+        (without, literal, [("removed", word), ("added", f'"{word}"')]),
+        (literal, without, [("removed", f'"{word}"'), ("added", word)]),
+    ):
+        (change,) = compare(before, after)
+        assert (change["added"], change["removed"]) == (1, 1)
+        assert [(line["kind"], line["text"]) for line in change["lines"]] == shown
+
+
 def test_added_objects_list_their_fields_by_name(configuration_graph):
     before = copy.deepcopy(configuration_graph)
     added = before["agents"].pop(3)

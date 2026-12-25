@@ -155,6 +155,7 @@ class ContainerDouble:
         """Answer the one listing query, projected like Cosmos DB answers it."""
         assert partition_key == "default" and query.startswith("SELECT TOP @limit c.id, ")
         assert " ORDER BY c.revisionNumber DESC" in query
+        assert '(SELECT VALUE {"agentId": a.agentId, "name": a.name} FROM a IN c.agents)' in query
         values = {item["name"]: item["value"] for item in parameters}
         rows = [
             item
