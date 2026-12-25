@@ -7,6 +7,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from azure.cosmos.exceptions import CosmosBatchOperationError
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -821,6 +822,58 @@ def test_owner_reads_skip_expired_receipts_without_a_prior_write_or_host_count(
         assert {key: set(rows) for key, rows in container.pending_receipts.items()} == {
             key: set(rows) for key, rows in index.items()
         }
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("status", "expected"), [(409, 409), (412, 409), (500, 503)])
+def test_expired_draft_cleanup_maps_only_a_conditional_conflict(
+    draft_api, validator, monkeypatch, status, expected
+):
+    _, access, sink = draft_api
+    env = access.authority
+    path = "/draft/v1"
+
+    async def refused(**kwargs):
+        assert [operation[0] for operation in kwargs["batch_operations"]] == ["delete"]
+        raise CosmosBatchOperationError(
+            error_index=0, headers={}, status_code=status, message="synthetic-private-detail"
+        )
+
+    with reopen(access, validator, sink, lifetime=600) as client:
+        auth = headers(access)
+        view = client.get(path, headers=auth).json()
+        save = command(view, conversationSettings={"idleTimeoutSeconds": 45})
+        assert client.put(path, headers=auth, json=save).status_code == 200
+        env.advance(timedelta(seconds=600))
+        with monkeypatch.context() as patch:
+            patch.setattr(env.container, "execute_item_batch", refused)
+            result = client.get(path, headers=auth)
+        assert result.status_code == expected
+        assert "synthetic-private-detail" not in result.text
+
+
+def test_two_tabs_reading_an_expired_draft_both_get_a_conflict(
+    draft_store, configuration_graph, monkeypatch
+):
+    repo, scope, env = draft_store
+    container = repo.writer.container
+    original = container.read_item
+
+    async def yielding(**kwargs):
+        item = await original(**kwargs)
+        await asyncio.sleep(0)
+        return item
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        view = await repo.load(scope)
+        await repo.commit(view, edit(view), operation(env), "draft.save")
+        env.advance(timedelta(seconds=repo.lifetime))
+        monkeypatch.setattr(container, "read_item", yielding)
+        results = await asyncio.gather(repo.load(scope), repo.load(scope), return_exceptions=True)
+        assert [type(result) for result in results] == [DraftConflict, DraftConflict]
+        assert not (await repo.load(scope)).stamps
 
     asyncio.run(scenario())
 

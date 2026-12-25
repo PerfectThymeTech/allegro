@@ -213,11 +213,16 @@ class DraftRepository:
             ):
                 raise ValueError
             if stored.expires.timestamp() <= now:
-                await self.writer.container.execute_item_batch(
-                    batch_operations=[("delete", (stored.id,), {"if_match_etag": stored.etag})],
-                    partition_key="default",
-                    retry_write=0,
-                )
+                try:
+                    await self.writer.container.execute_item_batch(
+                        batch_operations=[("delete", (stored.id,), {"if_match_etag": stored.etag})],
+                        partition_key="default",
+                        retry_write=0,
+                    )
+                except CosmosBatchOperationError as error:
+                    # Storage expiry or another tab may have removed or replaced it first.
+                    if error.status_code not in (409, 412):
+                        raise RuntimeError("draft_store_unavailable") from None
                 raise DraftConflict
             base = await self.writer.read_revision(stored.base_id)
             graph = stored.graph.model_dump(mode="json", by_alias=True)
