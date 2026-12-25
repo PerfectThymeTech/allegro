@@ -32,3 +32,8 @@ Review the [design at 8b997979](https://github.com/PerfectThymeTech/allegro/tree
 
 **Answer:** A, [recorded for @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8076285392) under
 the standing delegation, on 2026-12-25 for T003 at design revision `8b997979`.
+
+**Personal confirmation:** @marvinbuss [confirmed P135-1 Q1-Q5: A, P135-2 Q7: A and
+Q8: A](https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8077642597), including the tester access and the
+deferred design review, for the plan at `3a5b4efa` on 2026-12-25. Copilot posted the
+text he was shown and approved.
