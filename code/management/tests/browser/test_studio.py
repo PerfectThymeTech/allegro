@@ -108,16 +108,19 @@ def test_items_and_paths_are_told_apart_by_text_icon_or_line(studio: Page):
     expect(routing).to_have_attribute(
         "aria-label", "Routing, default community, 1 agent, routes to 1 community"
     )
-    outline(studio, "Gamma (Custom)").click()
+    outline(studio, "Gamma (Custom, Entry, Disabled)").click()
     inspector(studio).get_by_test_id("agent-settings").get_by_label("Enabled", exact=True).click()
     expect(node(studio, "c-community-gamma")).not_to_contain_text("Invalid")
     for identifier, name in (
         ("c-default-routing", "Routing, default community, 1 agent, routes to 2 communities"),
         ("c-community-alpha", "alpha, community, 2 agents"),
         ("a-agent-alpha", "Alpha entry, agent, entry agent, voice addition, 1 tool"),
-        ("a-agent-peer", "Peer, agent, disabled"),
+        ("a-agent-peer", "Peer, agent, disabled, 0 tools"),
     ):
         expect(node(studio, identifier)).to_have_attribute("aria-label", name)
+    zero_tools = node(studio, "a-agent-peer").get_by_title("0 tools", exact=True)
+    expect(zero_tools).to_be_visible()
+    expect(zero_tools).to_have_text("0")
     lines = {}
     for kind in ("fixed", "routing", "connection", "handover", "goodbye"):
         path = studio.locator(f'.react-flow__edge[data-id^="{kind}-"] .react-flow__edge-path').first
@@ -230,7 +233,7 @@ def test_the_drawer_offers_adding_and_tools_without_a_selection(studio: Page):
 def test_phone_drawer_keeps_keyboard_focus_out_of_the_covered_canvas_and_outline(studio: Page):
     studio.set_viewport_size({"width": 360, "height": 800})
     show_outline(studio)
-    opener = outline(studio, "Alpha entry (Custom)")
+    opener = outline(studio, "Alpha entry (Custom, Entry)")
     keyboard_reach(studio, opener)
     studio.keyboard.press("Enter")
     panel = inspector(studio)

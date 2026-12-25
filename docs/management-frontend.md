@@ -470,7 +470,7 @@ repeats:
 |------|----------|
 | Default, custom | Dashed border with a lock and "Default"; solid border |
 | Unreachable, Invalid, Disabled | Icon and text on the community, icon on the agent card, and in the accessible name |
-| Entry agent, voice addition, text addition, tools | Flag, filled "V", filled "T", bolt with the number of tools; no addition is a dashed "V" or "T" |
+| Entry agent, voice addition, text addition, tools | Flag, filled "V", filled "T", bolt with the number of tools (including zero); no addition is a dashed "V" or "T" |
 | Always, connection | Dashed line "always"; thick line "connection" |
 | Routing, handover, to Goodbye | Thin line; dash-dot line; dotted line |
 

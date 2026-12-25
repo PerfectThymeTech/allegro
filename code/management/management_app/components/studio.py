@@ -59,7 +59,7 @@ const studioName = node => {
     if (card.entry) parts.push("entry agent");
     if (card.voice) parts.push("voice addition");
     if (card.text) parts.push("text addition");
-    if (card.tools) parts.push(studioCount(card.tools, "tool", "tools"));
+    if (kind === "agent") parts.push(studioCount(card.tools, "tool", "tools"));
     if (node.selected) parts.push("selected");
     return parts.join(", ");
 };
@@ -84,7 +84,7 @@ function StudioNode({id, data, selected}) {
                 card.voice ? "Voice addition" : "No voice addition"),
             studioChip(card.text ? "text" : "none", null, "T",
                 card.text ? "Text addition" : "No text addition"));
-        if (card.tools) chips.push(studioChip("tool", "bolt", String(card.tools),
+        chips.push(studioChip(card.tools ? "tool" : "none", "bolt", String(card.tools),
             studioCount(card.tools, "tool", "tools")));
     }
     return createElement("div", {
