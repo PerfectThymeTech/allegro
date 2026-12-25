@@ -1440,16 +1440,26 @@ def test_frontend_pins_react_router_past_the_high_advisories() -> None:
     assert Version(direct["react-router"]) >= Version("8.5.1")
 
 
-def test_frontend_lock_resolves_ws_past_the_high_advisory() -> None:
-    # GHSA-37g9-w4hg-h9qr (HIGH) affects ws 8 below 8.23.0; engine.io-client requires ~8.21.0.
+@pytest.mark.parametrize(
+    "package,fixed",
+    [
+        # GHSA-37g9-w4hg-h9qr (HIGH) affects ws 8 below 8.23.0; engine.io-client requires ~8.21.0.
+        ("ws", "8.23.0"),
+        # GHSA-67xj-gfww-g738 (Moderate) affects postcss-selector-parser 7 below 7.1.8.
+        ("postcss-selector-parser", "7.1.8"),
+    ],
+)
+def test_frontend_lock_resolves_overrides_past_the_advisories(package: str, fixed: str) -> None:
     lock = SCRIPTS.parents[1] / "management/reflex.lock"
     persisted = json.loads((lock / "package.json").read_text(encoding="utf-8"))
-    assert Version(persisted["overrides"]["ws"]) >= Version("8.23.0")
+    assert Version(persisted["overrides"][package]) >= Version(fixed)
     packages = json5.loads((lock / "bun.lock").read_text(encoding="utf-8"))["packages"]
     versions = [
-        entry[0].rpartition("@")[2] for entry in packages.values() if entry[0].startswith("ws@")
+        entry[0].rpartition("@")[2]
+        for entry in packages.values()
+        if entry[0].startswith(f"{package}@")
     ]
-    assert versions and all(Version(version) >= Version("8.23.0") for version in versions)
+    assert versions and all(Version(version) >= Version(fixed) for version in versions)
 
 
 def test_secret_rejected_without_value_disclosure(tmp_path: Path) -> None:
