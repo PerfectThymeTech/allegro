@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 1
-review_rounds: 19
+review_rounds: 20
 updated: 2026-12-25
 ---
 
@@ -189,3 +189,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-25 — Correction: the approval entry added in 1dd5309d was recorded by the maintainer's Copilot session under a standing instruction, not given by a person. Personal confirmation was requested on 2026-12-25.
 - 2026-12-25 — Approval confirmed: [@marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-8077643086) personally approved the plan at f7b03274, as described in [the earlier comment](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-8075211934). He was shown the exact text in the Copilot app and approved it at 22:10 UTC; Copilot posted it on his instruction. The specification, plan and task wording are unchanged since f7b03274.
 - 2026-12-25 — review fixes after converge pass 3: 30e3868f authorizes both editors again after a save, 0bc58860 and d9759f8c report a removed or changed draft record as a conflict, 06cae435 expires synthetic drafts and receipts in storage. All restore existing requirements (FR-002, FR-003, FR-009), so pass 3 stays valid
+- 2026-12-25 — review round 20: 0 applied, 0 rejected, 1 escalated (triage round limit reached; E5057504570, FR-002 / T005 in-flight expiry)
