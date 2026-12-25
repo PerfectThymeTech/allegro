@@ -363,8 +363,13 @@ def candidate_introduction(root: Path) -> str | None:
         git(root, "merge-base", "--is-ancestor", base, tested, failure=INVALID)
     else:
         parents = git(root, "show", "-s", "--format=%P", tested, failure=INCOMPLETE).split()
-        if parents != [base.encode(), head.encode()]:
+        if len(parents) != 2 or parents[1] != head.encode():
             raise PublicationError(INVALID)
+        # The event can record an older main than the test merge uses. Scan from the
+        # actual first parent, but only if it descends from the recorded base.
+        first = object_id(parents[0]).decode()
+        git(root, "merge-base", "--is-ancestor", base, first, failure=INVALID)
+        base = first
     # For a verified two-parent test merge, base..tested is exactly base..head
     # plus the merge resolution. Parent-first traversal reports the original SHA.
     return _scan_range(root, [tested], [base])
