@@ -51,7 +51,14 @@ that the script refreshes, do not modify files, commit, or push.
 2. Print the ledger summary:
    `python3 .specify/extensions/agentic/scripts/python/gates.py status --feature-dir <FEATURE_DIR>`
    (use `python` if `python3` is unavailable).
-3. If `<FEATURE_DIR>/questions.md` has `status: open`, list each open question
+3. For open feature clarify or analyze lists, report the saved view only:
+   **Ready** IDs with recommendations and links, **Blocked** choices with
+   prerequisite IDs, then **Settled** context with sources. Link the full
+   record. Show the presentation ID and invite one reply naming it and any
+   ready items across groups. Show a
+   sole implementation approval separately, never as a grouped answer.
+   Do not apply answers, verify on behalf of the loop or change a gate.
+   For other open questions in `<FEATURE_DIR>/questions.md`, list each
    in one line (`Q<n>: <question>`, with the recommended option) and repeat the
    "How to answer" instructions from that file.
 4. If a pull request exists for the branch (GitHub MCP `list_pull_requests`
@@ -64,7 +71,8 @@ that the script refreshes, do not modify files, commit, or push.
    | `specify` | `/speckit-agentic-start <issue>` |
    | `clarify` | Answer the open questions, or run `/speckit-clarify` |
    | `plan` | `/speckit-agentic-start` (runs plan and tasks) |
-   | `analyze` / `approval` | Answer the analyze questions, or run `/speckit-analyze` |
+   | `analyze` | Answer the ready analyze questions, or run `/speckit-analyze` |
+   | `approval` | Respond to the sole approval prompt for the current design or request changes |
    | `implement` | `/speckit-agentic-start` (runs implement and converge) |
    | `review` | Review the pull request, address reviewer comments, and merge |
 

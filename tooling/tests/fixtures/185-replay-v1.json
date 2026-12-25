@@ -1,0 +1,90 @@
+{
+  "version": "185-replay-v1",
+  "status": "candidate_for_maintainer_verification",
+  "purpose": "Offline incident comparison only. Not runtime evidence, a hosted recovery claim, or permission to resume.",
+  "repository": "PerfectThymeTech/agentic-engineering",
+  "pull_request": 185,
+  "incident_head": "e4da6d6a27fd785ac900f8a6c038a26613ab2869",
+  "original_replay": {
+    "reader": "e4da6d6a27fd785ac900f8a6c038a26613ab2869",
+    "observed_utc": ["2026-12-18T10:28:01Z", "2026-12-18T10:28:12Z"],
+    "rest_timeline": {
+      "pages": 7,
+      "events": 649,
+      "starts": ["L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10", "L11", "L12"]
+    },
+    "graphql_labels": {
+      "pages": 1,
+      "events": 67,
+      "starts": ["L01", "L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10", "L11", "L12", "L13", "L14", "L15", "L16", "L17", "L18", "L19"]
+    },
+    "first_omission": "L13",
+    "first_affected_reply": "R03",
+    "decisive_start": "L19",
+    "matches": 2,
+    "differences": 5
+  },
+  "hosted_observations": [
+    {
+      "stage": "sweep",
+      "job": 155049917732,
+      "reader": "beb46bd6b4ec8da3bca8a0ad9b4337e6518973bf",
+      "observed_utc": ["2026-12-18T09:51:08Z", "2026-12-18T09:51:15Z"],
+      "timeline_pages_events_starts": [7, 649, 12],
+      "label_pages_events_starts": [1, 67, 19],
+      "individual_start_and_boundary_mappings": null
+    },
+    {
+      "stage": "gate_rerun",
+      "job": 155136427415,
+      "reader": "2d6a09986e4f7c34d326f3c83c6e3df7419d42f2",
+      "observed_utc": ["2026-12-18T12:30:30Z", "2026-12-18T12:30:38Z"],
+      "timeline_pages_events_starts": [7, 650, 12],
+      "label_pages_events_starts": [1, 67, 19],
+      "individual_start_and_boundary_mappings": null
+    }
+  ],
+  "reference": {
+    "clock": "Integer seconds relative to L01. All event, instruction and reply offsets share one origin; ties preserved.",
+    "aliases": "L = original acquisition event, T = thread, E = escalation reply, D = eligible instruction, R = decisive reply. A01 is the common lock and trusted reply actor. A02 is the instruction author. Aliases are not GitHub IDs.",
+    "start_fields": ["event", "order", "offset_s", "actor", "action", "label"],
+    "starts": [
+      ["L01", 1, 0, "A01", "labeled", "sdd:review-triage"],
+      ["L02", 2, 2106, "A01", "labeled", "sdd:review-triage"],
+      ["L03", 3, 3582, "A01", "labeled", "sdd:review-triage"],
+      ["L04", 4, 6004, "A01", "labeled", "sdd:review-triage"],
+      ["L05", 5, 7388, "A01", "labeled", "sdd:review-triage"],
+      ["L06", 6, 8695, "A01", "labeled", "sdd:review-triage"],
+      ["L07", 7, 9046, "A01", "labeled", "sdd:review-triage"],
+      ["L08", 8, 11268, "A01", "labeled", "sdd:review-triage"],
+      ["L09", 9, 13891, "A01", "labeled", "sdd:review-triage"],
+      ["L10", 10, 16552, "A01", "labeled", "sdd:review-triage"],
+      ["L11", 11, 18026, "A01", "labeled", "sdd:review-triage"],
+      ["L12", 12, 19391, "A01", "labeled", "sdd:review-triage"],
+      ["L13", 13, 22110, "A01", "labeled", "sdd:review-triage"],
+      ["L14", 14, 23395, "A01", "labeled", "sdd:review-triage"],
+      ["L15", 15, 24871, "A01", "labeled", "sdd:review-triage"],
+      ["L16", 16, 26407, "A01", "labeled", "sdd:review-triage"],
+      ["L17", 17, 28186, "A01", "labeled", "sdd:review-triage"],
+      ["L18", 18, 29107, "A01", "labeled", "sdd:review-triage"],
+      ["L19", 19, 83598, "A01", "labeled", "sdd:review-triage"]
+    ],
+    "boundary_fields": ["thread", "escalation", "escalation_s", "instruction", "instruction_s", "reply", "reply_s", "replay_rest_start", "replay_graphql_start", "complete_control_start"],
+    "boundaries": [
+      ["T01", "E01", 1378, "D01", 1543, "R01", 6869, "L04", "L04", "L04"],
+      ["T02", "E02", 1379, "D02", 1543, "R02", 6871, "L04", "L04", "L04"],
+      ["T03", "E03", 15890, "D03", 17991, "R03", 84918, "L12", "L19", "L19"],
+      ["T04", "E04", 15892, "D04", 17991, "R04", 84919, "L12", "L19", "L19"],
+      ["T05", "E05", 16845, "D05", 18015, "R05", 84920, "L12", "L19", "L19"],
+      ["T06", "E06", 15894, "D06", 17991, "R06", 84921, "L12", "L19", "L19"],
+      ["T07", "E07", 15893, "D07", 17991, "R07", 84922, "L12", "L19", "L19"]
+    ]
+  },
+  "provenance": {
+    "historical": "Archived PR 185 independent replay on 2026-12-18 and its separate repository issue-event observation at 10:29:19 UTC. The replay logged the omitted times, seven thread-root/reply pairs and both selected start times. The repository observation provided 19 event IDs and times.",
+    "cross_check": "2026-12-20, unchanged incident head. The authenticated PR timeline, issue-specific events and GraphQL label additions matched 19 ordered event IDs, actor IDs and UTC times. All archived event IDs and times and seven thread-root/reply pairs and reply times matched original records. Both views of the archived replay reproduced the recorded selections. Current local access is not hosted access.",
+    "limits": "The two hosted summaries did not capture per-event identities or reply boundaries. Do not copy the independent replay mappings into those summaries. Current permissions do not establish historical permissions. No hosted reader was rerun.",
+    "maintainer_verification": null,
+    "hosted_recovery_verified": false
+  }
+}

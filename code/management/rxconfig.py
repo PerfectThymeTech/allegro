@@ -15,6 +15,9 @@ PackageJson.DEV_DEPENDENCIES["vite"] = "8.3.7"
 # engine.io-client 6.6.8 (through socket.io-client) still requires ws ~8.21.0, which has a HIGH
 # advisory fixed in 8.23.0.
 PackageJson.OVERRIDES["ws"] = "8.23.0"
+# @tailwindcss/typography 0.5.20 pins postcss-selector-parser 6.0.10; GHSA-67xj-gfww-g738 is
+# fixed in 7.1.8.
+PackageJson.OVERRIDES["postcss-selector-parser"] = "7.1.8"
 
 PREVIEW_WARMUP = """
 function callerPreviewWarmup() {

@@ -21,7 +21,7 @@ non-negotiable.
 - When you are assigned an SDD issue (label `sdd:feature`) or mentioned with
   `@copilot` on an SDD pull request, run `/speckit-agentic-start` for that
   issue. Answers to open questions arrive in pull request comments such as
-  `@copilot Q1: B, Q2: yes`.
+  `@copilot P42 Q1: B, Q2: yes`, using the displayed presentation ID.
 - Bugs follow the same pipeline at a smaller scale. The bug issue gets its own
   `specs/<NNN>-<slug>/` directory whose spec states the expected behavior and
   names any requirement it restores (for example,
@@ -36,9 +36,11 @@ non-negotiable.
 
 ## Human gates (never bypass)
 
-- Humans answer every clarify question and every analyze finding. Never answer
-  your own question. Never set a gate to `passed` or `approved` on a human's
-  behalf. Never treat silence as consent.
+- Humans answer the first clarify round and decide CRITICAL and HIGH analyze
+  findings. Settle the rest yourself only where *Agent decisions* in
+  `.specify/extensions/agentic/templates/questions-template.md` allows it.
+  Never answer your own question in any other case. Never set
+  `approval: approved` on a human's behalf. Never treat silence as consent.
 - If you can't wait for a reply (an issue assignment, a pull request mention,
   or an agentic workflow), write the questions to `specs/<feature>/questions.md`,
   set `awaiting=human` in the ledger, refresh the pull request status block,
@@ -122,7 +124,7 @@ ledger (`specs/<feature>/gates.md`), resumes at the first gate that hasn't
 passed, and advances until a human gate needs input. Follow it.
 
 If a pull request comment started you, read that comment first. It usually
-answers open questions (`Q1: B, Q2: yes, ...`), approves implementation
+answers open questions (`P42 Q1: B, Q2: yes, ...`), approves implementation
 (`approve`), asks you to continue after a pause (`continue`), or asks for
 review fixes. Pass answers to the gate that asked them, then continue the
 pipeline.
@@ -141,14 +143,22 @@ infrastructure failures or uncertainty and report a safe manual next step.
 Reproduce the failure, add a regression test and fix the root cause within
 the approved design; never weaken checks or tests. If the design must
 change, stop for the affected human gates. Log the evidence without raw
-logs or secrets, push the scoped fix and run `/speckit-converge` again.
-Leave fresh CI and independent reviews to verify the new head. Never mark ready,
-approve, merge or enqueue the PR as part of a repair.
+logs or secrets and push the scoped fix. Convergence stays valid: don't run
+`/speckit-converge` again. Leave fresh CI and independent reviews to verify
+the new head. Never mark ready, approve, merge or enqueue the PR as part of
+a repair.
 
 #### Interaction mode
 
+- **Clarify and analyze** (both modes): follow the shared policy in
+  `.specify/extensions/agentic/templates/questions-template.md`. Verify
+  original human decisions and reconcile before applying replies and after
+  full scans. Present all ready choices together, then blocked items and
+  sourced context. Match the displayed presentation ID before accepting one
+  named reply across groups, surface stale or ambiguous replies, keep omissions
+  open and ask for implementation approval separately.
 - **Live** (a person is chatting with you now, or you have a tool that asks
-  and waits): ask one question at a time and wait for each answer.
+  and waits): wait for the reply. At other gates ask one question at a time.
 - **Async** (issue assignment, pull request mention, agentic workflow, or
   headless run): write the questions to `specs/<feature>/questions.md`, set
   `awaiting=human`, refresh the pull request status block, push, and end the
@@ -157,31 +167,52 @@ approve, merge or enqueue the PR as part of a repair.
 
 #### Non-negotiables
 
-- This repository explicitly requests every Spec Kit artifact, by path, in
-  every SDD session: create and update `specs/<NNN>-<slug>/spec.md`,
-  `plan.md`, `research.md`, `data-model.md`, `quickstart.md`, `contracts/`,
-  `tasks.md`, `questions.md`, `checklists/`, and `gates.md` without asking.
+- This repository explicitly requests the applicable artifacts in every
+  SDD session: `specs/<NNN>-<slug>/spec.md`, `plan.md`, `tasks.md` and `gates.md`,
+  plus `questions.md` and `checklists/` as the decision and quality rules
+  require. Create and update them without asking. Derive scope from facts;
+  consult `gates.py status --format json --feature-dir <dir>` before generating
+  supporting documents. Never choose by label, diff size or preference.
+  For a proven lightweight repair, keep the exact requirement link, expected
+  outcome, justified plan and checks, first failing test, linked fix and
+  regression evidence in the ledger; no placeholder designs. For standard
+  and high-risk work include `research.md`, `data-model.md` and `quickstart.md`,
+  `contracts/` for interfaces and all applicable visual, accessibility,
+  index, compatibility, transition, rollout and recovery evidence.
+  Unknowns retain plausible obligations. No track waives a gate.
   They're the feature's deliverables, not notes. Only the human gates wait
-  for a person: clarify questions, analyze findings, approval to implement,
-  and an open converge question (a budget or phase pause isn't a gate; the
-  next session goes on). Never add a gate of your own or ask permission for
-  the next step.
+  for a person: clarify and analyze questions that you may not settle,
+  approval to implement, and an open converge question (a budget or phase
+  pause isn't a gate; the next session goes on). Never add a gate of your own
+  or ask permission for the next step.
 - The clarify loop repeats until a fresh scan finds nothing left to ask. The
-  analyze loop repeats until a pass finds no unresolved findings. Each loop
-  closes only with human answers.
+  analyze loop repeats until a pass finds no unresolved findings.
 - Implement only after the ledger shows `approval: approved`. Converge until
   the result is `Converged`.
+- On every resume, direct entry to implement or converge, before adding
+  or starting follow-ups and before declaring either stage complete, compare
+  the issue, linked authority and approved design in PR history with current
+  artifacts and the full diff including uncommitted changes. Retain every
+  approved obligation plus all new impacts. Record the comparison and any
+  escalation reason with `gates.py log` per `/speckit-agentic-start` step 3.
+  Stop for changed or unverifiable scope: reopen `clarify=pending` and all
+  later gates. Recheck affected decisions and require fresh human approval.
 - Changing an approved design reopens its gates. Use
   `gates.py set --feature-dir <dir> ...` and log the reason with
   `gates.py log`:
   - A `spec.md` change sets `clarify=pending` and every later gate to
     `pending` (with `approved_by=`).
   - A `plan.md` change sets `tasks`, `analyze`, and `approval` to `pending`
+    and clears `approved_by`. Losing an approved list-wide constraint in
+    `tasks.md` requires the same reset.
+  - Removing or rewording a task sets `analyze` and `approval` to `pending`
     and clears `approved_by`.
-  - Removing or rewording a task sets `analyze` and `approval` to `pending`.
   - After implementation started, also set
     `implement=pending converge=pending`.
-  - Ticking off or adding tasks reopens nothing. `SDD gates` fails otherwise.
+  - Check every transition and the working design. Keep the strongest
+    outstanding reset. Record the reset with or after the relevant edit.
+  - With unchanged scope, ticks and in-scope additions alone reopen nothing
+    and do not repeat decisions. `SDD gates` fails otherwise.
 - Never put implementation evidence in `tasks.md`, even if an approved task
   asks for notes beside or under it. Do the work and record observed results,
   allocations and other evidence in ledger history (`gates.py log`), the
@@ -238,7 +269,8 @@ comments yourself, follow the same rubric and reply format, and also:
 1. Fix the code, or explain in a reply why a comment doesn't apply.
 2. If the fix changes behavior, update `spec.md`, `plan.md`, or `tasks.md`
    first. That reopens gates as described above.
-3. Run `/speckit-converge` again before finishing.
+3. Run the affected tests. Don't run `/speckit-converge` again unless step 2
+   reopened it: review fixes don't undo convergence.
 
 #### Finish every session with
 

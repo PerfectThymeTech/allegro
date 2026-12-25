@@ -1440,16 +1440,26 @@ def test_frontend_pins_react_router_past_the_high_advisories() -> None:
     assert Version(direct["react-router"]) >= Version("8.5.1")
 
 
-def test_frontend_lock_resolves_ws_past_the_high_advisory() -> None:
-    # GHSA-37g9-w4hg-h9qr (HIGH) affects ws 8 below 8.23.0; engine.io-client requires ~8.21.0.
+@pytest.mark.parametrize(
+    "package,fixed",
+    [
+        # GHSA-37g9-w4hg-h9qr (HIGH) affects ws 8 below 8.23.0; engine.io-client requires ~8.21.0.
+        ("ws", "8.23.0"),
+        # GHSA-67xj-gfww-g738 (Moderate) affects postcss-selector-parser 7 below 7.1.8.
+        ("postcss-selector-parser", "7.1.8"),
+    ],
+)
+def test_frontend_lock_resolves_overrides_past_the_advisories(package: str, fixed: str) -> None:
     lock = SCRIPTS.parents[1] / "management/reflex.lock"
     persisted = json.loads((lock / "package.json").read_text(encoding="utf-8"))
-    assert Version(persisted["overrides"]["ws"]) >= Version("8.23.0")
+    assert Version(persisted["overrides"][package]) >= Version(fixed)
     packages = json5.loads((lock / "bun.lock").read_text(encoding="utf-8"))["packages"]
     versions = [
-        entry[0].rpartition("@")[2] for entry in packages.values() if entry[0].startswith("ws@")
+        entry[0].rpartition("@")[2]
+        for entry in packages.values()
+        if entry[0].startswith(f"{package}@")
     ]
-    assert versions and all(Version(version) >= Version("8.23.0") for version in versions)
+    assert versions and all(Version(version) >= Version(fixed) for version in versions)
 
 
 def test_secret_rejected_without_value_disclosure(tmp_path: Path) -> None:
@@ -2642,6 +2652,57 @@ def test_hung_renderer_releases_its_profile_before_reporting(tmp_path, monkeypat
             "diagram_index": 0,
         }
     ]
+
+
+@pytest.mark.parametrize(
+    "kill_error,wait_error,notes",
+    [
+        ("gone", None, []),
+        ("lookup", None, []),
+        ("denied", None, ["renderer_process_cleanup_failed"]),
+        ("gone", "running", ["renderer_process_cleanup_failed"]),
+    ],
+)
+def test_job_cleanup_accepts_launcher_exit_between_poll_and_kill(
+    tmp_path, monkeypatch, kill_error, wait_error, notes
+):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import verify_docs as docs
+
+    errors = {
+        "gone": docs.psutil.NoSuchProcess(123),
+        "lookup": ProcessLookupError(),
+        "denied": docs.psutil.AccessDenied(123),
+    }
+    job = Mock()
+    process = Mock()
+    # The job is empty, but the launcher's handle is not yet signalled when polled.
+    process.poll.return_value = None
+    process.kill.side_effect = errors[kill_error]
+
+    def wait(timeout):
+        if timeout != 5:
+            raise subprocess.TimeoutExpired("renderer", timeout)
+        if wait_error:
+            raise docs.psutil.TimeoutExpired(timeout, 123)
+        return 1
+
+    process.wait.side_effect = wait
+    monkeypatch.setattr(docs, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(docs, "WindowsJob", lambda: job)
+    monkeypatch.setattr(docs.psutil, "Popen", lambda *arguments, **options: process)
+    with pytest.raises(docs.RendererError, match="diagram_renderer_timeout:") as caught:
+        docs.run_renderer(["renderer"], {}, tmp_path / "renderer.log", timeout=1)
+    assert getattr(caught.value, "__notes__", []) == notes
+    job.attach.assert_called_once_with(process)
+    job.terminate.assert_called_once_with()
+    process.kill.assert_called_once_with()
+    if kill_error != "denied":
+        process.wait.assert_called_with(timeout=5)
+    job.kernel.CloseHandle.assert_called_once_with(job.handle)
 
 
 @pytest.mark.parametrize(

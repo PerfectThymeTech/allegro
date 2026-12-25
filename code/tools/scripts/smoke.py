@@ -266,11 +266,14 @@ def _running_configuration_editor(
     identities: tuple[str, ...],
     mode: str,
     shell_v2: dict[str, str] | None = None,
+    test_lab: bool = False,
     privacy_marker: str = "",
     phase: Phase | None = None,
 ) -> Iterator[dict]:
     if mode != "local":
         raise ValueError("test_identity_live_mode_prohibited")
+    if not isinstance(test_lab, bool) or (test_lab and not shell_v2):
+        raise ValueError("test_lab_requires_local_v2")
     port, runtime_port = free_ports(2)
     origin = f"https://127.0.0.1:{port}"
     tools = build_tools()
@@ -301,6 +304,7 @@ def _running_configuration_editor(
                 {
                     "mode": mode,
                     "shell_v2": shell_v2,
+                    "test_lab": test_lab,
                     "graph": graph,
                     "identities": identities,
                     "origin": origin,

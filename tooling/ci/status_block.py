@@ -36,8 +36,11 @@ BLOCK_RE = re.compile(r"^" + re.escape(START) + r"\r?\n.*?^" + re.escape(END) + 
 FRONT_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n?", re.S)
 QUESTION_RE = re.compile(r"## (Q\d+):[ \t]*(\S.*?)\s*")
 QUESTION_FIELD_RE = re.compile(r"\*\*(Question|Recommended):\*\*(.*)", re.S)
+APPROVAL_TOPICS = {"approval", "approval to implement", "implementation approval",
+                   "do you approve the spec, plan, and tasks for implementation?"}
 TEST_PATH = re.compile(r"(?:^|/)(?:tests?/|test_[^/]+$|[^/]+[._](?:test|spec)\.[^/]+$)", re.I)
 QUESTION_ESCAPES = {ord(c): f"&#{ord(c)};" for c in r"\[]`@#/*_~"}
+MAX_QUESTION_CHARS = 12000
 PRIORITY_CHECKS = ("SDD gates", "Harness checks", "Project checks", "Dependency review")
 MAX_CHECK_LINKS = 4
 FEATURE_FILES = ["spec.md", "plan.md", "tasks.md", "gates.md", "questions.md"]
@@ -55,15 +58,30 @@ def open_questions(ledger_dir: Path) -> tuple[dict[str, str], list[tuple[str, st
     if not (front and re.search(r"^status:\s*open\s*$", front.group(1), re.M)):
         return {}, []
     metadata = dict(re.findall(r"^(gate|round):[ \t]*(\w+)[ \t]*$", front.group(1), re.M))
+    presentation = re.search(r"^presentation_id:[ \t]*([A-Za-z0-9][A-Za-z0-9._:-]{0,127})[ \t]*$",
+                             front.group(1), re.M)
+    if presentation:
+        metadata["presentation_id"] = presentation[1]
     # The template includes a sample question inside an HTML comment.
     markdown = re.sub(r"<!--.*?-->|<!--.*\Z", "", text[front.end():], flags=re.S)
     questions = []
+    group = "ready"
     for section in re.split(r"(?=^#{1,2}[ \t])", markdown, flags=re.M):
         heading, _, body = section.partition("\n")
+        if metadata.get("gate") in ("clarify", "analyze"):
+            section_name = re.match(r"^## (Ready|Blocked|Settled|Superseded)\b", heading, re.I)
+            if section_name:
+                group = section_name[1].lower()
+            if group == "blocked" and re.search(r"\bQ\d+\b", section):
+                metadata["blocked"] = "true"
+            if group != "ready":
+                continue
         match = QUESTION_RE.fullmatch(heading)
         if not match:
             continue
         number, topic = match.groups()
+        if metadata.get("gate") == "analyze" and topic.lower() in APPROVAL_TOPICS:
+            metadata["approval"] = (metadata.get("approval", "") + " " + number).strip()
         fields = {}
         for paragraph in re.split(r"\n[ \t]*\n", body.strip()):
             field = QUESTION_FIELD_RE.match(paragraph)
@@ -77,6 +95,33 @@ def open_questions(ledger_dir: Path) -> tuple[dict[str, str], list[tuple[str, st
         plain = html.escape(summary, quote=False).translate(QUESTION_ESCAPES)
         questions.append((number, plain))
     return metadata, questions
+
+
+def decision_list(questions: list[tuple[str, str]], gate: str, url: str, approval: bool,
+                  presentation_id: str = "") -> list[str]:
+    lines = []
+    size = 5 if gate == "clarify" else 10
+    for index, (number, summary) in enumerate(questions):
+        if len(questions) > size and index % size == 0:
+            last = min(index + size, len(questions))
+            label = f"{index + 1}–{last}" if last > index + 1 else str(last)
+            lines += ["", f"**Ready {label}**", ""]
+        lines.append(f"- **{number}**: {summary}")
+    if len("\n".join(lines)) > MAX_QUESTION_CHARS:
+        lines = [f"[Full approval question]({url})" if approval else
+                 "The questions are too long to display here. See the complete record below."]
+    if approval:
+        return lines + ["", "Comment `@copilot approve` to start implementation or describe the requested changes."]
+    lines += ["", f"[Full decision list]({url}) · Ready, blocked and settled choices with sources."]
+    if questions:
+        if presentation_id:
+            example = ", ".join(f"{number}: <answer>" for number, _ in questions[:2])
+            lines += ["", f"Answer in one pull request comment, for example `@copilot {presentation_id} {example}`. "
+                      "You can name any ready items across groups."]
+        else:
+            lines += ["", "This list has no valid presentation ID. Ask `@copilot` to republish it before answering; "
+                      "then you can name any ready items across groups."]
+    return lines
 
 
 def changed_paths(base: str, head: str) -> list[str] | None:
@@ -131,15 +176,19 @@ def feature_summary(ledger_dir: Path, snapshot: dict, paths: list[str] | None, n
         unit = "pass" if phase in ("analyze", "converge") else "round"
         counter = "passes" if unit == "pass" else "rounds"
         count = snapshot.get(f"{phase}_{counter}", "0")
-        if metadata and metadata.get("gate") == phase:
+        # An analyze notification round can exceed the scan pass, so only rounds use it.
+        if unit == "round" and metadata and metadata.get("gate") == phase:
             count = metadata.get("round", count)
         if str(count).isdecimal() and str(count) != "0":
             stage += f" · {unit} {count}"
     total = snapshot.get("tasks_total", 0)
     progress = f"{snapshot['tasks_done']}/{total}" if total else "No tasks listed"
-    if question_count:
+    if question_count and metadata and metadata.get("gate") in ("clarify", "analyze") \
+            and not metadata.get("presentation_id"):
+        action = "Ask agent to republish the decision list"
+    elif question_count:
         action = f"Answer {question_count} open question" + ("s" if question_count != 1 else "")
-    elif phase == "approval":
+    elif phase == "approval" and not (metadata and metadata.get("blocked")):
         action = "Maintainer: approve or request changes"
     elif snapshot.get("awaiting") == "human":
         action = "Maintainer: see the open decision"
@@ -153,6 +202,10 @@ def feature_summary(ledger_dir: Path, snapshot: dict, paths: list[str] | None, n
         action = "Agent continues the current stage"
 
     rows = [("Stage", stage), ("Tasks", progress), ("Next", action), ("Changes", change_scope(ledger_dir, paths))]
+    if decision := snapshot.get("evidence"):
+        gaps = "missing: " + ", ".join(decision["missing"]) if decision["missing"] else "none due"
+        summary = f"{decision['track']} — {decision['reason']}; {gaps}"
+        rows.append(("Evidence", html.escape(summary, quote=False).translate(QUESTION_ESCAPES)))
     lines = ["| Field | Status |", "| --- | --- |"]
     for label, value in rows:
         # Keep literal separators in the cell without escaping links or inline commands.
@@ -212,31 +265,63 @@ def render(status_md: str, ledger_dir: Path, blob_base: str, *, snapshot: dict |
            legacy: bool = False) -> str:
     """The whole block, markers included. Links are absolute: relative links in a
     pull request description resolve against the pull request's page."""
+    feature = snapshot is not None and snapshot["kind"] == "sdd"
     files = ASSESSMENT_FILES if (ledger_dir / "intake.md").exists() else FEATURE_FILES
-    links = [f"[{name[:-3]}]({blob_base}/{quote(ledger_dir.as_posix(), safe='/:')}/{name})"
+    directory = f"specs/{ledger_dir.name}" if feature else ledger_dir.as_posix()
+    base = f"{blob_base}/{quote(directory, safe='/:')}"
+    links = [f"[{name[:-3]}]({base}/{name})"
              for name in files if (ledger_dir / name).exists()]
     metadata, questions = open_questions(ledger_dir)
     lines = [START, "<!-- SDD gates rewrites this block from the ledger on every run. -->", "### SDD status", ""]
-    feature = snapshot is not None and snapshot["kind"] == "sdd"
+    gate = metadata.get("gate")
+    approval_ids = metadata.get("approval", "").split()
+    approval = (feature and snapshot["phase"] == "approval" and not metadata.get("blocked") and len(questions) == 1
+                and approval_ids == [questions[0][0]])
+    if feature and approval_ids and not approval:
+        questions = [(number, text) for number, text in questions if number not in approval_ids]
     if feature:
+        count = 0 if approval else len(questions)
+        # The ledger's generic notice counts every Q heading, including approval.
+        if gate in ("clarify", "analyze"):
+            notice = re.search(r"^❓ \*\*(\d+) open question\(s\)\*\* .*$", status_md, re.M)
+            if notice and notice[1] != str(count):
+                status_md = status_md.replace(notice[0], "")
         lines.append(feature_summary(ledger_dir, snapshot, paths, note, pr_url,
-                                     metadata=metadata, question_count=len(questions)))
+                                     metadata=metadata, question_count=count))
+        supporting = []
+        if decision := snapshot.get("evidence"):
+            # The local gate row is already shown in the mobile summary.
+            status_md = re.sub(r"^\| \*\*Evidence\*\* \| .*\n?", "", status_md, count=1, flags=re.M)
+            for link in decision.get("links", []):
+                name = link.removeprefix(directory + "/")
+                if not re.fullmatch(r"research\.md|data-model\.md|quickstart\.md|contracts/[\w.-]+\.md", name):
+                    continue
+                path = ledger_dir / name
+                if path.is_file() and path.resolve() == path.absolute():
+                    supporting.append(f"[{name[:-3]}]({base}/{quote(name)})")
+        lines += ["", "<details open>", "<summary>Gate details</summary>", "", status_md.strip()]
+        if supporting:
+            lines += ["", "Supporting evidence: " + " · ".join(supporting)]
+        lines += ["", "</details>"]
         if evidence:
             lines += ["", evidence]
     else:
         lines.append(status_md.strip())
     if links:
         lines += ["", "Artifacts: " + " · ".join(links)]
-    if questions:
+    if feature and gate in ("clarify", "analyze"):
+        lines += [""] + decision_list(questions, gate, f"{base}/questions.md", approval,
+                                      metadata.get("presentation_id", ""))
+        if approval_ids and not approval:
+            lines += ["", "Implementation approval must be requested separately after clean analysis."]
+    elif questions:
         lines += [""] + [f"- **{number}**: {summary}" for number, summary in questions]
         lines += ["", "Answer in one pull request comment, for example `@copilot Q1: B, Q2: yes`."]
-    if feature:
-        if legacy:
-            title = html.escape(feature_title(ledger_dir, "feat"), quote=False).translate(QUESTION_ESCAPES)
-            # Entities render literally inside a code span, so the escaped title stays outside one.
-            lines += ["", f"**Squash preview** (advisory): {title} (use `fix` for a bug); "
-                      f"end with `Refs #{snapshot['issue']}`."]
-        lines += ["", "<details>", "<summary>Gate details</summary>", "", status_md.strip(), "", "</details>", ""]
+    if feature and legacy:
+        title = html.escape(feature_title(ledger_dir, "feat"), quote=False).translate(QUESTION_ESCAPES)
+        # Entities render literally inside a code span, so the escaped title stays outside one.
+        lines += ["", f"**Squash preview** (advisory): {title} (use `fix` for a bug); "
+                  f"end with `Refs #{snapshot['issue']}`."]
     return "\n".join([*lines, END])
 
 
@@ -306,7 +391,8 @@ def matches_issue(body: str, snapshot: dict) -> bool:
 
 def revision(pr: dict) -> tuple:
     head, base = pr.get("head") or {}, pr.get("base") or {}
-    return (pr.get("state"), pr.get("title"), pr.get("body"), pr.get("updated_at"),
+    return (pr.get("number"), pr.get("state"), pr.get("draft"), pr.get("labels"),
+            pr.get("title"), pr.get("body"), pr.get("updated_at"),
             (head.get("repo") or {}).get("full_name"), head.get("sha"), base.get("sha"), base.get("ref"))
 
 
