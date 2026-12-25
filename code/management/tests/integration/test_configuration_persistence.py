@@ -166,7 +166,7 @@ class ContainerDouble(SyntheticPartition):
             elif action in {"replace", "delete"} and options.get("if_match_etag") != candidate.get(
                 identifier, {}
             ).get("_etag"):
-                status = 412
+                status = 412 if identifier in candidate else 404
             if status >= 400:
                 raise CosmosBatchOperationError(
                     error_index=index,

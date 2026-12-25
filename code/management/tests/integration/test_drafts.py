@@ -826,7 +826,7 @@ def test_owner_reads_skip_expired_receipts_without_a_prior_write_or_host_count(
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize(("status", "expected"), [(409, 409), (412, 409), (500, 503)])
+@pytest.mark.parametrize(("status", "expected"), [(404, 409), (409, 409), (412, 409), (500, 503)])
 def test_expired_draft_cleanup_maps_only_a_conditional_conflict(
     draft_api, validator, monkeypatch, status, expected
 ):
@@ -851,6 +851,35 @@ def test_expired_draft_cleanup_maps_only_a_conditional_conflict(
             result = client.get(path, headers=auth)
         assert result.status_code == expected
         assert "synthetic-private-detail" not in result.text
+
+
+@pytest.mark.parametrize("action", ["draft.save", "draft.discard", "draft.publish"])
+@pytest.mark.parametrize("gone", ["draft-v1-", "draft-owner-v1-"])
+def test_mutation_after_storage_removed_a_draft_record_is_a_conflict(
+    draft_store, configuration_graph, action, gone
+):
+    repo, scope, env = draft_store
+    container = repo.writer.container
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        view = await repo.load(scope)
+        unchanged = view.graph
+        await repo.commit(view, edit(view), operation(env), "draft.save")
+        view = await repo.load(scope)
+        (key,) = [key for key in container.items if key.startswith(gone)]
+        del container.items[key]
+        before = copy.deepcopy(container.items)
+        with pytest.raises(DraftConflict):
+            if action == "draft.publish":
+                reviewed = replace(view, version=repo.review_version(view, int(env.clock())))
+                await repo.publish(reviewed, operation(env), recheck=lambda scope: None)
+            else:
+                graph = edit(view) if action == "draft.save" else unchanged
+                await repo.commit(view, graph, operation(env), action)
+        assert container.items == before
+
+    asyncio.run(scenario())
 
 
 def test_two_tabs_reading_an_expired_draft_both_get_a_conflict(

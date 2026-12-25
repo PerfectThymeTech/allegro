@@ -528,7 +528,8 @@ class CosmosConfigurationRepository:
                         if error.status_code == 412 and error.error_index == 2:
                             continue
                         if (error.status_code == 412 and error.error_index == 1) or (
-                            error.status_code in (409, 412)
+                            # 404: storage expiry or another tab removed a draft item first.
+                            error.status_code in (404, 409, 412)
                             and 3 <= error.error_index < len(operations)
                         ):
                             return None
@@ -715,14 +716,15 @@ class SyntheticPartition:
             key = args[0]["id"] if action == "create" else args[0]
             current = candidate.get(key)
             if action == "create":
-                conflict = current is not None
+                conflict, status = current is not None, 409
             else:
                 conflict = current is None or current["_etag"] != options[0]["if_match_etag"]
+                status = 404 if current is None else 412
             if conflict:
                 raise CosmosBatchOperationError(  # type: ignore[no-untyped-call]
                     error_index=index,
                     headers={},
-                    status_code=409 if action == "create" else 412,
+                    status_code=status,
                     message="conflict",
                 )
             if action == "delete":

@@ -36,6 +36,10 @@ VIEW_SECONDS = 900
 OVERLAP_SCAN_LIMIT = 1024
 
 
+# Cosmos answers 404, not 412, when a conditional replace or delete finds the item gone.
+CONFLICTS = (404, 409, 412)
+
+
 class DraftConflict(Exception):
     """Reload before attempting another command."""
 
@@ -221,7 +225,7 @@ class DraftRepository:
                     )
                 except CosmosBatchOperationError as error:
                     # Storage expiry or another tab may have removed or replaced it first.
-                    if error.status_code not in (409, 412):
+                    if error.status_code not in CONFLICTS:
                         raise RuntimeError("draft_store_unavailable") from None
                 raise DraftConflict
             base = await self.writer.read_revision(stored.base_id)
@@ -495,7 +499,7 @@ class DraftRepository:
         except DraftCapacityExceeded:
             raise
         except CosmosBatchOperationError as error:
-            if error.status_code in (409, 412):
+            if error.status_code in CONFLICTS:
                 raise DraftConflict from None
             raise RuntimeError("draft_store_unavailable") from None
         except OSError, RuntimeError:
