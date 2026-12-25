@@ -2,7 +2,7 @@
 feature: 138-releases-history
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P138-C1
 ---
 
@@ -88,3 +88,8 @@ Why it matters: Older revisions store only an internal ID, which helps nobody an
 
 Depends on: none. Covers: FR-002, FR-008.
 Scope, premises and consequences: display only; stored records do not change.
+
+## Settled
+
+- Q1: A, Q2: B, Q3: A, Q4: A. [Answers](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075359439) posted by marvinbuss's agent under his
+  standing delegation, against P138-C1 at `7186fc8`.

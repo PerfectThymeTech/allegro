@@ -37,6 +37,22 @@ one changed and compare any two. Nothing is written.
 
 Acceptance scenarios: list and page through history; open a revision's changes; compare any two; denied, empty, failed and legacy-shell cases.
 
+## Clarifications
+
+### Session 2026-12-25
+
+[Round 1 answers](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075359439), given under @marvinbuss's standing delegation to take
+the recommended options. They clarify the specification only.
+
+- Q: How are the list, details and comparison arranged? → A: List left, one card right for either the selected revision or the comparison (Q1 A).
+- Q: Does the feature need its own diagram? → A: No (Q2 B).
+- Q: Where do titles come from? → A: The stored record of changed agents, otherwise "Configuration update" (Q3 A).
+- Q: What appears when a revision has no recorded author name? → A: "Author not recorded", never an account ID (Q4 A).
+
+Visual decision: list left, one card right that shows the selected revision or the comparison; read live revision, history, details, changes, then lines, and stack in that order (P138-C1 Q1 A)
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See what is live and what came before (Priority: P1)
@@ -95,13 +111,17 @@ After a bad publish, an editor compares two revisions to find the difference.
   Every data call checks the editor role on the server. The legacy shell has
   neither the page nor its endpoints.
 - **FR-002 List**: Show the live revision first, then earlier ones newest first,
-  20 at a time, each with number, title, date and author. Take the title from
-  the revision's changes, or "First revision" for the first one.
+  20 at a time, each with number, title, date and author. The title names the
+  agents the revision changed, from the record stored with it, such as "Billing
+  Desk and 2 more"; without one it is "Configuration update". The first revision
+  is "First revision". Without a recorded name, say "Author not recorded"; never
+  show an account ID.
 - **FR-003 Detail**: Selecting a revision shows its details, its changes against
-  the previous revision and a line-by-line view of the selected change. The
-  selection stays in the page, not in the URL.
+  the previous revision and a line-by-line view of the selected change, in one
+  card to the right of the list. The selection stays in the page, not in the URL.
 - **FR-004 Compare**: **Compare revisions** opens with the previous revision and
-  live, and compares any two. For the same revision twice, explain what to do.
+  live in that same card, and compares any two. **Close** returns to the
+  selected revision. For the same revision twice, explain what to do.
 - **FR-005 Changes**: Compute differences on the server, for the selected pair
   only. Cover everything an editor can configure: agents, communities,
   handovers, tools and channel settings.
