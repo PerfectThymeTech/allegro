@@ -1,7 +1,7 @@
 ---
 feature: 135-console-overview
 issue: 135
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -47,3 +47,6 @@ on the human's behalf.
 - 2026-12-25 — clarify round 1: Q1-Q5 answered A under @marvinbuss's standing delegation; fresh scan found no further question
 - 2026-12-25 — analyze pass 1: 3 LOW wording and ordering inconsistencies in data-model.md and tasks.md fixed before commit
 - 2026-12-25 — analyze passed after 2 pass(es) at ac7eaac; waiting for approval
+- 2026-12-25 — approved for implementation by @marvinbuss (Q6: A, design ac7eaac): https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8075589441
+- 2026-12-25 — scope unchanged before T001: issue #135, the approved design and an empty code diff match
+- 2026-12-25 — implement session: T001-T003 (Phase 1)
