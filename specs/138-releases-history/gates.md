@@ -1,13 +1,13 @@
 ---
 feature: 138-releases-history
 issue: 138
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -78,3 +78,4 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 2 on 3c545280: F1 (HIGH, T001 and T002 do not name each constrained field of data-model.md) and F2 (LOW, T005 calls the axe checks existing although plan.md adds the package). Wording only
 - 2026-12-26 — agent decision Q9 (F1, HIGH; F2, LOW): name the fields and the test-only package in the tasks - they then match data-model.md and plan.md; behavior and checks stay the same. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
 - 2026-12-26 — tasks.md reworded for Q9: analyze and approval stay reopened
+- 2026-12-26 — analyze pass 3 on 8f6dd143: no findings, checked against constitution 8.0.0; analyze passed after 3 pass(es); waiting for approval (Q10)

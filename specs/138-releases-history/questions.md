@@ -1,32 +1,27 @@
 ---
 feature: 138-releases-history
 gate: analyze
-round: 2
-status: answered
+round: 3
+status: open
 ---
 
 # Open questions: implementation approval
 
-The analysis of the spec, plan and tasks at revision `a4be2f6e` found no open
+The analysis of the spec, plan and tasks at revision `8f6dd143` found no open
 findings. Approve in one pull request comment, for example `@copilot approve`,
 or in a live agent session.
 
-## Q5: Implementation approval
+## Q10: Implementation approval
 
-**Question:** Do you approve the spec, plan, and tasks for implementation?
+**Question:** Do you approve the corrected spec, plan, and tasks at `8f6dd143` for implementation? Approving also confirms these agent decisions: Q6: correct the wrong access and privacy statement here and reopen the gates once (a known wrong statement must not be merged); Q7: record access as "yes" (the editor role is unchanged but can now read past revisions); Q8: name the main threat and the cost in the plan and the quoting of ambiguous text in the data model (the shipped page already works this way); Q9: name the constrained fields and the test-only axe package in the tasks (wording only).
 
-Why it matters: implementation starts automatically once you approve.
+Why it matters: the track is now high-risk, because editors can newly read past prompts and past publishers' names. The code already exists, so approval completes the implementation record and starts the final convergence pass. The independent privacy and security review stays deferred until before v2 is first switched on (#297).
 
 | Option | Description |
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
-**Answer:** A, approved by @marvinbuss for `a2bd6128` (design `a4be2f6e`) in
-[PR 321 comment 8075581994](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075581994).
-
-That comment, and the [clarify answers P138-C1](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075359439),
-were first posted by Copilot sessions. @marvinbuss was then shown the exact
-text for P138-C1 and Q5 and approved it. Copilot posted his
-[confirmation](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8077642168)
-on his instruction.
+Earlier decisions: [clarify answers P138-C1](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075359439), [approval Q5](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075581994)
+of design `a4be2f6e`, [confirmation of both](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8077642168) and
+[process decisions](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8078212403). This approval replaces Q5; the others still apply.
