@@ -55,14 +55,16 @@ SCOPE_EVIDENCE_LINE = (
     r'|"[A-Za-z]{4,13}": ?\{|"repair": ?(?:true|false)|"source": ?null|\}|, ?)++$'
 )
 # The finished pass also records its inputs as bare digests, and keys that name checks and sources.
-_INPUT = (
-    r'"(?:spec|plan|tasks|constitution|implementation|tests|config)":'
-    r'"(?:[0-9a-f]{40}|[0-9a-f]{64})"'
-)
+_INPUT_KEYS = ("spec", "plan", "tasks", "constitution", "implementation", "tests", "config")
+_INPUT = rf'"(?:{"|".join(_INPUT_KEYS)})":"(?:[0-9a-f]{{40}}|[0-9a-f]{{64}})"'
+_INPUT_TAIL = len(_INPUT_KEYS) - 1
+# An exact member count plus the presence of each key rules out duplicates in any order.
+_INPUTS = "".join(rf'(?=(?:{_INPUT},){{0,{_INPUT_TAIL}}}"{key}":)' for key in _INPUT_KEYS)
+_INPUTS_OBJECT = rf'"inputs":\{{{_INPUTS}{_INPUT}(?:,{_INPUT}){{{_INPUT_TAIL}}}\}}'
 FINAL_EVIDENCE_LINE = (
     r"^- \d{4}-\d\d-\d\d \S{1,3} final-reassessment \{(?:"
     rf'"(?:approval|head|base|tree)":{_SHA}|"snapshot":{_SNAPSHOT}'
-    rf'|"inputs":\{{{_INPUT}(?:,{_INPUT}){{6}}\}}'
+    rf"|{_INPUTS_OBJECT}"
     r'|"(?:type|changes|operation|purpose|feature|environment|scope|outcome|reference)"'
     rf":{_TEXT}"
     r'|"(?:ordinal|run|attempt|pass)":(?:\d+|null)'

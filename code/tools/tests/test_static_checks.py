@@ -1600,6 +1600,23 @@ def test_gate_evidence_lines_are_exempt(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
 
 
+def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from check_secrets import EXCLUDED_LINES
+
+    keys = ("spec", "plan", "tasks", "constitution", "implementation", "tests", "config")
+
+    def excluded(names: tuple[str, ...]) -> bool:
+        digests = ",".join(f'"{name}":"{"0" * 64}"' for name in names)
+        line = f'- 2026-12-25 \u2014 final-reassessment {{"inputs":{{{digests}}}}}'
+        return any(re.search(pattern, line) for pattern in EXCLUDED_LINES)
+
+    assert excluded(keys[::-1])
+    assert not excluded((*keys[:-1], keys[0]))
+    assert not excluded(keys[:-1])
+    assert not excluded((*keys, keys[0]))
+
+
 def test_secrets_in_or_next_to_gate_evidence_are_reported(tmp_path: Path) -> None:
     values = []
 
