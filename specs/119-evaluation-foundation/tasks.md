@@ -8,7 +8,7 @@ commands run in `code/management`; each must pass. Record results in ledger hist
 
 ## Phase 1: Foundation
 
-- [ ] T001 Add the formats and limits of callers, datasets, cases and the three judge types in
+- [X] T001 Add the formats and limits of callers, datasets, cases and the three judge types in
   `code/management/management_app/models/evaluation.py`, with tests in
   `code/management/tests/unit/test_evaluation_models.py` (FR-005, FR-006): a valid example
   of each kind, one value at and one beyond each kind of limit (bytes, characters, count, range),

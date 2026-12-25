@@ -16,7 +16,7 @@ converge: pending
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Gate ledger: 119-evaluation-foundation
@@ -59,3 +59,5 @@ on the human's behalf.
 - 2026-12-25 — deferral granted with Q9: independent privacy review of the editor's name and ID, to #273 (owner @marvinbuss, reviewer someone else), noted at https://github.com/PerfectThymeTech/allegro/issues/273#issuecomment-8078377666; rationale, inactivity, undo and planned proof as proposed above
 - 2026-12-25 — scope comparison before implementation: issue 119, the design approved at 73c05ebc and the diff against main agree; only spec files changed so far, no new impact
 - 2026-12-25 — implement session: T001-T005, one phase after the other, in a live session
+- 2026-12-26 — gates check: it failed once before the approval commit existed, because it reads the approval from Git history; OK (phase: implement) since then
+- 2026-12-26 — T001: scope unchanged against the approved design (models and their tests only). Tests, 23 passed; ruff and mypy clean

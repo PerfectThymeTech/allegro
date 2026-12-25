@@ -1,0 +1,83 @@
+"""Formats and limits of made-up callers, datasets and judges."""
+
+import copy
+
+import pytest
+
+from management_app.models.evaluation import EvaluationRefused, parse, summary
+from tests.evaluation_double import CALLER, DATASET, HANDOVER_JUDGE, JUDGE
+
+
+def changed(document, path, value):
+    result = copy.deepcopy(document)
+    target = result
+    for part in path[:-1]:
+        target = target[part]
+    target[path[-1]] = value
+    return result
+
+
+def refusal(kind, document):
+    with pytest.raises(EvaluationRefused, match="^invalid$") as caught:
+        parse(kind, document)
+    return caught.value.problems
+
+
+@pytest.mark.parametrize(
+    ("kind", "document"),
+    [("caller", CALLER), ("dataset", DATASET), ("judge", JUDGE), ("judge", HANDOVER_JUDGE)],
+)
+def test_each_kind_keeps_its_fields_and_lists_leave_out_long_text(kind, document):
+    content = parse(kind, document)
+    assert content.model_dump(mode="json", by_alias=True, exclude_none=True) == document
+    short = summary(content)
+    assert short.items() <= document.items()
+    assert short.keys() == document.keys() - {"instructions", "rubric", "cases"}
+
+
+CASE = DATASET["cases"][0]
+
+
+@pytest.mark.parametrize(
+    ("kind", "document", "path", "allowed", "refused", "code"),
+    [
+        ("caller", CALLER, ("name",), "n" * 128, "n" * 129, "too_long"),
+        ("caller", CALLER, ("name",), "n", "  ", "too_short"),
+        ("caller", CALLER, ("persona", "mood"), "m" * 200, "m" * 201, "too_long"),
+        ("caller", CALLER, ("instructions",), "é" * 2048, "é" * 2048 + "x", "too_long"),
+        ("caller", CALLER, ("limits", "minutes"), 10, 11, "out_of_range"),
+        ("caller", CALLER, ("limits", "turns"), 1, 0, "out_of_range"),
+        ("caller", CALLER, ("successCriteria",), ["c"] * 10, ["c"] * 11, "too_long"),
+        ("caller", CALLER, ("judges",), CALLER["judges"], [], "too_short"),
+        ("caller", CALLER, ("judges",), CALLER["judges"], CALLER["judges"] * 2, "duplicate"),
+        ("dataset", DATASET, ("cases",), [CASE] * 200, [CASE] * 201, "too_long"),
+        ("dataset", DATASET, ("cases", 0, "turns"), ["t"] * 50, ["t"] * 51, "too_long"),
+        ("dataset", DATASET, ("cases", 0, "expectedOutcome"), "o" * 1000, "o" * 1001, "too_long"),
+        ("dataset", DATASET, ("madeUp",), True, False, "not_allowed"),
+        ("judge", JUDGE, ("rubric",), "r" * 8192, "r" * 8193, "too_long"),
+        ("judge", JUDGE, ("gateThreshold",), 80, 79, "out_of_range"),
+        ("judge", JUDGE, ("gateThreshold",), 100, 101, "out_of_range"),
+        ("judge", HANDOVER_JUDGE, ("maxHandovers",), 10, 11, "out_of_range"),
+    ],
+)
+def test_a_value_beyond_its_limit_is_refused(kind, document, path, allowed, refused, code):
+    parse(kind, changed(document, path, allowed))
+    field = ".".join(map(str, path))
+    assert refusal(kind, changed(document, path, refused)) == ((field, code),)
+
+
+def test_a_refusal_never_repeats_what_was_sent():
+    private = "synthetic-private-text"
+    assert refusal("judge", HANDOVER_JUDGE | {"rubric": private}) == (("", "unknown"),)
+    assert refusal("judge", JUDGE | {"type": private}) == (("type", "not_allowed"),)
+    assert refusal("judge", {"name": private}) == (("type", "missing"),)
+    assert refusal("caller", changed(CALLER, ("limits", private), 1)) == (("limits", "unknown"),)
+    assert refusal("caller", private) == (("", "invalid"),)
+    with pytest.raises(EvaluationRefused) as caught:
+        parse("caller", CALLER | {"channel": private})
+    assert private not in repr(caught.value) + str(caught.value.__cause__)
+
+
+def test_a_threshold_is_always_stored():
+    document = {key: value for key, value in JUDGE.items() if key != "gateThreshold"}
+    assert parse("judge", document).gate_threshold == 95
