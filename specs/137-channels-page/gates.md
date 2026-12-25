@@ -1,8 +1,8 @@
 ---
 feature: 137-channels-page
 issue: 137
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-25 — spec created: standard track; approval pending
+- 2026-12-25 — clarify round 1 published: C137-1 (Q1, Q2)
