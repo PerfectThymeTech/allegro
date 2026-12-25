@@ -111,8 +111,8 @@ everyone else, including you on your phone, sees the new state.
    the web.
 
 Merging stays your decision: agents never merge, enable auto-merge, or
-enqueue a pull request. To let Copilot fix failed checks or merge conflicts
-while the pull request waits, turn on **Watch and fix** (Agent Merge) in the
+enqueue a pull request unless your standing instruction covers it. To let
+Copilot fix failed checks or merge conflicts while the pull request waits, turn on **Watch and fix** (Agent Merge) in the
 merge box on the web ([details](process.md#9-merge)).
 
 ### Hand off from a local session to the cloud

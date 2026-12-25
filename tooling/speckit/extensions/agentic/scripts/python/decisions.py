@@ -92,10 +92,14 @@ def _scope(record, feature):
 def _evidence(record, feature):
     _record(record, "evidence", ("feature", "authority", "author", "answer", "source",
                                  "revision", "scope", "premises", "rationale"),
-            ("supersedes", "rule", "approval", "verification"))
+            ("supersedes", "rule", "approval", "verification", "instruction"))
     _scope(record, feature)
-    if record["authority"] not in ("human", "rule"):
+    if record["authority"] not in ("human", "delegated", "rule"):
         raise ValueError("invalid evidence authority")
+    if (record["authority"] == "delegated") != ("instruction" in record):
+        raise ValueError("a delegated decision, and only that, links its instruction")
+    if "instruction" in record:
+        _link(record["instruction"])
     for key in ("author", "answer", "revision"):
         _text(record[key], key)
     _link(record["source"], document=record["authority"] == "rule")
@@ -108,7 +112,8 @@ def _evidence(record, feature):
     if "verification" in record:
         check = record["verification"]
         _record(check, "verification", (), ("at", "kind", "revision", "constitution", "rule", "answer",
-                                             "source", "author", "approval", "scope", "premises", "supersedes"))
+                                             "source", "author", "approval", "scope", "premises", "supersedes",
+                                             "instruction"))
         for key, value in check.items():
             if key == "premises":
                 for premise in _array(value, key):
@@ -119,12 +124,14 @@ def _evidence(record, feature):
 
 def _reply(record, feature):
     _record(record, "reply", ("feature", "gate", "revision", "author", "source", "answers"),
-            ("presentation_id",))
+            ("presentation_id", "instruction"))
     if record["feature"] != feature:
         raise ValueError("reply belongs to another feature")
     _stage(record)
     _text(record["author"], "author")
     _link(record["source"])
+    if "instruction" in record:
+        _link(record["instruction"])
     if "presentation_id" in record:
         _presentation_id(record["presentation_id"])
     if not isinstance(record["answers"], dict) or not record["answers"]:
@@ -439,7 +446,7 @@ def _verified(item, evidence, check, history, data):
             or check.get("answer") != evidence["answer"] or check.get("constitution") != "compatible"
             or not _applicable(item, evidence)):
         return False
-    for key in ("source", "author", "approval", "rule", "scope", "supersedes"):
+    for key in ("source", "author", "approval", "rule", "scope", "supersedes", "instruction"):
         if key in check and check[key] != evidence.get(key):
             return False
     if "premises" in check and sorted(check["premises"]) != sorted(evidence["premises"]):
@@ -458,34 +465,37 @@ def _verified(item, evidence, check, history, data):
     if (check.get("kind") != "feature-answer" or not {"source", "author", "scope", "premises"} <= check.keys()
             or not _attributed(evidence["author"], evidence["source"])):
         return False
+    if evidence["authority"] == "delegated" and ("instruction" not in check or "supersedes" in evidence):
+        return False
     if "supersedes" in evidence:
         if not {"author", "source", "supersedes"} <= check.keys():
             return False
-        # Only the one human source named as superseded is retired; other sources remain in conflict checks.
+        # Only the one source named as superseded is retired, never a rule; other sources remain in conflict checks.
         targets = [old for old in history if old["source"] == evidence["supersedes"]]
-        if (len(targets) == 1 and targets[0]["authority"] == "human"
+        if (len(targets) == 1 and targets[0]["authority"] != "rule"
                 and evidence["source"] != evidence["supersedes"]):
             return True
     return any(_applicable(item, old)
                and all(old.get(k) == evidence.get(k)
-                       for k in ("authority", "author", "answer", "source", "revision", "supersedes"))
+                       for k in ("authority", "author", "answer", "source", "revision", "supersedes", "instruction"))
                for old in history)
 
 
 def _source_key(source):
     # Applying the same source again can change its rationale, not its identity.
     return tuple(source.get(k) for k in
-                 ("authority", "author", "revision", "source", "answer", "rule", "approval", "supersedes"))
+                 ("authority", "author", "revision", "source", "answer", "rule", "approval", "supersedes",
+                  "instruction"))
 
 
 def _keeps_one_pr(choice):
-    """Only the dedicated single MEDIUM SIZE decision answered Keep by humans."""
+    """Only the dedicated single MEDIUM SIZE decision answered Keep by humans or under their instruction."""
     if (choice.get("decision") != SIZE_DECISION or choice["options"] != SIZE_OPTIONS
             or len(choice["findings"]) != 1 or not choice["evidence"]):
         return False
     finding, = choice["findings"]
     return (finding["id"] == "SIZE" and finding["severity"] == "MEDIUM"
-            and all(e["authority"] == "human" and e["answer"] == SIZE_OPTIONS["B"] for e in choice["evidence"]))
+            and all(e["authority"] != "rule" and e["answer"] == SIZE_OPTIONS["B"] for e in choice["evidence"]))
 
 
 def _continuing_checkpoint(old, item):
@@ -704,6 +714,8 @@ def _named_replies(data, choices, view):
                 "scope": item["scope"], "premises": item["premises"],
                 "rationale": f"Explicit reply to {qid} in {data['gate']}",
             }
+            if "instruction" in reply:
+                evidence.update(authority="delegated", instruction=reply["instruction"])
             answers[qid].append((evidence, reply["presentation_id"]))
     return answers
 

@@ -742,6 +742,37 @@ class EvidenceTest(unittest.TestCase):
             data["replies"] = [dict(reply({"Q1": "A"}), **fields)]
             self.assert_open(data)
 
+    def test_delegated_reply_is_recorded_as_such_and_a_person_can_overturn_it(self):
+        instruction = "https://github.com/example/project/issues/1#issuecomment-2"
+        data = clarify()
+        present(data)
+        delegated = dict(reply({"Q1": "A"}), instruction=instruction)
+        data["replies"] = [dict(delegated, author="copilot[bot]")]
+        self.assert_open(data)
+        data["replies"] = [delegated]
+        prior, = decisions.reconcile(data)["settled"]
+        evidence, = prior["evidence"]
+        self.assertEqual((evidence["authority"], evidence["instruction"]), ("delegated", instruction))
+
+        # A later scan reuses it only with its instruction verified again.
+        later = clarify()
+        later["previous"] = [prior]
+        check = {key: evidence[key] for key in ("revision", "answer", "source", "author", "scope", "premises")}
+        check.update(at=REVISION, kind="feature-answer", constitution="compatible")
+        later["candidates"][0]["evidence"] = [dict(evidence, verification=check)]
+        self.assert_open(later)
+        check["instruction"] = instruction
+        self.assertEqual(len(decisions.reconcile(later)["settled"]), 1)
+
+        change = {"answer": "UTF-16", "source": SOURCE + "9", "supersedes": SOURCE}
+        overturned = dict(evidence, **change, verification=dict(check, **change))
+        later["candidates"][0]["evidence"] = [overturned]
+        self.assert_open(later)
+        overturned["authority"] = "human"
+        del overturned["instruction"], overturned["verification"]["instruction"]
+        settled, = decisions.reconcile(later)["settled"]
+        self.assertEqual({e["answer"] for e in settled["evidence"]}, {"UTF-16"})
+
 
 class TransitionTest(unittest.TestCase):
     def chain(self):

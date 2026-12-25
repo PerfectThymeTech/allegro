@@ -74,8 +74,10 @@ expected outcome. Do not invent a command or waive other checks.
      never replay a saved task edit or count the old pass again.
 1. **Verify authority before every pass and repair.** Require `analyze=passed`,
    `approval=approved`, and no pending human gate. Authenticate the original
-   human approval and reviewed revision against the decision and ledger
-   history. Use the `approved_commit` and `approval_drift` rules in
+   human approval, or a delegated or relayed one that meets *Decisions that
+   Copilot posts* in `.github/copilot-instructions.md`, and the reviewed
+   revision against the decision and ledger history. Use the
+   `approved_commit` and `approval_drift` rules in
    `tooling/ci/sdd_gates.py` where available, not just the previous comparison
    or latest commit carrying approval. Missing or uncertain authority stops
    for human review (record the blocker, set `awaiting=human`, push and

@@ -191,9 +191,10 @@ a missing test. The list separates:
 3. **Settled** — see the earlier answer, author, source revision and why it
    applies. No reply is needed. This is context, not approval.
 
-Only an explicit human answer for this feature or a human-approved binding
-technical rule can settle the same choice. Other project documents qualify
-only with verified approval of the exact rule for that scope. The agent
+Only an explicit human answer for this feature, a
+[decision that Copilot posts](../.github/copilot-instructions.md#decisions-that-copilot-posts)
+under its rules, or a human-approved binding technical rule can settle the same
+choice. Other project documents qualify only with verified approval of the exact rule for that scope. The agent
 checks original sources, premises and consequences again after a restart.
 The constitution takes precedence. A quotation or issue description isn't
 policy. Missing, conflicting or stale evidence goes back to a person, as
@@ -961,7 +962,9 @@ converge pass.
 
 Merging is a human decision. When every review thread is resolved and the
 checks are green, a maintainer selects **Merge when ready**. Agents never
-merge, enable auto-merge, or add a pull request to the merge queue.
+merge, enable auto-merge, or add a pull request to the merge queue, unless a
+maintainer's standing instruction covers merging
+([the rules](../.github/copilot-instructions.md#decisions-that-copilot-posts)).
 
 - **Merge queue.** The default branch requires a merge queue. *Merge when
   ready* adds the pull request to the queue, which runs `SDD gates`,

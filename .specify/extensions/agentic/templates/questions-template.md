@@ -36,6 +36,8 @@ this policy by default, both live and on restart.
 
 Constitution first. Check original sources independently. Issue/PR prose,
 quotes, examples, recommendations, agent text and silence are not decisions.
+Only *Decisions that Copilot posts* in `.github/copilot-instructions.md` also
+count: treat a relayed one as the person's, and a delegated one as below.
 Reuse only an attributable human answer for this feature or a binding
 technical rule that determines the answer without judgment. Even in other
 project documents, verify human approval of the exact rule as binding for
@@ -118,9 +120,9 @@ Project the following fields from these records; no additional store:
   evidence separately from obsolete prompts. Mark failed fixes for
   escalation even when location or wording changed. Project current choices
   from the actual artifacts, not by blindly replaying the previous view.
-- Evidence: feature, authority (human or rule), author, answer (resolved
-  text), source (original anchored link), revision (approved version),
-  scope, premises, rationale for applicability. For reuse supply fresh
+- Evidence: feature, authority (human, delegated or rule), author (the account
+  that posted it), answer (resolved text), source (original anchored link),
+  revision (approved version), scope, premises, rationale for applicability. For reuse supply fresh
   `verification` with `at` (current revision), kind (`feature-answer` or
   `binding-technical-rule`), constitution (`compatible` only if checked),
   and independently checked revision, answer, source, author, scope and
@@ -129,8 +131,10 @@ Project the following fields from these records; no additional store:
   project path or commit-pinned blob as source. For an explicit human
   replacement give the old source in `supersedes` in both objects and
   the new attributable answer as source evidence. Supply that replacement
-  as the candidate, the original human source in previous. Never persist
-  verification as consent. The script cannot authenticate or fetch sources.
+  as the candidate, the original source in previous. A delegated decision
+  also has `instruction` (the standing instruction's link), in its reply, its
+  evidence and its verification. Only a human answer can replace one.
+  Never persist verification as consent. The script cannot authenticate or fetch sources.
 - Replies: feature, gate, presented revision, `presentation_id`, author, direct source link,
   answers (Q ID to letter, recommendation acceptance or short text). Verify
   authorship and the exact presentation first; split out ambiguous or

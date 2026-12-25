@@ -45,6 +45,16 @@ authoritative:
    `.github/instructions/*.instructions.md`.
 3. `REVIEW.md`
 
+**Who counts as a person here.** A `triage:` reply that Copilot posted through
+an account with write access also counts as a person's decision when it meets
+*Decisions that Copilot posts* in `.github/copilot-instructions.md`: a relayed
+decision says that the person made it in the Copilot app, a delegated one links
+a standing instruction that covers it. Read that link with the GitHub tools,
+which return the author of an issue or pull request comment. Its author must
+be an account that the round's thread data shows with write access. If the
+reply doesn't meet the rule, escalate that thread and name the check that
+failed. Still carry out the other decisions.
+
 ## Guards (check first; stop without changes if any applies)
 
 1. The pull request is closed, merged, or a draft.

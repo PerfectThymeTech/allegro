@@ -47,11 +47,35 @@ non-negotiable.
   push, and end the session with instructions for answering.
 - Implementation starts only after the ledger shows `approval: approved`.
 - Never merge a pull request, enable auto-merge, or add one to the merge
-  queue. Merging is a maintainer's decision (`docs/process.md`, stage 9).
+  queue. Merging is a maintainer's decision (`docs/process.md`, stage 9),
+  or a delegated one (below).
 - Review threads are handled by the SDD review triage
   (`.github/agents/review-triager.agent.md`): it applies, rejects, or
   escalates each one. Never resolve an escalated thread without a person's
   `triage:` decision in that thread.
+
+### Decisions that Copilot posts
+
+Wherever these instructions, an agent profile, a skill or `docs/process.md`
+require a person's answer, approval, decision or `triage:` reply, also accept
+these two kinds. A person's account with write access must have posted the
+decision, never a bot.
+
+- **Delegated:** Copilot decided under a maintainer's standing instruction
+  (constitution XI, *Delegated decisions*). The post says so and links the
+  instruction. Open the link and check that an account with write access wrote
+  the instruction, that it names this kind of decision, and that it hasn't been
+  revoked. Record the decision as "decided by Copilot under <link>", with
+  `approved_by=Copilot` for an approval.
+- **Relayed:** a person decided in the Copilot app and Copilot posted it for
+  them. The post says so. Record it as that person's decision. That Copilot
+  posted it is no reason to refuse it.
+
+If a check fails or you can't make it, the decision is still missing: ask or
+escalate as usual. A person can overturn a delegated decision at any time. A
+standing instruction never covers live operations, or skipping required checks
+or independent reviews. Never write that a person decided something they
+didn't decide.
 
 ## Working in parallel
 
