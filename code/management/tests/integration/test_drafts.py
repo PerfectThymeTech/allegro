@@ -878,6 +878,57 @@ def test_two_tabs_reading_an_expired_draft_both_get_a_conflict(
     asyncio.run(scenario())
 
 
+def test_store_deletes_drafts_stamps_and_receipts_at_their_deadlines_without_an_owner_read(
+    draft_store, configuration_graph, monkeypatch
+):
+    repo, scope, env = draft_store
+    container = repo.writer.container
+    peer = replace(scope, actor_id=env.owners[1].actor_id)
+
+    def stored(prefix):
+        return {key for key in container.items if key.startswith(prefix)}
+
+    async def scenario():
+        live = await repo.writer.initialize(configuration_graph, actor_id="manager")
+        operations = [operation(env), operation(env)]
+        view = await repo.load(scope)
+        await repo.commit(view, edit(view), operations[0], "draft.save")
+        env.advance(timedelta(seconds=10))
+        view = await repo.load(peer)
+        await repo.commit(view, edit(view), operations[1], "draft.save")
+        # An acknowledgement and a later save keep each record's first deadline.
+        env.advance(timedelta(minutes=10))
+        await repo.acknowledge(await repo.command(scope, operations[0]))
+        view = await repo.load(scope)
+        await repo.commit(view, edit(view), operation(env), "draft.save")
+        first, second = (COMMAND_PREFIX + name for name in operations)
+
+        async def refused(**kwargs):
+            raise AssertionError("no read")
+
+        monkeypatch.setattr(container, "read_item", refused)
+        start = env.clock() - 610
+        assert len(stored("draft-v1-")) == 2
+        for elapsed, drafts, receipts in (
+            (repo.lifetime - 1, 2, {first, second}),
+            (repo.lifetime, 1, {first, second}),
+            (repo.lifetime + 10, 0, {first, second}),
+            (repo.audit_seconds - 1, 0, {first, second}),
+            (repo.audit_seconds, 0, {second}),
+            (repo.audit_seconds + 10, 0, set()),
+        ):
+            env.advance(timedelta(seconds=start + elapsed - env.clock()))
+            await container.pending_snapshot()
+            assert len(stored("draft-v1-")) == drafts
+            assert stored(COMMAND_PREFIX) & {first, second} == receipts
+        env.advance(timedelta(seconds=600))
+        assert await container.pending_count() == 0
+        assert not stored(COMMAND_PREFIX) and not container._deadlines
+        assert live[0]["id"] in container.items and "active" in container.items
+
+    asyncio.run(scenario())
+
+
 def test_acknowledgement_crossing_a_store_second_keeps_its_deadline(
     draft_store, configuration_graph, monkeypatch
 ):

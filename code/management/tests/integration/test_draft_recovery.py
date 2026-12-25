@@ -697,12 +697,15 @@ def test_outage_for_the_whole_window_never_claims_delivery_after_the_cutoff(
         (entry,) = await container.pending_snapshot()
         ttl = container.items[COMMAND_PREFIX + operation]["ttl"]
         sink.down = True
+        assert ttl == AUDIT_SECONDS
         attempts = record_attempts(repo, env, monkeypatch)
         async with recovery_host.harness.hosted():
+            await env.manual.run_until(entry.deadline - 1)
+            assert container.items[COMMAND_PREFIX + operation]["ttl"] == ttl
             await env.manual.run_until(entry.deadline + P)
             assert attempts and max(when for when, _ in attempts) <= int(entry.deadline) - T
-            assert not sink.documents and not acknowledged(repo, operation)
-            assert container.items[COMMAND_PREFIX + operation]["ttl"] == ttl
+            assert not sink.documents
+            assert COMMAND_PREFIX + operation not in container.items
             at_risk = [e for e in draft_events(caplog) if e["reason_code"] == "at_risk"]
             assert len(at_risk) >= 2 and all(event["count"] == 1 for event in at_risk)
             assert all("correlation_id" not in event for event in at_risk)

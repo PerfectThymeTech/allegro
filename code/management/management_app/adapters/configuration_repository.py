@@ -591,6 +591,8 @@ class SyntheticPartition:
     pending_receipts: dict[str, OrderedDict[str, float]] = field(
         default_factory=dict, init=False, repr=False
     )
+    # Approved deadline of each stored draft (with its overlap stamps) and receipt.
+    _deadlines: dict[str, float] = field(default_factory=dict, init=False, repr=False)
 
     @property
     def environment_ref(self) -> str | None:
@@ -604,8 +606,16 @@ class SyntheticPartition:
         return copy.deepcopy(self.items[item])
 
     def _prune(self) -> int:
-        """Drop index entries at or past their deadline (`floor` cutoff, as receipts expire)."""
+        """Drop index entries at or past their deadline (`floor` cutoff, as receipts expire).
+
+        Also models storage expiry: deletes drafts and receipts by the deadline recorded when
+        they were written, without reading them. Every batch and host pass runs this, so an
+        inactive or revoked owner's records go without an owner read.
+        """
         now = int(self.clock())
+        for key in [key for key, deadline in self._deadlines.items() if int(deadline) <= now]:
+            del self._deadlines[key]
+            self.items.pop(key, None)
         removed = 0
         for owner in list(self.pending_receipts):
             pending = self.pending_receipts[owner]
@@ -677,17 +687,22 @@ class SyntheticPartition:
             )
             # Model a metadata-only pending index under the same lock as the synthetic batch.
             for key in ids:
-                if key.startswith(COMMAND_PREFIX):
-                    item = self.items[key]
+                item = self.items.get(key)
+                if item is None:
+                    self._deadlines.pop(key, None)
+                elif item.get("kind") == "draft-v1":
+                    self._deadlines[key] = datetime.fromisoformat(item["expires"]).timestamp()
+                elif key.startswith(COMMAND_PREFIX):
+                    self._deadlines[key] = datetime.fromisoformat(
+                        item["receipt"]["audit_deadline"]
+                    ).timestamp()
                     pending = self.pending_receipts.setdefault(item["owner"], OrderedDict())
                     if item.get("acknowledged"):
                         pending.pop(key, None)
                         if not pending:
                             del self.pending_receipts[item["owner"]]
                     else:
-                        pending[key] = datetime.fromisoformat(
-                            item["receipt"]["audit_deadline"]
-                        ).timestamp()
+                        pending[key] = self._deadlines[key]
             return results
 
     async def _batch(

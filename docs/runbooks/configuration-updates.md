@@ -166,7 +166,9 @@ There is no live switch or migration, and no live recovery job exists. Bounded
 attribution recovery ([FR-009](../../specs/129-per-user-drafts/plan.md#fr-009-synthetic-attribution-recovery))
 runs only in the in-process draft fixtures under `code/management/tests/`: their
 recovery task attempts pending receipts at startup, every 300 seconds and once
-more at teardown. The browser host never starts it. The Console drafts owner
+more at teardown. The browser host never starts it. The synthetic store deletes
+drafts, their overlap stamps and receipts at their fixed deadlines during any
+write or recovery pass, without an owner read. The Console drafts owner
 investigates `draft.audit` events using fixed reason and correlation IDs.
 
 | Signal | Action |
