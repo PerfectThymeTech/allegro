@@ -57,6 +57,19 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   preset is 1.4.1 on Specify CLI 1.4.7. The read-only doctor is optional;
   automatic continuation stays on and CI recovery stays off. See the
   [rollout and rollback notes](docs/versioning.md#upgrade-notes).
+- Upgraded from 1.6.0 to
+  [agentic-engineering 2.0.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.0.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)). Agents
+  settle small follow-up questions and minor findings themselves and list
+  them for approval. The plan's evidence follows the scope of the change.
+  Review triage makes at most two rounds of fixes on its own. Copilot reviews
+  a pull request when it becomes ready, not on every push. All development
+  agents, the intakes and the dashboard run on Claude Opus 5.6; reviews stay
+  on GPT-6.2 Sol. Automatic CI recovery, the grouped *Review decisions*
+  comment and the sweep's schedule are gone. Open feature pull requests need
+  the steps in [the upgrade notes](docs/versioning.md#160-to-200).
+- Constitution 8.0.0 allows these agent decisions (XI) and triage follow-ups
+  (XIV), and adds the final `Refs #<issue>` line of a pull request (XVI).
 
 ### Changed (Allegro differences from the template)
 
@@ -97,18 +110,9 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   escalates it instead. It also allows `local` (the browser tests drive the
   management app on localhost) and installs CI's pinned Node.js 24.22.3 in a
   pre-agent step, completing the allowlist the maintainers approved.
-- [Models per agent](docs/setup.md#models-per-agent) (template 1.6.0:
-  GPT-6.3 Astra developers, Claude reviewers): development runs on Claude
-  Opus 5.5 at High (`sdd-developer`, `idea-assessor`, the intakes'
-  assignment, the comment model-picker hints, and, as before, the intake and
-  dashboard engines), and every review runs on GPT-6.2 Sol with its previous
-  effort (spec-conformance review and strong-tier triage at High, cheap-tier
-  triage at Medium, threat detection on review workflows at High).
 
 ### Fixed
 
-- `doctor --github` recognizes the runtime's `SDD_AUTO_CONTINUE` aliases
-  and surrounding whitespace without relaxing validation of other switches.
 - `tooling/ci/check_action_pins.py` also checks quoted `uses` keys
   (`- "uses": ...`) and fails on `uses` keys it can't parse, such as flow
   mappings (`- {uses: ...}`), instead of passing them unchecked. The

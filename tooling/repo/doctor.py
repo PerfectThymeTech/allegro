@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+from urllib.parse import quote
 
 
 WORKFLOWS = ("sdd-intake", "assess-intake", "sdd-spec-review", "sdd-review-triage", "sdd-dashboard")
@@ -30,6 +31,121 @@ def mapping(text):
     except (ValueError, RecursionError):
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def policy_json(text):
+    """Don't let a duplicate field silently replace part of the evidence."""
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError
+        return obj
+
+    def invalid_constant(value):
+        raise ValueError
+
+    try:
+        return json.loads(text or "", object_pairs_hook=unique, parse_constant=invalid_constant)
+    except (ValueError, RecursionError):
+        return None
+
+
+def safe_text(value):
+    return isinstance(value, str) and bool(value.strip()) and value.isprintable() and "\ufffd" not in value
+
+
+def valid_branch(name):
+    return (safe_text(name) and name not in ("@", "HEAD") and not name.startswith("-")
+            and not name.endswith(".") and ".." not in name and "@{" not in name
+            and not any(char in name for char in " ~^:?*[\\")
+            and all(part and not part.startswith(".") and not part.endswith(".lock")
+                    for part in name.split("/")))
+
+
+class PolicyError(ValueError):
+    """A safe report reason, never the raw input or a parser error."""
+
+
+def required_checks(rules, *, local=False):
+    """Map exact contexts to required providers; an empty set allows any provider."""
+    source = "local" if local else "effective"
+    if not isinstance(rules, list):
+        raise PolicyError(f"invalid {source} rules")
+    result = {}
+    empty_list = False
+    for rule in rules:
+        kind = rule.get("type") if isinstance(rule, dict) else None
+        if not safe_text(kind) or kind != kind.strip():
+            raise PolicyError(f"invalid {source} rule type")
+        if kind != "required_status_checks":
+            continue
+        params = rule.get("parameters")
+        checks = params.get("required_status_checks") if isinstance(params, dict) else None
+        if not isinstance(checks, list):
+            raise PolicyError(f"invalid {source} required checks")
+        if not checks:
+            empty_list = True
+        for check in checks:
+            context = check.get("context") if isinstance(check, dict) else None
+            if not safe_text(context):
+                raise PolicyError(f"invalid {source} check context")
+            providers = result.setdefault(context, set())
+            if "integration_id" in check:
+                provider = check["integration_id"]
+                if type(provider) is not int or provider <= 0:
+                    raise PolicyError(f"ambiguous {source} check provider")
+                providers.add(provider)
+    if local and not result:
+        raise PolicyError("no local required checks declared")
+    if local and empty_list:
+        raise PolicyError("empty local required-check list alongside declared checks")
+    return result
+
+
+def check_differences(expected, effective):
+    missing, additional = [], []
+    for name in sorted(expected.keys() | effective.keys()):
+        wanted, actual = expected.get(name), effective.get(name)
+        if actual is None:
+            missing.append(name)
+        elif wanted is None:
+            additional.append(name)
+        else:
+            if wanted - actual:
+                missing.append(name)
+            if actual - wanted:
+                additional.append(name)
+    return missing, additional
+
+
+def provider_ids(providers):
+    return ", ".join(map(str, sorted(providers))) or "any"
+
+
+def provider_label(providers):
+    if not providers:
+        return "any provider"
+    prefix = "provider" if len(providers) == 1 else "providers"
+    return f"{prefix} {provider_ids(providers)}"
+
+
+def check_detail(name, expected, effective, *, additional=False):
+    wanted, actual = expected.get(name), effective.get(name)
+    if wanted is None:
+        detail = provider_label(actual)
+    elif actual is None:
+        detail = provider_label(wanted)
+    elif additional and wanted - actual:
+        # The missing line already shows both sets for a replacement.
+        detail = "additional " + provider_label(actual - wanted)
+    else:
+        detail = f"expected {provider_ids(wanted)}, actual {provider_ids(actual)}"
+        if wanted and actual:
+            if additional:
+                detail += "; additional " + provider_ids(actual - wanted)
+            else:
+                detail += "; missing " + provider_ids(wanted - actual)
+    return f"{json.dumps(name)} ({detail})"
 
 
 def block(text, key):
@@ -151,16 +267,21 @@ class Doctor:
         status = {True: "VERIFIED", False: "FAILED", None: "UNKNOWN"}[result]
         print(f"{status:8} {name}" + ("" if result else f" - {fix}"))
 
+    def read_regular(self, name):
+        path = self.root / name
+        try:
+            if path.resolve() != path or not path.is_file():
+                return None
+            return path.read_bytes().decode("utf-8")
+        except (OSError, UnicodeError, RuntimeError):
+            return None
+
     def read(self, name):
         if name not in self.files:
-            path = self.root / name
-            try:
-                if path.resolve() != path or not path.is_file():
-                    raise OSError
-                self.files[name] = path.read_bytes().decode("utf-8")
-            except (OSError, UnicodeError, RuntimeError):
+            text = self.read_regular(name)
+            if text is None:
                 self.check(False, name, "restore a readable, regular UTF-8 file (no links)")
-                self.files[name] = ""
+            self.files[name] = text or ""
         return self.files[name].replace("\r\n", "\n")
 
     def tool(self, name):
@@ -299,7 +420,7 @@ class Doctor:
         review = engines["sdd-spec-review"]
         self.check(bool(strong == f"{profiles['review-triager']}?effort=high"
                         and review == f"{profiles['spec-reviewer']}?effort=high"
-                        and isinstance(cheap, str) and cheap.endswith("?effort=medium")
+                        and cheap == f"{profiles['review-triager']}?effort=medium"
                         and engines["sdd-review-triage"] == "${{ needs.lock.outputs.model || '" + strong + "' }}"
                         and field(r"^      model: (\S+)$", block(triage, "  threat-detection")) == strong
                         and engines["sdd-intake"] == engines["assess-intake"]
@@ -433,13 +554,87 @@ class Doctor:
         self.check(not changed, f"generated locks for {repo}",
                    "recompile with the CI pin and review " + ", ".join(changed))
 
+    def expected_checks(self, branch):
+        text = self.read_regular("tooling/repo/rulesets/main.json")
+        if text is None:
+            raise PolicyError("local ruleset unreadable")
+        policy = policy_json(text)
+        if not isinstance(policy, dict):
+            raise PolicyError("invalid local ruleset")
+        if policy.get("target") != "branch" or policy.get("enforcement") != "active":
+            raise PolicyError("local ruleset is not an active branch ruleset")
+        if not any(policy.get("conditions") == {"ref_name": {"include": [ref], "exclude": []}}
+                   for ref in ("~DEFAULT_BRANCH", f"refs/heads/{branch}")):
+            raise PolicyError("cannot confirm local ruleset applies to the default branch")
+        return required_checks(policy.get("rules"), local=True)
+
+    def github_get(self, repo, endpoint, query=None):
+        path = "repos/" + repo + endpoint
+        args = ("--slurp", path) if query is None else (path, "--jq", query)
+        return self.run("gh", "api", "--method", "GET", "--hostname", "github.com", "--paginate",
+                        *args, live=True)
+
+    def github_metadata(self, repo):
+        query = "{owner: (.owner.type? // null), default_branch: .default_branch}"
+        data = policy_json(self.github_get(repo, "", query))
+        if not isinstance(data, dict):
+            return None, None
+        owner = data.get("owner")
+        branch = data.get("default_branch")
+        return (owner if owner in ("User", "Organization") else None,
+                branch if valid_branch(branch) else None)
+
+    def effective_checks(self, repo, branch):
+        if not valid_branch(branch):
+            raise PolicyError("default branch unavailable")
+        endpoint = "/rules/branches/" + quote(branch, safe="") + "?per_page=100"
+        response = self.github_get(repo, endpoint)
+        if response is None:
+            raise PolicyError("effective rules unavailable")
+        pages = policy_json(response)
+        if not isinstance(pages, list) or not pages or not all(isinstance(page, list) for page in pages):
+            raise PolicyError("incomplete or invalid effective rules")
+        return required_checks([rule for page in pages for rule in page])
+
+    def compare_checks(self, repo, branch):
+        if branch is None:
+            self.check(None, "default branch unavailable", "verify the target repository and its default branch")
+            return
+        label = branch if re.fullmatch(r"[A-Za-z0-9_./-]+", branch) else json.dumps(branch)
+        try:
+            expected = self.expected_checks(branch)
+        except PolicyError as reason:
+            self.check(None, f"{label}: {reason}", "verify the checkout's tooling/repo/rulesets/main.json")
+            return
+        try:
+            effective = self.effective_checks(repo, branch)
+        except PolicyError as reason:
+            self.check(None, f"{label}: {reason}", "check branch rules and read access with an administrator")
+            return
+
+        missing, additional = check_differences(expected, effective)
+        if not missing and not additional:
+            self.check(True, f"{label}: required checks match exactly", "")
+        if missing:
+            reason = "missing required checks"
+            if all(name in effective for name in missing):
+                reason = "missing provider restriction"
+            elif any(name in effective for name in missing):
+                reason = "missing required checks and provider restrictions"
+            gaps = ", ".join(check_detail(name, expected, effective) for name in missing)
+            self.check(False, f"{label}: {reason}: {gaps}",
+                       "verify default-branch rules in Settings > Rules > Rulesets")
+        if additional:
+            extras = ", ".join(check_detail(name, expected, effective, additional=True) for name in additional)
+            self.check(True, f"{label}: additional or stricter requirements: {extras}"
+                       " - confirm inherited policy with the organization owner", "")
+
     def github(self, repo):
         def get(endpoint, query):
-            return self.run("gh", "api", "--method", "GET", "--hostname", "github.com", "--paginate",
-                            "repos/" + repo + endpoint, "--jq", query, live=True)
+            return self.github_get(repo, endpoint, query)
 
         local = get("/actions/secrets", ".secrets[].name")
-        owner = get("", ".owner.type")
+        owner, branch = self.github_metadata(repo)
         shared = get("/actions/organization-secrets", ".secrets[].name") if owner == "Organization" else (
             "" if owner == "User" else None)
 
@@ -452,6 +647,7 @@ class Doctor:
         fix = "check Actions repository and shared organization secrets as an admin"
         self.check(listed("COPILOT_GITHUB_TOKEN"), "COPILOT_GITHUB_TOKEN name only", fix)
         self.check(listed("GH_AW_AGENT_TOKEN"), "GH_AW_AGENT_TOKEN name only", fix)
+        self.compare_checks(repo, branch)
         locks = get("/contents/.github/workflows", ".[].name")
         missing = [name for name in WORKFLOWS if name + ".lock.yml" not in (locks or "").splitlines()]
         self.check(not missing if locks is not None else None, "default branch lock names",
@@ -466,11 +662,6 @@ class Doctor:
         for key in ("AGENTIC_WORKFLOWS", "SDD_INTAKE_ASSIGN", "SDD_AUTO_CONTINUE", "SDD_DASHBOARD"):
             allowed = ("auto", "manual") if key == "SDD_INTAKE_ASSIGN" else ("on", "off")
             value = values.get(key)
-            if key == "SDD_AUTO_CONTINUE" and value is not None:
-                # Mirror auto_continue.enabled without importing checkout code under -I.
-                # @tsv escapes tabs and line breaks; interior whitespace must still fail.
-                allowed = ("on", "true", "1", "yes", "off")
-                value = re.sub(r"\\[tnr]", " ", value).strip()
             # Actions expressions compare strings case-insensitively, and setup keeps the given case.
             valid = bool(value) and value.lower() in allowed
             state = value if valid else "unset" if not value and variables is not None else "unknown"

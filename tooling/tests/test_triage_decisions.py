@@ -1,15 +1,17 @@
-"""Exercise the sweep and the trusted grouped-decision checks without posting to GitHub."""
+"""Exercise the decision rule and the trusted checks on inline decisions without posting to GitHub."""
 
 import json
 import os
-import subprocess
-from datetime import datetime, timezone
+import tempfile
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+import notify
 import triage_decisions as choices
 import triage_sweep as sweep
 
@@ -28,7 +30,8 @@ def at(second):
 
 
 def reply(number, body, second=2, author=BOT):
-    return {"databaseId": number, "body": body, "author": author, "createdAt": at(second),
+    return {"databaseId": number, "url": f"https://github.com/{REPO}/pull/14#discussion_r{number}",
+            "body": body, "author": author, "createdAt": at(second),
             "lastEditedAt": None, "isMinimized": False}
 
 
@@ -36,11 +39,6 @@ def thread(number):
     return {"id": f"PRRT_{number}", "isResolved": False, "isOutdated": False, "path": "example.py",
             "comments": [reply(number, "Review", 1, {"__typename": "User", "login": "reviewer"}),
                          reply(number + 100, "🙋 **Escalated:** Choose.\n**Recommended:** apply\nEvidence: line 4" + FOOTER)]}
-
-
-def comment(body, number=301, second=3, login="github-actions[bot]", kind="Bot"):
-    return {"event": "commented", "id": number, "body": body, "user": {"login": login, "type": kind},
-            "created_at": at(second), "updated_at": at(second), "node_id": f"IC_{number}"}
 
 
 def blocked(root=11, decision="discussion_r77", branch="feature", sha=HEAD):
@@ -54,589 +52,156 @@ def blocked(root=11, decision="discussion_r77", branch="feature", sha=HEAD):
 class DecisionTest(unittest.TestCase):
     def setUp(self):
         self.threads = [thread(11), thread(22), thread(33)]
+        self.enterContext(patch.object(sweep, "_review_head", return_value=HEAD))
         self.writer = lambda name: name in ("owner", "writer")
         env = patch.dict(os.environ, {"GITHUB_SERVER_URL": "https://github.com"})
         env.start()
         self.addCleanup(env.stop)
 
-    def view(self, timeline=(), pr=PR):
-        return sweep.decision_view(REPO, pr, self.threads, self.writer, list(timeline))
+    def guidance(self, notified=("PRRT_11", "PRRT_22", "PRRT_33")):
+        with patch.object(sweep, "permission_checker", return_value=self.writer), \
+                patch.dict(os.environ, {"BLOCKED_USERS": ""}), \
+                patch.object(sweep, "run_gh", side_effect=AssertionError("must not write")):
+            return notify.escalation_reason(REPO, 14, list(notified), self.threads)
 
-    def test_one_mobile_index_stable_ids_and_no_repeat_write(self):
-        view = self.view()
-        created = view.render()
-        self.assertIn("3 outstanding", created)
-        self.assertIn("triage: apply E11 @", created)
-        self.assertIn("Recommended: apply", created)
-        self.assertIn("Evidence: line 4", created)
-        self.assertIn("https://github.com/octo/repo/pull/14#discussion_r11", created)
-        self.assertNotIn("Review triage: round", created)
-        self.assertNotIn("|", created)
-        with patch.object(sweep, "run_gh") as write:
-            sweep.refresh_index(view, False)
-            self.assertIn("repos/octo/repo/issues/14/comments", write.call_args.args[0])
-            index = comment(created)
-            self.threads.reverse()
-            sweep.refresh_index(self.view([index]), False)
-            write.assert_called_once()
-            self.threads.pop()
-            reduced = self.view([index])
-            self.assertIn("[E22]", reduced.render())
-            self.assertNotIn("[E11]", reduced.render())
-            self.assertNotEqual(view.code, reduced.code)
-            sweep.refresh_index(reduced, False)
-            self.assertIn("repos/octo/repo/issues/comments/301", write.call_args.args[0])
-            self.threads.clear()
-            empty = self.view([index]).render()
-            self.assertIn("0 outstanding", empty)
-            self.assertNotIn("triage: apply", empty)
+    def test_notice_lists_mixed_threads_once_in_gate_order(self):
+        first, second, _ = self.threads
+        first["isResolved"] = True
+        second["comments"][0]["author"] = {"__typename": "Bot", "login": "review-app[bot]"}
+        second["comments"] += [reply(77, "triage: apply", 4, {"__typename": "User", "login": "owner"}),
+                               reply(302, blocked(root=22) + FOOTER, 6)]
+        self.threads.reverse()
+        text = self.guidance(["PRRT_11", "PRRT_22"])
+        self.assertTrue(text.startswith("2 escalated review threads"))
+        self.assertEqual(text.count("#discussion_r"), 2)
+        self.assertLess(text.index("[E11]"), text.index("[E22]"))
+        self.assertIn("[E11](https://github.com/octo/repo/pull/14#discussion_r11) · reviewer · "
+                      "resolved, still undecided", text)
+        self.assertIn("[E22](https://github.com/octo/repo/pull/14#discussion_r22) · review-app[bot] · "
+                      "blocked fix · reply `triage: apply` after the fix lands", text)
+        self.assertNotRegex(text, r"@|E33|github-actions|Recommended|Evidence|Review decisions")
+        only_handoff = self.guidance(["PRRT_22"])
+        for notice in (text, only_handoff):
+            self.assertIn("reply in each thread", notice)
+            for command in ("apply", "reject <reason>", "<instructions>", "explain <question>"):
+                self.assertIn(f"`triage: {command}`", notice.split("\n\n", 2)[-1])
 
-    def test_sweep_uses_later_thread_and_reply_pages_for_one_index(self):
-        def page(nodes, more=False):
-            return {"nodes": nodes, "pageInfo": {"hasNextPage": more, "endCursor": "cursor"}}
+    def test_notice_keeps_safe_root_details_without_echoing_comment_content(self):
+        first, second, third = [t["comments"][0] for t in self.threads]
+        first.update(author=None, url="https://bad.example", body="@someone [link](https://bad.example)")
+        second["author"]["login"] = "name\n@someone <!-- hide -->"
+        third.update(databaseId="33](https://bad.example)", author={"login": "known"})
+        text = self.guidance()
+        self.assertIn("[E11](https://github.com/octo/repo/pull/14#discussion_r11) · unknown reviewer", text)
+        self.assertIn("[E22](https://github.com/octo/repo/pull/14#discussion_r22) · unknown reviewer", text)
+        self.assertIn("known ·", text)
+        self.assertEqual(text.count("#discussion_r"), 2)
+        self.assertNotRegex(text, r"@|bad\.example|github-actions|<!--|PRRT_")
 
-        def threads_page(nodes, more=False):
-            return json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": page(nodes, more)}}}})
+    def test_notice_omits_ambiguous_links_but_keeps_other_threads(self):
+        self.threads[1]["comments"][0]["databaseId"] = 11
+        text = self.guidance()
+        self.assertNotIn("#discussion_r11", text)
+        self.assertIn("[E33](https://github.com/octo/repo/pull/14#discussion_r33)", text)
+        self.assertEqual(text.count("  - "), 3)
 
-        a, b, _ = self.threads
-        pages = [threads_page([dict(a, comments=page(a["comments"]))], True),
-                 threads_page([dict(b, comments=page(b["comments"][:1], True))]),
-                 json.dumps({"data": {"node": {"comments": page(b["comments"][1:])}}})]
-        with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO, "PR": "14", "DRY_RUN": "true"}, clear=True), \
-                patch.object(sys, "argv", ["sweep"]), patch.object(sweep, "select_prs", return_value=[PR]), \
-                patch.object(sweep, "fetch_timeline", return_value=[]), patch.object(sweep, "refresh_gates"), \
-                patch.object(sweep, "gh_text", side_effect=pages), patch.object(sweep, "run_gh") as run:
-            self.assertEqual(sweep.main(), 0)
-            run.assert_called_once()
-            args, dry = run.call_args.args
-            self.assertTrue(dry)
-            self.assertIn("[E11]", args[-1])
-            self.assertIn("[E22]", args[-1])
-
-    def test_resolved_undecided_remains_and_pending_inline_is_not_selectable(self):
+    def test_notice_reports_pending_triage_and_resolution_without_requesting_replay(self):
+        owner = {"__typename": "User", "login": "owner"}
+        url = "https://github.com/octo/repo/pull/14#discussion_r77"
+        self.threads[0]["comments"] += [
+            reply(77, "triage: apply", 4, owner),
+            reply(201, f"Applied in fix.\n{choices.recheck_line(11, url)}\n"
+                       f"Evidence: passed at `{HEAD[:12]}`: regression." + FOOTER, 8)]
+        self.threads[2]["comments"].append(reply(99, "triage: apply", 9, owner))
+        text = self.guidance(["PRRT_11", "PRRT_33"])
+        self.assertIn("resolution pending", text)
+        self.assertIn("awaiting triage", text)
+        self.assertEqual(text.count("No reply needed"), 2)
+        self.assertNotRegex(text, r"triage:|E22")
         self.threads[0]["isResolved"] = True
-        self.threads[1]["comments"].append(reply(99, "triage: apply", 4, {"__typename": "User", "login": "owner"}))
-        self.threads[2]["comments"][1]["body"] += "\n<!-- gh-aw-agentic-workflow: workflow_id: other -->"
-        view = self.view()
-        self.assertEqual(view.selectable, {"E11"})
-        self.assertLess(view.render().index("[E11]"), view.render().index("[E22]"))
-        self.assertIn("Next: triage", view.render())
-        self.assertNotIn("[E33]", view.render())
+        resolved = self.guidance(["PRRT_11"])
+        self.assertIn("decision recorded · **No reply needed**", resolved)
+        self.assertNotIn("triage:", resolved)
 
-    def test_copies_and_untrusted_markdown_never_control_the_index(self):
-        self.threads[0]["comments"][1]["body"] = (
-            "🙋 **Escalated:** X\n**Recommended:** @copilot [run](https://bad) <!-- hide -->" + FOOTER)
-        original = self.view().render()
-        self.assertNotIn("@copilot", original)
-        self.assertNotIn("https://bad", original)
-        self.assertNotIn("<!-- hide", original)
-        for copy in [comment(original, login="writer", kind="User"), comment(original, login="another[bot]")]:
-            self.assertIsNone(self.view([copy]).index)
-        with self.assertRaisesRegex(ValueError, "multiple"):
-            self.view([comment(original), comment(original, 302)])
+    def test_notice_never_guesses_writer_access(self):
+        self.threads[0]["comments"].append(reply(99, "triage: apply", 4, {"__typename": "User", "login": "owner"}))
+        self.assertIn("awaiting triage", self.guidance(["PRRT_11"]))
+        with patch.object(self, "writer", side_effect=sweep.PermissionUnavailable):
+            text = self.guidance(["PRRT_11"])
+        self.assertIn("check current status", text)
+        self.assertNotIn("No reply needed", text)
 
-    def test_incomplete_or_oversized_view_has_no_command(self):
-        self.threads = [thread(i) for i in range(1, 450)]
-        self.assertNotIn("triage: apply", self.view().render())
-        self.assertIn("inline", self.view().render())
-        self.threads = [thread(1)]
-        self.threads[0]["comments"][0]["databaseId"] = None
-        self.assertNotIn("triage: apply", self.view().render())
+    def test_decision_checker_respects_blocks_and_distinguishes_unknown_permissions(self):
+        permissions = ['{"permission":"read"}', '{"permission":"write"}', '{}']
+        with patch.dict(os.environ, {"BLOCKED_USERS": "other, WRITER[bot]"}), \
+                patch.object(sweep, "gh_text", side_effect=permissions) as lookup:
+            decides = sweep.decision_checker(REPO)
+            self.assertFalse(decides("writer"))
+            lookup.assert_not_called()
+            self.assertFalse(decides("reader"))
+            self.assertTrue(decides("owner"))
+            self.assertTrue(decides("owner"))
+            self.assertEqual(lookup.call_count, 2, "reuse the cached writer permission")
+            with self.assertRaises(sweep.PermissionUnavailable):
+                decides("unknown")
 
-    def published(self):
-        view = self.view()
-        return comment(view.render()), comment(f"triage: apply E11 E22 @{view.code}", 401, 4, "owner", "User")
-
-    def choose(self, *timeline, pr=PR):
-        return self.view(timeline, pr).choose(list(timeline), self.writer)
-
-    def test_newest_complete_response_wins_without_combining_or_revival(self):
-        index, first = self.published()
-        second = comment(f"triage: reject E33 @{self.view([index]).code} -- documented exception",
-                         402, 5, "writer", "User")
-        chosen = self.choose(second, first, index)
-        self.assertEqual((chosen.action, chosen.ids, chosen.reason, chosen.login, chosen.id),
-                         ("reject", ("E33",), "documented exception", "writer", 402))
-        self.assertIsNone(self.choose(index, first, dict(second, created_at=at(4), updated_at=at(4))))
-        self.assertIsNone(self.choose(index, first, dict(second, updated_at=at(6))))
-        self.assertEqual(self.choose(index, first, dict(second, user={"login": "stranger", "type": "User"})).id, 401)
-        self.assertEqual(self.choose(index, dict(first, body=first["body"].replace("apply", "resolve"))).action,
-                         "resolve")
-
-    def test_unknown_newer_writer_never_revives_older_apply(self):
-        index, older = self.published()
-        newer = comment(older["body"].replace("apply", "resolve"), 402, 5, "writer", "User")
-        events = [index, older, newer]
-        for result in (subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 503"), "{}", "null",
-                       '{"permission":"unknown"}', '{"role_name":"write","permission":"read"}', "not json"):
-            view = self.view(events)
-            with self.subTest(result=result), patch.object(sweep, "run_gh") as run, \
-                    patch.object(sweep, "original_response", return_value=True), \
-                    patch.object(sweep, "fetch_recent_triage_runs", return_value=[]), \
-                    patch.object(sweep, "gh_text", side_effect=['{"permission":"write"}', result]):
-                writer = sweep.permission_checker(REPO)
-                self.assertTrue(writer("owner"))
-                with self.assertRaisesRegex(RuntimeError, "permission.*writer"):
-                    sweep.grouped_decision(view, events, writer, False)
-                self.assertIsNone(view.claim)
-                run.assert_not_called()
-
-    def test_competing_writer_lookup_is_repeated_before_preparation_and_publication(self):
-        events = self.claimed()
-        source = events[1]
-        events.append(comment(source["body"].replace("apply", "resolve"), 402, 7, "writer", "User"))
-        for snapshot in ({}, None):
-            with self.subTest(preparation=snapshot is not None), patch.object(sweep, "original_response", return_value=True), \
-                    patch.object(sweep, "gh_text", side_effect=['{"permission":"write"}',
-                                 subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 503")]):
-                writer = sweep.permission_checker(REPO)
-                self.assertTrue(writer("owner"))
-                with self.assertRaisesRegex(RuntimeError, "permission.*writer"):
-                    sweep.validate_group(self.view(events), events, writer, 401, snapshot)
-                self.assertFalse(snapshot)
-
-    def test_confirmed_ineligibility_does_not_supersede_an_authorized_response(self):
-        index, older = self.published()
-        newer = comment(older["body"].replace("apply", "resolve"), 402, 5, "writer", "User")
-        events = [index, older, newer]
-        for denied in ({"permission": "none"}, {"role_name": "triage"}, {"role_name": "custom", "permission": "read"}):
-            def check(args):
-                return json.dumps(denied if "/writer/" in args[-1] else {"role_name": "maintain"})
-
-            with self.subTest(denied=denied), patch.object(sweep, "gh_text", side_effect=check):
-                selected = self.view(events).choose(events, sweep.permission_checker(REPO))
-                self.assertEqual((selected.id, selected.action), (401, "apply"))
-        with patch.object(sweep, "gh_text", return_value='{"permission":"write"}') as lookup:
-            selected = self.view(events).choose(events, sweep.permission_checker(REPO))
-            self.assertEqual((selected.id, selected.action), (402, "resolve"))
-            lookup.assert_called_once_with(["api", "repos/octo/repo/collaborators/writer/permission"])
-
-    def test_blocklisted_competitor_is_skipped_without_a_permission_request(self):
-        index, older = self.published()
-        newer = comment(older["body"].replace("apply", "resolve"), 402, 5, "writer", "User")
-        env = {"GITHUB_REPOSITORY": REPO, "PR": "14", "BLOCKED_USERS": "WRITER", "DRY_RUN": "true"}
-        with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", ["sweep"]), \
-                patch.object(sweep, "select_prs", return_value=[PR]), \
-                patch.object(sweep, "fetch_timeline", return_value=[index, older, newer]), \
-                patch.object(sweep, "fetch_threads", return_value=self.threads), patch.object(sweep, "refresh_gates"), \
-                patch.object(sweep, "fetch_recent_triage_runs", return_value=[]), \
-                patch.object(sweep, "original_response", return_value=True), \
-                patch.object(sweep, "gh_text", side_effect=['{"permission":"write"}', "main"]) as lookup, \
-                patch.object(sweep, "run_gh") as run:
-            self.assertEqual(sweep.main(), 0)
-            self.assertEqual(lookup.call_args_list[0].args[0][-1], "repos/octo/repo/collaborators/owner/permission")
-            self.assertIn("decision_id=401", run.call_args.args[0])
-
-    def test_rejects_blanket_unknown_or_ambiguous_commands_as_a_unit(self):
-        index, source = self.published()
-        code = self.view([index]).code
-        for command in ["apply all", "apply E11 E999", "apply E11 E11", "apply E11-E22", "apply E11 -- no",
-                        "apply E11\ntriage: apply E22", "resolve E11 reject E22", "reject E11", "explain E11"]:
-            with self.subTest(command=command):
-                self.assertIsNone(self.choose(index, dict(source, body=f"triage: {command} @{code}")))
-        for body in ["> " + source["body"], "`" + source["body"] + "`", "triage: apply E11",
-                     f"triage: reject E11 @{code} --  ", source["body"] + "\nOK", "triage: apply E11 @deadbeef1234"]:
-            self.assertIsNone(self.choose(index, dict(source, body=body)))
-
-    def test_stale_head_unselected_edit_and_untrusted_sources_are_rejected(self):
-        index, source = self.published()
-        self.assertEqual(self.choose(index, source).ids, ("E11", "E22"))
-        for override in [{"updated_at": at(6)}, {"user": {"login": "owner", "type": "Bot"}},
-                         {"user": {"login": "blocked", "type": "User"}}, {"minimized": True},
-                         {"created_at": at(3), "updated_at": at(3)}, {"performed_via_github_app": {"slug": "x"}}]:
-            self.assertIsNone(self.choose(index, dict(source, **override)))
-        self.assertIsNone(self.choose(dict(index, body=index["body"] + "\nforged"), source))
-        self.assertIsNone(self.choose(index, source, pr=dict(PR, head=dict(PR["head"], sha="b" * 40))))
-        self.threads[-1]["comments"][0]["lastEditedAt"] = at(5)
-        self.assertIsNone(self.choose(index, source))
-        self.threads[-1]["comments"][0]["lastEditedAt"] = None
-        self.threads[0]["comments"].append(reply(1111, "triage: explain why", 6,
-                                                 {"__typename": "User", "login": "writer"}))
-        self.assertIsNone(self.choose(index, source))
-
-    def test_claim_is_persisted_before_dispatch_and_never_redispatched(self):
-        index, source = self.published()
-        events = [index, source]
-        with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO, "PR": "14"}, clear=True), \
-                patch.object(sys, "argv", ["sweep"]), patch.object(sweep, "select_prs", return_value=[PR]), \
-                patch.object(sweep, "fetch_timeline", return_value=events), patch.object(sweep, "refresh_gates"), \
+    def test_a_missing_round_start_no_longer_blocks_the_shared_read(self):
+        """FR-006: the escalation's missing lock event is not evidence; no label history is read."""
+        t = self.threads[0]
+        t["isResolved"] = True
+        t["comments"].insert(1, reply(77, "triage: reject", 1, {"__typename": "User", "login": "owner"}))
+        t["comments"].append(reply(78, "Later reply." + FOOTER, 5))
+        events = [{"event": "labeled", "label": {"name": sweep.LOCK_LABEL}, "created_at": at(4)}]
+        report = {}
+        with patch.object(sweep, "fetch_timeline", return_value=events), \
                 patch.object(sweep, "fetch_threads", return_value=self.threads), \
-                patch.object(sweep, "permission_checker", return_value=self.writer), \
-                patch.object(sweep, "fetch_recent_triage_runs", return_value=[]), \
-                patch.object(sweep, "fetch_dispatched_triage_runs", return_value=[
-                    {"id": 22, "display_title": "SDD review triage: PR #14", "created_at": at(1),
-                     "status": "completed", "conclusion": "success"}]), \
-                patch.object(sweep, "wait_until_dispatched", return_value=True), \
-                patch.object(sweep, "original_response", return_value=True), \
-                patch.object(sweep, "gh_text", return_value="main"), patch.object(sweep, "run_gh") as run, \
-                patch.object(sweep, "datetime", wraps=datetime) as clock:
-            clock.now.return_value = datetime(2026, 12, 15, 1, 1, tzinfo=timezone.utc)
-            self.assertEqual(sweep.main(), 0)
-            write, dispatch = run.call_args_list
-            self.assertIn("PATCH", write.args[0])
-            self.assertIn("decision_id=401", dispatch.args[0])
-            self.assertNotIn("triage: apply", str(dispatch.args[0]))
-            index.update(body=write.args[0][-1].removeprefix("body="), updated_at=at(5))
-            self.assertNotIn("triage: apply", index["body"])
-            self.assertLess(index["body"].index("[E33]"), index["body"].index("[E11]"))
-            run.reset_mock()
-            self.assertEqual(sweep.main(), 0)
-            run.assert_not_called()
-            events.append({"event": "labeled", "label": {"name": sweep.LOCK_LABEL}, "created_at": at(6)})
-            self.assertEqual(sweep.main(), 0)
-            run.assert_not_called()
-            events.append({"event": "unlabeled", "label": {"name": sweep.LOCK_LABEL}, "created_at": at(7)})
-            self.assertEqual(sweep.main(), 0)
-            run.assert_called_once()
-            fresh = run.call_args.args[0][-1].removeprefix("body=")
-            self.assertNotIn(source["body"].split("@")[-1], fresh)
-            self.assertIsNone(self.choose(comment(fresh, second=8), dict(source, id=999, created_at=at(9),
-                                                                       updated_at=at(9))))
+                patch.object(sweep, "_review_head", return_value=HEAD), \
+                patch.object(sweep, "_pr_nodes", side_effect=AssertionError("no label history")):
+            _, threads = sweep.verified_review_history(REPO, 14, self.writer, head=HEAD, reader="publish", report=report)
+        self.assertEqual((report["coverage"], report["labels"]), ("complete", "removed"))
+        self.assertEqual(len(threads), len(self.threads))
 
-    def test_queued_direct_sweep_never_claims_a_group_on_a_replaced_head(self):
-        events = list(self.published())
-        moved = dict(PR, head=dict(PR["head"], sha="b" * 40))
-        with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO, "PR": "14"}, clear=True), \
-                patch.object(sys, "argv", ["sweep", "--sweep-one"]), \
-                patch.object(sweep, "select_prs", side_effect=[[PR], [moved]]), \
-                patch.object(sweep, "fetch_timeline", return_value=events), patch.object(sweep, "refresh_gates"), \
-                patch.object(sweep, "fetch_threads", return_value=self.threads), \
-                patch.object(sweep, "permission_checker", return_value=self.writer), \
-                patch.object(sweep, "fetch_recent_triage_runs", return_value=[]), \
-                patch.object(sweep, "fetch_dispatched_triage_runs", return_value=[]), \
-                patch.object(sweep, "original_response", return_value=True), \
-                patch.object(sweep, "gh_text", return_value="main"), patch.object(sweep, "run_gh") as run:
-            self.assertEqual(sweep.main(), 0)
-            run.assert_not_called()
-
-    def test_claim_is_invalidated_by_partial_publication_and_cannot_fall_back(self):
-        index, source = self.published()
-        earlier = comment(source["body"].replace("apply", "resolve"), 402, 4, "writer", "User")
-        source.update(created_at=at(5), updated_at=at(5))
-        events = [index, earlier, source]
-        view = self.view(events)
-        with patch.object(sweep, "original_response", return_value=True), \
-                patch.object(sweep, "fetch_recent_triage_runs", return_value=[]), patch.object(sweep, "run_gh"):
-            sweep.grouped_decision(view, events, self.writer, False)
-        index.update(body=view.render(), updated_at=at(6))
-        self.assertIsNone(self.choose(index, earlier))
-        self.threads[0]["comments"].append(reply(199, "Applied" + FOOTER, 7))
-        self.assertIsNone(self.choose(*events))
-        with patch.object(sweep, "run_gh") as write, patch.object(sweep, "fetch_recent_triage_runs", return_value=[]):
-            self.assertIsNone(sweep.grouped_decision(self.view(events), events, self.writer, False))
-            self.assertNotIn(view.code, write.call_args.args[0][-1])
-
-    def claimed(self, action="apply"):
-        self.threads[1]["isResolved"] = True
-        index, source = self.published()
-        source["body"] = source["body"].replace("apply", action)
-        if action == "reject":
-            source["body"] += " -- documented exception"
-        events = [index, source]
-        view = self.view(events)
-        with patch.object(sweep, "original_response", return_value=True), \
-                patch.object(sweep, "fetch_recent_triage_runs", return_value=[]), patch.object(sweep, "run_gh"):
-            sweep.grouped_decision(view, events, self.writer, False)
-        index.update(body=view.render(), updated_at=at(5))
-        events.append({"event": "labeled", "label": {"name": sweep.LOCK_LABEL}, "created_at": at(6)})
-        return events
-
-    def test_active_run_prevents_retirement_even_after_a_changed_selection(self):
-        events = self.claimed()
-        events.append(dict(events[-1], event="unlabeled", created_at=at(7)))
-        self.threads[0]["isOutdated"] = True
-        view = self.view(events)
-        run = {"display_title": "SDD review triage: PR #14", "status": "in_progress"}
-        with patch.object(sweep, "run_gh") as write, patch.object(sweep, "fetch_recent_triage_runs", return_value=[run]):
-            self.assertIsNone(sweep.grouped_decision(view, events, self.writer, False))
-            self.assertEqual(view.claim, 401)
-            write.assert_not_called()
-            run["status"] = "completed"
-            self.assertIsNone(sweep.grouped_decision(view, events, self.writer, False))
-            self.assertIsNone(view.claim)
-            write.assert_called_once()
-
-    def test_duplicate_indexes_do_not_block_inline_sweep(self):
-        index, _ = self.published()
-        events = [index, dict(index, id=311)]
-        self.threads[0]["comments"].append(reply(77, "triage: apply", 4, {"__typename": "User", "login": "owner"}))
-        with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO, "PR": "14", "DRY_RUN": "true"}, clear=True), \
-                patch.object(sys, "argv", ["sweep"]), patch.object(sweep, "select_prs", return_value=[PR]), \
-                patch.object(sweep, "fetch_timeline", return_value=events), patch.object(sweep, "refresh_gates"), \
-                patch.object(sweep, "fetch_threads", return_value=self.threads), \
-                patch.object(sweep, "permission_checker", return_value=self.writer), \
-                patch.object(sweep, "fetch_recent_triage_runs", return_value=[]), \
-                patch.object(sweep, "fetch_triage_runs", return_value=[]), \
-                patch.object(sweep, "gh_text", return_value="main"), patch.object(sweep, "run_gh") as run:
-            self.assertEqual(sweep.main(), 0)
-            run.assert_called_once()
-            self.assertEqual(run.call_args.args[0], sweep.dispatch_command(REPO, "main", 14, HEAD, "owner"))
-
-    def test_pre_and_post_validation_bind_actual_user_and_unchanged_threads(self):
-        events = self.claimed()
-        snapshot = {"evidence": {"head": HEAD}, "unresolved_threads": [], "resolved_threads": []}
-        for t in self.threads:
-            snapshot["resolved_threads" if t["isResolved"] else "unresolved_threads"].append({
-                "thread_id": t["id"], "reply_to_comment_id": t["comments"][0]["databaseId"],
-                "comments": [{"comment_id": c["databaseId"], "body": c["body"], "readable": True}
-                             for c in t["comments"]], "needs_action": False})
-        with patch.object(sweep, "original_response", return_value=True):
-            sweep.validate_group(self.view(events), events, self.writer, 401, snapshot)
-            a, untouched = snapshot["unresolved_threads"]
-            b = snapshot["resolved_threads"][0]
-            self.assertTrue(a["needs_action"] and b["needs_action"])
-            self.assertFalse(untouched["needs_action"])
-            self.assertEqual(a["grouped"]["author"], "owner")
-            self.assertTrue(b["grouped"]["url"].endswith("#issuecomment-401"))
-            self.assertEqual(len(a["comments"]), 2, "no synthetic inline reply")
-            self.assertEqual(a["decision"], "apply")
-            sweep.validate_group(self.view(events), events, self.writer, 401)
-            for writer, locator in [(lambda _: False, 401), (self.writer, 402)]:
-                with self.assertRaises(ValueError):
-                    sweep.validate_group(self.view(events), events, writer, locator)
-            with self.assertRaises(ValueError):
-                sweep.validate_group(self.view(events), events, self.writer, 401, dict(snapshot, resolved_threads=[]))
-            self.threads[-1]["isOutdated"] = True
-            with self.assertRaises(ValueError):
-                sweep.validate_group(self.view(events), events, self.writer, 401)
-            self.threads[-1]["isOutdated"] = False
-            events.append(dict(events[1], id=403, created_at=at(7), updated_at=at(7)))
-            with self.assertRaises(ValueError):
-                sweep.validate_group(self.view(events), events, self.writer, 401)
-
-    def test_later_lock_and_same_second_edit_do_not_authorize_replay(self):
-        events = self.claimed()
-        source = events[1]
-        node = {"databaseId": source["id"], "createdAt": at(4), "lastEditedAt": at(4), "isMinimized": False,
-                "author": {"__typename": "User", "login": "owner"}, "body": source["body"]}
-        with patch.object(sweep, "gh_text", return_value=json.dumps({"data": {"node": node}})):
-            with self.assertRaises(ValueError):
-                sweep.validate_group(self.view(events), events, self.writer, 401)
-        events.append(dict(events[-1], created_at=at(7)))
-        with patch.object(sweep, "original_response", return_value=True), self.assertRaises(ValueError):
-            sweep.validate_group(self.view(events), events, self.writer, 401)
-
-    def reviewed_outputs(self, action="apply"):
-        items = []
-        for key in ("E11", "E22"):
-            audit = f"Decision {key}: {action} by `owner` ([source](https://github.com/octo/repo/pull/14#issuecomment-401))"
-            status = "Not applied: documented exception." if action == "reject" else "Applied in `fix(example): handle null`."
-            items.append({"type": "reply_to_pull_request_review_comment", "comment_id": int(key[1:]),
-                          "body": f"{status}\n\n{audit}\n\nEvidence: passed at `{HEAD[:12]}`: regression case.",
-                          "output_id": f"reply-{key}"})
-        items.append({"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_11",
-                      "depends-on": "reply-E11"})
-        return items
-
-    def test_draft_requires_an_audit_on_every_original_thread_before_resolution(self):
-        events = self.claimed()
-        view = self.view(events)
-        selected = view.choose(events, self.writer)
-        items = self.reviewed_outputs()
-        choices.check_outputs(view, selected, items)
-        for invalid in [items[1:], items + [items[0]], items + [dict(items[-1], thread_id="PRRT_22")],
-                        items + [dict(items[-1], thread_id="PRRT_33")], items[:2] + [dict(items[2], **{"depends-on": "other"})],
-                        [dict(items[0], body=items[0]["body"].replace("401", "402")), *items[1:]],
-                        [dict(items[0], body=items[0]["body"].replace(HEAD[:12], "b" * 12)), *items[1:]],
-                        [dict(items[0], body=items[0]["body"].replace("passed at", "unavailable at")), *items[1:]],
-                        [dict(items[0], body=items[0]["body"].split("Evidence:")[0]), *items[1:]]]:
-            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                choices.check_outputs(view, selected, invalid)
-        handoff = dict(items[0], body=blocked(decision="issuecomment-401") + "\n\n" + items[0]["body"].splitlines()[2])
-        choices.check_outputs(view, selected, [handoff, items[1]])
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, [handoff, *items[1:]])
-        for old, new in [("feature", "wrong"), (HEAD, "b" * 40), ("E11:", "E33:"),
-                         ("issuecomment-401", "discussion_r401"), ("triage: apply", "looks fine"),
-                         ("**Evidence:**", "missing"), ("**Recommended:**", "missing")]:
-            with self.subTest(old=old), self.assertRaises(ValueError):
-                choices.check_outputs(view, selected, [dict(handoff, body=handoff["body"].replace(old, new, 1)), items[1]])
-        push = {"type": "push_to_pull_request_branch", "output_id": "push"}
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, [push, *items])
-        for item in items[:2]:
-            item["depends-on"] = "push"
-        # Starting-head success never covers a patch pushed this round.
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, [push, *items])
-        for item in items[:2]:
-            item["body"] = item["body"].replace(f"at `{HEAD[:12]}`", "on matching patch")
-        choices.check_outputs(view, selected, [push, *items])
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, items)
-
-    def test_only_authenticated_completed_associations_clear_resolved_escalations(self):
-        events = self.claimed()
-        self.threads[0]["isResolved"] = True
-        items = self.reviewed_outputs()
-        a, b, _ = self.threads
-        a["comments"].append(reply(201, items[0]["body"] + FOOTER, 8))
-        b["comments"].append(reply(202, items[1]["body"].replace("Applied in", "🙋 **Escalated:**") + FOOTER, 8))
-
-        def counts():
-            threads = sweep.with_group_history(REPO, 14, self.threads, events, self.writer)
-            return sweep.review_thread_counts(threads, self.writer, sweep.lock_times(events))
-
-        with patch.object(sweep, "original_response", return_value=True):
-            self.assertEqual(counts(), (2, ["PRRT_22", "PRRT_33"]))
-            a["isResolved"] = False
-            partial = sweep.with_group_history(REPO, 14, self.threads, events, self.writer)
-            waiting = sweep.decision_view(REPO, PR, partial, self.writer, events)
-            self.assertIn("resolution pending", waiting.render())
-            self.assertNotIn("E11", waiting.selectable)
-            a["isResolved"] = True
-            for override in [{"author": {"login": "owner", "__typename": "User"}},
-                             {"body": items[1]["body"] + FOOTER}, {"body": items[0]["body"]},
-                             {"body": items[0]["body"] + FOOTER + "\n<!-- gh-aw-agentic-workflow: workflow_id: other -->"},
-                             {"lastEditedAt": at(10)}, {"isMinimized": True}]:
-                original = a["comments"][-1]
-                a["comments"][-1] = dict(original, **override)
-                self.assertEqual(counts()[0], 3)
-                a["comments"][-1] = original
-            self.assertEqual(counts()[0], 2)
-            a["comments"].append(reply(203, "triage: apply", 9, {"__typename": "User", "login": "owner"}))
-            self.assertEqual(counts()[0], 3)
-            a["comments"].pop()
-            a["comments"].append(reply(204, "🙋 **Escalated:** new issue" + FOOTER, 10))
-            self.assertEqual(counts()[0], 3)
-            a["comments"].pop()
-        with patch.object(sweep, "original_response", return_value=False):
-            self.assertEqual(counts()[0], 3)
-
-    def test_live_publication_requires_fresh_permission_and_output_associations(self):
-        events = self.claimed()
-        locked = dict(PR, state="open", draft=False, labels=[{"name": sweep.LOCK_LABEL}])
-        items = self.reviewed_outputs()
-        with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPO, "PR": "14", "GITHUB_RUN_ATTEMPT": "1",
-                                     "DECISION_ID": "401", "BLOCKED_USERS": "", "GH_AW_AGENT_OUTPUT": "detected.json"}, clear=True), \
-                patch.object(sys, "argv", ["sweep", "--verify-decisions"]), \
-                patch.object(sweep, "select_prs", return_value=[locked]), \
-                patch.object(sweep, "fetch_timeline", return_value=events), \
-                patch.object(sweep, "fetch_threads", return_value=self.threads), \
-                patch.object(sweep, "permission_checker", return_value=self.writer), \
-                patch.object(sweep, "original_response", return_value=True), \
-                patch.object(Path, "read_text", side_effect=lambda **kw: json.dumps({"items": items})):
-            self.assertEqual(sweep.main(), 0)
-            with patch.dict(os.environ, {"BLOCKED_USERS": "OWNER"}), self.assertRaises(ValueError):
-                sweep.main()
-            with patch.dict(os.environ, {"GITHUB_RUN_ATTEMPT": "2"}), self.assertRaises(ValueError):
-                sweep.main()
-            items.pop(0)
-            with self.assertRaises(ValueError):
-                sweep.main()
-
-    def test_resolve_and_reject_are_not_interchangeable(self):
-        events = self.claimed()
-        view = self.view(events)
-        selected = view.choose(events, self.writer)
-        for action in ("resolve", "reject"):
-            requested = selected._replace(action=action, reason="documented exception" if action == "reject" else "")
-            items = self.reviewed_outputs(action)
-            choices.check_outputs(view, requested, items)
-            items[0]["body"] = items[0]["body"].replace("Not applied:", "Applied in").replace("Applied in `", "Not applied: `")
-            with self.assertRaises(ValueError):
-                choices.check_outputs(view, requested, items)
-
-    def test_grouped_resolve_permits_no_branch_push_even_with_a_verified_reply(self):
-        events = self.claimed("resolve")
-        view = self.view(events)
-        selected = view.choose(events, self.writer)
-        items = self.reviewed_outputs("resolve")
-        choices.check_outputs(view, selected, items)
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, [*items, {"type": "push_to_pull_request_branch", "output_id": "p"}])
-
-    def test_grouped_rejection_requires_dismissal_and_clears_only_audited_threads(self):
-        events = self.claimed("reject")
-        view = self.view(events)
-        selected = view.choose(events, self.writer)
-        items = self.reviewed_outputs("reject")
-        choices.check_outputs(view, selected, items)
-        blocked_reply = dict(items[0], body="🙋 **Escalated:** retry\n" + choices.audit_line(view.url, "E11", selected))
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, [blocked_reply, items[1]])
-        self.threads[0]["isResolved"] = True
-        with patch.object(sweep, "original_response", return_value=True):
-            for i, item in enumerate(items[:2]):
-                self.threads[i]["comments"].append(reply(601 + i, item["body"] + FOOTER, 10))
-                checked = sweep.with_group_history(REPO, 14, self.threads, events, self.writer)
-                self.assertEqual(sweep.review_thread_counts(checked, self.writer, sweep.lock_times(events)),
-                                 (2 - i, ["PRRT_22", "PRRT_33"] if not i else ["PRRT_33"]))
-                current = sweep.decision_view(REPO, PR, checked, self.writer, events)
-                self.assertIsNone(current.choose(events, self.writer))
-                self.assertNotIn("E11", current.entries)
+    def test_a_permission_failure_stops_publication_without_the_login(self):
+        locked = dict(PR, labels=[{"name": sweep.LOCK_LABEL}])
+        failure = sweep.PermissionUnavailable("Cannot confirm repository permission for @owner.")
+        env = {"GITHUB_REPOSITORY": REPO, "PR": "14", "GITHUB_RUN_ATTEMPT": "1",
+               "INLINE_GUARDS": '[{"thread":"PRRT_11"}]'}
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(sys, "argv", ["sweep", "--verify-decisions"]), patch.object(sweep, "fetch_pr", return_value=locked), \
+                patch.object(sweep, "_read_review_history", side_effect=failure), redirect_stdout(StringIO()) as out:
+            self.assertEqual(sweep.main(), 1)
+        line = sweep.history_error(sweep.HistoryIncomplete("permission unavailable"))
+        self.assertEqual([item for item in out.getvalue().splitlines() if item.startswith("::error::")],
+                         [f"::error::{line}"])
+        self.assertNotIn("@owner", out.getvalue())
 
     def test_no_extra_targets_in_a_guarded_round(self):
-        events = self.claimed()
-        view = self.view(events)
-        selected = view.choose(events, self.writer)
-        items = self.reviewed_outputs()
-        guard = {"root": 11, "thread": "PRRT_11", "action": "apply", "head": HEAD,
+        source = "https://github.com/octo/repo/pull/14#discussion_r77"
+        guard = {"root": 11, "thread": "PRRT_11", "action": "apply", "head": HEAD, "source": source,
                  "resolved": False, "previous": ""}
-        for outside in (dict(items[0], comment_id=900), dict(items[2], thread_id="PRRT_other")):
-            with self.subTest(outside=outside), self.assertRaises(ValueError):
-                choices.check_outputs(view, selected, [*items, outside])
-            with self.subTest(outside=outside), self.assertRaises(ValueError):
-                choices.check_inline_outputs([guard], [items[0], items[2], outside])
-
-    def test_only_independently_locked_inline_actions_may_share_a_group(self):
-        events = self.claimed()
-        view = self.view(events)
-        selected = view.choose(events, self.writer)
-        thread, escalation, _ = view.entries["E33"]
-        view.entries["E33"] = (thread, escalation, "apply")
-        items = self.reviewed_outputs()
-        reply33 = dict(items[0], comment_id=33, output_id="other", body=f"Applied in fix.\nEvidence: passed at `{HEAD[:12]}`: test.")
-        close33 = dict(items[-1], thread_id="PRRT_33", **{"depends-on": "other"})
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, [*items, reply33, close33])
-        guard = {"root": 33, "thread": "PRRT_33", "action": "apply", "head": HEAD,
-                 "resolved": False, "previous": ""}
-        choices.check_outputs(view, selected, [*items, reply33, close33], [guard])
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, [*items, dict(reply33, body="OK"), close33], [guard])
-
-    def test_group_handoff_stays_linked_and_is_never_a_second_approval(self):
-        events = self.claimed()
-        a = self.threads[0]
-        audit = self.reviewed_outputs()[0]["body"].splitlines()[2]
-        a["comments"].append(reply(302, blocked(decision="issuecomment-401") + "\n\n" + audit + FOOTER, 8))
-        with patch.object(sweep, "original_response", return_value=True):
-            threads = sweep.with_group_history(REPO, 14, [a], events, self.writer)
-        for sha in (HEAD, "b" * 40):
-            for resolved in (False, True):
-                threads[0]["isResolved"] = resolved
-                view = sweep.decision_view(REPO, dict(PR, head=dict(PR["head"], sha=sha)), threads, self.writer, events)
-                self.assertEqual(view.selectable, set())
-                self.assertIn("[handoff](https://github.com/octo/repo/pull/14#discussion_r302)", view.render())
-                self.assertIn("`feature`", view.render())
-                self.assertIn("`aaaaaaa`", view.render())
-                self.assertIn("Next: maintainer", view.render())
-                self.assertEqual(sweep.review_thread_counts(threads, self.writer, sweep.lock_times(events)), (1, ["PRRT_11"]))
-        with patch.object(sweep, "original_response", return_value=False):
-            threads = sweep.with_group_history(REPO, 14, [a], events, self.writer)
-            self.assertNotIn("[handoff]", sweep.decision_view(REPO, PR, threads, self.writer, events).render())
+        answer = {"type": "reply_to_pull_request_review_comment", "comment_id": 11, "output_id": "reply",
+                  "body": f"Applied in fix.\n{choices.recheck_line(11, source)}\nEvidence: passed at `{HEAD[:12]}`: test."}
+        close = {"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_11", "depends-on": "reply"}
+        choices.check_inline_outputs([guard], [answer, close])
+        for outside in (dict(answer, comment_id=900), dict(close, thread_id="PRRT_other")):
+            with self.subTest(outside=outside), self.assertRaisesRegex(ValueError, "outside the locked review batch"):
+                choices.check_inline_outputs([guard], [answer, close, outside])
 
     def test_inline_handoff_is_keyed_to_real_thread_decision_and_revision(self):
         owner = {"__typename": "User", "login": "owner"}
         a = self.threads[0]
-        a["comments"].append(dict(reply(77, "triage: apply", 4, owner),
-                                  url="https://github.com/octo/repo/pull/14#discussion_r77"))
-        a["comments"].append(reply(302, blocked() + FOOTER, 6))
-        for _ in range(3):
-            view = self.view()
-            self.assertNotIn("E11", view.selectable)
-            self.assertEqual(view.render().count("[handoff]"), 1)
+        a["comments"] += [reply(77, "triage: apply", 4, owner), reply(302, blocked() + FOOTER, 6)]
+        self.assertEqual(sweep.finding_state(a, self.writer).reason, "handoff")
         for override in [{"body": blocked(root=22) + FOOTER}, {"body": blocked(decision="discussion_r78") + FOOTER},
                          {"body": blocked() + FOOTER + "\n<!-- gh-aw-agentic-workflow: workflow_id: other -->"},
                          {"author": owner}, {"lastEditedAt": at(9)}]:
             old = a["comments"][-1]
             a["comments"][-1] = dict(old, **override)
-            self.assertNotIn("[handoff]", self.view().render())
+            with self.subTest(override=override):
+                self.assertNotEqual(sweep.finding_state(a, self.writer).reason, "handoff")
             a["comments"][-1] = old
         a["comments"].append(reply(78, "triage: apply", 10, owner))
-        self.assertIn("Next: triage", self.view().render())
-        self.assertEqual(sweep.awaited_decision(a, self.writer, [])["databaseId"], 78)
+        self.assertTrue(sweep.finding_state(a, self.writer).decision.url.endswith("#discussion_r78"))
 
     def test_first_inline_apply_needs_proof_and_ordered_writes(self):
         guard = {"thread": "PRRT_11", "root": 11, "source": "https://github.com/octo/repo/pull/14#discussion_r77",
@@ -644,61 +209,48 @@ class DecisionTest(unittest.TestCase):
         bare = {"type": "reply_to_pull_request_review_comment", "comment_id": 11, "body": "Applied in fix.",
                 "output_id": "reply"}
         close = {"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_11", "depends-on": "reply"}
-        proof = dict(bare, body=f"Applied in fix.\nEvidence: passed at `{HEAD[:12]}`: focused regression.")
+        link = "\n" + choices.recheck_line(11, guard["source"])
+        bare["body"] += link
+        proof = dict(bare, body=f"Applied in fix.\nEvidence: passed at `{HEAD[:12]}`: focused regression.{link}")
         push = {"type": "push_to_pull_request_branch", "output_id": "push"}
-        patch = dict(bare, body="Applied in fix.\nEvidence: passed on matching patch: focused regression.")
+        patch = dict(bare, body=f"Applied in fix.\nEvidence: passed on matching patch: focused regression.{link}")
+        # The reply carries exactly the guard's link: not none, another decision or another PR (FR-003).
+        for body in (proof["body"].removesuffix(link), proof["body"] + "\n" + choices.none_line(11),
+                     proof["body"].replace("discussion_r77", "discussion_r78"),
+                     proof["body"] + "\n" + choices.recheck_line(11, guard["source"].replace("77", "78")),
+                     proof["body"].replace("Decision E11", "Decision E22"),
+                     proof["body"].replace("pull/14", "pull/15")):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                choices.check_inline_outputs([guard], [dict(proof, body=body), close])
         for items in ([bare, close], [proof, dict(close, **{"depends-on": "other"})], [push, patch, close],
                       [push, dict(proof, **{"depends-on": "push"}), close]):
             with self.subTest(items=items), self.assertRaises(ValueError):
                 choices.check_inline_outputs([guard], items)
         choices.check_inline_outputs([guard], [proof, close])
         choices.check_inline_outputs([guard], [push, dict(patch, **{"depends-on": "push"}), close])
-        choices.check_inline_outputs([dict(guard, action="instructions")], [dict(bare, body="Not applied: as requested."), close])
-        for body, closure in (("", close), ("Instructions carried out.", dict(close, **{"depends-on": "other"})),
-                              ("Applied in unverified fix.", close)):
+        choices.check_inline_outputs([dict(guard, action="instructions")], [dict(bare, body="Not applied: as requested." + link), close])
+        choices.check_inline_outputs([dict(guard, action="instructions")], [proof, close])
+        rejected = dict(guard, action="reject")
+        choices.check_inline_outputs([rejected], [dict(bare, body="Not applied: as requested." + link), close])
+        with self.assertRaisesRegex(ValueError, "E11 was rejected by a person, which is final"):
+            choices.check_inline_outputs([rejected], [dict(bare, body="🙋 **Escalated:** I doubt it." + link)])
+        # An acknowledgment alone is no outcome for instructions (P283b Q9).
+        for body, closure in (("", close), ("Instructions carried out." + link, close),
+                              ("Instructions carried out." + link, dict(close, **{"depends-on": "other"})),
+                              ("Applied in unverified fix." + link, close), ("Not applied: as requested.", close)):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 choices.check_inline_outputs([dict(guard, action="instructions")], [dict(bare, body=body), closure])
 
-    def test_pending_handoff_question_is_independent_of_other_grouped_actions(self):
-        owner = {"__typename": "User", "login": "owner"}
-        a = self.threads[0]
-        a["comments"] += [dict(reply(77, "triage: apply", 4, owner),
-                               url="https://github.com/octo/repo/pull/14#discussion_r77"),
-                          reply(302, blocked() + FOOTER, 6), reply(78, "triage: explain limits?", 7, owner)]
-        view = self.view()
-        self.assertIn("explain · Next: triage", view.render())
-        self.assertEqual(view.selectable, {"E22", "E33"})
-        selected = choices.Response(402, "owner", at(9), "reject", ("E22",), view.code, "Not applicable")
-        items = [{"type": "reply_to_pull_request_review_comment", "comment_id": 11,
-                  "body": "💬 **Explained** ([question](https://github.com/octo/repo/pull/14#discussion_r78)): limits"},
-                 {"type": "reply_to_pull_request_review_comment", "comment_id": 22, "output_id": "r",
-                  "body": "Not applied: Not applicable\n" + choices.audit_line(view.url, "E22", selected)},
-                 {"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_22", "depends-on": "r"}]
-        guard = {"root": 11, "thread": "PRRT_11", "action": "explain", "head": HEAD, "resolved": False,
-                 "source": "https://github.com/octo/repo/pull/14#discussion_r78"}
-        choices.check_outputs(view, selected, items, [guard])
-        with self.assertRaises(ValueError):
-            choices.check_outputs(view, selected, [*items, dict(items[-1], thread_id="PRRT_11")], [guard])
-        a["comments"].append(reply(303, items[0]["body"] + FOOTER, 10))
-        self.assertIn("[handoff]", self.view().render())
-
-    def test_successful_inline_recheck_stays_visible_until_resolution_lands(self):
-        url = "https://github.com/octo/repo/pull/14#discussion_r"
-        owner = {"__typename": "User", "login": "owner"}
-        a = self.threads[0]
-        self.threads = [a]
-        a["comments"] += [dict(reply(77, "triage: apply", 4, owner), url=url + "77"),
-                          reply(302, blocked() + FOOTER, 6),
-                          dict(reply(78, "triage: apply", 7, owner), url=url + "78"),
-                          reply(303, f"Applied in fix.\nDecision E11: [decision]({url}78)\n"
-                                     "Evidence: passed at `bbbbbbbbbbbb`: regression." + FOOTER, 9)]
-        pending = self.view()
-        self.assertIn("1 outstanding", pending.render())
-        self.assertIn(f"[apply recorded]({url}303), resolution pending · Next: maintainer", pending.render())
-        self.assertFalse(pending.selectable)
-        self.assertIsNone(sweep.awaited_decision(a, self.writer, []))
-        a["isResolved"] = True
-        self.assertIn("0 outstanding", self.view().render())
+    def test_a_question_gets_one_linked_answer_and_never_a_resolution(self):
+        source = "https://github.com/octo/repo/pull/14#discussion_r78"
+        guard = {"root": 11, "thread": "PRRT_11", "action": "explain", "head": HEAD, "resolved": False, "source": source}
+        answer = {"type": "reply_to_pull_request_review_comment", "comment_id": 11, "output_id": "r",
+                  "body": f"💬 **Explained** ([question]({source})): limits"}
+        close = {"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_11", "depends-on": "r"}
+        choices.check_inline_outputs([guard], [answer])
+        for items in ([answer, close], [dict(answer, body=answer["body"].replace("r78", "r77"))]):
+            with self.subTest(items=items), self.assertRaises(ValueError):
+                choices.check_inline_outputs([guard], items)
 
     def test_inline_publication_requires_one_handoff_and_evidence_on_recheck(self):
         source = "https://github.com/octo/repo/pull/14#discussion_r77"
@@ -734,13 +286,15 @@ class DecisionTest(unittest.TestCase):
         source = dict(reply(77, "triage: apply", 4, {"__typename": "User", "login": "owner"}), url=url)
         self.threads[0]["comments"].append(source)
         locked = dict(PR, state="open", draft=False, labels=[{"name": sweep.LOCK_LABEL}])
+        root = self.threads[0]["comments"][0]
         guard = {"thread": "PRRT_11", "root": 11, "source": url, "branch": "feature",
-                 "head": HEAD, "previous": "", "resolved": False, "action": "apply"}
+                 "head": HEAD, "previous": "", "resolved": False, "action": "apply",
+                 "revision": sweep.root_revision(root)}
         items = [{"type": "reply_to_pull_request_review_comment", "comment_id": 11, "body": blocked()}]
         env = {"GITHUB_REPOSITORY": REPO, "PR": "14", "GITHUB_RUN_ATTEMPT": "1",
                "GH_AW_AGENT_OUTPUT": "detected.json", "INLINE_GUARDS": json.dumps([guard])}
         with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", ["sweep", "--verify-decisions"]), \
-                patch.object(sweep, "select_prs", return_value=[locked]), \
+                patch.object(sweep, "fetch_pr", return_value=locked), \
                 patch.object(sweep, "fetch_timeline", return_value=[]), \
                 patch.object(sweep, "fetch_threads", return_value=self.threads), \
                 patch.object(sweep, "permission_checker", return_value=self.writer), \
@@ -748,23 +302,671 @@ class DecisionTest(unittest.TestCase):
                 patch.object(sweep, "run_gh", side_effect=AssertionError("validator must never write")):
             self.assertEqual(sweep.main(), 0)
             read.assert_called_once()
-            index, _ = self.published()
-            with patch.object(sweep, "fetch_timeline", return_value=[index, dict(index, id=311)]):
-                self.assertEqual(sweep.main(), 0)
             with patch.dict(os.environ, {"BLOCKED_USERS": "owner"}), self.assertRaises(ValueError):
                 sweep.main()
             with patch.dict(locked["head"], {"ref": "other"}), self.assertRaises(ValueError):
                 sweep.main()
             with patch.dict(source, {"body": "triage: leave this unchanged"}), self.assertRaises(ValueError):
                 sweep.main()
-            lock = [{"event": "labeled", "label": {"name": sweep.LOCK_LABEL}, "created_at": at(5)}]
-            with patch.object(sweep, "fetch_timeline", return_value=lock):
-                source["lastEditedAt"] = at(4)
-                self.assertEqual(sweep.main(), 0)
-                source["lastEditedAt"] = at(6)
-                with self.assertRaises(ValueError):
+            # The guard binds the finding the agent saw: an edit to its root after the snapshot, or a guard
+            # without that binding, refuses publication.
+            for changes in ({"lastEditedAt": at(5)}, {"body": root["body"] + " Also rename it."}):
+                with self.subTest(root=changes), patch.dict(root, changes), \
+                        self.assertRaisesRegex(ValueError, "review thread changed"):
                     sweep.main()
-            source.pop("lastEditedAt")
-            self.threads[0]["comments"].append(dict(source, databaseId=78, url=url[:-1] + "8", createdAt=at(7)))
+            unbound = {k: v for k, v in guard.items() if k != "revision"}
+            with patch.dict(os.environ, {"INLINE_GUARDS": json.dumps([unbound])}), \
+                    self.assertRaisesRegex(ValueError, "review thread changed"):
+                sweep.main()
+            # The guard records the decision's wording; lock times never decide which one governs (FR-006).
+            lock = {"event": "labeled", "label": {"name": sweep.LOCK_LABEL}, "created_at": at(5)}
+            for events in ([], [lock] * 1000):
+                with patch.object(sweep, "fetch_timeline", return_value=events):
+                    source["lastEditedAt"] = at(4)
+                    with self.assertRaises(ValueError) as unrecorded:
+                        sweep.main()
+                    self.assertIn("decision changed", str(unrecorded.exception))
+                    with patch.dict(os.environ, {"INLINE_GUARDS": json.dumps([dict(guard, edited=at(4))])}):
+                        self.assertEqual(sweep.main(), 0)
+                        source["lastEditedAt"] = at(6)
+                        with self.assertRaises(ValueError) as edited:
+                            sweep.main()
+                        self.assertIn("decision changed", str(edited.exception))
+                    source["lastEditedAt"] = None
+            # A newer decision during the round refuses the old guard and stays pending.
+            newer = dict(source, databaseId=78, url=url[:-1] + "8", createdAt=at(7))
+            self.threads[0]["comments"].append(newer)
             with self.assertRaises(ValueError):
                 sweep.main()
+            self.assertEqual(sweep.finding_state(self.threads[0], self.writer).decision.url, newer["url"])
+            self.threads[0]["comments"].remove(newer)
+            # A linked apply reply without a verified fix isn't repeat delivery: the same decision stays pending,
+            # so its guard stays publishable (US1 scenario 4).
+            unproven = reply(399, f"Applied in abc1234.\n{choices.recheck_line(11, url)}" + FOOTER, 7)
+            self.threads[0]["comments"].append(unproven)
+            state = sweep.finding_state(self.threads[0], self.writer)
+            self.assertEqual((state.state, state.reason, state.decision.url), ("follow", "", url))
+            self.assertEqual(sweep.main(), 0)
+            # An edit to the decision after that reply still refuses the guard (FR-007).
+            with patch.dict(source, {"lastEditedAt": at(8)}), self.assertRaisesRegex(ValueError, "decision changed"):
+                sweep.main()
+            done = reply(400, f"Applied in fix.\nEvidence: passed at `{HEAD[:12]}`: test.\n"
+                              f"{choices.recheck_line(11, url)}" + FOOTER, 8)
+            self.threads[0]["comments"].append(done)
+            with self.assertRaises(ValueError) as repeat:
+                sweep.main()
+            self.assertIn("nothing to publish", str(repeat.exception))
+            for changes in ({"lastEditedAt": at(9)}, {"isMinimized": True}):
+                with self.subTest(changes=changes), patch.dict(done, changes):
+                    self.assertEqual(sweep.main(), 0)
+            with patch.dict(done, {"body": f"{done['body']}\n{choices.recheck_line(11, newer['url'])}"}), \
+                    self.assertRaisesRegex(ValueError, "decision changed"):
+                sweep.main()
+            self.threads[0]["comments"].remove(done)
+            # An incomplete re-read stops visibly before any write (SC-003).
+            with patch.object(sweep, "fetch_threads", side_effect=sweep.HistoryIncomplete("partial page")):
+                self.assertEqual(sweep.main(), 1)
+            self.assertEqual(sweep.main(), 0)
+
+
+PR_URL = "https://github.com/octo/repo/pull/14"
+
+
+class LinkLineTest(unittest.TestCase):
+    """The link-line grammar (specs/283-direct-review-decisions/contracts/decision-rule.md#link-lines)."""
+
+    def links(self, body):
+        return choices.linked_decisions(body, PR_URL)
+
+    def test_each_line_names_one_decision(self):
+        inline = f"{PR_URL}#discussion_r905"
+        cases = {
+            "recheck": (f"Applied in x\n{choices.recheck_line(901, inline)}\nEvidence: passed", "E901", inline),
+            "handoff": (blocked(901, "discussion_r905"), "E901", inline),
+            "explained": (f"💬 **Explained** ([question]({inline})): because", "", inline),
+            "none": (f"Applied in x\n{choices.none_line(901)}", "E901", None),
+        }
+        for name, (body, entry, url) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.links(body),
+                                 choices.Links(entry, frozenset({url} if url else ()), False))
+        self.assertEqual(choices.none_line(901), "Decision E901: none")
+
+    def test_conflicting_lines_link_nothing(self):
+        cases = {
+            "two decisions": f"Decision E901: [decision]({PR_URL}#discussion_r905)\n"
+                             f"Decision E901: [decision]({PR_URL}#discussion_r906)",
+            "none and a decision": f"Decision E901: none\nDecision E901: [decision]({PR_URL}#discussion_r905)",
+            "two findings": f"Decision E901: [decision]({PR_URL}#discussion_r905)\n"
+                            f"Decision E902: [decision]({PR_URL}#discussion_r905)",
+            "malformed": "Decision E901: apply by someone",
+            "inline link to a PR comment": f"Decision E901: [decision]({PR_URL}#issuecomment-905)",
+            "handoff link to a PR comment": blocked(901, "issuecomment-4400"),
+            "former grouped line": f"Decision E901: apply by `maintainer` ([source]({PR_URL}#issuecomment-4400))",
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                self.assertTrue(self.links(body).conflict)
+
+    def test_wrong_pr_is_a_conflict(self):
+        for other in ("https://github.com/octo/repo/pull/15", "https://github.com/octo/other/pull/14",
+                      "https://github.com/octo/repo/pull/140"):
+            with self.subTest(other):
+                links = self.links(f"Applied in x\nDecision E901: [decision]({other}#discussion_r905)")
+                self.assertTrue(links.conflict)
+                self.assertEqual(links.decisions, frozenset({f"{other}#discussion_r905"}))
+        self.assertTrue(self.links(f"💬 **Explained** ([question](https://github.com/octo/repo/pull/15"
+                                   "#discussion_r905)): because").conflict)
+
+    def test_a_reply_without_a_link_line_is_legacy(self):
+        for body in ("Applied in abc1234.\nEvidence: passed at `abc1234def56`: tests",
+                     "Not applied: out of scope", "🙋 **Escalated:** Choose.\n**Recommended:** apply",
+                     f"See {PR_URL}#discussion_r905 and Decision E901 later", ""):
+            with self.subTest(body):
+                self.assertIsNone(self.links(body))
+
+
+OWNER = {"__typename": "User", "login": "owner"}
+FIX = "Applied in abc1234.\nEvidence: passed at `abc1234def56`: unit tests"
+
+
+def note(number, body, second, author=BOT, edited=None):
+    return {"databaseId": number, "url": f"{PR_URL}#discussion_r{number}", "body": body, "author": author,
+            "createdAt": at(second), "lastEditedAt": edited and at(edited), "isMinimized": False}
+
+
+def outcome(number, body, second, edited=None):
+    return note(number, body + FOOTER, second, edited=edited)
+
+
+def escalate(number, second, extra=""):
+    return outcome(number, "🙋 **Escalated:** Choose.\n**Recommended:** apply\n**Evidence:** line 4" + extra, second)
+
+
+def decide(number, text, second, login="owner", edited=None):
+    return note(number, text, second, {"__typename": "User", "login": login}, edited)
+
+
+def finding(root, *replies, resolved=False, edited=None):
+    copilot = {"__typename": "Bot", "login": "copilot-pull-request-reviewer"}
+    return {"id": f"PRRT_{root}", "isResolved": resolved, "isOutdated": False, "path": "example.py",
+            "comments": [note(root, "Null check missing", 1, copilot, edited), *replies]}
+
+
+def linked(root, number):
+    return choices.recheck_line(root, f"{PR_URL}#discussion_r{number}")
+
+
+class FindingStateTest(unittest.TestCase):
+    """The direct decision rule's synthetic matrix (specs/283-direct-review-decisions/contracts/decision-rule.md).
+    Each case compares the exact (E<root>, state, reason, decision URL) set, never totals."""
+
+    def setUp(self):
+        self.decides = lambda login: login in ("owner", "writer")
+
+    def observed(self, threads):
+        found = set()
+        for item in threads:
+            state = sweep.finding_state(item, self.decides)
+            found.add((state.entry, state.state, state.reason, state.decision.url if state.decision else None))
+        for resolved in (False, True):
+            self.check_readers([dict(t, isResolved=resolved) for t in threads])
+        return found
+
+    def check_readers(self, threads):
+        """Every Python reader reports exactly the findings and decisions the shared rule does."""
+        rule = {t["id"]: sweep.finding_state(t, self.decides) for t in threads}
+        escalated = {t["id"] for t in threads if any(sweep.ESCALATION.match(c["body"]) and not c.get("lastEditedAt")
+                                                  and not c.get("isMinimized") for c in t["comments"][1:])}
+        waiting = {key for key, s in rule.items() if s.state == "human"
+                   or (s.decision and s.decision.action == "explain" and key in escalated)}
+        open_threads = {t["id"] for t in threads if not t["isResolved"]}
+        self.assertEqual({t["id"] for t in threads if any(
+            "needs a human" in line for line in sweep.finding_actions([t], self.decides))}, waiting)
+        self.assertEqual(sweep.review_thread_counts(threads, self.decides),
+                         (len(open_threads | {key for key, s in rule.items() if s.state != "handled"}), sorted(waiting)))
+        self.assertEqual({t["id"] for t in sweep.undecided_resolutions(threads, self.decides)}, waiting - open_threads)
+        self.assertEqual({t["id"] for t in threads if sweep.waiting_since(t, self.decides)}, waiting)
+
+    def r(self, number):
+        return f"{PR_URL}#discussion_r{number}"
+
+    def test_lock_events_never_change_any_readers_states(self):
+        """SC-002: 0 or 1,000 unrelated, missing or reordered lock events give identical per-finding states,
+        and no reader makes a lock-history request to attribute a decision."""
+        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, f"{FIX}\n{linked(1, 3)}", 5)),
+                   finding(11, escalate(12, 2), decide(13, "triage: reject -- not needed", 4)),
+                   finding(21, escalate(22, 2)),
+                   finding(31, escalate(32, 2), decide(33, "triage: apply", 3), outcome(34, FIX, 5))]
+        locks = [{"event": "unlabeled" if i % 2 else "labeled", "id": i, "label": {"name": sweep.LOCK_LABEL},
+                  "created_at": f"2026-12-15T{i // 3600 % 24:02d}:{i // 60 % 60:02d}:{i % 60:02d}Z"} for i in range(1000)]
+        histories = {"none": [], "1,000 unrelated": locks, "missing": locks[1::2], "reordered": locks[::-1],
+                     "only a release": locks[1:2]}
+        graphql = Mock(side_effect=AssertionError("no timelineItems request"))
+        observed = {}
+        for name, timeline in histories.items():
+            with self.subTest(name), patch.object(sweep, "_review_head", return_value=HEAD), \
+                    patch.object(sweep, "fetch_timeline", return_value=timeline), \
+                    patch.object(sweep, "fetch_threads", return_value=[dict(t) for t in threads]), \
+                    patch.object(sweep, "_pr_nodes", graphql), \
+                    redirect_stdout(StringIO()) as out:
+                _, read = sweep.verified_review_history(REPO, PR["number"], self.decides, reader="gates")
+                report = json.loads(out.getvalue().removeprefix("Review history: "))
+                self.assertEqual((report["coverage"], report["labels"]), ("complete", "removed"))
+                states = {(s.entry, s.state, s.reason, s.decision.url if s.decision else None)
+                          for s in (sweep.finding_state(t, self.decides) for t in read)}
+                self.check_readers(read)
+                observed[name] = (states, sweep.review_thread_counts(read, self.decides))
+        self.assertEqual(observed["none"][0], {("E1", "handled", "", None), ("E11", "follow", "", self.r(13)),
+                                               ("E21", "human", "escalated", None),
+                                               ("E31", "human", "legacy", None)})
+        self.assertEqual(set(map(repr, observed.values())), {repr(observed["none"])})
+        graphql.assert_not_called()
+
+    def test_two_decisions_on_different_threads(self):
+        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                           outcome(4, f"{FIX}\n{linked(1, 3)}", 5)),
+                   finding(11, escalate(12, 2), decide(13, "triage: reject -- not needed", 4))]
+        self.assertEqual(self.observed(threads), {("E1", "handled", "", None),
+                                                  ("E11", "follow", "", self.r(13))})
+
+    def test_a_response_during_triage_stays_pending(self):
+        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                           decide(4, "triage: reject -- not needed", 4), outcome(5, f"{FIX}\n{linked(1, 3)}", 5))]
+        self.assertEqual(self.observed(threads), {("E1", "follow", "", self.r(4))})
+
+    def test_a_stale_decision_needs_a_human(self):
+        root_edited = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), edited=4)
+        escalation = escalate(12, 2)
+        escalation["lastEditedAt"] = at(4)
+        escalation_edited = finding(11, escalation, decide(13, "triage: apply", 3))
+        before = finding(21, escalate(22, 3), decide(23, "triage: apply", 4), edited=2)
+        self.assertEqual(self.observed([root_edited, escalation_edited, before]),
+                         {("E1", "human", "stale", None), ("E11", "human", "stale", None),
+                          ("E21", "follow", "", self.r(23))})
+
+    def test_only_trusted_escalations_open_a_new_occurrence(self):
+        # An escalation edited after D makes D stale (contract step 3); a minimized one is ignored.
+        for changes, expected in (({"lastEditedAt": at(6)}, ("human", "stale")),
+                                  ({"isMinimized": True}, ("handled", "")), ({}, ("human", "escalated"))):
+            with self.subTest(changes=changes):
+                item = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                               dict(escalate(4, 4, "\n" + choices.none_line(1)), **changes),
+                               outcome(5, f"{FIX}\n{linked(1, 3)}", 5))
+                self.assertEqual(self.observed([item]), {("E1", *expected, None)})
+        for changes in ({"lastEditedAt": at(3)}, {"isMinimized": True}):
+            with self.subTest(changes=changes):
+                invalid = dict(escalate(2, 2), **changes)
+                self.assertEqual(self.observed([finding(1, invalid)]), {("E1", "follow", "", None)})
+                self.assertEqual(self.observed([finding(1, invalid, decide(4, "triage: explain why", 4))]),
+                                 {("E1", "follow", "", self.r(4))})
+
+    def test_editing_the_escalation_a_decision_answered_still_makes_it_stale(self):
+        edited = dict(escalate(2, 2), lastEditedAt=at(6))
+        answered = finding(1, edited, decide(3, "triage: apply", 3),
+                           escalate(4, 4, "\n" + choices.none_line(1)))
+        superseded = finding(11, edited, escalate(13, 3), decide(14, "triage: apply", 4))
+        self.assertEqual(self.observed([answered, superseded]),
+                         {("E1", "human", "stale", None), ("E11", "follow", "", self.r(14))})
+
+    def test_a_decision_edited_after_its_outcome_needs_a_fresh_decision(self):
+        after = finding(1, escalate(2, 2), decide(3, "triage: apply", 3, edited=6),
+                        outcome(4, f"{FIX}\n{linked(1, 3)}", 5))
+        before = finding(11, escalate(12, 2), decide(13, "triage: apply", 3, edited=4),
+                         outcome(14, f"{FIX}\n{linked(11, 13)}", 5))
+        self.assertEqual(self.observed([after, before]), {("E1", "human", "edited", None),
+                                                          ("E11", "handled", "", None)})
+
+    def test_edit_removing_triage_syntax_does_not_restore_an_older_outcome(self):
+        after = finding(1, escalate(2, 2),
+                        decide(3, "triage: apply", 3), outcome(4, f"{FIX}\n{linked(1, 3)}", 4),
+                        decide(5, "No longer a triage command", 5, edited=7),
+                        outcome(6, f"Not applied: not needed.\n{linked(1, 5)}", 6))
+        self.assertEqual(self.observed([after]), {("E1", "human", "edited", None)})
+
+        after["comments"].append(decide(8, "triage: apply", 8))
+        self.assertEqual(self.observed([after]), {("E1", "follow", "", self.r(8))})
+
+    def test_an_edited_or_unauthorized_answer_never_clears_an_escalation(self):
+        edited = finding(1, escalate(2, 2), outcome(4, FIX, 4, edited=5))
+        minimized = outcome(14, FIX, 4)
+        minimized["isMinimized"] = True
+        hidden = finding(11, escalate(12, 2), minimized)
+        stranger = finding(21, escalate(22, 2), decide(23, "triage: apply", 3, login="stranger"),
+                           outcome(24, f"{FIX}\n{linked(21, 23)}", 4))
+        self.assertEqual(self.observed([edited, hidden, stranger]),
+                         {(key, "human", "escalated", None) for key in ("E1", "E11", "E21")})
+
+    def test_a_superseded_decisions_access_is_never_looked_up(self):
+        def decides(login):
+            self.assertEqual(login, "owner")
+            return True
+
+        item = finding(1, escalate(2, 2), decide(3, "triage: apply", 3, login="former"), decide(4, "triage: apply", 4))
+        self.assertEqual(sweep.finding_state(item, decides).decision.url, self.r(4))
+
+    def test_only_authorized_people_decide(self):
+        stranger = finding(1, escalate(2, 2), decide(3, "triage: apply", 3, login="stranger"))
+        bot = finding(11, escalate(12, 2), note(13, "triage: apply", 3, {"__typename": "Bot", "login": "owner"}))
+        minimized = decide(23, "triage: apply", 3)
+        minimized["isMinimized"] = True
+        hidden = finding(21, escalate(22, 2), minimized)
+        self.assertEqual(self.observed([stranger, bot, hidden]),
+                         {("E1", "human", "escalated", None), ("E11", "human", "escalated", None),
+                          ("E21", "human", "escalated", None)})
+
+    def test_inline_decision_permalink_must_name_its_own_comment_on_this_pr(self):
+        decision = decide(3, "triage: apply", 3)
+        self.assertEqual(sweep.finding_state(finding(1, decision), self.decides).decision.url, self.r(3))
+        for url in (self.r(4), self.r(3) + "x", self.r(3).replace("/pull/14", "/pull/15")):
+            with self.subTest(url=url), self.assertRaisesRegex(sweep.HistoryIncomplete, "invalid review comment"):
+                sweep.finding_state(finding(1, dict(decision, url=url)), self.decides)
+
+    def test_receipt_requires_complete_edit_and_minimization_metadata(self):
+        receipt = outcome(4, f"{FIX}\n{linked(1, 3)}", 4)
+        decision = decide(3, "triage: apply", 3)
+        invalid = (("lastEditedAt", False), ("isMinimized", None), ("lastEditedAt", "not a timestamp"))
+        for key, value in invalid:
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(sweep.HistoryIncomplete, "reply metadata"):
+                sweep.finding_state(finding(1, decision, dict(receipt, **{key: value})), self.decides)
+        for key in ("lastEditedAt", "isMinimized"):
+            with self.subTest(missing=key), self.assertRaisesRegex(sweep.HistoryIncomplete, "reply metadata"):
+                sweep.finding_state(finding(1, decision, {k: v for k, v in receipt.items() if k != key}), self.decides)
+        for changes in ({}, {"lastEditedAt": at(5)}, {"isMinimized": True}):
+            with self.subTest(changes=changes):
+                state = sweep.finding_state(finding(1, decision, dict(receipt, **changes)), self.decides)
+                self.assertEqual(state.state, "follow" if changes else "handled")
+
+    def test_a_link_to_another_pr_is_never_evidence(self):
+        other = "https://github.com/octo/repo/pull/15#discussion_r3"
+        wrong_link = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                             outcome(4, f"{FIX}\nDecision E1: [decision]({other})", 5))
+        self.assertEqual(self.observed([wrong_link]), {("E1", "human", "conflict", None)})
+
+    def test_superseded_and_reopened_findings(self):
+        superseded = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                             outcome(4, f"{FIX}\n{linked(1, 3)}", 4), decide(5, "triage: reject -- revert", 5))
+        reopened = finding(11, escalate(12, 2), decide(13, "triage: apply", 3),
+                           outcome(14, f"{FIX}\n{linked(11, 13)}", 4),
+                           escalate(15, 5, "\n" + choices.none_line(11)))
+        self.assertEqual(self.observed([superseded, reopened]),
+                         {("E1", "follow", "", self.r(5)), ("E11", "human", "escalated", None)})
+
+    def test_old_receipt_cannot_clear_an_escalation_between_decision_and_receipt(self):
+        inline = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                         escalate(4, 4, "\n" + choices.none_line(1)), outcome(5, f"{FIX}\n{linked(1, 3)}", 5))
+        self.assertEqual(self.observed([inline]), {("E1", "human", "escalated", None)})
+
+    def test_reopened_finding_without_an_outcome_does_not_inherit_the_decision(self):
+        reopened = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                           escalate(4, 4, "\n" + choices.none_line(1)))
+        first_escalation = finding(11, decide(13, "triage: apply", 3),
+                                   escalate(14, 4, "\n" + choices.none_line(11)))
+        newer = finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
+                        decide(24, "triage: reject -- not needed", 4), escalate(25, 5, "\n" + linked(21, 23)))
+        self.assertEqual(self.observed([reopened, first_escalation, newer]),
+                         {("E1", "human", "escalated", None), ("E11", "follow", "", self.r(13)),
+                          ("E21", "follow", "", self.r(24))})
+
+    def test_thread_resolution_is_never_a_decision_or_a_receipt(self):
+        escalated = finding(1, escalate(2, 2), resolved=True)
+        reject = finding(11, escalate(12, 2), decide(13, "triage: reject -- not needed", 3), resolved=True)
+        untouched = finding(21, resolved=True)
+        self.assertEqual(self.observed([escalated, reject, untouched]),
+                         {("E1", "human", "escalated", None), ("E11", "follow", "", self.r(13)),
+                          ("E21", "handled", "", None)})
+
+    def test_untriaged_open_finding_needs_triage(self):
+        self.assertEqual(self.observed([finding(1)]), {("E1", "follow", "", None)})
+
+    def precheck(self, threads):
+        pr = {"state": "open", "draft": False, "head": {"sha": HEAD, "repo": {"full_name": REPO}}}
+        with patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request"}, clear=True), \
+                patch.object(sweep, "gh_text", return_value=json.dumps(pr)), \
+                patch.object(sweep, "verified_review_history", return_value=([], threads)):
+            return sweep.triage_precheck(REPO, 14, self.decides)[0]
+
+    def publishable_review(self, thread):
+        """Whether publication accepts a review of an undecided thread the snapshot offered."""
+        guard = {"thread": thread["id"], "root": thread["comments"][0]["databaseId"], "resolved": thread["isResolved"],
+                 "head": HEAD, "branch": "feat", "revision": sweep.root_revision(thread["comments"][0]),
+                 "action": "review"}
+        pr = dict(PR, labels=[{"name": sweep.LOCK_LABEL}], head={"sha": HEAD, "ref": "feat", "repo": {"full_name": REPO}})
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp, "agent.json")
+            out.write_text(json.dumps({"items": []}), encoding="utf-8")
+            env = {"INLINE_GUARDS": json.dumps([guard]), "GH_AW_AGENT_OUTPUT": str(out)}
+            with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", ["sweep", "--verify-decisions"]), \
+                    patch.object(sweep, "fetch_pr", return_value=pr), \
+                    patch.object(sweep, "verified_review_history", return_value=([], [thread])), \
+                    patch.object(choices, "check_inline_outputs"):
+                try:
+                    sweep.validate_live_decisions(REPO, 14, self.decides)
+                except ValueError:
+                    return False
+        return True
+
+    def test_an_invalidated_reply_never_handles_an_undecided_open_finding(self):
+        """E5035500451/E5036920255: an open finding with no decision or escalation whose only triage reply was
+        edited or minimized still needs triage (follow(None)) in every reader, the pre-check and publication."""
+        def hidden(number, body):
+            reply = outcome(number, body, 4)
+            reply["isMinimized"] = True
+            return reply
+
+        invalid = [finding(1, outcome(4, FIX, 4, edited=5)), finding(11, hidden(14, FIX)),
+                   finding(21, outcome(24, f"{FIX}\n{choices.none_line(21)}", 4, edited=5)),
+                   finding(31, hidden(34, f"Not applied: not needed.\n{choices.none_line(31)}"))]
+        self.assertEqual(self.observed(invalid), {(f"E{k}", "follow", "", None) for k in (1, 11, 21, 31)})
+        for item in invalid:
+            with self.subTest(item["id"]):
+                self.assertTrue(self.precheck([item]))
+                self.assertTrue(self.publishable_review(item))
+        # Controls: a trusted reply handles the finding; a resolved thread with only invalid output is not pending.
+        trusted = finding(41, outcome(44, f"{FIX}\n{choices.none_line(41)}", 4))
+        resolved = finding(51, outcome(54, FIX, 4, edited=5), resolved=True)
+        self.assertEqual(self.observed([trusted]), {("E41", "handled", "", None)})
+        self.assertEqual(sweep.finding_state(resolved, self.decides).state, "handled")
+        self.assertFalse(self.precheck([trusted]))
+        self.assertFalse(self.publishable_review(trusted))
+
+    def test_only_an_explicit_none_link_answers_an_undecided_escalation(self):
+        """E5035434909: after an escalation with no valid decision, only a later trusted reply that states
+        `Decision E<root>: none` (and nothing else) clears it. An unlinked legacy reply keeps it blocking."""
+        legacy = finding(1, escalate(2, 2), outcome(4, FIX, 4))
+        legacy_reject = finding(11, escalate(12, 2), outcome(14, "Not applied: not needed.", 4))
+        linked_none = finding(21, escalate(22, 2), outcome(24, f"{FIX}\n{choices.none_line(21)}", 4))
+        other = finding(31, escalate(32, 2), outcome(34, f"{FIX}\n{choices.none_line(31)}\n{linked(31, 33)}", 4))
+        self.assertEqual(self.observed([legacy, legacy_reject, linked_none, other]),
+                         {("E1", "human", "escalated", None), ("E11", "human", "escalated", None),
+                          ("E21", "handled", "", None), ("E31", "human", "conflict", None)})
+        self.assertEqual(sweep.review_thread_counts([dict(legacy, isResolved=True)], self.decides), (1, ["PRRT_1"]))
+
+    def test_a_posted_outcome_on_an_open_thread_asks_for_manual_closure(self):
+        """E5036993994: a still-open thread whose verified outcome is posted keeps blocking and is listed once for
+        a maintainer to resolve. Triage doesn't repeat the reply and nothing closes it automatically."""
+        receipt = f"{FIX}\n{linked(1, 3)}"
+        open_done = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4))
+        undecided_done = finding(11, outcome(14, f"{FIX}\n{choices.none_line(11)}", 4))
+        closed = dict(open_done, id="PRRT_21", isResolved=True)
+        self.assertEqual(sweep.review_thread_counts([open_done, undecided_done, closed], self.decides), (2, []))
+        self.assertFalse(self.precheck([open_done, undecided_done]))
+        closure = (f"- [E{{0}}]({{1}}) · outcome posted ([reply]({{2}})): resolve the thread; triage won't "
+                   "repeat the reply.")
+        self.assertEqual(sweep.finding_actions([open_done, undecided_done, closed], self.decides),
+                         [closure.format(1, self.r(1), self.r(4)), closure.format(11, self.r(11), self.r(14))])
+        # A newer decision or an edited finding is evaluated afresh, never offered for closure.
+        newer = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4),
+                        decide(5, "triage: reject -- not needed", 5))
+        stale = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4), edited=6)
+        self.assertEqual(sweep.finding_actions([newer], self.decides), [])
+        self.assertIn("· needs a human (stale):", sweep.finding_actions([stale], self.decides)[0])
+        self.assertEqual(len(sweep.finding_actions([stale], self.decides)), 1)
+        self.assertIn("needs a human (stale)", sweep.finding_actions([stale], self.decides)[0])
+
+    def test_instructions_need_a_fix_or_a_reasoned_rejection(self):
+        acknowledged = finding(1, escalate(2, 2), decide(3, "triage: rename the helper", 3),
+                               outcome(4, f"Done.\n{linked(1, 3)}", 4))
+        fixed = finding(11, escalate(12, 2), decide(13, "triage: rename the helper", 3),
+                        outcome(14, f"{FIX}\n{linked(11, 13)}", 4))
+        declined = finding(21, escalate(22, 2), decide(23, "triage: rename the helper", 3),
+                           outcome(24, f"Not applied: the name is public API.\n{linked(21, 23)}", 4))
+        self.assertEqual(self.observed([acknowledged, fixed, declined]),
+                         {("E1", "human", "unproven", None), ("E11", "handled", "", None),
+                          ("E21", "handled", "", None)})
+
+    def test_an_apply_request_is_not_proof_of_a_fix(self):
+        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                           outcome(4, f"Applied in abc1234.\n{linked(1, 3)}", 4)),
+                   finding(11, escalate(12, 2), decide(13, "triage: reject -- no", 3),
+                           outcome(14, f"{FIX}\n{linked(11, 13)}", 4))]
+        self.assertEqual(self.observed(threads), {("E1", "follow", "", self.r(3)),
+                                                  ("E11", "human", "unproven", None)})
+
+    def test_an_unproven_apply_stays_pending_with_its_decision(self):
+        """US1 scenario 4: an apply linked by a reply without a verified fix keeps the same decision in
+        follow-through. A later linked reply with a fix handles it, and an edit to the decision after the
+        unproven reply still asks a person again (FR-007)."""
+        request = "Applied in abc1234."
+        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, f"{request}\n{linked(1, 3)}", 4)),
+                   finding(31, escalate(32, 2), decide(33, "triage: apply", 3),
+                           outcome(34, f"Done.\n{linked(31, 33)}", 4))]
+        self.assertEqual(self.observed(threads), {("E1", "follow", "", self.r(3)), ("E31", "follow", "", self.r(33))})
+
+        fixed = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, f"{request}\n{linked(1, 3)}", 4),
+                        outcome(5, f"{FIX}\n{linked(1, 3)}", 5))
+        self.assertEqual(self.observed([fixed]), {("E1", "handled", "", None)})
+
+        edited = finding(1, escalate(2, 2), decide(3, "triage: apply", 3, edited=5),
+                         outcome(4, f"{request}\n{linked(1, 3)}", 4))
+        newer = finding(11, escalate(12, 2), decide(13, "triage: apply", 3),
+                        outcome(14, f"{request}\n{linked(11, 13)}", 4), decide(15, "triage: reject -- not needed", 5))
+        reopened = finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
+                           outcome(24, f"{request}\n{linked(21, 23)}", 4),
+                           escalate(25, 5, "\n" + choices.none_line(21)))
+        self.assertEqual(self.observed([edited, newer, reopened]),
+                         {("E1", "human", "edited", None), ("E11", "follow", "", self.r(15)),
+                          ("E21", "human", "escalated", None)})
+
+    def test_an_answered_question_after_a_handoff_still_waits_on_a_person(self):
+        item = finding(11, escalate(12, 2), decide(77, "triage: apply", 3), outcome(14, blocked(11), 4),
+                       decide(15, "triage: explain why", 5),
+                       outcome(16, f"💬 **Explained** ([question]({self.r(15)})): because", 6))
+        self.assertEqual(self.observed([item]), {("E11", "human", "escalated", None)})
+
+    def test_repeat_delivery_changes_nothing(self):
+        receipt = f"{FIX}\n{linked(1, 3)}"
+        once = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4))
+        twice = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4),
+                        outcome(5, receipt, 5))
+        self.assertEqual(self.observed([once]), self.observed([twice]))
+        self.assertEqual(sweep.finding_state(twice, self.decides).receipt["databaseId"], 5)
+
+    def test_unlinked_replies_after_a_decision(self):
+        new_format = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
+                             outcome(4, f"{FIX}\n{choices.none_line(1)}", 4))
+        legacy = finding(11, escalate(12, 2), decide(13, "triage: apply", 3), outcome(14, FIX, 4))
+        legacy_linked = finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
+                                outcome(24, f"{FIX}\n{linked(21, 23)}", 4))
+        self.assertEqual(self.observed([new_format, legacy, legacy_linked]),
+                         {("E1", "follow", "", self.r(3)), ("E11", "human", "legacy", None),
+                          ("E21", "handled", "", None)})
+
+    def test_questions_return_to_whoever_waited(self):
+        answer = f"💬 **Explained** ([question]({self.r(3)})): because"
+        escalated = finding(1, escalate(2, 2), decide(3, "triage: explain why", 3), outcome(4, answer, 4))
+        answer = f"💬 **Explained** ([question]({self.r(13)})): because"
+        plain = finding(11, decide(13, "triage: explain why", 3), outcome(14, answer, 4))
+        waiting = finding(21, escalate(22, 2), decide(23, "triage: explain why", 3))
+        self.assertEqual(self.observed([escalated, plain, waiting]),
+                         {("E1", "human", "escalated", None), ("E11", "handled", "", None),
+                          ("E21", "follow", "", self.r(23))})
+
+    def test_inline_handoff_waits_on_a_person(self):
+        threads = [finding(11, escalate(12, 2), decide(77, "triage: apply", 3), outcome(14, blocked(11), 4))]
+        self.assertEqual(self.observed(threads), {("E11", "human", "handoff", None)})
+
+    def test_a_reply_that_cites_a_former_grouped_decision_keeps_blocking(self):
+        """Grouped decisions no longer exist, so a reply that carried one out clears nothing: the finding waits
+        on a person, resolved or not, until an inline decision is carried out."""
+        source = f"{PR_URL}#issuecomment-4400"
+        threads = [finding(1, escalate(2, 2),
+                           outcome(4, f"{FIX}\nDecision E1: apply by `owner` ([source]({source}))", 4), resolved=True),
+                   finding(11, escalate(12, 2), outcome(14, blocked(11, "issuecomment-4400"), 4))]
+        self.assertEqual(self.observed(threads), {("E1", "human", "conflict", None), ("E11", "human", "conflict", None)})
+        self.assertEqual(sweep.review_thread_counts(threads, self.decides), (2, ["PRRT_1", "PRRT_11"]))
+
+    def test_the_shared_read_binds_every_finding_to_the_requested_pr(self):
+        """E5037368721 (FR-001, FR-009): a root comment whose URL names another PR, repository or anchor stops the
+        read before any state, count or dispatch. The requested PR's own finding is the positive control."""
+        def read(item):
+            with patch.object(sweep, "_review_head", return_value=HEAD), \
+                    patch.object(sweep, "fetch_timeline", return_value=[]), \
+                    patch.object(sweep, "fetch_threads", return_value=[item]), redirect_stdout(StringIO()):
+                return sweep.verified_review_history(REPO, PR["number"], self.decides, reader="gates")[1]
+
+        self.assertEqual([t["id"] for t in read(finding(1, escalate(2, 2)))], ["PRRT_1"])
+        for name, url in {"other PR": "https://github.com/octo/repo/pull/15#discussion_r1",
+                          "other repository": "https://github.com/octo/other/pull/14#discussion_r1",
+                          "other anchor": f"{PR_URL}#discussion_r9", "issue comment": f"{PR_URL}#issuecomment-1"}.items():
+            item = finding(1, escalate(2, 2))
+            item["comments"][0]["url"] = url
+            with self.subTest(name), self.assertRaises(sweep.HistoryIncomplete):
+                read(item)
+
+    def test_an_incomplete_read_stops(self):
+        no_author = decide(3, "triage: apply", 3)
+        no_author["author"] = None
+        anonymous = outcome(4, FIX, 4)
+        anonymous["author"] = {}
+        no_url = finding(1)
+        del no_url["comments"][0]["url"]
+        for name, item in {"decision author": finding(1, escalate(2, 2), no_author),
+                           "triage author": finding(1, anonymous), "root URL": no_url,
+                           "no comments": dict(finding(1), comments=[]),
+                           "resolution": dict(finding(1), isResolved=None)}.items():
+            with self.subTest(name), self.assertRaises(sweep.HistoryIncomplete):
+                sweep.finding_state(item, self.decides)
+
+
+class LegacyFindingTest(unittest.TestCase):
+    """US3/FR-008: legacy findings resolve only through the existing link lines (Q2); any other unlinked
+    decision blocks with a link to the finding and exactly one action, never through blanket grandfathering."""
+
+    setUp, observed, check_readers, r = (FindingStateTest.setUp, FindingStateTest.observed,
+                                         FindingStateTest.check_readers, FindingStateTest.r)
+
+    def actions(self, threads):
+        return sweep.finding_actions(threads, self.decides)
+
+    def action(self, root, reason="legacy", resolved=False):
+        why = f"({reason})" + (", already resolved on GitHub but undecided" if resolved else "")
+        return (f"- [E{root}]({self.r(root)}) · needs a human {why}: reply `triage: <decision>` in the thread.")
+
+    def test_each_existing_link_line_resolves_the_finding_directly(self):
+        recheck = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, f"{FIX}\n{linked(1, 3)}", 4))
+        receipt = finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
+                          outcome(24, blocked(21, "discussion_r23"), 4))
+        self.assertEqual(self.observed([recheck, receipt]),
+                         {("E1", "handled", "", None), ("E21", "human", "handoff", None)})
+
+    def test_no_blanket_grandfathering(self):
+        """An outcome's kind, timing or a resolved thread never ties a legacy reply to its decision."""
+        cases = {"applied with evidence": ("triage: apply", FIX),
+                 "reasoned rejection": ("triage: reject -- not needed", "Not applied: out of scope"),
+                 "instructions": ("triage: use a guard clause", FIX),
+                 "plain note": ("triage: apply", "Done.")}
+        for name, (text, body) in cases.items():
+            for resolved in (False, True):
+                with self.subTest(name, resolved=resolved):
+                    item = finding(1, escalate(2, 2), decide(3, text, 3), outcome(4, body, 4), resolved=resolved)
+                    self.assertEqual(self.observed([item]), {("E1", "human", "legacy", None)})
+                    self.assertEqual(self.actions([item]), [self.action(1, resolved=resolved)])
+
+    def test_an_unlinked_legacy_decision_asks_for_exactly_one_action(self):
+        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, FIX, 4)),
+                   finding(11, escalate(12, 2), decide(13, "triage: apply", 3), outcome(14, FIX, 4)),
+                   finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
+                           outcome(24, f"{FIX}\n{linked(21, 23)}", 4), resolved=True)]
+        self.assertEqual(self.actions(threads), [self.action(1), self.action(11)])
+        # A non-legacy finding that waits on a person keeps its own entry and the same one action.
+        waiting = finding(31, escalate(32, 2))
+        self.assertEqual(self.actions([waiting]), [self.action(31, "escalated")])
+
+    def test_answering_one_legacy_finding_clears_only_that_finding(self):
+        """SC-004: a fresh decision, then a reply that links it, clears that finding and nothing else."""
+        def first(fresh=(), reply=()):
+            return finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, FIX, 4), *fresh, *reply)
+
+        other = finding(11, escalate(12, 2), decide(13, "triage: apply", 3), outcome(14, FIX, 4))
+        before = self.observed([first(), other])
+        self.assertEqual(before, {("E1", "human", "legacy", None), ("E11", "human", "legacy", None)})
+        fresh = [decide(5, "triage: apply", 5)]
+        self.assertEqual(self.observed([first(fresh), other]),
+                         {("E1", "follow", "", self.r(5)), ("E11", "human", "legacy", None)})
+        self.assertEqual(self.actions([first(fresh), other]), [self.action(11)])
+        done = [outcome(6, f"{FIX}\n{linked(1, 5)}", 6)]
+        self.assertEqual(self.observed([first(fresh, done), other]),
+                         {("E1", "handled", "", None), ("E11", "human", "legacy", None)})
+        self.assertEqual(self.actions([dict(first(fresh, done), isResolved=True), other]), [self.action(11)])
+        # Until a maintainer resolves its thread, the handled finding is listed for manual closure only (E5036993994).
+        self.assertEqual([line.split(" · ")[1].split(" (")[0] for line in self.actions([first(fresh, done), other])],
+                         ["outcome posted", "needs a human"])
+
+    def test_the_gates_summary_lists_each_blocking_finding_once(self):
+        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, FIX, 4)),
+                   finding(11, escalate(12, 2)), finding(21)]
+        with tempfile.TemporaryDirectory() as tmp:
+            summary, output = Path(tmp, "summary.md"), Path(tmp, "output")
+            env = {"GITHUB_REPOSITORY": REPO, "PR": "14", "GITHUB_STEP_SUMMARY": str(summary),
+                   "GITHUB_OUTPUT": str(output)}
+            with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", ["sweep", "--count-review-threads"]), \
+                    patch.object(sweep, "decision_checker", return_value=self.decides), \
+                    patch.object(sweep, "verified_review_history", return_value=([], threads)), \
+                    redirect_stdout(StringIO()) as out:
+                self.assertEqual(sweep.main(), 0)
+            self.assertEqual(summary.read_text(encoding="utf-8"),
+                             "### Review findings that need a person\n\n"
+                             f"{self.action(1)}\n{self.action(11, 'escalated')}\n")
+            self.assertIn("escalated_ids=PRRT_1,PRRT_11\n", output.read_text(encoding="utf-8"))
+            self.assertNotIn("discussion_r", out.getvalue())
