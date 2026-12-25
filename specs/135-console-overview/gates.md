@@ -52,3 +52,4 @@ on the human's behalf.
 - 2026-12-25 — implement session: T001-T003 (Phase 1)
 - 2026-12-25 — T001: the new cases failed before the change and pass after it; ci.py quick passes except test_start.py [link], which also fails on the unchanged base because Windows denies symlink creation here
 - 2026-12-25 — scope unchanged before T002: the diff holds only health_rows, its state values and tests
+- 2026-12-25 — T002: the new grid and time cases failed before the change; tests/browser/test_display.py passes (25)

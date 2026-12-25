@@ -12,7 +12,7 @@ check green. Paths are under `code/management/`; write each task's tests first.
   The Status page output stays the same.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
   passes; the new cases fail before the change.
-- [ ] T002 [US1] Give four-column grids one column at 768 px and below in
+- [X] T002 [US1] Give four-column grids one column at 768 px and below in
   `management_app/components/display.py`, and add the "time today, otherwise date"
   mode to `management_app/components/time_display.py` (FR-003, FR-005), extending
   `tests/browser/test_display.py`. Update the `card_grid` text in

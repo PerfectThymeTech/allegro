@@ -140,7 +140,8 @@ def card(
 
 def card_grid(*cards: rx.Component, columns: Literal[2, 3, 4] = 4) -> rx.Component:
     """Cap wide cards at the number of available columns after the grid collapses."""
-    narrow = 2 if columns == 4 else 1
+    single = {"grid_template_columns": "minmax(0, 1fr)", "--card-span": "1"}
+    pair = {"grid_template_columns": "repeat(2, minmax(0, 1fr))", "--card-span": "2"}
     return cast(
         rx.Component,
         rx.el.div(
@@ -150,10 +151,8 @@ def card_grid(*cards: rx.Component, columns: Literal[2, 3, 4] = 4) -> rx.Compone
             grid_template_columns=f"repeat({columns}, minmax(0, 1fr))",
             style={
                 "--card-span": "2",
-                "@media (max-width: 1180px)": {
-                    "grid_template_columns": f"repeat({narrow}, minmax(0, 1fr))",
-                    "--card-span": str(narrow),
-                },
+                "@media (max-width: 1180px)": pair if columns == 4 else single,
+                "@media (max-width: 768px)": single,
             },
         ),
     )
