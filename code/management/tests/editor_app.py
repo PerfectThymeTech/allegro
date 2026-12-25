@@ -58,6 +58,7 @@ from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
 from tests.gallery import gallery
@@ -247,13 +248,14 @@ if test_lab:
 
 
 @api.get("/_test/fault")
-async def fixture_fault(path: str, delay: float = 0, fail: bool = False):
-    if path not in {"/v2/configuration", "/v1/status"} or not 0 <= delay <= 10:
+async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
+    known = {"/v2/configuration", "/v1/status", "live-revision"}
+    if path not in known or not 0 <= delay <= 10:
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not fail:
+    if delay == 0 and not fail and not nothing:
         faults.pop(path, None)
     else:
-        faults[path] = {"delay": delay, "fail": float(fail)}
+        faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
     return {"faults": faults}
 
 
@@ -288,6 +290,25 @@ async def active_settings():
 api.state.test_console_services = ConsoleServices(
     guard=guard, test_role=test_role, active_settings=active_settings
 )
+
+
+async def overview_revision():
+    # The Overview reads in process, so the HTTP faults above cannot reach it.
+    fault = faults.get("live-revision", {})
+    await asyncio.sleep(fault.get("delay", 0))
+    if fault.get("fail"):
+        raise RuntimeError("fixture_failure")
+    publication = await repository.read_active()
+    if publication is None or not fault.get("nothing"):
+        return publication
+    disabled = [item | {"enabled": False} for item in publication[0]["communities"]]
+    return publication[0] | {"communities": disabled}, publication[1]
+
+
+if registry.v2:
+    api.state.overview_services = OverviewServices(
+        guard=guard, test_role=test_role, read_active=overview_revision
+    )
 
 
 class FixtureWorkload:

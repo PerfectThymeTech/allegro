@@ -19,7 +19,7 @@ check green. Paths are under `code/management/`; write each task's tests first.
   `docs/management-frontend.md`.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py test`
   passes with the grid and time cases.
-- [ ] T003 [US1] Add `management_app/components/service_health.py`,
+- [X] T003 [US1] Add `management_app/components/service_health.py`,
   `management_app/state/overview.py` and `management_app/pages/overview.py`, and
   bind them for v2 in `management_app/page_registry.py` (FR-001 to FR-005). The
   live revision comes from a role-checked reader wired in

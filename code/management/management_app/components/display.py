@@ -404,7 +404,10 @@ def row_group(
             "border": f"1px solid {var('line')}",
         }
     elif variant == "divided":
-        style["& > li:not(:last-child)"] = {"border_bottom": f"1px solid {var('line-soft')}"}
+        style["& > li:not(:last-child)"] = {
+            "padding_bottom": var("sp-8"),
+            "border_bottom": f"1px solid {var('line-soft')}",
+        }
     return cast(
         rx.Component,
         rx.el.ul(

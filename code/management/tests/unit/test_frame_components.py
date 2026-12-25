@@ -370,7 +370,7 @@ def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
     for entry in V2.pages:
         route = pages[entry.route.lstrip("/") or "index"]
         assert route.title == "Allegro Console"
-        assert (route.on_load is not None) == (entry.route != "/")
+        assert route.on_load is not None
         rendered = str(route.component().render())
         assert f'titleStem:"{entry.title}"' in rendered
         assert f'route:"{entry.route}"' in rendered

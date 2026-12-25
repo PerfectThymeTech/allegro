@@ -94,7 +94,7 @@ composes another registry.
 
 | Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
 |---|---|---|---|
-| Ungrouped | Overview `/` | Dashboard | — |
+| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | — |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | Channels `/channels` | Settings | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
@@ -123,6 +123,29 @@ groups and links. From 768 to 1180 px, focus or hover over a rail icon for its n
 The tenant hides before the environment and page on narrow screens. Open the account menu
 with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
 Escape closes the menu or profile and restores focus.
+
+### Overview
+
+The header names the live revision, says **Nothing is live yet** when no community is enabled,
+or says that the revision can't be read. The server reads it for editors and testers only and
+gives this page the revision number and whether anything is live, nothing else from the
+configuration.
+
+The **Service health** card (`components/service_health.py`) shows the same answer as the Status
+page as one row each for the conversation service, the text model and the voice model:
+
+| State | Meaning |
+|---|---|
+| Healthy | It answers, and any recorded call succeeded within the last 72 hours |
+| Idle | It answers, but the last call is at least 72 hours old |
+| Last call failed | It answers, but the most recent call failed |
+| Unreachable | It did not answer |
+| Not checked | The conversation service is unreachable, so the model was not asked |
+
+The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
+and offers **Retry**. The header and the card load separately, so one can fail without the other.
+
+### Activation
 
 The checked-in `int` environment remains unselected. Activation requires the environment
 owner's authorization and a matching [selector, display settings and fingerprint](environments.md#console-v2-display-settings).
@@ -528,7 +551,8 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the Settings page (`test_settings_page.py`),
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
+(`test_settings_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
