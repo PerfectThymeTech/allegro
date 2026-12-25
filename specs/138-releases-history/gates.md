@@ -1,7 +1,7 @@
 ---
 feature: 138-releases-history
 issue: 138
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -49,3 +49,5 @@ on the human's behalf.
 - 2026-12-25 — plan created or updated
 - 2026-12-25 — tasks created or updated
 - 2026-12-25 — analyze passed after 1 pass(es) on a4be2f6e with no findings; waiting for approval
+- 2026-12-25 — approved for implementation by @marvinbuss on a2bd6128 (design a4be2f6e): PR 321 comment 8075581994
+- 2026-12-25 — scope compared with issue 138 and the approved design: unchanged; implement session: T001-T006, all tasks in one local session as the maintainer's coordinator instructed

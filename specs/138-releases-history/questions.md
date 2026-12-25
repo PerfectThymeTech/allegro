@@ -2,7 +2,7 @@
 feature: 138-releases-history
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -21,3 +21,6 @@ Why it matters: implementation starts automatically once you approve.
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, approved by @marvinbuss for `a2bd6128` (design `a4be2f6e`) in
+[PR 321 comment 8075581994](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075581994).
