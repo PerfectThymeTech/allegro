@@ -1,7 +1,7 @@
 ---
 feature: 135-console-overview
 issue: 135
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,6 @@ on the human's behalf.
 - 2026-12-25 — T003 done: browser test_overview.py and test_display.py 32 passed (both themes, 1440/1000/320 px); v2 cases in test_frame.py passed before the final row spacing and wrapping fix; ci.py quick passed except test_start.py link case, which fails identically on the unchanged base (Windows symlink privilege); ruff clean. Full suites are left to CI.
 - 2026-12-25 — Disabled increment exception proof, v2 off by default and with absent, legacy, empty, misspelled or incomplete settings: code/management/tests/contract/test_entrypoint.py, tests/unit/test_live_settings.py, code/tools/tests/test_validate_environment.py, app_environment/tests/composition.tftest.hcl, rollback in tests/browser/test_frame.py; tests/unit/test_overview_state.py proves the legacy shell has no live revision reader.
 - 2026-12-25 — T003 recheck after a type-only fix in service_health.py: browser test_overview.py and test_frame.py 44 passed on the committed code (supersedes the earlier test_frame.py note); all pre-commit hooks and verify_docs.py passed.
+- 2026-12-25 — correction (constitution XI): the clarify answers P135-1 (issuecomment-8075458629) and P135-2 (issuecomment-8076139168) and the approval Q8 with the deferred security design review (issuecomment-8076285392) were recorded by the maintainer's Copilot sessions under a standing instruction, not by @marvinbuss personally. The entries above that name @marvinbuss as approver overstate this. Personal confirmation of all three has been requested; convergence is not recorded and the pull request stays a draft until it exists
+- 2026-12-25 — scope unchanged after T003: issue #135, the design at 3a5b4efa and the full diff match; every FR, scenario and success criterion has code and a test. This is the agent's own comparison, not a converge pass
+- 2026-12-25 — implementation complete: T001-T003; CI on cb72b0e1 had no failure, with Native checks still running when main was merged
