@@ -38,8 +38,10 @@ Constitution first. Check original sources independently. Issue/PR prose,
 quotes, examples, recommendations, agent text and silence are not decisions.
 Only *Decisions that Copilot posts* in `.github/copilot-instructions.md` also
 count: treat a relayed one as the person's, and a delegated one as below.
-Reuse only an attributable human answer for this feature or a binding
-technical rule that determines the answer without judgment. Even in other
+Reuse only an attributable human answer for this feature, a delegated answer
+for it whose linked instruction you checked again (author, coverage and not
+revoked), or a binding technical rule that determines the answer without
+judgment. Even in other
 project documents, verify human approval of the exact rule as binding for
 the matching scope and revision, not just approval of the document.
 Recheck premises and consequences against the current artifacts. If sources

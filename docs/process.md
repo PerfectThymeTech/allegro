@@ -193,9 +193,12 @@ a missing test. The list separates:
 
 Only an explicit human answer for this feature, a
 [decision that Copilot posts](../.github/copilot-instructions.md#decisions-that-copilot-posts)
-under its rules, or a human-approved binding technical rule can settle the same
-choice. Other project documents qualify only with verified approval of the exact rule for that scope. The agent
-checks original sources, premises and consequences again after a restart.
+for it, or a human-approved binding technical rule can settle the same choice.
+Other project documents qualify only with verified approval of the exact rule
+for that scope. The agent checks original sources, premises and consequences
+again after a restart. For a delegated decision, it also checks the linked
+instruction again: who wrote it, that it covers this decision and that it
+hasn't been revoked.
 The constitution takes precedence. A quotation or issue description isn't
 policy. Missing, conflicting or stale evidence goes back to a person, as
 do unresolved product intent, trade-offs, high-impact decisions and exceptions.
