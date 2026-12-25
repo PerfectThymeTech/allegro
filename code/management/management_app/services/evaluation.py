@@ -1,0 +1,216 @@
+"""Save and archive made-up callers, datasets and judges.
+
+Every operation checks the role before it reads. A refusal carries a fixed code and field names,
+never the submitted text. Results name the author of a version, but never show the user's ID.
+"""
+
+import asyncio
+import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
+from management_app.models.evaluation import (
+    ITEM_ID,
+    ITEM_LIMITS,
+    VERSION_BYTES,
+    Caller,
+    Content,
+    EvaluationRefused,
+    Kind,
+    case_count,
+    dump,
+    parse,
+    summary,
+)
+from management_app.services.configuration_validation import encoded
+from management_app.services.secret_detection import SecretDetector
+
+
+@dataclass(frozen=True, slots=True)
+class Actor:
+    key: str = field(repr=False)
+    name: str = field(repr=False)
+    editor: bool
+    tester: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ItemView:
+    id: str
+    kind: Kind
+    version: int
+    archived: bool
+    changed_at: datetime
+    author: str = field(repr=False)
+    cases: int
+    summary: dict[str, Any] = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    item: ItemView
+    # The change is stored, but its audit record isn't yet. The item's next change writes it first.
+    audit_pending: bool
+
+
+def _view(item: Item) -> ItemView:
+    return ItemView(
+        id=item.id,
+        kind=item.kind,
+        version=item.latest_version,
+        archived=item.archived,
+        changed_at=item.changed_at,
+        author=item.changed_by_name,
+        cases=item.cases,
+        summary=item.summary,
+    )
+
+
+def _fits(kind: Kind, item_id: str) -> bool:
+    return item_id.startswith(f"{kind}-") and re.fullmatch(ITEM_ID, item_id) is not None
+
+
+def _texts(value: object, path: str = "") -> Iterator[tuple[str, str]]:
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, dict | list):
+        children = value.items() if isinstance(value, dict) else enumerate(value)
+        for key, child in children:
+            yield from _texts(child, f"{path}.{key}" if path else str(key))
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class EvaluationService:
+    def __init__(
+        self,
+        store: EvaluationStore,
+        detector: SecretDetector,
+        *,
+        clock: Callable[[], datetime] = _now,
+    ) -> None:
+        self._store, self._detector, self._clock = store, detector, clock
+        # The item limits and a caller's judges span several documents.
+        self._changes = asyncio.Lock()
+
+    async def save(
+        self, actor: Actor, kind: Kind, item_id: str, content: object, expected_version: int
+    ) -> Change:
+        """Store the next version; `expected_version` 0 creates the item."""
+        self._require_editor(actor)
+        parsed = self._checked(kind, content)
+        async with self._changes:
+            if expected_version == 0 and _fits(kind, item_id):
+                if await self._store.item(item_id) is not None:
+                    raise EvaluationRefused("conflict")
+                etag = None
+            else:
+                current, etag = await self._current(kind, item_id)
+                if current.archived:
+                    raise EvaluationRefused("archived")
+                await self._ready_for_change(current, expected_version)
+            if isinstance(parsed, Caller):
+                await self._check_judges(parsed)
+            if etag is None and (await self._store.counts())[kind] >= ITEM_LIMITS[kind]:
+                raise EvaluationRefused("limit_reached")
+            moment, number = self._clock(), expected_version + 1
+            item = Item(
+                id=item_id,
+                kind=kind,
+                latest_version=number,
+                archived=False,
+                changed_at=moment,
+                changed_by=actor.key,
+                changed_by_name=actor.name,
+                cases=case_count(parsed),
+                summary=summary(parsed),
+            )
+            version = Version(
+                id=f"{item_id}-v{number}",
+                kind=kind,
+                item_id=item_id,
+                version=number,
+                created_at=moment,
+                created_by=actor.key,
+                created_by_name=actor.name,
+                cases=item.cases,
+                content=parsed,
+            )
+            return await self._commit(item, version, etag)
+
+    async def archive(
+        self, actor: Actor, kind: Kind, item_id: str, expected_version: int
+    ) -> Change:
+        """Hide the item for good; its versions stay readable."""
+        self._require_editor(actor)
+        async with self._changes:
+            current, etag = await self._current(kind, item_id)
+            if current.archived:
+                return Change(_view(current), await self._audit_pending(current))
+            await self._ready_for_change(current, expected_version)
+            item = current.model_copy(
+                update={
+                    "archived": True,
+                    "changed_at": self._clock(),
+                    "changed_by": actor.key,
+                    "changed_by_name": actor.name,
+                }
+            )
+            return await self._commit(item, None, etag)
+
+    @staticmethod
+    def _require_editor(actor: Actor) -> None:
+        if not actor.editor:
+            raise EvaluationRefused("forbidden")
+
+    def _checked(self, kind: Kind, content: object) -> Content:
+        parsed = parse(kind, content)
+        document = dump(parsed)
+        if len(encoded(document)) > VERSION_BYTES:
+            # Only the cases of a dataset can add up to this size.
+            raise EvaluationRefused("invalid", (("cases", "too_long"),))
+        secrets = tuple(
+            (path, "secret") for path, text in _texts(document) if self._detector.text(text, path)
+        )
+        if secrets:
+            raise EvaluationRefused("invalid", secrets)
+        return parsed
+
+    async def _current(self, kind: Kind, item_id: str) -> tuple[Item, str]:
+        found = await self._store.item(item_id) if _fits(kind, item_id) else None
+        if found is None:
+            raise EvaluationRefused("not_found")
+        return found
+
+    async def _ready_for_change(self, current: Item, expected_version: int) -> None:
+        if current.latest_version != expected_version:
+            raise EvaluationRefused("conflict")
+        if await self._audit_pending(current):
+            raise EvaluationRefused("audit_pending")
+
+    async def _audit_pending(self, item: Item) -> bool:
+        try:
+            await self._store.record(item)
+        except EvaluationRefused:
+            return True
+        return False
+
+    async def _check_judges(self, caller: Caller) -> None:
+        available = {item.id for item in await self._store.items("judge")}
+        missing = tuple(
+            (f"judges.{index}", "not_found")
+            for index, judge in enumerate(caller.judges)
+            if judge not in available
+        )
+        if missing:
+            raise EvaluationRefused("invalid", missing)
+
+    async def _commit(self, item: Item, version: Version | None, etag: str | None) -> Change:
+        if not await self._store.commit(item, version, etag):
+            raise EvaluationRefused("conflict")
+        return Change(_view(item), await self._audit_pending(item))

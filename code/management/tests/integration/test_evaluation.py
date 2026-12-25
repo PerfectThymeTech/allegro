@@ -2,17 +2,22 @@
 
 import asyncio
 import copy
-from datetime import UTC, datetime
+import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 import management_app.adapters.evaluation_store as store_module
 from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
 from management_app.models.evaluation import EvaluationRefused, case_count, dump, parse, summary
+from management_app.services import evaluation as service_module
+from management_app.services.evaluation import Actor, EvaluationService
 from tests.evaluation_double import (
     CALLER,
     DATASET,
+    HANDOVER_JUDGE,
     JUDGE,
+    JUDGE_ID,
     PRIVATE,
     AuditDouble,
     ControlDouble,
@@ -134,5 +139,219 @@ def test_an_invalid_stored_document_is_unavailable(document, changes):
         control.documents[identifier] |= changes
         with pytest.raises(EvaluationRefused, match="^unavailable$"):
             await (store.item(item.id) if document == "item" else store.version(item.id, 1))
+
+    asyncio.run(scenario())
+
+
+EDITOR = Actor(key="made-up-editor-id", name="Made-up Editor", editor=True, tester=False)
+TESTER = Actor(key="made-up-tester-id", name="Made-up Tester", editor=False, tester=True)
+NOBODY = Actor(key="made-up-user-id", name="Made-up User", editor=False, tester=False)
+KINDS = [("caller", CALLER), ("dataset", DATASET), ("judge", JUDGE)]
+
+
+class Fixture:
+    def __init__(self, detector):
+        self.control, self.audit, self.now = ControlDouble(), AuditDouble(), NOW
+        self.service = EvaluationService(
+            EvaluationStore(self.control, self.audit), detector, clock=self.clock
+        )
+
+    def clock(self):
+        self.now += timedelta(minutes=1)
+        return self.now
+
+    async def judge(self):
+        return await self.service.save(EDITOR, "judge", JUDGE_ID, JUDGE, 0)
+
+    async def refused(self, code, operation, problems=()):
+        """The call is refused with this code and changes no item."""
+        before = copy.deepcopy(self.control.documents)
+        with pytest.raises(EvaluationRefused, match=f"^{code}$") as caught:
+            await operation
+        assert caught.value.problems == problems
+        assert self.control.documents == before
+
+
+@pytest.fixture
+def evaluation(validator):
+    return Fixture(validator.detector)
+
+
+@pytest.mark.parametrize(("kind", "content"), KINDS)
+def test_an_editor_saves_changes_and_archives_an_item(evaluation, kind, content):
+    item_id, service = ITEM_IDS[kind], evaluation.service
+
+    async def scenario():
+        await evaluation.judge()
+        evaluation.audit.documents.clear()
+        first = await service.save(EDITOR, kind, item_id, content, 0)
+        assert (first.item.version, first.item.archived, first.audit_pending) == (1, False, False)
+        original = copy.deepcopy(evaluation.control.documents[f"{item_id}-v1"])
+        second = await service.save(EDITOR, kind, item_id, content | {"name": "Changed"}, 1)
+        assert second.item.version == 2 and second.item.summary["name"] == "Changed"
+        await evaluation.refused("conflict", service.save(EDITOR, kind, item_id, content, 1))
+        await evaluation.refused("conflict", service.archive(EDITOR, kind, item_id, 1))
+        archived = await service.archive(EDITOR, kind, item_id, 2)
+        assert archived.item.archived and archived.item.version == 2
+        await evaluation.refused("archived", service.save(EDITOR, kind, item_id, content, 2))
+        assert await service.archive(EDITOR, kind, item_id, 2) == archived
+        assert evaluation.control.documents[f"{item_id}-v1"] == original
+        assert f"{item_id}-v3" not in evaluation.control.documents
+
+        records = list(evaluation.audit.documents.values())
+        assert [(record["action"], record["version"]) for record in records] == [
+            ("create", 1),
+            ("save", 2),
+            ("archive", 2),
+        ]
+        assert records[0] == {
+            "id": f"{item_id}-v1",
+            "recordType": "evaluation-audit-v1",
+            "dayBucket": "2026-12-25",
+            "action": "create",
+            "kind": kind,
+            "itemId": item_id,
+            "version": 1,
+            "actorId": EDITOR.key,
+            "timestamp": first.item.changed_at.isoformat(),
+        }
+        assert EDITOR.name not in json.dumps(records)
+
+    asyncio.run(scenario())
+
+
+def test_only_one_of_two_saves_from_the_same_version_succeeds(evaluation):
+    async def scenario():
+        await evaluation.judge()
+        results = await asyncio.gather(
+            *(
+                evaluation.service.save(EDITOR, "judge", JUDGE_ID, JUDGE | {"name": name}, 1)
+                for name in ("First", "Second")
+            ),
+            return_exceptions=True,
+        )
+        assert results[0].item.version == 2
+        assert isinstance(results[1], EvaluationRefused) and results[1].code == "conflict"
+        await evaluation.refused("conflict", evaluation.judge())
+
+    asyncio.run(scenario())
+
+
+def test_a_change_needs_an_existing_item_and_an_id_of_its_kind(evaluation):
+    service = evaluation.service
+
+    async def scenario():
+        await evaluation.refused("not_found", service.save(EDITOR, "judge", JUDGE_ID, JUDGE, 1))
+        await evaluation.refused("not_found", service.archive(EDITOR, "judge", JUDGE_ID, 1))
+        await evaluation.refused("not_found", service.save(EDITOR, "dataset", JUDGE_ID, DATASET, 0))
+        for unusable in (PRIVATE, "judge-made-up", JUDGE_ID + "\n"):
+            await evaluation.refused("not_found", service.save(EDITOR, "judge", unusable, JUDGE, 0))
+
+    asyncio.run(scenario())
+
+
+def test_the_limit_counts_only_items_that_are_not_archived(evaluation, monkeypatch):
+    monkeypatch.setitem(service_module.ITEM_LIMITS, "judge", 2)
+    ids = [f"judge-{number:032x}" for number in range(1, 5)]
+
+    async def scenario():
+        service = evaluation.service
+        for item_id in ids[:2]:
+            await service.save(EDITOR, "judge", item_id, JUDGE, 0)
+        await evaluation.refused("limit_reached", service.save(EDITOR, "judge", ids[2], JUDGE, 0))
+        await service.save(EDITOR, "judge", ids[0], JUDGE, 1)
+        await service.save(EDITOR, "dataset", ITEM_IDS["dataset"], DATASET, 0)
+        await service.archive(EDITOR, "judge", ids[0], 2)
+        await service.save(EDITOR, "judge", ids[2], JUDGE, 0)
+        await evaluation.refused("limit_reached", service.save(EDITOR, "judge", ids[3], JUDGE, 0))
+
+    asyncio.run(scenario())
+
+
+def test_content_that_is_too_large_secret_or_invalid_is_refused_without_its_value(evaluation):
+    case = DATASET["cases"][0]
+    secret = "https://made-up-user:" + PRIVATE + "@example.invalid/resource"
+    large = [case | {"turns": ["é" * 2048] * 2} for _ in range(123)]
+    refusals = [
+        (DATASET | {"cases": large}, ("cases", "too_long")),
+        (DATASET | {"cases": [case | {"turns": [secret]}]}, ("cases.0.turns.0", "secret")),
+        (DATASET | {"name": PRIVATE * 9}, ("name", "too_long")),
+        (DATASET | {"madeUp": False}, ("madeUp", "not_allowed")),
+    ]
+
+    async def scenario():
+        save, item_id = evaluation.service.save, ITEM_IDS["dataset"]
+        for content, problem in refusals:
+            operation = save(EDITOR, "dataset", item_id, content, 0)
+            await evaluation.refused("invalid", operation, (problem,))
+        assert not evaluation.control.calls and not evaluation.audit.calls
+        await save(EDITOR, "dataset", item_id, DATASET | {"cases": large[:115]}, 0)
+
+    asyncio.run(scenario())
+
+
+def test_a_caller_needs_judges_that_exist_and_are_not_archived(evaluation):
+    other = f"judge-{2:032x}"
+    caller = CALLER | {"judges": [JUDGE_ID, other]}
+    missing = (("judges.1", "not_found"),)
+
+    async def scenario():
+        service, item_id = evaluation.service, ITEM_IDS["caller"]
+        await evaluation.judge()
+        create = service.save(EDITOR, "caller", item_id, caller, 0)
+        await evaluation.refused("invalid", create, missing)
+        await service.save(EDITOR, "judge", other, HANDOVER_JUDGE, 0)
+        await service.save(EDITOR, "caller", item_id, caller, 0)
+        await service.archive(EDITOR, "judge", other, 1)
+        change = service.save(EDITOR, "caller", item_id, caller, 1)
+        await evaluation.refused("invalid", change, missing)
+        await service.save(EDITOR, "caller", item_id, CALLER, 1)
+
+    asyncio.run(scenario())
+
+
+def test_a_missing_audit_record_is_written_before_the_next_change(evaluation):
+    async def scenario():
+        service, audit = evaluation.service, evaluation.audit
+        audit.failing = True
+        assert (await evaluation.judge()).audit_pending
+        change = service.save(EDITOR, "judge", JUDGE_ID, JUDGE, 1)
+        await evaluation.refused("audit_pending", change)
+        await evaluation.refused("audit_pending", service.archive(EDITOR, "judge", JUDGE_ID, 1))
+        audit.failing = False
+        assert not (await service.save(EDITOR, "judge", JUDGE_ID, JUDGE, 1)).audit_pending
+        assert [record["action"] for record in audit.documents.values()] == ["create", "save"]
+
+        # The first try writes the record of the save, which exists; only the last one fails.
+        calls = len(audit.calls)
+        original = audit.create_item
+
+        async def fail_archive(*, body, retry_write):
+            audit.failing = body["action"] == "archive"
+            return await original(body=body, retry_write=retry_write)
+
+        audit.create_item = fail_archive
+        assert (await service.archive(EDITOR, "judge", JUDGE_ID, 2)).audit_pending
+        assert (await service.archive(EDITOR, "judge", JUDGE_ID, 2)).audit_pending
+        audit.create_item, audit.failing = original, False
+        assert not (await service.archive(EDITOR, "judge", JUDGE_ID, 2)).audit_pending
+        assert [record["action"] for record in audit.documents.values()][2:] == ["archive"]
+        assert len(audit.calls) == calls + 4
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("actor", [TESTER, NOBODY])
+def test_only_an_editor_changes_items(evaluation, actor):
+    async def scenario():
+        await evaluation.judge()
+        evaluation.control.calls.clear()
+        evaluation.audit.calls.clear()
+        save = evaluation.service.save(actor, "judge", JUDGE_ID, JUDGE, 1)
+        await evaluation.refused("forbidden", save)
+        await evaluation.refused(
+            "forbidden", evaluation.service.archive(actor, "judge", JUDGE_ID, 1)
+        )
+        assert not evaluation.control.calls and not evaluation.audit.calls
 
     asyncio.run(scenario())

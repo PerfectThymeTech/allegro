@@ -24,7 +24,7 @@ commands run in `code/management`; each must pass. Record results in ledger hist
   `code/management/tests/unit/test_azure_clients.py`: every version reads back unchanged, a stale
   ETag changes nothing, and a timeout or an invalid stored document gives the fixed code `unavailable`.
   Check: `uv run --locked pytest tests/integration/test_evaluation.py tests/unit/test_azure_clients.py`.
-- [ ] T003 [US1] Add `save` and `archive` with the order of a change from the plan in
+- [X] T003 [US1] Add `save` and `archive` with the order of a change from the plan in
   `code/management/management_app/services/evaluation.py`, with tests in
   `code/management/tests/integration/test_evaluation.py` (FR-001, FR-002, FR-004 to FR-007, FR-010):
   save, change and archive each kind; two saves from one version; a repeated create; limits on items
