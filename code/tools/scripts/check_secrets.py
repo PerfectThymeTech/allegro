@@ -27,7 +27,54 @@ GH_AW_VERIFICATION_LINE = (
     r"^\s*(?=.*needs\.activation\.outputs\.[s]ecret_verification_result == 'failed')"
     rf"""(?:if: "always\(\) && \({_CONDITION}\)\n?"|{_CONDITION}(?: \|\|)?\)?)$"""
 )
-EXCLUDED_LINES = (REVIEWED_FINGERPRINT_LINE, GH_AW_SECRET_NAMES_LINE, GH_AW_VERIFICATION_LINE)
+# Evidence that `gates.py log` writes to `specs/<feature>/gates.md` as one line of JSON. An excluded
+# line skips every detector, so these patterns describe the whole line: commit SHAs and digests only
+# under their own keys, and text that can't hold a value the scan would report. An unusual but
+# harmless line is still reported.
+_SHA = r'"[0-9a-f]{40}"'
+_SNAPSHOT = r'"snapshot:[0-9a-f]{64}"'
+_RUN_URL = r"https://github\.com/PerfectThymeTech/allegro/(?:actions/runs|pull)/\d+(?!\w)"
+_SOURCE_ID = r"(?<![A-Za-z0-9])(?:FR|SC|US|AC|T)-?\d{1,3}(?![A-Za-z0-9])"
+# Not in the text: 20 letters and digits in a row, shorter runs that mix capitals and digits,
+# IP addresses, Slack, Artifactory and GitLab tokens, and private key headers.
+_VALUE = (
+    r"[A-Za-z0-9]{20}|(?=[A-Za-z0-9]{11}|[\w+/-]{16})(?=[\w+/-]{0,60}[A-Z])(?=[\w+/-]{0,60}\d)"
+    r"|(?:\d+\.){3}|xox|AKC|AP[0-9A-F][A-Za-z0-9]{8}|gl[a-z]{2,5}-[\w-]{20}|PRIVATE KEY"
+)
+# No quotes, `=`, `@` or escapes, except typographic characters and the apostrophe in "owner's".
+_TEXT = (
+    rf'"(?![0-9A-Fa-f]{{8,}}")(?:{_RUN_URL}|{_SOURCE_ID}'
+    rf"|(?!{_VALUE})[A-Za-z0-9 .,;:!?()\[\]/#+_%*<>&-]"
+    r"""|\\u2[01][0-9a-f]{2}|(?<=[a-z])'(?:s|t|re|ve|ll)(?=[ .,;:)]))++\""""
+)
+SCOPE_EVIDENCE_LINE = (
+    r"^- \d{4}-\d\d-\d\d \S{1,3} (?:reassessment|reproduction|regression) \{(?:"
+    rf'"(?:approval|revision)": ?{_SHA}|"(?:snapshot|revision)": ?{_SNAPSHOT}'
+    r'|"(?:changes|requirement|test|expected|actual|result|kind|reference|authority|value|fact)"'
+    rf": ?{_TEXT}"
+    r'|"[A-Za-z]{4,13}": ?\{|"repair": ?(?:true|false)|"source": ?null|\}|, ?)++$'
+)
+# The finished pass also records its inputs as bare digests, and keys that name checks and sources.
+_INPUT = (
+    r'"(?:spec|plan|tasks|constitution|implementation|tests|config)":'
+    r'"(?:[0-9a-f]{40}|[0-9a-f]{64})"'
+)
+FINAL_EVIDENCE_LINE = (
+    r"^- \d{4}-\d\d-\d\d \S{1,3} final-reassessment \{(?:"
+    rf'"(?:approval|head|base|tree)":{_SHA}|"snapshot":{_SNAPSHOT}'
+    rf'|"inputs":\{{{_INPUT}(?:,{_INPUT}){{6}}\}}'
+    r'|"(?:type|changes|operation|purpose|feature|environment|scope|outcome|reference)"'
+    rf":{_TEXT}"
+    r'|"(?:ordinal|run|attempt|pass)":(?:\d+|null)'
+    rf"|{_TEXT}(?::(?=[\[{{]))?|[\[\]{{}},])++$"
+)
+EXCLUDED_LINES = (
+    REVIEWED_FINGERPRINT_LINE,
+    GH_AW_SECRET_NAMES_LINE,
+    GH_AW_VERIFICATION_LINE,
+    SCOPE_EVIDENCE_LINE,
+    FINAL_EVIDENCE_LINE,
+)
 
 
 def main() -> int:

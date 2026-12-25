@@ -1522,6 +1522,125 @@ def test_only_compiled_workflow_secret_names_and_check_are_exempt(tmp_path: Path
         assert key_id not in result.stdout + result.stderr
 
 
+def scope_evidence(text: str = "Adds an owner's draft to T001-T013 (/draft/v1); no data.") -> str:
+    """A `reassessment` line as `gates.py log` writes it."""
+    record = {
+        "approval": secrets.token_hex(20),
+        "changes": "Compared the plan approved at 8b45fce3 with the branch \u2014 unchanged.",
+        "scope": {
+            "repair": True,
+            "expected": "Count one ID once",
+            "source": {
+                "kind": "spec",
+                "revision": secrets.token_hex(20),
+                "reference": "specs/001-count/spec.md#fr-001",
+                "authority": "Approved count requirement",
+            },
+            "impact": {"data": {"value": "no", "fact": text}},
+        },
+        "snapshot": f"snapshot:{secrets.token_hex(32)}",
+    }
+    return f"- 2026-12-25 \u2014 reassessment {json.dumps(record, separators=(',', ':'))}"
+
+
+def observation_evidence(text: str = "Counted twice", separators: tuple = (", ", ": ")) -> str:
+    record = {
+        "requirement": "specs/001-count/spec.md#FR-001",
+        "test": "code/backend/tests/unit/test_count.py::TestCount.test_once",
+        "revision": secrets.token_hex(20),
+        "expected": "Count one ID once",
+        "actual": text,
+        "result": "fail",
+    }
+    return f"- 2026-12-25 \u2014 reproduction {json.dumps(record, separators=separators)}"
+
+
+def final_evidence(text: str = "python3 -m unittest", key: str = "inputs") -> str:
+    """The shape that tooling/tests/test_gates.py builds and `gates.py log` completes."""
+    names = ("spec", "plan", "tasks", "constitution", "implementation", "tests", "config")
+    snapshot = {
+        "feature": "129-per-user-drafts",
+        **{name: secrets.token_hex(20) for name in ("approval", "head", "base", "tree")},
+        key: {name: secrets.token_hex(32) for name in names},
+    }
+    run = "https://github.com/PerfectThymeTech/allegro/actions/runs/12345678901"
+    remote = {"environment": "pr_head", "run": 12345678901, "attempt": 1}
+    record = {
+        "type": "full",
+        "changes": f"Compared FR-001/FR-002 with the final diff, see {run}.",
+        "request": {
+            "operation": "assess",
+            "selection": {
+                "purpose": "final",
+                "snapshot": snapshot,
+                "sources": {"tasks": ["T001"], "tests": ["test:FR-001-keyboard-save"]},
+                "inventory": {"US1/AC1": {"inputs": ["code/app.py"], "checks": ["unit tests"]}},
+            },
+            "checked": ["FR-001", "US1/AC1"],
+            "gaps": [],
+            "results": {"unit tests": {**remote, "snapshot": snapshot, "reference": text}},
+        },
+        "approval": secrets.token_hex(20),
+        "snapshot": f"snapshot:{secrets.token_hex(32)}",
+        "pass": 1,
+    }
+    return f"- 2026-12-25 \u2014 final-reassessment {json.dumps(record, separators=(',', ':'))}"
+
+
+def test_gate_evidence_lines_are_exempt(tmp_path: Path) -> None:
+    ledger = tmp_path / "gates.md"
+    lines = (
+        scope_evidence(),
+        observation_evidence(),
+        observation_evidence(separators=(",", ":")).replace("test_once", "test_once[a-1]"),
+        final_evidence(),
+    )
+    ledger.write_text("## History\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    result = invoke("check_secrets.py", str(ledger))
+    assert result.returncode == 0, result.stderr
+
+
+def test_secrets_in_or_next_to_gate_evidence_are_reported(tmp_path: Path) -> None:
+    values = []
+
+    def value(kind: str = "digest") -> str:
+        # The scan reports a repeated value only once, so every line gets its own.
+        candidates = {
+            "digest": secrets.token_hex(32),
+            "token": "ghp" + "_" + secrets.token_hex(18),
+            "key_id": "AKIA"
+            + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(16)),
+        }
+        values.append(candidates[kind])
+        return values[-1]
+
+    lines = []
+    for evidence in (scope_evidence, observation_evidence, final_evidence):
+        body = evidence()[:-1]
+        lines += [
+            evidence(value("key_id")),
+            evidence(f"Used {value('key_id')}."),
+            evidence(f"Used {value('token')}."),
+            evidence(value()),
+            f'{body}}} "{value()}"',
+            f'{body},"signing_value":"{value()}"}}',
+            f'{body},"pass' + f'word":"{value()}"}}',
+            f'{body},"approval":"{value()}"}}',
+            f'signing_value = "{value()}"',
+        ]
+    # Bare digests count only as the inputs of a finished pass, not elsewhere or in other entries.
+    lines.append(final_evidence(key="outputs"))
+    lines.append(final_evidence().replace("final-reassessment", "reassessment"))
+    ledger = tmp_path / "gates.md"
+    # Every other line is valid evidence, which must not hide its neighbor.
+    ledger.write_text("".join(f"{line}\n{scope_evidence()}\n" for line in lines), encoding="utf-8")
+    result = invoke("check_secrets.py", str(ledger))
+    assert result.returncode == 1
+    reported = {int(line.rsplit(":", 2)[1]) for line in result.stderr.splitlines()}
+    assert reported == set(range(1, 2 * len(lines), 2))
+    assert not any(value in result.stdout + result.stderr for value in values)
+
+
 def test_workflow_has_unprivileged_native_jobs() -> None:
     import re
 
