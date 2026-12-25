@@ -127,9 +127,9 @@ Escape closes the menu or profile and restores focus.
 ### Overview
 
 The header names the live revision, says **Nothing is live yet** when no community is enabled,
-or says that the revision can't be read. The server reads it for editors and testers only and
-gives this page the revision number and whether anything is live, nothing else from the
-configuration.
+or says that the revision can't be read. Neither Overview read starts until the session allows
+the page. Only editors and testers get the revision number and whether anything is live;
+the server sends no other configuration data to this page.
 
 The **Service health** card (`components/service_health.py`) shows the same answer as the Status
 page as one row each for the conversation service, the text model and the voice model:

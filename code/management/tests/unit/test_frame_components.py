@@ -370,7 +370,10 @@ def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
     for entry in V2.pages:
         route = pages[entry.route.lstrip("/") or "index"]
         assert route.title == "Allegro Console"
-        assert route.on_load is not None
+        if entry.id == "overview":
+            assert route.on_load is None, "Overview reads must not start before the access gate"
+        else:
+            assert route.on_load is not None
         rendered = str(route.component().render())
         assert f'titleStem:"{entry.title}"' in rendered
         assert f'route:"{entry.route}"' in rendered
@@ -378,6 +381,32 @@ def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
         rendered = str(pages[alias.lstrip("/")].component().render())
         assert "CallerRedirect" in rendered and f'to:"{target}"' in rendered
         assert "CallerSessionProbe" not in rendered
+
+
+def test_overview_reads_run_in_the_allowed_content_mount_effect():
+    import re
+
+    from reflex.compiler.compiler import compile_memo_components, compile_page
+    from reflex_base.components.memo import MEMOS
+
+    from management_app.management_app import export_app
+    from management_app.page_registry import V2
+    from management_app.pages.overview import overview_content
+
+    home = export_app(registry=V2)._unevaluated_pages["index"].component()
+    _, route = compile_page("index", home)
+    assert re.search(
+        r'jsx\(CallerSessionGate,\{page:"overview",when:"allowed"\},jsx\(OverviewContent_\w+',
+        route,
+    )
+
+    modules, _ = compile_memo_components(
+        definition for definition in MEMOS.values() if definition.fn is overview_content.__wrapped__
+    )
+    ((_, content),) = modules
+    for event in ("overview_state.load", "status_state.load"):
+        assert event not in route
+        assert re.search(r"useEffect\(\(\) => \{\s*\(\(\.\.\.args\).*" + re.escape(event), content)
 
 
 def test_candidate_groups_and_overview_cards_follow_the_registry():
