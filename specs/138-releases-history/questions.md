@@ -24,3 +24,9 @@ Why it matters: implementation starts automatically once you approve.
 
 **Answer:** A, approved by @marvinbuss for `a2bd6128` (design `a4be2f6e`) in
 [PR 321 comment 8075581994](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075581994).
+
+That comment, and the [clarify answers P138-C1](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075359439),
+were first posted by Copilot sessions. @marvinbuss was then shown the exact
+text for P138-C1 and Q5 and approved it. Copilot posted his
+[confirmation](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8077642168)
+on his instruction.
