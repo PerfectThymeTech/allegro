@@ -190,6 +190,11 @@ def build_failure_category(log: Path | ChildOutput) -> str:
     except OSError:
         return "diagnostic_unavailable"
     diagnostic = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", diagnostic)
+    # Reflex wraps its console output, so its messages can span lines.
+    joined = " ".join(diagnostic.split())
+    if "failed to download bun" in joined:
+        status = re.search(r"(?:(?:client|server) error '|returned error: )([1-5]\d\d)\b", joined)
+        return "bun_download_failed:" + (f"http_{status[1]}" if status else "no_http_status")
     categories = (
         (
             "browser_sandbox_unavailable",
@@ -721,7 +726,11 @@ def management(
                     phase = command[1] if command[0] == "-m" else "initialization"
                     if phase == "pytest":
                         raise SystemExit(f"management_pytest_failed:{pytest_summary(log)}")
-                    raise RuntimeError(f"management_{phase}_failed:{build_failure_category(log)}")
+                    category = build_failure_category(log)
+                    if category == "unclassified":
+                        metadata = json.dumps(build_failure_metadata(log), separators=(",", ":"))
+                        category += f":{metadata}"
+                    raise RuntimeError(f"management_{phase}_failed:{category}")
 
 
 def prepare_local() -> None:
