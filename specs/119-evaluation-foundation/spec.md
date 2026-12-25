@@ -33,6 +33,23 @@
 
 Acceptance scenarios: new cases for saving versions, refused saves, roles, archiving and the missing setting, listed under the user stories below.
 
+## Clarifications
+
+### Session 2026-12-25
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply the
+recommended option. No person answered these questions one by one.
+
+- Q: Which judge types does the storage know? → A: A judge that asks a model,
+  and the two rule-based checks of #131: *Correct handover* and *Tool use*. #131 needs them. (agent decision Q1)
+- Q: What happens when a change is stored but its audit record isn't? → A: The
+  change stays and the result says that the record is pending. The next change of the
+  item writes the missing record first. Publishing works in a similar way today. (agent decision Q2)
+- Q: Must the judges of a caller exist when it is saved? → A: Yes, and they
+  must not be archived. A missing judge would leave conversations without a score. (agent decision Q3)
+- Q: Can an archived item be restored? → A: No. No page asks for it, and a new item can
+  start from an old version. (agent decision Q4)
+
 ## User Scenarios & Testing
 
 An **item** is a simulated caller, a dataset or a judge.
@@ -94,9 +111,13 @@ evaluation setting.
 
 ### Edge Cases
 
-- If storage doesn't answer in time, the operation fails with a fixed code. A
-  retry of a save that did succeed is reported as a conflict, not saved twice.
-- If the audit store fails after a save, the save stays (see Clarifications).
+- If storage doesn't answer in time, the operation fails with a fixed code. Trying
+  a create or save again after it did succeed is reported as a conflict, never
+  stored twice.
+- If the audit store fails after a change, the change stays and the result says
+  that its record is pending. If the record still can't be written at the next
+  change of the item, that change is refused. Archiving an archived item again
+  changes nothing and writes a missing record.
 - An item that doesn't exist gives a fixed "not found" code.
 
 ## Requirements
@@ -123,6 +144,7 @@ evaluation setting.
   and it is set in no environment.
 - **FR-009**: `docs/architecture.md` describes the module and no longer
   announces a separate evaluation service.
+- **FR-010**: A caller can only be saved with judges that exist and aren't archived.
 
 ### Key Entities
 
@@ -133,8 +155,12 @@ characters, unless a row says otherwise.
 | --- | --- | --- |
 | Caller | Name, summary, channel (voice, text or both), instructions, persona (language and accent, background, mood, interruptions), limits, success criteria, judges | 200 callers; instructions 4,096 bytes; 1 to 10 minutes; 1 to 50 turns; 1 to 10 criteria; at least one judge |
 | Dataset | Name, source (synthetic, simulated callers, chats), intended use (quality gate, judges, exploratory), made-up or real, text cases | 100 datasets; 200 cases per version |
-| Case | Name, scenario tag, channel, text turns, expected outcome (text and optional expected agent) | 1 to 50 turns of 4,096 bytes |
+| Case | Name, scenario tag, channel, text turns, expected outcome (text of 1,000 characters and optional expected agent) | 1 to 50 turns of 4,096 bytes |
 | Judge | Name, type, scale (pass or fail, 1 to 5), rubric, model name, what it reads (transcript, trace, case), where it applies (datasets, callers or both), channels, gate switch, gate threshold, "unsure verdicts go to people" switch | 50 judges; rubric 8 KiB; threshold 80 to 100 % |
+
+A judge is one of three types. *Model judge* uses a rubric and a model name.
+*Correct handover* has a highest number of handovers (0 to 10) instead, and *Tool
+use* has a fixed rule. Neither has a rubric or a model.
 
 One version has at most 1 MB. Archived items don't count towards the limits.
 
@@ -150,7 +176,10 @@ One version has at most 1 MB. Archived items don't count towards the limits.
 ## Assumptions
 
 - The app runs as one instance, as Terraform enforces today, so the number of items is checked inside the app.
-- Archiving can't be undone, and nothing is deleted. No page asks for either.
+- Nothing is deleted.
+- Names don't have to be unique.
+- A caller points to judges, not to judge versions. A run (#126) records the versions it used. If
+  a judge is archived later, the caller stays readable, and its next save must drop that judge.
 - Audio cases and real personal data come with #318, ratings by people with
   #157, runs with #126 and running judges with #139. Whether a model judge may
   block a release is the rule of #131 and #157. Access rights and switching on belong to #273.

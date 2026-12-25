@@ -2,8 +2,8 @@
 feature: 119-evaluation-foundation
 issue: 119
 awaiting: agent
-clarify: pending
-clarify_rounds: 0
+clarify: passed
+clarify_rounds: 2
 plan: pending
 tasks: pending
 analyze: pending
@@ -42,3 +42,6 @@ on the human's behalf.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-25 — clarify round 1: Q1-Q4 decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), recommended option A each; no person answered them individually
+- 2026-12-25 — clarify round 2: clean full rescan; a repeated create or archive and unique names now stated as edge cases and assumptions
