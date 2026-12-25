@@ -41,7 +41,8 @@ PAGE_CSS = f"""
   border-bottom: 1px solid {var("line")}; }}
 .studio-messages:empty {{ display: none; }}
 .studio-body {{ position: relative; flex: 1; min-height: 0; display: flex; }}
-.studio-body > .studio-canvas {{ flex: 1; }}
+.studio-background {{ flex: 1; min-width: 0; display: flex; }}
+.studio-background > .studio-canvas {{ flex: 1; }}
 .studio-outline {{ width: 240px; flex: none; overflow-y: auto; padding: 14px 12px;
   border-right: 1px solid {var("line")}; background: {var("surface")}; }}
 .studio-outline li {{ list-style: none; overflow-wrap: anywhere; }}
@@ -195,16 +196,19 @@ def studio_content() -> rx.Component:
                     rx.fragment(
                         rx.el.div(*message_lines(), class_name="studio-messages"),
                         rx.el.div(
-                            rx.cond(
-                                StudioState.outline_open,
-                                rx.el.div(outline(), class_name="studio-outline"),
-                            ),
-                            StudioCanvas.create(
-                                nodes=StudioState.studio_nodes,
-                                edges=StudioState.studio_paths,
-                                actor=Editor.actor_ref,
-                                on_link=Editor.link,
-                                on_pick=Editor.pick,
+                            rx.el.div(
+                                rx.cond(
+                                    StudioState.outline_open,
+                                    rx.el.div(outline(), class_name="studio-outline"),
+                                ),
+                                StudioCanvas.create(
+                                    nodes=StudioState.studio_nodes,
+                                    edges=StudioState.studio_paths,
+                                    actor=Editor.actor_ref,
+                                    on_link=Editor.link,
+                                    on_pick=Editor.pick,
+                                ),
+                                class_name="studio-background",
                             ),
                             _inspector(),
                             class_name="studio-body",

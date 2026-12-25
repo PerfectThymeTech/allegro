@@ -478,8 +478,9 @@ The Routing badge counts enabled, routable communities with a usable entry agent
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
 below that it is a drawer that opens for a selection or with **Add and tools**. The drawer takes
-the focus, and Esc or **Close inspector** returns it to the control that opened it. Every group and
-card is focusable, and Enter or Space opens its settings.
+the focus and pauses interaction with the canvas and outline, while the studio bar remains
+available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
+group and card is focusable, and Enter or Space opens its settings.
 
 ## Settings Page
 

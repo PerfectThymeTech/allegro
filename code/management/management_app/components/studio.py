@@ -211,27 +211,39 @@ function CallerStudioCanvas({nodes, edges, actor, onLink, onPick}) {
 """
 
 INSPECTOR_CODE = """
+const studioDrawerQuery = "(max-width: 959px)";
 function CallerStudioInspector({open, selection, onClose, children}) {
     const panel = useRef(null), opener = useRef(null), before = useRef(false);
     const shown = !!open;
-    const isDrawer = () => window.matchMedia("(max-width: 959px)").matches;
     useEffect(() => {
+        const inspector = panel.current;
+        const background = inspector.parentElement.querySelector(".studio-background");
+        const drawer = window.matchMedia(studioDrawerQuery);
+        const syncDrawer = () => {
+            if (shown && drawer.matches) inspector.focus();
+            background.inert = shown && drawer.matches;
+        };
         const active = document.activeElement;
-        const outside = active !== document.body && !panel.current.contains(active);
-        if (shown) {
-            if (outside) opener.current = active;
-            if (isDrawer()) panel.current.focus();
-        } else if (before.current && !outside) {
-            const back = opener.current && opener.current.isConnected ? opener.current
-                : document.querySelector(".studio-canvas");
+        const outside = active !== document.body && !inspector.contains(active);
+        if (shown && outside) opener.current = active;
+        syncDrawer();
+        if (!shown && before.current && !outside) {
+            const back = opener.current?.isConnected ? opener.current
+                : background.querySelector(".studio-canvas");
             if (back) back.focus();
         }
         before.current = shown;
+        drawer.addEventListener("change", syncDrawer);
+        return () => {
+            drawer.removeEventListener("change", syncDrawer);
+            background.inert = false;
+        };
     }, [shown, selection]);
     useEffect(() => {
         if (!shown) return;
         const close = event => {
-            if (event.key !== "Escape" || event.defaultPrevented || !isDrawer() ||
+            if (event.key !== "Escape" || event.defaultPrevented ||
+                !window.matchMedia(studioDrawerQuery).matches ||
                 event.target.closest("[role=dialog], [role=alertdialog]")) return;
             // Leaving a field sends its pending text before the panel closes.
             panel.current.focus();

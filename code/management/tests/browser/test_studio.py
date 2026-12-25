@@ -8,6 +8,7 @@ from playwright.sync_api import Browser, Locator, Page, expect
 from tests.browser.test_configuration_editor import (
     api_client,
     draw_link,
+    keyboard_reach,
     node,
     outline,
     publish,
@@ -224,3 +225,27 @@ def test_the_drawer_offers_adding_and_tools_without_a_selection(studio: Page):
     panel.get_by_role("button", name="Close inspector", exact=True).click()
     expect(panel).to_be_hidden()
     expect(opener).to_be_focused()
+
+
+def test_phone_drawer_keeps_keyboard_focus_out_of_the_covered_canvas_and_outline(studio: Page):
+    studio.set_viewport_size({"width": 360, "height": 800})
+    show_outline(studio)
+    opener = outline(studio, "Alpha entry (Custom)")
+    keyboard_reach(studio, opener)
+    studio.keyboard.press("Enter")
+    panel = inspector(studio)
+    expect(panel).to_be_focused()
+
+    back = studio.get_by_role("button", name="Reload configuration", exact=True)
+    studio.keyboard.press("Shift+Tab")
+    expect(back).to_be_focused()
+    keyboard_reach(studio, back)
+    close = panel.get_by_role("button", name="Close inspector", exact=True)
+    studio.keyboard.press("Tab")
+    expect(close).to_be_focused()
+    keyboard_reach(studio, close)
+
+    studio.keyboard.press("Escape")
+    expect(panel).to_be_hidden()
+    expect(opener).to_be_focused()
+    keyboard_reach(studio, opener)
