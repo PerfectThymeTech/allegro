@@ -806,7 +806,7 @@ def frame(
     current = next((entry for entry in registry.pages if entry.id == page), None)
     if current is None:
         raise ValueError("unknown_page")
-    review = None
+    review: tuple[rx.Component, ...] = ()
     revision = None
     if personal and registry.v2:
         from management_app.components.draft_review import review_panel, triggers
@@ -814,7 +814,7 @@ def frame(
 
         draft, publish = triggers(page)
         slots = replace(slots, draft=draft, publish=publish)
-        review = review_panel(page)
+        review = (review_panel(page),)
         revision = DraftState.revision
     chrome = (
         (_shell_sidebar(registry, page, revision), _shell_header(current, slots))
@@ -850,7 +850,7 @@ def frame(
                 rx.box(
                     *chrome,
                     rx.el.main(
-                        review,
+                        *review,
                         LeaveNotice.create(),
                         gate(
                             "role_required",
