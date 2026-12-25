@@ -39,6 +39,34 @@ flowchart LR
   Recovery -->|Committed metadata only| Audit
 ```
 
+## Planning evidence
+
+Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interface, data, access, security, privacy", "required": ["spec", "ledger", "scope", "expected outcome", "visual decision", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "flow", "layout", "reading order", "accessible use", "contract", "compatibility", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery", "diagram", "diagram index", "tasks", "current scope"]}
+
+Rationale: high-risk because drafts add access, private data and an interaction; the synthetic-only composition keeps every one of those effects out of shipped entry points. Checked against constitution 8.0.0.
+
+Checks: the targeted draft, persistence, recovery, accessibility and disabled-parity tests plus one full converge pass now; live qualification and the three domain reviews wait for [#298](https://github.com/PerfectThymeTech/allegro/issues/298), before activation.
+
+Flow: open a page, resume the saved draft, save or undo changes, open the review dialog, apply any required update, then publish ([user stories](spec.md#user-scenarios--testing-mandatory)).
+
+Layout: the shell header shows the provisional draft pill and **Review and publish**; both open one small dialog, and the editors show change markers beside the changed fields.
+
+Reading order: status pill, then **Review and publish**; inside the dialog the summary, warnings and blockers, any required update, then the publish action.
+
+Accessible use: both controls and the dialog work by keyboard with visible names, focus returns to the opener, and markers use text as well as color (FR-006).
+
+Impact: only the synthetic test host gains the journey, records and recovery task; shipped routes, permissions, retention and stored data are unchanged.
+
+Rollout: merge with drafts not composed in any shipped entry point; activation is separate work that needs its own approval and [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+
+Success and failure checks: CI must pass the draft suites and the disabled-parity matrix; a failure of either, or any `teardown_pending` or `teardown_unknown` that a test did not declare, blocks the merge.
+
+Recovery: revert the merge; nothing is stored outside disposable partitions, so no migration or cleanup follows. [Teardown and rollback](#teardown-and-rollback) covers the recovery task alone.
+
+Diagram: the [component flow above](#technical-context) shows the owner path, publication and synthetic-only recovery.
+
+Diagram index: plan.md, Technical Context, "Editors to draft service, partition, publication, audit and recovery".
+
 ## Constitution Check
 
 **Enhanced (v7 X):** prompts and settings become durable sensitive management

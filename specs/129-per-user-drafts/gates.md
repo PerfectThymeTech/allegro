@@ -2,9 +2,9 @@
 feature: 129-per-user-drafts
 issue: 129
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 4
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 7

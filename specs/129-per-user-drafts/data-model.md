@@ -4,6 +4,10 @@ All records are server-owned. Use versioned types and disjoint IDs in the
 synthetic management partition only. Reject unknown types, scope mismatches,
 duplicate keys, secrets, invalid shapes and oversized operations before commit.
 
+Integrity: every draft mutation checks the owner version, entitlement and publication marker, then commits the draft and its receipt in one conditional batch, so a refused operation writes nothing.
+
+Transition: absent, saved, updated against live, then published or discarded; no existing record is migrated, because the types exist only in new disposable partitions.
+
 | Record | Fields and invariants |
 | --- | --- |
 | Draft | One deterministic key per environment, tenant and stable actor ID. Store immutable base revision ID and active ETag at capture, editable graph including conversation settings, target stamps, created time, absolute expiry and item ETag. Never use a display name, tab or email as the key. |

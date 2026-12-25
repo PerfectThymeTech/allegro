@@ -9,6 +9,8 @@ session binding and CSRF for writes. Deny testers, runtime and peer access.
 Use private no-store responses. On revocation invalidate open views and
 in-flight responses, without deleting persisted work.
 
+Compatibility: additive and internal; no deployed route registers `/draft/v1`, and the existing configuration API, `If-Match` rules and publication responses keep their shape.
+
 | Operation | Input | Owner-only result |
 | --- | --- | --- |
 | `GET /draft/v1` | No selector | Saved view or live when absent, opaque owner version, exact live ETag, base, live number + 1, differences and update requirement |
