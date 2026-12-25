@@ -1,0 +1,150 @@
+"""Agent Studio at `/studio` in the v2 console: the canvas with the settings beside it.
+
+The page fills the window below the top bar. The studio bar holds the status and the actions, the
+outline opens at the left of the canvas and the inspector shows the settings of the selected
+item, or "Add a community" and Tools when nothing is selected. All panels, rules and events are
+those of the legacy page (`community_agent.py`).
+"""
+
+from typing import cast
+
+import reflex as rx
+
+from management_app.components.configuration_graph import ConfigurationLeaveGuard, Interval
+from management_app.components.frame import page_content
+from management_app.components.studio import CANVAS_CSS, StudioCanvas
+from management_app.pages.community_agent import (
+    NOTICE_SECONDS,
+    OUTLINE_CSS,
+    add_community_form,
+    draft_status,
+    message_lines,
+    outline,
+    publish_actions,
+    settings_panel,
+)
+from management_app.pages.tools import tools
+from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.theme import var
+
+PAGE_CSS = f"""
+#caller-content:has(.studio-page) {{ display: flex; flex-direction: column;
+  height: calc(100dvh - {var("top-h")}); }}
+.studio-page {{ flex: 1; min-height: 0; display: flex; flex-direction: column; }}
+.studio-page > .rt-Box {{ flex: 1; min-height: 0; display: flex; flex-direction: column; }}
+.studio-bar {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 8px 16px; border-bottom: 1px solid {var("line")}; background: {var("surface")}; }}
+.studio-bar > [role="status"] {{ flex: 1; min-width: 0; }}
+.studio-messages {{ display: grid; gap: 6px; padding: 8px 16px; max-height: 30%; overflow: auto;
+  border-bottom: 1px solid {var("line")}; }}
+.studio-messages:empty {{ display: none; }}
+.studio-body {{ position: relative; flex: 1; min-height: 0; display: flex; }}
+.studio-body > .studio-canvas {{ flex: 1; }}
+.studio-outline {{ width: 240px; flex: none; overflow-y: auto; padding: 14px 12px;
+  border-right: 1px solid {var("line")}; background: {var("surface")}; }}
+.studio-outline li {{ list-style: none; overflow-wrap: anywhere; }}
+.studio-inspector {{ box-sizing: border-box; width: 400px; flex: none; overflow-y: auto;
+  padding: 14px 16px 24px; border-left: 1px solid {var("line")}; background: {var("surface")};
+  overflow-wrap: anywhere; }}
+.studio-inspector > header {{ display: flex; align-items: center; justify-content: space-between;
+  min-height: 34px; margin-bottom: 8px; }}
+.studio-inspector form, .studio-inspector .rt-Grid {{
+  grid-template-columns: minmax(0, 1fr) !important; }}
+@media (max-width: 1199px) {{ .studio-inspector {{ width: 340px; }} }}
+"""
+
+
+class StudioState(rx.State):
+    """Which side panels of this tab are open."""
+
+    outline_open: bool = False
+
+    @rx.event
+    def toggle_outline(self) -> None:
+        self.outline_open = not self.outline_open
+
+
+def _bar() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.heading("Agent Studio", size="5"),
+            draft_status(),
+            rx.button(
+                rx.icon("list-tree", size=16),
+                "Outline",
+                variant="outline",
+                aria_expanded=StudioState.outline_open,
+                on_click=StudioState.toggle_outline,
+            ),
+            *publish_actions(),
+            class_name="studio-bar",
+        ),
+    )
+
+
+def _inspector() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.aside(
+            rx.el.header(
+                rx.heading("Inspector", size="3"),
+                rx.cond(
+                    Editor.selection_kind != "",
+                    rx.icon_button(
+                        rx.icon("x", size=16),
+                        aria_label="Close inspector",
+                        title="Close inspector",
+                        variant="ghost",
+                        on_click=Editor.close_community,
+                    ),
+                ),
+            ),
+            rx.cond(
+                Editor.selection_kind != "",
+                settings_panel(),
+                rx.vstack(add_community_form(), tools(), width="100%", spacing="5"),
+            ),
+            aria_label="Inspector",
+            class_name="studio-inspector",
+        ),
+    )
+
+
+def studio_content() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.style(CANVAS_CSS + PAGE_CSS + OUTLINE_CSS),
+            ConfigurationLeaveGuard.create(dirty=Editor.dirty),
+            Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
+            _bar(),
+            page_content(
+                loading=cast(rx.Var[bool], Editor.loading),
+                error=rx.cond(Editor.authorized, "", Editor.error),
+                on_retry=Editor.load,
+                content=rx.cond(
+                    Editor.authorized,
+                    rx.fragment(
+                        rx.el.div(*message_lines(), class_name="studio-messages"),
+                        rx.el.div(
+                            rx.cond(
+                                StudioState.outline_open,
+                                rx.el.div(outline(), class_name="studio-outline"),
+                            ),
+                            StudioCanvas.create(
+                                nodes=Editor.graph_nodes,
+                                edges=Editor.studio_paths,
+                                actor=Editor.actor_ref,
+                                on_link=Editor.link,
+                                on_pick=Editor.pick,
+                            ),
+                            _inspector(),
+                            class_name="studio-body",
+                        ),
+                    ),
+                ),
+            ),
+            class_name="studio-page",
+        ),
+    )

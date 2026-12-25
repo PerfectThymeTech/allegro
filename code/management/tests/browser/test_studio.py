@@ -1,0 +1,168 @@
+"""Agent Studio of the v2 console in a real browser against an owned test host."""
+
+import re
+
+import pytest
+from playwright.sync_api import Browser, Locator, Page, expect
+
+from tests.browser.test_configuration_editor import (
+    api_client,
+    draw_link,
+    node,
+    outline,
+    publish,
+    publish_graph,
+    refused,
+    status,
+)
+from tests.browser.test_frame import DISPLAY, signed_in
+from tests.conftest import capability_graph_document
+
+pytestmark = pytest.mark.browser
+
+EDITOR = "studio-one"
+FIELDS = ["request_summary", "transfer_reason"]
+
+
+def studio_graph() -> dict:
+    """Every edge kind and, once gamma is enabled in the draft, every item state."""
+    graph = capability_graph_document()
+    graph["schemaVersion"] = "2.3.0"
+    alpha, beta = graph["agents"][3:5]
+    alpha |= {"name": "Alpha entry", "voiceAddition": "Speak slowly", "textAddition": ""}
+    beta["name"] = "Beta entry"
+    plain = {**beta, "enabled": False}
+    graph["agents"] += [
+        {**plain, "agentId": "agent-peer", "name": "Peer", "communityId": "community-alpha"},
+        {**plain, "agentId": "agent-gamma", "name": "Gamma", "communityId": "community-gamma"},
+    ]
+    graph["communities"][1]["routable"] = False
+    graph["communities"].append(
+        {
+            **graph["communities"][0],
+            "communityId": "community-gamma",
+            "name": "gamma",
+            "entryAgentId": "agent-gamma",
+            "enabled": False,
+        }
+    )
+    graph["relationships"] = [
+        {
+            "relationshipId": "alpha-peer",
+            "sourceAgentId": "agent-alpha",
+            "targetAgentId": "agent-peer",
+            "allowedContextFields": FIELDS,
+        }
+    ]
+    graph["communityConnections"] = [
+        {
+            "connectionId": "alpha-gamma",
+            "sourceCommunityId": "community-alpha",
+            "targetCommunityId": "community-gamma",
+            "allowedContextFields": FIELDS,
+        }
+    ]
+    return graph
+
+
+@pytest.fixture(scope="module")
+def studio_host(editor_host_factory):
+    with editor_host_factory(
+        graph=studio_graph(), identities=(EDITOR,), mode="local", shell_v2=DISPLAY
+    ) as host:
+        yield host
+
+
+@pytest.fixture
+def studio(browser: Browser, studio_host):
+    publish_graph(studio_host, studio_graph(), EDITOR)
+    context, page = signed_in(browser, studio_host, user=EDITOR, target="/studio")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    yield page
+    context.close()
+
+
+def inspector(page: Page) -> Locator:
+    return page.get_by_role("complementary", name="Inspector", exact=True)
+
+
+def show_outline(page: Page) -> None:
+    page.get_by_role("button", name="Outline", exact=True).click()
+
+
+def test_items_and_paths_are_told_apart_by_text_icon_or_line(studio: Page):
+    show_outline(studio)
+    outline(studio, "gamma (Custom)").click()
+    expect(node(studio, "c-community-gamma")).to_contain_text("Disabled")
+    expect(inspector(studio).get_by_test_id("community-settings")).to_be_visible()
+    inspector(studio).get_by_label("Enabled", exact=True).click()
+    for identifier, text in (
+        ("c-default-routing", "Default"),
+        ("c-community-beta", "Unreachable"),
+        ("c-community-gamma", "Invalid"),
+    ):
+        expect(node(studio, identifier)).to_contain_text(text)
+    for identifier, name in (
+        ("c-default-routing", "Routing, default community, 1 agent, routes to 2 communities"),
+        ("c-community-alpha", "alpha, community, 2 agents"),
+        ("a-agent-alpha", "Alpha entry, agent, entry agent, voice addition, 1 tool"),
+        ("a-agent-peer", "Peer, agent, disabled"),
+    ):
+        expect(node(studio, identifier)).to_have_attribute("aria-label", name)
+    lines = {}
+    for kind in ("fixed", "routing", "connection", "handover", "goodbye"):
+        path = studio.locator(f'.react-flow__edge[data-id^="{kind}-"] .react-flow__edge-path').first
+        expect(path).to_be_attached()
+        lines[kind] = path.evaluate(
+            "element => [getComputedStyle(element).strokeDasharray,"
+            " getComputedStyle(element).strokeWidth].join()"
+        )
+    assert len(set(lines.values())) == len(lines), lines
+
+
+def test_selecting_editing_and_publishing_beside_the_canvas(studio: Page, studio_host):
+    panel = inspector(studio)
+    expect(panel.get_by_text("Add a community", exact=True)).to_be_visible()
+    expect(panel.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
+    node(studio, "a-agent-alpha").click()
+    expect(node(studio, "a-agent-alpha")).to_have_attribute("aria-label", re.compile("selected$"))
+    settings = panel.get_by_test_id("agent-settings")
+    settings.get_by_label("Prompt", exact=True).fill("Edited beside the canvas")
+    node(studio, "c-community-alpha").locator("strong").click()
+    expect(panel.get_by_test_id("community-settings")).to_be_visible()
+    expect(status(studio)).to_have_text("Unsaved")
+    show_outline(studio)
+    outline(studio, "Routing (Default)").click()
+    expect(panel.get_by_test_id("default-settings")).to_be_visible()
+    publish(studio)
+    with api_client(studio_host, EDITOR) as client:
+        agents = client.get("/v2/configuration").json()["agents"]
+    assert "Edited beside the canvas" in {agent["prompt"] for agent in agents}
+    panel.get_by_role("button", name="Close inspector", exact=True).click()
+    expect(panel.get_by_text("Add a community", exact=True)).to_be_visible()
+
+
+def test_links_follow_the_same_rules_as_the_legacy_canvas(studio: Page):
+    draw_link(studio, "c-default-welcome", "c-default-goodbye")
+    refused(studio, "default community Welcome")
+    draw_link(studio, "c-default-routing", "c-community-beta")
+    expect(status(studio)).to_have_text("Unsaved")
+    expect(node(studio, "c-community-beta")).not_to_contain_text("Unreachable")
+
+
+@pytest.mark.parametrize("size", [(1440, 900), (1024, 768)])
+def test_the_page_fills_the_window_without_scrolling(studio: Page, size: tuple[int, int]):
+    studio.set_viewport_size({"width": size[0], "height": size[1]})
+    show_outline(studio)
+    node(studio, "a-agent-alpha").click()
+    expect(inspector(studio).get_by_test_id("agent-settings")).to_be_visible()
+    extra = studio.evaluate("""() => {
+        const root = document.scrollingElement;
+        const main = document.querySelector("#caller-content");
+        return [root.scrollHeight - window.innerHeight, root.scrollWidth - window.innerWidth,
+            main.scrollHeight - main.clientHeight, main.scrollWidth - main.clientWidth];
+    }""")
+    assert max(extra) <= 0, extra
+    box = studio.get_by_test_id("studio-canvas").bounding_box()
+    assert box and box["width"] >= 300 and box["height"] >= size[1] * 0.6

@@ -466,6 +466,18 @@ def test_candidate_header_slots_and_flush_content():
     assert flush.count("caller-content-flush") == default.count("caller-content-flush") + 1
 
 
+def test_only_the_v2_studio_page_uses_the_studio_canvas():
+    from management_app.management_app import export_app
+    from management_app.page_registry import LEGACY, V2
+
+    legacy = export_app(registry=LEGACY)._unevaluated_pages["communities"].component()
+    studio = export_app(registry=V2)._unevaluated_pages["studio"].component()
+    assert "CallerStudioCanvas" not in str(legacy.render())
+    assert "caller-content-flush" not in str(legacy.render())
+    assert "CallerStudioCanvas" in str(studio.render())
+    assert "caller-content-flush" in str(studio.render())
+
+
 def test_the_management_api_is_titled_allegro_management():
     from management_app.health import create_health_api
     from management_app.settings import Settings

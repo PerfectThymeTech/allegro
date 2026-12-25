@@ -30,6 +30,12 @@ from management_app.theme import var
 
 NOTICE_SECONDS = 15
 PICK = cast(EventHandler, Editor.pick)
+OUTLINE_CSS = f"""
+.caller-outline-button {{ background: none; border: none; padding: 6px 4px;
+  min-height: 32px; text-align: left; cursor: pointer; color: inherit; font: inherit; }}
+.caller-outline-button[aria-pressed='true'] {{ color: {var("fg")};
+  text-decoration: underline; font-weight: {var("fw-700")}; }}
+"""
 
 
 def _outline_item(item: ObjectVar[dict[str, Any]]) -> rx.Component:
@@ -246,57 +252,64 @@ def settings_panel() -> rx.Component:
     )
 
 
+def publish_actions() -> tuple[rx.Component, rx.Component]:
+    """The buttons that reload the published revision and publish the draft."""
+    return (
+        rx.alert_dialog.root(
+            rx.alert_dialog.trigger(
+                rx.icon_button(
+                    rx.icon("rotate-ccw", size=16),
+                    aria_label="Reload configuration",
+                    title="Reload configuration",
+                    variant="outline",
+                )
+            ),
+            rx.alert_dialog.content(
+                rx.alert_dialog.title("Discard unpublished changes?"),
+                rx.alert_dialog.description("Reload the latest published revision."),
+                rx.flex(
+                    rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                    rx.alert_dialog.action(rx.button("Reload", on_click=Editor.load)),
+                    justify="end",
+                    gap="10px",
+                    margin_top="20px",
+                ),
+            ),
+        ),
+        rx.alert_dialog.root(
+            rx.alert_dialog.trigger(
+                rx.button(
+                    rx.icon("upload", size=16),
+                    "Publish",
+                    disabled=Editor.busy | ~Editor.dirty,
+                    min_height="38px",
+                )
+            ),
+            rx.alert_dialog.content(
+                rx.alert_dialog.title("Publish changes?"),
+                rx.el.ul(
+                    rx.foreach(Editor.publish_summary, lambda line: rx.el.li(line)),
+                    data_testid="publish-summary",
+                ),
+                rx.flex(
+                    rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                    rx.alert_dialog.action(rx.button("Publish now", on_click=Editor.save)),
+                    justify="end",
+                    gap="10px",
+                    margin_top="20px",
+                ),
+            ),
+        ),
+    )
+
+
 def _publish_bar() -> rx.Component:
     return cast(
         rx.Component,
         rx.flex(
             rx.heading("Community and Agent", size="7"),
             rx.spacer(),
-            rx.alert_dialog.root(
-                rx.alert_dialog.trigger(
-                    rx.icon_button(
-                        rx.icon("rotate-ccw", size=16),
-                        aria_label="Reload configuration",
-                        title="Reload configuration",
-                        variant="outline",
-                    )
-                ),
-                rx.alert_dialog.content(
-                    rx.alert_dialog.title("Discard unpublished changes?"),
-                    rx.alert_dialog.description("Reload the latest published revision."),
-                    rx.flex(
-                        rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
-                        rx.alert_dialog.action(rx.button("Reload", on_click=Editor.load)),
-                        justify="end",
-                        gap="10px",
-                        margin_top="20px",
-                    ),
-                ),
-            ),
-            rx.alert_dialog.root(
-                rx.alert_dialog.trigger(
-                    rx.button(
-                        rx.icon("upload", size=16),
-                        "Publish",
-                        disabled=Editor.busy | ~Editor.dirty,
-                        min_height="38px",
-                    )
-                ),
-                rx.alert_dialog.content(
-                    rx.alert_dialog.title("Publish changes?"),
-                    rx.el.ul(
-                        rx.foreach(Editor.publish_summary, lambda line: rx.el.li(line)),
-                        data_testid="publish-summary",
-                    ),
-                    rx.flex(
-                        rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
-                        rx.alert_dialog.action(rx.button("Publish now", on_click=Editor.save)),
-                        justify="end",
-                        gap="10px",
-                        margin_top="20px",
-                    ),
-                ),
-            ),
+            *publish_actions(),
             align="center",
             wrap="wrap",
             gap="14px",
@@ -304,48 +317,60 @@ def _publish_bar() -> rx.Component:
     )
 
 
+def message_lines() -> tuple[rx.Component, ...]:
+    """The new-revision notice and the current errors; nothing when all is well."""
+    return (
+        rx.cond(
+            Editor.notice_revision > 0,
+            rx.hstack(
+                rx.text(
+                    "Another manager published revision "
+                    + cast(rx.Var[int], Editor.notice_revision).to(str)
+                    + ". Your draft is unchanged."
+                ),
+                rx.button("Reload", on_click=Editor.load, variant="outline"),
+                role="status",
+                data_testid="revision-notice",
+                padding="10px 12px",
+                color=var("warn-ink"),
+                background=var("warn-soft"),
+                border_radius=var("r-6"),
+                align="center",
+            ),
+        ),
+        rx.cond(
+            (Editor.error != "") & Editor.authorized,
+            rx.el.div(
+                Editor.error,
+                role="alert",
+                color=var("danger-ink"),
+                data_testid="editor-error",
+            ),
+        ),
+        rx.cond(
+            Editor.selection_error != "",
+            rx.el.div(Editor.selection_error, role="alert", color=var("danger-ink")),
+        ),
+        rx.foreach(
+            Editor.graph_errors,
+            lambda line: rx.el.div(line, role="alert", color=var("danger-ink")),
+        ),
+    )
+
+
+def draft_status() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.span(Editor.status, role="status", color=var("fg-2"), data_testid="editor-status"),
+    )
+
+
 def _messages() -> rx.Component:
     return cast(
         rx.Component,
         rx.box(
-            rx.cond(
-                Editor.notice_revision > 0,
-                rx.hstack(
-                    rx.text(
-                        "Another manager published revision "
-                        + cast(rx.Var[int], Editor.notice_revision).to(str)
-                        + ". Your draft is unchanged."
-                    ),
-                    rx.button("Reload", on_click=Editor.load, variant="outline"),
-                    role="status",
-                    data_testid="revision-notice",
-                    padding="10px 12px",
-                    color=var("warn-ink"),
-                    background=var("warn-soft"),
-                    border_radius=var("r-6"),
-                    align="center",
-                ),
-            ),
-            rx.cond(
-                (Editor.error != "") & Editor.authorized,
-                rx.el.div(
-                    Editor.error,
-                    role="alert",
-                    color=var("danger-ink"),
-                    data_testid="editor-error",
-                ),
-            ),
-            rx.cond(
-                Editor.selection_error != "",
-                rx.el.div(Editor.selection_error, role="alert", color=var("danger-ink")),
-            ),
-            rx.foreach(
-                Editor.graph_errors,
-                lambda line: rx.el.div(line, role="alert", color=var("danger-ink")),
-            ),
-            rx.el.span(
-                Editor.status, role="status", color=var("fg-2"), data_testid="editor-status"
-            ),
+            *message_lines(),
+            draft_status(),
             min_height="28px",
             padding="8px 0",
             display="flex",
@@ -355,7 +380,7 @@ def _messages() -> rx.Component:
     )
 
 
-def _add_community_form() -> rx.Component:
+def add_community_form() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.details(
@@ -392,14 +417,7 @@ def community_agent_content() -> rx.Component:
     return cast(
         rx.Component,
         rx.box(
-            rx.el.style(
-                NODE_CSS
-                + ".caller-outline-button { background: none; border: none; padding: 6px 4px;"
-                " min-height: 32px; text-align: left; cursor: pointer; color: inherit;"
-                " font: inherit; }"
-                f".caller-outline-button[aria-pressed='true'] {{ color: {var('fg')};"
-                f" text-decoration: underline; font-weight: {var('fw-700')}; }}"
-            ),
+            rx.el.style(NODE_CSS + OUTLINE_CSS),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
             Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
             _publish_bar(),
@@ -422,7 +440,7 @@ def community_agent_content() -> rx.Component:
                         ),
                         outline(),
                         settings_panel(),
-                        _add_community_form(),
+                        add_community_form(),
                         tools(),
                         width="100%",
                         align="stretch",

@@ -56,6 +56,7 @@ class Page:
     aliases: tuple[str, ...] = ()
     badge_provider: Callable[[Principal], Badge | None] | None = None
     legacy: Legacy | None = None
+    flush: bool = False
 
     @property
     def breadcrumb(self) -> str:
@@ -148,6 +149,10 @@ def _studio(registry: Registry) -> Binding:
     from management_app.pages.community_agent import community_agent_content
     from management_app.state.configuration_editor import ConfigurationEditorState
 
+    if registry.v2:
+        from management_app.pages.studio import studio_content
+
+        return studio_content, ConfigurationEditorState.enter_view
     return community_agent_content, ConfigurationEditorState.enter_view
 
 
@@ -196,6 +201,7 @@ V2 = Registry(
             description="Shape communities, agents, handovers and tools, then publish.",
             aliases=("/communities", "/configuration", COMMUNITY_BOOKMARK),
             legacy=Legacy(1, "communities", "/communities", "Community and Agent", "network"),
+            flush=True,
         ),
         Page(
             "channels",

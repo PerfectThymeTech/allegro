@@ -71,7 +71,7 @@ def create_app(
         application.register_lifespan_task(lifecycle, api=api, settings=configuration)
         for page, (content, on_load) in bindings:
             application.add_page(
-                partial(frame, page.id, content, registry=selected),
+                partial(frame, page.id, content, registry=selected, flush=page.flush),
                 route=page.route,
                 title="Allegro Console" if selected.v2 else f"{page.title} | Allegro",
                 on_load=on_load,

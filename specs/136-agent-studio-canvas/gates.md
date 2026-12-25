@@ -54,3 +54,5 @@ on the human's behalf.
 - 2026-12-25 — approved for implementation by @marvinbuss (P136-A1 Q5: A, https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8075524874, design revision ac5eb97)
 - 2026-12-25 — scope reassessed: issue #136, the approved design at ac5eb97 and origin/main ad5b2fb are unchanged; implement session: T001-T005, phases run back to back as the approval asks
 - 2026-12-25 — T001: new graph_view tests pass; ci.py quick passes except test_start.py invalid_export[link], which needs the Windows symlink privilege this machine lacks (WinError 1314); CI covers it
+- 2026-12-25 — T002: ruff, test_theme, test_theme_css, test_configuration_draft and the unchanged tests/browser/test_configuration_editor.py (20 tests) pass locally
+- 2026-12-25 — T002 and T003: canvas and page share one commit because the module reachability check needs the page to import the canvas. Unit tests: 1097 passed. Browser: Studio, legacy editor, screenshots and frame suites passed after two test-expectation fixes (edge ids, opening the Outline first), each re-run and passing. Checked in both themes against the issue images.
