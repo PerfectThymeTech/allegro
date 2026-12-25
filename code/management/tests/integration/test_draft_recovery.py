@@ -1263,7 +1263,9 @@ def test_the_browser_host_never_starts_recovery():
 
 
 def test_every_draft_alert_reason_has_a_runbook_row():
-    runbook = Path(__file__).parents[4] / "docs" / "runbooks" / "configuration-updates.md"
+    # CI runs a copy of this project inside the checkout, and the copy has no docs directory.
+    name = "docs/runbooks/configuration-updates.md"
+    runbook = next(path for root in Path(__file__).parents if (path := root / name).is_file())
     section = runbook.read_text(encoding="utf-8").split("## Personal draft recovery", 1)[1]
     rows = [line.split("|")[1] for line in section.splitlines() if line.startswith("| `")]
     for reason in DRAFT_REQUEST_REASONS | DRAFT_PASS_REASONS:

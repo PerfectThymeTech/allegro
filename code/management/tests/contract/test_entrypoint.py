@@ -1,6 +1,7 @@
 """The management entrypoint: local mode unchanged, live mode composes at lifespan startup."""
 
 import asyncio
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -58,10 +59,6 @@ def test_no_environment_switch_for_personal_drafts(monkeypatch, profile, registr
     editors = {"studio", "channels"} if registry.v2 else {"communities", "settings"}
     assert editors <= exported._unevaluated_pages.keys()
     assert not any("draft" in path for path in exported._unevaluated_pages)
-    assert not any(
-        state.__module__ == "management_app.state.drafts"
-        for state in exported._registration_context.base_states.values()
-    )
 
     for invalid, reason in [("", "settings_missing"), ("bad", "settings_invalid")]:
         broken = load(monkeypatch, values | {"CALLER_AUDIT_RETENTION_SECONDS": invalid})
@@ -69,8 +66,11 @@ def test_no_environment_switch_for_personal_drafts(monkeypatch, profile, registr
             broken.live(registry=registry)
 
 
-def test_shipped_entry_points_never_load_the_recovery_service() -> None:
-    """Regression 12: only the synthetic builder imports FR-009 recovery; live never does."""
+def test_shipped_entry_points_never_load_personal_drafts() -> None:
+    """Regression 12: shipped builds never load draft state or FR-009 recovery.
+
+    A fresh process, because other tests in this one load both modules.
+    """
     script = (
         "import sys\n"
         "import management_app.live, management_app.start\n"
@@ -79,11 +79,13 @@ def test_shipped_entry_points_never_load_the_recovery_service() -> None:
         "for registry in (RELEASE, V2):\n"
         "    export_app(registry=registry)\n"
         "assert 'management_app.services.draft_recovery' not in sys.modules\n"
+        "assert 'management_app.state.drafts' not in sys.modules\n"
         "print('ok')\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
         cwd=Path(__file__).parents[2],
+        env=os.environ | {"CALLER_PERSONAL_DRAFTS": "true", "CALLER_DRAFTS_ENABLED": "true"},
         capture_output=True,
         text=True,
         timeout=300,
