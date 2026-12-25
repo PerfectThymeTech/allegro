@@ -1,7 +1,7 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 3
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,7 @@ on the human's behalf.
 - 2026-12-25 — clarify round 3: clean full rescan of the corrected spec; Q1 to Q4 still apply
 - 2026-12-25 — proposed deferral, not yet granted: independent privacy review of the editor data, to https://github.com/PerfectThymeTech/allegro/issues/273 (owner @marvinbuss, who names an independent reviewer). Rationale: reversible pre-production increment without live data. Inactive everywhere: the setting is absent, Terraform doesn't know it and no app identity has a grant. Undo: remove the setting or revert the pull request. Planned proof: T005 (missing and invalid setting, upgrade, rollback, no environment sets it). Until the review is recorded: no switching on, no grant and no data in the deployed evaluation containers
 - 2026-12-25 — analyze passed after 4 pass(es) at 73c05ebc, no findings left; waiting for approval
+- 2026-12-25 — approved for implementation by @marvinbuss: Q9 answered A for 73c05ebc, his own decision in the Copilot app, posted by Copilot (https://github.com/PerfectThymeTech/allegro/pull/335#issuecomment-8078356339). Confirms Q1 to Q6, Q8 and Q10
+- 2026-12-25 — deferral granted with Q9: independent privacy review of the editor's name and ID, to #273 (owner @marvinbuss, reviewer someone else), noted at https://github.com/PerfectThymeTech/allegro/issues/273#issuecomment-8078377666; rationale, inactivity, undo and planned proof as proposed above
+- 2026-12-25 — scope comparison before implementation: issue 119, the design approved at 73c05ebc and the diff against main agree; only spec files changed so far, no new impact
+- 2026-12-25 — implement session: T001-T005, one phase after the other, in a live session

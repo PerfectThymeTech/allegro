@@ -2,7 +2,7 @@
 feature: 119-evaluation-foundation
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -24,3 +24,6 @@ Why it matters: the first plan wrongly said that no personal data is stored. Eve
 | A | Approve the corrected plan and defer the privacy review to #273 |
 | B | Privacy review first: implementation waits for an independent reviewer |
 | C | Request changes (describe them, or name a decision to overturn) |
+
+**Answer:** Option A, by @marvinbuss personally in the Copilot app on 2026-12-25. Copilot posted the
+[record](https://github.com/PerfectThymeTech/allegro/pull/335#issuecomment-8078356339).
