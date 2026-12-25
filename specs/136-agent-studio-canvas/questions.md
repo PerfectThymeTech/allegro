@@ -2,7 +2,7 @@
 feature: 136-agent-studio-canvas
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P136-C1
 ---
 

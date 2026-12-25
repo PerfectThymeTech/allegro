@@ -37,6 +37,22 @@ Expected: the graph fills the page and the settings of the selected item sit bes
 
 Acceptance scenarios: US1 scenarios 1-4, US2 scenarios 1-3 and US3 scenarios 1-3 below.
 
+## Clarifications
+
+### Session 2026-12-25
+
+Answered in [presentation P136-C1](https://github.com/PerfectThymeTech/allegro/pull/319#issuecomment-8075251204) with the recommended options, under
+@marvinbuss's standing delegation for this work.
+
+- Q: Should the page read as the images in #136 show? → A: Yes: bar, canvas, legend at the top right, inspector on the right.
+- Q: Does the documentation need a new diagram? → A: No, the text describes it.
+- Q: Where is the outline of all items? → A: In a panel at the left of the canvas, opened and closed with an "Outline" button in the studio bar, closed at first.
+- Q: How does an editor reach "Add a community" and Tools below 960 px without a selection? → A: An "Add and tools" button in the studio bar opens the drawer.
+
+Visual decision: studio bar on top, canvas on the left, legend at the top right of the canvas, inspector on the right, as in the #136 images
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Edit beside the canvas (Priority: P1)
@@ -134,13 +150,16 @@ then repeat it in a window narrower than 960 px, in both themes.
 - **FR-005**: Selecting a card, group header or outline item MUST open today's
   settings for it in the inspector, with the same validation, messages and
   publishing. With no selection the inspector MUST show "Add a community" and
-  Tools. Everything editable today MUST stay editable.
+  Tools. Everything editable today MUST stay editable. An "Outline" button in
+  the studio bar MUST open and close a panel at the left of the canvas that
+  lists all items; it is closed at first.
 - **FR-006**: Every item and control MUST be reachable and usable by keyboard
   with visible focus, a clear name and a selected state. Both themes MUST meet
   WCAG 2.2 AA contrast.
 - **FR-007**: Below 960 px the inspector MUST become a drawer that opens on
   selection, takes focus, closes with Esc or Close and returns focus to the
-  control that opened it. Unpublished edits survive.
+  control that opened it. An "Add and tools" button in the studio bar MUST
+  open it without a selection. Unpublished edits survive.
 - **FR-008**: The feature MUST NOT add an API, permission, stored data or
   contract, and MUST NOT log names or prompts.
 
