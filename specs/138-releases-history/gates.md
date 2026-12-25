@@ -1,7 +1,7 @@
 ---
 feature: 138-releases-history
 issue: 138
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -57,3 +57,4 @@ on the human's behalf.
 - 2026-12-25 — T005: scope unchanged. tests/browser/test_releases.py passes (6 tests), including the keyboard-only journey in light and dark: list, change, From and To pickers, same revision twice, Close, stacked cards at 1100 px and no overflow at 320 px. Contrast is checked with the existing browser contrast check; the repository has no axe package, so roles, names, states and keyboard order are asserted directly. Looked at both themes in 1440 px screenshots.
 - 2026-12-25 — T006: docs/configuration-guide.md and docs/management-frontend.md describe the page, endpoints and shared components; verify_docs.py passed (374 documents, 115 diagrams); ci.py check passed locally except Terraform, which fails on this Windows machine and is left to CI (no Terraform changed)
 - 2026-12-25 — implementation complete
+- 2026-12-25 — correction: the clarify answers P138-C1 (https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075359439) and the approval Q5 (https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075581994) were posted by the maintainer's Copilot sessions under a standing instruction, not by the maintainer; his personal confirmation has been requested, and convergence is not recorded before it exists
