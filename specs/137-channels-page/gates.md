@@ -4,10 +4,10 @@ issue: 137
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,8 @@ on the human's behalf.
 - 2026-12-25 — clarify round 1 published: C137-1 (Q1, Q2)
 - 2026-12-25 — clarify round 1: 2 answered, 0 deferred (recommended options under the standing delegation)
 - 2026-12-25 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-25 — clarify reopened: SC-003 named an automated accessibility scan the repository does not have; reworded to the checks that exist, no change of scope
+- 2026-12-25 — clarify passed: fresh scan after the SC-003 wording found no remaining questions; answers Q1 A and Q2 A still apply
+- 2026-12-25 — plan created or updated
+- 2026-12-25 — tasks created: 4 tasks in 3 phases
+- 2026-12-25 — analyze passed after 1 pass(es); waiting for approval. FR-001 to FR-003: T001/T002; FR-004 and FR-007: T003; FR-005 and FR-006: T001 to T003; FR-008: T002/T004; SC-001: T002, SC-002: T003, SC-003: T004. All five state fields cited by T001. Size 4 tasks, no limit exceeded. No findings, accepted risks or agent decisions

@@ -144,7 +144,8 @@ publish once, and check both.
   using only the keyboard, in both themes.
 - **SC-002**: All ten settings that are editable today can be changed and
   published from the v2 page, and the legacy page behaves as before.
-- **SC-003**: No automated accessibility violation in either theme on any section.
+- **SC-003**: In both themes every section passes the keyboard, name, state and
+  contrast checks, and nothing scrolls sideways at 1180 px or 360 px.
 
 ## Assumptions
 
