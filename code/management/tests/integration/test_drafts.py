@@ -958,6 +958,31 @@ def test_store_deletes_drafts_stamps_and_receipts_at_their_deadlines_without_an_
     asyncio.run(scenario())
 
 
+def test_store_keeps_a_draft_until_its_exact_deadline_within_a_second(
+    draft_store, configuration_graph
+):
+    repo, scope, env = draft_store
+    container = repo.writer.container
+
+    async def scenario():
+        await repo.writer.initialize(configuration_graph, actor_id="manager")
+        env.advance(timedelta(milliseconds=750))
+        created = env.clock()
+        view = await repo.load(scope)
+        await repo.commit(view, edit(view), operation(env), "draft.save")
+        saved = (await repo.load(scope)).graph
+        # Half a second early, in the same clock second as the deadline.
+        env.advance(timedelta(seconds=created + repo.lifetime - 0.5 - env.clock()))
+        await container.pending_snapshot()
+        assert (await repo.load(scope)).graph == saved
+        env.advance(timedelta(seconds=created + repo.lifetime - env.clock()))
+        await container.pending_snapshot()
+        assert not any(key.startswith("draft-v1-") for key in container.items)
+        assert not (await repo.load(scope)).stamps
+
+    asyncio.run(scenario())
+
+
 def test_acknowledgement_crossing_a_store_second_keeps_its_deadline(
     draft_store, configuration_graph, monkeypatch
 ):

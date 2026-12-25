@@ -232,6 +232,11 @@ def test_revision_metadata_read_returns_only_committed_fields(recovery_store, mo
             ("createdBy", ""),
             ("id", "revision-" + "1" * 32),
             ("createdBy", ...),
+            ("organizationId", "other"),
+            ("organizationId", ...),
+            ("revisionNumber", 0),
+            ("revisionNumber", "1"),
+            ("revisionNumber", ...),
         ):
             if value is ...:
                 del container.items[identifier][name]

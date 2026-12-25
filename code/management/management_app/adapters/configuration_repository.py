@@ -611,10 +611,15 @@ class SyntheticPartition:
 
         Also models storage expiry: deletes drafts and receipts by the deadline recorded when
         they were written, without reading them. Every batch and host pass runs this, so an
-        inactive or revoked owner's records go without an owner read.
+        inactive or revoked owner's records go without an owner read. A draft keeps its exact
+        deadline, as owner reads do.
         """
-        now = int(self.clock())
-        for key in [key for key, deadline in self._deadlines.items() if int(deadline) <= now]:
+        now = self.clock()
+        for key in [
+            key
+            for key, deadline in self._deadlines.items()
+            if (int(deadline) if key.startswith(COMMAND_PREFIX) else deadline) <= now
+        ]:
             del self._deadlines[key]
             self.items.pop(key, None)
         removed = 0
@@ -660,6 +665,10 @@ class SyntheticPartition:
             return None
         item = self.items.get(identifier)
         if not isinstance(item, dict) or item.get("id") != identifier:
+            return None
+        # Fields every committed revision has; anything else must not become an audit record.
+        number = item.get("revisionNumber")
+        if item.get("organizationId") != "default" or type(number) is not int or number < 1:
             return None
         metadata = {key: item.get(key) for key in ("id", "createdAt", "createdBy")}
         if not all(isinstance(value, str) for value in metadata.values()):
