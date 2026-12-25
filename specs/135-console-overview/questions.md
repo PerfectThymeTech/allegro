@@ -2,15 +2,14 @@
 feature: 135-console-overview
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P135-1
 ---
 
 # Open questions: clarify round 1
 
-Answer in one pull request comment, for example
-`P135-1 Q1: A, Q2: A, Q3: A, Q4: A, Q5: A`. Omitted items stay open.
-`Q2: recommended` accepts the recommendation.
+[Answered](https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8075458629) with option A for Q1 to Q5 under
+@marvinbuss's standing delegation. Integrated in [spec.md](spec.md#clarifications).
 
 ## Q1: Visual structure
 

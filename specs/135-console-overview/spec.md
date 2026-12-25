@@ -32,6 +32,26 @@ that says what is live and whether the service and both models answer.
 }
 ```
 
+## Clarifications
+
+### Session 2026-12-25
+
+[Answers to P135-1](https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8075458629), posted under
+@marvinbuss's standing delegation to apply the recommended options:
+
+- Q1: Does the Overview follow the issue's images? → A: yes, structure and reading order.
+- Q2: Does this page need a new diagram? → A: not required.
+- Q3: When is nothing live yet? → A: when the active revision has no enabled community.
+- Q4: How does a slow load offer Retry? → A: it becomes a failure with Retry within ten seconds.
+- Q5: Which state has a reachable model with no recorded call? → A: Healthy, "no call yet".
+
+Visual decision: header with the live revision, then one Service health card with
+"Checked", Refresh and three divided rows (icon, title, detail, time, state).
+Reading order: header, card heading, Refresh, conversation service, text model,
+voice model ([Q1](https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8075458629)).
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See what is live and what answers (Priority: P1)
@@ -72,17 +92,18 @@ Acceptance scenarios: new cases for the v2 home page
 - **FR-001**: In the v2 shell `/` MUST show the Overview to editors and testers.
   Users with neither role MUST keep today's **No access** and load no Overview
   data. The legacy Dashboard MUST keep its content.
-- **FR-002**: The header MUST state the live revision, that nothing is live yet,
-  or that it can't be read. A failure there MUST NOT hide Service health.
+- **FR-002**: The header MUST state the live revision, that nothing is live yet
+  (the active revision has no enabled community), or that it can't be read. A failure there MUST NOT hide Service health.
 - **FR-003**: Service health MUST list the conversation service, text model and
   voice model, each with a short detail, the last check or call, and one state
   in words: Healthy, Idle, Last call failed, Unreachable or Not checked. Idle
-  starts after 72 hours without a call. If the conversation service is
+  starts after 72 hours without a call; a reachable model with no recorded call is
+  Healthy with "no call yet". If the conversation service is
   unreachable, the models are Not checked. Show only host labels, model names,
   regions, states and times, in the browser's time zone.
 - **FR-004**: **Refresh** MUST use today's fresh check within its existing cache
-  and limits, show progress, keep focus and announce the result. A failure MUST
-  offer **Retry**. The page MUST NOT refresh by itself.
+  and limits, show progress, keep focus and announce the result. A failure,
+  including a load that takes ten seconds, MUST offer **Retry**. The page MUST NOT refresh by itself.
 - **FR-005**: The card grid MUST adapt from four columns to two to one and take
   later cards without redesign; empty slots take no space. The page MUST work by
   keyboard and meet the existing contrast rules in both themes.

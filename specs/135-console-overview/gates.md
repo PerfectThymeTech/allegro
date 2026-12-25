@@ -1,12 +1,12 @@
 ---
 feature: 135-console-overview
 issue: 135
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
-plan: pending
-tasks: pending
-analyze: pending
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-25 — clarify round 1: 5 question(s) posted as P135-1
+- 2026-12-25 — clarify round 1: Q1-Q5 answered A under @marvinbuss's standing delegation; fresh scan found no further question
