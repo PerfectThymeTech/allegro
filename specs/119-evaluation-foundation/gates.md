@@ -1,13 +1,13 @@
 ---
 feature: 119-evaluation-foundation
 issue: 119
-awaiting: agent
-clarify: pending
-clarify_rounds: 2
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+awaiting: human
+clarify: passed
+clarify_rounds: 3
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,6 @@ on the human's behalf.
 - 2026-12-25 — approval of Q7 superseded before use and all gates reopened: the approved spec said privacy: no, but every version stores the editor's name and ID and every audit record the ID, without an expiry. Scope comparison with 65bed3d5: adds the privacy impact, FR-011, the Enhanced risk level, and upgrade and rollback proof; removes nothing. No code was written
 - 2026-12-25 — agent decision Q8: correct the spec to privacy: yes, keep the author's name in versions because #130 shows it, and leave the audit expiry to #273; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). The deferral of the privacy review is not part of it: only a person decides that
 - 2026-12-25 — agent decision Q10 (F3, LOW): recovery also restores the earlier reviewed fingerprint, because the setting changes it; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+- 2026-12-25 — clarify round 3: clean full rescan of the corrected spec; Q1 to Q4 still apply
+- 2026-12-25 — proposed deferral, not yet granted: independent privacy review of the editor data, to https://github.com/PerfectThymeTech/allegro/issues/273 (owner @marvinbuss, who names an independent reviewer). Rationale: reversible pre-production increment without live data. Inactive everywhere: the setting is absent, Terraform doesn't know it and no app identity has a grant. Undo: remove the setting or revert the pull request. Planned proof: T005 (missing and invalid setting, upgrade, rollback, no environment sets it). Until the review is recorded: no switching on, no grant and no data in the deployed evaluation containers
+- 2026-12-25 — analyze passed after 4 pass(es) at 73c05ebc, no findings left; waiting for approval
