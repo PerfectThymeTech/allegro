@@ -2,12 +2,12 @@
 feature: 138-releases-history
 issue: 138
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -74,3 +74,7 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q6: correct both files here and reopen the gates once, instead of leaving it for activation - a known wrong privacy statement must not be merged. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
 - 2026-12-26 — agent decision Q7: record access as yes - the editor role is unchanged, but it can now read past revisions and not only the live one. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
 - 2026-12-26 — agent decision Q8: name the main threat and the cost in plan.md, and state in data-model.md that text which would read like an unset or empty value is quoted, as the review fix already does. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
+- 2026-12-26 — clarify scan on 3c545280: the answers to Q1-Q4 still apply, no new question for a person; clarify passed. plan.md corrected; compared with issue #138 and the approved design a4be2f6e, scope and requirements are unchanged
+- 2026-12-26 — analyze pass 2 on 3c545280: F1 (HIGH, T001 and T002 do not name each constrained field of data-model.md) and F2 (LOW, T005 calls the axe checks existing although plan.md adds the package). Wording only
+- 2026-12-26 — agent decision Q9 (F1, HIGH; F2, LOW): name the fields and the test-only package in the tasks - they then match data-model.md and plan.md; behavior and checks stay the same. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
+- 2026-12-26 — tasks.md reworded for Q9: analyze and approval stay reopened
