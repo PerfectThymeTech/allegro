@@ -5,6 +5,7 @@ guarded `.git/hooks` and save listeners that run those setup wrappers, so a nest
 check its own input and chain to its own listener rather than resolve the active directory.
 """
 
+import ctypes
 import os
 import shlex
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 ERROR = "publication_hooks_unavailable: rerun publication_hooks.py install before publishing"
 MARKER = b"#!/bin/sh\n# Allegro publication guard\n"
 HOOKS = ("pre-commit", "pre-push")
+Snapshot = tuple[int, int, bytes | None]
 
 
 def require(condition: bool) -> None:
@@ -51,9 +53,10 @@ def chaining(path: Path) -> str:
     return "chain" if listener(path).exists() else "alone"
 
 
-def wrapper(path: Path) -> bytes:
+def wrapper(path: Path, chain: bool = False) -> bytes:
     python = shlex.quote(Path(sys.executable).as_posix())
-    hook = f"{path.name} {shlex.quote(path.parent.name)} {chaining(path)}"
+    mode = "chain" if chain else chaining(path)
+    hook = f"{path.name} {shlex.quote(path.parent.name)} {mode}"
     script = (
         f"if ! test -x {python} || ! test -f code/tools/scripts/publication_hooks.py; then\n"
         f"  echo '{ERROR}' >&2; exit 1\n"
@@ -63,7 +66,7 @@ def wrapper(path: Path) -> bytes:
     return MARKER + script.encode()
 
 
-def snapshot(path: Path) -> tuple[int, int, bytes]:
+def snapshot(path: Path) -> Snapshot:
     """Return the hook's device, inode and exact bytes, read from the file the path names."""
     with path.open("rb") as hook:
         status = os.fstat(hook.fileno())
@@ -73,7 +76,7 @@ def snapshot(path: Path) -> tuple[int, int, bytes]:
     return status.st_dev, status.st_ino, content
 
 
-def inspect_hook(path: Path) -> tuple[bool | None, tuple[int, int, bytes] | None]:
+def inspect_hook(path: Path) -> tuple[bool | None, Snapshot | None]:
     """Return the guard state with the snapshot of the hook it judged, if any."""
     prior = listener(path)
     for entry in (path, prior):
@@ -100,45 +103,133 @@ def installed(path: Path) -> bool:
     return bool(state)
 
 
+def identity(path: Path) -> Snapshot:
+    """Like snapshot, but without content for anything other than a readable regular file."""
+    try:
+        return snapshot(path)
+    except OSError, ValueError:
+        entry = os.lstat(path)
+        return entry.st_dev, entry.st_ino, None
+
+
+def exchange(first: Path, second: Path) -> None:
+    """Swap two names in one step (Linux only), so neither is ever missing or overwritten."""
+    at_fdcwd, rename_exchange = -100, 2
+    libc = ctypes.CDLL(None, use_errno=True)
+    names = os.fsencode(first), os.fsencode(second)
+    if libc.renameat2(at_fdcwd, names[0], at_fdcwd, names[1], rename_exchange):
+        raise OSError(ctypes.get_errno(), "hook exchange failed")
+
+
+def refuse_writers(path: Path) -> None:
+    """Fail while any process still has the file open for writing (Linux only)."""
+    import fcntl
+
+    with path.open("rb") as hook:
+        fcntl.fcntl(hook, fcntl.F_SETLEASE, fcntl.F_RDLCK)
+
+
+def settle(displaced: Path, path: Path, guard: Snapshot, seen: Snapshot, preserve: bool) -> None:
+    """Accept an exchange only if it displaced the inspected hook, else put the newest hook back."""
+    try:
+        if not preserve:
+            refuse_writers(displaced)
+        require(identity(displaced) == seen)
+        if preserve:
+            # The backup is the displaced file itself, so a write through an open handle still
+            # reaches it. Until the link exists, the new guard blocks instead of skipping it.
+            os.link(displaced, listener(path))
+    except OSError, ValueError:
+        placed, held = guard, identity(displaced)
+        try:
+            while True:
+                exchange(displaced, path)
+                returned = identity(displaced)
+                if returned == placed:
+                    break
+                # Yet another hook arrived meanwhile; it is newer, so it goes back instead.
+                placed, held = held, returned
+            require(returned == guard)
+            refuse_writers(displaced)
+        except OSError, ValueError:
+            print(f"publication_hook_kept: {displaced.name}", file=sys.stderr)
+            raise
+        displaced.unlink()
+        raise
+    displaced.unlink()
+
+
+def claim(path: Path) -> int:
+    """Open a hook so that no other process can write, rename or replace it (Windows only)."""
+    import msvcrt
+
+    generic_read_write, file_share_read, open_existing = 0xC0000000, 1, 3
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    word, pointer = ctypes.c_uint32, ctypes.c_void_p
+    create = kernel32.CreateFileW
+    create.restype = pointer
+    create.argtypes = ctypes.c_wchar_p, word, word, pointer, word, word, pointer
+    handle = create(str(path), generic_read_write, file_share_read, None, open_existing, 0, None)
+    if handle == pointer(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return msvcrt.open_osfhandle(handle, os.O_RDWR)
+
+
+def rewrite(path: Path, content: bytes, seen: Snapshot, preserve: bool) -> None:
+    """Turn the inspected hook into a guard in place while no other process can change it."""
+    with os.fdopen(claim(path), "r+b", buffering=0) as hook:
+        status = os.fstat(hook.fileno())
+        original = hook.read()
+        require((status.st_dev, status.st_ino, original) == seen)
+        if preserve:
+            with listener(path).open("xb") as backup:
+                backup.write(original)
+        # One write replaces the script. The guard ends in `exec`, so a shell never reaches what
+        # is left of a longer hook before it is cut off.
+        hook.seek(0)
+        require(hook.write(content) == len(content))
+        hook.truncate()
+
+
 def install(directory: Path, wrap: bool = True) -> None:
-    """Guard both hooks, or with wrap=False only refresh earlier guards in place."""
+    """Guard both hooks, or with wrap=False only refresh earlier guards in place.
+
+    A hook that another process changes at any point is kept, and installation fails. The hook's
+    name always refers to a hook. Platforms without a suitable primitive fail before any change.
+    """
     if wrap:
         directory.mkdir(exist_ok=True)
         require(bool(directory.stat().st_mode & 0o222) and os.access(directory, os.W_OK))
     inspected = {name: inspect_hook(directory / name) for name in HOOKS}
-    states = {name: state for name, (state, _) in inspected.items()}
-    pending = [name for name, state in states.items() if state is False or (wrap and state is None)]
-    for name in pending:
+    for name, (state, seen) in inspected.items():
+        if state or (state is None and not wrap):
+            continue
         path = directory / name
-        # A hard link preserves the original bytes and permissions without overwriting a backup.
-        prior = listener(path)
-        with tempfile.NamedTemporaryFile(dir=directory, delete_on_close=False) as output:
-            temporary = Path(output.name)
-            preserve = states[name] is None and path.exists()
-            if preserve:
-                os.link(path, prior)
-                linked = os.lstat(prior)
-            replaced = False
-            try:
-                output.write(wrapper(path))
-                output.close()
-                temporary.chmod(0o755)
-                if preserve:
-                    require(prior.samefile(path))
-                # Replace only a backed-up listener or a stale guard; create new hooks exclusively.
-                if preserve or states[name] is False:
-                    # Another installer may have replaced the hook since inspection; fail closed
-                    # rather than overwrite a listener that has no backup.
-                    require(snapshot(path) == inspected[name][1])
-                    temporary.replace(path)
-                    replaced = True
-                else:
-                    os.link(temporary, path)
-            finally:
-                # Without a replacement, remove only the backup link this run created.
-                if preserve and not replaced and prior.exists():
-                    if os.path.samestat(os.lstat(prior), linked):
-                        prior.unlink()
+        preserve = state is None and seen is not None
+        content = wrapper(path, preserve)
+        if seen is not None and os.name == "nt":
+            rewrite(path, content, seen, preserve)
+            continue
+        with tempfile.NamedTemporaryFile(
+            dir=directory, prefix=f"{name}.publication-", delete=False
+        ) as output:
+            output.write(content)
+        temporary = Path(output.name)
+        exchanged = False
+        try:
+            temporary.chmod(0o755)
+            guard = snapshot(temporary)
+            if seen is None:
+                # Creates the hook only if there is still none.
+                os.link(temporary, path)
+            else:
+                exchange(temporary, path)
+                exchanged = True
+        finally:
+            if not exchanged:
+                temporary.unlink()
+        if exchanged:
+            settle(temporary, path, guard, seen, preserve)
 
 
 def run_hook(guard, path: Path, args: list[str]) -> int:

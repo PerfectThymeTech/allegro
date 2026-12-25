@@ -940,95 +940,160 @@ def test_partially_guarded_setup_hooks_fail_closed(repository):
     assert oid(repository) == head
 
 
-@pytest.mark.parametrize("change", ["listener", "copy", "edited"])
-def test_stale_guard_upgrade_fails_closed_on_a_concurrent_change(monkeypatch, tmp_path, change):
+@pytest.fixture
+def installer(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / GUARD.parent))
     import publication_hooks
 
-    hooks = tmp_path / "hooks"
-    hooks.mkdir()
+    return publication_hooks
+
+
+@pytest.fixture(params=["stale", "listener"])
+def hooks(request, installer, tmp_path) -> Path:
+    """Hooks that installation must replace: earlier guards, or listeners it must preserve."""
+    directory = tmp_path / "hooks"
     for name in ("pre-commit", "pre-push"):
-        path = hooks / name
-        # Wrappers installed before the guard named their directory are stale.
-        path.write_bytes(publication_hooks.wrapper(path).replace(b" hooks alone ", b" alone "))
-        path.chmod(0o755)
-    raced = hooks / "pre-commit"
-    stale = raced.read_bytes()
-    untouched = (hooks / "pre-push").read_bytes()
-    replacement = stale if change == "copy" else b"#!/bin/sh\nexit 17\n"
-    inspect_hook = publication_hooks.inspect_hook
-
-    def race(path):
-        result = inspect_hook(path)
-        if path == raced:
-            if change == "edited":
-                raced.write_bytes(replacement)
-            else:
-                staged = hooks / "staged"
-                staged.write_bytes(replacement)
-                staged.chmod(0o755)
-                staged.replace(raced)
-        return result
-
-    monkeypatch.setattr(publication_hooks, "inspect_hook", race)
-    with pytest.raises(ValueError):
-        publication_hooks.install(hooks)
-    assert raced.read_bytes() == replacement
-    assert (hooks / "pre-push").read_bytes() == untouched
-    assert sorted(entry.name for entry in hooks.iterdir()) == ["pre-commit", "pre-push"]
+        path = directory / name
+        listener(path, f"echo {name} listener")
+        if request.param == "stale":
+            # Wrappers installed before the guard named their directory are stale.
+            path.write_bytes(installer.wrapper(path).replace(b" hooks alone ", b" alone "))
+    return directory
 
 
-@pytest.mark.parametrize("change", ["listener", "copy", "edited"])
+def before_replacing(monkeypatch, installer, act):
+    """Run act once, immediately before the call that replaces a hook."""
+    pending = [act]
+
+    def early(call):
+        def wrapped(*args, **kwargs):
+            if pending:
+                pending.pop()()
+            return call(*args, **kwargs)
+
+        return wrapped
+
+    # Path.replace is covered so that a return to checking and then replacing fails here.
+    monkeypatch.setattr(Path, "replace", early(Path.replace))
+    for name in ("claim", "exchange"):
+        call = getattr(installer, name, None)
+        monkeypatch.setattr(installer, name, early(call), raising=False)
+    return pending
+
+
+def write_hook(path: Path, content: bytes, in_place: bool = False):
+    if in_place:
+        path.write_bytes(content)
+        return
+    staged = path.with_name("staged")
+    staged.write_bytes(content)
+    staged.chmod(0o755)
+    os.replace(staged, path)
+
+
+@pytest.mark.parametrize("change", ["listener", "copy", "edited", "removed"])
 @pytest.mark.parametrize("moment", ["inspected", "replacing"])
-def test_preserved_listener_upgrade_fails_closed_on_a_concurrent_change(
-    monkeypatch, tmp_path, moment, change
+def test_install_keeps_a_hook_changed_by_a_concurrent_writer(
+    monkeypatch, installer, hooks, moment, change
 ):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / GUARD.parent))
-    import publication_hooks
-
-    hooks = tmp_path / "hooks"
-    hooks.mkdir()
-    for name in ("pre-commit", "pre-push"):
-        path = hooks / name
-        path.write_bytes(f"#!/bin/sh\necho {name} listener\n".encode())
-        path.chmod(0o755)
     raced = hooks / "pre-commit"
-    original = raced.read_bytes()
     untouched = (hooks / "pre-push").read_bytes()
-    replacement = original if change == "copy" else b"#!/bin/sh\nexit 17\n"
-    swapped = []
+    replacement = raced.read_bytes() if change == "copy" else b"#!/bin/sh\nexit 17\n"
 
-    def swap():
-        swapped.append(moment)
-        if change == "edited":
-            raced.write_bytes(replacement)
+    def write():
+        if change == "removed":
+            raced.unlink()
         else:
-            staged = hooks / "staged"
-            staged.write_bytes(replacement)
-            staged.chmod(0o755)
-            staged.replace(raced)
-
-    inspect_hook, snapshot = publication_hooks.inspect_hook, publication_hooks.snapshot
-
-    def after_inspection(path):
-        result = inspect_hook(path)
-        if path == raced:
-            swap()
-        return result
-
-    def before_replacement(path):
-        # The backup link exists only once installation is about to replace the listener.
-        if path == raced and publication_hooks.listener(raced).exists() and not swapped:
-            swap()
-        return snapshot(path)
+            write_hook(raced, replacement, in_place=change == "edited")
 
     if moment == "inspected":
-        monkeypatch.setattr(publication_hooks, "inspect_hook", after_inspection)
+        inspect_hook = installer.inspect_hook
+
+        def after_inspection(path):
+            result = inspect_hook(path)
+            if path == raced:
+                write()
+            return result
+
+        monkeypatch.setattr(installer, "inspect_hook", after_inspection)
     else:
-        monkeypatch.setattr(publication_hooks, "snapshot", before_replacement)
-    with pytest.raises(ValueError):
-        publication_hooks.install(hooks)
-    assert swapped == [moment]
-    assert raced.read_bytes() == replacement
+        pending = before_replacing(monkeypatch, installer, write)
+    with pytest.raises((OSError, ValueError)):
+        installer.install(hooks)
+    assert moment == "inspected" or not pending
     assert (hooks / "pre-push").read_bytes() == untouched
-    assert sorted(entry.name for entry in hooks.iterdir()) == ["pre-commit", "pre-push"]
+    names = ["pre-commit", "pre-push"]
+    if change == "removed":
+        names.remove("pre-commit")
+    else:
+        assert raced.read_bytes() == replacement
+    assert sorted(entry.name for entry in hooks.iterdir()) == names
+
+
+def test_install_keeps_a_write_through_an_open_handle(installer, hooks):
+    raced = hooks / "pre-commit"
+    with raced.open("ab", buffering=0) as writer:
+        try:
+            installer.install(hooks)
+        except OSError, ValueError:
+            assert not installer.listener(raced).exists()
+        writer.write(b"exit 17\n")
+    # The write lands in the hook itself or, once that is preserved, in the listener that runs.
+    prior = installer.listener(raced)
+    assert (prior if prior.exists() else raced).read_bytes().endswith(b"exit 17\n")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows locks other writers out instead")
+def test_install_restores_the_newest_of_several_concurrent_hooks(
+    monkeypatch, installer, hooks, capsys
+):
+    raced = hooks / "pre-commit"
+    first, newest = b"#!/bin/sh\nexit 17\n", b"#!/bin/sh\nexit 18\n"
+    writes = [first, newest]
+    exchange = installer.exchange
+
+    def race(*names):
+        if writes:
+            write_hook(raced, writes.pop(0))
+        exchange(*names)
+
+    monkeypatch.setattr(installer, "exchange", race)
+    with pytest.raises(ValueError):
+        installer.install(hooks)
+    assert raced.read_bytes() == newest
+    [kept] = hooks.glob("pre-commit.publication-*")
+    assert kept.read_bytes() == first and kept.name in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Linux exchanges the hook instead of locking it")
+def test_install_locks_other_writers_out_while_rewriting(monkeypatch, installer, hooks):
+    raced = hooks / "pre-commit"
+    claim = installer.claim
+    refused = []
+
+    def claimed(path):
+        handle = claim(path)
+        for in_place in (True, False):
+            with pytest.raises(PermissionError):
+                write_hook(path, b"lost", in_place)
+            refused.append(path)
+        with pytest.raises(PermissionError):
+            path.unlink()
+        path.with_name("staged").unlink()
+        return handle
+
+    monkeypatch.setattr(installer, "claim", claimed)
+    installer.install(hooks)
+    assert raced in refused and raced.read_bytes() == installer.wrapper(raced)
+
+
+def test_install_changes_nothing_without_a_safe_primitive(monkeypatch, installer, hooks):
+    before = {entry.name: entry.read_bytes() for entry in hooks.iterdir()}
+
+    def unsupported(*args):
+        raise OSError("unsupported")
+
+    monkeypatch.setattr(installer, "claim" if os.name == "nt" else "exchange", unsupported)
+    with pytest.raises(OSError):
+        installer.install(hooks)
+    assert {entry.name: entry.read_bytes() for entry in hooks.iterdir()} == before
