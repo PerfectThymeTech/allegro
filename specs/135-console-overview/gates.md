@@ -1,13 +1,13 @@
 ---
 feature: 135-console-overview
 issue: 135
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -45,3 +45,5 @@ on the human's behalf.
 
 - 2026-12-25 — clarify round 1: 5 question(s) posted as P135-1
 - 2026-12-25 — clarify round 1: Q1-Q5 answered A under @marvinbuss's standing delegation; fresh scan found no further question
+- 2026-12-25 — analyze pass 1: 3 LOW wording and ordering inconsistencies in data-model.md and tasks.md fixed before commit
+- 2026-12-25 — analyze passed after 2 pass(es) at ac7eaac; waiting for approval
