@@ -11,13 +11,14 @@ right. Two shared components render a change row and a line comparison so that
 #154 can reuse them. See [decisions](research.md), [data](data-model.md) and
 the [contract](contracts/releases.md).
 
-Evidence: {"track":"standard","reason":"intentChanged, interaction, interface","required":["spec","ledger","scope","expected outcome","visual decision","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","flow","layout","reading order","accessible use","contract","compatibility","tasks","current scope"]}
+Evidence: {"track":"high-risk","reason":"intentChanged, interaction, interface, access, privacy","required":["spec","ledger","scope","expected outcome","visual decision","acceptance scenarios","plan","rationale","checks","research","data model","quickstart","flow","layout","reading order","accessible use","contract","compatibility","impact","rollout","success and failure checks","recovery","tasks","current scope"]}
 
 ## Technical Context
 
 Existing Python 3.15, FastAPI and Reflex management application on the existing
 Azure Container Apps host. It reads the existing Cosmos container. No new
-service, dependency, setting, index or stored field.
+service, runtime dependency, setting, index or stored field. The accessibility
+check adds one test-only package, `axe-playwright-python`.
 
 Rationale: The configuration repository, editor check, problem responses and
 page components already exist, so the feature adds one query, one pure
@@ -46,6 +47,21 @@ unchanged lines carry a sign and spoken words, not only colour. **Close**
 returns focus to **Compare revisions**, and **Load more** moves it to the first
 new row. Loading is a status and failure an alert.
 
+Impact: Editors can newly read past prompts and past publishers' names. No other
+role gains access, content is never logged and no revision is written. The main
+threat is an editor reading text that was removed from the live revision on
+purpose; the deferred review decides whether that needs a limit. No new resource
+or running cost: the page only adds reads that an editor starts.
+
+Rollout: Off in every environment. Before v2 is first switched on anywhere, the
+deferred privacy and security review and a check of the history listing against a
+real Cosmos DB account with synthetic data must pass (#297).
+
+Success and failure checks: Editors list and compare revisions; other callers are
+refused without data; the legacy shell serves no history endpoint.
+
+Recovery: Leave v2 unselected or revert the change. No data needs restoring.
+
 1. `adapters/configuration_repository.py`: one paged listing that loads no
    prompts. `services/revision_changes.py`: pure titles and comparison.
 2. `api/releases.py`: the two endpoints, mounted only when the registry is v2.
@@ -60,8 +76,11 @@ axe checks on the page; `ci.py check` and CI. See [quickstart](quickstart.md).
 
 ## Constitution Check
 
-Before and after design: no exception. The page reads through the existing
-identity, session boundary and service identity (I, II, IV, V). Content is never
-logged (VII). No infrastructure change (VIII). Tests come first (IX), docs change
-with the code (III), and the page meets WCAG 2.2 AA (XVII). A person approves
-before code (XI). Merging activates nothing (#297).
+Before and after design: one disabled increment exception (X), recorded in the
+[ledger](gates.md). The independent privacy and security review of history access
+is deferred until before v2 is first switched on; @marvinbuss owns it and #297
+tracks it. The page reads through the existing identity, session boundary and
+service identity (I, II, IV, V). Content is never logged (VII). No infrastructure
+change (VIII). Tests come first (IX), docs change with the code (III), and the
+page meets WCAG 2.2 AA (XVII). A person approves before code (XI); the ledger
+records where that order was not kept. Merging activates nothing (#297).

@@ -25,9 +25,9 @@ one changed and compare any two. Nothing is written.
     "interaction": {"value": "yes", "fact": "New list, detail, line comparison and pickers."},
     "interface": {"value": "yes", "fact": "New read-only management endpoints, mounted only for the v2 shell."},
     "data": {"value": "no", "fact": "Reads stored revisions as they are; no schema, index or write changes."},
-    "access": {"value": "no", "fact": "Uses the existing editor role, checked on the server for every call."},
-    "security": {"value": "no", "fact": "Same sign-in, session boundary and service identity as the configuration endpoints."},
-    "privacy": {"value": "no", "fact": "Prompts and publisher names stay visible only to editors, who can already read them; content is never logged."},
+    "access": {"value": "yes", "fact": "Editors can read only the live revision today; the same role, still checked on the server for every call, can now also read past revisions."},
+    "security": {"value": "no", "fact": "No boundary changes: same sign-in, session boundary and service identity as the configuration endpoints."},
+    "privacy": {"value": "yes", "fact": "Editors can newly read past prompts and past publishers' names. Content is never logged."},
     "breaking": {"value": "no", "fact": "The legacy shell and existing endpoints do not change."},
     "destructive": {"value": "no", "fact": "Read-only."},
     "irreversible": {"value": "no", "fact": "The v2 shell is off by default and the page can be removed without data changes."}
@@ -42,12 +42,18 @@ Acceptance scenarios: list and page through history; open a revision's changes; 
 ### Session 2026-12-25
 
 [Round 1 answers](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075359439), given under @marvinbuss's standing delegation to take
-the recommended options. They clarify the specification only.
+the recommended options, and [confirmed by him](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8077642168)
+later that day. They clarify the specification only.
 
 - Q: How are the list, details and comparison arranged? → A: List left, one card right for either the selected revision or the comparison (Q1 A).
 - Q: Does the feature need its own diagram? → A: No (Q2 B).
 - Q: Where do titles come from? → A: The stored record of changed agents, otherwise "Configuration update" (Q3 A).
 - Q: What appears when a revision has no recorded author name? → A: "Author not recorded", never an account ID (Q4 A).
+
+### Session 2026-12-26
+
+- Q: Is the wrong privacy statement corrected here or before activation? → A: Here, with the gates reopened once (agent decision Q6).
+- Q: Does reading past revisions change access? → A: Yes. The role stays the same, but it can read more than the live revision (agent decision Q7).
 
 Visual decision: list left, one card right that shows the selected revision or the comparison; read live revision, history, details, changes, then lines, and stack in that order (P138-C1 Q1 A)
 

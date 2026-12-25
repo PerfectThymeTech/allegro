@@ -28,5 +28,5 @@ Nothing is stored or changed. The page reads the existing immutable
 - Agents, communities and tools appear by name, not identifier.
 - Handovers include community connections. Tools include their connections.
 - Channel covers the conversation settings. A setting that is not stored reads
-  "Default".
+  "Default". Text that would read like an unset or empty value is quoted.
 - `schemaVersion`, layout, hashes and stamps are not changes.

@@ -94,6 +94,21 @@ def test_only_editors_read_the_history(releases, mode, status, path):
     assert audit.revisions == [("authorization.check", "denied", "anonymous")]
 
 
+def test_reading_the_history_writes_nothing(releases):
+    client, _identity, _audit, repository, publish = releases
+    ids = publish(3)
+
+    def stored():
+        names = ("_state", "_revisions", "_admissions", "_security_audits")
+        return copy.deepcopy([getattr(repository, name) for name in names])
+
+    before = stored()
+    for url in (LIST, f"{LIST}/{ids[3]}/changes", f"{LIST}/{ids[1]}/changes?against={ids[3]}"):
+        assert client.get(url).status_code == 200
+        assert client.post(url).status_code == client.delete(url).status_code == 405
+    assert stored() == before
+
+
 def test_unusable_requests_are_rejected(releases):
     client, _identity, _audit, _repository, publish = releases
     ids = publish(2)

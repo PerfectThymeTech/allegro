@@ -2,17 +2,17 @@
 feature: 138-releases-history
 issue: 138
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 1
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 1
 converge_gap_passes: 0
 review_rounds: 1
@@ -70,3 +70,7 @@ on the human's behalf.
 - 2026-12-26 — review fixes: the listing query projects each agent with SELECT VALUE; text that spells Default or None is quoted when it would read like an unset or empty value; contrast is measured on chart marks and text only; Compare and Close are reached with Tab; axe runs on the page and the comparison in both themes
 - 2026-12-26 — limit: the query runs only against a test double here, which cannot prove that Cosmos DB accepts it. A check of the history listing against a real Cosmos DB account with synthetic data is due before v2 is first switched on (#297). Nothing was provisioned
 - 2026-12-26 — correction to T005: axe now runs through axe-playwright-python, a development dependency that the images do not install; this replaces the substitution noted under T005 and is the only departure from 'No new dependency' in plan.md
+- 2026-12-26 — gates reopened once for a design correction: spec.md said the page has no access or privacy impact, and plan.md said no exception and no new dependency. Both were wrong. Scope, requirements, tasks and shipped behavior are unchanged. The track rises from standard to high-risk because of access and privacy, so plan.md gains impact, rollout, success and failure checks and recovery
+- 2026-12-26 — agent decision Q6: correct both files here and reopen the gates once, instead of leaving it for activation - a known wrong privacy statement must not be merged. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
+- 2026-12-26 — agent decision Q7: record access as yes - the editor role is unchanged, but it can now read past revisions and not only the live one. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
+- 2026-12-26 — agent decision Q8: name the main threat and the cost in plan.md, and state in data-model.md that text which would read like an unset or empty value is quoted, as the review fix already does. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
