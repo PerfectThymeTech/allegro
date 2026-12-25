@@ -32,7 +32,8 @@ GH_AW_VERIFICATION_LINE = (
 # line skips every detector, so these patterns describe the whole line: commit SHAs and digests only
 # under their own keys, and text that can't hold a value the scan would report. An unusual but
 # harmless line is still reported.
-_SHA = r'"[0-9a-f]{40}"'
+_GIT_SHA = r"[0-9a-f]{40}"
+_SHA = rf'"{_GIT_SHA}"'
 _SNAPSHOT = r'"snapshot:[0-9a-f]{64}"'
 _RUN_URL = r"https://github\.com/PerfectThymeTech/allegro/(?:actions/runs|pull)/\d+(?!\w)"
 _SOURCE_ID = r"(?<![A-Za-z0-9])(?:FR|SC|US|AC|T)-?\d{1,3}(?![A-Za-z0-9])"
@@ -57,11 +58,12 @@ SCOPE_EVIDENCE_LINE = (
 )
 # The finished pass also records its inputs as bare digests, and keys that name checks and sources.
 _FILE_DIGEST_KEYS = ("spec", "plan", "tasks", "constitution")
-_TREE_SHA_KEYS = ("implementation", "tests", "config")
-_INPUT_KEYS = _FILE_DIGEST_KEYS + _TREE_SHA_KEYS
+_CHECKED_INPUT_KEYS = ("implementation", "tests", "config")
+_INPUT_KEYS = _FILE_DIGEST_KEYS + _CHECKED_INPUT_KEYS
+_INPUT_FIELDS = frozenset(_INPUT_KEYS)
 _INPUT = (
     rf'(?:"(?:{"|".join(_FILE_DIGEST_KEYS)})":"[0-9a-f]{{64}}"'
-    rf'|"(?:{"|".join(_TREE_SHA_KEYS)})":{_SHA})'
+    rf'|"(?:{"|".join(_CHECKED_INPUT_KEYS)})":"(?:{_GIT_SHA}|[0-9a-f]{{64}})")'
 )
 _INPUT_TAIL = len(_INPUT_KEYS) - 1
 # An exact member count plus the presence of each key rules out duplicates in any order.
@@ -82,10 +84,60 @@ EXCLUDED_LINES = (
     GH_AW_VERIFICATION_LINE,
 )
 _ROOT = Path(__file__).resolve().parents[3]
+_SNAPSHOT_REVISIONS = ("approval", "head", "base", "tree")
+_SNAPSHOT_FIELDS = {"feature", "inputs", *_SNAPSHOT_REVISIONS}
+
+
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate gate evidence field")
+    return fields
+
+
+def _is_snapshot_path(path: tuple[str | int, ...]) -> bool:
+    if path in (
+        ("request", "selection", "snapshot"),
+        ("request", "current"),
+        ("request", "selection", "impact", "from"),
+    ):
+        return True
+    return (
+        len(path) == 4
+        and path[:2] == ("request", "results")
+        and isinstance(path[2], str)
+        and path[3] == "snapshot"
+    ) or (
+        len(path) == 5
+        and path[:3] == ("request", "selection", "history")
+        and isinstance(path[3], int)
+        and path[4] == "snapshot"
+    )
+
+
+def _input_maps_are_scoped(record: object, path: tuple[str | int, ...] = ()) -> bool:
+    if isinstance(record, dict):
+        inputs = record.get("inputs")
+        if isinstance(inputs, dict) and inputs.keys() == _INPUT_FIELDS:
+            return (
+                _is_snapshot_path(path)
+                and record.keys() == _SNAPSHOT_FIELDS
+                and isinstance(record["feature"], str)
+                and all(isinstance(value, str) for value in inputs.values())
+                and all(
+                    isinstance(value, str) and re.fullmatch(_GIT_SHA, value)
+                    for value in (record[key] for key in _SNAPSHOT_REVISIONS)
+                )
+            )
+        return all(_input_maps_are_scoped(value, (*path, key)) for key, value in record.items())
+    if isinstance(record, list):
+        return all(_input_maps_are_scoped(value, (*path, i)) for i, value in enumerate(record))
+    return True
 
 
 def is_gate_evidence(filename: str, line: str) -> bool:
-    if not (re.fullmatch(SCOPE_EVIDENCE_LINE, line) or re.fullmatch(FINAL_EVIDENCE_LINE, line)):
+    final_evidence = re.fullmatch(FINAL_EVIDENCE_LINE, line)
+    if not final_evidence and not re.fullmatch(SCOPE_EVIDENCE_LINE, line):
         return False
     path = Path(filename).absolute()
     if not path.is_relative_to(_ROOT):
@@ -96,8 +148,16 @@ def is_gate_evidence(filename: str, line: str) -> bool:
     if not re.fullmatch(r"[0-9]{3,}-[a-z0-9]+(?:-[a-z0-9]+)*", parts[1]):
         return False
     try:
-        return path.resolve() == path
+        if path.resolve() != path:
+            return False
     except OSError, RuntimeError:
+        return False
+    if not final_evidence:
+        return True
+    try:
+        payload = line.partition(" final-reassessment ")[2]
+        return _input_maps_are_scoped(json.loads(payload, object_pairs_hook=_unique_fields))
+    except ValueError, RecursionError:
         return False
 
 

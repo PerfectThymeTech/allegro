@@ -1578,6 +1578,7 @@ def final_evidence(text: str = "python3 -m unittest", key: str = "inputs") -> st
                 "sources": {"tasks": ["T001"], "tests": ["test:FR-001-keyboard-save"]},
                 "inventory": {"US1/AC1": {"inputs": ["code/app.py"], "checks": ["unit tests"]}},
             },
+            "current": snapshot,
             "checked": ["FR-001", "US1/AC1"],
             "gaps": [],
             "results": {"unit tests": {**remote, "snapshot": snapshot, "reference": text}},
@@ -1639,7 +1640,23 @@ def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None
     assert not excluded(keys[:-1])
     assert not excluded((*keys, keys[0]))
     assert not excluded(keys, spec=40)
-    assert not excluded(keys, config=64)
+    assert excluded(keys, config=64)
+
+
+def test_final_evidence_exclusion_requires_snapshot_paths(monkeypatch) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from check_secrets import is_gate_evidence
+
+    ledger = str(SCRIPTS.parents[2] / "specs/001-count/gates.md")
+    line = final_evidence()
+    assert is_gate_evidence(ledger, line)
+
+    prefix, separator, payload = line.partition(" final-reassessment ")
+    record = json.loads(payload)
+    request = record["request"]
+    request["extra"] = {"snapshot": request["current"]}
+    shifted_line = prefix + separator + json.dumps(record, separators=(",", ":"))
+    assert not is_gate_evidence(ledger, shifted_line)
 
 
 def test_secrets_in_or_next_to_gate_evidence_are_reported(ledger_scan: tuple[Path, Path]) -> None:
