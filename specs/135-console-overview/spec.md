@@ -21,7 +21,7 @@ that says what is live and whether the service and both models answer.
     "intentChanged": {"value": "yes", "fact": "The v2 home page shows live state instead of the approved welcome links"},
     "interaction": {"value": "yes", "fact": "A new page with Refresh and Retry replaces the v2 welcome cards"},
     "interface": {"value": "no", "fact": "No endpoint or versioned contract is added or changed"},
-    "data": {"value": "no", "fact": "Nothing is stored; both existing reads stay read-only"},
+    "data": {"value": "no", "fact": "Nothing is stored; both reads are read-only"},
     "access": {"value": "yes", "fact": "Testers, whose browsers are refused the configuration today, can see its revision number and whether anything is live"},
     "security": {"value": "no", "fact": "No new endpoint, role, credential or trust boundary; the configuration itself stays closed to testers"},
     "privacy": {"value": "no", "fact": "Only host labels, model names, regions, states and times are shown"},
@@ -44,6 +44,12 @@ that says what is live and whether the service and both models answer.
 - Q3: When is nothing live yet? → A: when the active revision has no enabled community.
 - Q4: How does a slow load offer Retry? → A: it becomes a failure with Retry within ten seconds.
 - Q5: Which state has a reachable model with no recorded call? → A: Healthy, "no call yet".
+
+[Answer to P135-2](https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8076139168), after testers' browsers proved to be refused the
+configuration, posted under the same delegation:
+
+- Q7: How does a tester see the live revision? → A: the server gives editors and
+  testers only the revision number and whether anything is live.
 
 Visual decision: header with the live revision, then one Service health card with
 "Checked", Refresh and three divided rows (icon, title, detail, time, state).
@@ -75,7 +81,7 @@ Acceptance scenarios: new cases for the v2 home page
 4. **Given** the live revision can't be read, **When** the page loads, **Then**
    the header says so and Service health still shows its result.
 5. **Given** a user with neither role, **When** they open `/`, **Then** they
-   see **No access** and no Overview data loads.
+   see **No access** and the server refuses them the live revision.
 
 ### Edge Cases
 
@@ -94,6 +100,8 @@ Acceptance scenarios: new cases for the v2 home page
   data. The legacy Dashboard MUST keep its content.
 - **FR-002**: The header MUST state the live revision, that nothing is live yet
   (the active revision has no enabled community), or that it can't be read. A failure there MUST NOT hide Service health.
+  The server MUST give the live revision only to editors and testers, and give
+  this page nothing else from the configuration, which testers still can't read.
 - **FR-003**: Service health MUST list the conversation service, text model and
   voice model, each with a short detail, the last check or call, and one state
   in words: Healthy, Idle, Last call failed, Unreachable or Not checked. Idle
@@ -116,7 +124,8 @@ Acceptance scenarios: new cases for the v2 home page
   from the Overview text alone, without colour and without opening Status.
 - **SC-002**: One keyboard journey (open, Refresh, failure, Retry) succeeds in
   both themes.
-- **SC-003**: Every legacy page and access result is unchanged.
+- **SC-003**: Every legacy page is unchanged, and testers still can't read the
+  configuration.
 
 ## Assumptions
 

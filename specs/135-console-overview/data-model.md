@@ -20,6 +20,7 @@ The first matching state wins:
 | Healthy | Everything else, including no recorded call |
 
 The host label is the part of the host name before the first dot. The header
-shows `revisionNumber` from `GET /v2/configuration` as "Live on revision R13",
+shows the live revision as "Live on revision R13",
 "Nothing is live yet" or "Live revision can't be read", and "Loading live
-revision" until the first answer.
+revision" until the first answer. The reader returns only `revisionNumber` and
+whether any community is enabled, and only to editors and testers.

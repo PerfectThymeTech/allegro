@@ -2,7 +2,7 @@
 feature: 135-console-overview
 gate: clarify
 round: 2
-status: open
+status: answered
 presentation_id: P135-2
 ---
 
