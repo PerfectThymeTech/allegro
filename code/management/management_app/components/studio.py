@@ -302,7 +302,8 @@ CANVAS_CSS = (
 .studio-canvas .react-flow__handle.studio-anchor {{ opacity: 0; pointer-events: none; }}
 .studio-canvas .react-flow__edge-text {{ font-size: {var("fs-11")}; }}
 .studio-legend {{ position: absolute; top: 12px; right: 12px; z-index: 5;
-  max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow: auto; padding: 4px 12px;
+  max-width: min(480px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
+  padding: 4px 12px;
   border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
   background: {var("surface")}; color: {var("fg-2")}; font-size: {var("fs-11-5")}; }}
 .studio-legend summary {{ cursor: pointer; min-height: 24px; line-height: 24px;
