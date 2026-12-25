@@ -1,13 +1,13 @@
 ---
 feature: 135-console-overview
 issue: 135
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: passed
 clarify_rounds: 2
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,5 @@ on the human's behalf.
 - 2026-12-25 — scope changed before T003: the approved plan (ac7eaac) wrongly assumed testers' browsers can read GET /v2/configuration; the server refuses them on purpose (test_live_tester_access.py), so the first acceptance criterion could not be met. The approval excluded permission changes, so all gates are reopened; access is now yes and the track high-risk. T001 and T002 are unaffected
 - 2026-12-25 — clarify round 2: Q7 posted as P135-2
 - 2026-12-25 — clarify round 2: Q7 answered A under @marvinbuss's standing delegation (issuecomment-8076139168); Q1-Q5 still apply; fresh scan found no further question
+- 2026-12-25 — analyze pass 3 at 8b997979: no findings; checked in code that /v1/status accepts the tester role, that the event guard resolves the session and that 'nothing live' matches bootstrap's enabled rule
+- 2026-12-25 — analyze passed after 3 pass(es); waiting for approval (Q8), which replaces Q6

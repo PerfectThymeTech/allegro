@@ -1,38 +1,31 @@
 ---
 feature: 135-console-overview
-gate: clarify
-round: 2
-status: answered
-presentation_id: P135-2
+gate: analyze
+round: 3
+status: open
 ---
 
-# Open questions: clarify round 2
+# Implementation approval: #135
 
-The approved plan assumed that testers can read the configuration answer. They
-can't: the server refuses it to a tester's browser on purpose, so testers would
-always see "Live revision can't be read". Implementation of T003 is stopped.
+## Q8: Implementation approval
 
-Answer in one pull request comment, for example `P135-2 Q7: A`.
-`Q7: recommended` accepts the recommendation.
+**Question:** Do you approve the corrected spec, plan and tasks, including that testers can see the live revision?
 
-## Q7: Live revision for testers
+Why it matters: this replaces the approval given in Q6. That plan wrongly assumed
+testers' browsers can read the configuration; the server refuses them on purpose,
+so testers would always have seen "Live revision can't be read".
 
-**Question:** How does a tester see the live revision?
+What changes: in the v2 shell, testers can see the live revision number and
+whether anything is live. Q6 excluded permission changes, so this goes beyond it,
+and the change is now high-risk. The configuration, its prompts, the endpoints and
+the roles stay as they are.
 
-Why it matters: the issue promises it to testers, but the configuration that
-holds it also contains prompts they may not read.
+T001 and T002 are done and unaffected. Approval starts T003, the page itself. The
+v2 shell stays off by default.
 
-**Recommended:** Option A: it is the only option that meets the issue and keeps the configuration closed.
+Review the [design at 8b997979](https://github.com/PerfectThymeTech/allegro/tree/8b997979000b6b7d1726354f35e1547b59405445/specs/135-console-overview).
 
 | Option | Description |
 | --- | --- |
-| A | The server gives editors and testers only the revision number and whether anything is live |
-| B | Testers see "Live revision can't be read"; only editors see the revision |
-| C | Let testers' browsers read the whole configuration answer |
-
-Depends on: none. Covers: FR-001, FR-002.
-
-Scope, premises and consequences: v2 page only, no new endpoint or role. Option A
-lets testers see two facts they can't see today, which makes this a high-risk
-change by the repository's rules. Option B departs from the issue. Option C
-exposes prompts and reverses a tested access rule.
+| A | Approve: start T003 |
+| B | Request changes (describe them) |
