@@ -13,12 +13,12 @@ never here.
 
 - [X] T002 [US1] Serve the history and the changes (FR-001, FR-002, FR-005, FR-008, SC-003). First add `code/management/tests/contract/test_releases_api.py` for paging, live first, access, the first revision, the same revision twice, missing and unreadable revisions, private logs and the legacy composition without routes. Add the paged listing to both repositories in `code/management/management_app/adapters/configuration_repository.py`, move the denial helper from `api/configuration.py` to `api/problems.py`, add `api/releases.py` per the [contract](contracts/releases.md) and mount it for v2 in `composition.py`.
   Check: the quickstart contract tests, the existing configuration API and composition tests, and `ci.py quick` pass.
-- [ ] T003 [US1] Show the revision list (FR-001, FR-002, FR-007). First add `code/management/tests/browser/test_releases.py` for the list, **Load more**, denial and a failure with **Retry**; mount the endpoints in `code/management/tests/editor_app.py`. Add `code/management/management_app/{state,pages}/releases.py` and register the page in `V2` in `page_registry.py` without a legacy entry, updating the affected route inventories in existing tests and the page list in `docs/management-frontend.md`.
+- [X] T003 [US1] Show the revision list (FR-001, FR-002, FR-007). First add `code/management/tests/browser/test_releases.py` for the list, **Load more**, denial and a failure with **Retry**; mount the endpoints in `code/management/tests/editor_app.py`. Add `code/management/management_app/{state,pages}/releases.py` and register the page in `V2` in `page_registry.py` without a legacy entry, updating the affected route inventories in existing tests and the page list in `docs/management-frontend.md`.
   Check: the quickstart browser tests, the existing registry and frame tests, and `ci.py check` pass; the legacy registry is unchanged.
 
 ## Phase 3: US2 — see what a revision changed (P1)
 
-- [ ] T004 [US2] Show the selected revision, its changes and lines (FR-003, FR-006, FR-009). Extend `code/management/tests/browser/test_releases.py` with a prompt change and the first revision, then add the change row and line comparison to `code/management/management_app/components/changes.py` and use them on the page.
+- [X] T004 [US2] Show the selected revision, its changes and lines (FR-003, FR-006, FR-009). Extend `code/management/tests/browser/test_releases.py` with a prompt change and the first revision, then add the change row and line comparison to `code/management/management_app/components/changes.py` and use them on the page.
   Check: the quickstart browser tests pass; added and removed lines have a sign and spoken words, and only the selected change's lines reach the browser.
 
 ## Phase 4: US3 — compare any two revisions (P2)

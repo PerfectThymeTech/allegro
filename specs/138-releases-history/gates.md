@@ -53,3 +53,4 @@ on the human's behalf.
 - 2026-12-25 — scope compared with issue 138 and the approved design: unchanged; implement session: T001-T006, all tasks in one local session as the maintainer's coordinator instructed
 - 2026-12-25 — T001: 22 comparison tests pass; ci.py quick has only the local symlink-privilege failure in test_start.py (WinError 1314), which predates the change
 - 2026-12-25 — T002: scope unchanged; contract, configuration API, persistence and composition tests pass; ci.py quick fails only on the known local Windows symlink test (WinError 1314)
+- 2026-12-25 — T003 and T004 shipped together because they share the new page, state and test files: 4 releases browser tests, 62 frame and display browser tests and the registry, session and composition tests pass; types, format, lint and secret detection pass. The local Terraform check fails on this Windows machine and no Terraform changed, so CI decides it

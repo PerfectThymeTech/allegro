@@ -18,7 +18,7 @@ def stamped(graph, *agents, number=12):
         "id": f"revision-{number}",
         "revisionNumber": number,
         "createdAt": "2026-12-02T09:14:00Z",
-        "createdBy": "actor-secret",
+        "createdBy": "actor-private",
         "publication": {
             "publishedByName": "System Administrator",
             "agentStamps": {
@@ -54,7 +54,7 @@ def test_row_without_a_publication_record_never_shows_the_account(configuration_
     del revision["publication"]
     row = revision_row(revision, "revision-13")
     assert (row["author"], row["title"], row["live"]) == ("", "Configuration update", False)
-    assert "actor-secret" not in str(row)
+    assert "actor-private" not in str(row)
     first = stamped(configuration_graph, "agent-alpha", number=1)
     assert revision_row(first, "revision-13")["title"] == "First revision"
 

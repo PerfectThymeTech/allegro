@@ -33,6 +33,7 @@ from management_app.adapters.configuration_repository import (
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.configuration import create_router
+from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
@@ -210,6 +211,14 @@ api.include_router(
         display=display,
     )
 )
+if registry.v2:
+    api.include_router(
+        releases_router(
+            repository=repository,
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
 faults: dict[str, dict[str, float]] = {}
 
 
@@ -248,7 +257,8 @@ if test_lab:
 
 @api.get("/_test/fault")
 async def fixture_fault(path: str, delay: float = 0, fail: bool = False):
-    if path not in {"/v2/configuration", "/v1/status"} or not 0 <= delay <= 10:
+    known = path in {"/v2/configuration", "/v1/status"} or path.startswith("/v2/revisions")
+    if not known or not 0 <= delay <= 10:
         raise HTTPException(400, "unknown_fixture_fault")
     if delay == 0 and not fail:
         faults.pop(path, None)

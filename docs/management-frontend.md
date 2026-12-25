@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | Channels `/channels` | Settings | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
+| OPERATE | Releases `/releases` | None; editors only | — |
 | OPERATE | Status `/status` | Status | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from tests.contract.test_configuration_api import AuditDouble, IdentityDouble, problem
 
 LIST = "/v2/revisions"
-SECRET = "synthetic-private-prompt"
+PRIVATE_TEXT = "synthetic-private-prompt"
 
 
 class Audit(AuditDouble):
@@ -35,7 +35,7 @@ def releases(configuration_graph, validator):
             latest, etag = await repository.initialize(configuration_graph, actor_id="bootstrap")
             while latest["revisionNumber"] < count:
                 graph = copy.deepcopy(configuration_graph)
-                graph["agents"][3]["prompt"] = f"{SECRET} {latest['revisionNumber'] + 1}"
+                graph["agents"][3]["prompt"] = f"{PRIVATE_TEXT} {latest['revisionNumber'] + 1}"
                 latest, etag = await repository.publish(
                     graph, if_match=etag, actor_id="manager", actor_name="System Administrator"
                 )
@@ -62,7 +62,7 @@ def test_pages_start_with_the_live_revision_and_end_without_gaps(releases):
     assert [row["number"] for row in last["revisions"]] == [3, 2, 1]
     assert last["revisions"][-1]["title"] == "First revision"
     assert last["next"] is None
-    assert SECRET not in response.text
+    assert PRIVATE_TEXT not in response.text
 
 
 def test_changes_default_to_the_previous_revision_and_read_from_against(releases):
@@ -71,11 +71,14 @@ def test_changes_default_to_the_previous_revision_and_read_from_against(releases
     body = client.get(f"{LIST}/{ids[3]}/changes").json()
     assert (body["revision"]["number"], body["against"]["number"]) == (3, 2)
     assert [change["title"] for change in body["changes"]] == ["agent-alpha · Prompt"]
-    assert [line["text"] for line in body["changes"][0]["lines"]] == [f"{SECRET} 2", f"{SECRET} 3"]
+    assert [line["text"] for line in body["changes"][0]["lines"]] == [
+        f"{PRIVATE_TEXT} 2",
+        f"{PRIVATE_TEXT} 3",
+    ]
 
     backwards = client.get(f"{LIST}/{ids[1]}/changes", params={"against": ids[3]}).json()
     assert (backwards["revision"]["live"], backwards["against"]["live"]) == (False, True)
-    assert backwards["changes"][0]["lines"][0]["text"] == f"{SECRET} 3"
+    assert backwards["changes"][0]["lines"][0]["text"] == f"{PRIVATE_TEXT} 3"
 
     first = client.get(f"{LIST}/{ids[1]}/changes").json()
     assert first["against"] is None and first["changes"] == []
@@ -110,11 +113,11 @@ def test_failures_and_logs_never_contain_configuration_content(releases, caplog)
     path = f"{LIST}/{ids[2]}/changes"
 
     async def fail(*_args, **_options):
-        raise RuntimeError(SECRET)
+        raise RuntimeError(PRIVATE_TEXT)
 
     with caplog.at_level(logging.DEBUG):
         assert client.get(path).status_code == 200
         repository.list_revisions = repository.read_revision = fail
         for url in (LIST, path):
-            assert SECRET not in str(problem(client.get(url), 503))
-    assert SECRET not in caplog.text
+            assert PRIVATE_TEXT not in str(problem(client.get(url), 503))
+    assert PRIVATE_TEXT not in caplog.text

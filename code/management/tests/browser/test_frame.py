@@ -182,7 +182,7 @@ def assert_no_display_labels(page: Page) -> None:
 
 def test_candidate_public_pages_and_login_returns(browser: Browser, candidate_host):
     origin = candidate_host["ui"]
-    canonical = ("/", "/studio", "/channels", "/test", "/status")
+    canonical = ("/", "/studio", "/channels", "/test", "/releases", "/status")
     with browser.new_context(ignore_https_errors=True) as context:
         for path in (*canonical, "/login"):
             response = context.request.get(origin + path)
@@ -246,6 +246,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             ("studio", "Agent Studio", "Community and Agent"),
             ("channels", "Channels", "Settings"),
             ("test", "Test Lab", "Test"),
+            ("releases", "Releases", "Releases"),
             ("status", "Status", "Status"),
         ):
             link = page.get_by_test_id("nav-" + key)
