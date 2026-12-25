@@ -10,6 +10,7 @@ from reflex_base.registry import RegistrationContext
 from management_app.state.editor_draft import EditorServices
 
 Document = dict[str, Any]
+COMPARE_BUTTON = "releases-compare"
 
 
 class ReleasesState(rx.State):
@@ -28,6 +29,9 @@ class ReleasesState(rx.State):
     lines: list[Document] = []
     detail_loading: bool = False
     detail_error: str = ""
+    comparing: bool = False
+    older: Document = {}
+    newer: Document = {}
     _next: int = 0
     # Every change with its lines. Only the selected change's lines go to the browser.
     _changes: list[Document] = []
@@ -58,6 +62,7 @@ class ReleasesState(rx.State):
     async def load(self) -> AsyncIterator[Any]:
         self.loading, self.error, self.more_error = True, "", ""
         self.revisions, self.more, self.selected = [], False, ""
+        self.comparing = False
         yield
         try:
             self._add(await self._get("/v2/revisions"))
@@ -78,20 +83,53 @@ class ReleasesState(rx.State):
         finally:
             self.more_loading = False
 
+    def _listed(self, revision_id: str) -> Document:
+        return next((row for row in self.revisions if row["id"] == revision_id), {})
+
     @rx.event
     def select(self, revision_id: str) -> Any:
+        self.comparing = False
         self.selected = revision_id
-        self.revision = next((row for row in self.revisions if row["id"] == revision_id), {})
+        self.revision = self._listed(revision_id)
         self.detail_loading = True
+        return ReleasesState.load_changes
+
+    @rx.event
+    def compare(self) -> Any:
+        if len(self.revisions) < 2:
+            return None
+        self.newer, self.older = self.revisions[:2]
+        self.comparing = self.detail_loading = True
+        return ReleasesState.load_changes
+
+    @rx.event
+    def close_comparison(self) -> Any:
+        self.comparing, self.detail_loading = False, True
+        return [rx.set_focus(COMPARE_BUTTON), ReleasesState.load_changes]
+
+    @rx.event
+    def pick_older(self, revision_id: str) -> Any:
+        self.older, self.detail_loading = self._listed(revision_id), True
+        return ReleasesState.load_changes
+
+    @rx.event
+    def pick_newer(self, revision_id: str) -> Any:
+        self.newer, self.detail_loading = self._listed(revision_id), True
         return ReleasesState.load_changes
 
     @rx.event
     async def load_changes(self) -> AsyncIterator[None]:
         self.detail_loading, self.detail_error = True, ""
         self._show([], "")
+        if self.comparing and self.older == self.newer:
+            self.detail_loading = False
+            return
         yield
+        path = f"/v2/revisions/{self.selected}/changes"
+        if self.comparing:
+            path = f"/v2/revisions/{self.newer['id']}/changes?against={self.older['id']}"
         try:
-            body = await self._get(f"/v2/revisions/{self.selected}/changes")
+            body = await self._get(path)
             against = body["against"]
             self._show(body["changes"], f"R{against['number']}" if against else "")
         except Exception:

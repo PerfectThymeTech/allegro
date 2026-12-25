@@ -7,6 +7,8 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
+from tests.browser.test_display import _check_visual_contrast
+from tests.browser.test_theme import expect_theme
 
 pytestmark = pytest.mark.browser
 
@@ -145,6 +147,88 @@ def test_selecting_a_revision_shows_what_it_changed(browser: Browser, releases_h
         rows(page).last.click()
         expect(detail.get_by_role("heading")).to_have_text("R1 · First revision")
         expect(detail).to_contain_text("There is no earlier one to compare with.")
+    finally:
+        context.close()
+
+
+def tab_to(page: Page, target) -> None:
+    for _ in range(60):
+        if target.evaluate("element => element === document.activeElement"):
+            return
+        page.keyboard.press("Tab")
+    raise AssertionError("not reachable with Tab")
+
+
+def pick_last_option(page: Page) -> None:
+    options = page.get_by_role("option")
+    page.keyboard.press("Enter")
+    expect(options).to_have_count(20)
+    expect(page.locator("[role=option]:focus")).to_have_count(1)
+    page.keyboard.press("End")
+    expect(options.last).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(options).to_have_count(0)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_keyboard_journey_through_history_and_comparison(browser: Browser, releases_host, theme):
+    stored = [
+        {"name": "theme", "value": theme},
+        {"name": "last_compiled_theme", "value": "system"},
+    ]
+    context, page = open_releases(
+        browser,
+        releases_host,
+        viewport={"width": 1440, "height": 1000},
+        storage_state={"origins": [{"origin": releases_host["ui"], "localStorage": stored}]},
+    )
+    try:
+        expect_theme(page, theme)
+        detail = page.get_by_role("region", name="Revision details", exact=True)
+        expect(detail).to_contain_text("Changes since R24")
+        tab_to(page, rows(page).nth(2))
+        page.keyboard.press("Enter")
+        expect(detail).to_contain_text("Changes since R22")
+        change = detail.get_by_role("list", name="Changes", exact=True).get_by_role("button")
+        tab_to(page, change)
+        page.keyboard.press("Enter")
+        expect(detail).to_contain_text("Answer from release 23.")
+        _check_visual_contrast(page.locator("#caller-content"))
+
+        compare = page.get_by_role("button", name="Compare revisions", exact=True)
+        compare.focus()
+        page.keyboard.press("Enter")
+        comparison = page.get_by_role("region", name="Comparison", exact=True)
+        older = comparison.get_by_role("combobox", name="From", exact=True)
+        newer = comparison.get_by_role("combobox", name="To", exact=True)
+        expect(older).to_be_focused()
+        expect(older).to_contain_text("R24")
+        expect(newer).to_contain_text("R25")
+        expect(comparison).to_contain_text("Answer from release 24.")
+
+        pick_last_option(page)
+        expect(older).to_contain_text("R6")
+        expect(comparison).to_contain_text("Changes since R6")
+        expect(comparison).to_contain_text("Answer from release 6.")
+        expect(comparison).to_contain_text("Answer from release 25.")
+        _check_visual_contrast(comparison)
+
+        tab_to(page, newer)
+        pick_last_option(page)
+        expect(comparison).to_contain_text("Pick two different revisions.")
+        expect(comparison.get_by_role("list")).to_have_count(0)
+
+        close = comparison.get_by_role("button", name="Close", exact=True)
+        close.focus()
+        page.keyboard.press("Enter")
+        expect(compare).to_be_focused()
+        expect(detail).to_contain_text("Changes since R22")
+
+        page.set_viewport_size({"width": 1100, "height": 900})
+        history, shown = rows(page).last.bounding_box(), detail.bounding_box()
+        assert history and shown and shown["y"] > history["y"]
+        page.set_viewport_size({"width": 320, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()
 

@@ -17,9 +17,10 @@ from management_app.components.display import (
     selectable_row,
 )
 from management_app.components.frame import page_content
-from management_app.components.states import error_state
+from management_app.components.icons import icon
+from management_app.components.states import error_state, inline_notice
 from management_app.components.time_display import time_display
-from management_app.state.releases import ReleasesState
+from management_app.state.releases import COMPARE_BUTTON, ReleasesState
 from management_app.theme import var
 
 
@@ -127,24 +128,113 @@ def _changes() -> rx.Component:
     )
 
 
+def _loaded_changes() -> rx.Component:
+    return page_content(
+        loading=cast(rx.Var[bool], ReleasesState.detail_loading),
+        error=cast(rx.Var[str], ReleasesState.detail_error),
+        on_retry=ReleasesState.load_changes,
+        content=rx.cond(
+            ReleasesState.detail_loading | (ReleasesState.detail_error != ""),
+            rx.fragment(),
+            _changes(),
+        ),
+        card_sized=True,
+    )
+
+
+def _label(revision: Any) -> Any:
+    return f"R{revision['number'].to(int)} \u00b7 {revision['title'].to(str)}"
+
+
+def _picker(name: str, revision: Any, on_change: Any, *, auto_focus: bool = False) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.div(
+                name,
+                aria_hidden="true",
+                font_size=var("fs-12"),
+                color=var("fg-subtle"),
+                margin_bottom=var("sp-8"),
+            ),
+            rx.select.root(
+                rx.select.trigger(
+                    rx.el.span(
+                        _label(revision),
+                        icon("i-chev-d", size=14),
+                        display="flex",
+                        align_items="center",
+                        gap=var("sp-8"),
+                    ),
+                    aria_label=name,
+                    class_name="allegro-control allegro-select",
+                    custom_attrs={"autoFocus": auto_focus},
+                ),
+                rx.select.content(
+                    rx.foreach(
+                        ReleasesState.revisions,
+                        lambda row: rx.select.item(
+                            _label(row),
+                            value=row["id"].to(str),
+                            class_name="allegro-control allegro-option",
+                        ),
+                    ),
+                    position="popper",
+                    align="start",
+                    class_name="allegro-popup",
+                ),
+                value=revision["id"].to(str),
+                on_change=on_change,
+            ),
+            min_width="0",
+        ),
+    )
+
+
+def _comparison() -> rx.Component:
+    older, newer = ReleasesState.older, ReleasesState.newer
+    return cast(
+        rx.Component,
+        rx.el.section(
+            card(
+                rx.el.div(
+                    _picker("From", older, ReleasesState.pick_older, auto_focus=True),
+                    _picker("To", newer, ReleasesState.pick_newer),
+                    display="grid",
+                    grid_template_columns="repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
+                    gap=var("sp-14"),
+                    margin_bottom=var("sp-14"),
+                ),
+                rx.cond(
+                    older["id"].to(str) == newer["id"].to(str),
+                    inline_notice("info", "Pick two different revisions."),
+                    _loaded_changes(),
+                ),
+                title="Compare revisions",
+                subtext=rx.cond(
+                    ReleasesState.more, "Load more in the list to compare older revisions.", ""
+                ),
+                right=button(
+                    "Close",
+                    on_click=cast(Any, ReleasesState.close_comparison),
+                    size="sm",
+                    icon="i-x",
+                ),
+            ),
+            aria_label="Comparison",
+            min_width="0",
+        ),
+    )
+
+
 def _detail() -> rx.Component:
     revision = ReleasesState.revision
     return cast(
         rx.Component,
         rx.el.section(
             card(
-                page_content(
-                    loading=cast(rx.Var[bool], ReleasesState.detail_loading),
-                    error=cast(rx.Var[str], ReleasesState.detail_error),
-                    on_retry=ReleasesState.load_changes,
-                    content=rx.cond(
-                        ReleasesState.detail_loading | (ReleasesState.detail_error != ""),
-                        rx.fragment(),
-                        _changes(),
-                    ),
-                    card_sized=True,
-                ),
-                title=f"R{revision['number'].to(int)} · {revision['title'].to(str)}",
+                _loaded_changes(),
+                title=_label(revision),
                 subtext=rx.el.span(
                     "Published ",
                     time_display(revision["publishedAt"].to(str), mode="minute"),
@@ -167,6 +257,15 @@ def releases_content() -> rx.Component:
                 subtitle=(
                     "Every publish creates a new revision. Running conversations keep their values."
                 ),
+                actions=(
+                    button(
+                        "Compare revisions",
+                        on_click=cast(Any, ReleasesState.compare),
+                        icon="i-branch",
+                        disabled=cast(Any, ReleasesState.revisions).length() < 2,
+                        element_id=COMPARE_BUTTON,
+                    ),
+                ),
             ),
             page_content(
                 loading=cast(rx.Var[bool], ReleasesState.loading),
@@ -176,7 +275,7 @@ def releases_content() -> rx.Component:
                     cast(Any, ReleasesState.revisions).length() > 0,
                     rx.el.div(
                         _history(),
-                        _detail(),
+                        rx.cond(ReleasesState.comparing, _comparison(), _detail()),
                         display="grid",
                         align_items="start",
                         gap=var("sp-14"),

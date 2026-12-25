@@ -23,7 +23,7 @@ never here.
 
 ## Phase 4: US3 — compare any two revisions (P2)
 
-- [ ] T005 [US3] Compare any two revisions (FR-004, FR-006, SC-001, SC-004). Extend `code/management/tests/browser/test_releases.py` with one keyboard-only journey in both themes through the list, a change and a comparison, the same revision twice, **Close** and stacked cards, with the existing contrast and axe checks. Then add the pickers and comparison to the page and state.
+- [X] T005 [US3] Compare any two revisions (FR-004, FR-006, SC-001, SC-004). Extend `code/management/tests/browser/test_releases.py` with one keyboard-only journey in both themes through the list, a change and a comparison, the same revision twice, **Close** and stacked cards, with the existing contrast and axe checks. Then add the pickers and comparison to the page and state.
   Check: the quickstart browser tests pass in both themes; look at the page in each.
 
 ## Phase 5: Documentation
