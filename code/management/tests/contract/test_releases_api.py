@@ -1,0 +1,120 @@
+"""Revision history API: paging, access, changes and failures without content."""
+
+import asyncio
+import copy
+import logging
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from tests.contract.test_configuration_api import AuditDouble, IdentityDouble, problem
+
+LIST = "/v2/revisions"
+SECRET = "synthetic-private-prompt"
+
+
+class Audit(AuditDouble):
+    async def record(self, record):
+        self.revisions.append((record.action, record.outcome, record.actor_ref))
+        return True
+
+
+@pytest.fixture
+def releases(configuration_graph, validator):
+    from management_app.adapters.configuration_repository import LocalConfigurationRepository
+    from management_app.api.releases import create_router
+
+    repository = LocalConfigurationRepository(validator=validator)
+    identity, audit = IdentityDouble(), Audit()
+    app = FastAPI()
+    app.include_router(create_router(repository=repository, identity=identity, audit=audit))
+
+    def publish(count):
+        async def run():
+            latest, etag = await repository.initialize(configuration_graph, actor_id="bootstrap")
+            while latest["revisionNumber"] < count:
+                graph = copy.deepcopy(configuration_graph)
+                graph["agents"][3]["prompt"] = f"{SECRET} {latest['revisionNumber'] + 1}"
+                latest, etag = await repository.publish(
+                    graph, if_match=etag, actor_id="manager", actor_name="System Administrator"
+                )
+
+        asyncio.run(run())
+        return {row["number"]: row["id"] for row in client.get(LIST).json()["revisions"]}
+
+    with TestClient(app) as client:
+        yield client, identity, audit, repository, publish
+
+
+def test_pages_start_with_the_live_revision_and_end_without_gaps(releases):
+    client, _identity, _audit, _repository, publish = releases
+    publish(23)
+    response = client.get(LIST)
+    assert response.headers["cache-control"] == "no-store"
+    first = response.json()
+    assert [row["number"] for row in first["revisions"]] == list(range(23, 3, -1))
+    assert [row["live"] for row in first["revisions"]] == [True] + [False] * 19
+    assert first["revisions"][0]["author"] == "System Administrator"
+    assert first["revisions"][0]["title"] == "agent-alpha"
+    assert first["next"] == 4
+    last = client.get(LIST, params={"before": first["next"]}).json()
+    assert [row["number"] for row in last["revisions"]] == [3, 2, 1]
+    assert last["revisions"][-1]["title"] == "First revision"
+    assert last["next"] is None
+    assert SECRET not in response.text
+
+
+def test_changes_default_to_the_previous_revision_and_read_from_against(releases):
+    client, _identity, _audit, _repository, publish = releases
+    ids = publish(3)
+    body = client.get(f"{LIST}/{ids[3]}/changes").json()
+    assert (body["revision"]["number"], body["against"]["number"]) == (3, 2)
+    assert [change["title"] for change in body["changes"]] == ["agent-alpha · Prompt"]
+    assert [line["text"] for line in body["changes"][0]["lines"]] == [f"{SECRET} 2", f"{SECRET} 3"]
+
+    backwards = client.get(f"{LIST}/{ids[1]}/changes", params={"against": ids[3]}).json()
+    assert (backwards["revision"]["live"], backwards["against"]["live"]) == (False, True)
+    assert backwards["changes"][0]["lines"][0]["text"] == f"{SECRET} 3"
+
+    first = client.get(f"{LIST}/{ids[1]}/changes").json()
+    assert first["against"] is None and first["changes"] == []
+
+
+@pytest.mark.parametrize("mode,status", [("anonymous", 401), ("forbidden", 403)])
+@pytest.mark.parametrize("path", [LIST, f"{LIST}/revision-1/changes"])
+def test_only_editors_read_the_history(releases, mode, status, path):
+    client, identity, audit, repository, _publish = releases
+    identity.mode = mode
+    repository.read_active = repository.read_revision = None
+    problem(client.get(path), status)
+    assert audit.revisions == [("authorization.check", "denied", "anonymous")]
+
+
+def test_unusable_requests_are_rejected(releases):
+    client, _identity, _audit, _repository, publish = releases
+    ids = publish(2)
+    path = f"{LIST}/{ids[2]}/changes"
+    for query in ("before=0", "before=x", "before=²", "before=1&before=2", "limit=500"):
+        problem(client.get(f"{LIST}?{query}"), 422)
+    problem(client.get(path, params={"against": ids[2]}), 422)
+    problem(client.get(path, params={"other": "1"}), 422)
+    problem(client.get(path, params={"against": "active"}), 404)
+    for missing in ("revision-missing", "active", "security-authority"):
+        problem(client.get(f"{LIST}/{missing}/changes"), 404)
+
+
+def test_failures_and_logs_never_contain_configuration_content(releases, caplog):
+    client, _identity, _audit, repository, publish = releases
+    ids = publish(2)
+    path = f"{LIST}/{ids[2]}/changes"
+
+    async def fail(*_args, **_options):
+        raise RuntimeError(SECRET)
+
+    with caplog.at_level(logging.DEBUG):
+        assert client.get(path).status_code == 200
+        repository.list_revisions = repository.read_revision = fail
+        for url in (LIST, path):
+            assert SECRET not in str(problem(client.get(url), 503))
+    assert SECRET not in caplog.text

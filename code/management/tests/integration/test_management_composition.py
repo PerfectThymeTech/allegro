@@ -707,6 +707,33 @@ def test_composed_secret_resolution_rejects_unreviewed_references_before_delegat
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize("name,mounted", [("LEGACY", False), ("V2", True)])
+def test_only_the_v2_shell_serves_the_revision_history(composition_case, name, mounted):
+    from management_app import page_registry
+    from management_app.management_app import create_managed_app
+    from management_app.settings import Display
+
+    settings, request, authority, resources, *_ = composition_case
+    display = Display(code="INT", name="Test", description="Isolated", tenant="Fixture")
+
+    async def shown(value, *, fingerprint, deadline):
+        resolved = await resources(value, fingerprint=fingerprint, deadline=deadline)
+        return replace(resolved, display=display if mounted else None)
+
+    application = asyncio.run(
+        create_managed_app(
+            settings,
+            request=request,
+            resources=shown,
+            authority=authority,
+            registry=getattr(page_registry, name),
+        )
+    )
+    paths = set(application.api.openapi()["paths"])
+    served = {"/v2/revisions", "/v2/revisions/{revision_id}/changes"}
+    assert served & paths == (served if mounted else set())
+
+
 def test_composition_rechecks_authority_at_startup(composition_case):
     from management_app.health import lifecycle
     from management_app.management_app import create_managed_app
