@@ -3,6 +3,7 @@
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
 from tests.browser.test_settings_page import client, open_page
 
 pytestmark = pytest.mark.browser
@@ -153,3 +154,108 @@ def test_voice_and_timeout_are_published_by_keyboard(channels: Page, service) ->
     page.keyboard.press("Enter")
     published(page)
     assert settings(service) == {"voice": voice, "idleTimeoutSeconds": 119}
+
+
+def test_one_publication_covers_the_changes_of_every_section(channels: Page, service) -> None:
+    """SC-002: all ten settings can be changed here and are published together."""
+    page = channels
+    texts = {
+        "Voice": ("Frontend model instructions", "Voice platform rules", "Voice global prompt"),
+        "Text": ("Text platform rules", "Text global prompt"),
+    }
+
+    def rewrite(name: str) -> None:
+        section(page, name).click()
+        for label in texts[name]:
+            group(page, label).get_by_role("textbox").fill(f"Synthetic {label}")
+            expect(changes(group(page, label))).to_be_visible()
+
+    before = active(service)["revisionNumber"]
+    rewrite("Voice")
+    page.locator("label", has=page.get_by_role("radio", name="Vesper")).click()
+    page.get_by_role("slider", name="Idle timeout").press("Home")
+    page.get_by_role("switch", name="Quiet update on delegation").click()
+    rewrite("Text")
+    page.get_by_label("Reply length limit (tokens)", exact=True).fill("512")
+    section(page, "Handovers").click()
+    page.get_by_role("switch", name="Announce agent changes").click()
+    for name in ("Voice", "Text", "Handovers"):
+        expect(section(page, name)).to_have_accessible_name(f"{name} Changed")
+    publish(page)
+    page.get_by_role("alertdialog").get_by_role("button", name="Publish anyway").click()
+    published(page)
+    assert active(service)["revisionNumber"] == before + 1
+    assert settings(service) == {
+        "voice": "vesper",
+        "idleTimeoutSeconds": 30,
+        "quietHandover": False,
+        "voiceInstructions": "Synthetic Frontend model instructions",
+        "voicePlatformRules": "Synthetic Voice platform rules",
+        "voiceGlobalPrompt": "Synthetic Voice global prompt",
+        "maxOutputTokens": 512,
+        "textPlatformRules": "Synthetic Text platform rules",
+        "textGlobalPrompt": "Synthetic Text global prompt",
+        "announceAgentChanges": True,
+    }
+    expect(changes(page)).to_have_count(0)
+
+
+def test_refusals_open_their_section_and_conflicts_keep_the_edits(channels: Page, service) -> None:
+    page = channels
+    section(page, "Text").click()
+    limit = page.get_by_label("Reply length limit (tokens)", exact=True)
+    limit.fill("5000")
+    section(page, "Service").click()
+    expect(page.get_by_test_id("settings-environment")).to_contain_text("gpt-fixture-text")
+    before = active(service)["revisionNumber"]
+    publish(page)
+    expect(section(page, "Text")).to_have_attribute("aria-current", "true")
+    expect(page.get_by_role("alert")).to_contain_text("Not published.")
+    expect(limit).to_have_value("5000")
+    expect(limit).to_have_accessible_description("Integer, 1 to 1024.")
+    assert active(service)["revisionNumber"] == before
+
+    limit.fill("700")
+    with client(service, next(service["unused"])) as api:
+        current = api.get("/v2/configuration")
+        graph = current.json()
+        graph["communities"][0]["routingDescription"] += " Published elsewhere."
+        api.put(
+            "/v2/configuration",
+            json={key: graph[key] for key in graph if key in PUBLISHED_FIELDS},
+            headers={
+                "If-Match": current.headers["ETag"],
+                "X-CSRF-Token": api.get("/auth/session").json()["csrf"],
+                "Origin": service["ui"],
+            },
+        ).raise_for_status()
+    publish(page)
+    conflict = page.get_by_test_id("settings-conflict")
+    expect(conflict).to_be_visible()
+    conflict.get_by_role("button", name="Reload").click()
+    expect(conflict).to_have_count(0)
+    expect(limit).to_have_value("700")
+    publish(page)
+    published(page)
+    assert settings(service)["maxOutputTokens"] == 700
+
+
+def test_unreachable_service_makes_every_section_read_only(browser: Browser, service) -> None:
+    with client(service, USERS[0]) as api:
+        api.get("/_test/status/down").raise_for_status()
+    context, page = open_page(browser, service, next(service["unused"]), "/channels")
+    try:
+        expect(page.get_by_test_id("settings-read-only")).to_contain_text("read-only")
+        expect(page.get_by_role("button", name="Publish settings", exact=True)).to_be_disabled()
+        expect(page.get_by_role("radio")).to_have_count(0)
+        expect(page.get_by_role("switch", name="Quiet update on delegation")).to_be_disabled()
+        rules = group(page, "Voice platform rules").get_by_role("textbox")
+        expect(rules).not_to_be_editable()
+        section(page, "Text").click()
+        limit = page.get_by_label("Reply length limit (tokens)", exact=True)
+        expect(limit).not_to_be_editable()
+        section(page, "Service").click()
+        expect(page.get_by_text("Unknown until the conversation service")).to_be_visible()
+        expect(changes(page)).to_have_count(0)
+    finally:
+        context.close()

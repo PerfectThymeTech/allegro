@@ -13,7 +13,7 @@ the PR, never here.
 
 ## Phase 2: US2 — every other setting (P1)
 
-- [ ] T003 [US2] Add the Text, Handovers and Service sections to `code/management/management_app/pages/channels.py` (FR-004 to FR-007). First extend `code/management/tests/browser/test_channels_page.py`: one publication with changes from two sections, all ten settings published (SC-002), a refusal that opens the section with the error, a conflict that keeps the edits, and an unreachable service that is explained and read-only with unknown values. Update the Settings section of `docs/configuration-guide.md`.
+- [X] T003 [US2] Add the Text, Handovers and Service sections to `code/management/management_app/pages/channels.py` (FR-004 to FR-007). First extend `code/management/tests/browser/test_channels_page.py`: one publication with changes from two sections, all ten settings published (SC-002), a refusal that opens the section with the error, a conflict that keeps the edits, and an unreachable service that is explained and read-only with unknown values. Update the Settings section of `docs/configuration-guide.md`.
   Check: `pytest tests/browser/test_channels_page.py` (quickstart 2) passes.
 
 ## Phase 3: Look and access

@@ -11,7 +11,7 @@ from reflex.event import EventHandler
 
 from management_app.components.configuration_graph import Interval
 from management_app.components.control_fields import field as text_field
-from management_app.components.control_fields import textarea
+from management_app.components.control_fields import text_input, textarea
 from management_app.components.control_selection import slider, switch
 from management_app.components.controls import button, chip
 from management_app.components.display import card, page_container, page_header
@@ -39,6 +39,13 @@ def _marks(name: str, default: Any = None) -> rx.Component:
             rx.fragment() if default is None else rx.cond(default, chip("Default", size="sm")),
             rx.cond(STATE.changed[name], chip("Changed", variant="draft", size="sm")),
         ),
+    )
+
+
+def _error_text(name: str) -> rx.Var[str]:
+    return cast(
+        rx.Var[str],
+        rx.cond(STATE.field_errors.contains(name), STATE.field_errors[name], "").to(str),
     )
 
 
@@ -104,9 +111,7 @@ def _text(name: str, label: str, help_text: str) -> rx.Component:
                 ),
                 chip=rx.fragment(_marks(name, default), _restore(RESTORE_TEXT(name), default)),
                 hint=help_text,
-                error=rx.cond(STATE.field_errors.contains(name), STATE.field_errors[name], "").to(
-                    str
-                ),
+                error=_error_text(name),
                 byte_limit=TEXT_LIMITS[name][1],
             ),
             role="group",
@@ -411,6 +416,94 @@ def _voice_section() -> rx.Component:
     )
 
 
+def _reply_limit() -> rx.Component:
+    name = "maxOutputTokens"
+    return card(
+        rx.el.div(
+            text_field(
+                f"channels-{name}",
+                "Reply length limit (tokens)",
+                text_input(
+                    rx.cond(
+                        STATE.read_only & (STATE.max_tokens == ""), "unknown", STATE.max_tokens
+                    ).to(str),
+                    on_change=lambda value, _edit, _reset: STATE.set_max_tokens(value),
+                    reset_id=STATE.reset_id,
+                    read_only=STATE.read_only,
+                ),
+                chip=_marks(name),
+                error=_error_text(name),
+            ),
+            rx.el.p(STATE.tokens_note, style=MUTED),
+            role="group",
+            aria_label="Reply length limit",
+            display="grid",
+            gap=var("sp-8"),
+        ),
+        title="Text replies",
+    )
+
+
+def _text_section() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.fragment(
+            _reply_limit(),
+            _text(
+                "textPlatformRules",
+                "Text platform rules",
+                "Added first to every agent's instructions in text conversations.",
+            ),
+            _text(
+                "textGlobalPrompt",
+                "Text global prompt",
+                "Added after the platform rules for every agent in text conversations.",
+            ),
+        ),
+    )
+
+
+def _handovers_section() -> rx.Component:
+    return card(
+        _switch(
+            "announceAgentChanges",
+            "Announce agent changes",
+            "When off, agents hand over to each other without saying so.",
+            STATE.announce_changes,
+            STATE.set_announce_changes,
+            _marks("announceAgentChanges"),
+        ),
+        title="Handovers",
+    )
+
+
+def _service_section() -> rx.Component:
+    return card(
+        rx.cond(
+            STATE.read_only,
+            rx.el.p("Unknown until the conversation service is reachable again.", margin="0"),
+            rx.el.dl(
+                rx.foreach(
+                    STATE.environment,
+                    lambda row: rx.el.div(
+                        rx.el.dt(row["label"], color=var("fg-muted")),
+                        rx.el.dd(row["value"], margin="0", overflow_wrap="anywhere"),
+                        display="grid",
+                        grid_template_columns="repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
+                        gap=f"{var('sp-4')} {var('sp-12')}",
+                    ),
+                ),
+                margin="0",
+                display="grid",
+                gap=var("sp-10"),
+                data_testid="settings-environment",
+            ),
+        ),
+        title="Service",
+        subtext="Set by the deployment, read-only here.",
+    )
+
+
 def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
     planned = key == "telephony"
     props: dict[str, Any] = (
@@ -573,8 +666,10 @@ def _sections() -> rx.Component:
             rx.el.div(
                 rx.match(
                     STATE.section,
-                    ("voice", _voice_section()),
-                    rx.fragment(),
+                    ("text", _text_section()),
+                    ("handovers", _handovers_section()),
+                    ("service", _service_section()),
+                    _voice_section(),
                 ),
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
