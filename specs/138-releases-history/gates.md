@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -56,3 +56,4 @@ on the human's behalf.
 - 2026-12-25 — T003 and T004 shipped together because they share the new page, state and test files: 4 releases browser tests, 62 frame and display browser tests and the registry, session and composition tests pass; types, format, lint and secret detection pass. The local Terraform check fails on this Windows machine and no Terraform changed, so CI decides it
 - 2026-12-25 — T005: scope unchanged. tests/browser/test_releases.py passes (6 tests), including the keyboard-only journey in light and dark: list, change, From and To pickers, same revision twice, Close, stacked cards at 1100 px and no overflow at 320 px. Contrast is checked with the existing browser contrast check; the repository has no axe package, so roles, names, states and keyboard order are asserted directly. Looked at both themes in 1440 px screenshots.
 - 2026-12-25 — T006: docs/configuration-guide.md and docs/management-frontend.md describe the page, endpoints and shared components; verify_docs.py passed (374 documents, 115 diagrams); ci.py check passed locally except Terraform, which fails on this Windows machine and is left to CI (no Terraform changed)
+- 2026-12-25 — implementation complete
