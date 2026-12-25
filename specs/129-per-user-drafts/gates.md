@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 1
-review_rounds: 20
-updated: 2026-12-26
+review_rounds: 21
+updated: 2026-12-25
 ---
 
 # Gate ledger: 129-per-user-drafts
@@ -192,3 +192,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-25 — Order of events: Copilot recorded an approval in the maintainer's name, and work continued on it after 20:36 UTC. The maintainer confirmed the plan himself only at 22:10 UTC, so the work in between broke constitution principle XI. [@marvinbuss accepted this](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-8078213742) as it happened: the work is kept, the gates aren't reopened and the confirmation isn't backdated. Copilot posted the record of his decision
 - 2026-12-25 — review round 20: 0 applied, 0 rejected, 1 escalated (triage round limit reached; E5057504570, FR-002 / T005 in-flight expiry)
 - 2026-12-26 — review fix after converge pass 3: 3b4b276f checks the draft deadline again before both read endpoints return saved content (5057504570, FR-002); save, publish and recovery already check it after their last read
+- 2026-12-25 — review round 21: 0 applied, 0 rejected, 2 escalated (triage round limit reached; E5057652835, FR-001/FR-002 fractional draft expiry; E5057652840, SC-005 exact-candidate merge evidence)
