@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,4 @@ on the human's behalf.
 - 2026-12-25 — T002: Voice section on the v2 Channels page; Channels, Settings and settings-state suites pass, legacy page unchanged; frame suite passes after the v2 heading changed to Channels
 - 2026-12-25 — T003: Text, Handovers and Service sections; one publication with all ten settings, refusal, conflict and unreachable-service browser cases pass; configuration guide describes the v2 page
 - 2026-12-25 — T004: contrast, state and scroll checks pass in dark and light at 1180 and 360 px; all eight Channels browser cases and ci.py check pass; layout compared with the images in #137
+- 2026-12-25 — implement done: T001 to T004; scope compared with issue #137, the approved design and the full diff: unchanged
