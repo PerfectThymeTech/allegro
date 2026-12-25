@@ -7,6 +7,7 @@ becomes the fixed code `unavailable`, so no storage detail reaches a caller.
 import asyncio
 from collections import Counter
 from collections.abc import AsyncIterable, Awaitable, Callable, Sequence
+from contextlib import suppress
 from datetime import UTC
 from typing import Annotated, Any, Final, Literal, Protocol
 
@@ -19,6 +20,7 @@ from management_app.adapters.configuration_repository import (
     BatchOperation,
     Document,
 )
+from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ConfigurationModel
 from management_app.models.evaluation import ITEM_ID, KINDS, Content, EvaluationRefused, Kind
 from management_app.services.configuration_validation import encoded
@@ -107,17 +109,20 @@ def _parse[Model: _Stored](model: type[Model], document: Document) -> Model:
     return model.model_validate_json(encoded(clean))
 
 
-async def _guarded[Result](operation: Callable[[], Awaitable[Result]]) -> Result:
-    try:
-        async with asyncio.timeout(TIMEOUT_SECONDS):
-            return await operation()
-    except Exception:
-        raise EvaluationRefused("unavailable") from None
-
-
 class EvaluationStore:
     def __init__(self, control: ControlContainer, audit: RecordContainer) -> None:
         self._control, self._audit = control, audit
+        self.metrics: ManagementMetrics | None = None
+
+    async def _guarded[Result](self, operation: Callable[[], Awaitable[Result]]) -> Result:
+        try:
+            async with asyncio.timeout(TIMEOUT_SECONDS):
+                return await operation()
+        except Exception:
+            if self.metrics is not None:
+                with suppress(Exception):
+                    self.metrics.dependency_failure("evaluation_store", "unavailable")
+            raise EvaluationRefused("unavailable") from None
 
     async def _read(self, identifier: str) -> Document | None:
         try:
@@ -151,7 +156,7 @@ class EvaluationStore:
                 raise ValueError("invalid_item")
             return item, etag
 
-        return await _guarded(read)
+        return await self._guarded(read)
 
     async def version(self, item_id: str, number: int) -> Version | None:
         async def read() -> Version | None:
@@ -163,26 +168,26 @@ class EvaluationStore:
                 raise ValueError("invalid_version")
             return version
 
-        return await _guarded(read)
+        return await self._guarded(read)
 
     async def items(self, kind: Kind) -> list[Item]:
         async def read() -> list[Item]:
             return [_parse(Item, row) async for row in self._query(ITEMS, kind=kind)]
 
-        return await _guarded(read)
+        return await self._guarded(read)
 
     async def counts(self) -> dict[Kind, int]:
         async def read() -> dict[Kind, int]:
             found = Counter([_KIND.validate_python(row) async for row in self._query(KINDS_IN_USE)])
             return {kind: found[kind] for kind in KINDS}
 
-        return await _guarded(read)
+        return await self._guarded(read)
 
     async def versions(self, item_id: str) -> list[VersionInfo]:
         async def read() -> list[VersionInfo]:
             return [_parse(VersionInfo, row) async for row in self._query(VERSIONS, item=item_id)]
 
-        return await _guarded(read)
+        return await self._guarded(read)
 
     async def commit(self, item: Item, version: Version | None, etag: str | None) -> bool:
         """Create the item, or replace the one with this ETag; False when it has moved on."""
@@ -206,7 +211,7 @@ class EvaluationStore:
                 raise
             return True
 
-        return await _guarded(write)
+        return await self._guarded(write)
 
     async def record(self, item: Item) -> None:
         """Write the audit record of the item's latest change, unless it exists already."""
@@ -232,4 +237,4 @@ class EvaluationStore:
                 if error.status_code != 409:
                     raise
 
-        await _guarded(write)
+        await self._guarded(write)

@@ -10,8 +10,8 @@ browser console. Management data is never a shared private database.
 Only `int` selects [private empty storage](runbooks/evaluation.md). The seven
 additions reuse the existing Cosmos account, endpoint subnet and Blob DNS zone.
 The arrows show infrastructure relationships, not data flow. Neither application
-is bound. The [evaluation service](https://github.com/PerfectThymeTech/allegro/issues/119)
-and [controls required before intake](https://github.com/PerfectThymeTech/allegro/issues/273)
+is bound: no environment turns the [evaluation module](#evaluation-module) on, and the
+[controls required before intake](https://github.com/PerfectThymeTech/allegro/issues/273)
 are separate work.
 
 ```mermaid
@@ -25,6 +25,33 @@ flowchart LR
     I --> S[Existing private Cosmos account]
     S --> T[Three empty containers without TTL or grants]
 ```
+
+## Evaluation Module
+
+The management app contains one module that stores callers, datasets and judges for testing
+agents. It has no page, public API or service of its own; later pages call it directly.
+
+```mermaid
+flowchart LR
+    P[Later evaluation pages] -.-> S[Evaluation service<br/>roles, checks, versions]
+    S --> E[Evaluation store]
+    E -->|item and version in one batch| C[(evaluation-control)]
+    E -->|who changed what, no content| A[(evaluation-audit)]
+```
+
+- Editors save and archive. Editors and testers read. Every other user is refused.
+- Each save creates a new version, and a version never changes. A save from an older version is
+  refused, so nobody overwrites someone else's change.
+- If the audit record can't be written, the change stays and is marked as pending. The record is
+  written before the item's next change.
+- Content is made-up text only: no audio, recorded calls or data about real people.
+- Items and versions keep the editor's name and ID, and audit records keep the ID. There is no
+  expiry yet. Readers see the name, never the ID.
+- Storage failures count as `evaluation_store` in `caller.dependency.failures`.
+
+The module is off by default. Its
+[setting](configuration-guide.md#evaluation-storage) stays unset in every environment until the
+privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
 
 ## Management Console Connection
 

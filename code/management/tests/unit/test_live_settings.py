@@ -18,6 +18,7 @@ DISPLAY = {
     "CALLER_ENVIRONMENT_DESCRIPTION": "Isolated · test only",
     "CALLER_TENANT_DISPLAY_NAME": "Fixture organization",
 }
+EVALUATION = {"CALLER_EVALUATION_STORAGE": "enabled"}
 INT_SHELL = DISPLAY | {"CALLER_ENVIRONMENT_CODE": "INT", "CALLER_MANAGEMENT_SHELL": "v2"}
 
 
@@ -51,7 +52,7 @@ def complete() -> dict[str, str]:
 
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
-    for name in complete() | INT_SHELL:
+    for name in complete() | INT_SHELL | EVALUATION:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
@@ -116,6 +117,42 @@ def test_v2_rejects_invalid_labels_without_echoing_them(monkeypatch, bad):
         values = complete() | DISPLAY | {name: bad}
         with pytest.raises(StartupError, match="^settings_(missing|invalid)$"):
             load(monkeypatch, values).live(registry=V2)
+
+
+@pytest.mark.parametrize("value", ["", " ", "true", "Enabled", "enabled ", "disabled", SENTINEL])
+def test_evaluation_storage_accepts_only_enabled(monkeypatch, value):
+    from management_app.fingerprint import fingerprint_of
+
+    values = complete() | {"CALLER_EVALUATION_STORAGE": value}
+    settings = load(monkeypatch, values)
+    assert SENTINEL not in repr(settings)
+    for start in (settings.validate_startup, lambda: fingerprint_of(values)):
+        with pytest.raises(StartupError, match="^settings_invalid$"):
+            start()
+
+
+def test_evaluation_storage_needs_its_own_review_and_leaves_no_trace_when_removed(monkeypatch):
+    from management_app.fingerprint import fingerprint_of
+    from management_app.live import reviewed_fingerprint
+    from tests.contract.test_entrypoint import UNBOUND_FINGERPRINT
+
+    # The fixed value from before this release: what an older release computes and accepts.
+    before = complete() | {"CALLER_REVIEWED_FINGERPRINT": UNBOUND_FINGERPRINT}
+
+    def start(values):
+        settings = load(monkeypatch, values)
+        settings.require_fingerprint(reviewed_fingerprint(settings.live()))
+        return settings.live().evaluation_storage
+
+    assert start(before) is None and fingerprint_of(before) == UNBOUND_FINGERPRINT
+    with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+        start(before | EVALUATION)
+    enabled = before | EVALUATION
+    enabled["CALLER_REVIEWED_FINGERPRINT"] = fingerprint_of(enabled)
+    assert start(enabled) == "enabled"
+    with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
+        start({name: value for name, value in enabled.items() if name not in EVALUATION})
+    assert start(before) is None
 
 
 def test_a_complete_set_gives_the_frozen_live_settings(monkeypatch: pytest.MonkeyPatch) -> None:

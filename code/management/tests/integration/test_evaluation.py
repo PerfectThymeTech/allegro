@@ -7,9 +7,11 @@ from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
 import management_app.adapters.evaluation_store as store_module
 from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
+from management_app.metrics import ManagementMetrics
 from management_app.models.evaluation import EvaluationRefused, case_count, dump, parse, summary
 from management_app.security import Principal
 from management_app.services import evaluation as service_module
@@ -24,6 +26,7 @@ from tests.evaluation_double import (
     AuditDouble,
     ControlDouble,
 )
+from tests.unit.test_metrics import points
 
 NOW = datetime(2026, 12, 24, 23, 59, tzinfo=UTC)
 ITEM_IDS = {kind: f"{kind}-{7:032x}" for kind in ("caller", "dataset", "judge")}
@@ -94,6 +97,26 @@ def test_a_commit_from_an_older_state_changes_nothing():
         assert not await store.commit(third, late, stale)
         assert not await store.commit(first, version, None)
         assert control.documents == before
+
+    asyncio.run(scenario())
+
+
+def test_a_storage_failure_is_counted_once_without_details():
+    async def scenario():
+        control, reader = ControlDouble(), InMemoryMetricReader()
+        store = EvaluationStore(control, AuditDouble())
+        store.metrics = ManagementMetrics(mode="local", reader=reader)
+        item, version = documents("judge", JUDGE)
+        assert await store.commit(item, version, None)
+        assert not await store.commit(item, version, None)
+        assert await store.version(item.id, 2) is None
+        control.failing = True
+        with pytest.raises(EvaluationRefused, match="^unavailable$"):
+            await store.item(item.id)
+        (point,) = points(reader)["caller.dependency.failures"]
+        assert point.value == 1
+        assert point.attributes["dependency"] == "evaluation_store"
+        assert item.id not in repr(point)
 
     asyncio.run(scenario())
 
@@ -272,11 +295,11 @@ def test_the_limit_counts_only_items_that_are_not_archived(evaluation, monkeypat
 
 def test_content_that_is_too_large_secret_or_invalid_is_refused_without_its_value(evaluation):
     case = DATASET["cases"][0]
-    secret = "https://made-up-user:" + PRIVATE + "@example.invalid/resource"
+    address = "https://made-up-user:" + PRIVATE + "@example.invalid/resource"
     large = [case | {"turns": ["é" * 2048] * 2} for _ in range(123)]
     refusals = [
         (DATASET | {"cases": large}, ("cases", "too_long")),
-        (DATASET | {"cases": [case | {"turns": [secret]}]}, ("cases.0.turns.0", "secret")),
+        (DATASET | {"cases": [case | {"turns": [address]}]}, ("cases.0.turns.0", "secret")),
         (DATASET | {"name": PRIVATE * 9}, ("name", "too_long")),
         (DATASET | {"madeUp": False}, ("madeUp", "not_allowed")),
     ]

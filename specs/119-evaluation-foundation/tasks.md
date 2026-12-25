@@ -45,7 +45,7 @@ commands run in `code/management`; each must pass. Record results in ledger hist
 
 ## Phase 4: User Story 3 — Stay off until switched on (P1)
 
-- [ ] T005 [US3] Add the optional `CALLER_EVALUATION_STORAGE` setting in
+- [X] T005 [US3] Add the optional `CALLER_EVALUATION_STORAGE` setting in
   `code/management/management_app/settings.py` and build the service only when it is `enabled`, in
   `code/management/management_app/live.py` and `code/management/management_app/composition.py`. Count
   storage failures under one new dependency name in `code/management/management_app/metrics.py`
