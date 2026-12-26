@@ -404,6 +404,10 @@ open it.
   to decide on a handover. Routing and other communities read the community's routing description
   instead. Pre-defined agents have no such field.
 
+The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
+the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
+the model can't be read, the bar says **model unknown**.
+
 The [limits and the order](#voice-and-text-behavior-schema-220) are the same as on the legacy page.
 
 ## Settings Page

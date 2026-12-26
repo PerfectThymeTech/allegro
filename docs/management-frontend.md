@@ -694,6 +694,11 @@ open layer (`PromptStackState`) aren't stored. The total, the warning and the pr
 `compose`, so they count what publishing checks. The preview text reaches the browser only while the
 dialog is open.
 
+**Standard system.** `components/studio_standard.py` is the bar between the canvas and the warnings.
+It reads `/v1/status` in the background after the page has loaded. If that fails, the bar says
+"model unknown" and the page shows no error. Its links open `/channels?section=voice` or
+`section=text`; Channels opens Voice for any other value.
+
 `GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
 it. It follows `publication.agentStamps`, which record an agent's own settings and tools but not its
 handovers. Each call checks editor access and returns up to ten revision numbers, dates and editor

@@ -15,6 +15,7 @@ from management_app.components.configuration_graph import ConfigurationLeaveGuar
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
 from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu, test_agent
+from management_app.components.studio_standard import STANDARD_CSS, standard_bar
 from management_app.components.studio_warnings import (
     WARNINGS_CSS,
     warnings_announcer,
@@ -199,6 +200,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                 + MENU_CSS
                 + WARNINGS_CSS
                 + STACK_CSS
+                + STANDARD_CSS
             ),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
             None
@@ -236,6 +238,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                                         on_link=Editor.link,
                                         on_pick=Editor.pick,
                                     ),
+                                    standard_bar(),
                                     warnings_bar(),
                                     class_name="studio-main",
                                 ),

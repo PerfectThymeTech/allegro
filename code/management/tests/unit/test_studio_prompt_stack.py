@@ -1,11 +1,14 @@
 """The prompt stack of the Instructions tab: what it shows, counts, marks and refuses."""
 
+import asyncio
 import copy
 import re
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
+from management_app.components.studio_standard import StandardSystemState
 from management_app.models.configuration import DESCRIPTION_LIMIT
 from management_app.pages.studio_inspector.instructions import (
     MODES,
@@ -23,6 +26,7 @@ from management_app.services.default_prompts import (
 from management_app.state.configuration_editor import ConfigurationEditorState
 from tests.browser.test_studio import studio_graph
 from tests.unit.test_inspector_state import edit, opened  # noqa: F401 -- shared fixture
+from tests.unit.test_studio_toolbar import Background
 
 EVENTS = PromptStackState
 
@@ -251,3 +255,69 @@ def test_try_in_test_lab_opens_it_or_says_which_role_is_missing():
     assert page.count("Try in Test Lab") == 2  # one with the role, one without
     reasons = Counter(re.findall(r'id:"([a-z-]*test-reason)"', page))
     assert reasons == {"studio-test-reason": 1, "prompt-stack-test-reason": 1}
+
+
+STATUS = {
+    "voice": {"model": "gpt-live-1"},
+    "supportedVoices": [{"id": "marin", "name": "Marin"}, {"id": "quartz", "name": "Quartz"}],
+    "defaults": {"voice": "marin"},
+}
+
+
+@pytest.fixture
+def standard(stack, monkeypatch):
+    def read(status: int = 200, body=None, failure=None, **settings) -> StandardSystemState:
+        async def request(_sid, _token, method, *, path):
+            assert (method, path) == ("GET", "/v1/status")
+            if failure:
+                raise failure
+            return SimpleNamespace(status_code=status, json=lambda: body)
+
+        editor = stack(graph=with_settings(**settings)).parent_state
+        state = editor.get_substate([StandardSystemState.get_name()])
+        services = SimpleNamespace(request=request)
+        monkeypatch.setattr(ConfigurationEditorState, "_services", lambda self: services)
+        asyncio.run(StandardSystemState.read_standard.fn(Background(state)))
+        return state
+
+    return read
+
+
+def values(state) -> list[str]:
+    return [part["value"] for part in state.standard_parts]
+
+
+def test_the_bar_shows_the_model_the_voice_and_the_shared_texts(standard):
+    known = {"runtime": {}, "status": STATUS}
+    state = standard(body=known, voice="quartz", textPlatformRules="ä" * 600, textGlobalPrompt="")
+    assert values(state) == [
+        "gpt-live-1 · voice Quartz",
+        "Rules 1,200 B · global prompt empty",
+    ]
+    assert values(standard(body=known))[0] == "gpt-live-1 · voice Marin"
+    state.parent_state.authorized = False
+    assert state.standard_parts == []
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [{"body": {"runtime": {}, "status": None}}, {"status": 503}, {"failure": TimeoutError()}],
+)
+def test_an_unreadable_status_leaves_the_model_unknown_without_an_error(standard, outcome, caplog):
+    caplog.set_level("DEBUG")
+    state = standard(**outcome, voice="quartz", textGlobalPrompt="Private global text")
+    assert values(state)[0] == "model unknown · voice quartz"
+    assert state.error == ""
+    ConfigurationEditorState.edit_agent.fn(state, "missing", "prompt", "Private agent text")
+    assert state.error
+    assert "Private" not in caplog.text
+    assert values(standard(**outcome))[0] == "model unknown · default voice"
+
+
+def test_the_bar_is_between_the_canvas_and_the_warnings():
+    from management_app.pages.studio import studio_content
+
+    page = str(studio_content().render())
+    order = ("CallerStudioCanvas", 'studio-standard"', 'studio-warnings"')
+    places = [page.index(part) for part in order]
+    assert places == sorted(places)
