@@ -7,10 +7,12 @@ status: open
 
 # Implementation approval: conversation records (#118)
 
-## Q9: Approve the implementation again
+## Q9: Implementation approval
 
 **Question:** Do you approve the spec, plan and tasks at `78b19e4`, so that work
 on the last open task, T065, can continue?
+
+Why it matters: work on T065 starts as soon as you approve.
 
 The [evidence upgrade](../../docs/versioning.md) reopened every gate and needs
 a new approval. No requirement or task changed since your approval of
@@ -20,7 +22,7 @@ the runtime releases each finished model run at once instead of leaving it to
 Python's garbage collector.
 
 **Recommended:** A. The fix is small, keeps the 3 ms budget, the test and the
-stored format, and shortened the pauses in local measurements. Whether hosted
+stored format, and brought every local run under the budget. Whether hosted
 Linux and Windows then stay within 3 ms is only known after it is pushed. If
 they don't, the agent asks again with those measurements.
 

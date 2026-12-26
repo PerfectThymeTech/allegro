@@ -249,6 +249,16 @@ times without and three times with the change, alternating, 75 pairs each:
 | Pairs above 3 ms | 10 of 75 | 4 of 75 |
 | Largest pair | 6.22 ms | 3.45 ms |
 
+CI runs this test together with the whole suite, which leaves more in memory
+for the collector to scan. Three more alternating runs of each kind, with all
+1,926 tests collected and only this one run, gave:
+
+| Measure | Without | With |
+|---|---:|---:|
+| Runs that failed the test | 2 of 3 | 0 of 3 |
+| Highest median of a mode | 3.73 ms | 1.53 ms |
+| Pairs above 3 ms | 23 of 75 | 8 of 75 |
+
 This doesn't qualify T065. Only the hosted Linux and Windows runs on the exact
 revision can.
 

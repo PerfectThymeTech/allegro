@@ -231,3 +231,4 @@ on the human's behalf.
 - 2026-12-26 — Clarify scan 9 (evidence upgrade): requirements are unchanged and no open question was found. Plan: added the evidence record and R10, which names the T065 change (release finished model runs). Budgets, test method and stored format are unchanged. No source code changed.
 - 2026-12-26 — Analyze pass 8 (evidence upgrade): no unresolved findings, 0 accepted risks, 16/16 checklist items. Every FR and SC maps to at least one task (FR-006 to FR-008 and FR-019 through ranges). The R10 change stays inside T065: same paths, 3 ms and 0.1 ms budgets, methodology and stored format. tasks.md is unchanged, 69 of 70 tasks stay ticked.
 - 2026-12-26 — Asked @marvinbuss for a new implementation approval (questions.md, Q9). T065 stays open and no source code changes before the approval.
+- 2026-12-26 — approval prompt Q9 republished under the standard heading; whole-suite T065 measurements added to research R10; spec, plan and tasks unchanged
