@@ -48,7 +48,10 @@ def test_editors_still_publish_separately(browser: Browser, editor_host_factory,
             expect(personal).to_have_count(0)
             publish(page)
             page.goto(host["ui"] + ("/channels" if display else "/settings"))
-            page.get_by_label("Idle timeout (seconds)", exact=True).fill("60")
+            if display:
+                page.get_by_role("slider", name="Idle timeout").fill("60")
+            else:
+                page.get_by_label("Idle timeout (seconds)", exact=True).fill("60")
             expect(personal).to_have_count(0)
             page.get_by_role("button", name="Publish settings", exact=True).click()
             expect(page.get_by_test_id("settings-status")).to_contain_text("Published revision")
