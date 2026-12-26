@@ -1,8 +1,8 @@
 ---
 feature: 192-azure-synthetic-evaluation
 gate: analyze
-round: 13
-status: answered
+round: 14
+status: open
 ---
 
 # Increment 1 analyze decisions
@@ -12,7 +12,7 @@ Earlier rounds (1–12, all answered) are preserved at
 Clarify found nothing left to ask after
 [Session 2026-12-22](spec.md#session-2026-12-22).
 
-## Q1: Delivery deletion exception for teardown
+## Answered Q1: Delivery deletion exception for teardown
 
 **Question:** Q3 A (ordinary reviewed teardown) can't work on `main`
 alone. `terraform_delivery.plan_changes` blocks every deletion outside a
@@ -36,7 +36,7 @@ limited to the exact evaluation-only deletion plan: the five dedicated Azure
 resources and the evidence record, with no mixed changes, replacements or
 other deletions.
 
-## Q2: Evidence-rule test coverage
+## Answered Q2: Evidence-rule test coverage
 
 **Question:** Pass 13 found that SC-002 requires a test for each US2 rule,
 but T106 had none for the model, version and SKU, the Language tier and
@@ -54,3 +54,28 @@ remediation?
 
 **Answer:** @marvinbuss chose A on 2026-12-22, as compact offline Terraform
 cases in the existing test setup, with no separate test system or live runs.
+
+## Q8: Implementation approval
+
+**Question:** Do you approve the spec, plan, and tasks at `9a7e0140` for implementation? Approving also confirms (1) that the three domain design reviews (Azure platform and identity; Terraform delivery and networking; evaluation and privacy) stay deferred until before the first apply; and (2) these agent decisions: Q6: add T113 to cover the published closed-schema fix (it had no task); Q7: a partly created set of services can't use the teardown exception, so finish the apply first or make a separate reviewed change (this keeps the exact six-address guard).
+
+[Design at `9a7e0140`](https://github.com/PerfectThymeTech/allegro/tree/9a7e01405868633e86956b721c6afd6a2bad9267/specs/192-azure-synthetic-evaluation).
+
+Why it matters: the earlier approvals no longer count after the upgrade. All
+13 tasks are already done, so approval starts only a check of the finished work
+and a new converge pass. It authorizes no Azure access, plan or apply.
+
+What changed since the 2026-12-22 approval:
+
+- FR-001 and US1 scenario 6 now say that missing, unknown and wrongly typed
+  settings are rejected. You decided this on 2026-12-21.
+- FR-025 and US3 scenario 3 now name partial and mixed teardowns as blocked,
+  as in your 2026-12-22 answer to Q1.
+- The spec has the scope record and the plan has its evidence section.
+
+**Recommended:** A. The scope is the one you approved on 2026-12-22, nothing is enabled, and the analyze pass has no open finding.
+
+| Option | Description |
+| --- | --- |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |

@@ -1,13 +1,13 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 310
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 9
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 14
+tasks: done
+analyze: passed
+analyze_passes: 15
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -389,3 +389,4 @@ live authorization or waiver is recorded here.
 - 2026-12-26 — Pass 15 delta closed for increment 1: T083-T089 were approved and done on 2026-12-21, but their files belong to the deferred execution design and left this pull request with 321b6a12. This Terraform needs only the rejection of unknown settings, which 2c8ab53c adds. The rest stays with #192, #250, #251 and #252.
 - 2026-12-26 — agent decision Q6 (A1, MEDIUM): add T113 for the published closed-schema and catalogue-prefix fix (2c8ab53c) — US1-6 had no task and T104 still described a typed attribute; no new work.
 - 2026-12-26 — agent decision Q7 (A2, LOW): the plan states that a partly created set can't use the teardown exception; finish the apply first or make a separate reviewed change — widening the exact six-address guard would contradict the 2026-12-22 approval.
+- 2026-12-26 — analyze passed after a fresh pass at 9a7e0140: 2 findings (A1 MEDIUM, A2 LOW) fixed as agent decisions Q6 and Q7, 0 unresolved; size within limits; checklists complete. Waiting for approval (Q8), which must also confirm the three deferred domain reviews.
