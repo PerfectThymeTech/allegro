@@ -131,6 +131,9 @@ def test_candidate_callback_and_page_views_use_only_selected_pages(security, sig
             ("studio", "role_required"),
             ("channels", "role_required"),
             ("test", "role_required"),
+            ("datasets", "shown"),
+            ("judges", "shown"),
+            ("conversations", "shown"),
             ("releases", "role_required"),
         ]
     finally:
@@ -175,10 +178,22 @@ def test_any_role_mix_signs_in_and_the_session_reports_its_profile(
     [
         (
             ["Configuration.Manager", TESTER],
-            ["overview", "studio", "channels", "test", "releases"],
+            [
+                "overview",
+                "studio",
+                "channels",
+                "test",
+                "datasets",
+                "judges",
+                "conversations",
+                "releases",
+            ],
         ),
-        (["Configuration.Manager"], ["overview", "studio", "channels", "releases"]),
-        ([TESTER], ["overview"]),
+        (
+            ["Configuration.Manager"],
+            ["overview", "studio", "channels", "datasets", "judges", "conversations", "releases"],
+        ),
+        ([TESTER], ["overview", "datasets", "judges", "conversations"]),
         ([], []),
     ],
 )
@@ -371,7 +386,8 @@ def test_legacy_page_views(security, signing_key, roles, outcome):
     try:
         with TestClient(app, base_url=ORIGIN) as client:
             assert complete(client).status_code == 303
-            for page in [*pages, "login", "studio", "channels", "releases"]:
+            v2_only = ["studio", "channels", "datasets", "judges", "conversations", "releases"]
+            for page in [*pages, "login", *v2_only]:
                 assert client.get("/auth/session", params={"page": page}).status_code == 200
         views = [event for event in telemetry.events if event["event"] == "ui.page_view"]
         assert [(event["page"], event["outcome"]) for event in views] == [

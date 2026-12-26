@@ -93,6 +93,9 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
         ("studio", "/studio", "BUILD", "Agent Studio"),
         ("channels", "/channels", "BUILD", "Channels"),
         ("test", "/test", "TEST", "Test Lab"),
+        ("datasets", "/datasets", "TEST", "Datasets"),
+        ("judges", "/judges", "TEST", "Judges"),
+        ("conversations", "/conversations", "OPERATE", "Conversations"),
         ("releases", "/releases", "OPERATE", "Releases"),
     ]
     assert V2.redirects == {
@@ -105,8 +108,14 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
     }
     for page in V2.pages:
         assert page.breadcrumb == page.title == page.label
-        assert page.icon == ("i-release" if page.id == "releases" else f"i-{page.id}")
-        assert page.badge_provider is None
+        icons = {
+            "datasets": "i-dataset",
+            "judges": "i-judge",
+            "conversations": "i-conv",
+            "releases": "i-release",
+        }
+        assert page.icon == icons.get(page.id, f"i-{page.id}")
+        assert (page.badge_provider is None) == (page.id not in {"datasets", "judges"})
         assert V2.return_path(page.route) == page.route
     for path in [*V2.redirects, "/login", "//host", "/test/", "/studio?x", "/test#x", None]:
         assert V2.return_path(path) is None
@@ -151,12 +160,50 @@ def test_one_new_entry_extends_only_its_registry():
 @pytest.mark.parametrize(
     "editor,tester,switch,expected",
     [
-        (True, True, False, ["overview", "studio", "channels", "test", "releases"]),
-        (True, True, True, ["overview", "studio", "channels", "test", "releases"]),
-        (True, False, False, ["overview", "studio", "channels", "releases"]),
-        (True, False, True, ["overview", "studio", "channels", "releases"]),
-        (False, True, False, ["overview"]),
-        (False, True, True, ["overview", "test"]),
+        (
+            True,
+            True,
+            False,
+            [
+                "overview",
+                "studio",
+                "channels",
+                "test",
+                "datasets",
+                "judges",
+                "conversations",
+                "releases",
+            ],
+        ),
+        (
+            True,
+            True,
+            True,
+            [
+                "overview",
+                "studio",
+                "channels",
+                "test",
+                "datasets",
+                "judges",
+                "conversations",
+                "releases",
+            ],
+        ),
+        (
+            True,
+            False,
+            False,
+            ["overview", "studio", "channels", "datasets", "judges", "conversations", "releases"],
+        ),
+        (
+            True,
+            False,
+            True,
+            ["overview", "studio", "channels", "datasets", "judges", "conversations", "releases"],
+        ),
+        (False, True, False, ["overview", "datasets", "judges", "conversations"]),
+        (False, True, True, ["overview", "test", "datasets", "judges", "conversations"]),
         (False, False, False, []),
         (False, False, True, []),
     ],
@@ -345,8 +392,8 @@ def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
     for entry in V2.pages:
         route = pages[entry.route.lstrip("/") or "index"]
         assert route.title == "Allegro Console"
-        if entry.id == "overview":
-            assert route.on_load is None, "Overview reads must not start before the access gate"
+        if entry.id in {"overview", "conversations"}:
+            assert route.on_load is None, "Reads must not start before the access gate"
         else:
             assert route.on_load is not None
         rendered = str(route.component().render())
@@ -379,7 +426,7 @@ def test_overview_reads_run_in_the_allowed_content_mount_effect():
         definition for definition in MEMOS.values() if definition.fn is overview_content.__wrapped__
     )
     ((_, content),) = modules
-    for event in ("overview_state.load", "status_state.load"):
+    for event in ("overview_state.load", "status_state.load", "overview_kpi_state.load"):
         assert event not in route
         assert re.search(r"useEffect\(\(\) => \{\s*\(\(\.\.\.args\).*" + re.escape(event), content)
 
@@ -399,7 +446,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
         < rendered.index("TEST")
         < rendered.index("OPERATE")
     )
-    assert rendered.count("CallerNavLink") == 5 and rendered.count("current:true") == 1
+    assert rendered.count("CallerNavLink") == 8 and rendered.count("current:true") == 1
     for page in V2.pages:
         assert f'page:"{page.id}"' in rendered and f'route:"{page.route}"' in rendered
         if page.route != "/":
@@ -409,7 +456,10 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
     assert "accessibleText" in code and "aria-current" in code
 
 
-@pytest.mark.parametrize("page_id", ["overview", "studio", "channels", "test", "releases"])
+@pytest.mark.parametrize(
+    "page_id",
+    ["overview", "studio", "channels", "test", "datasets", "judges", "conversations", "releases"],
+)
 def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     import reflex as rx
 
@@ -435,6 +485,23 @@ def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     code = "\n".join(component._get_all_custom_code())
     assert "document.title" in code and "· Allegro Console" in code
     assert "innerHTML" not in code
+
+
+def test_judges_gate_switch_uses_the_visible_reason_as_its_description():
+    import reflex as rx
+
+    from management_app.pages.judges import _gate_switch
+
+    label, reason = _gate_switch().render()["children"]
+    control, *_ = label["children"]
+    (branches,) = reason["children"]
+    (paragraph,) = branches["true_value"]["children"]
+    reason_id = "judge-gate-reason"
+    condition = rx.Var(branches["cond_state"]).to(bool)
+    description = rx.cond(condition, reason_id, None)
+    assert f'"aria-describedby":{description!s}' in control["props"]
+    assert f'id:"{reason_id}"' in paragraph["props"]
+    assert reason_id not in str(branches["false_value"])
 
 
 def test_candidate_header_slots_and_flush_content():

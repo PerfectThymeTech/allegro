@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from management_app.health import lifecycle
 from management_app.live import build_live_management, reviewed_fingerprint
-from management_app.page_registry import RELEASE, V2
+from management_app.page_registry import LEGACY, RELEASE, V2
 from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
@@ -328,7 +328,16 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         "environmentDescription": DISPLAY["CALLER_ENVIRONMENT_DESCRIPTION"],
         "tenantDisplayName": DISPLAY["CALLER_TENANT_DISPLAY_NAME"],
     }
-    pages = ["overview", "studio", "channels", "test", "releases"]
+    pages = [
+        "overview",
+        "studio",
+        "channels",
+        "test",
+        "datasets",
+        "judges",
+        "conversations",
+        "releases",
+    ]
     editor, tester = "Caller.Editor", "Caller.Tester"
     with TestClient(app, base_url=settings.management_origin) as client:
         state = app._inner.api.state
@@ -340,9 +349,21 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         expected_views = [("studio", "login")]
         for roles, tester_only, allowed in (
             ((editor, tester), False, pages),
-            ((editor,), False, ["overview", "studio", "channels", "releases"]),
-            ((tester,), False, ["overview"]),
-            ((tester,), True, ["overview", "test"]),
+            (
+                (editor,),
+                False,
+                [
+                    "overview",
+                    "studio",
+                    "channels",
+                    "datasets",
+                    "judges",
+                    "conversations",
+                    "releases",
+                ],
+            ),
+            ((tester,), False, ["overview", "datasets", "judges", "conversations"]),
+            ((tester,), True, ["overview", "test", "datasets", "judges", "conversations"]),
             ((), False, []),
         ):
             monkeypatch.setattr(security, "TESTER_ONLY_TESTS", tester_only)
@@ -703,6 +724,18 @@ def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_
     configuration = Cosmos.created[0].containers["configuration"]
     assert any(name != "security-authority" for name in configuration.items)
     assert "security-authority" in configuration.items
+
+
+@pytest.mark.parametrize("registry", [LEGACY, V2])
+def test_only_the_v2_shell_composes_the_reader_of_the_overview_figures(monkeypatch, registry):
+    settings = settings_for(monkeypatch, INT_SHELL if registry.v2 else {})
+
+    async def scenario() -> None:
+        managed = await compose(settings, registry=registry)
+        async with lifecycle(managed.api, settings):
+            assert hasattr(managed.api.state, "overview_kpis") is registry.v2
+
+    asyncio.run(scenario())
 
 
 def test_the_first_start_creates_the_protected_agents_and_a_restart_changes_nothing(

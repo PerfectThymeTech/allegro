@@ -15,7 +15,7 @@ import math
 import re
 import time
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from threading import Lock, RLock
@@ -109,7 +109,7 @@ RECORDING_FAILURES = {
     "corrupt",
 }
 EVENTS = (
-    frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration"})
+    frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration", "live.read"})
     | TEST_OPERATIONS
     | frozenset(RECORDING_ACTIONS)
 )
@@ -146,7 +146,15 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
         "text": REACHABILITY,
         "voice": REACHABILITY,
     },
+    "overview.kpis": {
+        "range": frozenset({"1h", "24h", "7d"}),
+        "outcome": frozenset({"success", "failure"}),
+        "duration": frozenset({"under_1s", "1s_to_5s", "over_5s"}),
+    },
 }
+CONVERSATION_FILTERS = frozenset(
+    {"channel", "outcome", "community", "revision", "agent", "tool", "id", "time"}
+)
 VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "DELETE", "WEBSOCKET"}),
     "http.route": RECORDING_ROUTES
@@ -207,6 +215,15 @@ def _recording_fields(name: str, outcome: str, fields: Mapping[str, str | int]) 
             raise ValueError("unsafe_recording_field")
         safe[field] = str(item)
     return safe
+
+
+def _live_fields(outcome: str, fields: Mapping[str, str | int]) -> dict[str, str]:
+    counts = {"total", "voice", "text"} if outcome == "success" else set()
+    if set(fields) != {"duration_ms"} | counts or any(
+        type(item) is not int or not 0 <= item < 2**31 for item in fields.values()
+    ):
+        raise ValueError("unsafe_live_field")
+    return {field: str(item) for field, item in fields.items()}
 
 
 def sanitize_correlation_id(value: str | None) -> str:
@@ -402,12 +419,14 @@ class Telemetry:
             raise ValueError("unsafe_event_name")
         if outcome not in {"success", "failure"}:
             raise ValueError("unsafe_event_outcome")
-        recording_fields = {}
+        safe_fields = {}
         if name in RECORDING_ACTIONS:
             reasons = RECORDING_ACTIONS[name] if outcome == "success" else RECORDING_FAILURES
             if mode is not None or reason not in reasons:
                 raise ValueError("unsafe_recording_metadata")
-            recording_fields = _recording_fields(name, outcome, fields or {})
+            safe_fields = _recording_fields(name, outcome, fields or {})
+        elif name == "live.read" and mode is None and reason is None:
+            safe_fields = _live_fields(outcome, fields or {})
         elif fields is not None:
             raise ValueError("unsafe_recording_field")
         elif name in TEST_OPERATIONS:
@@ -449,7 +468,7 @@ class Telemetry:
             event["mode"] = mode
         if reason is not None:
             event["reason_code"] = reason
-        event.update(recording_fields)
+        event.update(safe_fields)
         if measurement is not None:
             event["measurement"], event["value"] = measurement, str(value)
         with self._event_lock:
@@ -488,6 +507,42 @@ class Telemetry:
             self._events.append(event)
         self._logger.log(
             logging.WARNING if fields["outcome"] == "failure" else logging.INFO, json.dumps(event)
+        )
+
+    def conversations_read(
+        self, *, outcome: str, seconds: float, rows: int | None, filters: Collection[str]
+    ) -> None:
+        """One read for the Conversations page: how it went, never which conversations."""
+        if (
+            outcome not in {"success", "failure"}
+            or not math.isfinite(seconds)
+            or not 0 <= seconds <= 600
+            or (rows is not None and (type(rows) is not int or not 0 <= rows <= 100))
+            or not CONVERSATION_FILTERS.issuperset(filters)
+        ):
+            raise ValueError("unsafe_conversations_read")
+        if self._closed:
+            return
+        context = trace.get_current_span().get_span_context()
+        event = {
+            "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "severity": "WARNING" if outcome == "failure" else "INFO",
+            "service": self.service,
+            "environment": self.mode,
+            "event": "conversations.read",
+            "outcome": outcome,
+            "duration_ms": str(round(seconds * 1000)),
+            "filters": ",".join(sorted(filters)),
+            "correlation_id": sanitize_correlation_id(None),
+            "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
+            "span_id": format(context.span_id, "016x") if context.is_valid else "",
+        }
+        if rows is not None:
+            event["rows"] = str(rows)
+        with self._event_lock:
+            self._events.append(event)
+        self._logger.log(
+            logging.WARNING if outcome == "failure" else logging.INFO, json.dumps(event)
         )
 
     def diagnostic(

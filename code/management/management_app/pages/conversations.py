@@ -1,0 +1,405 @@
+"""Conversations at `/conversations` in Console v2: running and past ones, without content."""
+
+from typing import Any, cast
+
+import reflex as rx
+
+from management_app.components.controls import button, chip
+from management_app.components.display import card, page_header
+from management_app.components.frame import Delayed
+from management_app.components.icons import icon
+from management_app.components.states import (
+    empty_state,
+    error_state,
+    inline_notice,
+    loading_state,
+)
+from management_app.components.table import TableColumn, TableRow, data_table
+from management_app.state.conversations import (
+    ALL,
+    MORE,
+    PERIODS,
+    SEARCH,
+    TABLE,
+    ConversationsState,
+    Option,
+    Row,
+)
+from management_app.theme import var
+
+COLUMNS = (
+    TableColumn("Started (UTC)"),
+    TableColumn("Channel"),
+    TableColumn("Length", numeric=True),
+    TableColumn("Path"),
+    TableColumn("Outcome"),
+)
+_RETRY = [rx.set_focus(TABLE), ConversationsState.load, ConversationsState.load_options]
+
+
+def _whole(label: Any) -> Any:
+    """Keep a chip at its own width; the table scrolls instead."""
+    return rx.el.div(label, width="max-content")
+
+
+def _channel(row: Any) -> Any:
+    return rx.match(
+        row.channel,
+        ("Voice", chip("Voice", variant="voice", icon="i-mic", size="sm")),
+        ("Text", chip("Text", variant="text", icon="i-chat", size="sm")),
+        chip(row.channel, size="sm"),
+    )
+
+
+def _outcome(row: Any) -> Any:
+    return rx.match(
+        row.outcome,
+        ("Resolved", chip("Resolved", variant="ok", size="sm")),
+        ("Tool timeout", chip("Tool timeout", variant="danger", size="sm")),
+        ("Error", chip("Error", variant="danger", size="sm")),
+        ("Running", chip("Running", variant="voice", dot=True, size="sm")),
+        chip(row.outcome, size="sm"),
+    )
+
+
+def _path(row: Any) -> Any:
+    """The last two agents; a row that hides others is focusable and names them all."""
+    shown = rx.fragment(
+        rx.cond(
+            row.previous != "",
+            rx.el.span(row.previous, " › ", color=var("fg-muted")),
+        ),
+        rx.el.span(row.last, font_weight=var("fw-650")),
+    )
+    everyone = rx.cond(row.incomplete, f"{row.agents} (some agents may be missing)", row.agents)
+    return rx.cond(
+        row.hides,
+        rx.tooltip(
+            rx.el.span(
+                rx.el.span(shown, aria_hidden="true"),
+                rx.el.span(everyone, class_name="allegro-sr-only"),
+                tab_index=0,
+                position="relative",
+                border_radius=var("r-6"),
+            ),
+            content=everyone,
+            class_name="allegro-tooltip",
+        ),
+        shown,
+    )
+
+
+def _row(row: Any) -> TableRow:
+    return TableRow(
+        row.key, (row.start, _whole(_channel(row)), row.duration, _path(row), _whole(_outcome(row)))
+    )
+
+
+def _found() -> Any:
+    """What the search text offers, as buttons that the Tab key reaches next."""
+    return rx.el.div(
+        rx.foreach(
+            cast(rx.Var[list[Option]], ConversationsState.matches),
+            lambda match: rx.el.button(
+                rx.el.span(match.label, overflow_wrap="anywhere"),
+                rx.el.span(match.kind, color=var("fg-muted"), font_size=var("fs-12")),
+                type="button",
+                on_click=cast(Any, ConversationsState.pick)(match.key),
+                class_name="allegro-control allegro-option",
+                display="flex",
+                justify_content="space-between",
+                gap=var("sp-8"),
+                width="100%",
+                text_align="start",
+            ),
+        ),
+        role="group",
+        aria_label="Matching agents and tools",
+        class_name="allegro-popup",
+        position="absolute",
+        z_index="20",
+        top="calc(100% + 4px)",
+        inset_inline="0",
+        max_height="280px",
+        overflow_y="auto",
+    )
+
+
+def _search() -> Any:
+    """The field keeps its own text, so a slow answer can't undo newer typing."""
+    found = cast(Any, ConversationsState.matches).length()
+    return rx.el.div(
+        rx.el.div(
+            icon("i-search", size=14),
+            rx.el.input(
+                id=SEARCH,
+                key=ConversationsState.search_reset,
+                type="text",
+                default_value=ConversationsState.search,
+                on_change=cast(Any, ConversationsState.search_for),
+                placeholder="Search agent, tool or id",
+                aria_label="Search agent, tool or id",
+                auto_complete="off",
+                spell_check=False,
+                class_name="allegro-control allegro-editor allegro-input",
+            ),
+            class_name="allegro-input-wrap",
+        ),
+        rx.el.span(
+            rx.cond(found > 0, f"{found} matching agents or tools", ""),
+            role="status",
+            class_name="allegro-sr-only",
+        ),
+        rx.cond(found > 0, _found()),
+        position="relative",
+        flex="1 1 220px",
+        max_width="320px",
+        min_width="0",
+    )
+
+
+def _select(name: str, shown: Any, value: Any, items: Any, on_change: Any) -> Any:
+    return rx.select.root(
+        rx.select.trigger(
+            rx.el.span(
+                shown,
+                icon("i-chev-d", size=14),
+                display="flex",
+                align_items="center",
+                gap=var("sp-6"),
+            ),
+            aria_label=name,
+            class_name="allegro-control allegro-select",
+        ),
+        rx.select.content(items, position="popper", align="start", class_name="allegro-popup"),
+        value=value,
+        on_change=on_change,
+    )
+
+
+def _item(label: Any, value: Any) -> Any:
+    return rx.select.item(label, value=value, class_name="allegro-control allegro-option")
+
+
+def _menu(name: str, kind: str) -> Any:
+    chosen = cast(Any, ConversationsState.chosen)[kind]
+    options = cast(Any, ConversationsState.options)[kind]
+    return rx.cond(
+        options.length() > 0,
+        _select(
+            f"{name}: {chosen.label}",
+            rx.fragment(
+                rx.el.span(name, color=var("fg-muted")),
+                rx.el.span(chosen.label, font_weight=var("fw-650")),
+            ),
+            chosen.key,
+            rx.fragment(
+                _item(ALL.label, ALL.key),
+                rx.foreach(options, lambda option: _item(option.label, option.key)),
+            ),
+            lambda key: cast(Any, ConversationsState.choose)(kind, key),
+        ),
+    )
+
+
+def _filters() -> tuple[Any, ...]:
+    period = ConversationsState.period
+    return (
+        _search(),
+        _menu("Channel", "channel"),
+        _menu("Outcome", "outcome"),
+        _menu("Community", "community"),
+        _menu("Revision", "revision"),
+        _select(
+            f"Time: {period}",
+            rx.fragment(icon("i-clock", size=14), period),
+            period,
+            rx.fragment(*(_item(label, label) for label in PERIODS)),
+            ConversationsState.choose_time,
+        ),
+    )
+
+
+def _search_note() -> Any:
+    """Announced under the filters: why they have no effect, or why nothing is offered."""
+    return rx.el.div(
+        rx.cond(
+            ConversationsState.by_id,
+            "Searching this id in the last 30 days. The other filters are not applied.",
+            rx.cond(ConversationsState.no_match, "No agent or tool matches this text.", ""),
+        ),
+        role="status",
+        flex_basis="100%",
+        color=var("fg-muted"),
+        font_size=var("fs-13"),
+    )
+
+
+def _number() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.span(ConversationsState.count, role="status", color=var("fg-muted")),
+            rx.cond(
+                ConversationsState.count_failed,
+                button("Retry", size="sm", on_click=cast(Any, _RETRY)),
+            ),
+            display="flex",
+            align_items="center",
+            gap=var("sp-8"),
+            margin_left="auto",
+        ),
+    )
+
+
+def _more() -> rx.Component:
+    """Below the table, and the place that gets the focus once the button is gone."""
+    shown = cast(Any, ConversationsState.rows).length()
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.span(f"{shown} conversations shown", role="status", class_name="allegro-sr-only"),
+            rx.cond(
+                ConversationsState.more_failed,
+                rx.el.p("More conversations unavailable. Try again.", role="alert", margin="0"),
+            ),
+            rx.cond(
+                ConversationsState.more,
+                button(
+                    "Show 50 more",
+                    on_click=cast(Any, ConversationsState.load_more),
+                    busy=cast(rx.Var[bool], ConversationsState.more_loading),
+                ),
+            ),
+            rx.cond(
+                ConversationsState.limited,
+                rx.el.p(
+                    "Narrow the filters to see older conversations.",
+                    margin="0",
+                    color=var("fg-muted"),
+                ),
+            ),
+            id=MORE,
+            role="group",
+            aria_label="More conversations",
+            tab_index=-1,
+            position="relative",
+            display="grid",
+            justify_items="center",
+            gap=var("sp-8"),
+            padding_top=var("sp-12"),
+        ),
+    )
+
+
+def _results() -> Any:
+    return rx.fragment(
+        rx.cond(
+            ConversationsState.incomplete,
+            inline_notice(
+                "info",
+                "This result may be incomplete. Some matching conversations can be missing.",
+            ),
+        ),
+        rx.match(
+            ConversationsState.empty,
+            (
+                "none",
+                empty_state(
+                    "i-conv", "No conversations yet", "Conversations appear here once they start."
+                ),
+            ),
+            (
+                "no_match",
+                empty_state(
+                    "i-filter",
+                    rx.cond(
+                        ConversationsState.incomplete,
+                        "No matching conversations found",
+                        "No conversations match these filters",
+                    ),
+                    "Clear the filters to see the last 30 days.",
+                    action=button(
+                        "Clear filters",
+                        on_click=cast(Any, [rx.set_focus(TABLE), ConversationsState.clear_filters]),
+                    ),
+                ),
+            ),
+            rx.fragment(
+                data_table(
+                    "Conversations",
+                    COLUMNS,
+                    cast(rx.Var[list[Row]], ConversationsState.rows),
+                    empty="",
+                    render_row=_row,
+                ),
+                _more(),
+            ),
+        ),
+    )
+
+
+def _table() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.section(
+            card(
+                rx.el.p(
+                    rx.el.span(icon("i-shield", size=14), color=var("ok-ink")),
+                    "Events, timings and outcomes only. Production transcripts are not stored. "
+                    "Test transcripts stay with their owner for 30 days.",
+                    display="grid",
+                    grid_template_columns="auto minmax(0, 1fr)",
+                    align_items="center",
+                    gap=var("sp-8"),
+                    margin="0 0 12px",
+                    color=var("fg-muted"),
+                ),
+                Delayed.create(
+                    loading_state(card_sized=True),
+                    active=cast(rx.Var[bool], ConversationsState.loading),
+                    delay=1000,
+                ),
+                rx.cond(
+                    ConversationsState.failed,
+                    error_state("Conversations unavailable", on_retry=_RETRY),
+                    rx.cond(~cast(Any, ConversationsState.loading), _results()),
+                ),
+            ),
+            id=TABLE,
+            aria_label="Conversations",
+            aria_busy=ConversationsState.loading,
+            tab_index=-1,
+            min_width="0",
+            font_size=var("fs-13"),
+        ),
+    )
+
+
+@rx.memo
+def conversations_content() -> rx.Component:
+    """Start the reads when the access gate mounts the page, not on route load."""
+    return cast(
+        rx.Component,
+        rx.fragment(
+            page_header(
+                "Conversations",
+                subtitle=(
+                    "Every voice and text conversation, with timings and handovers. "
+                    "Content-safe by default."
+                ),
+            ),
+            rx.el.div(
+                *_filters(),
+                _number(),
+                _search_note(),
+                display="flex",
+                align_items="center",
+                flex_wrap="wrap",
+                gap=var("sp-8"),
+                margin_bottom=var("sp-12"),
+            ),
+            _table(),
+            on_mount=[ConversationsState.load, ConversationsState.load_options],
+        ),
+    )

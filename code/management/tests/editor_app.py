@@ -30,6 +30,7 @@ from management_app.adapters.configuration_repository import (
     LocalConfigurationRepository,
     verified_revision,
 )
+from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.configuration import create_router
@@ -57,11 +58,25 @@ from management_app.security import (
 from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.overview_kpis import OverviewKpis
 from management_app.settings import Display, Settings
+from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
+from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
+from tests.conversation_records import Records, fixture_conversations
+from tests.evaluation_double import (
+    DATASET,
+    DATASET_ID,
+    HANDOVER_JUDGE,
+    JUDGE,
+    TOOL_USE_JUDGE,
+    AuditDouble,
+    ControlDouble,
+)
 from tests.gallery import gallery
 
 get_config().app_module_import = "tests.editor_app"
@@ -87,7 +102,13 @@ if fixture.get("shell_v2") is not None:
         "channels": unavailable_badge,
     }
     registry = replace(
-        V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
+        V2,
+        pages=tuple(
+            page
+            if page.id in {"datasets", "judges"}
+            else replace(page, badge_provider=providers.get(page.id))
+            for page in V2.pages
+        ),
     )
 
 origin = fixture["origin"]
@@ -264,6 +285,8 @@ if registry.v2:
     )
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
+# Real time never moves `later`, so the speed of the machine cannot expire the live values.
+live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "reads": 0}
 
 
 @api.middleware("http")
@@ -280,21 +303,81 @@ async def fixture_faults(request, call_next):
 
 
 @api.get("/_test/fault")
-async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
-    known = {"/v2/configuration", "/v1/status", "live-revision"}
+async def fixture_fault(
+    path: str,
+    delay: float = 0,
+    fail: bool = False,
+    nothing: bool = False,
+    incomplete: bool = False,
+):
+    known = {
+        "/v2/configuration",
+        "/v1/status",
+        "live-revision",
+        "overview-kpis",
+        "conversations",
+        "conversations-number",
+    }
     # Past the ten seconds after which the pages give up.
     if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not fail and not nothing:
+    if delay == 0 and not any((fail, nothing, incomplete)):
         faults.pop(path, None)
     else:
-        faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
+        faults[path] = {
+            "delay": delay,
+            "fail": float(fail),
+            "nothing": float(nothing),
+            "incomplete": float(incomplete),
+        }
     return {"faults": faults}
 
 
 @api.get("/_test/overview-reads")
 async def fixture_overview_reads():
     return {"count": len(overview_reads)}
+
+
+JUDGE_IDS = [f"judge-{number:032x}" for number in (1, 2, 3)]
+SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
+
+
+@api.get("/_test/judges/{mode}")
+async def fixture_judges(mode: str):
+    """Made-up judges in memory: none set up, an empty library, three judges, or a change."""
+    if mode in {"empty", "some"}:
+        control = ControlDouble()
+        api.state.evaluation_control = control
+        api.state.evaluation = EvaluationService(
+            EvaluationStore(control, AuditDouble()), validator.detector
+        )
+        if mode == "some":
+            contents = (JUDGE | {"gate": False}, HANDOVER_JUDGE, TOOL_USE_JUDGE)
+            for item_id, content in zip(JUDGE_IDS, contents, strict=True):
+                await api.state.evaluation.save(SOMEONE, "judge", item_id, content, 0)
+    elif mode == "missing":
+        del api.state.evaluation
+    elif mode in {"fail", "work"}:
+        api.state.evaluation_control.failing = mode == "fail"
+    elif mode == "change":
+        item_id = JUDGE_IDS[0]
+        latest = await api.state.evaluation.read(SOMEONE, "judge", item_id)
+        await api.state.evaluation.save(
+            SOMEONE, "judge", item_id, latest.content | {"channels": "text"}, latest.info.version
+        )
+    else:
+        raise HTTPException(400, "unknown_fixture_judges")
+    return {"mode": mode}
+
+
+@api.get("/_test/live")
+async def fixture_live(running: int = -1, later: float = 0, fail: bool = False):
+    """Set the conversations or let time pass for the shared read; return the reads so far."""
+    live_now["later"] += later
+    if running >= 0:
+        live_now.update(running=running, since=live_now["later"])
+    live_now["fail"] = fail
+    return {"reads": live_now["reads"]}
 
 
 @api.get("/_test/tester-only/{enabled}")
@@ -344,10 +427,155 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+conversations = Records()
+
+
+async def conversation_reads(kind):
+    # The Conversations page reads in process too.
+    publication = await repository.read_active()
+    if publication and not conversations.items:
+        now, revision = datetime.now(UTC), publication[0]["id"]
+        conversations.items = fixture_conversations(now, revision)
+    fault = faults.get({"list": "conversations", "number": "conversations-number"}[kind], {})
+    await asyncio.sleep(fault.get("delay", 0))
+    conversations.failing = {kind} if fault.get("fail") else set()
+    conversations.incomplete = {kind} if fault.get("incomplete") else set()
+
+
+conversations.during = conversation_reads
+
+
+def made_up_evaluation():
+    return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
+
+
+async def live_conversations():
+    live_now["reads"] += 1
+    if live_now["fail"]:
+        raise RuntimeError("fixture_failure")
+    document = (await repository.read_active())[0]
+    agents = [document["agents"][0]["agentId"], "agent-removed"]
+    communities = [document["communities"][0]["communityId"], None]
+    # The newest first and three minutes apart; the fifth runs for more than an hour.
+    ages = [60 + 180 * index for index in range(live_now["running"])]
+    ages[4:5] = [3700] if len(ages) > 4 else []
+    since = datetime.now(UTC) - timedelta(seconds=live_now["later"] - live_now["since"])
+    return [
+        {
+            "id": f"conversation-hidden-{index}",
+            "startedAt": (since - timedelta(seconds=age)).isoformat(),
+            "channels": ["text" if index % 2 else "voice"],
+            "currentAgentId": agents[index % 2],
+            "currentCommunityId": communities[index % 2],
+            "elapsedSeconds": age,
+        }
+        for index, age in enumerate(ages)
+    ]
+
+
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
     )
+    api.state.conversations_services = ConversationsServices(
+        authorize=api.state.overview_services.authorize,
+        records=conversations,
+        read_revision=repository.read_revision,
+        read_active=repository.read_active,
+        list_revisions=repository.list_revisions,
+        telemetry=test_telemetry,
+    )
+    api.state.evaluation = made_up_evaluation()
+    api.state.live_now_services = LiveNowServices(
+        authorize=api.state.overview_services.authorize,
+        live=live_conversations,
+        read_active=repository.read_active,
+        telemetry=test_telemetry,
+        clock=lambda: live_now["later"],
+    )
+
+    from tests.unit.test_overview_kpis import NOON, answer
+
+    # Started, ended and resolved per interval, for the period and for the one before it.
+    # Only the first interval of the earlier period has any.
+    kpi_rows = {
+        "5m": ([(1, 1, 1), (), (2, 2, 1), (), (3, 1, 1)], (6, 4, 2)),
+        "hour": (
+            [
+                (2, 2, 1),
+                *[()] * 5,
+                (1, 1, 1),
+                (),
+                (),
+                (3, 3, 2),
+                (5, 4, 3),
+                (9, 8, 6),
+                (14, 13, 11),
+            ],
+            (31, 30, 25),
+        ),
+        "day": (
+            [(8, 8, 7), (6, 6, 5), (), (9, 9, 8), (7, 6, 5), (10, 8, 7), (5, 3, 2)],
+            (50, 40, 32),
+        ),
+    }
+    # `running` conversations of the last hour started after the rows above.
+    kpi_clock = {"passed": 0.0, "reads": 0, "running": 0}
+
+    async def overview_counts(params):
+        kpi_clock["reads"] += 1
+        fault = faults.get("overview-kpis", {})
+        await asyncio.sleep(fault.get("delay", 0))
+        if fault.get("fail"):
+            raise RuntimeError("fixture_failure")
+        current, earlier = kpi_rows[params["bucket"]]
+        if fault.get("nothing"):
+            current = []
+        elif params["bucket"] == "5m":
+            current = [*current, (kpi_clock["running"],)]
+        # Only the current period of a range reaches up to now.
+        ends_now = datetime.fromisoformat(params["to"]) == NOON
+        return answer(params, *(current if ends_now else [earlier]))
+
+    api.state.overview_kpis = OverviewKpis(
+        authorize=api.state.overview_services.authorize,
+        aggregates=overview_counts,
+        telemetry=test_telemetry,
+        utc_now=lambda: NOON,
+        monotonic=lambda: time.monotonic() + kpi_clock["passed"],
+    )
+
+    @api.get("/_test/overview-kpis")
+    async def fixture_overview_kpis(passed: float = 0, running: int | None = None):
+        kpi_clock["passed"] += passed
+        if running is not None:
+            kpi_clock["running"] = running
+        return {"reads": kpi_clock["reads"]}
+
+
+@api.get("/_test/datasets")
+async def fixture_datasets(empty: bool = False):
+    """Start again with two made-up datasets, or none; `DATASET_ID` isn't listed first."""
+    api.state.evaluation = made_up_evaluation()
+    if empty:
+        return {"datasets": 0}
+    editor = Actor("fixture-editor", "Fixture editor", editor=True, tester=False)
+    other = DATASET | {"name": "Made-up small talk", "source": "chats", "cases": []}
+    for item_id, content in ((DATASET_ID, DATASET), (f"dataset-{2:032x}", other)):
+        await api.state.evaluation.save(editor, "dataset", item_id, content, 0)
+    return {"datasets": 2}
+
+
+@api.get("/_test/datasets/colleague")
+async def fixture_colleague():
+    """Save the next version of `DATASET_ID` as someone else, with one more case."""
+    colleague = Actor("fixture-colleague", "Fixture colleague", editor=True, tester=False)
+    evaluation = api.state.evaluation
+    found = await evaluation.read(colleague, "dataset", DATASET_ID)
+    case = DATASET["cases"][0] | {"name": "Colleague's case"}
+    content = found.content | {"cases": [*found.content["cases"], case]}
+    await evaluation.save(colleague, "dataset", DATASET_ID, content, found.item.version)
+    return {"version": found.item.version + 1}
 
 
 class FixtureWorkload:

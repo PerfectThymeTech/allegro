@@ -591,21 +591,26 @@ under `code/management/tests/`:
 
 The browser host selects its own registry. To check the deployed selection path separately,
 `tests/integration/test_live_composition.py` starts the management factory with a synthetic
-`INT` release, a matching review and fake Azure clients. It checks the five session pages for
+`INT` release, a matching review and fake Azure clients. It checks the seven session pages for
 each role combination and the tester-only policy, denied configuration reads, anonymous
 responses and page-view telemetry. Neither suite is evidence of a live rollout.
 
 | File | Covers |
 |------|--------|
 | `test_shell.py` | Login page without a session |
-| `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): six bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
+| `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): seven bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer and keyboard-only editing in both themes |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
+| `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case and an older version, in both themes and at 320 px |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
+| `test_live_now.py` | Live now on the Console v2 Overview: counts and rows with a running clock, nothing running, failed refreshes before and after 30 seconds, a hidden tab, what the browser receives, the sidebar badge on other pages, the legacy shell, **Open conversations** by keyboard, and Retry by keyboard in both themes |
+| `test_overview_kpis.py` | Overview time range and its two cards by keyboard in both themes: figures and announcements, a range change, return to the page, refresh while visible, failure and Retry, 320 px |
+| `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, and search and filters with the keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
+| `test_judges.py` | The v2 Judges page: a link opened by a tester, the states without storage, with a failure and Retry, and an editor who saves, meets a conflict, sets a gate and leaves with unsaved changes. Where the focus goes when a dialog closes. With the keyboard only, in the light theme and in the dark theme at 320 px: the starter set, a new judge, a change, archiving, and the release gate of a rule-based judge with its pass rate |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, change marks, confirmation, keyboard publishing, and Service health with one service down, a failed check and Retry |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |

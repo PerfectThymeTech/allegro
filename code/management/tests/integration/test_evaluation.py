@@ -383,6 +383,25 @@ def test_content_that_is_too_large_secret_or_invalid_is_refused_without_its_valu
     asyncio.run(scenario())
 
 
+def test_a_judge_that_asks_a_model_is_never_stored_as_a_gate(evaluation):
+    gate, problems = {"gate": True}, (("gate", "unchecked"),)
+
+    async def scenario():
+        save = evaluation.service.save
+        for version in (0, 1):
+            operation = save(EDITOR, "judge", JUDGE_ID, JUDGE | gate, version)
+            await evaluation.refused("invalid", operation, problems)
+            assert not evaluation.control.calls and not evaluation.audit.calls
+            if version == 0:
+                await evaluation.judge()
+                evaluation.control.calls.clear()
+                evaluation.audit.calls.clear()
+        stored = await save(EDITOR, "judge", ITEM_IDS["judge"], HANDOVER_JUDGE | gate, 0)
+        assert stored.item.summary["gate"] is True
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("expected_version", [0, 1])
 def test_version_limit_includes_the_stored_document_envelope(evaluation, expected_version):
     case = DATASET["cases"][0]

@@ -135,10 +135,10 @@ capabilities (compare `test.work.failure`).
 
 ## Frontend and Status Events
 
-The management frontend and the status checks add these events (feature 005). Every field and value comes
-from a closed set in the services' `observability.py`; a value outside it is refused, so no name, account,
-prompt, setting value, host or token can reach the log. Failures are logged at `WARNING` (management) or
-`ERROR` (runtime).
+The management frontend and the status checks add these events (feature 005). Apart from the numbers in
+`live.read`, every field and value comes from a closed set in the services' `observability.py`; a value
+outside it is refused, so no name, account, prompt, setting value, host or token can reach the log.
+Failures are logged at `WARNING` (management) or `ERROR` (runtime), except where the table says otherwise.
 
 | Event | Service | Fields | Read it when |
 |-------|---------|--------|--------------|
@@ -146,8 +146,11 @@ prompt, setting value, host or token can reach the log. Failures are logged at `
 | `auth.sign_in` | Management | `outcome`, `reason` (`none`, `invalid_response`, `unavailable`, `capacity`) | Sign-in failures rise: `invalid_response` points at the identity provider answer, `capacity` at the session store |
 | `auth.session_extend` | Management | `outcome` | "Stay signed in" fails: the session or the sign-in token ended |
 | `configuration.rule_refused` | Management | `outcome` (`refused`), `rule`, `item_kind` | Editors hit a graph rule repeatedly: the rule name shows which one |
+| `conversations.read` | Management | `outcome` (`success`, `failure`), `duration_ms`, `rows` (only when a read of rows succeeds), `filters` (names of `channel`, `outcome`, `community`, `revision`, `agent`, `tool`, `id`, `time`, never their values) | Users report "Conversations unavailable", a missing number or a slow Conversations page: `failure` means the page could not read the records |
 | `status.check` | Management | `outcome`, `text`, `voice` (`reachable`, `unreachable`, `unknown`) | The Status page shows the runtime or a model unreachable |
+| `overview.kpis` | Management | `range` (`1h`, `24h`, `7d`), `outcome`, `duration` (`under_1s`, `1s_to_5s`, `over_5s`) | The Overview says "Metrics unavailable": failures point at the runtime's [conversation records](conversation-records.md). One event per read of a range; kept results and refused users write none, and no count is logged |
 | `status.probe` | Runtime | `outcome`, `measurement` (`text_probe_seconds` or `voice_probe_seconds`), `value` | A model is unreachable: a failure means the token or the TLS connection to the model host did not succeed within 2 seconds |
+| `live.read` | Management | `outcome`, `duration_ms` and, on success, the counts `total`, `voice`, `text` | The Overview says "Live data unavailable". It is logged only when the outcome changes, a failure at `ERROR`: the last entry shows whether the runtime's live read or the published names can be read now |
 
 ### Interpreting page views
 

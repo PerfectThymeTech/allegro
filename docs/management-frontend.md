@@ -98,6 +98,9 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
+| TEST | Datasets `/datasets` | None; editors and testers | — |
+| TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
+| OPERATE | Conversations `/conversations` | None; editors and testers, [own content](#conversations) | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
@@ -122,6 +125,14 @@ previous revision is missing, it answers 503 instead of comparing with an older 
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
+Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
+endpoint. `state/datasets.py` holds the rows and the selection, saves changes and opens versions, and
+`pages/datasets.py` shows them.
+The address names the selected dataset. Because `returnTo` carries no query, the browser tab keeps
+a linked dataset's ID, and nothing else, until sign-in is done. The navigation shows the number of
+datasets that the app read last, and no number before the first read. Without the evaluation
+setting, the page says that datasets aren't set up.
+
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
@@ -134,6 +145,47 @@ groups and links. From 768 to 1180 px, focus or hover over a rail icon for its n
 The tenant hides before the environment and page on narrow screens. Open the account menu
 with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
 Escape closes the menu or profile and restores focus.
+
+### Judges
+
+A judge scores a test conversation. Editors and testers see every judge; only editors can change
+one. The server checks the role on each read and change. `/judges?judge=<id>` opens one judge;
+without a link the first one opens. An archived or unknown judge is named as such.
+
+The page calls the [evaluation module](architecture.md#evaluation-module) directly and adds no
+API. `state/judges.py` holds the list, the selection and the typed text, on the server.
+Without the [setting](configuration-guide.md#evaluation-storage) the page says that judges aren't
+set up here and reads nothing.
+
+An editor changes the instructions or the rule, the scale, what the judge reads, where it
+applies and its channels. On the 1 to 5 scale a score of 4 or more counts as passed. Every save
+stores the next version, and a message names it. If someone else saved or archived the judge in
+the meantime, nothing is stored, the typed text stays, and **Load current version** shows what is
+stored now. A refusal names the field and the problem, never the text. The page asks before
+unsaved changes are lost: on another judge, on **Load current version**, on another page of the
+console, and on closing or reloading the tab. When a dialog closes, the focus returns to the
+control that opened it, or to **New judge** after that control is gone.
+
+A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
+conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
+gate at once. A judge that asks a model can't gate until it is checked against people. The switch
+is described by that explanation, and the evaluation module refuses the save. The gate and the
+threshold are part of the judge, so changing them also stores a version. Judges only store this
+rule; nothing computes it yet.
+
+**New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
+**Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
+policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest
+and offers **Add the missing ones**. A new judge keeps its ID while its dialog is open, and a missing
+one until it is added, so a retry can't add it twice. A judge that asks a model stores the
+name of the text model that the agents use, read from the Status answer. Without that name neither
+such a judge nor the starter set is added. There can be 50 judges.
+
+**Archive** in the judge's menu removes it from the list and the count after a question. It can't be
+undone, and simulated callers may still use the judge. Its versions stay stored.
+
+The number in the navigation is the last one this app process read. It is empty after a restart
+until someone opens Judges, and can differ between replicas.
 
 ### Overview
 
@@ -153,12 +205,86 @@ page as one row each for the conversation service, the text model and the voice 
 | Unreachable | It did not answer |
 | Not checked | The conversation service is unreachable, so the model was not asked |
 
-The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
-and offers **Retry**. The header and the card load separately, so one can fail without the other.
+The header and this card never refresh by themselves. **Refresh** runs one new check; a failure
+clears the rows and offers **Retry**. The header and the cards load separately, so one can fail
+without the others.
+
+The **Live now** card (`components/live_now.py`) shows how many conversations are running, how
+many are voice and text, and the three that have run longest. Tests count too. It refreshes
+every 5 seconds while the browser tab is visible and once when the tab becomes visible again;
+the elapsed times keep counting in the browser. All browsers share one result per management
+process (`LiveNowServices` in `state/live_now.py`), which reads the conversation service at most
+once every 5 seconds. See [what the browser receives](security.md#threats-and-controls).
+**Open conversations** opens the Conversations page, whatever state the card is in.
+
+| State | What the card shows |
+|---|---|
+| Loading | **Loading**, for at most 10 seconds |
+| Running | The counts and rows, with the time of the last update. They stay for up to 30 seconds while refreshes fail |
+| Nothing running | 0 and **No conversations right now.** |
+| Unavailable | **Live data unavailable** with **Retry**: the first read failed, or the last values are older than 30 seconds |
+
+While conversations are running, the **Overview** link in the sidebar shows the same number on
+every page, for example "3 live", also in its accessible name ("Overview, 3 live"). On other
+pages it refreshes every 30 seconds and keeps its last value for up to 40 seconds. It
+takes the place of any other badge on that link, and disappears when nothing is running or the
+number isn't available.
+
+A row says **Unknown agent** or **Unknown community** when the published configuration no longer
+has it, and **Default** when the conversation has no community. If the names can't be read, the
+refresh counts as failed.
+
+The **Conversations** and **Resolved by agents** cards (`components/overview_kpis.py`) follow the
+time range in the header. `OverviewKpiState.range` holds the choice for the browser tab, and later
+cards read it there. All times are UTC:
+
+| Range | Period | Compared with | One point of the line |
+|---|---|---|---|
+| 1 h | The last 60 minutes | The 60 minutes before | 5 minutes |
+| 24 h | Today since 00:00 | Yesterday up to the same time | 1 hour |
+| 7 days | Today and the six days before | The same stretch one week earlier | 1 day |
+
+- **Resolved by agents** is the share of ended conversations whose recorded outcome is Resolved.
+  Running conversations don't count. The outcome isn't proof that the caller's goal was met.
+- Every console test counts, because all conversations are console tests today.
+- `services/overview_kpis.py` checks the editor or tester role on each read, then keeps a result for
+  60 seconds and shares it between users. Only counts, shares and the line reach the browser. Just
+  after midnight, **Conversations today** can therefore show the day before for up to a minute.
+- An open, visible page refreshes the cards every 60 seconds. A hidden page waits until it is
+  visible again.
+- A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero.
+- The 7-day comparison needs conversation records that are kept for at least 14 days. A shorter
+  retention understates the earlier figures without a warning.
 
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
 [Channels](#channels-page); testers see the states and the last calls here.
+
+### Conversations
+
+Editors and testers look back at running and past conversations, newest first, 50 rows at a time
+up to 1,000. The page shows events, timings and outcomes only; it never shows what was said, tool
+arguments or results, or who called. Times are in UTC.
+
+- **Search** offers agents and tools of the published revision; pick one to filter by it. A
+  complete conversation id is searched at once in the last 30 days, without the other filters.
+- **Filters** combine: channel, outcome, community, revision and time (the last 24 hours at first).
+  Communities come from the published revision. The outcome doesn't offer "Running". The filters
+  stay while you move between pages in the same browser tab.
+- **Clear filters** shows the last 30 days.
+- **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
+  All agents are in the tooltip and for a screen reader. Names come from the revision that the
+  conversation started with; a name that can't be found shows as "Unknown agent".
+- **The number** counts every match, not only the rows shown. "At least" and a notice appear when
+  the runtime reports that a result may be incomplete. The notice also appears when no rows were
+  found; the page then says "No matching conversations found".
+- **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
+  the button tries again for the same period.
+- "No conversations yet" appears only when the last 30 days hold none.
+
+`state/conversations.py` reads the conversation records and the agents' names on the server and
+checks the role on every read; `pages/conversations.py` shows them. The page adds no HTTP endpoint.
+See also [who may see what](security.md).
 
 ### Activation
 
@@ -200,7 +326,9 @@ inputs and feedback, see [Actions and form controls](#actions-and-form-controls)
   every layout has one column.
 - `kpi_card` accepts a sparkline child. In `KpiDelta` specify direction and judgement separately:
   decreasing latency can mean “down 0.2 s, better”. The card shows the judgement as text, so
-  it stays readable without colour. Use `large_number`, `section_label` and `separator` for
+  it stays readable without colour. A `neutral` judgement adds no such text, and without a
+  direction the amount is plain text, such as “No change”. All four values can be state
+  variables. A `line` spans the card below the change. Use `large_number`, `section_label` and `separator` for
   standalone values, labels and rules.
 - `tile_group` wraps persona, estimate, key-value and metric tiles. Pair a `meter` with its
   visible value or missing-data text. Its segments and optional target are decorative.
@@ -272,7 +400,7 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 
 | Factory | What the owner supplies and what the user reads |
 | --- | --- |
-| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. |
+| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. A state variable instead of values holds points that the server scaled to 0–100, and that line fills the width of its container. |
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
 | `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. |
 | `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |
@@ -640,8 +768,11 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
-(`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), its Live now card and
+badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
+page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
+the v2 Datasets page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
+the v2 Conversations page (`test_conversations.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

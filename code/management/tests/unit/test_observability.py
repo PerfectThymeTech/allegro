@@ -322,6 +322,7 @@ UI_SAMPLES = [
         {"outcome": "refused", "rule": "entry_agent", "item_kind": "agent"},
     ),
     ("status.check", {"outcome": "success", "text": "reachable", "voice": "unreachable"}),
+    ("overview.kpis", {"range": "7d", "outcome": "failure", "duration": "over_5s"}),
 ]
 ENVELOPE = {
     "timestamp",
@@ -370,5 +371,22 @@ def test_frontend_events_refuse_names_accounts_settings_and_tokens(name, fields)
         with pytest.raises(ValueError):
             telemetry.record(name, **fields)
         assert telemetry.events == ()
+    finally:
+        telemetry.close()
+
+
+def test_a_conversations_read_logs_only_closed_values(caplog):
+    caplog.set_level("INFO", logger="management.events")
+    telemetry = Telemetry("management", "local")
+    valid = {"outcome": "success", "seconds": 0.25, "rows": 50, "filters": ("tool", "channel")}
+    try:
+        telemetry.conversations_read(**valid)
+        event = json.loads(caplog.records[-1].getMessage())
+        assert (event["event"], event["outcome"]) == ("conversations.read", "success")
+        assert (event["duration_ms"], event["rows"]) == ("250", "50")
+        assert event["filters"] == "channel,tool"
+        for unsafe in ({"filters": ("t-invoice",)}, {"outcome": "x"}, {"rows": "id"}):
+            with pytest.raises(ValueError, match="unsafe_conversations_read"):
+                telemetry.conversations_read(**valid | unsafe)
     finally:
         telemetry.close()
