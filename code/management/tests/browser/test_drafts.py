@@ -127,6 +127,10 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         peer.reload(wait_until="networkidle")
         expect(peer.locator("#draft-pill")).to_have_count(0)
         expect(live).to_have_value(str(value))
+        page.goto(review_host["ui"] + "/releases")
+        release = page.get_by_role("list", name="Revisions", exact=True).get_by_role("button").first
+        expect(release).to_contain_text(f"R{number + 1}")
+        expect(release).to_contain_text("Live now")
     finally:
         context.close()
         other.close()

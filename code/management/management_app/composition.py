@@ -55,6 +55,7 @@ from management_app.api.configuration import create_router as configuration_rout
 from management_app.api.drafts import create_router as draft_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
+from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.health import create_health_api
@@ -564,6 +565,10 @@ async def compose_management(
                     reader_role=request.tests.test_role if request.tests is not None else None,
                 )
             )
+            if registry.v2:
+                api.include_router(
+                    releases_router(repository=repository, identity=identity, audit=audit)
+                )
             api.include_router(
                 runtime_router(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
