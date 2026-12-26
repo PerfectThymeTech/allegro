@@ -378,6 +378,31 @@ def test_fallback_audio_does_not_complete_a_new_delegation(clock):
     ]
 
 
+def test_fallback_without_a_leading_pause_does_not_hide_the_next_answer(clock):
+    timing, logged = collector(clock)
+    words(timing, clock, 0, 800, arrives=0.8)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    audio(timing, clock, 1.9)  # Wait remark.
+    clock.at(1.95)
+    timing.failed("one")
+    timing.handed_over("one", fallback=True)
+    audio(timing, clock, 2.0)
+    audio(timing, clock, 2.1)
+    assert timing.take() == []
+
+    words(timing, clock, 2300, 2450, arrives=2.45)
+    delegate(timing, clock, 2.5, offset_ms=2500, task="two")
+    answer(timing, clock, 2.7, task="two")
+    audio(timing, clock, 2.9, sent=3.0)
+
+    (event,) = timing.take()
+    assert event["delegated"] is True and event["interrupted"] is False
+    assert main(event)[-1] == ("speech_starts", 250, 300)
+    timing.finish()
+    assert timing.take() == []
+    assert [entry[:2] for entry in logged] == [("failure", "failed"), ("success", "completed")]
+
+
 def test_largest_turn_keeps_its_agents_and_stays_within_the_limits(clock):
     timing, _ = collector(clock)
     delegate(timing, clock, 1.0, offset_ms=1000)

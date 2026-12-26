@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 4
+review_rounds: 5
 updated: 2026-12-26
 ---
 
@@ -116,3 +116,4 @@ on the human's behalf.
 - 2026-12-26 — review round 3: 2 applied, 0 rejected, 0 escalated; carried out both maintainer decisions. Collector pytest: 2 expected regressions failed and 16 passed before the fixes; all 18 passed on the matching patch. Backend lint, formatting, and type checks passed.
 - 2026-12-26 — review round 4: 1 applied, 0 rejected, 0 escalated; carried out the maintainer decision in PR #364 (discussion_r5061301647). FR-008 fallback speech is no longer attributed to a later turn and FR-014 failed voice logs retain the wait after handover without emitting an event. Focused timing tests: 45 passed. Full backend pytest on the matching code patch: 1989 passed, including the timing load checks. Backend lint, formatting, and type checks passed. Documentation validation reached browser preparation, where prepared Chromium was unavailable. No change to the separate approval, deferral, or required CI findings.
 - 2026-12-26 — merge follow-up, PR comment 8097754955: merged main at 2d3ae5f8 with 359. The one conflict, in the text relay, keeps the send_turn structure of main; it takes the settings and the telemetry as optional parameters and checks turn.timing there, and evaluation runs pass neither. No new behavior and no change to spec, plan or tasks, so no gate reopens. On the merge 253 management tests (relay, turn timing, evaluation runs) and 603 backend tests (turn timing, permits, endpoints, privacy) passed, and so did the check command
+- 2026-12-26 — review round 5: 1 applied, 2 rejected, 0 escalated; carried out the maintainer decisions in PR #364 (discussion_r5061722620, discussion_r5061722682, discussion_r5061722733). FR-008/FR-014: fallback playback is recognized even without a leading pause. The new regression failed before the fix; clearing pending fallback at answer handover instead failed the existing delayed-fallback regression. All 24 collector tests passed on the matching patch, as did targeted Ruff lint, formatting and mypy checks. The late-delegation timing check remains with #299. No change to approved intent or the required CI and review gates.

@@ -290,7 +290,7 @@ class TurnTiming:
         if self._closed:
             return now
         if self._old_speech in ("expected", "fallback"):
-            if paused:
+            if paused or self._old_speech == "fallback":
                 self._old_speech = "playing"
             return now
         if self._old_speech == "playing":
