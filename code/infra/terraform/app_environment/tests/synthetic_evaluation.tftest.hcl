@@ -533,3 +533,65 @@ run "reject_other_region" {
   }
   expect_failures = [terraform_data.synthetic_evidence]
 }
+run "reject_unknown_evaluation_key" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, { capacty = 2 }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_unknown_evidence_key" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = merge(var.evaluation.evidence, { model = merge(var.evaluation.evidence.model, { qouta_tpm = 10000 }) })
+    }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_missing_evidence_field" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = merge(var.evaluation.evidence, { network = { for key, value in var.evaluation.evidence.network : key => value if key != "ref" } })
+    }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_text_capacity" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, { capacity = "2" }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_suffixed_catalogue_owner" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = merge(var.evaluation.evidence, { sizing = merge(var.evaluation.evidence.sizing, { owner = "Catalogue123" }) })
+    }) })
+  }
+  expect_failures = [terraform_data.synthetic_evidence]
+}
+run "reject_suffixed_catalogue_reference" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = merge(var.evaluation.evidence, { language = merge(var.evaluation.evidence.language, { ref = "CATALOG2" }) })
+    }) })
+  }
+  expect_failures = [terraform_data.synthetic_evidence]
+}
+run "accept_non_catalogue_reference" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = merge(var.evaluation.evidence, { model = merge(var.evaluation.evidence.model, { owner = "Catalyst-owner", ref = "cat-42" }) })
+    }) })
+  }
+  assert {
+    condition     = length(terraform_data.synthetic_evidence) == 1 && output.evaluation_services != null
+    error_message = "A reference that only resembles the catalogue prefix must stay valid."
+  }
+}

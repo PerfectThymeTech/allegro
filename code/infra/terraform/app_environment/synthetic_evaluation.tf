@@ -6,9 +6,33 @@ locals {
   evaluating  = local.evaluation != null
   evidence    = try(local.evaluation.evidence, {})
   reference   = "(?i)^[a-z0-9][a-z0-9_-]{0,38}$"
-  placeholder = "(?i)^(catalog(ue)?([-_].*)?|unknown|none|pending|tbd)$"
+  placeholder = "(?i)^(catalog.*|unknown|none|pending|tbd)$"
   # The reviewed evaluation model version (FR-006); never upgraded automatically.
   synthetic_model_version = "2026-09-22"
+
+  # Closed schema of app_environment.synthetic_evaluation: every attribute is
+  # required and no other is accepted. Each evidence item is a reviewed,
+  # non-sensitive record: owner, observed and expiry dates (YYYY-MM-DD) and a
+  # reference, plus the checked facts.
+  synthetic_record = { owner = "string", observed = "string", expiry = "string", ref = "string" }
+  synthetic_schema = {
+    evaluation = { names = "object", capacity = "number", language_tier = "string", evidence = "object" }
+    names      = { model = "string", language = "string" }
+    evidence   = { model = "object", language = "object", network = "object", handling = "object", sizing = "object" }
+    model = merge(local.synthetic_record, {
+      subscription_id = "string", deployment = "string", version = "string", sku = "string"
+      rpm_per_unit    = "number", tpm_per_unit = "number", quota_tpm = "number"
+    })
+    language = merge(local.synthetic_record, { tier = "string", language = "string", detection_rpm = "number", pii_rpm = "number" })
+    # Private endpoint and managed identity support for both services.
+    network = local.synthetic_record
+    # Data use, provider access, monitoring, retention and deletion terms.
+    handling = merge(local.synthetic_record, { processing_region = "string", global_processing = "string" })
+    # Combined peak demand of synthetic CI and the evaluation application.
+    sizing = merge(local.synthetic_record, { rpm = "number", tpm = "number", detection_rpm = "number", pii_rpm = "number" })
+  }
+  # The raw value's JSON form shows its type without converting it; null matches none.
+  synthetic_kinds = { string = "^\"", number = "^-?[0-9]", object = "^\\{" }
 
   synthetic_zones = local.evaluating ? {
     model    = [local.zones.openai, local.zones.cognitive, local.zones.ai_services]

@@ -61,68 +61,9 @@ variable "app_environment" {
     resource_group_name = string
 
     # Optional private evaluation AI services (#192); absent creates nothing.
-    synthetic_evaluation = optional(object({
-      names = object({
-        model    = string
-        language = string
-      })
-      capacity      = number
-      language_tier = string
-      # Each item is a reviewed, non-sensitive record: owner, observed and
-      # expiry dates (YYYY-MM-DD) and a reference, plus the checked facts.
-      evidence = object({
-        model = object({
-          owner           = string
-          observed        = string
-          expiry          = string
-          ref             = string
-          subscription_id = string
-          deployment      = string
-          version         = string
-          sku             = string
-          rpm_per_unit    = number
-          tpm_per_unit    = number
-          quota_tpm       = number
-        })
-        language = object({
-          owner         = string
-          observed      = string
-          expiry        = string
-          ref           = string
-          tier          = string
-          language      = string
-          detection_rpm = number
-          pii_rpm       = number
-        })
-        # Private endpoint and managed identity support for both services.
-        network = object({
-          owner    = string
-          observed = string
-          expiry   = string
-          ref      = string
-        })
-        # Data use, provider access, monitoring, retention and deletion terms.
-        handling = object({
-          owner             = string
-          observed          = string
-          expiry            = string
-          ref               = string
-          processing_region = string
-          global_processing = string
-        })
-        # Combined peak demand of synthetic CI and the evaluation application.
-        sizing = object({
-          owner         = string
-          observed      = string
-          expiry        = string
-          ref           = string
-          rpm           = number
-          tpm           = number
-          detection_rpm = number
-          pii_rpm       = number
-        })
-      })
-    }))
+    # Kept raw so validation sees undeclared attributes before any conversion;
+    # local.synthetic_schema lists the closed schema.
+    synthetic_evaluation = optional(any)
 
     recordings = optional(object({
       account_name = string
@@ -249,6 +190,25 @@ variable "app_environment" {
       })
     })
   })
+
+  validation {
+    condition = var.app_environment.synthetic_evaluation == null ? true : try(alltrue(flatten([
+      for name, node in {
+        evaluation = var.app_environment.synthetic_evaluation
+        names      = var.app_environment.synthetic_evaluation.names
+        evidence   = var.app_environment.synthetic_evaluation.evidence
+        model      = var.app_environment.synthetic_evaluation.evidence.model
+        language   = var.app_environment.synthetic_evaluation.evidence.language
+        network    = var.app_environment.synthetic_evaluation.evidence.network
+        handling   = var.app_environment.synthetic_evaluation.evidence.handling
+        sizing     = var.app_environment.synthetic_evaluation.evidence.sizing
+        } : [
+        toset(keys(node)) == toset(keys(local.synthetic_schema[name])),
+        [for key, kind in local.synthetic_schema[name] : can(regex(local.synthetic_kinds[kind], jsonencode(node[key])))]
+      ]
+    ])), false)
+    error_message = "synthetic_evaluation accepts exactly names, capacity, language_tier and the five evidence items with their documented fields: no attribute may be missing or unknown, and each must be a string, number or object as documented."
+  }
 
   validation {
     condition = var.app_environment.synthetic_evaluation == null ? true : try(

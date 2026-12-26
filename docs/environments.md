@@ -274,8 +274,9 @@ model item must name this subscription and the pinned deployment, the Language i
 English, and the handling item Sweden Central with only inference processed globally. Capacity
 times the per-unit limits, the usable quota and the Language limits must cover the combined
 sizing. Terraform checks this at plan time and again when the saved plan is applied; a failure
-creates nothing. The [data model](../specs/192-azure-synthetic-evaluation/data-model.md) lists
-every field and rule.
+creates nothing. The object is closed: a missing or unknown attribute, or a value of the wrong
+type, fails validation before it is converted. The
+[data model](../specs/192-azure-synthetic-evaluation/data-model.md) lists every field and rule.
 
 **Output.** `evaluation_services` gives both account IDs and endpoints and the deployment name
 and version, and is `null` without the object. `environment_manifest.private_endpoints` lists
