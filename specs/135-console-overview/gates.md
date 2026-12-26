@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -81,3 +81,4 @@ on the human's behalf.
 - 2026-12-26 — review fixes in 6227c33a, within the approved design: an Overview row failure no longer blanks the legacy Status cards (test_an_invalid_last_call_time_fails_the_overview_rows_but_keeps_the_status_cards); a check that hits its ten second deadline ends progress, clears old states and offers Retry (test_a_check_that_takes_ten_seconds_ends_in_retry); a user without a role starts no load (test_neither_role_gets_no_access_and_starts_no_load). Unit tests for Status, Overview and frame passed (92), all 7 Overview browser tests passed
 - 2026-12-26 — visual comparison with #135 (FR-005 evidence): checked at 1440 and 320 px in dark and light at fixture revision 6227c33a; layout and character match, differences and the four screenshots are in https://github.com/PerfectThymeTech/allegro/pull/324#issuecomment-8078390422
 - 2026-12-26 — review thread 5057546231 rejected (decided by Copilot under the standing instruction, https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685): 'Idle 3 days' is the state the approved data-model.md names as 'Idle N days' and the #135 images show, so it is not shortened to 'Idle'
+- 2026-12-26 — review round 3: 0 applied, 2 rejected, 0 escalated; plan and gate states unchanged. The ledger records the Constitution X exception and the independent security review due before activation or any affected live operation (#297). The rejection does not waive Constitution XI: the first explicit human confirmation (22:10 UTC) followed the T001-T003 commits. Required CI and independent spec conformance still apply.
