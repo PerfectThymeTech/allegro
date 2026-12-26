@@ -62,7 +62,7 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert guard["cond_state"] == str(TestConsoleState.authorized)
     denied = str(guard["false_value"])
     assert "Unavailable" in denied and "New session" not in denied and "test-text" not in denied
-    header, _, grid = guard["true_value"]["children"]
+    header, _, _, grid = guard["true_value"]["children"]
     assert '"Test Lab"' in str(header) and '"aria-label":"New session"' in str(header)
     conversation, panel = map(str, grid["children"])
     order = [
@@ -82,7 +82,7 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert 'autoComplete:"off"' in conversation and "onChange:" not in conversation
     assert '"aria-label":"Behind the scenes"' in panel and 'activationMode:"automatic"' in panel
     assert panel.index('"Trace"') < panel.index('"Session"')
-    assert "No trace yet" in panel and "No session yet" in panel
+    assert "No trace yet" in panel and "Starts with the first message" in panel
     css = str(grid["props"])
     assert '["gridTemplateColumns"] : "minmax(0, 1fr) minmax(' in css
     assert '["@media (max-width: 1180px)"] : ({ ["gridTemplateColumns"] : "minmax(0, 1fr)"' in css

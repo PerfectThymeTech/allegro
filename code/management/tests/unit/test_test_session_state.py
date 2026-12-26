@@ -38,8 +38,8 @@ def lab(monkeypatch):
     state = composed(monkeypatch, V2)
     services = replace(state.lab_services, fetch_status=status)
 
-    def view(*roles, **changes):
-        return asyncio.run(replace(services, **changes).view(*connect(state, *roles)))
+    def view(*roles, run="", **changes):
+        return asyncio.run(replace(services, **changes).view(*connect(state, *roles), run))
 
     view.repository = state.management_repository
     return view
@@ -78,6 +78,77 @@ def test_nothing_published_and_a_failed_catalog_are_told_apart(lab):
     assert lab(EDITOR, read_active=nothing).published is False
     failed = lab(EDITOR, fetch_status=unreadable)
     assert failed.published and failed.voices is None and failed.own_voice == ""
+
+
+def revision(number, **settings):
+    agents = [
+        {"agentId": "agent-billing", "name": "Billing", "role": "expert"},
+        {"agentId": "agent-welcome", "name": f"Welcome {number}", "role": "welcome"},
+    ]
+    return {
+        "id": f"revision-{number}",
+        "revisionNumber": number,
+        "agents": agents,
+        "conversationSettings": settings,
+    }
+
+
+def test_the_facts_come_from_the_session_and_only_an_editor_gets_names(lab_page):
+    revisions = {"revision-1": revision(1, voice="nuri", idleTimeoutSeconds=45)}
+
+    async def newest():
+        return revision(2), "etag"
+
+    async def by_id(name):
+        return revisions.get(name)
+
+    def shown(*roles, run=""):
+        return lab_page(*roles, run=run, read_active=newest, read_revision=by_id)
+
+    state = shown(EDITOR)
+    before = state.facts
+    assert (before["revision"], before["revision_id"]) == ("Revision 2", "revision-2")
+    assert (before["agent"], before["voice"], before["idle"]) == ("Welcome 2", "Marin", "2 minutes")
+    assert before["conversation_id"] == "" and "Text:" in before["retention"]
+
+    def run(voice=None, status="ready"):
+        session(state, status, voice=voice)
+        state.parent_state.metadata |= {
+            "sessionId": "session-1",
+            "revisionId": "revision-1",
+            "revisionNumber": 1,
+            "conversationId": "conversation-1",
+        }
+
+    run("marin")
+    assert state.follow() is not None
+    # Nothing of the newer revision is shown while the session's own one is being read.
+    assert (state.facts["agent"], state.facts["idle"]) == ("Agent", "Not available")
+    state = shown(EDITOR, run="revision-1")
+    during = state.facts
+    assert (during["revision"], during["conversation_id"]) == ("Revision 1", "conversation-1")
+    assert (during["agent"], during["idle"]) == ("Welcome 1", "45 seconds")
+    assert (during["voice"], during["test_only"]) == ("Marin", True)
+    run("marin", status="ended")
+    state.follow()
+    state.pick("nuri")
+    assert state.picked == "nuri" and state.facts == during
+
+    state = shown(TESTER, run="revision-1")
+    facts = state.facts
+    assert (facts["agent"], facts["voice"], facts["idle"]) == ("Agent", "Marin", "")
+    state.parent_state.metadata = {}
+    state.pick(":published")
+    facts = state.facts
+    assert (facts["agent"], facts["voice"], facts["idle"]) == ("Agent", "Published voice", "")
+    hidden = str(state._next) + str(state._run)
+    assert not any(value in hidden for value in ("Welcome", "Billing", "Nuri", "45"))
+
+
+def test_nothing_is_invented_without_a_published_revision(lab_page):
+    facts = lab_page(EDITOR, read_active=nothing).facts
+    assert (facts["revision"], facts["revision_id"]) == ("Nothing published", "")
+    assert facts["agent"] == facts["voice"] == facts["idle"] == "Not available"
 
 
 @pytest.fixture

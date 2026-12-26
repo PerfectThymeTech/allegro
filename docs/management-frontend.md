@@ -630,6 +630,12 @@ left or reloaded. The browser sends it with the next voice ticket, and the serve
 configuration, another session or a caller. A confirmed restart ends the session
 once; the next one needs a fresh press of the microphone.
 
+The **Session** tab is `components/lab_session.py`. Its facts come from the revision
+the session is pinned to, read by id, and not from a newer published one. The server
+reduces the revision to what the role may see before it reaches the page's state. The
+conversation id is part of `ConsoleSnapshot`: a voice session's own id, or the one text
+gets with its first turn. A revision that can't be read shows “Not available”.
+
 One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,

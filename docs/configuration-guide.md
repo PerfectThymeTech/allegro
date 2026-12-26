@@ -730,7 +730,12 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
 
 The bar shows elapsed time since admission and the current agent, using
 **Agent** for everyone until [#142](https://github.com/PerfectThymeTech/allegro/issues/142)
-adds names. Trace and Session are empty tabs.
+adds names. Trace is an empty tab. **Session** shows the revision, conversation,
+entry agent, voice, idle timeout and retention of the test, before it starts what
+the next one will use. Copy the revision and conversation ids for a bug report.
+If copying is refused, select the id and copy it. The facts stay after the test
+ends. A voice picked for the test is marked **test only**. Testers without the
+editor role see “Agent”, “Published voice” and no idle timeout.
 Starting fresh, leaving, hiding the page or losing access clears the local
 view. This does not change owner-only Text history (30 days after the last
 turn) or session-only Voice transcripts. Waveforms use temporary levels, not

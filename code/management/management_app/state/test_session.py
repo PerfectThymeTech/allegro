@@ -36,13 +36,73 @@ class VoiceGroup(TypedDict):
     voices: list[Voice]
 
 
+class Facts(NamedTuple):
+    """One revision as one role may see it. An empty value is unknown or not for this role."""
+
+    revision_id: str = ""
+    revision: str = ""
+    agent: str = ""
+    voice: str = ""
+    idle: str = ""
+
+
+class SessionFacts(TypedDict):
+    revision: str
+    revision_id: str
+    conversation_id: str
+    agent: str
+    voice: str
+    test_only: bool
+    idle: str
+    retention: str
+
+
 class LabView(NamedTuple):
     """What one role may see. An empty `own_voice` means the page says only "Published voice"."""
 
     editor: bool
     published: bool = False
+    # The published revision, and the one the running or ended test is pinned to.
+    next: Facts = Facts()
+    run: Facts | None = None
     voices: list[VoiceGroup] | None = None
     own_voice: str = ""
+
+
+TEXT_KEPT = (
+    "The conversation is kept for 30 days after the last message. Only its owner can see it."
+)
+VOICE_KEPT = (
+    "No transcript is stored. A recording is kept only if you turned it on, for 30 days. "
+    "Only its owner can play it."
+)
+
+
+def seconds(value: int) -> str:
+    count, unit = (value // 60, "minute") if value % 60 == 0 else (value, "second")
+    return f"{count} {unit}" + ("" if count == 1 else "s")
+
+
+def revision_facts(
+    document: dict[str, Any], status: dict[str, Any] | None, *, editor: bool
+) -> Facts:
+    identity = document["id"], f"Revision {document['revisionNumber']}"
+    if not editor:
+        return Facts(*identity)
+    settings = document.get("conversationSettings") or {}
+    defaults = status["defaults"] if status is not None else {}
+    names = {voice["id"]: voice["name"] for voice in (status or {}).get("supportedVoices", [])}
+    voice = settings.get("voice") or defaults.get("voice") or ""
+    idle = settings.get("idleTimeoutSeconds") or defaults.get("idleTimeoutSeconds")
+    entry: dict[str, Any] = next(
+        (agent for agent in document["agents"] if agent["role"] == "welcome"), {}
+    )
+    return Facts(
+        *identity,
+        agent=entry.get("name") or "",
+        voice=names.get(voice, voice),
+        idle=seconds(idle) if idle else "",
+    )
 
 
 def voice_groups(cards: list[dict[str, Any]]) -> list[VoiceGroup]:
@@ -61,6 +121,7 @@ class LabServices:
     guard: ReflexEventGuard = field(repr=False)
     test_role: str | None
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
+    read_revision: Callable[[str], Awaitable[dict[str, Any] | None]] = field(repr=False)
     fetch_status: Callable[[], Awaitable[dict[str, Any]]] | None = field(default=None, repr=False)
 
     def editor(self, sid: str, token: str) -> bool:
@@ -100,9 +161,20 @@ class LabServices:
             return None
         return publication[0] if publication is not None else None
 
-    async def view(self, sid: str, token: str) -> LabView:
+    async def _revision(self, revision_id: str) -> dict[str, Any] | None:
+        if not revision_id:
+            return None
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                return await self.read_revision(revision_id)
+        except Exception:
+            return None
+
+    async def view(self, sid: str, token: str, revision_id: str = "") -> LabView:
         self.editor(sid, token)
-        active, status = await asyncio.gather(self._active(), self._status())
+        active, run, status = await asyncio.gather(
+            self._active(), self._revision(revision_id), self._status()
+        )
         # Read the role again: it can change while the reads are under way.
         editor = self.editor(sid, token)
         own_voice, voices = "", None
@@ -114,7 +186,14 @@ class LabServices:
                 if own_voice not in {voice["id"] for voice in catalog}:
                     own_voice = ""
             voices = voice_groups(voice_cards(catalog, own_voice))
-        return LabView(editor, active is not None, voices, own_voice)
+        return LabView(
+            editor,
+            active is not None,
+            revision_facts(active, status, editor=editor) if active is not None else Facts(),
+            revision_facts(run, status, editor=editor) if run is not None else None,
+            voices,
+            own_voice,
+        )
 
 
 class TestSessionState(TestConsoleState):
@@ -126,7 +205,15 @@ class TestSessionState(TestConsoleState):
     restart_open: bool = False
     # Counts confirmed restarts; the page's script stops the session once for each.
     restarts: int = 0
+    # Counts copies, so that a repeated one is confirmed again.
+    copies: int = 0
+    copy_message: str = ""
     _pending: str = ""
+    _next: Facts = Facts()
+    # The facts of the running or ended test, and the voice picked for it.
+    _run: Facts | None = None
+    _run_session: str = ""
+    _run_voice: str = ""
     _editor: bool = False
     _reads: int = 0
 
@@ -164,8 +251,40 @@ class TestSessionState(TestConsoleState):
             return "The session is stopping. Change the voice when it has ended."
         return self.voice_problem
 
+    @rx.var
+    def facts(self) -> SessionFacts:
+        """The running or ended test; before one, what the next one will use."""
+        revision_id = self.metadata.get("revisionId") or ""
+        unknown = "Not available"
+        if revision_id:
+            own = self._run or Facts()
+            revision, picked = f"Revision {self.metadata['revisionNumber']}", self._run_voice
+            kept = VOICE_KEPT if self.mode == "speech" else TEXT_KEPT
+        else:
+            own, picked = self._next, self.picked
+            revision_id, revision = own.revision_id, own.revision or "Nothing published"
+            kept = f"Text: {TEXT_KEPT} Voice: {VOICE_KEPT}"
+        voice = self._find(picked)
+        return SessionFacts(
+            revision=revision,
+            revision_id=revision_id,
+            conversation_id=self.metadata.get("conversationId") or "",
+            agent=own.agent or ("Agent" if revision_id else unknown),
+            voice=(voice["name"] if voice else picked)
+            or own.voice
+            or (unknown if self._editor or not revision_id else "Published voice"),
+            test_only=picked != "",
+            idle=own.idle or (unknown if self._editor else ""),
+            retention=kept,
+        )
+
     def _apply(self, view: LabView) -> None:
+        if self._editor != view.editor:
+            self._run = None
         self._editor = view.editor
+        self._next = view.next
+        # A revision never changes, so a failed read keeps what an earlier one found.
+        self._run = view.run or self._run
         self.voices = view.voices or []
         self.own_voice = view.own_voice
         if self._find(self.picked) is None or self.picked == self.own_voice:
@@ -185,8 +304,9 @@ class TestSessionState(TestConsoleState):
 
     @rx.event
     def enter(self) -> EventSpec:
-        self.picked = self._pending = ""
+        self.picked = self._pending = self._run_session = self._run_voice = ""
         self.restart_open = False
+        self._run = None
         return cast(EventSpec, TestSessionState.load())
 
     # In the background, so that a slow read cannot hold up the controls of a test.
@@ -196,8 +316,9 @@ class TestSessionState(TestConsoleState):
             self._reads += 1
             read = self._reads
             session = self.router.session
+            revision = self.metadata.get("revisionId") or ""
         try:
-            view = await self._lab().view(session.session_id, session.client_token)
+            view = await self._lab().view(session.session_id, session.client_token, revision)
         except Exception:
             view = None
         async with self:
@@ -218,7 +339,14 @@ class TestSessionState(TestConsoleState):
             return None
         if self.status != "ready":
             self.restart_open = False
-        if self.status == "ended" or editor != self._editor:
+        test = self.metadata.get("sessionId") or ""
+        started = test not in {"", self._run_session}
+        if started:
+            self._run_session, self._run = test, None
+            self._run_voice = (
+                self.metadata.get("voice") or "" if self.mode == "speech" else self.picked
+            )
+        if started or self.status == "ended" or editor != self._editor:
             return cast(EventSpec, TestSessionState.load())
         return None
 
@@ -240,6 +368,8 @@ class TestSessionState(TestConsoleState):
                 self.restart_open = True
                 return None
         self.picked = voice
+        if self.status == "ready":
+            self._run_voice = voice
         return None
 
     @rx.event
@@ -253,3 +383,11 @@ class TestSessionState(TestConsoleState):
     @rx.event
     def cancel_restart(self) -> None:
         self.restart_open = False
+
+    @rx.event
+    def copied(self, name: str) -> None:
+        self.copy_message = {
+            "revision": "Revision id copied",
+            "conversation": "Conversation id copied",
+        }.get(name, "Couldn't copy. Select the id and copy it.")
+        self.copies += 1

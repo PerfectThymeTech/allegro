@@ -649,6 +649,7 @@ async def compose_management(
                     guard=editor.guard,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
+                    read_revision=repository.read_revision,
                     fetch_status=status_client.fetch if status_client is not None else None,
                 )
             if request.tests is not None and signer is not None and startup.test_relay is not None:

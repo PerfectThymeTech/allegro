@@ -59,7 +59,7 @@ configuration and a second session stay unchanged.
 **Independent test**: open the Session tab before, during and after a text and a
 voice session, and copy both ids.
 
-- [ ] T004 [US2] Fill the Session tab (FR-006, FR-007, FR-008, FR-011, FR-012;
+- [X] T004 [US2] Fill the Session tab (FR-006, FR-007, FR-008, FR-011, FR-012;
   data-model.md `ConsoleSnapshot.conversationId` and Session facts;
   [contract](contracts/conversation-started.md)). Tests first: the relay sends the
   id once and before the reply, in `tests/contract/test_browser_tests.py`; the facts

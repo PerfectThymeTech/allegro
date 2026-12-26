@@ -348,6 +348,10 @@ class TextRelay:
             async with aclosing(turn_events):
                 async for kind, data in turn_events:
                     if kind == "conversation":
+                        if conversation_id is None:
+                            await send(
+                                "conversation.started", conversationId=data["conversationId"]
+                            )
                         conversation_id = data["conversationId"]
                         continue
                     await send(kind, **data)

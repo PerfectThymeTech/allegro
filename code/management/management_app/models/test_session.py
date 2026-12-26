@@ -161,6 +161,8 @@ class ConsoleSnapshot(TestMetadata):
     session_id: Identifier | None = Field(default=None, alias="sessionId")
     revision_id: Identifier | None = Field(default=None, alias="revisionId")
     revision_number: int | None = Field(default=None, alias="revisionNumber", ge=1)
+    # An id, not content: what a bug report names.
+    conversation_id: Identifier | None = Field(default=None, alias="conversationId")
     # Only a voice picked for this test; the published voice is not told to every tester.
     voice: VoiceId | None = None
     agent_id: Identifier | None = Field(default=None, alias="agentId")

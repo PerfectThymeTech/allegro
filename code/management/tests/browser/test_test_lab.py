@@ -38,6 +38,7 @@ def lab_host(editor_host_factory):
             "lab-focus-other",
             "lab-choice",
             "lab-choice-text",
+            "lab-facts",
             *(
                 f"lab-race-{code}-{cleanup}"
                 for code in ("inactivity", "time_limit", "ended_by_server")
@@ -94,7 +95,7 @@ def test_lab_responsive_keyboard_and_motion(browser, lab_host, theme, reduced):
             tab_to(page, page.get_by_role("tab", name="Trace"))
             page.keyboard.press("ArrowRight")
             expect(page.get_by_role("tab", name="Session")).to_be_focused()
-            expect(page.get_by_text("No session yet", exact=True)).to_be_visible()
+            expect(page.get_by_text("Starts with the first message", exact=True)).to_be_visible()
             page.keyboard.press("ArrowLeft")
             expect(page.get_by_text("No trace yet", exact=True)).to_be_visible()
             if reduced:
@@ -481,6 +482,40 @@ def install_synthetic_microphone(page):
             return destination.stream;
         };
     }""")
+
+
+def test_lab_session_facts_are_copied_and_stay_after_the_end(browser, lab_host):
+    with browser.new_context(ignore_https_errors=True) as context:
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=lab_host["ui"])
+        context.add_cookies(lab_host["sessions"]["lab-facts"])
+        page = context.new_page()
+        page.goto(lab_host["ui"] + "/test", wait_until="networkidle")
+        page.get_by_role("tab", name="Session").click()
+        panel = page.get_by_role("tabpanel", name="Session")
+        toast = page.locator(".allegro-toast-region")
+        expect(panel).to_contain_text("Starts with the first message")
+        expect(panel).to_contain_text("2 minutes")
+        message = page.get_by_label("Message", exact=True)
+        message.fill("First")
+        message.press("Enter")
+        expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+        expect(panel).to_contain_text("The conversation is kept for 30 days")
+        for name in ("revision", "conversation"):
+            page.get_by_role("button", name=f"Copy {name} id").press("Enter")
+            expect(toast).to_have_text(f"{name.capitalize()} id copied")
+            shown = page.locator(f"#test-session-{name}").inner_text()
+            assert shown and page.evaluate("navigator.clipboard.readText()") == shown
+        page.get_by_role("button", name="End", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("Ended")
+        pick_voice(page, "Quartz")
+        expect(page.locator("#test-voice-choice")).to_contain_text("Quartz")
+        expect(page.locator("#test-session-conversation")).to_have_text(shown)
+        expect(panel).not_to_contain_text("test only")
+        page.evaluate("""() => {
+            navigator.clipboard.writeText = () => Promise.reject(Error('refused'));
+        }""")
+        page.get_by_role("button", name="Copy revision id").click()
+        expect(toast).to_have_text("Couldn't copy. Select the id and copy it.")
 
 
 def pick_voice(page, name):

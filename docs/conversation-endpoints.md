@@ -133,7 +133,7 @@ sequenceDiagram
     R->>W: greeting request (4 s)
     W-->>R: greeting text, or timeout
     R-->>M: conversation, text.delta (greeting or fallback), text.completed
-    M-->>B: text.delta, text.completed
+    M-->>B: conversation.started, text.delta, text.completed
     B->>M: text.submit
     M->>R: POST text + conversationId
     R-->>M: progress*, text.delta*, text.completed

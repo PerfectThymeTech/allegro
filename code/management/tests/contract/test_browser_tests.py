@@ -145,7 +145,10 @@ def test_owned_manager_relay_enforces_stable_actor_and_five_occupied_slots(edito
                     text = await begin(actors[1], mode="text")
                     opened = await message_of(text, "ready")
                     assert opened["mode"] == "text" and opened["agentId"] == "agent-welcome"
-                    # The open request brings the greeting as the first reply.
+                    # The conversation's id comes once, before the greeting of the open request.
+                    started = json.loads(await asyncio.wait_for(text.recv(), 10))
+                    assert started["type"] == "conversation.started" and started["conversationId"]
+                    assert set(started) - set(opened) == {"conversationId"}
                     greeting = []
                     while True:
                         value = json.loads(await asyncio.wait_for(text.recv(), 10))

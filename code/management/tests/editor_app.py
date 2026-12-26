@@ -353,6 +353,7 @@ if registry.v2:
         guard=guard,
         test_role=test_role,
         read_active=repository.read_active,
+        read_revision=repository.read_revision,
         fetch_status=lambda: fixture_status(),
     )
 

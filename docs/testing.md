@@ -637,7 +637,7 @@ Use synthetic identities, fake media and the local runtime double. Do not
 target a deployed console or collect caller content as evidence.
 
 Exercise the keyboard journey at 320, 767, 768, 1180 and 1181 px in both
-themes with and without reduced motion. Check focus return, the empty tabs,
+themes with and without reduced motion. Check focus return, the empty Trace tab,
 announcement mutations and both replacement directions. Verify that a
 missing receipt blocks restart, that the private marker stays out of shell
 traffic, storage and diagnostics, and that teardown stops the owned host.

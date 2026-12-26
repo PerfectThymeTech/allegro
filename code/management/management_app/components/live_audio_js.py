@@ -224,6 +224,8 @@ CONTROL_CODE = r"""
                 "agentId", "expiresAt", "idleExpiresAt", "generation"]
                 .map(key => [key, value[key]]));
             if (this.voice) this.snapshot.voice = this.voice;
+            // A voice session is its conversation. Text gets the id with its first turn.
+            if (this.mode === "speech") this.snapshot.conversationId = value.sessionId;
             this.budget.reset(value.generation); this.report("ready", null, "active");
             this.write("revision", "R" + value.revisionNumber + " / " + value.revisionId);
             this.write("agent", value.agentId); this.write("community", "Global");
@@ -239,7 +241,7 @@ CONTROL_CODE = r"""
             "progress": this.mode === "text" ? ["messageId", "state", "text"] : ["state", "text"],
             "transcript.delta": ["speaker", "fragment", "start_ms", "end_ms"],
             "agent.changed": ["agentId", "communityId"], "generation.changed": ["reason"],
-            "history.condensed": [],
+            "history.condensed": [], "conversation.started": ["conversationId"],
             "audio.credit": ["availableSamples", "acceptedAudioSequence"],
             "command.ack": ["acceptedSequence"], "ping": ["nonce"], "pong": ["nonce"],
             "error": ["code", "cleanupStatus", "correlationId"],
@@ -345,6 +347,12 @@ CONTROL_CODE = r"""
         } else if (value.type === "history.condensed") {
             // A status row only; it is never spoken (feature 007, FR-016).
             this.status("Older parts of this conversation were condensed.", "");
+        } else if (value.type === "conversation.started") {
+            const known = this.snapshot.conversationId;
+            if (this.mode !== "text" || !identifier(value.conversationId) ||
+                (known && known !== value.conversationId)) throw Error("invalid_conversation");
+            this.snapshot.conversationId = value.conversationId;
+            this.report("ready", null, "active");
         } else if (value.type === "agent.changed") {
             if (!identifier(value.agentId) ||
                 (value.communityId !== null && !identifier(value.communityId)))
