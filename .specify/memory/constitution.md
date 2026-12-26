@@ -179,10 +179,12 @@ planned deferrals. Record the approved revision, decisions and approver in `gate
 material clarification and analysis questions with recommendations; a person MAY answer and
 approve the resulting intent in one response. A person MUST answer every question in the first
 clarification round and decide every CRITICAL and HIGH analysis finding and how to deliver a
-plan that is too large for one review. Apart from the agent decisions below, agents MUST NOT
-answer for people, approve or infer consent. Before approval, resolve blocking ambiguity and
-fix CRITICAL and HIGH analysis findings. Only a person may accept a LOW or MEDIUM risk, with a
-reason. Apply XIV to other nonblocking findings.
+plan that is too large for one review. An answer or approval counts as a person's when that
+person's account with write access posted it, also when an agent chose or posted it under that
+person's instruction. `REVIEW.md` (*Who decided*) has the full rule. Apart from this and the
+agent decisions below, agents MUST NOT answer for people, approve or infer consent. Before
+approval, resolve blocking ambiguity and fix CRITICAL and HIGH analysis findings. Only a person
+may accept a LOW or MEDIUM risk, with a reason. Apply XIV to other nonblocking findings.
 
 **Agent decisions.** After the first clarification round, an agent MAY settle a remaining
 question, or fix any other LOW or MEDIUM analysis finding, with its own recommendation, recorded
@@ -355,4 +357,4 @@ This amendment grants no retroactive waiver or operational permission. Hold owne
 may lift explicit holds. Until separately changed, comply with all existing harness, artifact,
 gate reset, review, CI, GitHub and environment requirements, even where stricter.
 
-**Version**: 8.0.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-25
+**Version**: 8.1.0 | **Ratified**: 2026-10-21 | **Last Amended**: 2026-12-26

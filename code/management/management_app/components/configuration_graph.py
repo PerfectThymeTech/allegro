@@ -199,12 +199,33 @@ function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, g
 """
 
 INTERVAL_CODE = """
-function CallerInterval({seconds, onTick}) {
+// Never ticks while the page is hidden, but at once when an overdue page becomes visible.
+function callerVisibleInterval(wait, onTick) {
+    let timer, due;
+    const plan = () => {
+        clearTimeout(timer);
+        due = Date.now() + wait;
+        timer = setTimeout(() => { due = 0; check(); }, wait);
+    };
+    const check = () => {
+        if (document.hidden || Date.now() < due) return;
+        plan();
+        onTick();
+    };
+    plan();
+    document.addEventListener("visibilitychange", check);
+    return () => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", check);
+    };
+}
+function CallerInterval({seconds, onTick, visibleOnly}) {
     useEffect(() => {
         if (!onTick || !(seconds > 0)) return;
+        if (visibleOnly) return callerVisibleInterval(seconds * 1000, onTick);
         const timer = setInterval(() => onTick(), seconds * 1000);
         return () => clearInterval(timer);
-    }, [seconds, onTick]);
+    }, [seconds, onTick, visibleOnly]);
     return null;
 }
 """
@@ -271,6 +292,7 @@ class ConfigurationLeaveGuard(rx.Component):
 class Interval(rx.Component):
     tag = "CallerInterval"
     seconds: rx.Var[int]
+    visible_only: rx.Var[bool]
     on_tick: rx.EventHandler
 
     def add_imports(self) -> ImportDict:
