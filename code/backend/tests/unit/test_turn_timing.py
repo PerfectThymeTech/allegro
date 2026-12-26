@@ -307,23 +307,24 @@ def test_first_answer_audio_on_new_voice_connection_does_not_need_a_pause(clock)
     assert [entry[:2] for entry in logged] == [("success", "completed"), ("success", "completed")]
 
 
-def test_failed_turn_is_logged_with_its_time_so_far_and_sends_nothing(clock):
+@pytest.mark.parametrize("handed", [False, True], ids=["work-failed", "client-left"])
+def test_failed_turn_is_logged_with_its_time_so_far_and_sends_nothing(clock, handed):
     timing, logged = collector(clock)
     words(timing, clock, 0, 1000, arrives=1.0)
     delegate(timing, clock, 1.5, offset_ms=1500)
+    if handed:
+        answer(timing, clock, 2.5)
     clock.at(3.5)
-    timing.failed("one")
-    # The line spoken after a failure isn't an answer.
-    audio(timing, clock, 4.0)
+    if not handed:
+        timing.failed("one")
     timing.finish()
     assert timing.take() == []
     ((outcome, reason, values),) = logged
     assert (outcome, reason) == ("failure", "failed")
-    assert (values["turn_seconds"], values["start_seconds"], values["agents_seconds"]) == (
-        2.5,
-        0.5,
-        2.0,
-    )
+    assert values["turn_seconds"] == 2.5
+    assert values["start_seconds"] == 0.5
+    assert values["agents_seconds"] == (1.0 if handed else 2.0)
+    assert values["answer_seconds"] == (1.0 if handed else 0.0)
 
 
 def test_largest_turn_keeps_its_agents_and_stays_within_the_limits(clock):

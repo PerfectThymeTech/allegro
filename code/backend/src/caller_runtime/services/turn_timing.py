@@ -431,9 +431,8 @@ class TurnTiming:
         if done:
             phases.append(answer)
         total, used = at(end), max(0, at(answered if self.mode == "speech" else end) - at(accepted))
-        answer_ms = answer["durationMs"] if done or self.mode == "text" else 0
-        waited_ms = answer["durationMs"] if self.mode == "speech" else answer_ms
-        agents_ms = max(0, total - start_ms - waited_ms) if turn.delegated else 0
+        answer_ms = answer["durationMs"]
+        agents_ms = max(0, total - start_ms - answer_ms) if turn.delegated else 0
 
         def seconds(milliseconds: int) -> float:
             return min(MAX_LOG_SECONDS, milliseconds / 1000)
