@@ -38,6 +38,8 @@ def test_editors_still_publish_separately(browser: Browser, editor_host_factory,
             )
             page.goto(host["ui"] + ("/studio" if display else "/communities"))
             personal = page.locator("#draft-pill, #draft-action, #draft-result")
+            if display:
+                page.get_by_role("button", name="Outline", exact=True).click()
             draft_outline(page, "alpha").click()
             page.get_by_role("group", name="Community alpha", exact=True).get_by_label(
                 "Name", exact=True

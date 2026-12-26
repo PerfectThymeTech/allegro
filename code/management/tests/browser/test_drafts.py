@@ -62,6 +62,7 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         expect(peer.locator("#draft-pill")).to_have_count(0)
         save(peer, value + 10)
         page.goto(review_host["ui"] + "/studio")
+        page.get_by_role("button", name="Outline", exact=True).click()
         page.get_by_test_id("graph-outline").get_by_role(
             "button", name="agent-alpha (Custom, Entry)"
         ).click()
@@ -69,6 +70,11 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         page.get_by_role("button", name="Save draft").click()
         pill = page.get_by_role("button", name=f"Draft R{number} · 2 changes")
         expect(pill).to_have_text(f"Draft R{number} · 2 changes")
+        expect(page.get_by_test_id("saved-changes")).to_contain_text("2 saved changes")
+        # On a narrow screen an open inspector takes the focus.
+        close = page.get_by_role("button", name="Close inspector", exact=True)
+        close.click()
+        expect(close).to_have_count(0)
         page.reload(wait_until="networkidle")
         tab_to(page, pill)
         expect_ring(page)

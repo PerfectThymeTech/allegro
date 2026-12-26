@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable
 from functools import partial
-from typing import Any
+from typing import Any, cast
 
 import reflex as rx
 
@@ -27,6 +27,9 @@ def draft_page(content: Callable[[], rx.Component]) -> Callable[[], rx.Component
         return partial(community_agent_content, personal=True)
     if content is settings_content:
         return partial(settings_content, personal=True)
+    # By name: the legacy console must not import the v2 page.
+    if getattr(content, "__module__", "") == "management_app.pages.studio":
+        return partial(cast(Callable[..., rx.Component], content), personal=True)
     return content
 
 

@@ -243,7 +243,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
         expect(nav.get_by_role("link", name="Overview, 2 warnings", exact=True)).to_be_visible()
         for key, label, heading in (
             ("overview", "Overview", "Overview"),
-            ("studio", "Agent Studio", "Community and Agent"),
+            ("studio", "Agent Studio", "Agent Studio"),
             ("channels", "Channels", "Channels"),
             ("test", "Test Lab", "Test"),
             ("status", "Status", "Status"),
@@ -394,6 +394,7 @@ def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, 
     )
     answer_identity_provider(context, candidate_host, "frame-one:editor+tester")
     try:
+        page.get_by_role("button", name="Outline", exact=True).click()
         draft_outline(page, "alpha").click()
         page.get_by_role("group", name="Community alpha", exact=True).get_by_label(
             "Name", exact=True
