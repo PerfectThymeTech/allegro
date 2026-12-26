@@ -151,9 +151,19 @@ def test_a_valid_voice_timing_reaches_the_browser_unchanged():
         notice(timing=timing("text")),
         notice(transcript=PLANTED),
         notice(generation=2),
+        notice(generation=0),
+        notice(generation=-1),
         {"type": "turn.timing"},
     ],
-    ids=["words", "other mode", "words beside it", "unknown generation", "missing"],
+    ids=[
+        "words",
+        "other mode",
+        "words beside it",
+        "unknown generation",
+        "generation zero",
+        "negative generation",
+        "missing",
+    ],
 )
 def test_an_invalid_voice_timing_is_dropped_and_logged_and_the_conversation_goes_on(value):
     words = {"speaker": "user", "fragment": "Next", "start_ms": 0, "end_ms": 1}

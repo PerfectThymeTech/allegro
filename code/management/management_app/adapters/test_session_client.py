@@ -394,7 +394,7 @@ class TestSessionClient:
                     if (
                         set(value) == {"type", "sequence", "sessionId", "generation", "timing"}
                         and type(value["generation"]) is int
-                        and value["generation"] <= generation
+                        and 1 <= value["generation"] <= generation
                         and valid_turn_timing(value["timing"], "speech")
                     ):
                         if value["generation"] == generation:
