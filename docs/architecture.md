@@ -78,8 +78,9 @@ flowchart LR
   and audit records hold no conversation content.
 
 The module is off by default. Its
-[setting](configuration-guide.md#evaluation-storage) stays unset in every environment until the
-privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
+[setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both
+the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+are recorded.
 
 ## Management Console Connection
 
