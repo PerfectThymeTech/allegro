@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ on the human's behalf.
 - 2026-12-26 — analyze cycle started; no earlier approval exists
 - 2026-12-26 — analyze pass 1 at 91869600: F1 (HIGH) needs a human; F2 (LOW) settled
 - 2026-12-26 — agent decision Q5 (F2, LOW): name the parts later issues add as expected differences in the visual check — Q1 already settled which parts are left out
+- 2026-12-26 — analyze pass 2 at d5657e33: F1 (HIGH) still needs a human; F3 (MEDIUM) settled
+- 2026-12-26 — agent decision Q6 (F3, MEDIUM): require ci.py check after every task — ci.py test does not run types, lint or code/tools/tests

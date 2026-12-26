@@ -1,7 +1,8 @@
 # Tasks: Console v2 Test Lab page
 
 After approval, run T001 → T002 → T003 → T004. Each is one commit that leaves
-every check green. Paths are under `code/management/` unless they start with
+every check green: besides its own check, `ci.py check` passes after each task.
+It runs the types, the lint and the tests in `code/tools/tests`. Paths are under `code/management/` unless they start with
 `docs/` or `code/`. Change each task's tests first. `ci.py` means
 `uv run --project code/tools --no-sync python code/tools/scripts/ci.py`
 ([quickstart](quickstart.md)).
