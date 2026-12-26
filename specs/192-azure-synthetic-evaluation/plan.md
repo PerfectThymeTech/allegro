@@ -1,6 +1,6 @@
 # Implementation Plan: Private evaluation AI services on Azure (#192, increment 1)
 
-**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-22 | **Spec**: [#192 increment 1](spec.md) | **Issue**: #310 (sub-issue of #192)
+**Branch**: `copilot/fix-98260977-1430241032-dc5e2984-7312-4048-9aa2-5e786ddd2b75` | **Revised**: 2026-12-26 | **Spec**: [#192 increment 1](spec.md) | **Issue**: #310 (sub-issue of #192)
 
 ## Summary
 
@@ -38,11 +38,11 @@ in history at `97b17a90` ([spec](spec.md#deferred-scope)).
 
 ## Constitution Check
 
-**Enhanced track (constitution 7.0.0).** The increment adds infrastructure
-with cost and a private network boundary. Its design gates were reopened on
-2026-12-22 for the scope reduction. Clarify, analyze and approval need fresh
-human decisions. Earlier approvals are history, not approval of this
-revision.
+**Enhanced track (constitution 8.0.0).** The increment adds infrastructure
+with cost and a private network boundary. Its gates were reopened on
+2026-12-26 to add the scope record and this evidence. The scope is the one
+of 2026-12-22. This revision needs a fresh human approval; earlier approvals
+are history.
 
 The 2026-12-21 maintainer decision deferred three domain design reviews
 until before the first affected live operation:
@@ -80,7 +80,11 @@ permission change is needed.
 
 ### Terraform (`app_environment`)
 
-- `variables.tf`: a typed optional object. Validation rejects:
+- `variables.tf`: an optional object, kept raw until it is validated. A
+  typed object would silently drop unknown attributes and convert types.
+  Validation compares it, at every level, with the closed schema in
+  `synthetic_evaluation.tf` and rejects:
+  - a missing, unknown or wrongly typed attribute;
   - an environment other than `int` in Sweden Central;
   - a name that isn't one lowercase DNS label of at most 63 characters;
   - names equal to each other or to the runtime model account;
@@ -123,6 +127,7 @@ Every other resource change must be `no-op` or `read`. Output changes are
 counted as before. A partial set, a replacement, a create or update, or any
 other deletion fails with `terraform_destructive_plan_blocked`. Plan and
 apply both call the same function, so both enforce it.
+
 ### Documentation
 
 - `docs/environments.md`: a section on the object, evidence and teardown.
@@ -135,6 +140,22 @@ covers the workload, controller, worker, protocol, evidence and plan
 scripts, Dockerfiles, delivery and validator changes, tests and runbook.
 The earlier Terraform files are restored the same way. The removed work
 stays reachable at `97b17a90`.
+
+## Evidence
+
+Evidence: {"track": "high-risk", "reason": "intentChanged, interface, data, security, destructive", "required": ["spec", "ledger", "scope", "expected outcome", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "contract", "compatibility", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery", "tasks", "current scope"]}
+
+Rationale: Reusing the existing root, module, DNS zones and saved-plan delivery adds the two accounts without a second state, new tooling or new permissions; the rejected alternatives are in [research](research.md#decisions).
+
+Checks: the [offline checks](quickstart.md#offline-checks), which are `ci.py prepare`, `ci.py check` and `ci.py test`, with `terraform test` in `app_environment` and `pytest code/tools/tests/test_terraform_delivery.py -k removable` as the focused runs.
+
+Impact: None while the object is absent, which is the case in every checked-in environment. Enabling it in `int` adds two billed accounts, one deployment that uses Global Standard quota, two private endpoints and one state record. The runtime account and its quota are untouched.
+
+Rollout: Merge inactive. Enabling is a separate reviewed pull request and a separately authorized apply, after the three deferred reviews and with #250, #251 and #300 respected ([enable](quickstart.md#enable-separately-authorized)).
+
+Success and failure checks: Success is a private plan that adds only the six evaluation addresses, then an apply whose `check_environment.py` step finds both private endpoints approved. Failure is a rejected object, a failed evidence precondition or `terraform_destructive_plan_blocked`; validation and the plan-time checks stop the run before any resource changes.
+
+Recovery: While inactive, revert the source change. After a failed or unwanted apply, remove the object and apply the reviewed plan that deletes exactly the six addresses ([teardown](quickstart.md#teardown)). If only some of the six exist, that plan is blocked: first complete the apply with current evidence, then tear down. If the apply can't be completed, removing the remainder needs its own reviewed change. The accounts hold no data to restore.
 
 ## Project Structure
 

@@ -28,7 +28,8 @@ Expected: every run passes. The focused file covers:
 - provisioning on existing state, then teardown by removal;
 - the account and deployment settings;
 - the 63- and 64-character labels;
-- each validation and evidence rule.
+- the closed schema: missing, unknown and wrongly typed attributes;
+- each other validation and evidence rule.
 
 The delivery tests cover the deletion exception:
 

@@ -31,6 +31,7 @@ No tenant, registry or live service was tested for this increment.
 | Model | Dedicated AIServices S0 account with `gpt-6-luna` `2026-09-22` Global Standard. | A deployment on the runtime account: it shares quota and the deployment limit (FR-008). |
 | Language | Separate TextAnalytics account. | The model account: Language isn't billed or rate-limited there. |
 | Evidence checks | Terraform preconditions on `terraform_data.synthetic_evidence` (Q1 A). | A Python validator or a new evidence service: more code and a second source of truth. |
+| Input schema | The raw object, compared with a closed schema before use. | A typed `object(...)`: Terraform silently drops unknown attributes and converts types, so a misspelled field goes unnoticed. |
 | Freshness | `plantimestamp()` at plan, `timestamp()` at apply. | Plan-time only: a saved plan could be applied after the evidence expires. |
 | Teardown | Remove the object; delivery accepts deleting only these addresses (Q3 A). | A retire mode (rejected by Q3 A); a destroy plan (destroys the whole environment). |
 | Access | None granted. #252 adds its own identity and role assignments. | Grants in this increment: no consumer exists yet. |
@@ -41,10 +42,14 @@ No tenant, registry or live service was tested for this increment.
   fails the plan before any of them is planned.
 - `timestamp()` is unknown during planning, so a precondition using it is
   evaluated when the saved plan is applied. `terraform test` can't move the
-  clock between plan and apply, so the apply-time check is covered by this
-  Terraform guarantee and a test showing the plan accepts fresh evidence.
+  clock between plan and apply, so a test shows that the plan accepts fresh
+  evidence, and a separate offline reproduction covers the apply. On
+  2026-12-22, with Terraform 1.17.2 and only `terraform_data`, a saved plan
+  was refused after its evidence expired, although the evidence resource
+  itself was unchanged in that plan.
 - `count` and `for_each` on a null object create no instances, so the
   existing state plans no change.
+
 ## Historical execution research
 
 Design research, 2026-12-15. No tenant, registry, deployment or live service was

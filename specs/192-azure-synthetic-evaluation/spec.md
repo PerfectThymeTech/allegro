@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-15 (reduced to increment 1 on 2026-12-22)
 
-**Issue**: #192 (this increment does not complete it)
+**Issue**: #310, a sub-issue of #192 (this increment does not complete #192)
 
 **Status**: Draft
 
@@ -336,8 +336,9 @@ the object, and inspection of the outputs and the delivery's deletion guard.
    resources and changes no other resource. The delivery accepts that
    deletion without a destroy plan. It still blocks the deletion of any other
    resource.
-3. **Given** a plan that deletes an evaluation resource and any other
-   resource, **Then** the delivery blocks it.
+3. **Given** a plan that deletes only some evaluation resources, replaces one,
+   or combines their deletion with any other resource change, **Then** the
+   delivery blocks it.
 
 ### Edge Cases
 
@@ -445,8 +446,10 @@ Numbers are kept from the full #192 specification. Requirements marked
   evaluation resources and nothing else. The existing delivery MUST accept
   such a plan without a destroy plan, after the same review and protected
   apply. It MUST keep blocking every other deletion, including a plan that
-  mixes an evaluation deletion with any other deletion. No retire mode is
-  added.
+  deletes only some of them, replaces one or combines the deletion with any
+  other resource change
+  ([decision](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7931007308)).
+  No retire mode is added.
 
 ### Key Entities
 

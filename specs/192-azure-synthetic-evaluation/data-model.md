@@ -7,7 +7,8 @@ records) are deferred. They're preserved at
 ## `app_environment.synthetic_evaluation`
 
 Optional. Absent or `null` creates nothing. All attributes are required when
-the object is present; Terraform rejects unknown attributes.
+the object is present. Validation rejects a missing, unknown or wrongly typed
+attribute at every level before Terraform converts the value.
 
 | Field | Type | Rule |
 | --- | --- | --- |
@@ -61,6 +62,10 @@ All numeric evidence values are positive whole numbers, and:
 | `azurerm_cognitive_account.synthetic["language"]` | TextAnalytics account at the tier. |
 | `azurerm_cognitive_deployment.synthetic[0]` | `gpt-6-luna` `2026-09-22`, Global Standard, `NoAutoUpgrade`. |
 | `module.synthetic_endpoint["model"].azurerm_private_endpoint.this`, `module.synthetic_endpoint["language"].azurerm_private_endpoint.this` | Private endpoints in the existing subnet and DNS zones. |
+
+Integrity: Validation and the evidence preconditions run before any evaluation resource changes, both accounts depend on the evidence record, and the existing state lock and saved plan bind what is applied to what was reviewed.
+
+Transition: Existing state needs no migration. Absent to present adds the six addresses, present to absent deletes exactly those six, and other resources stay unchanged in both directions (`provision_on_existing_state`, `teardown_by_removal`).
 
 These six addresses are the only exact set that the delivery may delete
 without a destroy plan, all together and with no other change

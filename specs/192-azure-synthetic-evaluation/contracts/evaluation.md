@@ -4,6 +4,8 @@ The full #192 dispatch, run-control and result contract is deferred. It's
 preserved at
 [`97b17a90`](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/contracts/evaluation.md).
 
+Compatibility: Additive. The input is optional and the output is `null` without it, so existing configurations, plans and output consumers keep working. In the delivery, only the exact six-address deletion is newly accepted.
+
 ## Output `evaluation_services`
 
 `null` when `app_environment.synthetic_evaluation` is absent. Otherwise:

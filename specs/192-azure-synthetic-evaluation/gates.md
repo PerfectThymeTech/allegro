@@ -40,20 +40,22 @@ on the human's behalf.
 
 ## Proposed review deferral
 
-**Pass 15 delta: decision pending.** [Q1 A for both](https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7897123265)
-settled pricing and restart intent for design work only. With round 8,
-T083–T089 require
-one fresh human decision including the three review deferrals below. No
-owner has been deemed to have reviewed the new design. Keep the approved
-scope, deadlines and holds for unchanged work. This proposal adds no live
-path, privileges or persistence. Revert only the inactive sources, never
-restore a stale slot or price. Repeat [the disabled matrix](https://github.com/PerfectThymeTech/allegro/blob/97b17a90/specs/192-azure-synthetic-evaluation/quickstart.md#disabled-increment-proof)
-on the resulting head and current base before merge; any active effect or
-uncertainty about isolation or reversibility requires stopping and returning
-to prior review. [Review history](#history) records triage, not resolution.
-The delivery owner must verify authenticated root reads, the privacy owner
-must check content-free validation and smoke isolation, and the platform
-owner must verify named Stop evidence and unchanged permissions.
+**Pass 15 delta: closed for this increment.** T083–T089 were
+[approved](https://github.com/PerfectThymeTech/allegro/tree/e8917c4f54226e98d276f1fec04c5e416335cdfe/specs/192-azure-synthetic-evaluation)
+and completed offline on 2026-12-21 ([history](#history)). They changed only
+the deferred execution design, which left this pull request on 2026-12-22 and
+is preserved at `97b17a90`. This Terraform needs one of its decisions:
+unknown settings are rejected (FR-001). Pricing, restart proof, Stop
+handling, smoke-only admission and protected root reads stay with #192,
+#250, #251 and #252.
+
+**Increment 1: the three reviews below stay deferred, subject to the new
+approval.** No checked-in environment sets the object, so the merge has no
+live effect, and a source revert undoes it. Each review must cover the
+applied revision, with its findings resolved, before the first apply. The
+table names the owners and the linked activation issues. T111 and T112 give
+this increment's merge evidence; the T069 and publication conditions further
+down belong to the deferred execution design.
 
 **Previous scope: deferral explicitly approved, reviews outstanding.** On 2026-12-18
 @marvinbuss [approved](questions.md) the [revised design](https://github.com/PerfectThymeTech/allegro/tree/6ca46eabddc6baef0bfdf7d975611de7fcbddf2c/specs/192-azure-synthetic-evaluation)
@@ -383,3 +385,5 @@ live authorization or waiver is recorded here.
 - 2026-12-26 — reassessment {"approval":"053e3c8f1d3a342cfdcf7e6d9c808210598b602f","changes":"This is the increment 1 approval. Compared spec, plan and tasks at this approval with the current work: spec, plan, data model and contract were unchanged up to this reassessment, and tasks differ only by ticks. The current code adds the closed-schema and catalogue-prefix fix for rules that the data model already had. This reassessment adds that rule to FR-001 and the scope record.","scope":{"repair":false,"expected":"With a valid synthetic_evaluation object the int plan adds exactly the six private evaluation resources; without it nothing changes, and removing it plans the deletion of exactly those six.","source":null,"impact":{"internalOnly":{"value":"no","fact":"Adds an optional Terraform input, an output for #252 and Azure resources."},"intentChanged":{"value":"yes","fact":"FR-001 to FR-025 of this spec add behavior that main doesn't have."},"interaction":{"value":"no","fact":"No UI, prompt or call path changes."},"interface":{"value":"yes","fact":"New optional app_environment.synthetic_evaluation input, evaluation_services output and one more accepted plan shape in the delivery."},"data":{"value":"yes","fact":"Enabling adds six addresses to the Terraform state and removing the object deletes them. No application data is read or stored."},"access":{"value":"no","fact":"No identity, role assignment, key or secret is created. #252 adds its own access."},"security":{"value":"yes","fact":"Adds two network-isolated accounts with private endpoints and a narrow exception to the delivery's deletion guard."},"privacy":{"value":"no","fact":"No caller, evaluation or personal data is processed, and the increment makes no model or Language call."},"breaking":{"value":"no","fact":"The input is optional and absent in every environment, and existing plans and outputs are unchanged."},"destructive":{"value":"yes","fact":"Removing the object deletes both accounts, the deployment, both endpoints and the evidence record in a reviewed plan."},"irreversible":{"value":"no","fact":"The accounts hold no data in this increment, and adding the object again with current evidence creates the services anew."}}},"snapshot":"snapshot:80094434471b26188b41712bf4a8d62e5f5755dc0937df0bc3ad9a3879dbe3d9"}
 - 2026-12-26 — reassessment {"approval":"81fc56dbbed3afbaa0ca59ac02823b06d026574e","changes":"Same increment 1 approval, reached again in the merged history. Compared spec, plan and tasks at this approval with the current work: spec, plan, data model and contract were unchanged up to this reassessment, and tasks differ only by ticks. The current code adds the closed-schema and catalogue-prefix fix for rules that the data model already had. This reassessment adds that rule to FR-001 and the scope record.","scope":{"repair":false,"expected":"With a valid synthetic_evaluation object the int plan adds exactly the six private evaluation resources; without it nothing changes, and removing it plans the deletion of exactly those six.","source":null,"impact":{"internalOnly":{"value":"no","fact":"Adds an optional Terraform input, an output for #252 and Azure resources."},"intentChanged":{"value":"yes","fact":"FR-001 to FR-025 of this spec add behavior that main doesn't have."},"interaction":{"value":"no","fact":"No UI, prompt or call path changes."},"interface":{"value":"yes","fact":"New optional app_environment.synthetic_evaluation input, evaluation_services output and one more accepted plan shape in the delivery."},"data":{"value":"yes","fact":"Enabling adds six addresses to the Terraform state and removing the object deletes them. No application data is read or stored."},"access":{"value":"no","fact":"No identity, role assignment, key or secret is created. #252 adds its own access."},"security":{"value":"yes","fact":"Adds two network-isolated accounts with private endpoints and a narrow exception to the delivery's deletion guard."},"privacy":{"value":"no","fact":"No caller, evaluation or personal data is processed, and the increment makes no model or Language call."},"breaking":{"value":"no","fact":"The input is optional and absent in every environment, and existing plans and outputs are unchanged."},"destructive":{"value":"yes","fact":"Removing the object deletes both accounts, the deployment, both endpoints and the evidence record in a reviewed plan."},"irreversible":{"value":"no","fact":"The accounts hold no data in this increment, and adding the object again with current evidence creates the services anew."}}},"snapshot":"snapshot:80094434471b26188b41712bf4a8d62e5f5755dc0937df0bc3ad9a3879dbe3d9"}
 - 2026-12-26 — reopened every gate per docs/versioning.md "Open feature pull requests" (comment 8080561202): scope record added, seven earlier approvals reassessed. T101-T112 stay ticked.
+- 2026-12-26 — clarify scan on the reopened spec: no open question. Two wordings now state decisions that already bind: FR-001 and US1-6 reject missing, unknown and wrongly typed attributes (Session 2026-12-21, data model); FR-025 and US3-3 block partial and mixed teardowns (comment 7931007308). No scope change.
+- 2026-12-26 — Pass 15 delta closed for increment 1: T083-T089 were approved and done on 2026-12-21, but their files belong to the deferred execution design and left this pull request with 321b6a12. This Terraform needs only the rejection of unknown settings, which 2c8ab53c adds. The rest stays with #192, #250, #251 and #252.
