@@ -1,7 +1,7 @@
 ---
 feature: 134-command-palette-help
 issue: 134
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -64,3 +64,4 @@ on the human's behalf.
 - 2026-12-26 — tasks rechecked against the changed plan: T004 updated, same 5 tasks
 - 2026-12-26 — correction: agent decision Q11 is withdrawn and its text removed from the design. F7 is F5 coming back after the fix chosen in Q9, so the shared policy requires a person to decide it
 - 2026-12-26 — tasks rechecked against the restored plan: T004 as after Q9, same 5 tasks
+- 2026-12-26 — analyze pass 4 at 66012829: 1 finding (F7, LOW; F5 reappeared after remediation), posted as Q11 (A134-2). Everything else clean: FR-001 to FR-009 and SC-001 to SC-004 covered by T001-T005

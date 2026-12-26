@@ -1,99 +1,70 @@
 ---
 feature: 134-command-palette-help
-gate: clarify
-round: 1
-status: answered
-presentation_id: C134-1
+gate: analyze
+round: 2
+status: open
+presentation_id: A134-2
 ---
 
-# Clarify round 1: answered
+# Analyze round 2: one open question
 
-**Answers: Q1 A, Q2 A, Q3 A, Q4 A** ([reply](https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8086192108)).
-Decided by Copilot under @marvinbuss's
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
-to apply recommended options, not answered by him personally. The
-[spec](spec.md#clarifications) holds the results. This is not an implementation approval.
+Presentation ID: **A134-2**, for the [plan](plan.md) and [tasks](tasks.md) at
+[66012829](https://github.com/PerfectThymeTech/allegro/blob/66012829/specs/134-command-palette-help/plan.md).
 
-Presentation ID: **C134-1**, for the [specification](spec.md) at
-[728e6097](https://github.com/PerfectThymeTech/allegro/blob/728e6097/specs/134-command-palette-help/spec.md).
+Answer in one pull request comment that starts with `@copilot`, for example:
 
-Answer in one pull request comment that starts with `@copilot`. To accept every
-recommendation:
+`@copilot A134-2 Q11: A`
 
-`@copilot C134-1 Q1: yes, Q2: yes, Q3: yes, Q4: yes`
+This answer doesn't approve implementation. That question follows once a new
+check of the plan finds nothing open.
 
-Use a letter to choose another option, for example `Q3: B`. Questions you leave
-out stay open. These answers don't approve implementation.
+## Analysis scan
+
+```json
+{"revision": "66012829", "pass": 4, "finding_ids": ["F7"]}
+```
 
 ## Presentation
 
 ```json
-{"gate": "clarify", "revision": "728e6097", "presentation_id": "C134-1", "ready_ids": ["Q1", "Q2", "Q3", "Q4"], "prior_ids": []}
+{"gate": "analyze", "revision": "66012829", "presentation_id": "A134-2", "ready_ids": ["Q11"], "prior_ids": ["C134-1"]}
 ```
 
 ## Ready
 
-## Q1: Layout
+## Q11: Agents in the dialog
 
-**Question:** Should the dialog and top bar follow the images in the issue?
+**Question:** Should the dialog offer exactly the agents that Agent Studio would show in this browser tab?
 
-Why it matters: it sets what people see first and the order a screen reader follows.
+Why it matters: Agent Studio can keep showing an older version after another
+editor publishes. The dialog could then offer an agent that Agent Studio can't open yet.
 
-**Recommended:** Option A: It matches the issue, and the type label already tells results apart. At a glance: type a name, press Enter.
-
-| Option | Description |
-| --- | --- |
-| A | As in the images: one flat list in a centred dialog, name on the left and type on the right, key hints below. Pages come first, then agents, then settings. Help opens a small popover from its top bar icon. |
-| B | The same dialog, but with a heading above each group: Pages, Agents, Settings. |
-| C | The same flat list, but agents and settings appear only after typing. |
-
-Depends on: none. Covers: [FR-001, FR-002, FR-005, FR-007, FR-008](spec.md#functional-requirements).
-Scope, premises and consequences: Layout and reading order of the dialog, search button and Help. Issue #134 and the v2 shell as merged at 10c898c. Sets what users see first and the order screen readers follow.
-
-## Q2: Diagram
-
-**Question:** Does this change need a new diagram in the documentation?
-
-Why it matters: it decides whether a diagram is part of the work.
-
-**Recommended:** Option A: One dialog with a short list of sources is easy to explain in a few sentences.
+**Recommended:** Option A: The issue asks for the agents that Agent Studio shows, and every result then opens.
 
 | Option | Description |
 | --- | --- |
-| A | Not required. Describe the dialog, its sources and the link addresses in text. |
-| B | Required. Add a diagram of how the dialog gets its results and opens them. |
+| A | Yes. The dialog uses the same rule as Agent Studio: whatever this tab already has open and would keep, otherwise the stored version. An agent that someone else published later appears once Agent Studio loads that version. |
+| B | Only for unpublished edits, as the plan says now. Without edits the dialog lists the newest stored agents, so one that Agent Studio hasn't loaded yet opens as Item unavailable. |
+| Short | Provide a different short answer (10 words or fewer) |
 
-Depends on: none. Covers: [constitution Principle III](spec.md#functional-requirements).
-Scope, premises and consequences: Documentation evidence for the feature. Issue #134 and the v2 shell as merged at 10c898c. Decides whether a diagram and its index entry are part of the work.
+Depends on: none. Covers: [FR-003](https://github.com/PerfectThymeTech/allegro/blob/66012829/specs/134-command-palette-help/spec.md#functional-requirements); F7 (LOW), [plan design](https://github.com/PerfectThymeTech/allegro/blob/66012829/specs/134-command-palette-help/plan.md#design) and T004.
+Scope, premises and consequences: which agents the dialog lists for editors.
+F7 is F5 (MEDIUM) back after a fix: I first covered only unpublished edits
+(agent decision Q9), and that left this case open. A person therefore decides it.
+The server's role check stays the same with both options.
 
-## Q3: Channels settings
+## Settled
 
-**Question:** Which Channels settings should an editor be able to find?
+These are agent decisions, not human answers. The approval question will list
+them again, and you can overturn any of them there.
 
-Why it matters: it decides whether typing a name such as "idle timeout" finds anything.
+- Q5 (F1, MEDIUM): each kind of result names the page it needs, so later results for testers need no dialog change.
+- Q6 (F2, LOW): Help says that Esc closes the Agent Studio settings only when they cover the canvas.
+- Q7 (F3, LOW): sections and settings show different types, because Voice is the name of both.
+- Q8 (F4, LOW): opening a result moves the focus to the page content.
+- Q9 (F5, MEDIUM): the dialog shows agents with this tab's unpublished edits, after the server's role check. Q11 may extend this.
+- Q10 (F6, LOW): the shortcut does nothing while another dialog is open, but works from open Help.
 
-**Recommended:** Option A: The issue says that finding a setting means knowing its page. With sections only, an editor must still know which one holds it.
-
-| Option | Description |
-| --- | --- |
-| A | The four available sections (Voice, Text, Handovers, Service) and each editable setting by its name, such as Idle timeout. A setting opens its section. |
-| B | Only the four available sections. |
-
-Depends on: none. Covers: [FR-003](spec.md#functional-requirements).
-Scope, premises and consequences: Channels entries in the dialog. Issue #134 and the v2 shell as merged at 10c898c. Decides whether typing a setting name such as idle timeout finds anything.
-
-## Q4: Links and sign-in
-
-**Question:** If someone opens a link to an agent or section while signed out, should it still be selected after they sign in?
-
-Why it matters: keeping the selection means sign-in accepts more return addresses, which needs extra security checks.
-
-**Recommended:** Option A: The dialog is only used while signed in, so the issue's goal is met without changing sign-in. It can be added later if people share links.
-
-| Option | Description |
-| --- | --- |
-| A | No. After sign-in the page opens without the selection. Links work fully for signed-in users. |
-| B | Yes. Sign-in keeps the agent or section, after checking that it is a known kind of value for that page. |
-
-Depends on: none. Covers: [FR-003, scope fact `security`](spec.md#functional-requirements).
-Scope, premises and consequences: Agent and section addresses across sign-in. Issue #134 and the v2 shell as merged at 10c898c. Keeping the selection widens the return addresses that sign-in accepts, which needs security checks.
+Clarify round 1 (C134-1, Q1 to Q4) is answered. Its results are in the
+[spec](spec.md#clarifications), and the original list is in
+[questions.md at 9d516397](https://github.com/PerfectThymeTech/allegro/blob/9d516397/specs/134-command-palette-help/questions.md).
