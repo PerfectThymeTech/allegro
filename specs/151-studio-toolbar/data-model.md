@@ -15,10 +15,10 @@ changes on each edit.
 **Affected communities**: the number of different communities named by any
 warning. A missing pre-defined agent counts as its default community.
 
-**Source of the count**: the unsaved changes on the Studio page and wherever
-unsaved changes exist; otherwise the configuration read when the page opened.
-That is the live revision, or the editor's saved draft when personal drafts are
-switched on.
+**Source of the count**: the unsaved changes when they exist, otherwise the live
+revision (FR-008), on every page including Agent Studio. The live revision is
+read when a page opens, and again when Agent Studio loads another revision, for
+example after publishing. A saved personal draft is never counted.
 
 **Add entry**: available, or unavailable with one reason, checked in this order:
 

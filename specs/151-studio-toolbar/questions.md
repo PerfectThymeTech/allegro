@@ -34,3 +34,8 @@ configuration once per page visit, for editors only and in the background.
 **Answer:** A: approved for the design at `59ac40b8`, including Q6 and Q7 ([P151-A1](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8084159756)).
 Decided by Copilot under @marvinbuss's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
 and posted from his account. It doesn't cover merging or switching v2 on.
+
+On 2026-12-26 @marvinbuss then [decided it himself](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8088332398):
+Q8: A for the design at `59ac40b8`, knowing that the toolbar was already built. He also answered
+P151-C1 himself with the same choices. Q6 and Q7 stay decided by Copilot. His approval doesn't cover
+merging without the normal checks or switching anything on.
