@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -80,3 +80,6 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q13 (U2, LOW): the replace confirmation says that the old draft can't be brought back — the plan promises it
 - 2026-12-26 — agent decision Q14 (C1, LOW): run the existing recovery tests too — recovery reads the changed records
 - 2026-12-26 — plan.md file list gained docs/security.md (Q11): tasks reopened, rechecked against the plan and closed; analyze pass 2 starts fresh
+- 2026-12-26 — analyze pass 2 at e17f256: 2 findings (C2, C3 LOW), none CRITICAL or HIGH
+- 2026-12-26 — agent decision Q15 (C2, LOW): test in T004 that a colleague's version can't discard or load — SC-003 covers every attempt
+- 2026-12-26 — agent decision Q16 (C3, LOW): check the logs of the read endpoints in T002 — they return prompts and names
