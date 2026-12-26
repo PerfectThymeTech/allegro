@@ -286,15 +286,24 @@ def draft_card() -> rx.Component:
                     on_retry=DraftReviewState.refresh,
                     content=rx.cond(
                         is_open,
-                        rx.el.div(
-                            _notice(DraftReviewState.moved),
-                            _notice(DraftReviewState.overlap),
-                            _steps(),
-                            _changes(),
-                            _history(),
-                            display="grid",
-                            grid_template_columns="minmax(0, 1fr)",
-                            gap=var("sp-10"),
+                        rx.fragment(
+                            rx.el.div(
+                                _notice(DraftReviewState.moved),
+                                _notice(DraftReviewState.overlap),
+                                role="status",
+                                display="grid",
+                                grid_template_columns="minmax(0, 1fr)",
+                                gap=var("sp-10"),
+                                style={"&:not(:empty)": {"margin_bottom": var("sp-10")}},
+                            ),
+                            rx.el.div(
+                                _steps(),
+                                _changes(),
+                                _history(),
+                                display="grid",
+                                grid_template_columns="minmax(0, 1fr)",
+                                gap=var("sp-10"),
+                            ),
                         ),
                     ),
                     card_sized=True,

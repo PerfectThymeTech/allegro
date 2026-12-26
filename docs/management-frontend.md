@@ -191,9 +191,11 @@ deployed composition mounts them. The
 | `GET /draft/v1/drafts/{id}` | One draft: its changed items compared with live now, whether live moved on, overlaps, and its history 20 entries at a time (`?history=20` skips the first 20) |
 
 Each changed item is one change, even if several of its fields differ; a line
-names each field. A draft that isn't open answers only `published`, `discarded`
-or `gone`. Reading never writes, so an expired draft is left for its author's next
-request or for storage expiry to remove. Neither answer contains a version:
+names each field. If live moved on, the preview preserves fields changed only in
+live and shows the draft's value where both changed the same field. A draft that
+isn't open answers only `published`, `discarded` or `gone`. Reading never writes,
+so an expired draft is left for its author's next request or for storage expiry
+to remove. Neither answer contains a version:
 only `GET /draft/v1` gives an author what they need to change their own draft.
 
 On **Releases**, **My draft** sits above the revisions, followed by other editors'
@@ -207,6 +209,7 @@ server accepts none. The draft's card replaces the revision card and shows:
 - The changes, the lines of the selected change, and what was done to the draft and when.
   An item that another draft also changes says so in its row, without a name.
 - A notice when live moved on, or when the check for other drafts failed.
+  When these notices change after **Refresh**, screen readers announce them.
 
 Discarding asks for confirmation and uses the version that was read before the
 changes on screen. If the draft or live changed since then, nothing is discarded

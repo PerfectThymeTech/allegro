@@ -330,6 +330,22 @@ def test_releases_shows_drafts_only_with_personal_drafts():
     assert "Draft details" in review and "Drafts" in review
 
 
+def test_open_draft_announces_warning_updates_in_one_status_region():
+    from management_app.components.draft_card import draft_card
+    from management_app.state.draft_review import DraftReviewState
+
+    (card,) = draft_card().render()["children"]
+    _, body = card["children"]
+    _, _, content = body["children"]
+    (condition,) = content["children"][-1]["children"]
+    open_draft = condition["true_value"]
+    region = open_draft["children"][0]
+    assert 'role:"status"' in region["props"]
+    moved, overlap = region["children"]
+    assert str(DraftReviewState.moved) in str(moved["children"][0]["true_value"])
+    assert str(DraftReviewState.overlap) in str(overlap["children"][0]["true_value"])
+
+
 def test_unknown_page_is_refused():
     import reflex as rx
 
