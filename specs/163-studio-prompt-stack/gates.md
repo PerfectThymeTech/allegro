@@ -11,8 +11,8 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-26
@@ -64,3 +64,5 @@ as a person's answer or approval.
 - 2026-12-26 — T003 to T005 done. The Studio browser run found that the wrapped bar pushed the canvas out of the window at 1024 x 768; the bar is more compact now and both page fit tests pass
 - 2026-12-26 — merged main at d6fa924 (CI with two jobs, turn timing, Datasets) without conflicts
 - 2026-12-26 — T006 done: the keyboard journey passes in both themes at 1440 and 360 px, quick tier 3129 passed, both Studio browser files 38 passed, ci.py check passed. The whole ci.py test is left to CI, as the approval comment asks. The tab, the preview and the bar match the images in layout and character; the bar takes two rows at 1440 with the inspector open
+- 2026-12-26 — scope compared after implementation: issue 163, approved design at cf36610 and the full diff against main; unchanged. Outside the tab and the bar only the three approved small edits, the layer split in default_prompts and tests and docs
+- 2026-12-26 — implementation complete
