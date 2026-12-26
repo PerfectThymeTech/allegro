@@ -55,3 +55,9 @@ Goal: reviewed removal deletes exactly the evaluation resources.
 
 - [X] T111 Run every command in [Offline checks](quickstart.md#offline-checks); all pass. Record the results with `gates.py log`.
 - [X] T112 Run the [inactive comparison](quickstart.md#inactive-comparison) against current `origin/main`; no environment file sets the object and existing resources plan no change. Record the result with `gates.py log`.
+
+## Phase 7: User Story 1 - Closed-schema correction (P1)
+
+Goal: the object is closed, so a typo can't be dropped silently.
+
+- [X] T113 [US1] Add failing runs to `code/infra/terraform/app_environment/tests/synthetic_evaluation.tftest.hcl` for missing, unknown and wrongly typed attributes at each level and for catalogue-prefixed owners and references. Then keep the attribute raw in `variables.tf`, in place of the typed attribute of T104, and check it against the closed schema in `synthetic_evaluation.tf`, per FR-001, FR-004 and data-model.md. Check: the new runs pass and defaults stay unchanged.

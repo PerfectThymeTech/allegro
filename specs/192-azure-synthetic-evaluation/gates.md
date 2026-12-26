@@ -2,9 +2,9 @@
 feature: 192-azure-synthetic-evaluation
 issue: 310
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 9
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 14
@@ -387,3 +387,5 @@ live authorization or waiver is recorded here.
 - 2026-12-26 — reopened every gate per docs/versioning.md "Open feature pull requests" (comment 8080561202): scope record added, seven earlier approvals reassessed. T101-T112 stay ticked.
 - 2026-12-26 — clarify scan on the reopened spec: no open question. Two wordings now state decisions that already bind: FR-001 and US1-6 reject missing, unknown and wrongly typed attributes (Session 2026-12-21, data model); FR-025 and US3-3 block partial and mixed teardowns (comment 7931007308). No scope change.
 - 2026-12-26 — Pass 15 delta closed for increment 1: T083-T089 were approved and done on 2026-12-21, but their files belong to the deferred execution design and left this pull request with 321b6a12. This Terraform needs only the rejection of unknown settings, which 2c8ab53c adds. The rest stays with #192, #250, #251 and #252.
+- 2026-12-26 — agent decision Q6 (A1, MEDIUM): add T113 for the published closed-schema and catalogue-prefix fix (2c8ab53c) — US1-6 had no task and T104 still described a typed attribute; no new work.
+- 2026-12-26 — agent decision Q7 (A2, LOW): the plan states that a partly created set can't use the teardown exception; finish the apply first or make a separate reviewed change — widening the exact six-address guard would contradict the 2026-12-22 approval.
