@@ -72,3 +72,7 @@ on the human's behalf.
 - 2026-12-26 — T002 evidence: the 11 new unit tests failed before the code and pass with it; inspector, Studio, legacy editor, drafts and channels browser tests pass; ci.py check and ci.py quick exit 0. ci.py quick first failed because the inspector loaded personal draft state in shipped builds; fixed by loading it only on a personal-draft host, contract test unchanged. Screenshots checked in both themes and at 390 px; a saved draft keeps the changed label after signing in again
 - 2026-12-26 — scope reassessed after T002: the diff matches T002 of the approved design at cb22bc7, plus one small shared edit it did not name: an optional described_by argument of switch(), needed for the plan's 'A disabled switch has its reason as its description'. The editor also remembers whether personal drafts are on. An agent in a disabled community says 'Community disabled', because callers can't reach it. No new rule, storage or endpoint; scope unchanged
 - 2026-12-26 — paused after T002: Phase 2 done
+- 2026-12-26 — resumed: T003 (automatic continuation 1 of up to 8)
+- 2026-12-26 — scope reassessed: issue #150, the approved design at cb22bc7 and the diff through T002 match; main has nothing new; scope unchanged
+- 2026-12-26 — implement session: T003–T004 (Phase 3: US3 — see when an agent changed)
+- 2026-12-26 — T003 done: the contract tests failed first (12 for the missing module, plus the missing v2 route), then the contract, Releases and composition tests pass (58), and ci.py quick passes (exit 0)
