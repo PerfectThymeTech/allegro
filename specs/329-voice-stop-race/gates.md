@@ -1,7 +1,7 @@
 ---
 feature: 329-voice-stop-race
 issue: 329
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -63,3 +63,5 @@ on the human's behalf.
 - 2026-12-26 — T002: with the fix both cases pass; tests/integration, test_voice_endpoint.py and test_voice_task_order.py give 269 passed with no existing test changed; Ruff and mypy pass.
 - 2026-12-26 — T003: docs/conversation-endpoints.md states that a handled stop always gives stopped; read against the plan's result order, it promises nothing else.
 - 2026-12-26 — T004: with 4 busy processors, test_remarks_fill_the_wait_and_stop_at_the_answer passed 50 of 50 runs with the fix (quickstart step 3); test_voice_wait_feedback.py is unchanged against origin/main
+- 2026-12-26 — T005 stays open: the full backend tests pass (1156 passed), but ci.py check fails at Offline secret detection on spec.md line 19, as the Q3 approval expected, and stops there. Every other hook passes; run separately, the environment, Terraform structure and product name checks pass, and code/tools/tests gives 1466 passed, 9 skipped. In a throwaway tree with [#343](https://github.com/PerfectThymeTech/allegro/pull/343) merged, the secret scan passes.
+- 2026-12-26 — blocked: T005 needs the scan fix of #343 on main. Converge has not started and no pass is counted: it may not compare with an open task, and it needs every check to pass. Waiting for a maintainer to merge #343; then @copilot continue merges main, finishes T005 and runs the converge pass.
