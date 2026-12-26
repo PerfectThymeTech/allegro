@@ -41,7 +41,7 @@ sequenceDiagram
     Note over B,P: Voice session (speech only, nothing stored)
     B->>M: open voice session
     M->>R: upgrade /v1/conversations/voice (Authorization, caller.voice.v1)
-    M->>R: authenticate (signed permit, optional empty settings)
+    M->>R: authenticate (signed permit, optional settings)
     R->>R: verify, take one slot
     R-->>M: ready, audio.credit
     M->>R: audio frames
@@ -65,9 +65,9 @@ sequenceDiagram
   at most one in flight. The slot is released only after cleanup has been verified, so a refused
   or failed request never leaves capacity occupied. When all slots are in use the next request
   fails with `capacity_unavailable` and active sessions are untouched.
-- **Settings.** The optional `settings` field must be absent, `null` or `{}`. Any other value is
-  refused with `settings_not_supported` before a slot is taken. No setting exists today; the field
-  reserves the extension point for both endpoints.
+- **Settings.** The optional `settings` field may be absent, `null` or `{}`. Its only setting is
+  the boolean `turnTiming` (see [turn timing](#turn-timing)). Any other key or value is refused
+  with `settings_not_supported` before a slot is taken.
 - **Limits.** Control messages and the text request body are bounded (8 KiB control frames, a
   16 KiB text request, 4 KiB of user text), a reply is at most 64 KiB, and a conversation's
   retained context is at most 256 KiB. Voice audio frames are at most 1,920 bytes of PCM and flow
@@ -563,6 +563,105 @@ sequenceDiagram
 The runtime reports each server-side end as `test.session.end` with the reason, `goodbye`
 (`delivered`, `fallback` or `not_delivered`), `cancelled_wait` and `goodbye_seconds`, without
 content (see [monitoring](runbooks/monitoring.md)).
+
+## Turn timing
+
+A client can ask where the time of each turn went. The runtime then sends one `turn.timing` event
+per answered or interrupted turn. The event names agents and tools by id only and never holds what
+was said, prompts, tool arguments or results. It has at most 32 phases and 4 KiB; `truncated` says
+that entries were left out.
+
+**Asking.** `{"settings": {"turnTiming": true}}`, in each text request, or once in a voice
+session's `authenticate` message. A client that doesn't ask gets no such event.
+
+**Deployment order.** Deploy the runtime before switching Console v2 on. Only Console v2 asks, and
+an older runtime refuses the setting with `settings_not_supported`, so a test wouldn't start.
+Today's console doesn't ask, so it works with either runtime.
+
+| `timing` | Meaning |
+|----------|---------|
+| `mode`, `messageId` | `text` with the id of the reply, or `speech` with `null` |
+| `delegated` | Whether the agents worked on the turn |
+| `interrupted`, `estimated` | See [below](#interrupted-and-estimated-turns) |
+| `totalMs` | Text: from the request to `text.completed`. Voice: from caller stops to the first audio of the answer. `null` for an interrupted turn |
+| `phases` | `kind`, `id` (agent or tool), `startMs`, `durationMs` and, for a tool, `ok`. The `agent` entries are the agents in order |
+| `handovers` | `from`, `to` and `result`: `applied`, `refused_graph`, `refused_stale`, `refused_budget` or `refused_step_limit` |
+| `limits` | `usedMs` of `allowedMs` and `usedSteps` of `allowedSteps`. In a voice turn, the check that the request is clear is a step too |
+
+### Text turn
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant R as Runtime
+    participant A as Agents
+    C->>R: request with turnTiming
+    Note over R: received: until the work is accepted
+    R->>A: work
+    Note over R,A: delegated: until the first agent starts<br/>agent: one phase per agent, with its tool phases inside
+    A-->>R: first text of the reply
+    Note over R: reply: until the reply is complete
+    R-->>C: text.delta (one or more)
+    R-->>C: turn.timing
+    R-->>C: text.completed
+```
+
+### Voice turn answered by the agents
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant R as Runtime
+    participant L as GPT-Live
+    participant A as Agents
+    C->>L: caller speaks, then stops
+    Note over R,L: end_of_turn: from caller stops to the delegation
+    L-->>R: delegation.created
+    R->>A: work
+    Note over R,A: agents: until the answer goes to GPT-Live
+    R->>L: answer
+    Note over R,L: speech_starts: until the first audible frame of the answer
+    L-->>R: answer audio
+    R-->>C: first audio of the answer
+    R-->>C: turn.timing
+```
+
+A filler phrase or a [wait remark](#waits) isn't the answer.
+
+### Voice turn answered without the agents
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant R as Runtime
+    participant L as GPT-Live
+    C->>L: caller speaks, then stops
+    Note over R,L: end_of_turn: from caller stops to the first audio of the answer at the runtime
+    L-->>R: answer audio
+    Note over R: speech_starts: until the runtime sends it, close to zero
+    R-->>C: first audio of the answer
+    Note over R: a delegation could still follow, so the event waits
+    C->>L: caller speaks again, or the test ends
+    R-->>C: turn.timing (delegated is false)
+```
+
+### Interrupted and estimated turns
+
+- **Interrupted:** the caller spoke again before the answer started. The event has the phases so
+  far and no `totalMs`.
+- **Estimated:** the end of the caller's sentence isn't known, so the time counts from the
+  delegation; or the wait would be negative, so it shows zero; or the answer followed other speech
+  without a pause, so its start is the best guess.
+- **Caller stops** is a position on GPT-Live's own timeline. The message with the least delay so
+  far places that timeline on the runtime's clock. **Limit:** before the first delegation of a
+  session only transcripts can place it, and they arrive late. An undelegated turn can then show
+  too short a wait.
+- **No event:** a failed turn, a turn past its time limit and a turn whose client left. The
+  greeting, the goodbye and words without an answer aren't turns.
+
+The runtime logs every turn as `test.turn`, whether or not the client asked (see
+[monitoring](runbooks/monitoring.md#turn-timing)). The console drops an event it can't validate and
+the conversation goes on.
 
 ## Conversation record reads
 
