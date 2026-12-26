@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-26
 ---
 
@@ -87,3 +87,4 @@ on the human's behalf.
 - 2026-12-26 — review round 2: 0 applied, 5 rejected, 0 escalated
 - 2026-12-26 — review round 3: 1 applied, 0 rejected, 0 escalated; maintainer decision E5060022857. FR-008/T004: the overlap regression failed on the starting code; all 65 Studio toolbar unit cases passed on the fix, including older success and timeout. Management mypy and touched-file Ruff checks passed.
 - 2026-12-26 — merge queue fix (https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8093756984): merged main (#361 took Status out of the v2 navigation) without conflicts; the keyboard journey and the unit test of the navigation count now use Releases instead of Status. Tests only; spec, plan and tasks unchanged, so no gate reopens. test_studio.py, test_frame.py and test_studio_toolbar.py: 122 passed; ci.py check exit 0
+- 2026-12-26 — review round 4: 0 applied, 1 rejected, 0 escalated; maintainer decision E5060736703 declined restarting implementation. Existing approval chronology and gate decisions unchanged.
