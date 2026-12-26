@@ -35,7 +35,7 @@ one voice test, end each and start a new one.
 **Independent test**: open the test page in both consoles with each role
 combination and compare the result with today's.
 
-- [ ] T002 [US2] Add only the missing cases for who gets which page (FR-001,
+- [X] T002 [US2] Add only the missing cases for who gets which page (FR-001,
   FR-003, FR-006). In `tests/contract/test_browser_tests.py`: extend the existing
   role case, so that for every combination of editor, tester and the tester-only
   policy the page rule of both consoles matches the server's permit decision. In

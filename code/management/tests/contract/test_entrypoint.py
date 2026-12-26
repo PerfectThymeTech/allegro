@@ -307,10 +307,42 @@ def test_a_matching_registry_composes_the_frozen_release(
     clients.assert_called_once()
 
 
-def test_invalid_shell_refuses_start_before_export_or_server(monkeypatch, capsys):
+def test_no_selection_starts_todays_test_page(monkeypatch):
     from management_app import start
 
-    load(monkeypatch, complete() | INT_SHELL | {"CALLER_ENVIRONMENT_CODE": "TST"})
+    values = complete() | INT_SHELL
+    del values["CALLER_MANAGEMENT_SHELL"]
+    load(monkeypatch, values)
+    monkeypatch.setenv("REFLEX_WEB_WORKDIR", "unused")
+    monkeypatch.setenv(start.PREPARED, "")
+    prepare, execv = Mock(), Mock()
+    monkeypatch.setattr(start, "prepare_frontend", prepare)
+    monkeypatch.setattr(start, "apply", lambda: 0)
+    monkeypatch.setattr(start, "_active_identity", lambda _: "synthetic")
+    monkeypatch.setattr(start.os, "execv", execv)
+    start.main()
+    prepare.assert_called_once_with(LEGACY)
+    execv.assert_called_once()
+    assert_published_console(export_app(registry=prepare.call_args.args[0])._unevaluated_pages)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"CALLER_MODE": "local"},
+        {"CALLER_MANAGEMENT_SHELL": ""},
+        {"CALLER_MANAGEMENT_SHELL": "V2"},
+        {"CALLER_MANAGEMENT_SHELL": " v2"},
+        {"CALLER_MANAGEMENT_SHELL": "private-invalid-value"},
+        {"CALLER_ENVIRONMENT_CODE": "TST"},
+        {"CALLER_ENVIRONMENT_CODE": "DEV"},
+        {"CALLER_ENVIRONMENT_CODE": "PRD"},
+    ],
+)
+def test_invalid_shell_refuses_start_before_export_or_server(monkeypatch, capsys, change):
+    from management_app import start
+
+    load(monkeypatch, complete() | INT_SHELL | change)
     monkeypatch.setenv("REFLEX_WEB_WORKDIR", "unused")
     prepare = Mock()
     monkeypatch.setattr(start, "prepare_frontend", prepare)
