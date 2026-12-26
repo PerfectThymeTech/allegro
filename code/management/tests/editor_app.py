@@ -30,6 +30,7 @@ from management_app.adapters.configuration_repository import (
     LocalConfigurationRepository,
     verified_revision,
 )
+from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.configuration import create_router
@@ -57,11 +58,21 @@ from management_app.security import (
 from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.evaluation import Actor, EvaluationService
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
+from tests.evaluation_double import (
+    DATASET,
+    DATASET_ID,
+    HANDOVER_JUDGE,
+    JUDGE,
+    TOOL_USE_JUDGE,
+    AuditDouble,
+    ControlDouble,
+)
 from tests.gallery import gallery
 
 get_config().app_module_import = "tests.editor_app"
@@ -87,7 +98,13 @@ if fixture.get("shell_v2") is not None:
         "channels": unavailable_badge,
     }
     registry = replace(
-        V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
+        V2,
+        pages=tuple(
+            page
+            if page.id in {"datasets", "judges"}
+            else replace(page, badge_provider=providers.get(page.id))
+            for page in V2.pages
+        ),
     )
 
 origin = fixture["origin"]
@@ -297,6 +314,38 @@ async def fixture_overview_reads():
     return {"count": len(overview_reads)}
 
 
+JUDGE_IDS = [f"judge-{number:032x}" for number in (1, 2, 3)]
+SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
+
+
+@api.get("/_test/judges/{mode}")
+async def fixture_judges(mode: str):
+    """Made-up judges in memory: none set up, an empty library, three judges, or a change."""
+    if mode in {"empty", "some"}:
+        control = ControlDouble()
+        api.state.evaluation_control = control
+        api.state.evaluation = EvaluationService(
+            EvaluationStore(control, AuditDouble()), validator.detector
+        )
+        if mode == "some":
+            contents = (JUDGE | {"gate": False}, HANDOVER_JUDGE, TOOL_USE_JUDGE)
+            for item_id, content in zip(JUDGE_IDS, contents, strict=True):
+                await api.state.evaluation.save(SOMEONE, "judge", item_id, content, 0)
+    elif mode == "missing":
+        del api.state.evaluation
+    elif mode in {"fail", "work"}:
+        api.state.evaluation_control.failing = mode == "fail"
+    elif mode == "change":
+        item_id = JUDGE_IDS[0]
+        latest = await api.state.evaluation.read(SOMEONE, "judge", item_id)
+        await api.state.evaluation.save(
+            SOMEONE, "judge", item_id, latest.content | {"channels": "text"}, latest.info.version
+        )
+    else:
+        raise HTTPException(400, "unknown_fixture_judges")
+    return {"mode": mode}
+
+
 @api.get("/_test/tester-only/{enabled}")
 async def fixture_tester_only(enabled: bool):
     management_security.TESTER_ONLY_TESTS = enabled
@@ -344,10 +393,40 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+def made_up_evaluation():
+    return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
+
+
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
     )
+    api.state.evaluation = made_up_evaluation()
+
+
+@api.get("/_test/datasets")
+async def fixture_datasets(empty: bool = False):
+    """Start again with two made-up datasets, or none; `DATASET_ID` isn't listed first."""
+    api.state.evaluation = made_up_evaluation()
+    if empty:
+        return {"datasets": 0}
+    editor = Actor("fixture-editor", "Fixture editor", editor=True, tester=False)
+    other = DATASET | {"name": "Made-up small talk", "source": "chats", "cases": []}
+    for item_id, content in ((DATASET_ID, DATASET), (f"dataset-{2:032x}", other)):
+        await api.state.evaluation.save(editor, "dataset", item_id, content, 0)
+    return {"datasets": 2}
+
+
+@api.get("/_test/datasets/colleague")
+async def fixture_colleague():
+    """Save the next version of `DATASET_ID` as someone else, with one more case."""
+    colleague = Actor("fixture-colleague", "Fixture colleague", editor=True, tester=False)
+    evaluation = api.state.evaluation
+    found = await evaluation.read(colleague, "dataset", DATASET_ID)
+    case = DATASET["cases"][0] | {"name": "Colleague's case"}
+    content = found.content | {"cases": [*found.content["cases"], case]}
+    await evaluation.save(colleague, "dataset", DATASET_ID, content, found.item.version)
+    return {"version": found.item.version + 1}
 
 
 class FixtureWorkload:

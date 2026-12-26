@@ -175,6 +175,19 @@ def _channels(registry: Registry) -> Binding:
     return settings_content, SettingsState.load
 
 
+def _judges(registry: Registry) -> Binding:
+    from management_app.pages.judges import judges_content
+    from management_app.state.judges import JudgesState
+
+    return judges_content, JudgesState.load
+
+
+def _judges_badge(principal: Principal) -> Badge | None:
+    from management_app.state.judges import judges_badge
+
+    return judges_badge(principal)
+
+
 def _releases(registry: Registry) -> Binding:
     from management_app.pages.releases import releases_content
     from management_app.state.releases import ReleasesState
@@ -193,6 +206,22 @@ def _test(registry: Registry) -> Binding:
     from management_app.pages.test_console import test_console_content
 
     return test_console_content, TestConsoleState.enter_view
+
+
+def _datasets(registry: Registry) -> Binding:
+    from management_app.pages.datasets import datasets_content
+    from management_app.state.datasets import DatasetsState
+
+    return datasets_content, DatasetsState.load
+
+
+def _datasets_badge(principal: Principal) -> Badge | None:
+    from management_app.state.datasets import dataset_count
+
+    count = dataset_count()
+    if count is None:
+        return None
+    return Badge(str(count), "default", f"{count} dataset{'' if count == 1 else 's'}")
 
 
 def _status(registry: Registry) -> Binding:
@@ -252,6 +281,28 @@ V2 = Registry(
             description="Run text and voice tests against the published configuration.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "datasets",
+            "/datasets",
+            "Datasets",
+            "TEST",
+            "i-dataset",
+            "either",
+            bind=_datasets,
+            description="Read the made-up test cases that versions are compared with.",
+            badge_provider=_datasets_badge,
+        ),
+        Page(
+            "judges",
+            "/judges",
+            "Judges",
+            "TEST",
+            "i-judge",
+            "either",
+            bind=_judges,
+            description="See how test conversations are scored and what can block a release.",
+            badge_provider=_judges_badge,
         ),
         Page(
             "releases",

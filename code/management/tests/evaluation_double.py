@@ -10,6 +10,7 @@ from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpRespons
 from management_app.adapters.evaluation_store import ITEMS, KINDS_IN_USE, VERSIONS
 
 JUDGE_ID = f"judge-{1:032x}"
+DATASET_ID = f"dataset-{1:032x}"
 
 CALLER: dict[str, Any] = {
     "name": "Made-up lost card",
@@ -51,7 +52,7 @@ JUDGE: dict[str, Any] = {
     "reads": ["transcript", "case"],
     "appliesTo": "both",
     "channels": "both",
-    "gate": True,
+    "gate": False,
     "gateThreshold": 90,
     "unsureToPeople": True,
 }

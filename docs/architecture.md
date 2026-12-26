@@ -29,11 +29,14 @@ flowchart LR
 ## Evaluation Module
 
 The management app contains one module that stores callers, datasets and judges for testing
-agents. It has no page, public API or service of its own; later pages call it directly.
+agents. It has no public API or service of its own. The Datasets and
+[Judges](management-frontend.md#judges) pages call it directly, and later pages will too.
 
 ```mermaid
 flowchart LR
-    P[Later evaluation pages] -.-> S[Evaluation service<br/>roles, checks, versions]
+    D[Datasets page] --> S[Evaluation service<br/>roles, checks, versions]
+    J[Judges page] --> S
+    P[Later evaluation pages] -.-> S
     S --> E[Evaluation store]
     E -->|item and version in one batch| C[(evaluation-control)]
     E -->|who changed what, no content| A[(evaluation-audit)]
@@ -42,6 +45,7 @@ flowchart LR
 - Editors save and archive. Editors and testers read. Every other user is refused.
 - Each save creates a new version, and a version never changes. The 1 MB limit includes the
   version's metadata. Saves and archives from an older version are refused without changes.
+- A judge that asks a model is never stored as a release gate. Versions stored before stay readable.
 - If the audit record can't be written, the change stays and is marked as pending. The record is
   written before the item's next change. A retry only counts as written if the existing record
   matches the expected one.

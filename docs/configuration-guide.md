@@ -136,8 +136,10 @@ results, not new hosted CI, image publication or live-environment acceptance.
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's
 [evaluation module](architecture.md#evaluation-module). `enabled` is the only valid value. Without
-the setting, the module is off and no evaluation container is opened. Any other value, even an
-empty one, stops the start with `settings_invalid`.
+the setting, the module is off, no evaluation container is opened, and the
+[Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages
+say that they aren't set up here. Any other value, even an empty one, stops the start with
+`settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
 data in them. The privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
@@ -147,6 +149,35 @@ must be recorded first. Terraform doesn't set it.
 - **Turn on:** the fingerprint changes, so the new settings need their own review.
 - **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
   together. Stored items stay unchanged and can be read again after turning it back on.
+
+### Read and change datasets (console v2)
+
+A dataset is a named set of made-up test cases for comparing versions of Allegro. **Datasets**
+(`/datasets`) needs both the [console v2 shell](management-frontend.md#console-v2-candidate) and
+the setting above. Every environment leaves both off, and the setting stays off until the privacy
+review in #273, because the page shows who saved each version. Without the setting, the page says
+that datasets aren't set up here.
+
+Testers and editors can read:
+
+- The table lists every dataset, and the source filter narrows it. Select a dataset to see its
+  cases, and open a case to see every caller turn. Copy the address to share the dataset; the link
+  always opens its latest version.
+- **Versions** lists who saved each version and when. An older version opens read-only, also for
+  editors. **Back to latest** returns to the current one.
+- If a case names an agent that is no longer live, the page marks that stored name. Testers get
+  this note, not the live agent list. No note is shown if the live revision cannot be read.
+
+Only editors can change datasets. Use made-up text only, never data of real people:
+
+- **New dataset** creates an empty dataset. **Add case** adds a case, and **Remove case**, inside
+  an opened case, removes it after a confirmation. To correct a case, remove it and add a new one.
+- Each change saves a new version, and a message names it. Earlier versions never change, so a
+  removed case can still be read there.
+- If someone else saved first, nothing is saved. The page shows their version and keeps your text;
+  **Save** again adds it to that version. A removal has to be started again.
+- If it's unclear whether a change was saved, **Save** or **Remove** again. The page never saves
+  the same change twice.
 
 ## Explicit Browser-Test Runtime
 
