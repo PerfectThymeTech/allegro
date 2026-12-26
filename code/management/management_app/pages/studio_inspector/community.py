@@ -5,7 +5,7 @@ from typing import cast
 import reflex as rx
 
 from management_app.pages.communities import community_connection_row, community_fields
-from management_app.pages.community_agent import add_agent_form, connection_form
+from management_app.pages.community_agent import connection_form
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 
 
@@ -14,8 +14,6 @@ def settings_tab() -> rx.Component:
         rx.Component,
         rx.vstack(
             *community_fields(Editor.selected_community_row),
-            rx.heading("Add an agent", size="3"),
-            add_agent_form(),
             align="stretch",
             spacing="4",
         ),

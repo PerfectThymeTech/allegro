@@ -196,10 +196,7 @@ def test_a_community_has_the_same_layout_with_todays_controls(studio: Page):
         "Entry agent",
         "Description (required)",
         "Routable from Routing",
-        "New agent name",
-        "New agent prompt",
     ]
-    settings.get_by_label("New agent name", exact=True).fill("Not added yet")
     connections = open_tab(studio, "Connections")
     expect(
         connections.get_by_role("button", name="Delete connection alpha to gamma")
@@ -207,7 +204,6 @@ def test_a_community_has_the_same_layout_with_todays_controls(studio: Page):
     target = connections.get_by_label("Destination community", exact=True)
     target.select_option(label="beta")
     open_tab(studio, "Settings")
-    expect(settings.get_by_label("New agent name", exact=True)).to_have_value("Not added yet")
     open_tab(studio, "Connections")
     expect(target.locator("option:checked")).to_have_text("beta")
 
@@ -304,12 +300,17 @@ def test_history_lists_the_revisions_that_changed_an_agent(browser: Browser, ins
 
 
 def test_a_new_agent_says_so_until_its_publication_reloads_the_history(studio: Page):
-    node(studio, "c-community-alpha").click()
+    node(studio, "c-community-alpha").locator("strong").click()
+    studio.get_by_role("button", name="Add", exact=True).click()
+    studio.get_by_role("menuitem", name="Agent", exact=True).click()
+    dialog = studio.get_by_role("dialog", name="Add agent", exact=True)
+    expect(dialog).to_contain_text("The agent joins alpha.")
+    dialog.get_by_label("Agent name", exact=True).fill("Newcomer")
+    dialog.get_by_label("Prompt", exact=True).fill("Synthetic prompt")
+    dialog.get_by_role("button", name="Add", exact=True).click()
     panel = inspector(studio)
-    panel.get_by_label("New agent name", exact=True).fill("Newcomer")
-    panel.get_by_label("New agent prompt", exact=True).fill("Synthetic prompt")
-    panel.get_by_role("button", name="Add agent", exact=True).click()
-    studio.locator(".react-flow__node", has_text="Newcomer").click()
+    expect(panel.get_by_role("heading", name="Newcomer", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Specialist · Agent in alpha", exact=True)).to_be_visible()
     expect(last_published(studio)).to_have_text("Not published yet")
     history = open_tab(studio, "History")
     expect(history.get_by_role("group", name="Not published yet", exact=True)).to_be_visible()
