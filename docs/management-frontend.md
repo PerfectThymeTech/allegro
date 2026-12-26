@@ -523,10 +523,17 @@ community with an unusable entry agent shows both **Invalid** and **Disabled** i
 this does not change publishing validation.
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
-below that it is a drawer that opens for a selection or with **Add and tools**. The drawer takes
+below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
+
+The **Add** menu (`components/studio_menu.py`) offers Community, Agent, Handover, Community
+connection and Routing link, each in a dialog that calls the editor action of the legacy form.
+`StudioMenuState` closes the dialog only when the action changed the draft and otherwise shows the
+message of the refused rule in it. An entry that can't be used now stays focusable and gives its
+reason. The limits come from the `ConfigurationGraph` model. After a save, the new community or
+agent, the source of a handover or connection, or the community linked from Routing is selected.
 
 ## Settings Page
 

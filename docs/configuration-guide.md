@@ -311,8 +311,10 @@ is never replaced silently, and **Reload** is your choice.
 
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
-the graph, **Outline** opens the list of communities and agents, and **Add a community** and the
-Tools section show when nothing is selected. All rules above apply unchanged. See
+the graph, **Outline** opens the list of communities and agents, and the Tools section shows when
+nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
+Routing link. An agent or a connection starts at the selected community and a handover at the
+selected agent; an entry that can't be used now says why. All rules above apply unchanged. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
 ## Settings Page
