@@ -28,7 +28,7 @@ class OverviewServices:
     test_role: str | None
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
 
-    def _authorize(self, sid: str, token: str) -> None:
+    def authorize(self, sid: str, token: str) -> bool:
         identity = self.guard.identity
         headers = self.guard.request_headers(sid, token, mutation=False)
         request = Request(
@@ -41,13 +41,13 @@ class OverviewServices:
             }
         )
         roles = identity.browser_session(request, mutation=False).principal.roles
-        if identity.policy.manager_role not in roles and (
-            self.test_role is None or self.test_role not in roles
-        ):
+        editor = identity.policy.manager_role in roles
+        if not editor and (self.test_role is None or self.test_role not in roles):
             raise HTTPException(403, "permission_denied")
+        return editor
 
     async def live_revision(self, sid: str, token: str) -> LiveRevision:
-        self._authorize(sid, token)
+        self.authorize(sid, token)
         async with asyncio.timeout(READ_SECONDS):
             publication = await self.read_active()
         if publication is None:
