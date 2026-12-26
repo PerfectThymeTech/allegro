@@ -1529,6 +1529,9 @@ class ConversationExecutor:
                 finally:
                     run.cancel()
                     if run_completed:
+                        # The SDK's sandbox hook, unused here, refers back to the run and would
+                        # keep it until a garbage collection.
+                        run._sandbox_cleanup = None
                         self._runs.remove(run)
                         self._sdk_drained = not self._runs
 

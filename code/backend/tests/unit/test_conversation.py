@@ -699,6 +699,50 @@ def test_text_executor_streams_real_sdk_reply_without_live_and_bounds_complete_r
     asyncio.run(scenario())
 
 
+def test_completed_model_run_is_freed_without_a_garbage_collection(
+    text_execution_case, monkeypatch
+):
+    import gc
+    import weakref
+
+    from caller_runtime.services import conversation
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    runs, hooks = [], []
+    run_streamed = conversation.Runner.run_streamed
+
+    def tracked(*args, **kwargs):
+        run = run_streamed(*args, **kwargs)
+        runs.append(weakref.ref(run))
+        return run
+
+    async def streaming(message):
+        if message["type"] == "text.delta":
+            hooks.append(runs[0]()._sandbox_cleanup is not None)
+        await emit(message)
+
+    monkeypatch.setattr(conversation.Runner, "run_streamed", tracked)
+
+    async def scenario():
+        controller = await setup()
+        await controller.submit_text("text-1", "Synthetic user question")
+        await controller.process_next(emit=streaming)
+        # Fails once the SDK stops tying a run to itself: then the release is obsolete.
+        assert hooks and all(hooks)
+        assert not controller._runs
+        await asyncio.sleep(0)
+        assert len(requests) == len(runs) == 1
+        assert runs[0]() is None
+        await adapter.close()
+
+    gc.collect()
+    gc.disable()
+    try:
+        asyncio.run(scenario())
+    finally:
+        gc.enable()
+
+
 def test_text_executor_has_one_pending_input_and_busy_does_not_refresh_idle(
     text_execution_case, admission_case
 ):

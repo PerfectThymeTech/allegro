@@ -11,7 +11,7 @@ analyze_passes: 8
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
@@ -233,3 +233,4 @@ on the human's behalf.
 - 2026-12-26 — Asked @marvinbuss for a new implementation approval (questions.md, Q9). T065 stays open and no source code changes before the approval.
 - 2026-12-26 — approval prompt Q9 republished under the standard heading; whole-suite T065 measurements added to research R10; spec, plan and tasks unchanged
 - 2026-12-26 — approved for implementation by @marvinbuss: Q9 A for spec, plan and tasks at 78b19e4; decided by Copilot under the standing instruction in #176 (issuecomment-8077649685), not a new personal review (https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-8080998926); excludes switching recording on, live actions and the merge
+- 2026-12-26 — Scope reassessed before T065: issue #118, spec, plan and tasks are unchanged since 78b19e4 and the diff has no source change yet. The R10 change stays inside T065. implement session: T065
