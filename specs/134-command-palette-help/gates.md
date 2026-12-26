@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -126,3 +126,4 @@ on the human's behalf.
 - 2026-12-26 — d29bdf7: undid the merge of #351 (8171612) and with it 684f2fa, because #351 failed in the merge queue and lands later under another commit; the connection with #361 stays
 - 2026-12-26 — review round 2: 1 applied, 3 rejected, 0 escalated
 - 2026-12-26 — Review evidence (FR-003, T002-T003): address cleanup now preserves a query containing a different value even when the consumed value is also present. The matching Node-backed management regression failed both mixed-value cases before the fix and passed all three after it; the legacy routing check also passed. Targeted Ruff lint and format and management mypy (117 files) passed. The full management suite was not run locally. The maintainer rejected the Principle XI finding; this disposition does not change the recorded chronology or certify that pre-implementation gates were met.
+- 2026-12-26 — review round 3: 0 applied, 0 rejected, 1 escalated
