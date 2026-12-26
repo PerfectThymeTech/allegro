@@ -91,6 +91,7 @@ from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 
@@ -639,6 +640,12 @@ async def compose_management(
                 api.state.overview_kpis = OverviewKpis(
                     authorize=api.state.overview_services.authorize,
                     aggregates=record_client.aggregates if record_client is not None else None,
+                    telemetry=telemetry,
+                )
+                api.state.live_now_services = LiveNowServices(
+                    authorize=api.state.overview_services.authorize,
+                    live=record_client.live if record_client is not None else None,
+                    read_active=repository.read_active,
                     telemetry=telemetry,
                 )
             if request.tests is not None and signer is not None and startup.test_relay is not None:

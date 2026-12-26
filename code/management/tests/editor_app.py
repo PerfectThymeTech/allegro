@@ -60,6 +60,7 @@ from management_app.services.configuration_validation import ConfigurationValida
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
@@ -273,6 +274,8 @@ if registry.v2:
     )
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
+# Real time never moves `later`, so the speed of the machine cannot expire the live values.
+live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "reads": 0}
 
 
 @api.middleware("http")
@@ -285,12 +288,6 @@ async def fixture_faults(request, call_next):
         await asyncio.sleep(fault.get("delay", 0))
         if fault.get("fail"):
             return JSONResponse({"code": "fixture_failure"}, status_code=503)
-        if fault.get("unrouted"):
-            # No publication can remove a pre-defined agent, so only the response loses it.
-            response = await call_next(request)
-            graph = json.loads(b"".join([part async for part in response.body_iterator]))
-            graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
-            return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
     return await call_next(request)
 
 
@@ -317,32 +314,31 @@ if test_lab:
 
 
 @api.get("/_test/fault")
-async def fixture_fault(
-    path: str,
-    delay: float = 0,
-    fail: bool = False,
-    nothing: bool = False,
-    unrouted: bool = False,
-):
+async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
     known = {"/v2/configuration", "/v1/status", "live-revision", "overview-kpis"}
     # Past the ten seconds after which the pages give up.
     if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not any((fail, nothing, unrouted)):
+    if delay == 0 and not fail and not nothing:
         faults.pop(path, None)
     else:
-        faults[path] = {
-            "delay": delay,
-            "fail": float(fail),
-            "nothing": float(nothing),
-            "unrouted": float(unrouted),
-        }
+        faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
     return {"faults": faults}
 
 
 @api.get("/_test/overview-reads")
 async def fixture_overview_reads():
     return {"count": len(overview_reads)}
+
+
+@api.get("/_test/live")
+async def fixture_live(running: int = -1, later: float = 0, fail: bool = False):
+    """Set the conversations or let time pass for the shared read; return the reads so far."""
+    live_now["later"] += later
+    if running >= 0:
+        live_now.update(running=running, since=live_now["later"])
+    live_now["fail"] = fail
+    return {"reads": live_now["reads"]}
 
 
 @api.get("/_test/tester-only/{enabled}")
@@ -392,10 +388,42 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+async def live_conversations():
+    live_now["reads"] += 1
+    if live_now["fail"]:
+        raise RuntimeError("fixture_failure")
+    document = (await repository.read_active())[0]
+    agents = [document["agents"][0]["agentId"], "agent-removed"]
+    communities = [document["communities"][0]["communityId"], None]
+    # The newest first and three minutes apart; the fifth runs for more than an hour.
+    ages = [60 + 180 * index for index in range(live_now["running"])]
+    ages[4:5] = [3700] if len(ages) > 4 else []
+    since = datetime.now(UTC) - timedelta(seconds=live_now["later"] - live_now["since"])
+    return [
+        {
+            "id": f"conversation-hidden-{index}",
+            "startedAt": (since - timedelta(seconds=age)).isoformat(),
+            "channels": ["text" if index % 2 else "voice"],
+            "currentAgentId": agents[index % 2],
+            "currentCommunityId": communities[index % 2],
+            "elapsedSeconds": age,
+        }
+        for index, age in enumerate(ages)
+    ]
+
+
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
     )
+    api.state.live_now_services = LiveNowServices(
+        authorize=api.state.overview_services.authorize,
+        live=live_conversations,
+        read_active=repository.read_active,
+        telemetry=test_telemetry,
+        clock=lambda: live_now["later"],
+    )
+
     from tests.unit.test_overview_kpis import NOON, answer
 
     # Started, ended and resolved per interval, for the period and for the one before it.

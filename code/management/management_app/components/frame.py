@@ -27,10 +27,12 @@ from management_app.components.control_styles import control_styles
 from management_app.components.controls import count_badge_classes
 from management_app.components.icons import IconName
 from management_app.components.icons import icon as design_icon
+from management_app.components.live_now import LIVE_CODE, live_timer
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
 from management_app.page_registry import DRAFT_BADGE_PAGE, RELEASE, BadgeVariant, Page, Registry
 from management_app.security import PAGE_ROUTES
+from management_app.state.live_now import LiveNow, LiveNowState
 from management_app.theme import BREAKPOINT_RAIL_PX, NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
 SIDEBAR = tuple((page.id, page.label, page.icon) for page in RELEASE.pages)
@@ -282,15 +284,15 @@ BADGE_CLASSES = {variant: count_badge_classes(variant) for variant in get_args(B
 NAV_CODE = (
     f"const callerBadgeClasses = {json.dumps(BADGE_CLASSES)};"
     + """
-function CallerNavLink({page, route, label, current, children, draftRevision,
-    warningCount}) {
+function CallerNavLink({page, route, label, current, children, draftRevision, live}) {
     const session = useCallerSession();
+    // Other pages refresh every 30 seconds, so there the badge outlives one interval.
+    const limit = current ? 30 : 40;
+    const running = useCallerLive(live, limit).phase === "running" && live.total + " live";
     if (!session?.pages.includes(page)) return null;
     const badge = draftRevision
         ? {text: draftRevision, variant: "draft", accessibleText: "Draft " + draftRevision}
-        : warningCount
-        ? {text: String(warningCount), variant: "warn", accessibleText: warningCount +
-            (warningCount === 1 ? " community with warnings" : " communities with warnings")}
+        : running ? {text: running, variant: "live", accessibleText: running}
         : session.badges?.[page];
     const name = badge ? `${label}, ${badge.accessibleText}` : label;
     return createElement(ShellTooltip, {content: name},
@@ -530,13 +532,16 @@ class NavLink(_TooltipComponent):
     label: rx.Var[str]
     current: rx.Var[bool]
     draft_revision: rx.Var[str]
-    warning_count: rx.Var[int]
+    live: rx.Var[LiveNow]
 
     def add_imports(self) -> ImportDict:
-        return {"react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)]}
+        return {
+            "react": [ImportVar(tag="useRef")],
+            "react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)],
+        }
 
     def add_custom_code(self) -> list[str]:
-        return [NAV_CODE]
+        return [LIVE_CODE, NAV_CODE]
 
 
 class SessionGate(_FrameComponent):
@@ -685,10 +690,9 @@ def _shell_sidebar(
     registry: Registry, current: str, revision: str | rx.Var[str] | None = None
 ) -> rx.Component:
     from management_app.components.profile import account_card
-    from management_app.components.studio_warnings import StudioCountState, live_count_reader
 
     home = registry.pages[0]
-    links: list[rx.Component] = [gate("has_page", live_count_reader(current), page="studio")]
+    links: list[rx.Component] = []
     for group, entries in groupby(registry.pages, key=lambda page: page.group):
         pages = list(entries)
         if group:
@@ -707,7 +711,7 @@ def _shell_sidebar(
                 label=page.label,
                 current=page.id == current,
                 draft_revision=revision if page.id == DRAFT_BADGE_PAGE else None,
-                warning_count=StudioCountState.affected_count if page.id == "studio" else None,
+                live=LiveNowState.live if page.id == "overview" else None,
             )
             for page in pages
         )
@@ -876,6 +880,7 @@ def frame(
                         role="main",
                     ),
                     session_warning(current.route),
+                    live_timer(5 if page == "overview" else 30) if registry.v2 else None,
                     class_name="caller-frame caller-shell" if registry.v2 else "caller-frame",
                 ),
                 page=page,
