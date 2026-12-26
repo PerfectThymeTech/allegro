@@ -202,9 +202,9 @@ def _refusal(error: Exception, done: str = "saved") -> str:
     if isinstance(error, EvaluationRefused):
         if error.code == "invalid" and error.problems:
             path, problem = error.problems[0]
-            field = next((FIELDS[part] for part in path.split(".") if part in FIELDS), "A value")
             if problem == "unchecked":
                 return f"{prefix} {UNCHECKED}"
+            field = next((FIELDS[part] for part in path.split(".") if part in FIELDS), "A value")
             if problem == "secret":
                 return f"{prefix} {field}: this looks like a secret. Remove it."
             return f"{prefix} {field} {PROBLEMS.get(problem, 'is not valid.')}"
@@ -226,6 +226,11 @@ def _is_outdated(error: Exception) -> bool:
         "archived",
         "not_found",
     }
+
+
+# Where the focus goes when a dialog closes.
+NEW_BUTTON, CURRENT_BUTTON = "judges-new", "judges-current"
+MENU_LABEL = "More for this judge"
 
 
 class JudgesState(rx.State):
@@ -258,6 +263,8 @@ class JudgesState(rx.State):
     count: str = ""
     _owner: str = ""
     _target: str = ""
+    # A selector for the control that gets the focus when the open dialog closes.
+    _opener: str = ""
     _new_id: str = ""
 
     @rx.var
@@ -335,6 +342,16 @@ class JudgesState(rx.State):
         address = f"/judges?judge={item_id}" if item_id else "/judges"
         return rx.redirect(address, replace=True)
 
+    def _row(self, item_id: str) -> str:
+        """The row of a judge, or the button for a new one when the list doesn't have it."""
+        known = [row["id"] for row in self.rows]
+        if item_id not in known:
+            return f"#{NEW_BUTTON}"
+        return f"[aria-label='Judges'] li:nth-child({known.index(item_id) + 1}) button"
+
+    def _ask_to_discard(self, item_id: str) -> None:
+        self.question, self._target, self._opener = "select", item_id, self._row(item_id)
+
     async def _read_rows(self, service: EvaluationService, actor: Actor) -> None:
         global _last_read
         rows = [
@@ -377,7 +394,7 @@ class JudgesState(rx.State):
                 if not self.dirty:
                     await self._open(service, actor, wanted)
                 elif wanted not in ("", self.selected):
-                    self.question, self._target = "select", wanted
+                    self._ask_to_discard(wanted)
             self.status = "ready"
         except Exception as error:
             forbidden = isinstance(error, EvaluationRefused) and error.code == "forbidden"
@@ -396,7 +413,7 @@ class JudgesState(rx.State):
     @rx.event
     def select(self, item_id: str) -> Any:
         if self.dirty and item_id != self.selected:
-            self.question, self._target = "select", item_id
+            self._ask_to_discard(item_id)
             return None
         self.trouble = ""
         return rx.redirect(f"/judges?judge={item_id}", replace=True)
@@ -405,7 +422,7 @@ class JudgesState(rx.State):
     async def load_current(self) -> AsyncIterator[None]:
         """Take what is stored now. It replaces the typed text, so ask first."""
         if self.dirty:
-            self.question = "current"
+            self.question, self._opener = "current", f"#{CURRENT_BUTTON}"
             return
         async for _ in self._read(self.selected):
             yield
@@ -421,6 +438,13 @@ class JudgesState(rx.State):
         return None
 
     @rx.event
+    def restore_focus(self) -> Any:
+        """The state opens the dialogs, so Radix knows no control to focus again."""
+        if self.question:
+            return None
+        return rx.call_script(f'document.querySelector("{self._opener}")?.focus()')
+
+    @rx.event
     async def discard(self) -> AsyncIterator[Any]:
         question = self.question
         self._show(deepcopy(self.saved))
@@ -429,6 +453,7 @@ class JudgesState(rx.State):
         elif question == "current":
             async for _ in self._read(self.selected):
                 yield
+            self._opener = self._row(self.selected)
         elif question == "discard_new":
             self._start_new()
 
@@ -439,6 +464,7 @@ class JudgesState(rx.State):
 
     @rx.event
     def ask_new(self) -> None:
+        self._opener = f"#{NEW_BUTTON}"
         if self.dirty:
             self.question = "discard_new"
         else:
@@ -528,7 +554,7 @@ class JudgesState(rx.State):
 
     @rx.event
     def ask_archive(self) -> None:
-        self.question = "archive"
+        self.question, self._opener = "archive", f"[aria-label='{MENU_LABEL}']"
 
     @rx.event
     async def archive(self) -> AsyncIterator[Any]:
@@ -544,6 +570,7 @@ class JudgesState(rx.State):
             self._say(f"{self.saved['name']} is archived.", change.audit_pending)
             self.rows = [row for row in self.rows if row["id"] != self.selected]
             self._clear()
+            self._opener = f"#{NEW_BUTTON}"
             yield self._go("")
         except Exception as error:
             self.refusal = _refusal(error, "archived")

@@ -137,6 +137,7 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
         rows(page).filter(has_text="Tool use").click()
         question.get_by_role("button", name="Keep editing").click()
         expect(question).to_be_hidden()
+        expect(rows(page).filter(has_text="Tool use")).to_be_focused()
         expect(text).to_have_value("My own words.")
 
         answers[:] = [False]
@@ -149,6 +150,7 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
         question.get_by_role("button", name="Discard changes").click()
         expect(text).to_have_value("Pass when the caller got a new card.")
         expect(editor(page)).to_contain_text("Version 3")
+        expect(rows(page).filter(has_text="Task success")).to_be_focused()
 
         text.fill("Typed again.")
         expect(save).to_be_enabled()
@@ -214,6 +216,10 @@ def test_an_editor_builds_a_library_with_the_keyboard_only(
 
         reach(page, button("New judge")).press("Enter")
         dialog = page.get_by_role("dialog", name="New judge")
+        expect(dialog).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(button("New judge")).to_be_focused()
+        page.keyboard.press("Enter")
         reach(page, dialog.get_by_role("button", name="Add judge")).press("Enter")
         expect(dialog.get_by_role("alert")).to_contain_text("Name can't be empty")
         check_accessible(page, "[role=dialog]")
@@ -224,6 +230,7 @@ def test_an_editor_builds_a_library_with_the_keyboard_only(
         heading = editor(page).get_by_role("heading", level=2)
         expect(heading).to_have_text("Made-up politeness")
         expect(rows(page)).to_have_count(6)
+        expect(button("New judge")).to_be_focused()
         expect(editor(page)).to_contain_text("gpt-fixture-text")
 
         reach(page, page.get_by_role("textbox", name="Instructions", exact=True))
@@ -234,13 +241,20 @@ def test_an_editor_builds_a_library_with_the_keyboard_only(
         expect(editor(page)).to_contain_text("Version 2")
         check()
 
-        reach(page, button("More for this judge")).press("Enter")
-        expect(page.get_by_role("menuitem", name="Archive")).to_be_focused()
-        page.keyboard.press("Enter")
+        more = reach(page, button("More for this judge"))
         question = page.get_by_role("alertdialog", name="Archive Made-up politeness?")
+        for keep in (True, False):
+            page.keyboard.press("Enter")
+            expect(page.get_by_role("menuitem", name="Archive")).to_be_focused()
+            page.keyboard.press("Enter")
+            expect(question).to_be_visible()
+            if keep:
+                page.keyboard.press("Escape")
+                expect(more).to_be_focused()
         reach(page, question.get_by_role("button", name="Archive judge")).press("Enter")
         expect(rows(page)).to_have_count(5)
         expect(heading).to_have_text("Correct handover")
+        expect(button("New judge")).to_be_focused()
         expect(page.get_by_test_id("nav-judges").locator(".allegro-badge")).to_have_text("5")
     finally:
         context.close()

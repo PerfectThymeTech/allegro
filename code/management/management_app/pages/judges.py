@@ -25,6 +25,9 @@ from management_app.components.states import empty_state, inline_notice
 from management_app.state.judges import (
     APPLIES_TO,
     CHANNELS,
+    CURRENT_BUTTON,
+    MENU_LABEL,
+    NEW_BUTTON,
     NEW_TYPES,
     READS,
     SCALES,
@@ -35,10 +38,10 @@ from management_app.theme import var
 
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
 GROUP = {"display": "grid", "justify_items": "start", "gap": var("sp-8"), "min_width": "0"}
+GONE = "This judge doesn't exist or was archived."
 SCORE_NOTE = "On the 1 to 5 scale, a score of 4 or more counts as passed."
 ARCHIVE_NOTE = "This can't be undone. Simulated callers may still use this judge."
 
-GONE = "This judge doesn't exist or was archived."
 LEAVE_CODE = """
 function AllegroJudgesLeave({dirty, onLeave}) {
     const blocker = useBlocker(({currentLocation, nextLocation}) =>
@@ -293,6 +296,7 @@ def _refused() -> rx.Component:
                             "Load current version",
                             on_click=cast(Any, JudgesState.load_current),
                             size="sm",
+                            element_id=CURRENT_BUTTON,
                         ),
                     ),
                     display="grid",
@@ -390,6 +394,7 @@ def _ask(
                     gap=var("sp-10"),
                     margin_top=var("sp-20"),
                 ),
+                on_close_auto_focus=JudgesState.restore_focus,
             ),
             open=is_open,
             on_open_change=cast(Any, JudgesState.keep),
@@ -492,6 +497,7 @@ def _new_judge() -> rx.Component:
                     margin_top=var("sp-14"),
                 ),
                 max_width="520px",
+                on_close_auto_focus=JudgesState.restore_focus,
             ),
             open=JudgesState.question == "new",
             on_open_change=cast(Any, JudgesState.close_new),
@@ -506,7 +512,7 @@ def _menu() -> rx.Component:
             rx.dropdown_menu.trigger(
                 rx.icon_button(
                     icon("i-more", size=14),
-                    aria_label="More for this judge",
+                    aria_label=MENU_LABEL,
                     variant="ghost",
                     color_scheme="gray",
                 )
@@ -626,6 +632,8 @@ def _content() -> rx.Component:
                                 rx.cond(JudgesState.can_edit, _starting("Add starter set")),
                             ),
                         ),
+                        display="grid",
+                        gap=var("sp-14"),
                     ),
                 ),
             ),
@@ -644,11 +652,14 @@ def judges_content() -> rx.Component:
                     cast(
                         rx.Component,
                         rx.cond(
-                            JudgesState.can_edit & (JudgesState.status == "ready"),
+                            # It stays while the list loads, because it can have the focus.
+                            JudgesState.can_edit
+                            & ((JudgesState.status == "ready") | (JudgesState.status == "loading")),
                             button(
                                 "New judge",
                                 icon="i-plus",
                                 on_click=cast(Any, JudgesState.ask_new),
+                                element_id=NEW_BUTTON,
                             ),
                         ),
                     ),

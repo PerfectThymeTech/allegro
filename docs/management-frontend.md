@@ -150,7 +150,8 @@ stores the next version, and a message names it. If someone else saved or archiv
 the meantime, nothing is stored, the typed text stays, and **Load current version** shows what is
 stored now. A refusal names the field and the problem, never the text. The page asks before
 unsaved changes are lost: on another judge, on **Load current version**, on another page of the
-console, and on closing or reloading the tab.
+console, and on closing or reloading the tab. When a dialog closes, the focus returns to the
+control that opened it, or to **New judge** after that control is gone.
 
 A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
 conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
