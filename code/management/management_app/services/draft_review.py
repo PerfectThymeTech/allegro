@@ -13,6 +13,7 @@ from management_app.adapters.configuration_repository import Document
 from management_app.adapters.draft_reader import DraftReader, OpenDraft, saved_at
 from management_app.adapters.draft_repository import StoredDraft, owner_key
 from management_app.security import DraftAccess, DraftScope
+from management_app.services.draft_changes import reconcile
 from management_app.services.revision_changes import compare_items
 
 HISTORY_SIZE: Final = 20
@@ -63,9 +64,15 @@ def _join(key: str, changes: list[Document]) -> Document:
 
 def _changes(draft: OpenDraft) -> list[Document]:
     """Only the items that the draft changed; one that now reads the same as live has no row."""
+    live, live_etag = draft.live
+    preview = draft.graph
+    if draft.stored.base_etag != live_etag:
+        preview, conflicts = reconcile(draft.base, draft.graph, live)
+        if conflicts:
+            preview, _ = reconcile(draft.base, draft.graph, live, dict.fromkeys(conflicts, "mine"))
     return [
         _join(key, changes)
-        for key, changes in compare_items(draft.live[0], draft.graph)
+        for key, changes in compare_items(live, preview)
         if key in draft.stored.stamps
     ]
 

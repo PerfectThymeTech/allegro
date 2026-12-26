@@ -128,21 +128,33 @@ def test_an_item_with_several_changed_fields_is_one_change(host):
     assert {"Name", "Prompt"} == {line["text"] for line in change["lines"] if line["kind"] == "gap"}
 
 
-def test_changes_compare_the_drafts_own_items_with_live_now(host):
-    client, access, ada, ben = host
+@pytest.mark.parametrize("live_prompt", [None, "Colleague prompt"], ids=["independent", "conflict"])
+def test_changes_compare_the_drafts_own_items_with_live_now(host, live_prompt):
+    client, _, ada, ben = host
     settings = {"idleTimeoutSeconds": 45, "voiceInstructions": "Draft voice"}
+    save(client, ada, graph=edited(client, ada, prompt=PROMPT))
     save(client, ada, conversationSettings=settings)
     draft = drafts(client, ada)[0]["id"]
-    # A colleague publishes one of these values and an unrelated prompt.
-    save(client, ben, graph=edited(client, ben, prompt="Colleague prompt"))
-    save(client, ben, conversationSettings={"idleTimeoutSeconds": 45})
+    fields = {"name": "Renamed by colleague"}
+    if live_prompt is not None:
+        fields["prompt"] = live_prompt
+    # A colleague publishes one matching value, an unrelated setting, and edits the same agent.
+    save(client, ben, graph=edited(client, ben, **fields))
+    save(client, ben, conversationSettings={"idleTimeoutSeconds": 45, "maxOutputTokens": 800})
     review = client.get(PATH + "/review", headers=ben).json()
     assert publish(client, ben, review).status_code == 200
 
     body = read(client, ada, draft)
     assert (body["base"], body["live"], body["outdated"]) == (1, 2, True)
-    assert [change["title"] for change in body["changes"]] == ["Voice instructions"]
-    assert body["draft"]["items"] == 2
+    agent, voice = body["changes"]
+    assert (agent["key"], agent["title"]) == (AGENT, fields["name"])
+    assert [line["text"] for line in agent["lines"] if line["kind"] == "gap"] == ["Prompt"]
+    assert [line["text"] for line in agent["lines"] if line["kind"] == "added"] == [PROMPT]
+    if live_prompt is not None:
+        removed = [line["text"] for line in agent["lines"] if line["kind"] == "removed"]
+        assert removed == [live_prompt]
+    assert voice["title"] == "Voice instructions"
+    assert body["draft"]["items"] == 3
 
 
 def test_an_item_changed_in_two_drafts_is_marked_without_a_name(host, monkeypatch):
