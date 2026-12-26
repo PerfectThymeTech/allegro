@@ -59,3 +59,4 @@ on the human's behalf.
 - 2026-12-26 — clarify passed: fresh scan after Q6 found no remaining questions
 - 2026-12-26 — plan and tasks rechecked against the changed spec: already updated with Q6 to Q10
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-26 — merged main with #359 (evaluation runs) and compared it with the design: unchanged. Its optional permit field origin follows the same pattern as voice
