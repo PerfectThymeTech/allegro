@@ -1,7 +1,7 @@
 ---
 feature: 144-datasets-coverage
 issue: 144
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,6 @@ as a person's answer or approval.
 - 2026-12-26 — analyze pass 4 on 4059af1, with a second independent read-only review: F6 to F8 are fixed and nothing new was found
 - 2026-12-26 — analyze passed after 4 pass(es); waiting for approval
 - 2026-12-26 — implementation approval requested as Q16 for the design at 4059af1
+- 2026-12-26 — Q16 answered: approve, for the design at 4059af1 including agent decisions Q6 to Q15 (pull request 412, comment 8106197687) — decided by Copilot under the standing instruction in issue 176, comment 8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his; it covers neither merging nor switching evaluation storage or v2 on
+- 2026-12-26 — scope reassessed before T001: issue 144, the approval comment, spec, plan and tasks at 4059af1 and the diff agree; no application code changed yet, main has nothing new; scope unchanged
+- 2026-12-26 — implement session: T001–T003 (Phases 1 and 2); the approval comment asks for all tasks in one session, so the limit of one phase does not apply; task checks are ci.py quick, the changed test files and the Datasets browser tests, as that comment decides

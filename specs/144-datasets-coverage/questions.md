@@ -2,7 +2,7 @@
 feature: 144-datasets-coverage
 gate: analyze
 round: 5
-status: open
+status: answered
 ---
 
 # Implementation approval: #144
@@ -29,3 +29,10 @@ Earlier answers and all agent decisions are in the [ledger](gates.md#history).
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, for the design at `4059af1`, in
+[this reply](https://github.com/PerfectThymeTech/allegro/pull/412#issuecomment-8106197687). Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+posted from the account of @marvinbuss as principle XI allows since version 8.1.0, and not a
+personal decision of his. It includes agent decisions Q6 to Q15. It covers neither merging nor
+switching evaluation storage or v2 on.
