@@ -68,3 +68,5 @@ as a person's answer or approval.
 - 2026-12-26 — implementation complete
 - 2026-12-26 — comparison with the code before converge pass 1 found one gap: the two buttons stood above the handover description, but Q1 A puts them below. Fixed under T003 and T004; the keyboard journey now checks the order, failed before the fix and passes after it. Both Studio browser files 38 passed
 - 2026-12-26 — paused in converge after pass 0: session time budget
+- 2026-12-26 — resumed: converge pass 1, after merging main at fee27db
+- 2026-12-26 — scope compared on resume: issue 163, its comments, approved design at cf36610 and the full diff against main; unchanged. Constitution 8.1.0 only says when an answer counts as a person's; the recorded approval still holds
