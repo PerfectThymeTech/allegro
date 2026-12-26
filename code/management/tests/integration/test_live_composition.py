@@ -25,7 +25,9 @@ from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
+from tests.unit.test_backend_connection import reply, run_text_session
 from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete
+from tests.unit.test_test_console import build_active_relay_case, run_relay
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PERMIT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -935,7 +937,7 @@ def test_only_console_v2_offers_a_voice_and_names_the_conversation(monkeypatch, 
         ) as relay:
             managed = await compose(settings, registry=V2 if v2 else RELEASE)
         async with lifecycle(managed.api, settings):
-            assert relay.call_args.kwargs["announce_conversation"] is v2
+            assert relay.call_args.kwargs["v2"] is v2
             identity = managed.api.state.management_identity
             roles = "Caller.Editor", "Caller.Tester"
             ticket = identity.sessions.issue(
@@ -963,3 +965,43 @@ def test_only_console_v2_offers_a_voice_and_names_the_conversation(monkeypatch, 
                 assert read.await_count == int(v2)
 
     asyncio.run(scenario())
+
+
+def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
+    from management_app import composition
+
+    options: dict[str, Any] = {}
+
+    class Recorded(composition.TestSessionClient):
+        def __init__(self, **keywords: Any) -> None:
+            options.update(keywords)
+            super().__init__(**keywords)
+
+    monkeypatch.setattr(composition, "TestSessionClient", Recorded)
+
+    async def handler(_request):
+        return reply()
+
+    legacy = {"CALLER_MANAGEMENT_SHELL": "legacy"}
+    for shell, settings in (
+        ({}, None),
+        (legacy, None),
+        (INT_SHELL, {"turnTiming": True}),
+        (legacy, None),  # switched back
+    ):
+        options.clear()
+        registry = V2 if shell is INT_SHELL else RELEASE
+        asyncio.run(compose(settings_for(monkeypatch, shell), registry=registry))
+        browser, requests, _tokens = run_text_session(
+            handler, ["Synthetic question"], v2=options["v2"]
+        )
+        assert len(browser.opened) == len(requests) == 1
+        for request in browser.opened + requests:
+            body = json.loads(request.content)
+            assert body.get("settings") == settings and ("settings" in body) is bool(settings)
+        client, socket, _runtime, permit, _credentials, sent, *_rest = build_active_relay_case(
+            v2=options["v2"]
+        )
+        run_relay(client, socket, permit)
+        start = json.loads(sent[0])
+        assert start.get("settings") == settings and ("settings" in start) is bool(settings)

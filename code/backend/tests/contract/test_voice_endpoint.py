@@ -8,6 +8,7 @@ import asyncio
 import base64
 import json
 import struct
+import threading
 import time
 from contextlib import ExitStack
 from functools import partial
@@ -376,6 +377,39 @@ def test_nonempty_settings_are_not_supported_and_empty_settings_are_accepted(end
         next_event(socket, "ended")
 
 
+def test_a_client_that_asks_gets_the_turn_timing_as_a_numbered_message(endpoint):
+    endpoint.controls["clarity"] = True
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, settings={"turnTiming": True}))
+        ready = socket.receive_json()
+        assert ready["type"] == "ready"
+        endpoint.controls["prepare"] = False
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+                "offset_ms": 40,
+            },
+        )
+        question = "Please clarify your request."
+        wait_for(lambda: question in str(endpoint.provider_sockets[0].sent))
+        audio = base64.b64encode(b"\0\x10" * 480).decode()
+        provider_event(endpoint, {"type": "session.output_audio.delta", "delta": audio})
+        event, previous = {"type": "ready"}, ready
+        while event["type"] != "turn.timing":
+            message = socket.receive()
+            if message.get("text") is not None:
+                previous, event = event, json.loads(message["text"])
+        assert event.keys() == {"type", "timing", "sessionId", "sequence", "generation"}
+        assert event["sessionId"] == ready["sessionId"]
+        assert event["generation"] == ready["generation"]
+        assert event["sequence"] == previous["sequence"] + 1
+        assert event["timing"]["mode"] == "speech"
+        assert len(json.dumps(event["timing"], separators=(",", ":"))) <= 4096
+        stop(socket, ready)
+
+
 def test_audio_interruption_and_stop_release_the_slot_only_after_closure_is_confirmed(endpoint):
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
@@ -468,6 +502,44 @@ def provider_greeting(endpoint, deltas):
             )
 
     endpoint.client.portal.call(burst)
+
+
+def test_a_stop_during_running_work_is_not_reported_as_failed_work(endpoint, monkeypatch):
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    fence, fenced, working = ConversationExecutor.fence, asyncio.Event(), threading.Event()
+
+    def fencing(self):
+        fence(self)
+        fenced.set()
+
+    async def execute(self, item, emit):
+        working.set()
+        # The work goes on right after the stop fenced the session.
+        await fenced.wait()
+        await self._gate(item)
+
+    monkeypatch.setattr(ConversationExecutor, "fence", fencing)
+    monkeypatch.setattr(ConversationExecutor, "_execute", execute)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+                "offset_ms": 0,
+            },
+        )
+        wait_for(working.is_set)
+        socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+        while (message := socket.receive_json())["type"] not in {"ended", "error"}:
+            pass
+        assert (message["type"], message.get("cleanupStatus")) == ("ended", "complete")
+    events = endpoint.client.app.state.telemetry.events
+    assert "test.work" not in {event["event"] for event in events}
 
 
 @pytest.mark.parametrize("steps", range(8))
