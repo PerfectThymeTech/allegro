@@ -1,7 +1,7 @@
 ---
 feature: 142-test-lab-voice-session
 issue: 142
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,7 @@ on the human's behalf.
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-26 — merged main with #359 (evaluation runs) and compared it with the design: unchanged. Its optional permit field origin follows the same pattern as voice
 - 2026-12-26 — approval requested at 85c6a497 (Q11), with the review deferral as a separate decision (Q12)
+- 2026-12-26 — approved for implementation from the account of marvinbuss, Q11: approve, at 85c6a497: spec, plan and T001 to T007, with agent decisions Q6 to Q10 (https://github.com/PerfectThymeTech/allegro/pull/389#issuecomment-8097781915). Decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision by him. Does not cover merging or switching v2 on
+- 2026-12-26 — Q12: A, same comment and same provenance: the security and privacy review and the management page owner review are deferred to issue 299. Both must be finished before v2 is first switched on or used live. If a review objects that a person must decide, its thread is left to marvinbuss
+- 2026-12-26 — scope compared before T001 with issue 142, the approval comment, the approved design at 85c6a497 and the branch diff: unchanged. main has nothing new to merge
+- 2026-12-26 — implement session: T001 to T007 as far as the time allows, across phases, as asked in the approval comment

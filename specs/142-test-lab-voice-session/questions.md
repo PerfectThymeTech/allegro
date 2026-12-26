@@ -2,7 +2,7 @@
 feature: 142-test-lab-voice-session
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval: #142
