@@ -15,7 +15,7 @@ import json
 import re
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -64,6 +64,14 @@ Document = dict[str, Any]
 Publication = tuple[Document, str]
 BatchOperation = tuple[str, tuple[Any, ...]] | tuple[str, tuple[Any, ...], dict[str, Any]]
 COSMOS_METADATA = frozenset({"_rid", "_self", "_attachments", "_ts", "_etag"})
+# What a history list shows; only revisions have a graph hash. Prompts and settings stay behind.
+REVISIONS_QUERY = (
+    "SELECT TOP @limit c.id, c.revisionNumber, c.createdAt, c.publication, "
+    'ARRAY(SELECT VALUE {"agentId": a.agentId, "name": a.name} FROM a IN c.agents) AS agents '
+    "FROM c "
+    "WHERE IS_DEFINED(c.graphHash) AND c.id != @exclude AND c.revisionNumber < @before "
+    "ORDER BY c.revisionNumber DESC"
+)
 
 
 def security_audit_document(authority: Document) -> Document:
@@ -104,6 +112,15 @@ class ContainerPort(Protocol):
     async def execute_item_batch(
         self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
     ) -> list[Document]: ...
+
+    def query_items(
+        self,
+        *,
+        query: str,
+        parameters: list[dict[str, object]],
+        partition_key: str,
+        max_item_count: int,
+    ) -> AsyncIterable[Document]: ...
 
 
 def authority_change(
@@ -178,6 +195,24 @@ def verified_revision(document: Document) -> Document:
     return snapshot
 
 
+def listed_revisions(
+    documents: Iterable[Document], *, before: int, limit: int, exclude: str
+) -> list[Document]:
+    """Answer `REVISIONS_QUERY` in memory."""
+    rows = [
+        {
+            **{key: item[key] for key in ("id", "revisionNumber", "createdAt")},
+            "publication": copy.deepcopy(item.get("publication")),
+            "agents": [
+                {key: agent[key] for key in ("agentId", "name")} for agent in item["agents"]
+            ],
+        }
+        for item in documents
+        if "graphHash" in item and item["revisionNumber"] < before and item["id"] != exclude
+    ]
+    return sorted(rows, key=lambda row: -row["revisionNumber"])[:limit]
+
+
 class LocalConfigurationRepository:
     def __init__(self, *, validator: ConfigurationValidator) -> None:
         self.validator = validator
@@ -219,6 +254,11 @@ class LocalConfigurationRepository:
     async def read_revision(self, revision_id: str) -> Document | None:
         document = self._revisions.get(revision_id)
         return json.loads(document) if document is not None else None
+
+    async def list_revisions(self, *, before: int, limit: int, exclude: str = "") -> list[Document]:
+        """Return the newest revisions below a number, with agent names instead of the graph."""
+        documents = [json.loads(body) for body in self._revisions.values()]
+        return listed_revisions(documents, before=before, limit=limit, exclude=exclude)
 
     async def admit_capability(
         self, request: CapabilityAttempt, *, if_match: str, actor_id: str
@@ -355,6 +395,24 @@ class CosmosConfigurationRepository:
             async with asyncio.timeout(5):
                 document = await self._revision_item(revision_id)
                 return verified_revision(document) if document is not None else None
+        except Exception:
+            raise RuntimeError("configuration_store_unavailable") from None
+
+    async def list_revisions(self, *, before: int, limit: int, exclude: str = "") -> list[Document]:
+        """Return the newest revisions below a number, with agent names instead of the graph."""
+        try:
+            async with asyncio.timeout(5):
+                rows = self.container.query_items(
+                    query=REVISIONS_QUERY,
+                    parameters=[
+                        {"name": "@limit", "value": limit},
+                        {"name": "@exclude", "value": exclude},
+                        {"name": "@before", "value": before},
+                    ],
+                    partition_key="default",
+                    max_item_count=limit,
+                )
+                return [row async for row in rows]
         except Exception:
             raise RuntimeError("configuration_store_unavailable") from None
 
@@ -605,6 +663,20 @@ class SyntheticPartition:
         if item not in self.items:
             raise CosmosResourceNotFoundError(status_code=404)  # type: ignore[no-untyped-call]
         return copy.deepcopy(self.items[item])
+
+    async def query_items(
+        self,
+        *,
+        query: str,
+        parameters: list[dict[str, object]],
+        partition_key: str,
+        max_item_count: int,
+    ) -> AsyncIterator[Document]:
+        if query != REVISIONS_QUERY:
+            raise ValueError("unknown_query")
+        values: dict[str, Any] = {str(item["name"])[1:]: item["value"] for item in parameters}
+        for row in listed_revisions(self.items.values(), **values):
+            yield row
 
     def _prune(self) -> int:
         """Drop index entries at or past their deadline (`floor` cutoff, as receipts expire).
