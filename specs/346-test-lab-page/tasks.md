@@ -47,7 +47,7 @@ combination and compare the result with today's.
 
 ## Phase 3: Documentation and proof
 
-- [ ] T003 Correct the text that calls the page a fixture in
+- [X] T003 Correct the text that calls the page a fixture in
   `docs/management-frontend.md` (page table and Test Lab section; the diagram
   stays), `docs/configuration-guide.md` and `docs/testing.md`, with their links
   (FR-001, FR-006). Say that v2 is off everywhere, that names show as "Agent" until
