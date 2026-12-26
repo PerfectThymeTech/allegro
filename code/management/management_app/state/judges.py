@@ -154,7 +154,8 @@ async def _model_name(state: Any, session: Any) -> str:
             session.session_id, session.client_token, "GET", path="/v1/status"
         )
         status = answer.json()["status"] if answer.status_code == 200 else None
-        return str(status["text"]["deployment"]) if status else ""
+        deployment = status["text"]["deployment"] if status else ""
+        return deployment if isinstance(deployment, str) else ""
     except Exception:
         return ""
 

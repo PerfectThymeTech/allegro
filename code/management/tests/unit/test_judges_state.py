@@ -366,8 +366,12 @@ def test_a_retry_after_an_unclear_answer_adds_no_second_judge(library, stored, m
     assert page.question == ""
 
 
-def test_without_a_model_name_only_a_rule_can_be_added(empty):
-    empty.status = NO_MODEL
+@pytest.mark.parametrize(
+    "status",
+    [NO_MODEL, {"status": {"text": {"deployment": None}}}, {"status": {"text": {"deployment": 7}}}],
+)
+def test_without_a_model_name_only_a_rule_can_be_added(empty, status):
+    empty.status = status
     page = empty.page(EDITOR)
     empty.follow(page, page.add_starters())
     assert empty.judges() == [] and "model" in page.trouble
