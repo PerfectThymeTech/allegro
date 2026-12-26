@@ -1,0 +1,225 @@
+# Feature Specification: Console v2 · Turn timing telemetry
+
+**Feature Branch**: `copilot/feature-console-v2-timing-telemetry`
+
+**Created**: 2026-12-26
+
+**Issue**: #125
+
+**Status**: Draft
+
+**Input**: User description: "Issue #125: [Feature]: Console v2 · Turn timing telemetry"
+
+## Context
+
+Test Lab should show where the time of a turn went. The runtime measures only
+a few timings today, writes them to its log and sends none to the console.
+Nothing measures how long a caller waits between the end of their sentence and
+the first word of the answer.
+
+This feature makes the runtime time every text and voice turn and send the
+result to the console. It has no user interface: #141 draws the values, and
+#350 stores them for charts and lists. It is part of Console v2 (#176) and
+builds on the conversation records of #118.
+
+## Scope record
+
+```sdd-scope
+{"repair": false,
+ "expected": "A client that asks for timing gets one content-free timing event per finished turn, the console passes valid events on to the browser, and the runtime logs one content-free entry per turn. Clients that do not ask see no change.",
+ "source": null,
+ "impact": {
+   "internalOnly": {"value": "no", "fact": "Clients of both conversation endpoints can receive a new event."},
+   "intentChanged": {"value": "yes", "fact": "Timing every turn and sending it to the console is new behavior."},
+   "interaction": {"value": "no", "fact": "The feature adds no screens and no visible text. #141 draws the values."},
+   "interface": {"value": "yes", "fact": "Both conversation endpoints gain a way to ask for timing and a turn.timing event, and the console passes one new message type to the browser."},
+   "data": {"value": "no", "fact": "Timing is held in memory for the running turn only. #350 covers storing it."},
+   "access": {"value": "no", "fact": "Endpoints, sign-in and permissions stay the same."},
+   "security": {"value": "yes", "fact": "The console must validate and bound an additional event that comes from the runtime."},
+   "privacy": {"value": "yes", "fact": "The event and the log entry describe a conversation, so neither may carry any of its content."},
+   "breaking": {"value": "no", "fact": "Timing is sent only on request, so existing clients keep working."},
+   "destructive": {"value": "no", "fact": "No stored data is changed or removed."},
+   "irreversible": {"value": "no", "fact": "Nothing is stored, so the feature can be removed without a migration."}}}
+```
+
+## User Scenarios & Testing *(mandatory)*
+
+Acceptance scenarios: the numbered cases under the three user stories cover text turns, voice turns, limits, compatibility and invalid events.
+
+### User Story 1 - See why a text answer was slow (Priority: P1)
+
+As an editor testing in Test Lab, I want the time of each text turn split into
+its phases, so I see whether an agent or a tool made the answer slow.
+
+**Why this priority**: It is the core outcome and works without speech.
+
+**Independent Test**: Run a text turn that hands over between two agents and
+calls a tool, asking for timing. Compare the event with the known delays of
+the test agents and the tool.
+
+**Acceptance Scenarios**:
+
+1. **Given** the client asked for timing, **When** a text turn completes,
+   **Then** the runtime sends one `turn.timing` event after the last
+   `text.delta` and before `text.completed`.
+2. **Given** that event, **Then** it holds these phases in order, each with
+   start and duration in milliseconds: message received, delegated to agents,
+   one per agent that ran with its tool calls inside, and reply streamed.
+3. **Given** the client didn't ask for timing, **When** a turn completes,
+   **Then** it gets no such event and everything else is unchanged.
+4. **Given** the console receives a timing event it can't validate, **Then**
+   it drops and logs the event, and the conversation goes on.
+
+---
+
+### User Story 2 - See how long a caller waited (Priority: P1)
+
+As an editor testing by voice, I want the time from the end of my sentence to
+the first audio of the answer, so I see whether speech or the agents caused a
+pause.
+
+**Why this priority**: Nothing measures this wait today, and it is what
+callers notice.
+
+**Independent Test**: Run voice turns against a simulated voice service with
+known delays: delegated, not delegated, interrupted, and with an unknown end
+of sentence.
+
+**Acceptance Scenarios**:
+
+1. **Given** a voice turn that was delegated to the agents, **When** its
+   answer starts, **Then** the event holds "end of turn", "agents" and "speech
+   starts", and their sum is the time from caller stops to first audio.
+2. **Given** a voice turn answered without the agents, **Then** the event
+   holds "end of turn" and "speech starts" and says it wasn't delegated.
+3. **Given** the caller speaks again before the answer starts, **Then** the
+   turn is marked `interrupted` and has no time to first audio.
+4. **Given** the end of the caller's sentence isn't known, **Then** the time
+   counts from the delegation and the turn is marked `estimated`.
+5. **Given** a filler phrase or wait remark plays before the answer, **Then**
+   it doesn't count as the first audio.
+
+---
+
+### User Story 3 - Notice a turn that is close to failing (Priority: P2)
+
+As an editor, I want to see how much of its time and step limit a turn used
+and which handovers it made, so I notice a turn that nearly failed.
+
+**Why this priority**: It explains risk, but only adds to the timing above.
+
+**Independent Test**: Run a turn with one applied and one refused handover,
+and compare the event with the configured limits.
+
+**Acceptance Scenarios**:
+
+1. **Given** any turn with an event, **Then** the event holds the agents in
+   order, the handovers with their result, the time used and allowed, and the
+   model steps used and allowed.
+2. **Given** a handover was refused, **Then** the event shows it with its
+   refusal result, and the agent that kept the turn stays in order.
+3. **Given** an operator changed the time limit for voice turns, **Then** the
+   event shows the changed limit.
+
+### Edge Cases
+
+- **Many tool calls**: the event stays within its size limit. It drops
+  detail, not the turn itself (see Assumptions).
+- **Several delegations**: a new delegation before the answer to the previous
+  one starts ends the previous turn as `interrupted`.
+- **A remark before a delegation**: speech that the voice service adds by
+  itself before it delegates isn't the answer to an undelegated turn.
+- **Undelegated turn**: it has no agents, handovers or model steps, so those
+  lists are empty and the used values are zero.
+- **Greeting, goodbye, failed turns**: open for clarification.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: The runtime MUST time every text and voice turn, whether or not
+  the client asked for timing.
+- **FR-002**: For a client that asked, the runtime MUST send exactly one
+  `turn.timing` event for each completed text turn, after the last
+  `text.delta` and before `text.completed`.
+- **FR-003**: The event of a text turn MUST hold the phases message received,
+  delegated to agents, one per agent that ran with its tool calls inside, and
+  reply streamed, in this order, each with start and duration in
+  milliseconds. Its reply time MUST run from the request to `text.completed`.
+- **FR-004**: The event of a delegated voice turn MUST hold "end of turn",
+  "agents" and "speech starts", which add up to the time from caller stops to
+  first audio.
+- **FR-005**: The event of an undelegated voice turn MUST hold "end of turn"
+  and "speech starts" and say that the turn wasn't delegated. At most one
+  event MUST be sent per voice turn.
+- **FR-006**: A turn whose answer hadn't started when the caller spoke again
+  MUST be marked `interrupted` and MUST NOT have a time to first audio.
+- **FR-007**: If the end of the caller's sentence isn't known, the time MUST
+  count from the delegation and be marked `estimated`.
+- **FR-008**: A filler phrase or wait remark MUST NOT count as the first audio
+  of the answer.
+- **FR-009**: The event MUST hold the agents in order, the handovers with
+  their result, the time used and allowed, and the model steps used and
+  allowed. Allowed values MUST be the limits in force for that turn.
+- **FR-010**: The event MUST name agents and tools only by id and MUST NOT
+  hold what was said, prompts, tool arguments or tool results.
+- **FR-011**: The event MUST have at most 32 phases and 4 KiB.
+- **FR-012**: A client that didn't ask for timing MUST NOT get the event, and
+  its other messages MUST stay unchanged. Asking for timing MUST be possible
+  on both endpoints.
+- **FR-013**: The console MUST ask for timing, pass valid events on to the
+  browser, and drop and log an event it can't validate without ending the
+  conversation. The log entry MUST NOT hold the rejected values.
+- **FR-014**: When a turn ends, the runtime MUST log one `test.turn` event with
+  the mode, whether the turn was delegated, and the durations, without
+  content.
+- **FR-015**: Measuring MUST use a clock that can't jump and values in memory,
+  and MUST NOT read or write storage or the network on the audio or streaming
+  path.
+- **FR-016**: The documentation MUST describe the event with one sequence
+  diagram for each kind of turn, describe the log event, and correct the
+  outdated ten-second budget.
+
+### Key Entities
+
+- **Turn timing**: the result for one turn: mode, delegated or not,
+  interrupted, estimated, phases, agents, handovers, and used and allowed time
+  and model steps.
+- **Phase**: a named part of a turn with start and duration. An agent phase
+  contains the tool calls of that agent.
+- **Caller stops**: the end of the last caller transcript before the
+  delegation, on the runtime's clock.
+- **First audio**: the first audible audio of the answer that the runtime
+  sends after the answer was handed to the voice service.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: In tests with known delays, every reported phase is within 50 ms
+  of the delay that was set.
+- **SC-002**: For every delegated voice turn with an answer, the phases add up
+  to the time from caller stops to first audio, within 3 ms of rounding.
+- **SC-003**: Timing adds at most 3 ms per turn and 0.1 ms per audio frame at
+  the 95th percentile, checked with the existing load test of #118.
+- **SC-004**: In the privacy test, no timing event or log entry contains any
+  of the planted caller words, prompts, tool arguments or tool results.
+- **SC-005**: Clients that don't ask for timing receive the same messages as
+  before in the existing endpoint tests.
+
+## Assumptions
+
+- A turn that exceeds 32 phases or 4 KiB keeps its totals and agents, drops
+  the latest tool calls first, and says that detail is missing.
+- The limit of #118 applies to the time that turn timing itself adds,
+  measured in the same way.
+- The caller's end of sentence comes from the transcript, so it is as exact as
+  the voice service reports it.
+- The plan picks how a client asks for timing on each endpoint.
+
+## Out of Scope
+
+- Every screen (#141).
+- Storing the values, and percentiles (#350).
+- A latency target (#149).
+- Time spent in the browser.
