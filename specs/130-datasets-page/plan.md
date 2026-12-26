@@ -33,8 +33,8 @@ source filter, total and table. The right card has the dataset's facts, actions
 and cases. Below 1180 px the right card follows the left one. An older version
 replaces the right card's content, with a read-only notice above it.
 
-Reading order: Header, filter, total, table, then the details: name, facts,
-notice, actions and cases.
+Reading order: Header, filter, total, table, then the details: read-only
+notice, name, facts, actions and cases.
 
 Accessible use: The existing keyboard table, segmented filter, fields and Radix
 dialogs. A case opens with a native disclosure button. A dialog returns focus to
