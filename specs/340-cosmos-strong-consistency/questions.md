@@ -2,10 +2,10 @@
 feature: 340-cosmos-strong-consistency
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
-# Open question: approval to implement
+# Answered question: approval to implement
 
 Analysis is clean after two passes. Implementation starts only after a person approves.
 
@@ -28,3 +28,5 @@ Why it matters: implementation starts automatically once you approve.
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, [comment from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083565556), for the design at 1338459 including Q2, Q3 and Q4. Decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply recommended options; not a personal review by him. It authorizes no merge and no Azure access.

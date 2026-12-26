@@ -1,7 +1,7 @@
 ---
 feature: 340-cosmos-strong-consistency
 issue: 340
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -57,3 +57,5 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 2 at 1338459: 0 findings; every requirement has a task; #335 still open, so evaluation_store.py is not included
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-26 — approval question Q5 posted (round 2) for design revision 1338459
+- 2026-12-26 — approved for implementation by @marvinbuss's account (https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083565556), Q5: A, for design revision 1338459 with agent decisions Q2 to Q4. Decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal review by him. No merge and no Azure access authorized.
+- 2026-12-26 — scope reassessed before implementation: issue, decision, linked authority and design at 1338459 unchanged; merging main (#319) changed no file in this scope; #335 still open
