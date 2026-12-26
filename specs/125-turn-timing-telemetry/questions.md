@@ -1,121 +1,54 @@
 ---
 feature: 125-turn-timing-telemetry
-gate: clarify
-round: 1
-status: answered
-presentation_id: P125-C1
+gate: analyze
+round: 3
+status: open
+presentation_id: P125-A3
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze pass 3
 
-Presentation ID: **P125-C1**, for the [specification](spec.md) at `4af5ca0b`.
+Presentation ID: **P125-A3**, for the [plan](plan.md) and [tasks](tasks.md) at `33a0d197`.
 
-All five questions are answered: [Q1: A, Q2: A, Q3: A, Q4: A, Q5: A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632)
-on 2026-12-26. Copilot decided this under @marvinbuss's
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
-and posted it from his account. It isn't a personal decision by him.
+One decision is open. Answer on the pull request with one comment:
+
+```text
+@copilot P125-A3 Q10: A
+```
+
+This isn't the approval to implement. That question follows once this one is
+settled. The answers of round 1 (P125-C1) are in the
+[specification](spec.md#clarifications).
+
+### Analysis scan
+
+```json
+{"revision": "33a0d197", "pass": 3, "finding_ids": ["F1"]}
+```
 
 ## Ready
 
-## Q1: Documentation diagrams
+## Q10: When the caller stopped
 
-**Question:** Should the documentation have three sequence diagrams, one each for a text turn, a delegated voice turn and an undelegated voice turn, with the phases marked in order from top to bottom? (FR-016)
+**Question:** How should the runtime work out when the caller stopped speaking in a voice turn? (FR-004, FR-007, F1)
 
-Why it matters: The diagrams are where a reader learns what each duration covers.
+Why it matters: Your issue decided this formula: time of the first audio frame plus the end of the last transcript. Measurements noted in `api/voice.py` show that the voice service's clock starts about one second early and later runs up to 3.7 s ahead. The caller would then seem to stop too late, often after the delegation. Many voice turns would show an "end of turn" near zero and be marked `estimated`. I derived this from those notes and haven't measured it on real turns.
 
-**Recommended:** Option A: It is my reading of your docs line in the issue. At a glance, a reader sees which phase covers which step.
-
-| Option | Description |
-| --- | --- |
-| A | Yes: three sequence diagrams, with interrupted and estimated turns explained in text below |
-| B | One combined diagram with branches for the three kinds of turn |
-| C | No diagram is required: a table of phases is enough |
-| Short | Provide a different short answer (5 words) |
-
-**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), three small sequence diagrams. Text below them explains interrupted and estimated turns.
-
-Depends on: none. Covers: [FR-016](spec.md#functional-requirements).
-Scope: Documentation of turn timing. Premises: The issue asks for one sequence diagram for each kind of turn. Consequences: Sets the diagram decision for the documentation.
-
-## Q2: Undelegated voice turn: the split
-
-**Question:** When a voice turn is answered without the agents, which moment ends "end of turn" and begins "speech starts"? (FR-005)
-
-Why it matters: The voice service doesn't say when it decided to answer, so the issue's two phases have no defined border here. The total is the same with every option.
-
-**Recommended:** Option A: It is the only border the runtime can measure reliably. "Speech starts" will be close to zero, because the wait inside the voice service can't be split.
+**Recommended:** Option A: It keeps your definition of caller stops and needs no new data. It only avoids the clock error that your issue's formula would bring in.
 
 | Option | Description |
 | --- | --- |
-| A | The runtime receives the first audible audio of the answer from the voice service |
-| B | The runtime receives the first transcript text of the answer, which may arrive before or after the audio |
-| C | No border: show the whole wait as "end of turn" and "speech starts" as zero |
-| Short | Provide a different short answer (5 words) |
+| A | From the voice service's own timeline, placed on the runtime's clock by the message that arrived with the least delay |
+| B | As written in the issue: first audio frame plus the end of the transcript |
+| C | The moment the caller's last words arrive at the runtime |
+| Short | Provide a different short answer (10 words) |
 
-**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), the first audible audio of the answer that the runtime receives from the voice service.
+- **A** can still show too short a wait for an undelegated turn before the first delegation. The documentation will say so. It assumes that a delegation arrives soon after the moment it refers to.
+- **B** is the simplest, but has the error described above.
+- **C** is up to about 3 s late, because words arrive late.
 
-Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
-Scope: Voice turns answered without the agents. Premises: The runtime sees no signal for the moment the voice service decides to answer. Consequences: Changes how the wait is divided, not its total.
-
-## Q3: Undelegated voice turn: when it is final
-
-**Question:** When should the runtime treat a voice turn as answered without the agents and send its event? (FR-005)
-
-Why it matters: The voice service may speak a short remark first and delegate afterwards. An event sent too early would label that turn wrongly.
-
-**Recommended:** Option A: The label is then always right. The cost is that Test Lab shows this turn's timing only when the next one begins.
-
-| Option | Description |
-| --- | --- |
-| A | When the caller speaks again or the test ends |
-| B | When the answer has been silent for two seconds: faster, but a late delegation makes it wrong |
-| C | At the first audio of the answer: immediate, but remarks before a delegation are often counted as answers |
-| Short | Provide a different short answer (5 words) |
-
-**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), when the caller speaks again or the test ends.
-
-Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
-Scope: Voice turns answered without the agents. Premises: At most one event is sent per turn; A remark can come before a delegation. Consequences: Decides how soon and how reliably the console shows an undelegated turn.
-
-## Q4: Greeting and goodbye
-
-**Question:** Should the greeting at the start and the goodbye at the end count as turns, with a timing event and a log entry? (FR-001, FR-002, FR-014)
-
-Why it matters: They come from agents too, but the caller didn't ask anything, so there is no wait to measure.
-
-**Recommended:** Option A: Counting them would mix start-up time into the answer times that #350 stores.
-
-| Option | Description |
-| --- | --- |
-| A | No: neither gets an event or a log entry |
-| B | Log entry only, marked as greeting or goodbye |
-| C | Yes: both, marked as greeting or goodbye |
-| Short | Provide a different short answer (5 words) |
-
-**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), neither the greeting nor the goodbye gets an event or a log entry.
-
-Depends on: none. Covers: [FR-001, FR-002, FR-014](spec.md#functional-requirements).
-Scope: Greeting and goodbye in text and voice. Premises: The greeting and the goodbye are written without a question from the caller. Consequences: Decides which answers count in later statistics.
-
-## Q5: Failed turns
-
-**Question:** What should happen when a turn fails, runs out of time or loses its client before the answer? (FR-002, FR-014)
-
-Why it matters: The issue defines the event for completed and interrupted turns only. #141 expects a failed turn to have no timing.
-
-**Recommended:** Option A: It matches #141, and operators still see how long a failed turn ran.
-
-| Option | Description |
-| --- | --- |
-| A | No event to the client, but a log entry with the result "failed" and the durations so far |
-| B | Neither an event nor a log entry |
-| C | Both, marked as failed (#141 would have to change) |
-| Short | Provide a different short answer (5 words) |
-
-**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), no event, but a log entry with the result "failed" and the durations so far.
-
-Depends on: none. Covers: [FR-002, FR-014](spec.md#functional-requirements).
-Scope: Turns that end without an answer and weren't interrupted by the caller. Premises: #141 shows no timing for a failed turn. Consequences: Decides whether failed turns are visible in the console, the log or neither.
+Depends on: none. Covers: [FR-004, FR-007](spec.md#functional-requirements); F1 (HIGH), [research R5](research.md#r5-when-the-caller-stopped).
+Scope: Voice turns, delegated and undelegated. Premises: The issue decided the mapping that observed_speech uses; Measurements recorded in api/voice.py show that this clock starts about one second early and runs ahead; Transcripts and delegations carry positions on the same voice-service timeline. Consequences: Decides how exact the voice waits are and how many turns are marked estimated.
 
 ## Blocked
 
@@ -123,7 +56,8 @@ None.
 
 ## Settled
 
-None.
+None in this pass. Agent decisions Q6 to Q9 and Q11 to Q14 are in the
+[ledger](gates.md) and will be listed again in the approval question.
 
 ## Presentation record
 
@@ -132,172 +66,57 @@ Agents use this frozen record to match replies. You don't need to read it.
 ```json
 {
  "presentation": {
-  "gate": "clarify",
-  "revision": "4af5ca0b",
-  "presentation_id": "P125-C1",
+  "gate": "analyze",
+  "revision": "33a0d197",
+  "presentation_id": "P125-A3",
   "ready_ids": [
-   "Q1",
-   "Q2",
-   "Q3",
-   "Q4",
-   "Q5"
+   "Q10"
   ],
-  "prior_ids": []
+  "prior_ids": [
+   "P125-C1"
+  ]
  },
  "choices": [
   {
    "feature": "125-turn-timing-telemetry",
-   "id": "Q1",
-   "question": "Should the documentation have three sequence diagrams, one each for a text turn, a delegated voice turn and an undelegated voice turn, with the phases marked in order from top to bottom?",
-   "decision": "documentation-diagrams",
-   "scope": "Documentation of turn timing",
+   "id": "Q10",
+   "question": "How should the runtime work out when the caller stopped speaking in a voice turn?",
+   "decision": "caller-stops-mapping",
+   "scope": "Voice turns, delegated and undelegated",
    "premises": [
-    "The issue asks for one sequence diagram for each kind of turn"
+    "The issue decided the mapping that observed_speech uses",
+    "Measurements recorded in api/voice.py show that this clock starts about one second early and runs ahead",
+    "Transcripts and delegations carry positions on the same voice-service timeline"
    ],
-   "consequences": "Sets the diagram decision for the documentation",
+   "consequences": "Decides how exact the voice waits are and how many turns are marked estimated",
    "prerequisites": [],
    "options": {
-    "A": "Yes: three sequence diagrams, with interrupted and estimated turns explained in text below",
-    "B": "One combined diagram with branches for the three kinds of turn",
-    "C": "No diagram is required: a table of phases is enough",
-    "Short": "Provide a different short answer (5 words)"
+    "A": "From the voice service's own timeline, placed on the runtime's clock by the message that arrived with the least delay",
+    "B": "As written in the issue: first audio frame plus the end of the transcript",
+    "C": "The moment the caller's last words arrive at the runtime",
+    "Short": "Provide a different short answer (10 words)"
    },
    "recommendation": "A",
-   "rationale": "It is my reading of your docs line in the issue. At a glance, a reader sees which phase covers which step.",
+   "rationale": "It keeps your definition of caller stops and needs no new data. It only avoids the clock error that your issue's formula would bring in.",
    "requirements": [
     "spec.md#functional-requirements"
    ],
-   "findings": [],
+   "findings": [
+    {
+     "revision": "33a0d197",
+     "pass": 3,
+     "id": "F1",
+     "severity": "HIGH",
+     "location": "research.md R5; spec.md FR-004, FR-007, Key Entities",
+     "summary": "The issue's mapping of caller stops is late by the recorded clock drift, so many voice turns would only be estimated.",
+     "source": "research.md#r5-when-the-caller-stopped"
+    }
+   ],
    "evidence": [],
    "presented": {
-    "gate": "clarify",
-    "revision": "4af5ca0b",
-    "presentation_id": "P125-C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "125-turn-timing-telemetry",
-   "id": "Q2",
-   "question": "When a voice turn is answered without the agents, which moment ends \"end of turn\" and begins \"speech starts\"?",
-   "decision": "undelegated-phase-border",
-   "scope": "Voice turns answered without the agents",
-   "premises": [
-    "The runtime sees no signal for the moment the voice service decides to answer"
-   ],
-   "consequences": "Changes how the wait is divided, not its total",
-   "prerequisites": [],
-   "options": {
-    "A": "The runtime receives the first audible audio of the answer from the voice service",
-    "B": "The runtime receives the first transcript text of the answer, which may arrive before or after the audio",
-    "C": "No border: show the whole wait as \"end of turn\" and \"speech starts\" as zero",
-    "Short": "Provide a different short answer (5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "It is the only border the runtime can measure reliably. \"Speech starts\" will be close to zero, because the wait inside the voice service can't be split.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "4af5ca0b",
-    "presentation_id": "P125-C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "125-turn-timing-telemetry",
-   "id": "Q3",
-   "question": "When should the runtime treat a voice turn as answered without the agents and send its event?",
-   "decision": "undelegated-final",
-   "scope": "Voice turns answered without the agents",
-   "premises": [
-    "At most one event is sent per turn",
-    "A remark can come before a delegation"
-   ],
-   "consequences": "Decides how soon and how reliably the console shows an undelegated turn",
-   "prerequisites": [],
-   "options": {
-    "A": "When the caller speaks again or the test ends",
-    "B": "When the answer has been silent for two seconds: faster, but a late delegation makes it wrong",
-    "C": "At the first audio of the answer: immediate, but remarks before a delegation are often counted as answers",
-    "Short": "Provide a different short answer (5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "The label is then always right. The cost is that Test Lab shows this turn's timing only when the next one begins.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "4af5ca0b",
-    "presentation_id": "P125-C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "125-turn-timing-telemetry",
-   "id": "Q4",
-   "question": "Should the greeting at the start and the goodbye at the end count as turns, with a timing event and a log entry?",
-   "decision": "greeting-goodbye",
-   "scope": "Greeting and goodbye in text and voice",
-   "premises": [
-    "The greeting and the goodbye are written without a question from the caller"
-   ],
-   "consequences": "Decides which answers count in later statistics",
-   "prerequisites": [],
-   "options": {
-    "A": "No: neither gets an event or a log entry",
-    "B": "Log entry only, marked as greeting or goodbye",
-    "C": "Yes: both, marked as greeting or goodbye",
-    "Short": "Provide a different short answer (5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "Counting them would mix start-up time into the answer times that #350 stores.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "4af5ca0b",
-    "presentation_id": "P125-C1",
-    "status": "ready"
-   }
-  },
-  {
-   "feature": "125-turn-timing-telemetry",
-   "id": "Q5",
-   "question": "What should happen when a turn fails, runs out of time or loses its client before the answer?",
-   "decision": "failed-turns",
-   "scope": "Turns that end without an answer and weren't interrupted by the caller",
-   "premises": [
-    "#141 shows no timing for a failed turn"
-   ],
-   "consequences": "Decides whether failed turns are visible in the console, the log or neither",
-   "prerequisites": [],
-   "options": {
-    "A": "No event to the client, but a log entry with the result \"failed\" and the durations so far",
-    "B": "Neither an event nor a log entry",
-    "C": "Both, marked as failed (#141 would have to change)",
-    "Short": "Provide a different short answer (5 words)"
-   },
-   "recommendation": "A",
-   "rationale": "It matches #141, and operators still see how long a failed turn ran.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [],
-   "evidence": [],
-   "presented": {
-    "gate": "clarify",
-    "revision": "4af5ca0b",
-    "presentation_id": "P125-C1",
+    "gate": "analyze",
+    "revision": "33a0d197",
+    "presentation_id": "P125-A3",
     "status": "ready"
    }
   }

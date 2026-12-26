@@ -1,13 +1,13 @@
 ---
 feature: 125-turn-timing-telemetry
 issue: 125
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q13 (F4, LOW): T003 and T005 state that handovers and limits follow in T008. Each push then says what its event holds.
 - 2026-12-26 — analyze pass 2 at 7c5c55a: F1 HIGH still open, F5 LOW new. F2 to F4 are fixed. 16/16 FR and 6/6 SC map to 12 tasks.
 - 2026-12-26 — agent decision Q14 (F5, LOW): caller words with neither an answer nor a delegation aren't a turn, so they get no log entry. The spec's assumption already says so.
+- 2026-12-26 — analyze pass 3 at 33a0d197: only F1 HIGH is open. No new findings. Handover targets in the event are always configured agent ids, never text from the model.
+- 2026-12-26 — asked Q10 (F1, HIGH) as P125-A3. The approval question follows separately once Q10 is settled.
