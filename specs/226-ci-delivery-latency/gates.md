@@ -11,8 +11,8 @@ analyze_passes: 12
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 3
 converge_gap_passes: 0
 review_rounds: 15
@@ -323,3 +323,5 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-26 — Analyze pass 12 on 63c33d53: no findings. All 20 requirements and 7 success criteria map to tasks, task phases are within the size limits, and spec, plan, data model, contract and tasks agree with constitution 8.0.0.
 - 2026-12-26 — analyze passed after 12 pass(es); waiting for approval
 - 2026-12-26 — approved for implementation by @marvinbuss: Q13:A at 63c33d53d8d59e65464920767fd2c2c0457a7ede in PR comment 8080896572. Decided by the Copilot app under his standing instruction (issue 176, comment 8077649685) and posted from his account, not a new personal review. Renews his own Q8, Q10 and Q12 deferrals for the reworded text. Both #232 proofs stay required before first activation.
+- 2026-12-26 — Scope comparison before completing implementation: issue #226, Q13 and the approved design at 63c33d53 against the full diff to main. Spec, plan, data model, contract, quickstart and tasks are unchanged since that revision; only the ledger and answer changed. All 31 tasks are ticked. The diff adds four offline modules, their tests and fixtures and the docs/testing.md section; no workflow, shared asset, permission or live operation changed. No escalation.
+- 2026-12-26 — implementation complete
