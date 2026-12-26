@@ -183,6 +183,11 @@ def add_menu() -> rx.Component:
             rx.dropdown_menu.content(
                 rx.foreach(StudioMenuState.add_entries, _entry),
                 align="end",
+                # The menu ends its closing animation after the dialog has opened. Focusing the
+                # button then would make the dialog select the text that is typed already.
+                on_close_auto_focus=rx.cond(
+                    StudioMenuState.adding != "", rx.prevent_default, rx.noop()
+                ),
             ),
         ),
     )

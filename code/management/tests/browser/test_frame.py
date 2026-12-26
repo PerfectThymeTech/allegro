@@ -418,7 +418,7 @@ def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, 
     try:
         page.get_by_role("button", name="Outline", exact=True).click()
         draft_outline(page, "alpha").click()
-        page.get_by_role("group", name="Community alpha", exact=True).get_by_label(
+        page.get_by_role("tabpanel", name="Settings", exact=True).get_by_label(
             "Name", exact=True
         ).fill("Studio draft")
         expect(page.get_by_test_id("editor-status")).to_have_text("Unsaved")

@@ -41,9 +41,12 @@ def test_editors_still_publish_separately(browser: Browser, editor_host_factory,
             if display:
                 page.get_by_role("button", name="Outline", exact=True).click()
             draft_outline(page, "alpha").click()
-            page.get_by_role("group", name="Community alpha", exact=True).get_by_label(
-                "Name", exact=True
-            ).fill("Edited alpha")
+            settings = (
+                page.get_by_role("tabpanel", name="Settings", exact=True)
+                if display
+                else page.get_by_role("group", name="Community alpha", exact=True)
+            )
+            settings.get_by_label("Name", exact=True).fill("Edited alpha")
             expect(page.get_by_test_id("editor-status")).to_have_text("Unsaved")
             expect(personal).to_have_count(0)
             publish(page)
