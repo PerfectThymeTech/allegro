@@ -3,18 +3,17 @@ feature: 141-test-lab-turn-trace
 gate: analyze
 round: 2
 status: open
-presentation_id: P141-A2
 ---
 
 # Implementation approval: #141
 
 Two decisions. Answer both in one pull request comment, for example
-`@copilot P141-A2 Q9: approve, Q10: A`. Implementation starts once Q9 is approved
+`@copilot Q9: approve, Q10: A`. Implementation starts once Q9 is approved
 and Q10 is A.
 
 ## Q9: Implementation approval
 
-**Question:** Do you approve the spec, plan, and tasks at `5f73cab7` for implementation? Approving also confirms these agent decisions: Q5: a text turn counts as ended without timing when its reply is complete, and timing that still arrives later is shown, because two messages can wait at once; Q6: when the caller interrupts, the new words start a new message, and a voice event without a waiting turn is ignored, so no turn gets the timing of another; Q7: the two docs that call the Trace tab empty are corrected in the task that fills it, because one had no task; Q8: the conversation endpoints doc stays as it is, because nothing in it becomes wrong. Separate question Q10: does @marvinbuss himself defer the two independent design reviews (security and privacy; management page owner) to #299? Approving Q9 does not answer Q10. Answer both, for example "P141-A2 Q9: approve, Q10: A".
+**Question:** Do you approve the spec, plan, and tasks at `5f73cab7` for implementation? Approving also confirms these agent decisions: Q5: a text turn counts as ended without timing when its reply is complete, and timing that still arrives later is shown, because two messages can wait at once; Q6: when the caller interrupts, the new words start a new message, and a voice event without a waiting turn is ignored, so no turn gets the timing of another; Q7: the two docs that call the Trace tab empty are corrected in the task that fills it, because one had no task; Q8: the conversation endpoints doc stays as it is, because nothing in it becomes wrong. Separate question Q10: does @marvinbuss himself defer the two independent design reviews (security and privacy; management page owner) to #299? Approving Q9 does not answer Q10. Answer both, for example "Q9: approve, Q10: A".
 
 **Recommended:** A, approve. The analysis has nothing open, and the work is five tasks.
 

@@ -59,4 +59,4 @@ as a person's answer or approval.
 - 2026-12-26 — tasks done again: T001 and T002 already cover Q5 and Q6; T004 and T005 changed for Q7 and Q8
 - 2026-12-26 — analyze pass 2 at 5f73cab7: no findings; all 13 requirements have tasks, no evidence missing, size within limits
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
-- 2026-12-26 — approval question posted at 5f73cab7 (P141-A2: Q9 approval, Q10 review deferral)
+- 2026-12-26 — approval question posted at 5f73cab7 (Q9 approval, Q10 review deferral)
