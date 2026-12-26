@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -102,3 +102,5 @@ on the human's behalf.
 - 2026-12-26 — scope reassessment before T008: issue #150, the approved design (cb22bc7) and the diff against main are unchanged in scope; T008 changes only the lookup in two existing browser tests, or the application if a test then finds a real defect
 - 2026-12-26 — implement session: T008–T008 (Phase 6: Convergence)
 - 2026-12-26 — T008 done: with v2, both journeys now find the community's Name field in the tab Settings; the legacy variant keeps its lookup and no assertion changed. Both tests pass (3 variants). Their first attempt failed before reaching the app because downloading Bun returned HTTP 503. No problem in the app showed up after the lookup. The full management suite then passed once, alone, on code/management tree 705f2aa1523f955a2c61ac277299ce2ab18c8e94 (16 min). ci.py check, frontend and e2e pass. The backend part of ci.py test was not run in this session: @marvinbuss said it is not needed because this branch changes no backend file (comment 8092187203)
+- 2026-12-26 — scope reassessment (implementation end): compared issue #150, comments 8085370562, 8088025541 and 8092187203, the approved design at cb22bc7 and the whole diff including T008 and the merge of main (#371: one backend load test and docs/capacity.md); scope and obligations are unchanged. #351 is still open, so the community's Add an agent form stays in Settings
+- 2026-12-26 — implementation complete
