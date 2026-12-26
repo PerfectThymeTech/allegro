@@ -3,6 +3,8 @@
 import asyncio
 import base64
 import hashlib
+import json
+import struct
 import time
 
 import pytest
@@ -10,10 +12,22 @@ import pytest
 from tests.contract.test_text_endpoint import PATH, WORKLOAD
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
-from tests.contract.test_voice_endpoint import provider_event, release_model, wait_for
+from tests.contract.test_voice_endpoint import (
+    general_commentary,
+    provider_event,
+    release_model,
+    wait_for,
+)
 from tests.doubles import parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
-from tests.integration.test_voice_session_end import forwarded, start
+from tests.integration.test_voice_session_end import (
+    GOODBYE,
+    forwarded,
+    said,
+    settle,
+    start,
+    to_idle_limit,
+)
 from tests.integration.test_voice_wait_feedback import ANSWER, commentary
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
@@ -221,6 +235,16 @@ def answered(endpoint, provider, delegation_id, text=ANSWER):
     time.sleep(0.1)
 
 
+def played(browser):
+    """Play one frame, so that the runtime knows the caller heard it; return what came before."""
+    events = []
+    while (frame := browser.socket.receive()).get("bytes") is None:
+        events.append(json.loads(frame["text"]))
+    _protocol, generation, sequence = struct.unpack(">BII", frame["bytes"][:9])
+    browser.command({"type": "audio.played", "generation": generation, "audioSequence": sequence})
+    return events
+
+
 def voice_test(endpoint, scenario, *, asked=True):
     """Run one voice test; return what the client received and the logged turns."""
     endpoint.controls.update(clarity=True, stream_block=True)
@@ -230,9 +254,9 @@ def voice_test(endpoint, scenario, *, asked=True):
         endpoint.controls["prepare"] = False
         browser.capture()
         wait_for(lambda: forwarded(provider) == 1)
-        scenario(browser, provider)
+        events = scenario(browser, provider) or []
         browser.command({"type": "stop"})
-        events = browser.until_ended()
+        events += browser.until_ended()
         while events[-1]["type"] == "error":
             assert events[-1]["cleanupStatus"] == "active", events
             events += browser.until_ended()
@@ -362,3 +386,104 @@ def test_a_failed_voice_turn_is_logged_and_sends_no_event(voice_endpoint):
     assert [(entry["outcome"], entry["reason_code"]) for entry in entries] == [
         ("failure", "failed")
     ]
+
+
+def reply(endpoint, start_ms, end_ms):
+    """The caller says one sentence, and the voice service answers it itself 0.3 s later."""
+    words(endpoint, start_ms, end_ms)
+    time.sleep(0.3)
+    sound(endpoint)
+    time.sleep(0.1)
+
+
+@pytest.mark.parametrize("ending", ["next words", "stop", "goodbye"])
+def test_an_undelegated_voice_turn_is_sent_when_it_is_final(voice_endpoint, admission_case, ending):
+    endpoint = voice_endpoint
+    endpoint.controls["goodbye"] = GOODBYE
+
+    def scenario(browser, provider):
+        release_model(endpoint)
+        settle(endpoint)
+        reply(endpoint, 0, 1000)
+        # The last words of the same sentence arrive after the answer started.
+        words(endpoint, 1000, 1100)
+        time.sleep(0.1)
+        assert not turns(endpoint.client.app.state.telemetry)
+        if ending == "next words":
+            words(endpoint, 1400, 1450)
+            wait_for(lambda: turns(endpoint.client.app.state.telemetry))
+        if ending == "goodbye":
+            events = played(browser)
+            time.sleep(0.6)
+            to_idle_limit(endpoint, admission_case[3])
+            wait_for(lambda: said(provider, GOODBYE))
+            assert turns(endpoint.client.app.state.telemetry)
+            sound(endpoint)
+            return events + played(browser)
+
+    events, entries = voice_test(endpoint, scenario)
+    # Neither the greeting, the goodbye nor words without an answer count as a turn.
+    (timing,), (entry,) = timings(events), entries
+    end_of_turn, speech_starts = main_phases(timing)
+    assert [phase["kind"] for phase in timing["phases"]] == ["end_of_turn", "speech_starts"]
+    assert near(end_of_turn, 0, 200) and speech_starts["durationMs"] <= 50
+    assert not (timing["delegated"] or timing["interrupted"] or timing["estimated"])
+    assert (entry["reason_code"], entry["delegated"]) == ("completed", "false")
+    order = [event.get("fragment", event["type"]) for event in events]
+    following = "Synthetic words 1450 " if ending == "next words" else "ended"
+    assert order.index("turn.timing") < order.index(following)
+
+
+def test_an_undelegated_voice_turn_never_shows_a_negative_wait(voice_endpoint):
+    endpoint = voice_endpoint
+
+    def scenario(browser, provider):
+        reply(endpoint, 0, 1000)
+        words(endpoint, 1000, 1700)
+
+    events, entries = voice_test(endpoint, scenario)
+    (timing,) = timings(events)
+    assert timing["estimated"] and main_phases(timing)[0]["durationMs"] == 0
+    assert [entry["estimated"] for entry in entries] == ["true"]
+
+
+def test_a_remark_before_a_delegation_is_not_the_answer(voice_endpoint):
+    endpoint = voice_endpoint
+
+    def scenario(browser, provider):
+        reply(endpoint, 0, 1000)
+        delegate(endpoint, "delegation-1", 1300)
+        answered(endpoint, provider, "delegation-1")
+
+    events, entries = voice_test(endpoint, scenario)
+    (timing,) = timings(events)
+    assert timing["delegated"] and timing["totalMs"] >= 650
+    assert [entry["delegated"] for entry in entries] == ["true"]
+
+
+def test_an_undelegated_turn_whose_client_left_is_only_logged(voice_endpoint):
+    endpoint = voice_endpoint
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket, settings={"turnTiming": True})
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        reply(endpoint, 0, 1000)
+        socket.close()
+        wait_for(lambda: turns(endpoint.client.app.state.telemetry))
+    (entry,) = turns(endpoint.client.app.state.telemetry)
+    assert (entry["outcome"], entry["reason_code"]) == ("success", "completed")
+
+
+def test_a_greeting_and_words_without_an_answer_are_no_turns(voice_endpoint):
+    endpoint = voice_endpoint
+    endpoint.controls["greeting"] = "Hello, how can I help you?"
+
+    def scenario(browser, provider):
+        wait_for(lambda: general_commentary(provider))
+        sound(endpoint)
+        time.sleep(0.3)
+        words(endpoint, 900, 1000)
+        time.sleep(0.1)
+
+    events, entries = voice_test(endpoint, scenario)
+    assert not timings(events) and not entries

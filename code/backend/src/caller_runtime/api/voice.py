@@ -611,7 +611,10 @@ class VoiceWire:
                 if self.session is None:
                     raise PermissionError("conversation_not_ready")
                 kind = json.loads(raw)["type"] if isinstance(raw, str) else None
-                terminal = kind in {"error", "ended"}
+                # The timing of the last turn goes out between the fence of a stop and `ended`.
+                terminal = kind in {"error", "ended"} or (
+                    kind == "turn.timing" and self.session.ended
+                )
                 if self.session.ended and not terminal:
                     continue
                 if not terminal:
@@ -931,6 +934,9 @@ def create_router(
             def stop_caller_audio() -> None:
                 nonlocal closing
                 closing = True
+                # The last turn ends before the goodbye.
+                session.timing.finish()
+                greeters.add(asyncio.create_task(session.send_timing(wire.emit)))
 
             async def ender() -> EndRecord:
                 """Say goodbye and end when the service must end the call (R9)."""
@@ -1295,6 +1301,8 @@ def create_router(
                     if message["type"] == "stop":
                         if observer:
                             observer.facts(working=session.working)
+                        session.timing.finish()
+                        await session.send_timing(wire.emit)
                         terminate_local()
                         return
                     if message["type"] == "ping":
