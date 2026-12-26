@@ -61,9 +61,9 @@ async def _read(page: Any, *, announce: bool) -> None:
             page.error = ""
             page.conversations = _shown(found["conversations"], comparison)
             page.resolved = _shown(found["resolved"], comparison)
-            if announce:
-                said = (_said(label, page.conversations), _said(RESOLVED, page.resolved))
-                page.announcement = " ".join(said)
+            said = (_said(label, page.conversations), _said(RESOLVED, page.resolved))
+            # A silent refresh drops the text, which would name outdated figures.
+            page.announcement = " ".join(said) if announce else ""
         page.seconds, page.loading = seconds, False
 
 

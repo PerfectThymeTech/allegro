@@ -112,7 +112,7 @@ def test_an_automatic_refresh_keeps_the_figures_and_announces_nothing(reader):
         reader.answer("24h", result("24h", 12, 42))
         await refresh
         assert (page.shown(), page.seconds) == (("12", "75%", "", False), 42)
-        assert page.announcement == said
+        assert page.announcement == ""
         reader.answers.clear()
         reader.answer("24h", KpisUnavailable())
         await OverviewKpiState.refresh.fn(page)

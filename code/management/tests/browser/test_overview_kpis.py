@@ -93,12 +93,12 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         page.get_by_role("link", name=re.compile("^Overview")).press("Enter")
         expect(hour).to_contain_text("vs. previous hour")
 
-        # A visible page refreshes without a word, a hidden one waits until it is visible.
-        said, before = announced.inner_text(), reads()
+        # A visible page refreshes silently and drops the old text, a hidden one waits.
+        before = reads()
         fixture_call(host, "/_test/overview-kpis", passed=60)
         page.clock.fast_forward(61_000)
         expect_reads(before + 2)
-        assert announced.inner_text() == said
+        expect(announced).to_have_count(0)
         page.evaluate(HIDDEN, True)
         fixture_call(host, "/_test/overview-kpis", passed=60)
         page.clock.fast_forward(61_000)
