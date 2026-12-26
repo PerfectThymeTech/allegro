@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -108,3 +108,6 @@ on the human's behalf.
 - 2026-12-26 — T006 done: test_a_lost_connection_keeps_the_pages_and_offers_retry failed first in two forms: without an earlier load the dialog stayed on 'Loading results' without Retry, and after an earlier load it showed the old agents as current. It passes now, with all of tests/browser/test_command_palette.py and tests/unit/test_command_palette.py (20 cases) and ci.py check. The dialog waits 12 seconds, 2 more than READ_SECONDS. CommandPaletteState gained the number of the last answered load, so the dialog tells a new answer from an old one; it holds no user data. When a late answer removes the focused Retry, the focus goes to the search field. Checked once by hand-written variant: Retry pressed while the connection is still lost loads again and offers Retry again
 - 2026-12-26 — scope compared before T007: issue #134, the approval and the design at b8824810 match the current artifacts and the full diff including T006; T007 stays within FR-005 and FR-006 with no new impact
 - 2026-12-26 — T007 check and fix in place, task still open: the new check in test_a_failed_read_keeps_the_pages_and_offers_retry failed first (Retry from the earlier failure was shown while the reopened dialog loaded) and passes now, ten runs in a row with ci.py check running beside them. The fix is in the T006 commit, because both tasks change the same waiting logic: an earlier answer is hidden until the new load has answered. tests/browser/test_command_palette.py and tests/unit/test_command_palette.py pass (20 cases). data-model.md and docs/testing.md follow the change. T007 stays open until the full management suite passes; it was still running at this entry
+- 2026-12-26 — T007 done: the full management suite passed (started 08:38 on a copy of the T007 code, before its commit; the test file's timestamp is a minute later with the same content, so its 20 palette cases ran again on the commit and passed). ci.py check passes on the commit
+- 2026-12-26 — scope compared after T007: issue #134, the approval and the design at b8824810 match the current artifacts and the full diff against main, which has no new commits; no new permission, route, stored data or dependency
+- 2026-12-26 — implementation complete: T001-T007
