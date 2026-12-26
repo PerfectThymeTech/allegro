@@ -7,7 +7,7 @@ leaves every check green. Paths are under `code/management/` unless they start w
 
 ## Phase 1: US1 and US2 — Conversations, resolved share and time range (P2)
 
-- [ ] T001 [US1] Add `management_app/services/overview_kpis.py` with the periods, the
+- [X] T001 [US1] Add `management_app/services/overview_kpis.py` with the periods, the
   accepted answers, the figures and the shared reader per [data-model.md](data-model.md)
   (FR-002 to FR-006, FR-008 to FR-010, FR-012), and compose the reader for v2 in
   `management_app/composition.py`. Make the role check in

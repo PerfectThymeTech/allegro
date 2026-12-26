@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,4 @@ on the human's behalf.
 - 2026-12-26 — constitution X exception approved with it: the independent security review of the new access for editors and testers is deferred to 297, where it is listed, and must be finished before v2 is first switched on or used live; decided by Copilot under the same standing instruction, not a personal decision of the maintainer
 - 2026-12-26 — scope compared before implementation: issue 148, the approved design and the diff are unchanged, main has no new commits; the reply asks that other uses of Interval keep refreshing or a test shows it, which fits T003
 - 2026-12-26 — implement session: T001-T003 (Phase 1)
+- 2026-12-26 — T001 done: 39 new cases and the management quick tests pass after the new cases failed on the missing module. The backend half of the quick check was still running at commit time; T001 changes no backend file.

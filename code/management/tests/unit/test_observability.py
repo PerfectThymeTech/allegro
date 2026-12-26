@@ -322,6 +322,7 @@ UI_SAMPLES = [
         {"outcome": "refused", "rule": "entry_agent", "item_kind": "agent"},
     ),
     ("status.check", {"outcome": "success", "text": "reachable", "voice": "unreachable"}),
+    ("overview.kpis", {"range": "7d", "outcome": "failure", "duration": "over_5s"}),
 ]
 ENVELOPE = {
     "timestamp",

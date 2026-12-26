@@ -146,6 +146,11 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
         "text": REACHABILITY,
         "voice": REACHABILITY,
     },
+    "overview.kpis": {
+        "range": frozenset({"1h", "24h", "7d"}),
+        "outcome": frozenset({"success", "failure"}),
+        "duration": frozenset({"under_1s", "1s_to_5s", "over_5s"}),
+    },
 }
 VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "DELETE", "WEBSOCKET"}),
