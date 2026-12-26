@@ -2,9 +2,9 @@
 feature: 329-voice-stop-race
 issue: 329
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 0
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -42,3 +42,6 @@ on the human's behalf.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-26 — clarify passed after 0 round(s): the issue and the voice session contract settle every choice. A stop also wins over a goodbye that ends at the same moment, because the issue says always.
+- 2026-12-26 — plan created: a cleanly finished reader (a handled stop) decides the result before the goodbye and any failure; every other order is unchanged. Scratch copy: the planned regression failed on the current code and passed with the change.
