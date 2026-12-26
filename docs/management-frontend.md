@@ -566,6 +566,8 @@ discarding unpublished edits. **Changed** marks a setting whose value
 differs from the live revision, and the section that holds it. A refused publication opens the
 first section with an error. Voice shows the catalog as cards with a language filter, which never
 changes the chosen voice, and explains what each model receives in a voice turn.
+Text explains how a text turn is built: platform rules, global prompt, agent prompt and text
+addition, in that order, and whether each is edited on this page or in Studio.
 
 Service shows the same **Service health** card as [Overview](#overview), and below each row
 every detail of the Status page: service host, region, deployment, last check, last call and, while

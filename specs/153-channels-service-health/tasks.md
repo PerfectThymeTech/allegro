@@ -16,7 +16,7 @@ the PR, never here. Merge `main` before T001 and before the last push.
 
 ## Phase 3: US3 — understand how a text turn is built (P2)
 
-- [ ] T003 [US3] Explain how a text turn is built (FR-006, FR-008). First change `test_only_voice_explains_the_order_of_the_instruction_layers` in `code/management/tests/browser/test_channels_page.py` to expect the text explainer with its four parts in order and where each is edited, and none in Handovers and Service. Then add the card to `code/management/management_app/pages/channels.py` from the parts Voice uses, in the same column and stacking rule. Update the Channels text in `docs/management-frontend.md`.
+- [X] T003 [US3] Explain how a text turn is built (FR-006, FR-008). First change `test_only_voice_explains_the_order_of_the_instruction_layers` in `code/management/tests/browser/test_channels_page.py` to expect the text explainer with its four parts in order and where each is edited, and none in Handovers and Service. Then add the card to `code/management/management_app/pages/channels.py` from the parts Voice uses, in the same column and stacking rule. Update the Channels text in `docs/management-frontend.md`.
   Check: `pytest tests/browser/test_channels_page.py` (quickstart 2) and `ci.py check` (quickstart 3) pass.
 
 ## Dependencies

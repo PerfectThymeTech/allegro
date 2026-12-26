@@ -60,3 +60,5 @@ on the human's behalf.
 - 2026-12-26 — T001: eight browser tests failed first because Service had no health card; then test_channels_page, test_overview and test_settings_page passed (29), the last two unchanged; ci.py check passed (1931)
 - 2026-12-26 — scope check before T002: issue, approved design and diff agree; the v2 page lists in test_session_profile, test_live_composition and test_live_tester_access also change with FR-005, no new impact
 - 2026-12-26 — T002: v2 registry, session, return and /status browser tests failed first because Status was still a v2 page; then test_frame and test_status_page passed (43) and unit, contract and live composition tests passed (2811)
+- 2026-12-26 — scope check before T003: issue, approved design and diff agree; no new impact
+- 2026-12-26 — T003: the explainer test failed first because Text had no explainer; then test_channels_page passed (14) and ci.py check passed (1931); screenshots of Text in both themes at three widths viewed

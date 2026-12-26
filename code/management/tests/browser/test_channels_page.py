@@ -145,7 +145,7 @@ def test_voice_cards_filter_by_language_and_mark_changes(channels: Page) -> None
     expect(changes(page)).to_have_count(0)
 
 
-def test_only_voice_explains_the_order_of_the_instruction_layers(channels: Page) -> None:
+def test_voice_and_text_explain_the_order_of_the_instruction_layers(channels: Page) -> None:
     page = channels
     explainer = page.get_by_role("heading", name="How a voice turn is built", exact=True)
     expect(explainer).to_be_visible()
@@ -165,6 +165,26 @@ def test_only_voice_explains_the_order_of_the_instruction_layers(channels: Page)
     section(page, "Text").click()
     expect(section(page, "Text")).to_have_attribute("aria-current", "true")
     expect(explainer).to_have_count(0)
+    text = page.get_by_role("heading", name="How a text turn is built", exact=True)
+    expect(text).to_be_visible()
+    layers = page.locator("section[aria-label='Agent'] li")
+    expect(layers).to_have_count(4)
+    for layer, (part, place) in zip(
+        layers.all(),
+        (
+            ("Text platform rules", "this page"),
+            ("Text global prompt", "this page"),
+            ("Agent prompt", "Studio"),
+            ("Text addition", "Studio"),
+        ),
+        strict=True,
+    ):
+        expect(layer).to_contain_text(part)
+        expect(layer).to_contain_text(place)
+    for name in ("Handovers", "Service"):
+        section(page, name).click()
+        expect(section(page, name)).to_have_attribute("aria-current", "true")
+        expect(page.get_by_role("heading", name="How a")).to_have_count(0)
 
 
 def test_changed_rules_are_confirmed_and_can_be_restored(channels: Page, service) -> None:
