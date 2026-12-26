@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 8
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 7
+tasks: done
+analyze: passed
+analyze_passes: 8
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -229,3 +229,4 @@ on the human's behalf.
 - 2026-12-26 — Reopened every gate for the evidence upgrade (docs/versioning.md, Open feature pull requests), as @marvinbuss asked in https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-8080561683. Added the scope record and one reassessment per earlier approval. Requirements and finished tasks are unchanged.
 - 2026-12-26 — Labelled the acceptance scenarios, integrity, transition and compatibility evidence in the spec, data model and text order contract. Gates stay reopened. No requirement changed.
 - 2026-12-26 — Clarify scan 9 (evidence upgrade): requirements are unchanged and no open question was found. Plan: added the evidence record and R10, which names the T065 change (release finished model runs). Budgets, test method and stored format are unchanged. No source code changed.
+- 2026-12-26 — Analyze pass 8 (evidence upgrade): no unresolved findings, 0 accepted risks, 16/16 checklist items. Every FR and SC maps to at least one task (FR-006 to FR-008 and FR-019 through ranges). The R10 change stays inside T065: same paths, 3 ms and 0.1 ms budgets, methodology and stored format. tasks.md is unchanged, 69 of 70 tasks stay ticked.
