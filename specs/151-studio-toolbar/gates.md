@@ -1,8 +1,8 @@
 ---
 feature: 151-studio-toolbar
 issue: 151
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — specified from issue #151; scope compared with the issue and its images: no difference
+- 2026-12-26 — clarify round 1: 5 question(s) posted (presentation P151-C1)
