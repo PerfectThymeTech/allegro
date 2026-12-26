@@ -6,6 +6,7 @@ from collections.abc import Callable
 import pytest
 from playwright.sync_api import Browser, Locator, Page, WebSocketRoute, expect
 
+from management_app.page_registry import V2
 from management_app.state.command_palette import READ_SECONDS
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_settings_page import client
@@ -42,6 +43,16 @@ def palette_host(editor_host_factory):
         privacy_marker=TYPED,
     ) as host:
         yield host
+
+
+def page_names(*, editor: bool) -> list[str]:
+    """The pages that a tester, or an editor who also tests, may open, as the registry has them."""
+    allowed = V2.allowed_pages(editor=editor, tester=True)
+    return [page.label for page in V2.pages if page.id in allowed]
+
+
+def navigation_names(page: Page) -> Locator:
+    return page.get_by_role("navigation", name="Main").locator(".caller-nav-label")
 
 
 def search_button(page: Page) -> Locator:
@@ -113,13 +124,14 @@ def wait_until(page: Page, reached: Callable[[], bool]) -> None:
 
 def test_a_tester_sees_only_permitted_pages(browser: Browser, palette_host):
     context, page = signed_in(browser, palette_host, user=USERS[0], roles="tester")
+    names = page_names(editor=False)
+    assert not {"Agent Studio", "Channels", "Test Lab", "Releases"} & set(names)
     try:
+        expect(navigation_names(page)).to_have_text(names)
         search_button(page).click()
         dialog = jump_dialog(page)
-        expect(dialog.locator(".caller-palette-name")).to_have_text(
-            ["Overview", "Datasets", "Judges"]
-        )
-        expect(dialog.locator(".caller-palette-kind")).to_have_text(["Page"] * 3)
+        expect(dialog.locator(".caller-palette-name")).to_have_text(names)
+        expect(dialog.locator(".caller-palette-kind")).to_have_text(["Page"] * len(names))
         dialog.get_by_role("option", name="Overview").click()
         expect(page.get_by_test_id("nav-overview")).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("main")).to_be_focused()
@@ -137,17 +149,22 @@ def test_a_tester_sees_only_permitted_pages(browser: Browser, palette_host):
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_pages_by_keyboard(browser: Browser, palette_host, theme):
     context, page = signed_in(browser, palette_host, user=USERS[0])
+    names = page_names(editor=True)
     try:
         if theme == "dark":
             page.get_by_test_id("theme-toggle").click()
         expect_theme(page, theme)
+        expect(navigation_names(page)).to_have_text(names)
         origin = page.get_by_test_id("nav-overview")
         origin.focus()
         dialog, field = open_dialog(page)
         options = dialog.get_by_role("option")
-        # Seven pages, five agents, four sections and ten settings, in one list.
-        expect(options).to_have_count(26)
-        expect(dialog.get_by_role("status")).to_have_text("26 results")
+        # The pages, then five agents, four sections and ten settings, in one list.
+        count = len(names) + 19
+        expect(options).to_have_count(count)
+        expect(dialog.get_by_role("status")).to_have_text(f"{count} results")
+        pages = options.filter(has=page.get_by_text("Page", exact=True))
+        expect(pages.locator(".caller-palette-name")).to_have_text(names)
         expect_active(field, options.first)
         expect_readable(
             page, dialog.locator(".caller-palette-kind").first, "active-bg", ("surface",)
@@ -160,6 +177,10 @@ def test_pages_by_keyboard(browser: Browser, palette_host, theme):
         page.keyboard.press("ArrowDown")
         page.keyboard.press("ArrowDown")
         expect_active(field, options.nth(1))
+        for index in range(2, len(names)):
+            page.keyboard.press("ArrowDown")
+            expect_active(field, options.nth(index))
+            expect(options.nth(index)).to_contain_text(names[index])
         page.keyboard.press("Tab")
         expect(field).to_be_focused()
 
@@ -231,7 +252,9 @@ def test_a_failed_read_keeps_the_pages_and_offers_retry(browser: Browser, palett
             api.get("/_test/fault", params={**path, "fail": True}).raise_for_status()
             try:
                 dialog, field = open_dialog(page)
-                expect(dialog.get_by_role("status")).to_have_text(f"7 results. {problem}")
+                expect(dialog.get_by_role("status")).to_have_text(
+                    f"{len(page_names(editor=True))} results. {problem}"
+                )
                 retry = dialog.get_by_role("button", name="Retry", exact=True)
                 expect_readable(page, dialog.locator(".caller-palette-problem"), "surface", ())
                 page.keyboard.type("releases")
@@ -492,8 +515,9 @@ def test_every_shortcut_in_help_works(browser: Browser, palette_host, theme):
         expect(dialog).to_have_count(0)
         expect(button).to_be_focused()
         dialog, field = open_dialog(page)
-        page.keyboard.press("ArrowDown")
-        page.keyboard.press("ArrowDown")
+        # One step past Agent Studio and back, wherever the page is in the list.
+        for _step in range(page_names(editor=True).index("Agent Studio") + 1):
+            page.keyboard.press("ArrowDown")
         page.keyboard.press("ArrowUp")
         expect_active(field, dialog.get_by_role("option", name="Agent Studio"))
         page.keyboard.press("Enter")
