@@ -4,8 +4,8 @@ issue: 340
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,5 @@ on the human's behalf.
 - 2026-12-26 — resumed: integrate P340C1 answer (Q1: A). Reassessed scope: issue, decision and diff unchanged; the answer widens FR-004 and replaces 'adapters stay as they are' for Session readers in the management application. Recording-audit reader impact stays internal; standard track unchanged.
 - 2026-12-26 — clarify round 1: 1 answered, 0 deferred. Q1: A by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948); FR-004 now covers every management reader that requests Session.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
+- 2026-12-26 — tasks created or updated
