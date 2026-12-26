@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q5 (F1, MEDIUM): after an unclear save, read exactly the version it would have created — someone else may have saved since, and the case must never be added twice
 - 2026-12-26 — agent decision Q6 (F2, MEDIUM): name the existing tests that prove the page stays off, instead of writing new ones — they already cover it (constitution X)
 - 2026-12-26 — plan and tasks updated for Q5 and Q6; scope compared with issue #130 and the answers to P130-C1: unchanged
+- 2026-12-26 — analyze pass 2 on 626a1eb: F1 and F2 resolved; F3 (LOW, T005 tied the older-version notice to read-only details, which a tester also has on the latest version)
+- 2026-12-26 — agent decision Q7 (F3, LOW): show the read-only notice only while an older version is open — the spec asks for it only there

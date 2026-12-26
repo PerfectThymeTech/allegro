@@ -26,7 +26,7 @@ Independent test: create a dataset, add a case and remove it, then read all thre
 
 Independent test: save three versions and open the first.
 
-- [ ] T005 [US3] List and open versions (FR-011, FR-012, FR-014, SC-005). First extend `code/management/tests/unit/test_datasets_state.py` so that an older version is read-only for editors too, and finish the journey in `code/management/tests/browser/test_datasets.py` with an older version and the way back, in both themes and at 320 px, with the existing axe and contrast checks. Then add **Versions** with `VersionRow.author`, and the notice for `Details.readOnly`, as [data-model.md](data-model.md#shown) defines them, to `state/datasets.py` and `pages/datasets.py` in `code/management/management_app/`.
+- [ ] T005 [US3] List and open versions (FR-011, FR-012, FR-014, SC-005). First extend `code/management/tests/unit/test_datasets_state.py` so that an older version is read-only for editors too, and finish the journey in `code/management/tests/browser/test_datasets.py` with an older version and the way back, in both themes and at 320 px, with the existing axe and contrast checks. Then add **Versions** with `VersionRow.author` as [data-model.md](data-model.md#shown) defines it, and a notice that shows only while an older version is open, to `state/datasets.py` and `pages/datasets.py` in `code/management/management_app/`.
   Check: both quickstart tests pass; the page is looked at in both themes next to the issue's images.
 
 ## Phase 4: Documentation
