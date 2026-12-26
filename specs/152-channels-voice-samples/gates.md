@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -88,3 +88,4 @@ on the human's behalf.
 - 2026-12-26 — review round 1: 0 applied, 2 rejected, 0 escalated
 - 2026-12-26 — merged 3921fdd (#361 as it stands in the merge queue, with main 41c17b3 and #345) in 27ea569 as asked in PR comment 8092580399: kept both sides in test_channels_page.py and docs/testing.md, no new behavior, no gate reopened. Channels browser tests (18 passed), voice sample tests (64 and 18 passed) and ci.py check (1941 passed, 9 skipped) pass on the merge
 - 2026-12-26 — review round 2: 0 applied, 2 rejected, 0 escalated
+- 2026-12-26 — review round 3: 1 applied, 1 rejected, 0 escalated; maintainer decisions 5060897405 and 5060897475. T003 approved-destination check restored without changing scope: script suite 18 passed and 2 expected regressions before the fix, then 20 passed on the matching patch; Ruff, runtime mypy, whitespace and strict module checks passed.

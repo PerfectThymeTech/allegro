@@ -389,8 +389,9 @@ joins the catalog. A new language first needs a greeting in the script.
 1. Prepare the runtime's environment as in [development setup](development-setup.md) and sign in
    with an Azure identity that has the **Cognitive Services OpenAI User** role on the account, for
    example with `az login`.
-2. Set `CALLER_LIVE_ENDPOINT` to the `https` address of the account, as the runtime does. The script
-   signs in only to an Azure AI address.
+2. Set `CALLER_LIVE_ENDPOINT` to the `https` address of Allegro's Azure voice account, and set
+   `CALLER_APPROVED_HOSTS` to the runtime's comma-separated list of approved hostnames. The script
+   stops before sign-in if the endpoint's exact hostname is not on the list or the list is missing.
 3. Run the script from the repository root. On Windows, use `code/backend/.venv/Scripts/python.exe`.
    Add `--voice marin` for a single voice and repeat the option for more.
 

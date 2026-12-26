@@ -73,13 +73,15 @@ class SampleError(Exception):
 
 
 def endpoint(value: str) -> str:
-    """The voice endpoint, only if it is the https origin of an Azure AI account."""
+    """The voice endpoint, only if it is the https origin of an approved Azure AI account."""
     try:
         parts = urlsplit(value)
+        hostname = parts.hostname
         if (
             parts.scheme == "https"
-            and re.fullmatch(r"[a-z0-9.-]+", parts.hostname or "")
-            and (parts.hostname or "").endswith(AZURE_HOSTS)
+            and hostname is not None
+            and re.fullmatch(r"[a-z0-9.-]+", hostname)
+            and hostname.endswith(AZURE_HOSTS)
             and parts.username is None
             and parts.password is None
             and parts.port in {None, 443}
@@ -87,7 +89,14 @@ def endpoint(value: str) -> str:
             and not parts.query
             and not parts.fragment
         ):
-            return f"https://{parts.hostname}/openai/v1"
+            approved_hosts = {
+                host.strip() for host in os.getenv("CALLER_APPROVED_HOSTS", "").split(",")
+            }
+            if hostname not in approved_hosts:
+                raise SystemExit(
+                    "CALLER_APPROVED_HOSTS must include the hostname from CALLER_LIVE_ENDPOINT"
+                )
+            return f"https://{hostname}/openai/v1"
     except ValueError:
         pass
     raise SystemExit("CALLER_LIVE_ENDPOINT must be the https address of an Azure AI account")

@@ -15,7 +15,8 @@ from caller_runtime.domain.voices import CATALOG, Voice, voice_ids
 from tests.doubles import live_closed, live_started
 
 SCRIPT = Path(__file__).resolve().parents[3] / "tools/scripts/create_voice_samples.py"
-ENDPOINT = "https://voices-fixture.openai.azure.com"
+HOST = "voices-fixture.openai.azure.com"
+ENDPOINT = f"https://{HOST}"
 RATE = 24000
 PROVIDER_TEXT = "synthetic provider text"
 
@@ -119,6 +120,7 @@ def script(monkeypatch, model):
     monkeypatch.setattr(module, "SPEECH_START_SECONDS", 0.2)
     monkeypatch.setattr(module, "QUIET_SECONDS", 0.1)
     monkeypatch.setenv("CALLER_LIVE_ENDPOINT", ENDPOINT)
+    monkeypatch.setenv("CALLER_APPROVED_HOSTS", f" text-fixture.services.ai.azure.com , {HOST} ")
     return module
 
 
@@ -233,6 +235,24 @@ def test_the_token_goes_only_to_an_azure_address(model, run, monkeypatch, endpoi
     with pytest.raises(SystemExit) as stopped:
         run()
     assert stopped.value.code not in (0, None)
+    assert model.sign_ins == 0 and model.connections == []
+
+
+def test_an_unlisted_azure_host_stops_before_sign_in(model, run, monkeypatch):
+    monkeypatch.setenv("CALLER_LIVE_ENDPOINT", f"https://other.{HOST}")
+
+    with pytest.raises(SystemExit, match="CALLER_APPROVED_HOSTS"):
+        run("--voice", "marin")
+
+    assert model.sign_ins == 0 and model.connections == []
+
+
+def test_a_missing_approved_hosts_setting_stops_before_sign_in(model, run, monkeypatch):
+    monkeypatch.delenv("CALLER_APPROVED_HOSTS")
+
+    with pytest.raises(SystemExit, match="CALLER_APPROVED_HOSTS"):
+        run("--voice", "marin")
+
     assert model.sign_ins == 0 and model.connections == []
 
 
