@@ -267,7 +267,7 @@ def _threshold() -> rx.Component:
                     described_by="judge-gate-effect",
                 ),
             ),
-            rx.el.p(JudgesState.effect, id="judge-gate-effect", margin="0", font_size="13px"),
+            rx.el.p(JudgesState.effect, id="judge-gate-effect", margin="0", font_size=var("fs-13")),
             display="grid",
             gap=var("sp-8"),
             min_width="0",

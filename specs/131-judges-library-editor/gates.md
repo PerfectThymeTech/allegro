@@ -71,3 +71,5 @@ on the human's behalf.
 - 2026-12-26 — T002: state tests failed first (no draft or save), now 18 pass; the browser journey with save, conflict and leaving passes; ci.py check exits 0; viewed in light and at 320 px in dark
 - 2026-12-26 — scope for T003: approved design and the pushed T002 diff compared; unchanged
 - 2026-12-26 — T003: the two gate tests failed first (no gate switch; a model judge's gate was stored), now 22 state tests pass; the browser journey with the gate passes; ci.py check exits 0; viewed in light and at 320 px in dark
+- 2026-12-26 — Phase 1 recheck: a raw 13px font size on the Judges page replaced with the fs-13 token; typography, state and browser tests and ci.py check pass. Ten health, entrypoint, settings and security tests fail here for a missing .web/postcss.config.js and fail the same way on main
+- 2026-12-26 — paused after T003: Phase 1 done
