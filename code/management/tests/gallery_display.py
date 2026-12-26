@@ -716,6 +716,7 @@ def _browser_time() -> rx.Component:
                 ("Second", time_display(instant.value, mode="second")),
                 ("Date", time_display(instant.value, mode="date")),
                 ("Zone", time_display(instant.value, mode="zone")),
+                ("Recent", time_display(instant.value, mode="recent")),
                 ("Status", time_display(instant.value, mode="stamp")),
             ),
             role="group",

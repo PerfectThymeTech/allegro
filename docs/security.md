@@ -435,6 +435,7 @@ approvals behind them.
 | The deployment identity holds the tester role | A compromised pipeline identity could use the test console and model sessions. Controls: protected environments, an OIDC subject limited to this repository, the runtime's admission limit on live sessions, and no directory write permission (it holds only the read permission `Application.Read.All`) |
 | Model sessions abused | Allow-list, sign-in, the test-role check and the admission limit |
 | An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or revocation, which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
+| A tester's browser learns more than the live revision | The Console v2 Overview shows testers which revision is live, but `GET /v2/configuration` stays closed to their browsers. The server reads the configuration in process, checks the session and its role on every read, and returns only the revision number and whether a community is enabled. The reader exists only in the v2 shell, which is off by default; tests in `code/management/tests/unit/test_overview_state.py` |
 | Configuration drift or a manual change | `expect_no_changes` plans fail on any difference, and the environment check compares services and settings with the configuration |
 
 ### The two approved secret exceptions
@@ -503,6 +504,122 @@ compliance certification is claimed. Release threat review must also cover trust
 Docker socket, delegated plan/publisher authority, immutable artifact binding, uncertain effects
 and persistent independent-removal guards. Read [release gates](acceptance/release-gates.md),
 [conversation endpoints](conversation-endpoints.md) and [capacity](capacity.md).
+
+### Personal draft isolation
+
+The [private draft contract](../specs/129-per-user-drafts/contracts/drafts.md)
+exists only in a disposable test host. It binds environment, tenant and actor
+on the server. Every request and socket event requires a current authorized
+editor session; writes also require same-origin and CSRF checks. Role loss
+revokes access immediately without deleting work. Draft revocation is local to
+the environment whose authority denied the owner: it ends the owner's current
+sessions and sockets there, and a later regrant requires a fresh session, but
+it leaves the owner's sessions for other environments intact. Sign-out and
+actor-wide revocation stay global. Testers, peers and runtime
+cannot read draft content. Overlap checks return only intersections with the
+owner's changed targets, never peer identities, values or counts.
+
+Treat working copies, differences and overlap keys as sensitive. Retain the
+draft only until publication, discard, reversion of the last change or its
+absolute deadline. Activity never renews it. The fixture clock and lifetimes
+are test inputs, not live policy. Record each accepted action, including a
+revert, as fixed metadata only. Never put values, summaries, credentials or
+exception bodies in audit, logs or incident tickets. [Recovery](runbooks/configuration-updates.md#personal-draft-recovery)
+must preserve the original audit deadline.
+
+The disposable partition holds at most 24 pending audit receipts across all
+owners. At that limit it refuses every new save, discard, update or publish
+before writing, with the same generic 503 (`configuration_unavailable`) used
+for any other unavailability, and emits one `overload` alert. A retry of an
+already committed action is never refused: it returns its recorded result or
+its 409. The refusal discloses one bit, that the store is at capacity, and no
+count, owner or operation. An editor at the limit who also sees their own
+`X-Audit-Status: pending` responses can infer roughly how many receipts other
+editors hold; this weak, synthetic-only inference is inherent to a global
+limit. The global limit is a known availability trade-off,
+not an accepted risk: until receipts are delivered, one owner's pending
+receipts can block every owner's new actions. The
+[FR-009 security review](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7920526874)
+approved it for the synthetic host only, together with the
+[approval](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7921021563).
+
+#### Host recovery boundary
+
+Committed receipts can outlive their owner's access, so the disposable host
+also delivers them itself (FR-009). One recovery task per fixture runs a pass at
+start and then every 300 seconds. Only `compose_synthetic_drafts` builds it, over
+a `SyntheticPartition` and an audit sink marked disposable, and it is returned
+unstarted. Before mounting any route, the builder requires the host's draft
+authority, the partition and the audit sink to carry the same fixture-owned
+`SyntheticBinding`, compared by identity, whose environment reference matches
+the draft access. A lookalike binding with the same reference, an unbound
+component or one from another host is refused, so one host's authority can
+never be composed with another host's partition or sink. The builder also
+refuses an app that already serves `/v2/configuration`, anything at or
+beneath `/draft/v1`, or a mount that covers that namespace. The live
+composition never imports the task, and the browser host never starts it.
+
+- **Identity binding.** The task takes the environment and tenant that the
+  host's draft access binds at build time. Each attempt rereads the receipt and
+  delivers it only if its stored owner digest, actor, environment, tenant,
+  index digest and deadline all match. Any mismatch yields `conflict` without
+  acknowledgement, and later receipts are still attempted. Owner digests stay
+  inside the in-process task and never reach alerts or responses.
+- **Metadata only.** A pass reads a snapshot of at most 24 pending entries
+  (owner digest, operation and deadline), oldest deadline first. For a publish
+  it reads only the committed revision's ID, creation time and author, never the
+  configuration graph. It never reads a draft, marker or diff, never calls the
+  session or authorization layer, and never renews a session or TTL.
+- **Bounded work.** Each attempt runs under one 2-second timeout and starts only
+  while at least 2 seconds remain before the deadline's whole second. A pass is
+  cut at 60 seconds. A receipt committed while the index is available gets a
+  new attempt at most 360 seconds after the previous one.
+- **Content-free alerts.** Per-receipt alerts carry a random correlation ID.
+  Pass and teardown alerts (`overrun`, `at_risk`, `unavailable`, `teardown_*`)
+  carry no correlation ID and at most a count from 0 to 24.
+
+A revoked owner's committed receipt is still delivered and attributed to that
+owner, because it records an action they took while authorized. Delivery never
+restores access: the owner's sessions stay revoked. Once the store deletes a
+receipt at its deadline, the host claims no proof of delivery; `at_risk` warns
+during the last 720 seconds before that happens.
+
+```mermaid
+flowchart LR
+    subgraph Host["Disposable host process"]
+        Task["Recovery task<br>2 s attempts, 60 s pass"]
+    end
+    Index[("Pending index<br>owner digest, operation, deadline")]
+    Receipt[("Receipt<br>bound owner and deadline")]
+    Revision[("Revision metadata<br>ID, time, author")]
+    Sink[("Disposable audit sink")]
+    Alerts["draft.audit alerts<br>reason codes and counts"]
+    Task -->|"snapshot, at most 24"| Index
+    Task -->|"bound reread"| Receipt
+    Task -->|"publish only"| Revision
+    Task -->|"create or read"| Sink
+    Task -->|"ETag-conditional acknowledgement"| Receipt
+    Task --> Alerts
+```
+
+| Threat | Control |
+| --- | --- |
+| A forged or moved index entry delivers another owner's receipt | The bound reread checks the owner, actor and index digest, and a mismatch yields `conflict` without acknowledgement. |
+| A tampered receipt or revision changes the recorded author | The append must match the receipt and the revision metadata exactly; a malformed revision yields `conflict`. |
+| Concurrent hosts or the owner duplicate a record | The append is create-or-read on a stable ID, and the acknowledgement is conditional on the receipt's ETag. |
+| Recovery discloses draft content | It reads metadata only, and its alerts carry fixed reasons and bounded counts. |
+| A stalled sink starves recovery or the host | Attempt and pass timeouts bound the work, and every other receipt is still attempted. `overrun` reports a cut pass. |
+| A revoked owner regains access | The task never calls the session or authorization layer and never issues or renews a session. |
+
+Before first activation **or any affected live operation**, whichever comes
+first, the drafts owner must record independent identity/security, data/privacy
+and management/platform decisions, evidence and blocker resolutions for the
+exact revision in [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+Synthetic tests do not qualify live isolation, retention, backups, deletion,
+writer coordination, capacity or cost. Before exposure, the owner must also
+verify accessibility against WCAG 2.2 AA and measure representative read and
+count latency against the proposed 300 ms p95 target. Separate environment
+authorization is required; this change grants no live access or rollout.
 
 ## Test voice recordings
 

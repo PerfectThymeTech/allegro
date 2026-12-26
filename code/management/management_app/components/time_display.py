@@ -5,7 +5,7 @@ from typing import Literal
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-TimeMode = Literal["minute", "second", "date", "zone", "stamp"]
+TimeMode = Literal["minute", "second", "date", "recent", "zone", "stamp"]
 
 _TIME_CODE = r"""
 let callerFormat;
@@ -47,9 +47,12 @@ function callerFormatTime(date, mode) {
       .formatToParts(date).find(p => p.type === "timeZoneName")?.value;
   const label = zone?.replace(/^GMT(?=[+-])/, "UTC") ?? "–";
   if (mode === "zone") return label;
-  const year = format.formatToParts(new Date()).find(p => p.type === "year").value;
-  const day = `${parts.day} ${parts.month}` + (parts.year === year ? "" : ` ${parts.year}`);
-  return mode === "date" ? day : `${day}, ${second} ${label}`;
+  const today = Object.fromEntries(format.formatToParts(new Date()).map(p => [p.type, p.value]));
+  if (mode === "recent" && ["year", "month", "day"].every(key => parts[key] === today[key])) {
+    return minute;
+  }
+  const day = `${parts.day} ${parts.month}` + (parts.year === today.year ? "" : ` ${parts.year}`);
+  return mode === "date" || mode === "recent" ? day : `${day}, ${second} ${label}`;
 }
 
 function CallerTime({instant, mode}) {

@@ -280,6 +280,30 @@ optional short session and token lifetimes), answers the sign-in redirect itself
 status double (`/_test/status/up`, `voice-down` or `down`) and can delay or fail
 `/v2/configuration` and `/v1/status` (`/_test/fault`). These routes exist only in the fixture host.
 
+This host never starts the personal draft attribution recovery
+([FR-009](../specs/129-per-user-drafts/plan.md#fr-009-synthetic-attribution-recovery)).
+`running_configuration_editor` in `code/tools/scripts/smoke.py` stops the host by force, so a final
+recovery pass or teardown result could never be reported, and its synthetic data is in memory and
+ends with the process. Recovery and its teardown checks run only in the in-process draft fixtures
+under `code/management/tests/`:
+
+- The recovery fixtures in `tests/integration/test_draft_recovery.py` run the full schedule: a
+  scenario enters `harness.hosted()` on its own `asyncio.run` loop, and teardown runs when the block
+  exits, so its assertions sit inside the block.
+- `draft_api` in `tests/contract/test_drafts.py` never starts the schedule. Its lifespan shutdown
+  runs only teardown, on the `TestClient` portal loop.
+- `draft_store` in `tests/integration/test_drafts.py` runs teardown inside the scenario when it
+  enters `hosted()`, and otherwise from the fixture's finalizer on a fresh loop. A scenario that
+  starts the schedule without completing teardown fails.
+- Teardown must end `teardown_clean`, or `teardown_pending` for a test marked
+  `@pytest.mark.teardown_pending`; `teardown_unknown` always fails. The synthetic data is disposed
+  of in every case. Fixture-owned audit sinks fail through teardown with their `offline` switch,
+  never with `monkeypatch`. The [runbook](runbooks/configuration-updates.md#fixture-teardown)
+  describes the outcomes and the watchdog.
+- Each fixture environment owns one `SyntheticBinding` (`Environment.binding` in
+  `tests/conftest.py`). Pass the same object to its draft authority, `SyntheticPartition` and
+  disposable audit sink; `compose_synthetic_drafts` refuses any other combination.
+
 The browser host selects its own registry. To check the deployed selection path separately,
 `tests/integration/test_live_composition.py` starts the management factory with a synthetic
 `INT` release, a matching review and fake Azure clients. It checks the five session pages for
@@ -294,6 +318,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_console_formatting.py` | [Synthetic Test Lab](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
+| `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |

@@ -12,11 +12,14 @@ the page background, text colour and font come from the token stylesheet's body 
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 from typing import Any, cast, get_args
 
 import reflex as rx
+from reflex.event import EventHandler
+from reflex.vars.object import ObjectVar
+from reflex_base.constants import MemoizationDisposition, MemoizationMode
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.brand import brand_mark
@@ -26,7 +29,7 @@ from management_app.components.icons import IconName
 from management_app.components.icons import icon as design_icon
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
-from management_app.page_registry import RELEASE, BadgeVariant, Page, Registry
+from management_app.page_registry import DRAFT_BADGE_PAGE, RELEASE, BadgeVariant, Page, Registry
 from management_app.security import PAGE_ROUTES
 from management_app.theme import BREAKPOINT_RAIL_PX, NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
@@ -105,14 +108,14 @@ function CallerSignIn({label, route = "/"}) {
         href, className: "caller-button caller-button-primary", "data-testid": "sign-in"
     }, label);
 }
-function CallerLoginNotice() {
+function CallerLoginNotice({expiredMessage}) {
     const [message, setMessage] = useState("");
     useEffect(() => {
         const query = new URLSearchParams(window.location.search);
         if (query.get("signin") === "failed") {
             setMessage("Sign-in did not complete. Try again.");
         } else if (query.get("expired") === "1") {
-            setMessage("Your session ended. Unpublished changes were discarded.");
+            setMessage(expiredMessage || "Your session ended. Unpublished changes were discarded.");
         }
     }, []);
     if (!message) return null;
@@ -279,10 +282,12 @@ BADGE_CLASSES = {variant: count_badge_classes(variant) for variant in get_args(B
 NAV_CODE = (
     f"const callerBadgeClasses = {json.dumps(BADGE_CLASSES)};"
     + """
-function CallerNavLink({page, route, label, current, children}) {
+function CallerNavLink({page, route, label, current, children, draftRevision}) {
     const session = useCallerSession();
     if (!session?.pages.includes(page)) return null;
-    const badge = session.badges?.[page];
+    const badge = draftRevision
+        ? {text: draftRevision, variant: "draft", accessibleText: "Draft " + draftRevision}
+        : session.badges?.[page];
     const name = badge ? `${label}, ${badge.accessibleText}` : label;
     return createElement(ShellTooltip, {content: name},
         createElement(ShellLink, {
@@ -426,6 +431,60 @@ def _frame_code() -> str:
     return FRAME_CODE % {"login": LOGIN_ROUTE}
 
 
+def saved_changes(page: str, disabled: bool | rx.Var[bool]) -> rx.Component:
+    from management_app.state.drafts import DraftState
+
+    def discard(target: str | rx.Var[str], label: str | rx.Var[str]) -> rx.Component:
+        return cast(
+            rx.Component,
+            rx.alert_dialog.root(
+                rx.alert_dialog.trigger(rx.button(label, variant="outline", disabled=disabled)),
+                rx.alert_dialog.content(
+                    rx.alert_dialog.title(label),
+                    rx.alert_dialog.description(
+                        "Restore the saved selection to its base? Live stays unchanged."
+                    ),
+                    rx.hstack(
+                        rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                        rx.alert_dialog.action(
+                            rx.button(
+                                "Confirm discard",
+                                on_click=cast(EventHandler, DraftState.discard)(page, target),
+                            )
+                        ),
+                        justify="end",
+                    ),
+                ),
+            ),
+        )
+
+    def row(change: ObjectVar[dict[str, str]]) -> rx.Component:
+        return discard(change["key"], "Discard " + change["label"])
+
+    count = cast(Any, DraftState.markers).length()
+    return cast(
+        rx.Component,
+        rx.vstack(
+            rx.cond(DraftState.notice != "", rx.text(DraftState.notice, role="status")),
+            rx.cond(
+                count > 0,
+                rx.vstack(
+                    rx.text(
+                        count.to(str) + rx.cond(count == 1, " saved change", " saved changes"),
+                        role="status",
+                    ),
+                    rx.foreach(DraftState.markers, row),
+                    discard("all", "Discard whole draft"),
+                    data_testid="saved-changes",
+                    align="start",
+                    width="100%",
+                ),
+            ),
+            width="100%",
+        ),
+    )
+
+
 class _FrameComponent(rx.Component):
     def add_imports(self) -> ImportDict:
         return {
@@ -459,11 +518,14 @@ class Environment(_TooltipComponent):
 
 
 class NavLink(_TooltipComponent):
+    # A stateful badge must not move the link away from the page's callerSessionStore.
+    _memoization_mode = MemoizationMode(disposition=MemoizationDisposition.NEVER)
     tag = "CallerNavLink"
     page: rx.Var[str]
     route: rx.Var[str]
     label: rx.Var[str]
     current: rx.Var[bool]
+    draft_revision: rx.Var[str]
 
     def add_imports(self) -> ImportDict:
         return {"react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)]}
@@ -493,6 +555,7 @@ class SignIn(_FrameComponent):
 
 class LoginNotice(_FrameComponent):
     tag = "CallerLoginNotice"
+    expired_message: rx.Var[str]
 
 
 class SignOut(_FrameComponent):
@@ -613,7 +676,9 @@ def _environment(*, card: bool) -> rx.Component:
     )
 
 
-def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
+def _shell_sidebar(
+    registry: Registry, current: str, revision: str | rx.Var[str] | None = None
+) -> rx.Component:
     from management_app.components.profile import account_card
 
     home = registry.pages[0]
@@ -635,6 +700,7 @@ def _shell_sidebar(registry: Registry, current: str) -> rx.Component:
                 route=page.route,
                 label=page.label,
                 current=page.id == current,
+                draft_revision=revision if page.id == DRAFT_BADGE_PAGE else None,
             )
             for page in pages
         )
@@ -731,6 +797,7 @@ def frame(
     registry: Registry = RELEASE,
     slots: HeaderSlots = HeaderSlots(),
     flush: bool = False,
+    personal: bool = False,
 ) -> rx.Component:
     """The whole page for `page`: gate, login, no access, role required or the frame."""
     from management_app.components.session_warning import session_warning
@@ -739,8 +806,18 @@ def frame(
     current = next((entry for entry in registry.pages if entry.id == page), None)
     if current is None:
         raise ValueError("unknown_page")
+    review: tuple[rx.Component, ...] = ()
+    revision = None
+    if personal and registry.v2:
+        from management_app.components.draft_review import review_panel, triggers
+        from management_app.state.drafts import DraftState
+
+        draft, publish = triggers(page)
+        slots = replace(slots, draft=draft, publish=publish)
+        review = (review_panel(page),)
+        revision = DraftState.revision
     chrome = (
-        (_shell_sidebar(registry, page), _shell_header(current, slots))
+        (_shell_sidebar(registry, page, revision), _shell_header(current, slots))
         if registry.v2
         else (_top_bar(page), _sidebar(page))
     )
@@ -753,7 +830,7 @@ def frame(
             else None,
             SessionProbe.create(page=page, title_stem=current.title if registry.v2 else ""),
             gate("loading", _loading()),
-            gate("anonymous", login_view(current.route)),
+            gate("anonymous", login_view(current.route, personal=personal)),
             gate(
                 "no_access",
                 rx.center(
@@ -773,6 +850,7 @@ def frame(
                 rx.box(
                     *chrome,
                     rx.el.main(
+                        *review,
                         LeaveNotice.create(),
                         gate(
                             "role_required",
