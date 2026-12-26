@@ -1,7 +1,7 @@
 ---
 feature: 164-studio-handovers-tab
 issue: 164
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-26 — specify: spec written from issue #164; scope derived from the issue and the code
+- 2026-12-26 — clarify round 1: 4 question(s) posted
