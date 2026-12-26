@@ -96,3 +96,4 @@ on the human's behalf.
 - 2026-12-26 — Merged the main queue at 7dfbb05 (#345, #361, #351) in 9e9d34e: Conversations stays in the v2 page lists, Status leaves them, and both sides of #351 are kept. No design change
 - 2026-12-26 — Review fix 1 (thread 5060421564): a result without rows that may be incomplete now shows the notice and says No matching conversations found; the keyboard journey failed on this before the change and passes with it
 - 2026-12-26 — Review fix 2 (thread 5060421566): the tester's browser journey checks that the text about production and test transcripts is visible above the table
+- 2026-12-26 — Review fix 3 (thread 5060340627): the container test expects conversations in the v2 page list, in the exported v2 routes, in the served paths and among the paths the legacy console refuses; read by hand, because it needs a container image
