@@ -149,6 +149,21 @@ def test_opening_a_draft_shows_its_changes_and_leaves_the_revision(review):
     assert "R3" in review.state.moved and "R4" in review.state.moved
 
 
+def test_an_empty_draft_list_finishes_loading_without_changing_revisions(review):
+    review.answers["/draft/v1/drafts"] = {"drafts": []}
+
+    async def load():
+        updates = review.state.load()
+        await anext(updates)
+        assert review.state.list_loading and review.requests == []
+        await drain(updates)
+
+    asyncio.run(load())
+    assert not review.state.list_loading and not review.state.error
+    assert review.state.rows == []
+    assert review.releases.selected == LIVE["id"] and review.releases.revisions == [LIVE, EARLIER]
+
+
 def test_a_late_answer_never_replaces_the_current_selection(review):
     def closes(path: str) -> None:
         if path == DETAIL:

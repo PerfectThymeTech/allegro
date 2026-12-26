@@ -197,7 +197,8 @@ request or for storage expiry to remove. Neither answer contains a version:
 only `GET /draft/v1` gives an author what they need to change their own draft.
 
 On **Releases**, **My draft** sits above the revisions, followed by other editors'
-drafts, and the live revision stays selected until you choose a draft. A colleague's
+drafts, and the live revision stays selected until you choose a draft. The **Drafts**
+section says **Loading drafts** while it reads and **No drafts** if none are saved. A colleague's
 draft names its author and is read-only: the page offers no action for it and the
 server accepts none. The draft's card replaces the revision card and shows:
 

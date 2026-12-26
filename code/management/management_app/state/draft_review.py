@@ -38,6 +38,7 @@ def _refusal(issues: list[Document]) -> str:
 
 class DraftReviewState(rx.State):
     rows: list[Document] = []
+    list_loading: bool = True
     error: str = ""
     selected: str = ""
     # Whether the selected draft is the user's own. A colleague's draft offers no action.
@@ -175,8 +176,10 @@ class DraftReviewState(rx.State):
         self.selected = self.status = self.detail_error = self.refusal = self.discarded = ""
         self.asking, self._pending = False, {}
         self._clear()
+        self.error, self.list_loading = "", True
         yield
         await self._read_rows()
+        self.list_loading = False
 
     async def _select(self, draft_id: str, *, own: bool) -> None:
         releases = await self.get_state(ReleasesState)

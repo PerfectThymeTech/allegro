@@ -51,16 +51,22 @@ def draft_rows() -> rx.Component:
                 error_state(
                     cast(rx.Var[str], DraftReviewState.error), on_retry=DraftReviewState.refresh
                 ),
-                rx.cond(
-                    rows.length() > 0,
-                    rx.el.div(
-                        section_label("Drafts"),
+                rx.el.div(
+                    section_label("Drafts"),
+                    rx.cond(
+                        DraftReviewState.list_loading | (rows.length() == 0),
+                        rx.el.p(
+                            rx.cond(DraftReviewState.list_loading, "Loading drafts", "No drafts"),
+                            role="status",
+                            margin="0",
+                            color=var("fg-muted"),
+                        ),
                         row_group("Drafts", rx.foreach(rows, _row)),
-                        section_label("Published"),
-                        display="grid",
-                        grid_template_columns="minmax(0, 1fr)",
-                        gap=var("sp-8"),
                     ),
+                    section_label("Published"),
+                    display="grid",
+                    grid_template_columns="minmax(0, 1fr)",
+                    gap=var("sp-8"),
                 ),
             ),
             on_mount=DraftReviewState.load,
