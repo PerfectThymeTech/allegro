@@ -107,7 +107,7 @@ class RecordingAudit:
                 document = await self.container.read_item(
                     item=identifier,
                     partition_key=bucket,
-                    initial_headers={"x-ms-consistency-level": "Session"},
+                    initial_headers={"x-ms-consistency-level": "Strong"},
                 )
             saved = _parse(document)
             if saved.record.id != identifier or saved.record.day_bucket != bucket:

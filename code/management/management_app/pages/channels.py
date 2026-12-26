@@ -1,7 +1,8 @@
 """Channels page of the Console v2 shell (editor role): settings by section.
 
-A section menu, the settings of the open section and, for Voice, how a voice turn is built. It
-shares the draft, the checks and the publishing of the legacy Settings page (`SettingsState`).
+A section menu, the settings of the open section and, for Voice and Text, how a turn is built.
+It shares the draft, the checks and the publishing of the legacy Settings page (`SettingsState`).
+Service shows live health instead of settings (`StatusState`).
 """
 
 from typing import Any, cast
@@ -17,6 +18,7 @@ from management_app.components.controls import button, chip
 from management_app.components.display import card, page_container, page_header
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.icons import IconName, icon
+from management_app.components.service_health import service_health
 from management_app.components.states import inline_notice
 from management_app.pages.community_agent import NOTICE_SECONDS
 from management_app.services.default_prompts import TEXT_LIMITS
@@ -26,12 +28,14 @@ from management_app.state.settings import (
     SETTING_LABELS,
     SettingsState,
 )
+from management_app.state.status import StatusState
 from management_app.theme import var
 
 STATE = cast(Any, SettingsState)
 SET_TEXT = cast(EventHandler, SettingsState.set_text)
 RESTORE_TEXT = cast(EventHandler, SettingsState.restore_text)
 STACKED = "@media (max-width: 1180px)"
+EXPLAINED = '&:is([data-section="voice"], [data-section="text"])'
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
 ROW = {"display": "flex", "flex_wrap": "wrap", "align_items": "center", "gap": var("sp-8")}
 
@@ -357,7 +361,7 @@ def _receiver(symbol: IconName, name: str, family: str, note: str, *layers: Any)
     )
 
 
-def _explainer() -> rx.Component:
+def _voice_explainer() -> rx.Component:
     return card(
         rx.el.div(
             _receiver(
@@ -392,6 +396,22 @@ def _explainer() -> rx.Component:
             gap=var("sp-10"),
         ),
         title="How a voice turn is built",
+    )
+
+
+def _text_explainer() -> rx.Component:
+    return card(
+        _receiver(
+            "i-bot",
+            "Agent",
+            "agent",
+            "Answers directly, without a frontend model. Parts that are empty are left out.",
+            _layer("1", "Text platform rules", "this page"),
+            _layer("2", "Text global prompt", "this page"),
+            _layer("3", "Agent prompt", "Studio"),
+            _layer("4", "Text addition", "Studio"),
+        ),
+        title="How a text turn is built",
     )
 
 
@@ -474,33 +494,6 @@ def _handovers_section() -> rx.Component:
     )
 
 
-def _service_section() -> rx.Component:
-    return card(
-        rx.cond(
-            STATE.read_only,
-            rx.el.p("Unknown until the conversation service is reachable again.", margin="0"),
-            rx.el.dl(
-                rx.foreach(
-                    STATE.environment,
-                    lambda row: rx.el.div(
-                        rx.el.dt(row["label"], color=var("fg-muted")),
-                        rx.el.dd(row["value"], margin="0", overflow_wrap="anywhere"),
-                        display="grid",
-                        grid_template_columns="repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
-                        gap=f"{var('sp-4')} {var('sp-12')}",
-                    ),
-                ),
-                margin="0",
-                display="grid",
-                gap=var("sp-10"),
-                data_testid="settings-environment",
-            ),
-        ),
-        title=SECTION_LABELS["service"],
-        subtext="Set by the deployment, read-only here.",
-    )
-
-
 def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
     planned = key == "telephony"
     props: dict[str, Any] = (
@@ -512,7 +505,9 @@ def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
         if planned
         else {
             "aria_current": rx.cond(STATE.section == key, "true", "false"),
-            "on_click": STATE.set_section(key),
+            "on_click": [STATE.set_section(key), StatusState.load]
+            if key == "service"
+            else STATE.set_section(key),
         }
     )
     return cast(
@@ -684,7 +679,7 @@ def _sections() -> rx.Component:
                     STATE.section,
                     ("text", _text_section()),
                     ("handovers", _handovers_section()),
-                    ("service", _service_section()),
+                    ("service", service_health(details=True)),
                     _voice_section(),
                 ),
                 display="grid",
@@ -692,7 +687,12 @@ def _sections() -> rx.Component:
                 gap=var("sp-14"),
                 min_width="0",
             ),
-            rx.cond(STATE.section == "voice", _explainer()),
+            rx.match(
+                STATE.section,
+                ("voice", _voice_explainer()),
+                ("text", _text_explainer()),
+                rx.fragment(),
+            ),
             data_section=STATE.section,
             style={
                 "display": "grid",
@@ -700,12 +700,10 @@ def _sections() -> rx.Component:
                 "align_items": "start",
                 "gap": var("sp-14"),
                 "grid_template_columns": "220px minmax(0, 1fr)",
-                '&[data-section="voice"]': {
+                EXPLAINED: {
                     "grid_template_columns": "220px minmax(0, 1fr) 320px",
                 },
-                STACKED: {
-                    '&, &[data-section="voice"]': {"grid_template_columns": "minmax(0, 1fr)"}
-                },
+                STACKED: {f"&, {EXPLAINED}": {"grid_template_columns": "minmax(0, 1fr)"}},
             },
         ),
     )

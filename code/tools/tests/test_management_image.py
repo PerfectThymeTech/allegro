@@ -361,7 +361,7 @@ with TestClient(app, base_url=origin) as client:
     assert callback.status_code == 303 and callback.headers["location"] == target
     profile = client.get("/auth/session").json()
     if selection == "v2":
-        assert profile["pages"] == ["overview", "studio", "channels", "test", "releases", "status"]
+        assert profile["pages"] == ["overview", "studio", "channels", "test", "releases"]
         assert profile["environmentCode"] == "INT"
         assert profile["tenantDisplayName"].encode() == labels[0]
     else:
