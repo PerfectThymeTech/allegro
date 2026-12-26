@@ -16,7 +16,15 @@ from azure.identity.aio import ManagedIdentityCredential
 from management_app.settings import LiveSettings
 
 COSMOS_SCOPE: Final = "https://cosmos.azure.com/.default"
-ALLOWED_CONTAINERS: Final = frozenset({"configuration", "configuration-audit", "call-audit"})
+ALLOWED_CONTAINERS: Final = frozenset(
+    {
+        "configuration",
+        "configuration-audit",
+        "call-audit",
+        "evaluation-control",
+        "evaluation-audit",
+    }
+)
 
 
 class AzureClients:

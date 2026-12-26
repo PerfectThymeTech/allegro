@@ -50,6 +50,7 @@ DEPENDENCIES = frozenset(
         "configuration_store",
         "audit_store",
         "recording_store",
+        "evaluation_store",
         "identity",
         "public_tool",
         "mcp",

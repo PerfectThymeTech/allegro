@@ -113,7 +113,7 @@ class Principal:
     tenant_id: str
     expires_at: int
     roles: tuple[str, ...]
-    # Shown only to the signed-in user; never logged.
+    # Never logged. The name is stored with an evaluation item its user saves; readers see it there.
     display_name: str = field(default="", repr=False)
     account: str = field(default="", repr=False)
 
