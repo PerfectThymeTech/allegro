@@ -26,7 +26,7 @@ still reported.
 
 - [X] T004 Run the loaded loop in `specs/329-voice-stop-race/quickstart.md`, step 3 (SC-002).
   Check: it prints `passed 50 of 50`, and `tests/integration/test_voice_wait_feedback.py` is unchanged on the branch.
-- [ ] T005 Run the full backend tests and the repository check (FR-003, SC-003).
+- [X] T005 Run the full backend tests and the repository check (FR-003, SC-003).
   Check: `uv run --locked python -m pytest -q` passes, and from the repository root `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes. Project checks must be green before merge.
 
 ## Dependencies and execution order

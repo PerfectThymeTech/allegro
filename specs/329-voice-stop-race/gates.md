@@ -1,7 +1,7 @@
 ---
 feature: 329-voice-stop-race
 issue: 329
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -66,3 +66,7 @@ on the human's behalf.
 - 2026-12-26 — T005 stays open: the full backend tests pass (1156 passed), but ci.py check fails at Offline secret detection on spec.md line 19, as the Q3 approval expected, and stops there. Every other hook passes; run separately, the environment, Terraform structure and product name checks pass, and code/tools/tests gives 1466 passed, 9 skipped. In a throwaway tree with [#343](https://github.com/PerfectThymeTech/allegro/pull/343) merged, the secret scan passes.
 - 2026-12-26 — blocked: T005 needs the scan fix of #343 on main. Converge has not started and no pass is counted: it may not compare with an open task, and it needs every check to pass. Waiting for a maintainer to merge #343; then @copilot continue merges main, finishes T005 and runs the converge pass.
 - 2026-12-26 — regression {"requirement":"specs/008-allegro-platform-hardening/contracts/voice-session.md#server-control-messages","test":"code/backend/tests/integration/test_voice_session_end.py::test_a_stop_decides_the_end_when_another_task_finishes_with_it","revision":"snapshot:26c95d0ecc8776d7afd40810f3308a043540d58d855c3244d0b57deb0b7e9ed4","expected":"A caller who stops a voice call receives ended with code stopped, and the call is not recorded as a failure.","actual":"A caller who stops a voice call receives ended with code stopped, and the call is not recorded as a failure.","result":"pass"}
+- 2026-12-26 — resumed: T005 and one converge pass, as asked in [this comment](https://github.com/PerfectThymeTech/allegro/pull/339#issuecomment-8083039204). Scope reassessed: issue #329, the voice session contract and the design are unchanged since 80e5b8d6 (only task ticks differ); main is merged with #343, and the diff holds the fix, its regression, one documentation sentence and this feature's artifacts. No gate reopens.
+- 2026-12-26 — T005: on e1b97c94 the full backend tests pass (1156 passed), and ci.py check passes from start to end: every hook including Offline secret detection, the environment, Terraform structure and product name checks, and code/tools/tests (1467 passed, 9 skipped).
+- 2026-12-26 — regression {"requirement":"specs/008-allegro-platform-hardening/contracts/voice-session.md#server-control-messages","test":"code/backend/tests/integration/test_voice_session_end.py::test_a_stop_decides_the_end_when_another_task_finishes_with_it","revision":"snapshot:d35677db804460de33a4ec4e6d45c55692bca6061015935d4ac1cf8974c9a8ee","expected":"A caller who stops a voice call receives ended with code stopped, and the call is not recorded as a failure.","actual":"A caller who stops a voice call receives ended with code stopped, and the call is not recorded as a failure.","result":"pass"}
+- 2026-12-26 — implementation complete
