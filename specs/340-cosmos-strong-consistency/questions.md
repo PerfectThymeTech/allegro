@@ -2,21 +2,23 @@
 feature: 340-cosmos-strong-consistency
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P340C1
 ---
 
 # Open questions: clarify round 1
 
-The agent paused because this decision needs a person. Presentation ID: **P340C1**.
-Answer in one pull request comment, for example `@copilot P340C1 Q1: A`.
-`Q1: recommended` accepts the recommendation. Answering doesn't approve implementation.
+Presentation ID: **P340C1**. Answered; nothing is open.
+
+- **Q1: A**, by @marvinbuss in
+  [this comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948).
+  The answer also widens FR-004 to every management reader that requests Session.
 
 The question is about the [specification](spec.md) at
 [e0b7477](https://github.com/PerfectThymeTech/allegro/commit/e0b7477c09dc613c707e5fd664073c4910078d32).
 
 ```json
-{"presentation": {"gate": "clarify", "revision": "e0b7477c09dc613c707e5fd664073c4910078d32", "presentation_id": "P340C1", "ready_ids": ["Q1"], "prior_ids": []}}
+{"presentation": {"gate": "clarify", "revision": "e0b7477", "presentation_id": "P340C1", "ready_ids": ["Q1"], "prior_ids": []}}
 ```
 
 ## Ready

@@ -23,7 +23,7 @@ fallback is provided."
     "authority": "Maintained acceptance document for the configuration store, confirmed by the decision on issue #340."
   },
   "impact": {
-    "internalOnly": {"value": "yes", "fact": "Only the account's default read consistency changes, behind the applications."},
+    "internalOnly": {"value": "yes", "fact": "Only the account's default read level and the level one internal reader requests change."},
     "intentChanged": {"value": "no", "fact": "The approved design already requires a Strong account."},
     "interaction": {"value": "no", "fact": "No screen, call flow or message changes."},
     "interface": {"value": "no", "fact": "No API, module input or module output changes."},
@@ -31,7 +31,7 @@ fallback is provided."
     "access": {"value": "no", "fact": "No role, identity or grant changes."},
     "security": {"value": "no", "fact": "Identity-only access, private networking and encryption stay as they are."},
     "privacy": {"value": "no", "fact": "No personal data is newly read, stored or exposed."},
-    "breaking": {"value": "no", "fact": "Every read the applications send today stays accepted by a Strong account."},
+    "breaking": {"value": "no", "fact": "A Strong account accepts every read the applications send, before and after this change."},
     "destructive": {"value": "no", "fact": "Nothing is deleted or replaced on purpose; a plan that replaces the account must not be applied."},
     "irreversible": {"value": "no", "fact": "The default consistency level can be changed back at any time."}
   }
@@ -44,8 +44,13 @@ fallback is provided."
 
 - Q: Raise the account to Strong, or relax the readers to Session? → A:
   [Set the account to Strong](https://github.com/PerfectThymeTech/allegro/issues/340#issuecomment-8081960359).
-  The readers and the documentation that requires Strong stay as they are, a
-  Terraform test guards the level, and the higher read cost is documented.
+  The documentation that requires Strong stays as it is, a Terraform test
+  guards the level, and the higher read cost is documented.
+- Q: On a Strong account, should the recording-audit reader request Strong too,
+  or keep requesting Session without its read-your-own-writes guarantee? (Q1)
+  → A: [Request Strong](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948)
+  (@marvinbuss). This replaces "the adapters stay as they are" in the first
+  decision for every management reader that requests Session. Covers FR-004.
 
 ## User Scenarios & Testing
 
@@ -80,12 +85,27 @@ changing the level of an existing account.
 **Independent Test**: Read the module's documentation and the recordings
 runbook; neither describes the account as using session consistency.
 
+### User Story 3 - A repeated run deletion sees its own progress (Priority: P2)
+
+An owner repeats a run deletion that stopped part-way. The application reads
+the audit record it wrote last, not an older copy, and continues from there.
+
+**Independent Test**: The recording-audit tests, whose stand-in store accepts
+only strong reads, pass.
+
+**Acceptance Scenarios**:
+
+1. **Given** a saved deletion checkpoint, **When** the owner repeats the
+   request, **Then** the application asks the store for a strong read of it.
+
 ### Edge Cases
 
 - **Reads that name no level** (text history, the stalled-deletion check)
   follow the account and become strong. They stay correct and cost more.
-- **The recording-audit reader asks for session consistency.** It stays
-  accepted, but loses a guarantee it has today. See FR-004.
+- **A reader that keeps asking for session consistency** stays accepted, but no
+  longer sees its own last write for certain. FR-004 removes such readers.
+- **The application is updated before an existing account.** Its strong reads are
+  expected to be refused until the account changes, so the account goes first.
 - **An account that already exists** keeps its data. Applications must restart
   after the change, because they read the account's level at startup.
 
@@ -100,15 +120,20 @@ runbook; neither describes the account as using session consistency.
 - **FR-003**: The data store's documentation MUST state the level, the reason,
   the higher read cost, and the restart after changing an existing account.
   No documentation may describe the account as using session consistency.
-- **FR-004**: The recording-audit reader's consistency on a strong account MUST
-  be decided and documented. [NEEDS CLARIFICATION: keep requesting session
-  consistency without the read-your-own-writes guarantee, or request strong; see Q1]
+- **FR-004**: Every reader in the management application that asks for session
+  consistency MUST ask for strong consistency instead. Today that is the
+  recording-audit reader. The evaluation-storage reader from #335 is included
+  if it is on the default branch when implementation starts. Otherwise it is
+  tracked separately and doesn't hold up this fix.
 
 ## Success Criteria
 
 - **SC-001**: The new infrastructure test fails on the original definition and
   passes after the fix; all other infrastructure checks still pass.
 - **SC-002**: No maintained document describes the account as session-consistent.
+- **SC-003**: No reader in the management application on this branch asks for
+  session consistency, and the changed recording-audit tests fail on the
+  original reader.
 
 ## Scope and rollback
 
@@ -116,8 +141,8 @@ Out of scope: Azure access, a plan against a real environment, any apply, and
 the readers of configuration, configuration audit and test authority. A real
 read is checked during the `int` rollout (#297), after this fix.
 
-To roll back, revert the change. The level returns to session, and the strong
-reads are expected to fail again. No data needs recovery.
+To roll back, revert the change as a whole, applications first. The level returns
+to session, and the strong reads are expected to fail again. No data needs recovery.
 
 ## Assumptions
 

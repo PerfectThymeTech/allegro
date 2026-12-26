@@ -1,9 +1,9 @@
 ---
 feature: 340-cosmos-strong-consistency
 issue: 340
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,6 @@ on the human's behalf.
 
 - 2026-12-26 — spec created from issue #340 and its decision; requirements checklist 13/16, the rest wait for FR-004
 - 2026-12-26 — clarify round 1: 1 question(s) posted (P340C1). The issue decision settles the account level; Q1 asks about a consequence it does not mention: Session reads on a Strong account lose the client's session token.
+- 2026-12-26 — resumed: integrate P340C1 answer (Q1: A). Reassessed scope: issue, decision and diff unchanged; the answer widens FR-004 and replaces 'adapters stay as they are' for Session readers in the management application. Recording-audit reader impact stays internal; standard track unchanged.
+- 2026-12-26 — clarify round 1: 1 answered, 0 deferred. Q1: A by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948); FR-004 now covers every management reader that requests Session.
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
