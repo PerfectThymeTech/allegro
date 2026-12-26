@@ -39,6 +39,22 @@ Communities use the same layout.
 
 Acceptance scenarios: header for each kind of agent; accepted and refused switches; tabs by keyboard; history with paging, empty and failed states; community layout; denied and legacy-shell cases.
 
+## Clarifications
+
+### Session 2026-12-26
+
+@marvinbuss's Copilot project posted these answers (P150-C1) from his account
+under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+
+- Q: Should the header, tab bar and last published line stay in place while only the open tab scrolls? → A: Yes, as pictured, for agents and communities ([Q1](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8085370562)).
+- Q: Does this feature need its own diagram? → A: No. Update the text of the two guides ([Q2](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8085370562)).
+- Q: Is an agent or community still labelled as changed after its draft is saved? → A: Yes. "Changed in draft" stays until the change is published or undone ([Q3](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8085370562)).
+- Q: Which changes set the label? → A: The item's own settings, including an agent's tools, as in History. A changed handover or connection alone does not. After a save, undoing a change clears the label once the undo is saved too (agent decision Q4).
+
+Visual decision: Fixed header, tab bar and last published line; only the open tab scrolls between them (P150-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8085370562)). Reading order: name and role, switch, labels, tabs, open tab, last published line.
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See an agent's status and switch it (Priority: P1)
@@ -51,8 +67,8 @@ agent, and use the switch on each.
 
 1. **Given** the entry agent of Billing, **When** it is selected, **Then** the
    header shows its name, "Specialist · Entry agent of Billing", an on/off
-   switch, and labels for unsaved changes, tools and handovers. Labels with a
-   count of zero are hidden.
+   switch, and labels for changes in the draft, tools and handovers. Labels with
+   a count of zero are hidden.
 2. **Given** a disabled agent, or one in an invalid or unreachable community,
    **Then** the header says so in words.
 3. **Given** an agent that may be switched off, **When** the editor uses the
@@ -76,6 +92,8 @@ select another agent.
    Tools stays open.
 3. **Given** **Delete agent** in the header, **When** it is used, **Then** it
    asks for confirmation as today.
+4. **Given** text or a choice that isn't applied yet, **When** the editor opens
+   another tab and returns, **Then** it is still there.
 
 ### User Story 3 - See when an agent changed (Priority: P2)
 
@@ -126,22 +144,25 @@ An editor selects a community and finds the same header and tabs.
 ### Functional Requirements
 
 - **FR-001 Header**: Show the name, a line with role and community, an on/off
-  switch, and labels for unsaved changes, tools and handovers. Hide a label with
-  a count of zero. Say in words when the agent is disabled or its community is
+  switch, and labels for changes in the draft, tools and handovers. Hide a label
+  with a count of zero. Say in words when the agent is disabled or its community is
   invalid or unreachable. The handover count matches the Handovers tab and leaves
   out Goodbye and the Routing path.
 - **FR-002 Switch**: Apply today's rules through today's actions. A refusal
   leaves the switch unchanged and shows the rule's message. For pre-defined
   agents it is disabled with the reason.
-- **FR-003 Unsaved label**: Show it when the agent or community in the editor
-  differs from the revision it was loaded from. Don't show other users' changes.
+- **FR-003 Changed label**: Show "Changed in draft" when the agent's or
+  community's own settings differ from the published revision the draft started
+  from. Keep it after the draft is saved, until the change is published or
+  undone. Don't show other users' changes.
 - **FR-004 Tabs**: Offer Instructions, Handovers, Tools and History for agents,
   and Settings and Connections for communities. Keep the open tab when another
-  agent is selected.
+  agent is selected, and keep unapplied input when the tab changes. Only the
+  open tab scrolls; the header, tab bar and last published line stay in place.
 - **FR-005 Controls**: Keep every control that today's settings have, including
-  **Restore default** and the community's **Add an agent** form, which stays in
-  Settings until #151. **Delete** moves to the header and still asks for
-  confirmation.
+  **Restore default**. **Delete** moves to the header and still asks for
+  confirmation. Adding an agent moves to #151's Add menu: Settings keeps today's
+  **Add an agent** form only while that menu isn't in the v2 Studio.
 - **FR-006 History**: List the published revisions that changed the agent, from
   the change records stored with each revision, newest first, ten at a time.
   Show revision, date and editor and mark the one that created the agent. Don't

@@ -2,7 +2,7 @@
 feature: 150-studio-inspector-tabs
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P150-C1
 ---
 
@@ -42,6 +42,8 @@ The images also show a draft row and what changed, such as "prompt changed". The
 issue's text rules both out, so History shows only revision, date, editor and
 which revision created the agent.
 
+**Answer:** A, as pictured. Only the open tab scrolls. [PR 354 comment 8085370562](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8085370562), posted by @marvinbuss's Copilot project under his standing instruction.
+
 Depends on: none. Covers: [FR-001, FR-004 and FR-007](spec.md#functional-requirements).
 Scope, premises and consequences: the v2 inspector only, based on the issue's two images; it sets the structure of every tab.
 
@@ -57,6 +59,8 @@ Why it matters: a required diagram has to be drawn, listed in the diagram index 
 | --- | --- |
 | A | Not required. Update the text of the management and configuration guides. |
 | B | Required. Add a diagram of how History finds the revisions that changed an agent. |
+
+**Answer:** A. Update the text of the two guides. [PR 354 comment 8085370562](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8085370562), posted by @marvinbuss's Copilot project under his standing instruction.
 
 Depends on: none. Covers: [Functional requirements](spec.md#functional-requirements).
 Scope, premises and consequences: documentation of this feature only; it doesn't change what editors see.
@@ -74,6 +78,8 @@ Why it matters: the issue compares with the revision the editor started from, bu
 | A | Yes. The label reads "Changed in draft", as pictured, and stays until the change is published or undone. |
 | B | No. The label reads "Unsaved changes" and disappears once the draft is saved. |
 | Short | A different rule, in five words or fewer |
+
+**Answer:** A. "Changed in draft" stays until the change is published or undone. [PR 354 comment 8085370562](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8085370562), posted by @marvinbuss's Copilot project under his standing instruction.
 
 Depends on: none. Covers: [FR-003](spec.md#functional-requirements).
 Scope, premises and consequences: the label in the header, for agents and communities. Without personal drafts, saving publishes, so only the wording differs.
