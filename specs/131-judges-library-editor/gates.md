@@ -1,13 +1,13 @@
 ---
 feature: 131-judges-library-editor
 issue: 131
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q11 (F3, MEDIUM): T004 tests that New judge asks before typed text is lost — FR-011 needs it
 - 2026-12-26 — agent decision Q12 (F4, LOW): the data model names the limits of a judge's name — New judge asks for it
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze passed after 2 pass(es) at 8d0ed95: no findings; waiting for approval
+- 2026-12-26 — approval question Q13 posted, with agent decisions Q8 to Q12 and the proposed deferral to #273
