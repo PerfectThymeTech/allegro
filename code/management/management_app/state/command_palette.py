@@ -95,6 +95,8 @@ class CommandPaletteState(rx.State):
     results: list[dict[str, str]] = []
     status: str = "idle"
     failed: list[str] = []
+    # The number of the last finished load. The dialog tells a new answer from an old one by it.
+    answered: int = 0
     _newest: int = 0
 
     # In the background, so that a slow read cannot hold up the page the user jumps to.
@@ -123,3 +125,4 @@ class CommandPaletteState(rx.State):
                     failed.append(source.name)
             self.results, self.failed = results, failed
             self.status = "failed" if failed else "ready"
+            self.answered = own

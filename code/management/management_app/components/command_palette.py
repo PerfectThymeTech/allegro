@@ -36,13 +36,17 @@ function paletteShortcut(mac) {
 """
 
 PALETTE_CODE = """
-function CallerCommandPalette({pages, found, status, failed, needs, onAsk, children}) {
+function CallerCommandPalette({
+    pages, found, status, answered, failed, sources, wait, onAsk, children
+}) {
     const session = useCallerSession();
     const navigate = usePaletteNavigate();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
     const [active, setActive] = useState(0);
     const [announced, setAnnounced] = useState("");
+    // The load that was answered last when the dialog asked, and whether the wait is over.
+    const [asked, setAsked] = useState({after: answered, late: false});
     const mac = usePaletteMac();
     const button = useRef(null);
     const field = useRef(null);
@@ -52,12 +56,17 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
 
     const text = query.trim().toLowerCase();
     // Only a session that may open the page of a source asks the server for more.
-    const asks = needs.some(page => session?.pages.includes(page));
-    const loading = asks && (status === "idle" || status === "loading");
-    const problem = asks && failed.length ? failed.join(" and ") + " didn\u2019t load." : "";
+    const allowed = sources.filter(source => session?.pages.includes(source.page));
+    const asks = allowed.length > 0;
+    // Until the server answers this request, its state still describes an earlier opening.
+    const waiting = asks &&
+        (asked.after === answered || status === "idle" || status === "loading");
+    const loading = waiting && !asked.late;
+    const missing = !asks || loading ? [] : waiting ? allowed.map(source => source.name) : failed;
+    const problem = missing.length ? missing.join(" and ") + " didn\u2019t load." : "";
     const results = pages.filter(item => session?.pages.includes(item.id))
         .map(item => ({name: item.name, kind: "Page", href: item.href}))
-        .concat(asks ? found : [])
+        .concat(asks && !waiting ? found : [])
         .map((item, key) => ({...item, key}))
         .filter(item => item.name.toLowerCase().includes(text));
     const selected = Math.min(active, results.length - 1);
@@ -72,6 +81,7 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
         jumped.current = false;
         setQuery("");
         setActive(0);
+        setAsked({after: answered, late: false});
         setOpen(true);
     };
     const jump = item => {
@@ -86,6 +96,16 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
 
     useEffect(() => { if (open && asks) onAsk(); }, [open, asks]);
     useEffect(() => {
+        if (!open || !loading) return;
+        // A lost connection brings no answer at all, not even a failure.
+        const timer = setTimeout(() => setAsked(last => ({...last, late: true})), wait);
+        return () => clearTimeout(timer);
+    }, [open, loading, wait]);
+    useLayoutEffect(() => {
+        // A late answer can take the focused Retry away.
+        if (open && !problem && document.activeElement === document.body) field.current?.focus();
+    }, [problem]);
+    useEffect(() => {
         const press = event => {
             if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey ||
                 !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey))
@@ -97,7 +117,7 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
         };
         document.addEventListener("keydown", press);
         return () => document.removeEventListener("keydown", press);
-    }, [mac]);
+    }, [mac, answered]);
     useEffect(() => {
         if (!open) { setAnnounced(""); return; }
         // A live region must exist before its text changes, and typing should not interrupt it.
@@ -177,7 +197,11 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
                     createElement("button", {
                         type: "button", className: "caller-palette-retry",
                         // The button goes away while loading, so the focus moves first.
-                        onClick: () => { field.current?.focus(); onAsk(); }
+                        onClick: () => {
+                            field.current?.focus();
+                            setAsked({after: answered, late: false});
+                            onAsk();
+                        }
                     }, "Retry")),
                 createElement("p", {role: "status", className: "allegro-sr-only"}, announced),
                 createElement("p", {className: "caller-palette-keys"},
@@ -297,13 +321,15 @@ class CommandPalette(_FrameComponent):
     pages: rx.Var[list[dict[str, str]]]
     found: rx.Var[list[dict[str, str]]]
     status: rx.Var[str]
+    answered: rx.Var[int]
     failed: rx.Var[list[str]]
-    needs: rx.Var[list[str]]
+    sources: rx.Var[list[dict[str, str]]]
+    wait: rx.Var[int]
     on_ask: rx.EventHandler
 
     def add_imports(self) -> ImportDict:
         return {
-            "react": [ImportVar(tag="useRef")],
+            "react": [ImportVar(tag="useLayoutEffect"), ImportVar(tag="useRef")],
             "react-router": [
                 ImportVar(tag="useNavigate", alias="usePaletteNavigate", install=False)
             ],
@@ -345,8 +371,11 @@ def command_palette(registry: Registry) -> rx.Component:
                 pages=pages,
                 found=state.results,
                 status=state.status,
+                answered=state.answered,
                 failed=state.failed,
-                needs=sorted({source.page for source in server.SOURCES}),
+                sources=[{"name": source.name, "page": source.page} for source in server.SOURCES],
+                # A little longer than the server's own limit, so that its answer comes first.
+                wait=(server.READ_SECONDS + 2) * 1000,
                 on_ask=state.load,
             ),
         ),

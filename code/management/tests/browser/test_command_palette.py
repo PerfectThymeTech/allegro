@@ -3,8 +3,9 @@
 import re
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, Locator, Page, WebSocketRoute, expect
 
+from management_app.state.command_palette import READ_SECONDS
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_settings_page import client
 from tests.browser.test_theme import contrast, expect_theme, stack
@@ -55,8 +56,8 @@ def open_dialog(page: Page) -> tuple[Locator, Locator]:
     return jump_dialog(page), field
 
 
-def expect_active(field: Locator, option: Locator) -> None:
-    expect(option).to_have_attribute("aria-selected", "true")
+def expect_active(field: Locator, option: Locator, timeout: float = 5000) -> None:
+    expect(option).to_have_attribute("aria-selected", "true", timeout=timeout)
     expect(field).to_have_attribute("aria-activedescendant", option.get_attribute("id") or "")
 
 
@@ -204,6 +205,55 @@ def test_a_failed_read_keeps_the_pages_and_offers_retry(browser: Browser, palett
         expect(field).to_have_value("bill")
         expect_active(field, dialog.get_by_role("option", name="Billing Desk"))
         expect(retry).to_have_count(0)
+        expect(dialog.get_by_role("status")).to_have_text("1 result")
+    finally:
+        context.close()
+
+
+def test_a_lost_connection_keeps_the_pages_and_offers_retry(browser: Browser, palette_host):
+    context, page = signed_in(browser, palette_host, user=USERS[0])
+    problem = "Agents and settings didn’t load."
+    lost = False
+    sockets: list[WebSocketRoute] = []
+
+    def connect(socket: WebSocketRoute) -> None:
+        if lost:
+            socket.close()
+        else:
+            sockets.append(socket)
+            socket.connect_to_server()
+
+    try:
+        page.route_web_socket(re.compile("/_event"), connect)
+        page.reload(wait_until="networkidle")
+        dialog, _field = open_dialog(page)
+        expect(dialog.get_by_role("option", name="Billing Desk")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+
+        assert sockets
+        lost = True
+        for socket in sockets:
+            socket.close()
+        open_dialog(page)
+        page.keyboard.type("status")
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+
+        dialog, field = open_dialog(page)
+        page.keyboard.type("bill")
+        expect(dialog.get_by_text("Loading results").first).to_be_visible()
+        retry = dialog.get_by_role("button", name="Retry", exact=True)
+        expect(retry).to_be_visible(timeout=(READ_SECONDS + 5) * 1000)
+        expect(dialog.get_by_role("status")).to_have_text(f"No results. {problem}")
+        page.keyboard.press("Tab")
+        expect(retry).to_be_focused()
+
+        # The message goes away by itself, and the focus with it to the search field.
+        lost = False
+        expect_active(field, dialog.get_by_role("option", name="Billing Desk"), timeout=20_000)
+        expect(retry).to_have_count(0)
+        expect(field).to_be_focused()
         expect(dialog.get_by_role("status")).to_have_text("1 result")
     finally:
         context.close()
