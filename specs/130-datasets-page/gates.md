@@ -102,3 +102,4 @@ on the human's behalf.
 - 2026-12-26 — merged 3921fdd (#361, with #345 and #371) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8092559153: the Console v2 page lists keep Datasets and drop Status; spec, plan and tasks are unchanged and no gate reopens
 - 2026-12-26 — review round 1: 0 applied, 6 rejected, 0 escalated
 - 2026-12-26 — review round 2: 1 applied, 0 rejected, 0 escalated; FR-001 and FR-008/T001 retain the approved editor choices and tester missing-agent note through an authorized projection; 35 Datasets and Overview state tests passed, management mypy and touched-file Ruff checks passed; browser and aggregate CI were not run locally
+- 2026-12-26 — merged fd6d57d (#377 and #348) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8095952314: the Console v2 page lists and guides keep both Test Lab and Datasets; spec, plan and tasks are unchanged and no gate reopens
