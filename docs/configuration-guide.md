@@ -314,7 +314,10 @@ In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the s
 the graph, **Outline** opens the list of communities and agents, and the Tools section shows when
 nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
 Routing link. An agent or a connection starts at the selected community and a handover at the
-selected agent; an entry that can't be used now says why. All rules above apply unchanged. See
+selected agent; an entry that can't be used now says why. A bar below the canvas lists the problems
+of the draft, the ones that block publishing first. **Open** selects a community to correct;
+**Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
+in the draft only. All rules above apply unchanged. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
 ## Settings Page

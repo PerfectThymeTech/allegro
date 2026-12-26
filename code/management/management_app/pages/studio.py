@@ -15,6 +15,7 @@ from management_app.components.configuration_graph import ConfigurationLeaveGuar
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
 from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu
+from management_app.components.studio_warnings import WARNINGS_CSS, warnings_bar
 from management_app.pages.community_agent import (
     NOTICE_SECONDS,
     OUTLINE_CSS,
@@ -43,7 +44,6 @@ PAGE_CSS = f"""
 .studio-messages:not(:has(> :not(:empty))) {{ display: none; }}
 .studio-body {{ position: relative; flex: 1; min-height: 0; display: flex; }}
 .studio-background {{ flex: 1; min-width: 0; display: flex; }}
-.studio-background > .studio-canvas {{ flex: 1; }}
 .studio-outline {{ width: 240px; flex: none; overflow-y: auto; padding: 14px 12px;
   border-right: 1px solid {var("line")}; background: {var("surface")}; }}
 .studio-outline li {{ list-style: none; overflow-wrap: anywhere; }}
@@ -185,7 +185,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            rx.el.style(CANVAS_CSS + PAGE_CSS + OUTLINE_CSS + MENU_CSS),
+            rx.el.style(CANVAS_CSS + PAGE_CSS + OUTLINE_CSS + MENU_CSS + WARNINGS_CSS),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
             None
             if personal
@@ -213,12 +213,16 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                                     StudioState.outline_open,
                                     rx.el.div(outline(), class_name="studio-outline"),
                                 ),
-                                StudioCanvas.create(
-                                    nodes=StudioState.studio_nodes,
-                                    edges=StudioState.studio_paths,
-                                    actor=Editor.actor_ref,
-                                    on_link=Editor.link,
-                                    on_pick=Editor.pick,
+                                rx.el.div(
+                                    StudioCanvas.create(
+                                        nodes=StudioState.studio_nodes,
+                                        edges=StudioState.studio_paths,
+                                        actor=Editor.actor_ref,
+                                        on_link=Editor.link,
+                                        on_pick=Editor.pick,
+                                    ),
+                                    warnings_bar(),
+                                    class_name="studio-main",
                                 ),
                                 class_name="studio-background",
                             ),

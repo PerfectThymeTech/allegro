@@ -61,3 +61,7 @@ on the human's behalf.
 - 2026-12-26 — implement session: T001–T001 (Phase 1: US1 — add from one menu)
 - 2026-12-26 — T001 done: Add menu with five dialogs; 32 unit tests pass and mutations of closing, selection and unavailable entries fail them; ci.py test passes (backend 1154, management with the unchanged legacy editor tests); menu, refusal and focus return seen in Chromium in both themes at 1440, 800 and 360 px
 - 2026-12-26 — paused after T001: Phase 1 done, one phase per session; next T002
+- 2026-12-26 — resumed: T002 (automatic continuation 1); scope reassessed: issue #151, the design at 59ac40b8, the approval and origin/main are unchanged and the diff holds only T001
+- 2026-12-26 — implement session: T002–T002 (Phase 2: US2 — see and fix problems)
+- 2026-12-26 — T002 evidence: tests first failed on the missing module; now 51 unit tests pass and six mutations of the module (entry agent listed once, named ids, still-has-the-problem, route value, role, blank description) are each caught; the 12 browser tests of test_studio pass; ci.py check passes. Seen in Chromium at 1440 px in both themes and at 1100, 800 and 360 px in the light theme: no page scroll, no console error, focus stays on the page after a fix
+- 2026-12-26 — T002 known limit: publishing also refuses a missing or foreign entry agent on a disabled community, which the approved spec (enabled communities) and graph_view.invalid don't name; the editor refuses the changes that would create it

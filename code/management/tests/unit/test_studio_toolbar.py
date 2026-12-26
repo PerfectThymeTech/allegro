@@ -1,4 +1,4 @@
-"""The Agent Studio toolbar adds items through the existing editor actions and their rules."""
+"""The Agent Studio toolbar adds items and fixes warnings through the existing editor actions."""
 
 import copy
 from types import SimpleNamespace
@@ -9,6 +9,8 @@ from fastapi import HTTPException
 
 from management_app.components import studio_menu
 from management_app.components.studio_menu import StudioMenuState
+from management_app.components.studio_warnings import StudioWarningState, warnings
+from management_app.services.configuration_validation import DESCRIPTION_REQUIRED
 from management_app.state import configuration_editor
 from management_app.state.configuration_editor import ConfigurationEditorState
 from management_app.state.editor_draft import EditorDraft
@@ -171,3 +173,125 @@ def test_an_entry_that_cannot_be_used_says_why_and_does_not_open(
 def test_the_limits_are_those_of_the_configuration_model():
     limits = (studio_menu.MAX_COMMUNITIES, studio_menu.MAX_AGENTS, studio_menu.MAX_LINKS)
     assert limits == (50, 200, 1000)
+
+
+def break_graph(graph, *problems):
+    """Give alpha and beta the named problems; beta loses its connection from alpha."""
+    alpha, beta = graph["communities"]
+    if "unreachable" in problems:
+        graph["communityConnections"] = []
+        beta["routable"] = False
+    if "both" in problems:
+        alpha["routable"] = False
+    if "description" in problems:
+        alpha["routingDescription"] = " "
+        beta |= {"routingDescription": "", "enabled": False}
+    if "entry" in problems:
+        entry = next(row for row in graph["agents"] if row["agentId"] == beta["entryAgentId"])
+        entry["enabled"] = False
+    if "missing" in problems:
+        graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
+    return graph
+
+
+@pytest.mark.parametrize(
+    "problems,expected",
+    [
+        ((), []),
+        (("unreachable",), [("unreachable", ["beta"])]),
+        (("unreachable", "both"), [("unreachable", ["alpha", "beta"])]),
+        (("unreachable", "entry"), [("entry", ["beta"])]),
+        (("description",), [("description", ["alpha", "beta"])]),
+        (("missing",), [("missing", ["Routing"])]),
+        (
+            ("missing", "entry", "unreachable", "both"),
+            [("missing", ["Routing"]), ("entry", ["beta"]), ("unreachable", ["alpha"])],
+        ),
+        (
+            ("missing", "description", "unreachable", "both"),
+            [
+                ("missing", ["Routing"]),
+                ("description", ["alpha", "beta"]),
+                ("unreachable", ["alpha"]),
+            ],
+        ),
+    ],
+)
+def test_warnings_name_each_problem_with_the_blocking_ones_first(
+    editor, graph_v2, problems, expected
+):
+    state = editor(break_graph(graph_v2, *problems), state=StudioWarningState)
+    rows = state.warning_rows
+    assert [
+        (row["kind"], [community["name"] for community in row["communities"]]) for row in rows
+    ] == expected
+    for row in rows:
+        assert all(
+            community["name"] in row["title"] + row["detail"] for community in row["communities"]
+        )
+    state.authorized = False
+    assert state.warning_rows == []
+
+
+@pytest.mark.parametrize(
+    "problems",
+    [(), ("unreachable",), ("entry",), ("description",), ("missing",), ("entry", "description")],
+)
+def test_the_blocking_warnings_match_the_publishing_validation(graph_v2, validator, problems):
+    graph = break_graph(graph_v2, *problems)
+    rules = {
+        "protected_role": "missing",
+        "community_entry": "entry",
+        DESCRIPTION_REQUIRED: "description",
+    }
+    refused = {
+        rules[issue["rule_id"]]
+        for issue in validator.validate(graph, publishing=True)
+        if issue["rule_id"] in rules
+    }
+    assert {row["kind"] for row in warnings(graph)} - {"unreachable"} == refused
+
+
+@pytest.mark.parametrize("fix", ["route", "disable"])
+def test_a_fix_changes_every_named_community_and_clears_the_warning(editor, graph_v2, fix):
+    state = editor(break_graph(graph_v2, "unreachable", "both"), state=StudioWarningState)
+    (row,) = state.warning_rows
+    before = copy.deepcopy(state._draft.graph)
+    StudioWarningState.fix.fn(state, fix, [item["id"] for item in row["communities"]])
+    field, value = {"route": ("routable", True), "disable": ("enabled", False)}[fix]
+    for community in before["communities"]:
+        community[field] = value
+    assert state._draft.graph == before and state.status == "Unsaved"
+    assert state.warning_rows == []
+
+
+def test_a_fix_changes_only_named_communities_that_still_have_the_problem(editor, graph_v2):
+    graph = break_graph(graph_v2, "unreachable")
+    alpha, beta = graph["communities"]
+    alpha["routingDescription"] = ""
+    graph["communities"].append({**beta, "communityId": "community-later", "name": "later"})
+    entry = {**graph["agents"][4], "agentId": "agent-later", "communityId": "community-later"}
+    graph["agents"].append(entry | {"name": "Later"})
+    graph["communities"][2]["entryAgentId"] = "agent-later"
+    state = editor(graph, state=StudioWarningState)
+    alpha, beta, later = state._draft.graph["communities"]
+    named = ["community-alpha", "community-beta", "community-gone"]
+    StudioWarningState.fix.fn(state, "disable", named)
+    assert (alpha["enabled"], beta["enabled"], later["enabled"]) == (True, False, True)
+    generation = state.generation
+    StudioWarningState.fix.fn(state, "route", named)
+    assert state.generation == generation and beta["routable"] is False
+
+
+@pytest.mark.parametrize("fix", ["route", "disable"])
+def test_a_fix_after_the_editor_role_ended_changes_nothing(editor, graph_v2, monkeypatch, fix):
+    state = editor(break_graph(graph_v2, "unreachable"), state=StudioWarningState)
+    before = copy.deepcopy(state._draft.graph)
+
+    def denied(self):
+        raise HTTPException(403)
+
+    monkeypatch.setattr(ConfigurationEditorState, "_services", denied)
+    with pytest.raises(HTTPException):
+        StudioWarningState.fix.fn(state, fix, ["community-beta"])
+    assert state._draft.graph == before

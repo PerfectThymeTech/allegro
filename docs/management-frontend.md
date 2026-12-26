@@ -535,6 +535,22 @@ message of the refused rule in it. An entry that can't be used now stays focusab
 reason. The limits come from the `ConfigurationGraph` model. After a save, the new community or
 agent, the source of a handover or connection, or the community linked from Routing is selected.
 
+The **warnings bar** below the canvas (`components/studio_warnings.py`) has one line per kind of
+problem in the unsaved changes, and is absent without problems. It uses the rules of
+`services/graph_view.py` and the routing description that publishing requires:
+
+| Line, in this order | Blocks publishing | Actions |
+|------|------|------|
+| A pre-defined agent is missing | Yes | None |
+| Enabled communities without an enabled entry agent | Yes | **Open** selects the community |
+| Communities without a routing description, disabled ones included | Yes | **Open** selects the community |
+| Enabled communities that no caller can reach | No | **Add handover from Routing** makes them routable; **Disable** disables them |
+
+A community without an enabled entry agent is also unreachable, but only its entry agent line names
+it. A fix calls the editor actions of the legacy page for the named communities that still have the
+problem, and changes only the draft. Changes to the bar are announced politely. When a fix removes
+its line, the focus moves to the first remaining action, or to the canvas.
+
 ## Settings Page
 
 The voice drop-down is built from the runtime's catalog in the status response, grouped by
