@@ -1,39 +1,63 @@
-"""Start, cancel and read evaluation runs.
+"""Start, cancel and read evaluation runs, and work them off in one background task.
 
 Every operation checks the role before it reads. A refusal carries a fixed code and at most the ID
 and number of a dataset version. Results name who started a run, but never show the user's ID.
+
+The stored runs are the queue. An item is stored as running before its first request, so no
+conversation is ever repeated: after a restart, it fails instead.
 """
 
 import asyncio
+import json
+import logging
 import math
-from collections.abc import Awaitable, Callable, Sequence
-from contextlib import suppress
+import secrets
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
+from contextlib import aclosing, suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from typing import Final
+from datetime import UTC, datetime, timedelta
+from functools import partial
+from typing import Any, Final, Protocol
 
+import httpx
+from azure.core.exceptions import AzureError
 from pydantic import ValidationError
 
+from management_app.adapters.backend_connection import correlation_for
 from management_app.adapters.configuration_repository import Publication
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.adapters.text_relay import TURN_SECONDS as TURN_LIMIT
+from management_app.adapters.text_relay import TurnFailure
 from management_app.models.evaluation import Case, Dataset, EvaluationRefused, Problem
 from management_app.models.evaluation_runs import (
+    ITEM_TIME,
+    NO_START_TIME,
     RUN_ITEMS,
     RUNNING_ITEMS,
     Answer,
     Counts,
     DatasetRef,
+    ItemReason,
+    ItemState,
     LiveRevision,
     Run,
     RunDetails,
     RunInfo,
     RunItem,
 )
+from management_app.models.test_session import StartPermit
 from management_app.services.evaluation import Actor
 
+LOG = logging.getLogger("management.evaluation")
 # A rough constant between the target for a greeting and the time limit for the work of a turn.
 TURN_SECONDS: Final = 10
+# One technical caller per worker: the runtime allows each caller one conversation at a time.
+CALLERS: Final = tuple(f"evaluation-{number}" for number in range(1, RUNNING_ITEMS + 1))
+IDLE_SECONDS: Final = 5
+LONGEST_PAUSE: Final = 60
+# Longer than any item takes, so a running item this old was left behind by another instance.
+ABANDONED_TIME: Final = timedelta(minutes=12)
 
 Datasets = Sequence[tuple[str, int]]
 
@@ -52,6 +76,24 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _log(event: str, level: int = logging.INFO, **fields: object) -> None:
+    line = {
+        "timestamp": _now().isoformat(),
+        "severity": logging.getLevelName(level),
+        "service": "management",
+        "event": event,
+    }
+    LOG.log(level, json.dumps(line | fields))
+
+
+def _pauses() -> Iterator[int]:
+    """5, 10, 20, 40 and then always 60 seconds."""
+    seconds = 5
+    while True:
+        yield seconds
+        seconds = min(seconds * 2, LONGEST_PAUSE)
+
+
 class EvaluationRuns:
     def __init__(
         self,
@@ -61,10 +103,17 @@ class EvaluationRuns:
         *,
         clock: Callable[[], datetime] = _now,
     ) -> None:
-        self._datasets, self._store = datasets, store
-        self._read_active, self._clock = read_active, clock
+        self.datasets, self.store = datasets, store
+        self._read_active, self.clock = read_active, clock
         # Every change of a run takes it, so no turn starts after a cancel has returned.
-        self._changes = asyncio.Lock()
+        self.changes = asyncio.Lock()
+        # Set once and then replaced, so everyone who waits for it wakes up.
+        self.woken = asyncio.Event()
+
+    def wake(self) -> None:
+        """End the pauses of the background task, because the queue has changed."""
+        woken, self.woken = self.woken, asyncio.Event()
+        woken.set()
 
     async def estimate(self, actor: Actor, datasets: Datasets) -> Estimate:
         """The number of conversations and roughly how long they take."""
@@ -89,9 +138,9 @@ class EvaluationRuns:
             )
             for position, (dataset, case) in enumerate(chosen)
         ]
-        async with self._changes:
-            revision = await self._live_revision()
-            moment = self._clock()
+        async with self.changes:
+            revision = await self.live_revision()
+            moment = self.clock()
 
             def build(number: int) -> Run:
                 return Run(
@@ -108,7 +157,9 @@ class EvaluationRuns:
                     items=items,
                 )
 
-            return _details(await self._settled(await self._store.start(build)))
+            run = await self.store.start(build)
+            self.wake()
+            return _details(await self.settled(run))
 
     async def cancel(self, actor: Actor, number: int) -> RunDetails:
         """Cancel the waiting items at once; running ones end after their current turn."""
@@ -117,7 +168,7 @@ class EvaluationRuns:
         def cancelled(run: Run) -> Run:
             if run.state not in {"waiting", "active"}:
                 return run
-            moment = self._clock()
+            moment = self.clock()
             items = [
                 item.model_copy(update={"state": "cancelled", "ended_at": moment})
                 if item.state == "waiting"
@@ -133,14 +184,15 @@ class EvaluationRuns:
                 items=items,
             )
 
-        async with self._changes:
-            run = await self._store.change(number, cancelled)
-            return _details(await self._settled(run))
+        async with self.changes:
+            run = await self.store.change(number, cancelled)
+            self.wake()
+            return _details(await self.settled(run))
 
     async def runs(self, actor: Actor) -> list[RunInfo]:
         """The newest runs with their counts, newest first."""
         self._require_reader(actor)
-        return await self._store.runs()
+        return await self.store.runs()
 
     async def run(self, actor: Actor, number: int) -> RunDetails:
         self._require_reader(actor)
@@ -152,7 +204,7 @@ class EvaluationRuns:
         run = await self._found(number)
         if not 0 <= item < len(run.items):
             raise EvaluationRefused("not_found")
-        return await self._store.answers(number, item)
+        return await self.store.answers(number, item)
 
     @staticmethod
     def _require_reader(actor: Actor) -> None:
@@ -165,18 +217,28 @@ class EvaluationRuns:
             raise EvaluationRefused("forbidden")
 
     async def _found(self, number: int) -> Run:
-        found = await self._store.run(number)
+        found = await self.store.run(number)
         if found is None:
             raise EvaluationRefused("not_found")
         return found[0]
 
-    async def _settled(self, run: Run) -> Run:
+    async def settled(self, run: Run) -> Run:
         """The change is stored already, so a missing audit record is only written later."""
         with suppress(EvaluationRefused):
-            return await self._store.settle(run)
+            settled = await self.store.settle(run)
+            if settled.settled and not run.settled:
+                counts = run.counts.model_dump()
+                _log(
+                    "evaluation.run",
+                    run=run.number,
+                    state=run.state,
+                    reason=run.reason,
+                    counts=counts,
+                )
+            return settled
         return run
 
-    async def _live_revision(self) -> LiveRevision:
+    async def live_revision(self) -> LiveRevision:
         try:
             active = await self._read_active()
             if active is not None:
@@ -221,12 +283,12 @@ class EvaluationRuns:
 
     async def _read_cases(self, dataset: DatasetRef) -> list[Case] | str:
         """The cases, or the code of what is wrong with this version."""
-        item = await self._datasets.item(dataset.id)
+        item = await self.datasets.item(dataset.id)
         if item is None:
             return "not_found"
         if item[0].archived:
             return "archived"
-        version = await self._datasets.version(dataset.id, dataset.version)
+        version = await self.datasets.version(dataset.id, dataset.version)
         if version is None or not isinstance(version.content, Dataset):
             return "not_found"
         if not version.content.cases:
@@ -234,3 +296,408 @@ class EvaluationRuns:
         if any(case.channel == "voice" for case in version.content.cases):
             return "voice_only"
         return version.content.cases
+
+
+class SendTurn(Protocol):
+    """`send_turn` of the text client, bound to the runtime."""
+
+    def __call__(
+        self,
+        text: str | None,
+        *,
+        conversation_id: str | None,
+        permit: StartPermit,
+        correlation_id: str,
+    ) -> AsyncGenerator[tuple[str, dict[str, Any]]]: ...
+
+
+class _Waits(Exception):
+    """The item can't start now, so it goes back to the waiting ones."""
+
+
+class _Ended(Exception):
+    """The item can't go on."""
+
+    def __init__(self, state: ItemState, reason: ItemReason | None = None) -> None:
+        super().__init__(state)
+        self.state, self.reason = state, reason
+
+
+@dataclass(slots=True)
+class _Talk:
+    """What the task knows about the conversation of a running item."""
+
+    permit: StartPermit
+    conversation: str | None = None
+    # When the runtime accepted the greeting, and the time of the loop when the item must end.
+    opened_at: datetime | None = None
+    deadline: float = math.inf
+
+    @property
+    def left(self) -> float:
+        return self.deadline - asyncio.get_running_loop().time()
+
+
+def _can_wait(error: Exception, talk: _Talk) -> bool:
+    """Whether the runtime was full or out of reach, so it hasn't begun to work on the turn."""
+    if isinstance(
+        error, httpx.ConnectError | httpx.ConnectTimeout | httpx.PoolTimeout | AzureError
+    ):
+        return True
+    if not isinstance(error, TurnFailure):
+        return False
+    if talk.opened_at is not None:
+        return error.reason in {"capacity_unavailable", "manager_busy"}
+    # The runtime's own `internal_error` is a 500, so with a 503 the answer came from the gateway.
+    return error.code in {"capacity_unavailable", "upstream_unavailable"} or (
+        error.status == 503 and error.code == "internal_error"
+    )
+
+
+class EvaluationTask:
+    """Works off the queue: one run after the other, with one worker per technical caller."""
+
+    def __init__(
+        self, runs: EvaluationRuns, send: SendTurn, *, issuer: str, audience: str, tenant_id: str
+    ) -> None:
+        self._runs, self._send = runs, send
+        self._issuer, self._audience, self._tenant_id = issuer, audience, tenant_id
+        # The items that a worker of this instance holds, by run and position.
+        self._held: set[tuple[int, int]] = set()
+        self._turns: dict[tuple[str, int], list[list[str]]] = {}
+        self._began = runs.clock()
+
+    async def run(self) -> None:
+        """Work until cancelled. Items that are running at that moment fail at the next start."""
+        self._began = self._runs.clock()
+        recovered = False
+        while True:
+            woken, worked = self._runs.woken, False
+            try:
+                if not recovered:
+                    await self._recover()
+                    recovered = True
+                worked = await self._work()
+            except EvaluationRefused:
+                pass
+            except Exception as error:
+                # The text of an error can hold content, so only its type is logged. The items it
+                # left running fail like after a restart.
+                _log("evaluation.task", logging.ERROR, error=type(error).__name__)
+                recovered = False
+            if not worked:
+                await self._pause(IDLE_SECONDS, woken)
+
+    @staticmethod
+    async def _pause(seconds: float, woken: asyncio.Event) -> None:
+        """Wait, but no longer than until a run is started or cancelled."""
+        with suppress(TimeoutError):
+            async with asyncio.timeout(seconds):
+                await woken.wait()
+
+    async def _stored[Result](self, change: Callable[[], Awaitable[Result]]) -> Result:
+        """Try the change until it's stored; the caller sends nothing before that."""
+        pauses = _pauses()
+        while True:
+            woken = self._runs.woken
+            try:
+                return await change()
+            except EvaluationRefused as refusal:
+                if refusal.code != "unavailable":
+                    raise
+            await self._pause(next(pauses), woken)
+
+    async def _recover(self) -> None:
+        """Fail the items that were running when the app stopped."""
+
+        def interrupted(run: Run) -> Run:
+            moment = self._runs.clock()
+            return run.changed(
+                items=[
+                    self._interrupted(item, moment) if item.state == "running" else item
+                    for item in run.items
+                ]
+            )
+
+        for number in await self._runs.store.unsettled():
+            async with self._runs.changes:
+                await self._runs.store.change(number, interrupted)
+
+    async def _work(self) -> bool:
+        """Work off the oldest run that hasn't ended; False when there is nothing to do now."""
+        for number in await self._runs.store.unsettled():
+            if await self._end(number):
+                continue
+            self._turns.clear()
+            async with asyncio.TaskGroup() as workers:
+                for caller in CALLERS:
+                    workers.create_task(self._worker(number, caller))
+            return await self._end(number)
+        return False
+
+    async def _end(self, number: int) -> bool:
+        """Bring the run up to date and, once it has ended, write what its end still misses."""
+        run = await self._change(number, lambda run: run, await self._live())
+        if run.ended_at is None:
+            return False
+        async with self._runs.changes:
+            await self._runs.settled(run)
+        return True
+
+    async def _live(self) -> LiveRevision | None:
+        with suppress(EvaluationRefused):
+            return await self._runs.live_revision()
+        return None
+
+    async def _change(
+        self, number: int, update: Callable[[Run], Run], live: LiveRevision | None = None
+    ) -> Run:
+        """Change the run, and with it everything that follows from the change."""
+        async with self._runs.changes:
+            return await self._runs.store.change(
+                number, lambda run: self._up_to_date(update(run), live)
+            )
+
+    def _up_to_date(self, run: Run, live: LiveRevision | None) -> Run:
+        """The run as it should be now: active, stopped or ended, without abandoned items."""
+        if run.ended_at is not None:
+            return run
+        moment = self._runs.clock()
+        items = [
+            self._interrupted(item, moment)
+            if item.state == "running"
+            and (run.number, item.position) not in self._held
+            and (item.started_at is None or moment - item.started_at >= ABANDONED_TIME)
+            else item
+            for item in run.items
+        ]
+        fields: dict[str, Any] = {"state": run.state}
+        if run.state in {"waiting", "active"}:
+            # The time in which the app didn't run says nothing about the runtime.
+            since = max(run.last_item_started_at or run.active_at or moment, self._began)
+            running = any(item.state == "running" for item in items)
+            if live is not None and live.id != run.revision_id:
+                fields = {"state": "stopped", "reason": "revision_changed"}
+            elif run.state == "waiting":
+                fields = {"state": "active", "active_at": moment}
+            elif not running and moment - since >= NO_START_TIME:
+                fields = {"state": "stopped", "reason": "no_item_started"}
+        if fields["state"] != "active":
+            items = [
+                item.model_copy(update={"state": "cancelled", "ended_at": moment})
+                if item.state == "waiting"
+                else item
+                for item in items
+            ]
+        if not any(item.state in {"waiting", "running"} for item in items):
+            fields["ended_at"] = moment
+            if fields["state"] == "active":
+                fields["state"] = "finished"
+        return run.changed(items=items, **fields)
+
+    @staticmethod
+    def _interrupted(item: RunItem, moment: datetime) -> RunItem:
+        return item.model_copy(
+            update={"state": "failed", "reason": "interrupted", "ended_at": moment}
+        )
+
+    async def _worker(self, number: int, caller: str) -> None:
+        """Take one item after the other until none waits or the run is over."""
+        pauses = _pauses()
+        while True:
+            woken, tried = self._runs.woken, set[datetime]()
+            run, item = await self._stored(partial(self._take, number, caller, tried))
+            if item is None:
+                if run.state != "active" or not run.counts.waiting:
+                    return
+            else:
+                self._held.add((number, item.position))
+                try:
+                    ended = await self._converse(number, item)
+                finally:
+                    self._held.discard((number, item.position))
+                if ended:
+                    pauses = _pauses()
+                    continue
+            await self._pause(next(pauses), woken)
+
+    async def _take(
+        self, number: int, caller: str, tried: set[datetime]
+    ) -> tuple[Run, RunItem | None]:
+        """Store the next waiting item as running, if one may start now."""
+        live = await self._live()
+
+        def take(run: Run) -> Run:
+            busy = any(item.state == "running" and item.caller == caller for item in run.items)
+            position = next((item.position for item in run.items if item.state == "waiting"), None)
+            if busy or position is None or run.state != "active":
+                return run
+            if live is None or live.id != run.revision_id:
+                return run
+            moment = self._runs.clock()
+            tried.add(moment)
+            items = list(run.items)
+            items[position] = items[position].model_copy(
+                update={"state": "running", "started_at": moment, "caller": caller}
+            )
+            return run.changed(items=items)
+
+        run = await self._change(number, take, live)
+        # A write can be stored although its result is lost, so the next try finds its own item.
+        for item in run.items:
+            if item.state == "running" and item.caller == caller and item.started_at in tried:
+                return run, item
+        return run, None
+
+    async def _converse(self, number: int, item: RunItem) -> bool:
+        """Hold the conversation of an item; False when it goes back to the waiting ones."""
+        talk = _Talk(self._permit(item.caller or ""))
+        fields: dict[str, Any] = {"state": "finished"}
+        try:
+            for turn, text in enumerate((None, *await self._case_turns(item))):
+                texts = await self._answered(number, item, talk, text)
+                if turn == 0:
+                    await self._stored(partial(self._change_item, number, item, talk))
+                answer = Answer(
+                    run=number, item=item.position, turn=turn, at=self._runs.clock(), texts=texts
+                )
+                try:
+                    await self._runs.store.add_answer(answer)
+                except EvaluationRefused:
+                    raise _Ended("failed", "not_stored") from None
+            await self._go_on(number, item, talk, _pauses())
+        except _Waits:
+            fields = {"state": "waiting", "started_at": None, "caller": None}
+        except _Ended as end:
+            fields = {"state": end.state, "reason": end.reason}
+        ended = bool(fields["state"] != "waiting")
+        if ended:
+            fields["ended_at"] = self._runs.clock()
+        await self._stored(partial(self._change_item, number, item, talk, **fields))
+        return ended
+
+    async def _change_item(self, number: int, item: RunItem, talk: _Talk, **fields: Any) -> Run:
+        """Change a running item, unless another instance has ended it already."""
+
+        def update(run: Run) -> Run:
+            stored = run.items[item.position]
+            if stored.state != "running" or stored.started_at != item.started_at:
+                return run
+            changes = {"conversation_id": talk.conversation} | fields
+            if run.state != "active" and changes.get("state") == "finished":
+                changes["state"] = "cancelled"
+            items = list(run.items)
+            items[item.position] = stored.model_copy(update=changes)
+            started = [moment for moment in (run.last_item_started_at, talk.opened_at) if moment]
+            return run.changed(items=items, last_item_started_at=max(started, default=None))
+
+        return await self._change(number, update)
+
+    async def _case_turns(self, item: RunItem) -> list[str]:
+        """The turns of the case. A dataset version never changes, so it's read once per run."""
+        key = item.dataset_id, item.dataset_version
+        if key not in self._turns:
+            try:
+                version = await self._runs.datasets.version(*key)
+            except EvaluationRefused:
+                raise _Waits from None
+            if version is None or not isinstance(version.content, Dataset):
+                raise _Waits
+            self._turns[key] = [case.turns for case in version.content.cases]
+        return self._turns[key][item.case]
+
+    def _permit(self, caller: str) -> StartPermit:
+        """The permit of one item; `TurnPermits` makes a fresh one from it for every turn."""
+        now = self._runs.clock()
+        return StartPermit(
+            iss=self._issuer,
+            aud=self._audience,
+            iat=int(now.timestamp()),
+            exp=int(now.timestamp()) + 30,
+            issuedAt=now,
+            admissionStartedAt=now,
+            admissionDeadlineUtc=now + timedelta(seconds=10),
+            tenantId=self._tenant_id,
+            actorId=caller,
+            mode="text",
+            managementSessionDigest=secrets.token_hex(32),
+            requestId="evaluation-" + secrets.token_hex(8),
+            nonce=secrets.token_hex(32),
+            authExpiresAt=now + ABANDONED_TIME,
+        )
+
+    async def _answered(
+        self, number: int, item: RunItem, talk: _Talk, text: str | None
+    ) -> list[str]:
+        """Send a turn, again after a pause while the runtime is full, and return its answer."""
+        pauses = _pauses()
+        while True:
+            woken = self._runs.woken
+            await self._go_on(number, item, talk, pauses)
+            texts = await self._attempt(talk, text)
+            if texts is not None:
+                return texts
+            await self._wait(talk, next(pauses), woken)
+
+    async def _go_on(self, number: int, item: RunItem, talk: _Talk, pauses: Iterator[int]) -> None:
+        """Return once the item may go on; this must be known before every turn and at the end."""
+        while True:
+            woken = self._runs.woken
+            live = await self._live()
+            with suppress(EvaluationRefused):
+                run = await self._change(number, lambda run: run, live)
+                stored = run.items[item.position]
+                if (
+                    run.state != "active"
+                    or stored.state != "running"
+                    or stored.started_at != item.started_at
+                ):
+                    raise _Ended("cancelled")
+                if live is not None:
+                    return
+            await self._wait(talk, next(pauses), woken)
+
+    async def _wait(self, talk: _Talk, seconds: float, woken: asyncio.Event) -> None:
+        """An item that hasn't started waits in the queue, any other one within its time."""
+        if talk.opened_at is None:
+            raise _Waits
+        await self._pause(min(seconds, max(talk.left, 0)), woken)
+        if talk.left <= 0:
+            raise _Ended("failed", "time_limit")
+
+    async def _attempt(self, talk: _Talk, text: str | None) -> list[str] | None:
+        """Send a turn once; None when the runtime was full or out of reach."""
+        texts: dict[str, list[str]] = {}
+        begun = False
+        try:
+            async with asyncio.timeout(max(min(TURN_LIMIT + 5, talk.left), 0)):
+                turn = self._send(
+                    text,
+                    conversation_id=talk.conversation,
+                    permit=talk.permit,
+                    correlation_id=correlation_for(talk.permit.request_id),
+                )
+                async with aclosing(turn):
+                    async for kind, data in turn:
+                        begun = True
+                        if talk.opened_at is None:
+                            talk.opened_at = self._runs.clock()
+                            now = asyncio.get_running_loop().time()
+                            talk.deadline = now + ITEM_TIME.total_seconds()
+                        if kind == "conversation":
+                            if talk.conversation not in {None, data["conversationId"]}:
+                                raise ValueError("another_conversation")
+                            talk.conversation = data["conversationId"]
+                        elif kind in {"text.delta", "text.completed"}:
+                            texts.setdefault(data["messageId"], []).append(data["text"])
+            if talk.conversation is None:
+                raise ValueError("missing_conversation")
+        except Exception as error:
+            if not begun and _can_wait(error, talk):
+                return None
+            if talk.left <= 0:
+                raise _Ended("failed", "time_limit") from None
+            if talk.opened_at is None and isinstance(error, TurnFailure):
+                raise _Ended("failed", "refused") from None
+            raise _Ended("failed", "conversation_broke") from None
+        return ["".join(parts) for parts in texts.values()]

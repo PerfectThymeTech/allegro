@@ -19,7 +19,7 @@ task says otherwise. Results go into the ledger history (`gates.py log`), never 
 - [X] T003 [US2] Move sending one turn and checking its events into a module function in `code/management/management_app/adapters/text_relay.py`, used by `TextRelay` (FR-004)
   - The Test page must not change, so its existing tests stay as they are.
   - Check: `uv run --locked pytest tests/unit/test_backend_connection.py` passes without an edit to that file.
-- [ ] T004 [US2] Add the background task with its three workers in `code/management/management_app/services/evaluation_runs.py` (FR-003 to FR-008, FR-013, FR-014, FR-018)
+- [X] T004 [US2] Add the background task with its three workers in `code/management/management_app/services/evaluation_runs.py` (FR-003 to FR-008, FR-013, FR-014, FR-018)
   - Tests first in `code/management/tests/integration/test_evaluation_runs.py` with a fake runtime and a fake clock: never more than three running in a run of 200 items; turns in order and answers stored before the next turn; a full runtime at the greeting and at a later turn; 60 minutes without a start; a break after the first event is not repeated; 10 minutes; a restart; a cancel during a turn and during a pause; a new revision between turns and after the last one; storage that fails for an answer and for the run itself, counted in the existing metric; counts that add up; no content in logs or audit records.
   - Check: `uv run --locked pytest tests/integration/test_evaluation_runs.py` passes.
 

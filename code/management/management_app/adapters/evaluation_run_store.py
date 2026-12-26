@@ -46,6 +46,10 @@ OPEN_NUMBERS: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
     "AND IS_NULL(c.endedAt) ORDER BY c.number"
 )
+UNSETTLED: Final = (
+    "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
+    "AND c.settled = false ORDER BY c.number"
+)
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
 
 
@@ -214,9 +218,15 @@ class EvaluationRunStore:
 
     async def open_runs(self) -> list[int]:
         """The numbers of the runs that haven't ended, oldest first."""
+        return await self._numbers(OPEN_NUMBERS)
 
+    async def unsettled(self) -> list[int]:
+        """The numbers of the runs that haven't ended or miss an audit record, oldest first."""
+        return await self._numbers(UNSETTLED)
+
+    async def _numbers(self, query: str) -> list[int]:
         async def read() -> list[int]:
-            return [_NUMBER.validate_python(row) async for row in self._query(OPEN_NUMBERS)]
+            return [_NUMBER.validate_python(row) async for row in self._query(query)]
 
         return await self._guarded(read)
 

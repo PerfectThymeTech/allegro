@@ -7,7 +7,7 @@ from typing import Any
 
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
 
-from management_app.adapters.evaluation_run_store import ANSWERS, OPEN_NUMBERS, RUNS
+from management_app.adapters.evaluation_run_store import ANSWERS, OPEN_NUMBERS, RUNS, UNSETTLED
 from management_app.adapters.evaluation_store import ITEMS, KINDS_IN_USE, VERSIONS
 
 JUDGE_ID = f"judge-{1:032x}"
@@ -217,6 +217,8 @@ class RecordsDouble(_Double):
             ]
         elif query == OPEN_NUMBERS:
             found = sorted(row["number"] for row in runs if row["endedAt"] is None)
+        elif query == UNSETTLED:
+            found = sorted(row["number"] for row in runs if row["settled"] is False)
         else:
             assert query == ANSWERS
             found = [row for row in rows if row["item"] == values["@item"]]

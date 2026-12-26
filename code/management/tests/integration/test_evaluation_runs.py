@@ -3,13 +3,21 @@
 import asyncio
 import copy
 import json
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from functools import partial
+from itertools import pairwise
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
+from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
+from management_app.adapters.text_relay import send_turn
 from management_app.metrics import ManagementMetrics
 from management_app.models.evaluation import EvaluationRefused, parse, summary
 from management_app.models.evaluation_runs import (
@@ -21,8 +29,9 @@ from management_app.models.evaluation_runs import (
     RunItem,
 )
 from management_app.services.evaluation import Actor
-from management_app.services.evaluation_runs import EvaluationRuns
+from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
 from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, ControlDouble, RecordsDouble
+from tests.unit.test_backend_connection import sse
 from tests.unit.test_metrics import points
 
 NOW = datetime(2026, 12, 26, 23, 59, tzinfo=UTC)
@@ -244,9 +253,10 @@ class Setup:
         self.live = {"id": "made-up-revision", "revisionNumber": 4}
         self.datasets = EvaluationStore(self.control, AuditDouble())
         self.store = EvaluationRunStore(self.records, self.audit)
-        self.service = EvaluationRuns(
-            self.datasets, self.store, self.read_active, clock=lambda: NOW
-        )
+        self.service = EvaluationRuns(self.datasets, self.store, self.read_active, clock=self.clock)
+
+    def clock(self):
+        return NOW
 
     async def read_active(self):
         if isinstance(self.live, Exception):
@@ -483,3 +493,549 @@ def test_cancelling_a_run_that_already_stopped_changes_nothing(state, fields):
         assert [name for _, name in setup.audit.documents] == ["run-1-started", "run-1-finished"]
 
     asyncio.run(scenario())
+
+
+class Clock(asyncio.SelectorEventLoop):
+    """A loop whose time jumps to the next timer, so an hour passes at once."""
+
+    def __init__(self):
+        super().__init__()
+        self.seconds = 0.0
+        select = self._selector.select
+
+        def passed(timeout):
+            assert timeout is not None, "nothing is left to happen"
+            self.seconds += max(timeout, 0)
+            return select(0)
+
+        self._selector.select = passed
+
+    def time(self):
+        return self.seconds
+
+
+def play(scenario):
+    asyncio.run(scenario(), loop_factory=Clock)
+
+
+class Runtime:
+    """The public text endpoint: `answer` may return another response than the made-up one."""
+
+    def __init__(self):
+        self.requests, self.busy, self.conversations = [], set(), 0
+        self.answer = lambda sent: None
+        self.seen = lambda: None
+
+    async def handle(self, request):
+        body = json.loads(request.content)
+        permit = json.loads(body["permit"])
+        assert (permit["mode"], permit["tenantId"]) == ("text", "made-up-tenant")
+        sent = SimpleNamespace(
+            caller=permit["actorId"],
+            conversation=body.get("conversationId"),
+            text=body.get("text"),
+            at=asyncio.get_running_loop().time(),
+        )
+        assert sent.caller not in self.busy, "the runtime allows one conversation per person"
+        self.requests.append(sent)
+        self.busy.add(sent.caller)
+        try:
+            self.seen()
+            await asyncio.sleep(2)
+            other = self.answer(sent)
+            if isinstance(other, Exception):
+                raise other
+            return other or self.said(sent)
+        finally:
+            self.busy.discard(sent.caller)
+
+    def said(self, sent):
+        if sent.text is None:
+            self.conversations += 1
+            sent.conversation = f"conversation-{self.conversations}"
+        return sse(
+            ("conversation", {"conversationId": sent.conversation}),
+            ("text.delta", {"messageId": "made-up-1", "text": f"{PRIVATE} answer to "}),
+            ("text.completed", {"messageId": "made-up-1", "text": str(sent.text)}),
+        )
+
+    @property
+    def texts(self):
+        return [sent.text for sent in self.requests]
+
+
+def problem(status, code, reason=None):
+    return httpx.Response(status, json={"code": code} | ({"reason": reason} if reason else {}))
+
+
+FULL = problem(503, "capacity_unavailable", "capacity_unavailable")
+TURNS = DATASET["cases"][0]["turns"]
+
+
+class Queue(Setup):
+    """The service with its background task, a made-up runtime and a clock that jumps."""
+
+    def __init__(self):
+        super().__init__()
+        self.runtime = Runtime()
+
+    def clock(self):
+        return NOW + timedelta(seconds=asyncio.get_running_loop().time())
+
+    async def started(self, items=1, runs=1):
+        await self.add(channels=("text",) * items)
+        for _ in range(runs):
+            await self.service.start(EDITOR, [(DATASET_ID, 1)])
+
+    @asynccontextmanager
+    async def working(self):
+        signer = SimpleNamespace(sign=lambda claims: claims.model_dump_json(by_alias=True))
+        token = SimpleNamespace(token="synthetic-workload-token", expires_on=1e12)
+        send = partial(
+            send_turn,
+            origin="runtime.example",
+            audience="made-up-audience",
+            credential=SimpleNamespace(get_token=AsyncMock(return_value=token)),
+            permits=TurnPermits(signer, self.clock),
+            transport=httpx.MockTransport(self.runtime.handle),
+        )
+        engine = EvaluationTask(
+            self.service,
+            send,
+            issuer="made-up-issuer",
+            audience="made-up-audience",
+            tenant_id="made-up-tenant",
+        )
+        task = asyncio.create_task(engine.run())
+        try:
+            yield
+            assert not task.done()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def until(self, reached, *, minutes=90):
+        """The run or runs once `reached` holds, looked at every second."""
+        async with asyncio.timeout(minutes * 60):
+            while not reached():  # noqa: ASYNC110 - the condition is any stored state
+                await asyncio.sleep(1)
+
+    def run(self, number=1):
+        return self.records.run(number)
+
+    def item(self, position=0, number=1):
+        found = self.run(number)["items"][position]
+        return found["state"], found["reason"]
+
+    async def ended(self, number=1):
+        await self.until(lambda: self.run(number)["settled"])
+        found = self.run(number)
+        return found["state"], found["reason"]
+
+
+def test_a_large_run_never_has_more_than_three_items_running():
+    async def scenario():
+        queue, most = Queue(), []
+        await queue.started(items=200)
+
+        def seen():
+            counts = queue.run()["counts"]
+            assert sum(counts.values()) == 200
+            most.append((counts["running"], len(queue.runtime.busy)))
+
+        queue.runtime.seen = seen
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+        assert max(most) == (3, 3)
+        assert queue.run()["counts"]["finished"] == 200
+        assert {sent.caller for sent in queue.runtime.requests} == {
+            "evaluation-1",
+            "evaluation-2",
+            "evaluation-3",
+        }
+        assert len(queue.runtime.requests) == 200 * 3
+
+    play(scenario)
+
+
+def test_turns_go_in_order_and_each_answer_is_stored_before_the_next_turn():
+    async def scenario():
+        queue, stored = Queue(), []
+        await queue.started(runs=2)
+        queue.runtime.seen = lambda: stored.append(
+            sum(bucket == "run-1" for bucket, _ in queue.records.documents)
+        )
+        async with queue.working():
+            assert await queue.ended(2) == ("finished", None)
+        assert queue.runtime.texts == [None, *TURNS] * 2
+        assert stored[:3] == [0, 1, 2]
+        assert [sent.conversation for sent in queue.runtime.requests[1:3]] == ["conversation-1"] * 2
+        assert queue.run()["items"][0]["conversationId"] == "conversation-1"
+        assert queue.run(1)["endedAt"] <= queue.run(2)["activeAt"]
+        answers = await queue.service.answers(TESTER, 1, 0)
+        assert [answer.texts for answer in answers] == [
+            [f"{PRIVATE} answer to {text}"] for text in (None, *TURNS)
+        ]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    "full",
+    [
+        FULL,
+        problem(502, "upstream_unavailable"),
+        httpx.Response(503, text="made-up gateway page"),
+        httpx.ConnectError("made-up"),
+        httpx.ConnectTimeout("made-up"),
+    ],
+)
+def test_an_item_waits_while_the_runtime_is_full_at_the_greeting(full):
+    async def scenario():
+        queue = Queue()
+        await queue.started()
+        queue.runtime.answer = lambda sent: full if len(queue.runtime.requests) <= 6 else None
+        async with queue.working():
+            await queue.until(lambda: len(queue.runtime.requests) == 1)
+            await asyncio.sleep(3)
+            assert queue.item() == ("waiting", None) and queue.run()["lastItemStartedAt"] is None
+            assert await queue.ended() == ("finished", None)
+        assert queue.item() == ("finished", None)
+        times = [sent.at for sent in queue.runtime.requests[:7]]
+        pauses = [later - earlier - 2 for earlier, later in pairwise(times)]
+        assert pauses == pytest.approx([5, 10, 20, 40, 60, 60], abs=0.1)
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    "full",
+    [FULL, problem(503, "capacity_unavailable", "manager_busy"), httpx.ConnectError("made-up")],
+)
+def test_an_item_waits_while_the_runtime_is_full_at_a_later_turn(full):
+    async def scenario():
+        queue = Queue()
+        await queue.started()
+        queue.runtime.answer = lambda sent: full if len(queue.runtime.requests) in {2, 3} else None
+        async with queue.working():
+            await queue.until(lambda: len(queue.runtime.requests) == 2)
+            await asyncio.sleep(3)
+            assert queue.item() == ("running", None)
+            assert await queue.ended() == ("finished", None)
+        assert queue.runtime.texts == [None, TURNS[0], TURNS[0], *TURNS]
+        assert queue.runtime.conversations == 1
+
+    play(scenario)
+
+
+def test_a_run_stops_when_no_item_could_start_for_an_hour():
+    async def scenario():
+        queue = Queue()
+        await queue.started(items=4, runs=2)
+        queue.runtime.answer = lambda sent: FULL if queue.run(2)["state"] == "waiting" else None
+        async with queue.working():
+            await queue.until(lambda: asyncio.get_running_loop().time() > 59 * 60)
+            assert queue.run()["state"] == "active"
+            assert await queue.ended() == ("stopped", "no_item_started")
+            assert asyncio.get_running_loop().time() < 63 * 60
+            assert queue.run()["counts"]["cancelled"] == 4
+            assert await queue.ended(2) == ("finished", None)
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("at", "broken", "reason"),
+    [
+        (1, problem(403, "permission_denied"), "refused"),
+        (1, httpx.ReadTimeout("made-up"), "conversation_broke"),
+        (2, problem(502, "upstream_unavailable"), "conversation_broke"),
+        (2, httpx.Response(504), "conversation_broke"),
+        (2, httpx.ReadError("made-up"), "conversation_broke"),
+        (
+            2,
+            sse(
+                ("text.delta", {"messageId": "made-up-1", "text": "made-up"}),
+                ("error", {"code": "capacity_unavailable", "reason": "capacity_unavailable"}),
+            ),
+            "conversation_broke",
+        ),
+        (
+            2,
+            sse(("conversation", {"conversationId": "made-up-other"})),
+            "conversation_broke",
+        ),
+        (1, sse(("text.delta", {"messageId": "a", "text": "b"})), "conversation_broke"),
+    ],
+)
+def test_an_item_that_broke_fails_and_is_not_repeated(at, broken, reason):
+    async def scenario():
+        queue = Queue()
+        await queue.started()
+        queue.runtime.answer = lambda sent: broken if len(queue.runtime.requests) == at else None
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+        assert queue.item() == ("failed", reason)
+        assert len(queue.runtime.requests) == at
+
+    play(scenario)
+
+
+def test_an_item_that_takes_more_than_ten_minutes_fails():
+    async def scenario():
+        queue = Queue()
+        await queue.started()
+        queue.runtime.answer = lambda sent: FULL if sent.text else None
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+            assert 600 <= asyncio.get_running_loop().time() < 610
+        assert queue.item() == ("failed", "time_limit")
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("without_app", [5, 2 * 60 * 60])
+def test_after_a_restart_started_items_fail_and_the_others_continue(without_app):
+    async def scenario():
+        queue = Queue()
+        await queue.started(items=5)
+        async with queue.working():
+            await queue.until(lambda: len(queue.runtime.requests) == 6)
+        assert queue.run()["counts"]["running"] == 3
+        sent = len(queue.runtime.requests)
+        # The time without the app doesn't count as time in which no item could start.
+        await asyncio.sleep(without_app)
+        restarted = asyncio.get_running_loop().time()
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+        assert asyncio.get_running_loop().time() - restarted < 60
+        assert [queue.item(position) for position in range(5)] == [
+            *[("failed", "interrupted")] * 3,
+            *[("finished", None)] * 2,
+        ]
+        assert len(queue.runtime.requests) == sent + 2 * 3
+
+    play(scenario)
+
+
+def test_an_item_that_another_instance_left_behind_fails_after_twelve_minutes():
+    async def scenario():
+        queue = Queue()
+        await queue.started(items=2)
+        async with queue.working():
+            await queue.until(lambda: queue.run()["counts"]["running"] == 2)
+
+            def taken(run):
+                left = run.items[1].model_copy(update={"started_at": queue.clock()})
+                return run.changed(items=[run.items[0], left])
+
+            await queue.store.change(1, taken)
+            await queue.until(lambda: queue.item()[0] == "finished")
+            assert queue.item(1) == ("running", None)
+            assert await queue.ended() == ("finished", None)
+            assert 12 * 60 <= asyncio.get_running_loop().time() < 13 * 60
+        assert queue.item(1) == ("failed", "interrupted")
+
+    play(scenario)
+
+
+def test_a_cancel_ends_items_after_their_current_turn():
+    async def scenario():
+        queue = Queue()
+        await queue.started(items=5, runs=2)
+        async with queue.working():
+            await queue.until(lambda: len(queue.runtime.requests) == 6)
+            assert len(queue.runtime.busy) == 3
+            run = await queue.service.cancel(EDITOR, 1)
+            assert (run.counts.running, run.counts.cancelled) == (3, 2)
+            assert await queue.ended() == ("cancelled", None)
+            assert queue.run()["counts"]["cancelled"] == 5
+            assert all(sent.text in {None, TURNS[0]} for sent in queue.runtime.requests[:6])
+            # The turn that was going on is answered and kept.
+            assert len(await queue.service.answers(EDITOR, 1, 0)) == 2
+            assert queue.run(2)["activeAt"] >= queue.run(1)["endedAt"]
+            await queue.ended(2)
+        assert [name for _, name in queue.audit.documents if name.startswith("run-1-")] == [
+            "run-1-started",
+            "run-1-cancelled",
+        ]
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("greeting", [True, False])
+def test_a_cancel_ends_a_pause_at_once(greeting):
+    async def scenario():
+        queue = Queue()
+        await queue.started()
+        queue.runtime.answer = lambda sent: FULL if greeting or sent.text else None
+        async with queue.working():
+            await queue.until(lambda: len(queue.runtime.requests) == 6)
+            await asyncio.sleep(5)
+            sent, moment = len(queue.runtime.requests), asyncio.get_running_loop().time()
+            await queue.service.cancel(EDITOR, 1)
+            assert await queue.ended() == ("cancelled", None)
+            assert asyncio.get_running_loop().time() <= moment + 2
+        assert queue.item() == ("cancelled", None)
+        assert len(queue.runtime.requests) == sent
+
+    play(scenario)
+
+
+@pytest.mark.parametrize("requests", [2, 3])
+def test_another_live_revision_stops_the_run_and_the_ones_that_wait(requests):
+    async def scenario():
+        queue = Queue()
+        await queue.started(runs=2)
+
+        def answer(_):
+            if len(queue.runtime.requests) == requests:
+                queue.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+
+        queue.runtime.answer = answer
+        async with queue.working():
+            assert await queue.ended() == ("stopped", "revision_changed")
+            assert await queue.ended(2) == ("stopped", "revision_changed")
+        assert queue.item() == ("cancelled", None)
+        assert len(queue.runtime.requests) == requests
+        assert [name for _, name in queue.audit.documents][-2:] == [
+            "run-1-finished",
+            "run-2-finished",
+        ]
+
+    play(scenario)
+
+
+def test_nothing_is_sent_while_the_live_revision_is_unknown():
+    async def scenario():
+        queue = Queue()
+        await queue.started()
+        known, queue.live = queue.live, RuntimeError(PRIVATE)
+        async with queue.working():
+            await asyncio.sleep(10 * 60)
+            assert queue.runtime.requests == [] and queue.item() == ("waiting", None)
+            queue.live = known
+            assert await queue.ended() == ("finished", None)
+
+    play(scenario)
+
+
+def test_an_answer_that_cannot_be_stored_fails_its_item():
+    async def scenario():
+        queue, reader = Queue(), InMemoryMetricReader()
+        queue.store.metrics = ManagementMetrics(mode="local", reader=reader)
+        await queue.started()
+        write = queue.records.execute_item_batch
+
+        async def broken(**call):
+            if call["partition_key"] == "run-1":
+                raise RuntimeError(PRIVATE)
+            return await write(**call)
+
+        queue.records.execute_item_batch = broken
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+        assert queue.item() == ("failed", "not_stored")
+        assert queue.runtime.texts == [None]
+        (point,) = points(reader)["caller.dependency.failures"]
+        assert (point.attributes["dependency"], point.value) == ("evaluation_store", 1)
+
+    play(scenario)
+
+
+def test_nothing_is_sent_until_a_change_of_the_run_is_stored():
+    async def scenario():
+        queue = Queue()
+        await queue.started()
+        write, fails = queue.records.execute_item_batch, []
+
+        async def broken(**call):
+            document = call["batch_operations"][0][1][-1]
+            running = document.get("counts", {}).get("running")
+            if running and len(fails) < 3:
+                fails.append(len(queue.runtime.requests))
+                # The first of them is stored, although its result is lost.
+                if len(fails) == 1:
+                    await write(**call)
+                raise RuntimeError(PRIVATE)
+            return await write(**call)
+
+        queue.records.execute_item_batch = broken
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+        assert fails == [0, 1, 1]
+        assert queue.runtime.texts == [None, *TURNS]
+
+    play(scenario)
+
+
+def test_the_end_of_a_run_is_audited_later_when_the_audit_storage_fails():
+    async def scenario():
+        queue = Queue()
+        await queue.started(runs=2)
+        async with queue.working():
+            await queue.until(lambda: len(queue.runtime.requests) == 2)
+            queue.audit.failing = True
+            # The next run doesn't wait for the audit record of this one.
+            await queue.until(lambda: queue.run(2)["endedAt"] is not None)
+            assert not queue.run()["settled"]
+            queue.audit.failing = False
+            await queue.ended()
+            await queue.ended(2)
+        names = [name for _, name in queue.audit.documents]
+        assert sorted(names) == [
+            "run-1-finished",
+            "run-1-started",
+            "run-2-finished",
+            "run-2-started",
+        ]
+
+    play(scenario)
+
+
+def test_logs_and_audit_records_hold_no_content(caplog):
+    async def scenario():
+        queue = Queue()
+        await queue.started(items=2)
+        queue.runtime.answer = lambda sent: (
+            RuntimeError(PRIVATE) if len(queue.runtime.requests) == 3 else None
+        )
+        async with queue.working():
+            await queue.ended()
+        audit = json.dumps(list(queue.audit.documents.values()))
+        for text in (PRIVATE, *TURNS, DATASET["cases"][0]["name"]):
+            assert text not in audit and text not in caplog.text
+        assert "Made-up Editor" not in caplog.text and EDITOR.key not in caplog.text
+        (line,) = [
+            json.loads(record.message)
+            for record in caplog.records
+            if record.name == "management.evaluation"
+        ]
+        assert (line["run"], line["state"]) == (1, "finished")
+        assert line["counts"] == queue.run()["counts"]
+
+    caplog.set_level("INFO")
+    play(scenario)
+
+
+def test_an_unexpected_error_fails_the_started_items_and_the_queue_goes_on(caplog):
+    async def scenario():
+        queue = Queue()
+        await queue.started(items=4)
+        read, broken = queue.service.datasets.version, [RuntimeError(PRIVATE)]
+
+        async def version(*key):
+            if broken:
+                raise broken.pop()
+            return await read(*key)
+
+        queue.service.datasets.version = version
+        async with queue.working():
+            assert await queue.ended() == ("finished", None)
+        counts = queue.run()["counts"]
+        assert counts["failed"] >= 1 and counts["finished"] >= 1
+        assert counts["failed"] + counts["finished"] == 4
+        assert '"severity": "ERROR"' in caplog.text and PRIVATE not in caplog.text
+
+    caplog.set_level("INFO")
+    play(scenario)
