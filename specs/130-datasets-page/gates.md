@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-26
 ---
 
@@ -100,3 +100,4 @@ on the human's behalf.
 - 2026-12-26 — review fix (thread 5060168025, asked for in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8091529798): a link to a missing dataset is now reported above 'No datasets yet' too, and the warning goes away once the first dataset is saved; the browser and unit checks failed first and pass
 - 2026-12-26 — review fix (thread 5060168022, same comment): the keyboard journey starts at /datasets and stays at 320 px in both themes, with the Add, Remove and Versions dialogs; the page needed no change for it
 - 2026-12-26 — merged 3921fdd (#361, with #345 and #371) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8092559153: the Console v2 page lists keep Datasets and drop Status; spec, plan and tasks are unchanged and no gate reopens
+- 2026-12-26 — review round 1: 0 applied, 6 rejected, 0 escalated
