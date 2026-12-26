@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-26 — approved for implementation: Q8 A for the design at 720351f including Q5 to Q7 (https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104373880), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss; not a personal decision; merging and switching v2 on are not covered
 - 2026-12-26 — scope reassessed: issue 164, both answer comments, the approved design at 720351f and the diff (feature artifacts only) match; main has nothing new; scope unchanged
 - 2026-12-26 — implement session: T001 to T006 as the session allows, by maintainer direction in the approval comment; checks per task are the quick suite, the changed test files and the Studio browser tests
+- 2026-12-26 — implement session: T001 to T006 as directed in comment 8104373880, one pushed commit per task
+- 2026-12-26 — scope reassessed before T001: issue 164, the approved design at 720351f and the diff agree; no application code yet, nothing added or removed; main had nothing new to merge
