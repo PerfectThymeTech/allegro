@@ -1,6 +1,7 @@
 """The Live now card and badge in a real browser: what they show, when they ask, how they fail."""
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
@@ -33,7 +34,10 @@ class Live:
         self.host, self.sent, self.received, self.silent = host, [], [], False
         self.context, self.page = signed_in(browser, host, target=target)
         self.page.route_web_socket(re.compile("_event"), self._relay)
-        self.page.clock.install()
+        # Only the steps of a test move the browser's clock, however slow the machine is.
+        now = datetime.now(UTC)
+        self.page.clock.install(time=now)
+        self.page.clock.pause_at(now + timedelta(minutes=1))
 
     def _relay(self, socket):
         server = socket.connect_to_server()
@@ -121,10 +125,9 @@ def test_five_conversations_show_counts_and_the_three_longest(live):
     expect(card(page).locator("[aria-live], [role=status], [role=alert]")).to_have_count(0)
 
     # The clock counts in the browser: no request in between.
-    before, asked = seconds(third), live.asked()
-    page.clock.pause_at(page.evaluate("Date.now() / 1000 + 1"))
+    after, asked = seconds(third) + 3, live.asked()
     page.clock.run_for(3000)
-    assert seconds(third) >= before + 3
+    expect(third).to_contain_text(re.compile(rf"{after // 60}:{after % 60:02}$"))
     assert live.asked() == asked
 
     received = "".join(live.received)
@@ -186,11 +189,12 @@ def test_values_that_expire_between_two_requests_are_unavailable(live):
     live.runtime(fail="true", later=26)
     page.clock.fast_forward(5100)
     live.expect_asked(asked + 1)
+    # 26 seconds old now, and the next request is 5.1 seconds away.
+    page.clock.run_for(3000)
     expect(rows(page)).to_have_count(2)
-    page.clock.pause_at(page.evaluate("Date.now() / 1000 + 1"))
-    page.clock.run_for(3500)
-    assert live.asked() == asked + 1
+    page.clock.run_for(2000)
     expect(card(page)).to_contain_text(UNAVAILABLE)
+    assert live.asked() == asked + 1
 
 
 def test_the_sidebar_shows_the_live_count_on_other_pages(browser: Browser, live_host):

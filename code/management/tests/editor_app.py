@@ -273,7 +273,8 @@ if registry.v2:
     )
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
-live_now = {"running": 0, "since": datetime.now(UTC), "later": 0.0, "fail": False, "reads": 0}
+# Real time never moves `later`, so the speed of the machine cannot expire the live values.
+live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "reads": 0}
 
 
 @api.middleware("http")
@@ -332,9 +333,9 @@ async def fixture_overview_reads():
 @api.get("/_test/live")
 async def fixture_live(running: int = -1, later: float = 0, fail: bool = False):
     """Set the conversations or let time pass for the shared read; return the reads so far."""
-    if running >= 0:
-        live_now.update(running=running, since=datetime.now(UTC))
     live_now["later"] += later
+    if running >= 0:
+        live_now.update(running=running, since=live_now["later"])
     live_now["fail"] = fail
     return {"reads": live_now["reads"]}
 
@@ -396,10 +397,11 @@ async def live_conversations():
     # The newest first and three minutes apart; the fifth runs for more than an hour.
     ages = [60 + 180 * index for index in range(live_now["running"])]
     ages[4:5] = [3700] if len(ages) > 4 else []
+    since = datetime.now(UTC) - timedelta(seconds=live_now["later"] - live_now["since"])
     return [
         {
             "id": f"conversation-hidden-{index}",
-            "startedAt": (live_now["since"] - timedelta(seconds=age)).isoformat(),
+            "startedAt": (since - timedelta(seconds=age)).isoformat(),
             "channels": ["text" if index % 2 else "voice"],
             "currentAgentId": agents[index % 2],
             "currentCommunityId": communities[index % 2],
@@ -418,7 +420,7 @@ if registry.v2:
         live=live_conversations,
         read_active=repository.read_active,
         telemetry=test_telemetry,
-        clock=lambda: time.monotonic() + live_now["later"],
+        clock=lambda: live_now["later"],
     )
 
 
