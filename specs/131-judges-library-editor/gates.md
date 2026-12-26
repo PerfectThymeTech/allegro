@@ -1,7 +1,7 @@
 ---
 feature: 131-judges-library-editor
 issue: 131
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,8 @@ on the human's behalf.
 - 2026-12-26 — tasks created or updated
 - 2026-12-26 — analyze passed after 2 pass(es) at 8d0ed95: no findings; waiting for approval
 - 2026-12-26 — approval question Q13 posted, with agent decisions Q8 to Q12 and the proposed deferral to #273
+- 2026-12-26 — resumed: approval answer ingested; scope compared with issue 131, 119, the approved design at 8d0ed95, main at 38435e8 and the full diff, unchanged
+- 2026-12-26 — approved for implementation by @marvinbuss personally: spec, plan and tasks at 8d0ed95 (https://github.com/PerfectThymeTech/allegro/pull/357#issuecomment-8088026680). Doesn't cover merging or switching anything on
+- 2026-12-26 — deferral granted by @marvinbuss personally (https://github.com/PerfectThymeTech/allegro/pull/357#issuecomment-8088026680): independent privacy review of the editor's name and ID, stored with each judge version, goes to #273; he names a reviewer other than himself later. Until then nobody switches the evaluation setting on, grants access to its containers or stores judges in an environment
+- 2026-12-26 — clarify answers Q3 and Q5 to Q7, the count as the last number read and no new diagram confirmed by @marvinbuss as his own (https://github.com/PerfectThymeTech/allegro/pull/357#issuecomment-8088026680). Q8 to Q12 stay agent decisions by Copilot: contained in the approved design, not confirmed one by one
+- 2026-12-26 — implement session: T001–T003 (Phase 1)
