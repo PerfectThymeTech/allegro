@@ -712,6 +712,13 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   denial leaves Text available. Outside interactive controls, Space invokes
   the available mic action. During Voice, **Mute microphone** stops capture;
   **Mute replies** silences playback without hiding transcripts.
+- **Voice choice:** **Voice** in the header lists the voices of the catalog. A choice
+  applies only to your own voice sessions, until you change it or leave or reload
+  the page. It is never saved, and callers keep the published voice. Editors see
+  which voice is published; other testers see **Published voice**. To go back, pick
+  the published voice again. During a voice session, **Restart** ends the session;
+  press the mic to start the next one with the new voice. **Cancel** keeps both.
+  The button is disabled while a session starts or stops, and says why.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic

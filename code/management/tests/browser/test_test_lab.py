@@ -36,6 +36,8 @@ def lab_host(editor_host_factory):
             "lab-focus-text",
             "lab-focus-voice",
             "lab-focus-other",
+            "lab-choice",
+            "lab-choice-text",
             *(
                 f"lab-race-{code}-{cleanup}"
                 for code in ("inactivity", "time_limit", "ended_by_server")
@@ -364,8 +366,9 @@ def voice_page(browser, lab_host, request):
         const nativeFetch = window.fetch;
         window.fetch = (url, init) => {
             if (url === '/v1/console/tickets') {
-                const {mode, record = false} = JSON.parse(init.body);
+                const {mode, record = false, voice = null} = JSON.parse(init.body);
                 media.tickets.push([mode, record, media.requests]);
+                (media.voices ??= []).push(voice);
             }
             return nativeFetch(url, init);
         };
@@ -478,6 +481,92 @@ def install_synthetic_microphone(page):
             return destination.stream;
         };
     }""")
+
+
+def pick_voice(page, name):
+    page.locator("#test-voice-choice").press("Enter")
+    page.get_by_role("option", name=name).press("Enter")
+
+
+@pytest.mark.parametrize("voice_page", ["lab-choice"], indirect=True)
+def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice_page):
+    page = voice_page
+    install_synthetic_microphone(page)
+    choice = page.locator("#test-voice-choice")
+    status = page.locator("#test-status")
+    dialog = page.get_by_role("alertdialog")
+    mic = page.locator("#test-voice-action")
+    expect(choice).to_contain_text("Marin")
+    choice.press("Enter")
+    expect(page.get_by_role("option", name="Marin")).to_contain_text("Published voice")
+    page.keyboard.press("Escape")
+    mic.click()
+    expect(status).to_have_text("Live")
+    assert page.evaluate("media.voices") == [None]
+    for key in ("Escape", "Enter"):
+        pick_voice(page, "Quartz")
+        expect(dialog).to_have_accessible_name("Restart the session?")
+        expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+        page.keyboard.press(key)
+        expect(dialog).to_be_hidden()
+        expect(choice).to_be_focused()
+        expect(choice).to_contain_text("Marin")
+        expect(status).to_have_text("Live")
+    assert page.evaluate("media.stopped") == 0
+    pick_voice(page, "Quartz")
+    dialog.get_by_role("button", name="Restart").click()
+    expect(choice).to_contain_text("Quartz")
+    expect(mic).to_be_focused()
+    expect(status).to_have_text("Press the mic to start Voice.")
+    expect(choice).to_be_enabled()
+    # One stop, and nothing starts or records before the tester presses the microphone.
+    assert page.evaluate("media.stopped === 1 && media.tickets.length === 1")
+    expect(page.get_by_role("switch", name="Record this session")).not_to_be_checked()
+    page.keyboard.press("Enter")
+    expect(status).to_have_text("Live")
+    assert page.evaluate("media.voices") == [None, "quartz"]
+    # The voice in use asks nothing.
+    pick_voice(page, "Quartz")
+    expect(dialog).to_be_hidden()
+    page.get_by_role("button", name="End", exact=True).click()
+    expect(status).to_have_text("Ended")
+
+
+@pytest.mark.parametrize("voice_page", ["lab-choice-text"], indirect=True)
+def test_lab_voice_choice_leaves_a_text_session_alone(voice_page):
+    page = voice_page
+    choice = page.locator("#test-voice-choice")
+    message = page.get_by_label("Message", exact=True)
+    message.fill("First")
+    message.press("Enter")
+    expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+    pick_voice(page, "Nuri")
+    expect(choice).to_contain_text("Nuri")
+    expect(page.get_by_role("alertdialog")).to_be_hidden()
+    expect(page.locator("#test-status")).to_have_text("Live")
+    page.evaluate("""() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function(value) {
+            const deliver = this.onmessage;
+            this.onmessage = event => {
+                if (typeof event.data === 'string' && JSON.parse(event.data).type === 'ended')
+                    window.release = () => deliver(event);
+                else deliver(event);
+            };
+            WebSocket.prototype.send = send;
+            return send.call(this, value);
+        };
+    }""")
+    message.fill("Second")
+    message.press("Enter")
+    page.get_by_role("button", name="End", exact=True).click()
+    expect(choice).to_be_disabled()
+    expect(page.locator("#test-voice-reason")).to_contain_text("The session is stopping")
+    page.wait_for_function("!!window.release")
+    page.evaluate("release()")
+    expect(choice).to_be_enabled()
+    expect(choice).to_contain_text("Nuri")
+    assert page.evaluate("media.voices") == [None]
 
 
 @pytest.mark.parametrize(

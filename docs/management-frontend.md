@@ -609,6 +609,9 @@ flowchart TD
     Live -->|New session| Choose[Choose channel and confirm]
     Choose -->|Cancel or Escape| Live
     Choose -->|Confirm| Stop[Stop media and await cleanup]
+    Live -->|Another voice in a voice session| Restart[Ask to restart]
+    Restart -->|Cancel or Escape| Live
+    Restart -->|Confirm| Stop
     Live -->|End| Stop
     Stop -->|Confirmed normal end| Review[Read-only thread]
     Stop -->|Confirmed replacement| Fresh[Clear view and start fresh]
@@ -616,6 +619,16 @@ flowchart TD
     Fresh -->|Text or fresh mic gesture| Connecting
     Stop -->|Missing receipt| Pending[No automatic restart]
 ```
+
+**Voice** in the header is `components/lab_voice.py` with the state in
+`state/test_session.py`. `LabServices` reads the published revision and the voice
+catalog on the server. An editor gets the name of the published voice and its mark in
+the list. A tester without the editor role gets neither, only “Published voice” as the
+first entry. The choice lives in the page's state until it is changed or the page is
+left or reloaded. The browser sends it with the next voice ticket, and the server
+[signs it into the start permit](conversation-endpoints.md). It never reaches the
+configuration, another session or a caller. A confirmed restart ends the session
+once; the next one needs a fresh press of the microphone.
 
 One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name

@@ -1,0 +1,130 @@
+"""Voice choice of the Test Lab header and the question before it restarts a voice session."""
+
+from typing import cast
+
+import reflex as rx
+
+from management_app.components.controls import chip
+from management_app.components.icons import icon
+from management_app.state.test_session import PUBLISHED, Voice, VoiceGroup
+from management_app.state.test_session import TestSessionState as Session
+from management_app.theme import var
+
+# Radix knows no trigger for this dialog. After a confirmed restart the running session is over,
+# so the focus goes to the microphone once it can start the next one, and waits in the thread.
+RETURN_FOCUS = """() => {
+    const find = name => document.getElementById("test-" + name);
+    const target = !find("end-action")?.hidden ? find("voice-choice") :
+        find("voice-action")?.disabled ? find("messages") : find("voice-action");
+    target?.focus();
+}"""
+
+
+def _option(voice: Voice) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.select.item(
+            voice["name"],
+            rx.cond(
+                voice["details"] != "",
+                rx.el.span(
+                    voice["details"], color=var("fg-muted"), margin_inline_start=var("sp-8")
+                ),
+            ),
+            rx.cond(
+                voice["default"],
+                rx.el.span(chip("Published voice", size="sm"), margin_inline_start=var("sp-8")),
+            ),
+            rx.cond(Session.voice_value == voice["id"], icon("i-check", size=14)),
+            value=voice["id"],
+            text_value=voice["name"],
+            class_name="allegro-control allegro-option",
+        ),
+    )
+
+
+def _group(group: VoiceGroup) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.select.group(
+            rx.select.label(group["language"]),
+            rx.foreach(group["voices"], _option),
+        ),
+    )
+
+
+def voice_picker() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.select.root(
+                rx.select.trigger(
+                    icon("i-speaker", size=18),
+                    rx.el.span("Voice", color=var("fg-muted")),
+                    rx.el.span(Session.voice_name),
+                    icon("i-chev-d", size=14),
+                    id="test-voice-choice",
+                    aria_label="Voice: " + Session.voice_name,
+                    aria_describedby="test-voice-reason",
+                    class_name="allegro-control allegro-select",
+                ),
+                rx.select.content(
+                    rx.cond(
+                        Session.own_voice == "",
+                        rx.select.item(
+                            "Published voice",
+                            rx.cond(Session.voice_value == PUBLISHED, icon("i-check", size=14)),
+                            value=PUBLISHED,
+                            class_name="allegro-control allegro-option",
+                        ),
+                    ),
+                    rx.foreach(Session.voices, _group),
+                    position="popper",
+                    align="start",
+                    class_name="allegro-popup",
+                ),
+                value=Session.voice_value,
+                on_change=Session.pick,
+                disabled=Session.voice_disabled != "",
+            ),
+            rx.el.span(
+                Session.voice_disabled,
+                id="test-voice-reason",
+                color=var("fg-muted"),
+                font_size=var("fs-12"),
+            ),
+            display="flex",
+            flex_wrap="wrap",
+            align_items="center",
+            gap=var("sp-8"),
+            min_width="0",
+        ),
+    )
+
+
+def restart_dialog() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.alert_dialog.root(
+            rx.alert_dialog.content(
+                rx.alert_dialog.title("Restart the session?"),
+                rx.alert_dialog.description(
+                    "This session ends, and a new one starts with the other voice once you press "
+                    "the microphone."
+                ),
+                rx.flex(
+                    # A handler of its own would hide this button from Radix, which focuses it.
+                    rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                    rx.alert_dialog.action(
+                        rx.button("Restart", on_click=Session.confirm_restart),
+                    ),
+                    justify="end",
+                    gap=var("sp-10"),
+                    margin_top=var("sp-20"),
+                ),
+                on_close_auto_focus=rx.call_function(RETURN_FOCUS),
+            ),
+            open=Session.restart_open,
+            on_open_change=Session.cancel_restart,
+        ),
+    )

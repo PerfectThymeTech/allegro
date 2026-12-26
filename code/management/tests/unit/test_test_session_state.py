@@ -1,0 +1,163 @@
+"""What Test Lab tells each role about the published revision, and what a voice choice does."""
+
+import asyncio
+import copy
+from dataclasses import replace
+
+import pytest
+import reflex as rx
+from fastapi import HTTPException
+
+from management_app.page_registry import V2
+from management_app.state.test_session import PUBLISHED, LabView
+from management_app.state.test_session import TestSessionState as LabState
+from tests.integration.test_live_composition import reflex_environment  # noqa: F401
+from tests.unit.test_overview_state import EDITOR, TESTER, composed, connect
+
+VOICES = [
+    {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
+    {"id": "nuri", "name": "Nuri", "language": "German", "accent": None, "presentation": None},
+]
+STATUS = {"supportedVoices": VOICES, "defaults": {"voice": "marin", "idleTimeoutSeconds": 120}}
+
+
+async def status():
+    return copy.deepcopy(STATUS)
+
+
+async def unreadable():
+    raise PermissionError("synthetic")
+
+
+async def nothing():
+    return None
+
+
+@pytest.fixture
+def lab(monkeypatch):
+    state = composed(monkeypatch, V2)
+    services = replace(state.lab_services, fetch_status=status)
+
+    def view(*roles, **changes):
+        return asyncio.run(replace(services, **changes).view(*connect(state, *roles)))
+
+    view.repository = state.management_repository
+    return view
+
+
+def published(lab, **settings):
+    document = asyncio.run(lab.repository.read_active())[0] | {"conversationSettings": settings}
+
+    async def read():
+        return copy.deepcopy(document), "etag"
+
+    return read
+
+
+def names(view):
+    return [voice["name"] for group in view.voices for voice in group["voices"]]
+
+
+def test_only_an_editor_receives_the_published_voice(lab):
+    read = published(lab, voice="nuri")
+    editor, tester = lab(EDITOR, read_active=read), lab(TESTER, read_active=read)
+    assert (editor.own_voice, tester.own_voice) == ("nuri", "")
+    assert names(editor) == names(tester) == ["Marin", "Nuri"]
+    marked = [v["id"] for group in editor.voices for v in group["voices"] if v["default"]]
+    assert marked == ["nuri"]
+    assert not any(v["default"] for group in tester.voices for v in group["voices"])
+    # A revision that names no voice uses the runtime's default, and a retired one has no name.
+    assert lab(EDITOR, read_active=published(lab)).own_voice == "marin"
+    assert lab(EDITOR, read_active=published(lab, voice="retired")).own_voice == ""
+    with pytest.raises(HTTPException) as refused:
+        lab()
+    assert refused.value.status_code == 403
+
+
+def test_nothing_published_and_a_failed_catalog_are_told_apart(lab):
+    assert lab(EDITOR, read_active=nothing).published is False
+    failed = lab(EDITOR, fetch_status=unreadable)
+    assert failed.published and failed.voices is None and failed.own_voice == ""
+
+
+@pytest.fixture
+def lab_page(lab, monkeypatch):
+    root = rx.State(_reflex_internal_init=True)
+    state = root.get_substate(LabState.get_full_name().split("."))
+    role = {"editor": True}
+    monkeypatch.setattr(LabState, "_role", lambda self: role["editor"])
+
+    def show(*roles, **changes):
+        view = lab(*roles, **changes)
+        role["editor"] = view.editor
+        state._apply(view)
+        return state
+
+    show.role = role
+    return show
+
+
+def session(state, status, mode="speech", voice=None):
+    console = state.parent_state
+    console.status, console.mode = status, mode
+    console.metadata = {"voice": voice}
+
+
+def test_the_own_voice_removes_a_choice_for_an_editor_only(lab_page, lab):
+    before = asyncio.run(lab.repository.read_active())
+    read = published(lab, voice="nuri")
+    state = lab_page(EDITOR, read_active=read)
+    assert (state.voice_name, state.voice_value, state.voice_disabled) == ("Nuri", "nuri", "")
+    state.pick("marin")
+    assert (state.picked, state.voice_name) == ("marin", "Marin")
+    state.pick("nuri")
+    assert (state.picked, state.voice_name) == ("", "Nuri")
+    state = lab_page(TESTER, read_active=read)
+    assert (state.voice_name, state.voice_value) == ("Published voice", PUBLISHED)
+    # Removing the choice here would tell the tester which voice is published.
+    state.pick("nuri")
+    assert (state.picked, state.voice_name) == ("nuri", "Nuri")
+    state.pick(PUBLISHED)
+    assert (state.picked, state.voice_name) == ("", "Published voice")
+    state.pick("unknown")
+    assert state.picked == ""
+    assert asyncio.run(lab.repository.read_active()) == before
+
+
+def test_a_choice_during_a_voice_session_waits_for_the_confirmation(lab_page):
+    state = lab_page(EDITOR)
+    session(state, "ready", mode="text")
+    state.pick("nuri")
+    assert (state.picked, state.restart_open) == ("nuri", False)
+    session(state, "ready", voice="nuri")
+    state.pick("nuri")
+    assert not state.restart_open
+    state.pick("marin")
+    assert state.restart_open and state.picked == "nuri"
+    state.cancel_restart()
+    assert (state.picked, state.restarts) == ("nuri", 0)
+    state.confirm_restart()
+    assert state.restarts == 0
+    state.pick("marin")
+    state.confirm_restart()
+    state.confirm_restart()
+    assert (state.picked, state.restarts, state.restart_open) == ("", 1, False)
+
+
+def test_the_voice_is_disabled_with_a_reason_and_a_lost_role_clears_it(lab_page):
+    state = lab_page(EDITOR)
+    for status, reason in (("starting", "starting"), ("stopping", "stopping")):
+        session(state, status)
+        assert reason in state.voice_disabled
+        state.pick("nuri")
+        assert state.picked == ""
+    session(state, "idle")
+    state.pick("nuri")
+    state._apply(LabView(editor=True, published=True))
+    assert state.picked == "" and "can't be read" in state.voice_disabled
+    state._apply(LabView(editor=True))
+    assert "published revision" in state.voice_disabled
+    state = lab_page(EDITOR)
+    lab_page.role["editor"] = False
+    # A changed role reads again before it accepts a choice.
+    assert state.pick("nuri") is not None and state.picked == ""

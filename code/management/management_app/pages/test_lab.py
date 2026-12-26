@@ -10,15 +10,19 @@ from management_app.components.controls import button, chip, icon_button, status
 from management_app.components.display import card, page_header
 from management_app.components.icons import icon
 from management_app.components.lab_audio_js import LAB_CODE
+from management_app.components.lab_voice import restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.states import empty_state, inline_notice
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.test_console import TestConsoleState as Console
+from management_app.state.test_session import TestSessionState as Session
 from management_app.theme import var
 
 
 class LabAudio(LiveAudio):
     tag = "CallerLabAudio"
+    voice: rx.Var[str]
+    restarts: rx.Var[int]
 
     def add_custom_code(self) -> list[str]:
         return [LAB_CODE]
@@ -270,7 +274,9 @@ def _conversation() -> rx.Component:
         LabAudio.create(
             authorized=Console.authorized,
             on_begin=Console.begin,
-            on_control=Console.update_control,
+            on_control=lambda encoded: [Console.update_control(encoded), Session.follow()],
+            voice=Session.picked,
+            restarts=Session.restarts,
         ),
     )
 
@@ -302,6 +308,7 @@ def lab_content() -> rx.Component:
                     "Test Lab",
                     subtitle="Start a voice or text session. See what happens behind every turn.",
                     actions=[
+                        voice_picker(),
                         rx.el.span(
                             button(
                                 "New session",
@@ -311,9 +318,10 @@ def lab_content() -> rx.Component:
                                 disabled=True,
                             ),
                             id="test-new-action",
-                        )
+                        ),
                     ],
                 ),
+                restart_dialog(),
                 rx.el.div(
                     _conversation(),
                     _side_panel(),

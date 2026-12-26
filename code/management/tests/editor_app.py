@@ -61,6 +61,7 @@ from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
+from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
 from tests.gallery import gallery
 
@@ -348,6 +349,12 @@ if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
     )
+    api.state.lab_services = LabServices(
+        guard=guard,
+        test_role=test_role,
+        read_active=repository.read_active,
+        fetch_status=lambda: fixture_status(),
+    )
 
 
 class FixtureWorkload:
@@ -432,6 +439,7 @@ api.include_router(
         monotonic=time.monotonic,
         max_clock_skew_seconds=0.1,
         relay=test_relay,
+        fetch_voices=lambda: fixture_status(),
     )
 )
 # The runtime status double: "up", "voice-down" or "down"; switching it expires the cache.
