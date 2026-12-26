@@ -1,10 +1,14 @@
-"""Datasets page state: made-up test cases, read through the evaluation service.
+"""Datasets page state: made-up test cases, read and changed through the evaluation service.
 
 The person and their roles come from the session on every event, so a role that ends stops
 working at once. Names and case text never reach a log.
+
+A save starts from the version that was open. If its answer is lost, only the version it would
+have created can tell whether it arrived, so the next try sends exactly the same content.
 """
 
 import asyncio
+import copy
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -12,7 +16,14 @@ import reflex as rx
 from fastapi import FastAPI, HTTPException, Request
 from reflex_base.registry import RegistrationContext
 
-from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation import (
+    EvaluationRefused,
+    Problem,
+    RefusalCode,
+    dump,
+    new_item_id,
+    parse,
+)
 from management_app.services.evaluation import Actor, EvaluationService, FullVersion, actor_for
 from management_app.state.overview import OverviewServices
 
@@ -23,6 +34,34 @@ USES = {"quality_gate": "Quality gate", "judges": "Judges", "exploratory": "Expl
 CHANNELS = {"voice": "Voice", "text": "Text", "both": "Voice and text"}
 READ_SECONDS = 2
 NO_ACCESS = "You can't read datasets any more. Sign in again, or ask an administrator for access."
+LIST_FAILED = "Datasets can't be read right now."
+UNCLEAR = (
+    "It's unclear whether this was saved. Try again: the same change is never saved twice. "
+    "Until then the text can't be changed."
+)
+REFUSALS: dict[RefusalCode, str] = {
+    "forbidden": "You can't change datasets any more. Ask an administrator for access.",
+    "not_found": "This dataset doesn't exist any more. Choose another one.",
+    "archived": "This dataset was archived in the meantime. Choose another one.",
+    "limit_reached": "There is no room for another dataset. Ask an administrator to make room.",
+    "audit_pending": "An earlier change to this dataset is still being recorded. "
+    "Try again in a moment.",
+}
+CASE_FIELDS = {
+    "name": "name",
+    "scenario": "scenario",
+    "channel": "channel",
+    "turns": "turns",
+    "expectedOutcome": "outcome",
+    "expectedAgent": "agent",
+}
+DATASET_FIELDS = {"name": "name", "source": "source", "intendedUse": "use"}
+LIMITS = {
+    "name": "128 characters",
+    "scenario": "200 characters",
+    "turns": "50 turns of 4,096 bytes each",
+    "outcome": "1,000 characters",
+}
 
 # The number that the navigation shows: the last one this app instance read.
 _last_count: int | None = None
@@ -34,6 +73,16 @@ def dataset_count() -> int | None:
 
 def _counted(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
+
+
+def _reason(field: str, code: str) -> str:
+    if code in ("missing", "too_short"):
+        return "Fill this in."
+    if code == "too_long" and field in LIMITS:
+        return f"Use at most {LIMITS[field]}."
+    if code == "secret":
+        return "This looks like a password or key. Use made-up text."
+    return "This value isn't allowed."
 
 
 class DatasetsState(rx.State):
@@ -51,9 +100,30 @@ class DatasetsState(rx.State):
     detail_error: str = ""
     read_only: bool = True
     agents: list[str] = []
+    can_create: bool = False
+    # The open dialog: "dataset", "case" or "remove".
+    dialog: str = ""
+    form: dict[str, str] = {}
+    edits: dict[str, int] = {}
+    problems: dict[str, str] = {}
+    saving: bool = False
+    unclear: bool = False
+    # Why nothing was saved; shown in the open dialog, or on the page without one.
+    notice: str = ""
+    result: str = ""
+    result_id: int = 0
+    # The element that gets the focus when the dialog closes.
+    focus_id: str = ""
     _items: list[Document] = []
     # None until the live revision was read, so that the page never claims an agent is gone.
     _live_agents: list[str] | None = None
+    _content: Document = {}
+    # What the open dialog changes, and what an unclear save sent.
+    _dataset_id: str = ""
+    _starts_from: int = 0
+    _base: Document = {}
+    _position: int = 0
+    _sent: Document | None = None
 
     def _app(self) -> Any:
         api = RegistrationContext.ensure_context().app.api_transformer
@@ -67,11 +137,11 @@ class DatasetsState(rx.State):
             raise RuntimeError("datasets_unavailable")
         return services
 
-    def _actor(self) -> Actor:
+    def _actor(self, *, mutation: bool = False) -> Actor:
         services, session = self._services(), self.router.session
         identity = services.guard.identity
         headers = services.guard.request_headers(
-            session.session_id, session.client_token, mutation=False
+            session.session_id, session.client_token, mutation=mutation
         )
         request = Request(
             {
@@ -82,7 +152,7 @@ class DatasetsState(rx.State):
                 ],
             }
         )
-        principal = identity.browser_session(request, mutation=False).principal
+        principal = identity.browser_session(request, mutation=mutation).principal
         actor = actor_for(principal, identity.policy.manager_role, services.test_role)
         if not (actor.editor or actor.tester):
             raise EvaluationRefused("forbidden")
@@ -94,9 +164,16 @@ class DatasetsState(rx.State):
 
     def _clear(self) -> None:
         self.rows, self.total, self._items = [], "", []
-        self.selected, self.details, self.detail_error = "", {}, ""
+        self.selected, self.details, self._content, self.detail_error = "", {}, {}, ""
         self.agents, self._live_agents, self.read_only = [], None, True
-        self.unknown_link = self.loading = self.detail_loading = False
+        self.unknown_link = self.loading = self.detail_loading = self.can_create = False
+        self.notice = self.result = ""
+        self._close()
+
+    def _close(self) -> None:
+        self.dialog, self.form, self.edits, self.problems = "", {}, {}, {}
+        self._dataset_id, self._starts_from, self._base = "", 0, {}
+        self._sent, self.unclear = None, False
 
     def _refused(self, error: Exception) -> bool:
         """Clear the page if the person may not read any more."""
@@ -117,7 +194,7 @@ class DatasetsState(rx.State):
             await self._read_list()
         except Exception as error:
             if not self._refused(error):
-                self.error = "Datasets can't be read right now."
+                self.error = LIST_FAILED
         finally:
             self.loading = False
         if self.error or not self.available:
@@ -150,6 +227,7 @@ class DatasetsState(rx.State):
             for item in found
         ]
         _last_count = self.count = len(found)
+        self.can_create = actor.editor
         self._show_rows()
 
     def _show_rows(self) -> None:
@@ -182,7 +260,7 @@ class DatasetsState(rx.State):
         return self._open_selected()
 
     def _open_selected(self) -> Any:
-        self.unknown_link = False
+        self.unknown_link, self.notice = False, ""
         self.details, self.detail_loading = {}, self.selected != ""
         return DatasetsState.load_details
 
@@ -192,6 +270,10 @@ class DatasetsState(rx.State):
         self.details, self.detail_error = {}, ""
         self.detail_loading = self.selected != ""
         yield
+        await self._read_details()
+
+    async def _read_details(self) -> None:
+        self.details, self._content, self.detail_error = {}, {}, ""
         try:
             actor, service = self._actor(), self._evaluation()
             if self.selected and service is not None:
@@ -203,7 +285,7 @@ class DatasetsState(rx.State):
             self.detail_loading = False
 
     def _show(self, actor: Actor, found: FullVersion) -> None:
-        content = found.content
+        content = self._content = found.content
         self.read_only = not actor.editor
         self.details = {
             "name": content["name"],
@@ -248,3 +330,182 @@ class DatasetsState(rx.State):
         except Exception as error:
             self._refused(error)
         self._note_missing_agents()
+
+    @rx.event
+    def open_dataset_form(self) -> None:
+        if self.can_create:
+            self._open("dataset", new_item_id("dataset"), 0, "new-dataset")
+            self.form = {"name": "", "source": "synthetic", "use": "quality_gate"}
+            self.edits = dict.fromkeys(self.form, 0)
+
+    @rx.event
+    def open_case_form(self) -> None:
+        if self._changeable():
+            self._open("case", self.selected, self.details["version"], "add-case")
+            self.form = dict.fromkeys(CASE_FIELDS.values(), "") | {"channel": "text"}
+            self.edits = dict.fromkeys(self.form, 0)
+
+    @rx.event
+    def open_removal(self, position: int) -> None:
+        if self._changeable() and 0 <= position < len(self._content["cases"]):
+            opener = f"remove-case-{position}"
+            self._open("remove", self.selected, self.details["version"], opener)
+            self._position = position
+            self.form = {"name": self._content["cases"][position]["name"]}
+
+    def _changeable(self) -> bool:
+        return not self.read_only and bool(self.details)
+
+    def _open(self, dialog: str, dataset_id: str, starts_from: int, opener: str) -> None:
+        self._close()
+        self.dialog, self.notice, self.focus_id = dialog, "", opener
+        self._dataset_id, self._starts_from = dataset_id, starts_from
+        self._base = self._content
+
+    @rx.event
+    def fill_in(self, field: str, value: str, edit_id: int = 0, reset_id: int = 0) -> None:
+        if self.unclear or field not in self.edits:
+            return
+        if field == "agent" and value not in ("", *self.agents):
+            return
+        self.form = self.form | {field: value}
+        self.edits = self.edits | {field: edit_id}
+
+    @rx.event
+    async def close_dialog(self) -> None:
+        unclear, dataset_id = self.unclear, self._dataset_id
+        self._close()
+        self.notice = ""
+        if unclear:
+            await self._show_latest(dataset_id)
+
+    def _draft(self) -> Document:
+        """The content that the open dialog would save."""
+        form = self.form
+        if self.dialog == "dataset":
+            chosen: Document = {key: form[field] for key, field in DATASET_FIELDS.items()}
+            return chosen | {"madeUp": True, "cases": []}
+        # A copy, because the service accepts plain values and not the state's proxies.
+        base = copy.deepcopy(self._base)
+        cases = base["cases"]
+        if self.dialog == "remove":
+            del cases[self._position]
+        else:
+            case: Document = {key: form[field] for key, field in CASE_FIELDS.items()}
+            turns = [line.strip() for line in form["turns"].split("\n") if line.strip()]
+            cases.append(case | {"turns": turns, "expectedAgent": form["agent"] or None})
+        return base
+
+    @rx.event
+    async def save(self) -> AsyncIterator[None]:
+        if not self.dialog:
+            return
+        self.saving, self.notice, self.problems = True, "", {}
+        yield
+        try:
+            actor, service = self._actor(mutation=True), self._evaluation()
+            if service is None:
+                raise RuntimeError("datasets_unavailable")
+            await self._save(actor, service)
+        except Exception as error:
+            if not self._refused(error):
+                self.notice = UNCLEAR if self.unclear else "Nothing was saved. Try again."
+        finally:
+            self.saving = False
+
+    async def _save(self, actor: Actor, service: EvaluationService) -> None:
+        repeated = self._sent is not None
+        sent = copy.deepcopy(self._sent) or self._draft()
+        # Unclear until the answer is here, whatever ends this event.
+        self._sent, self.unclear = sent, True
+        dataset_id, starts_from = self._dataset_id, self._starts_from
+        audit_pending = False
+        problems: tuple[Problem, ...] = ()
+        code: RefusalCode | None = None
+        try:
+            change = await service.save(actor, "dataset", dataset_id, sent, starts_from)
+            audit_pending = change.audit_pending
+        except EvaluationRefused as error:
+            code, problems = error.code, error.problems
+        if code == "unavailable" or (code is not None and repeated):
+            code = await self._outcome(actor, service, sent, code)
+        if code == "unavailable":
+            self.notice = UNCLEAR
+            return
+        self._sent, self.unclear = None, False
+        if self.dialog == "remove" and code in (None, "conflict"):
+            self.focus_id = "dataset-cases"
+        if code is None:
+            self._close()
+            self.result_id += 1
+            self.result = f"Version {starts_from + 1} is saved." + (
+                " Its audit record is still to be written." if audit_pending else ""
+            )
+            await self._show_latest(dataset_id)
+        elif code == "conflict":
+            await self._continue_from_latest(dataset_id)
+        elif code == "invalid":
+            self._explain(problems)
+        else:
+            self.notice = "Nothing was saved. " + REFUSALS[code]
+            if code == "forbidden":
+                self.read_only, self.can_create = True, False
+
+    async def _outcome(
+        self, actor: Actor, service: EvaluationService, sent: Document, refused: RefusalCode
+    ) -> RefusalCode | None:
+        """What became of an unclear save; None if it arrived."""
+        try:
+            found = await service.read(actor, "dataset", self._dataset_id, self._starts_from + 1)
+        except EvaluationRefused as error:
+            return refused if error.code == "not_found" else "unavailable"
+        return None if found.content == dump(parse("dataset", sent)) else "conflict"
+
+    async def _continue_from_latest(self, dataset_id: str) -> None:
+        removal = self.dialog == "remove"
+        await self._show_latest(dataset_id)
+        if removal:
+            self._close()
+            self.notice = (
+                "Nothing was removed, because someone else changed this dataset in the meantime. "
+                "Check the latest version and try again."
+            )
+        elif self.dialog:
+            self.notice = (
+                "Nothing was saved, because someone else changed this dataset in the meantime. "
+                "Your text is kept. Save again to add it to the latest version."
+            )
+            if self.details and self.selected == dataset_id:
+                self._starts_from, self._base = self.details["version"], self._content
+
+    async def _show_latest(self, dataset_id: str) -> None:
+        """Read the list and the details again after a change by this person or someone else."""
+        try:
+            await self._read_list()
+            if any(row["id"] == dataset_id for row in self._items):
+                if not self._listed(dataset_id):
+                    self.source = ALL
+                    self._show_rows()
+                self.selected = dataset_id
+            self._keep_or_move_selection()
+        except Exception as error:
+            if self._refused(error):
+                return
+            self.error = LIST_FAILED
+        await self._read_details()
+
+    def _explain(self, problems: tuple[Problem, ...]) -> None:
+        """Put each reason at its field; other cases of the dataset have no field here."""
+        fields, prefix = DATASET_FIELDS, ""
+        if self.dialog != "dataset":
+            fields, prefix = CASE_FIELDS, f"cases.{len(self._base['cases'])}."
+        for path, code in problems:
+            key, _, rest = path.removeprefix(prefix).partition(".")
+            if self.dialog != "remove" and path.startswith(prefix) and key in fields:
+                field = fields[key]
+                where = f"Turn {int(rest) + 1}: " if key == "turns" and rest else ""
+                self.problems = {field: where + _reason(field, code)} | self.problems
+            elif (path, code) == ("cases", "too_long"):
+                self.notice = "Nothing was saved. A dataset holds at most 200 cases and 1 MB."
+            else:
+                self.notice = "Nothing was saved. Another case has a value that isn't allowed."

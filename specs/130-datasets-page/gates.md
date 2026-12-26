@@ -73,3 +73,7 @@ on the human's behalf.
 - 2026-12-26 — T002 first run: tests/browser/test_datasets.py failed because /datasets answered 404 before the page existed
 - 2026-12-26 — T002 done: the browser journey passes, including the open point of the design: a trace showed that the linked ID is stored while signed out, put back before the router reads the address and then deleted. Registry, frame, session and composition tests, the management quick suite and ci.py check (1941 passed, 9 skipped) pass; the legacy registry is unchanged. The container image test was updated but not run here
 - 2026-12-26 — paused after T002: Phase 1 done
+- 2026-12-26 — resumed: T003, started by the automatic continuation (https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8088835233); main had nothing new
+- 2026-12-26 — implement session: T003–T004 (Phase 2: US2)
+- 2026-12-26 — T003 scope check: issue, approved design at abd90d6 and full diff compared with complete history; unchanged. T003 covers only the approved changes in the page state
+- 2026-12-26 — T003 evidence: the new unit tests failed first (14 of 25). They then showed that adding to a dataset with cases would have been refused, because Reflex hands state values to the service as proxies; fixed with plain copies. All 25 pass, and mypy, Ruff and ci.py quick pass. The quick run's management part also contained the T004 page.
