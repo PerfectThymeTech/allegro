@@ -1,0 +1,95 @@
+{
+  "101/1": {
+    "total_count": 8,
+    "jobs": [
+      {
+        "id": 1011, "run_id": 101, "run_attempt": 1, "name": "Native checks (ubuntu-24.04)",
+        "status": "completed", "conclusion": "failure",
+        "created_at": "2026-12-15T22:38:40Z", "started_at": "2026-12-15T23:01:07Z", "completed_at": "2026-12-15T23:18:23Z",
+        "check_run_url": "https://api.github.com/repos/example/fixture/check-runs/1011",
+        "steps": [
+          {
+            "number": 1, "name": "Prepare independent locked environments", "status": "completed", "conclusion": "success",
+            "started_at": "2026-12-15T23:01:10Z", "completed_at": "2026-12-15T23:02:10Z"
+          },
+          {
+            "number": 2, "name": "Test both applications and responsive shell", "status": "completed", "conclusion": "success",
+            "started_at": "2026-12-15T23:02:10Z", "completed_at": "2026-12-15T23:17:10Z"
+          },
+          {
+            "number": 3, "name": "Audit hashed Python and resolved frontend dependencies", "status": "completed", "conclusion": "failure",
+            "started_at": "2026-12-15T23:18:00Z", "completed_at": "2026-12-15T23:18:20Z"
+          }
+        ]
+      },
+      {"id": 1012, "run_id": 101, "run_attempt": 1, "name": "Native checks (windows-2022)", "status": "completed", "conclusion": "success", "created_at": "2026-12-15T22:38:40Z", "started_at": "2026-12-15T22:39:00Z", "completed_at": "2026-12-15T23:00:00Z"},
+      {"id": 1013, "run_id": 101, "run_attempt": 1, "name": "Linux image health and browser smoke", "status": "completed", "conclusion": "success", "created_at": "2026-12-15T22:38:40Z", "started_at": "2026-12-15T22:39:00Z", "completed_at": "2026-12-15T22:50:00Z"},
+      {"id": 1014, "run_id": 101, "run_attempt": 1, "name": "Terraform tests, structure and security scan", "status": "completed", "conclusion": "success", "created_at": "2026-12-15T22:38:40Z", "started_at": "2026-12-15T22:39:00Z", "completed_at": "2026-12-15T22:45:00Z"},
+      {"id": 1015, "run_id": 101, "run_attempt": 1, "name": "In-process end-to-end journey", "status": "completed", "conclusion": "success", "created_at": "2026-12-15T22:38:40Z", "started_at": "2026-12-15T22:39:00Z", "completed_at": "2026-12-15T22:42:00Z"},
+      {"id": 1016, "run_id": 101, "run_attempt": 1, "name": "Harness checks", "status": "completed", "conclusion": "success", "created_at": "2026-12-15T22:38:40Z", "started_at": "2026-12-15T22:39:00Z", "completed_at": "2026-12-15T22:40:00Z"},
+      {"id": 1017, "run_id": 101, "run_attempt": 1, "name": "Dependency review", "status": "completed", "conclusion": "success", "created_at": "2026-12-15T22:38:40Z", "started_at": "2026-12-15T22:39:00Z", "completed_at": "2026-12-15T22:39:10Z"},
+      {"id": 1018, "run_id": 101, "run_attempt": 1, "name": "Project checks", "status": "completed", "conclusion": "failure", "created_at": "2026-12-15T23:18:24Z", "started_at": "2026-12-15T23:18:25Z", "completed_at": "2026-12-15T23:18:30Z"}
+    ]
+  },
+  "101/2": {
+    "total_count": 2,
+    "jobs": [
+      {"id": 1021, "run_id": 101, "run_attempt": 2, "name": "Native checks (ubuntu-24.04)", "status": "completed", "conclusion": "success", "created_at": "2026-12-15T23:20:00Z", "started_at": "2026-12-15T23:20:10Z", "completed_at": "2026-12-15T23:24:50Z"},
+      {"id": 1022, "run_id": 101, "run_attempt": 2, "name": "Project checks", "status": "completed", "conclusion": "failure", "created_at": "2026-12-15T23:24:51Z", "started_at": "2026-12-15T23:24:55Z", "completed_at": "2026-12-15T23:25:00Z"}
+    ]
+  },
+  "102/1": {
+    "total_count": 8,
+    "jobs": [
+      {"id": 2011, "run_id": 102, "run_attempt": 1, "name": "Native checks (ubuntu-24.04)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T10:00:02Z", "started_at": "2026-12-16T10:00:10Z", "completed_at": "2026-12-16T10:01:10Z"},
+      {"id": 2012, "run_id": 102, "run_attempt": 1, "name": "Native checks (windows-2022)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T10:00:02Z", "started_at": "2026-12-16T10:00:10Z", "completed_at": "2026-12-16T10:01:10Z"},
+      {"id": 2013, "run_id": 102, "run_attempt": 1, "name": "Linux image health and browser smoke", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T10:00:02Z", "started_at": "2026-12-16T10:00:10Z", "completed_at": "2026-12-16T10:01:40Z"},
+      {"id": 2014, "run_id": 102, "run_attempt": 1, "name": "Terraform tests, structure and security scan", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T10:00:02Z", "started_at": "2026-12-16T10:00:10Z", "completed_at": "2026-12-16T10:00:40Z"},
+      {"id": 2015, "run_id": 102, "run_attempt": 1, "name": "In-process end-to-end journey", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T10:00:02Z", "started_at": "2026-12-16T10:00:10Z", "completed_at": "2026-12-16T10:00:40Z"},
+      {"id": 2016, "run_id": 102, "run_attempt": 1, "name": "Harness checks", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T10:00:02Z", "started_at": "2026-12-16T10:00:10Z", "completed_at": "2026-12-16T10:00:30Z"},
+      {"id": 2017, "run_id": 102, "run_attempt": 1, "name": "Dependency review", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T10:00:02Z", "started_at": "2026-12-16T10:00:10Z", "completed_at": "2026-12-16T10:00:15Z"},
+      {"id": 2018, "run_id": 102, "run_attempt": 1, "name": "Project checks", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T10:01:41Z", "started_at": "2026-12-16T10:01:50Z", "completed_at": "2026-12-16T10:02:00Z"}
+    ]
+  },
+  "103/1": {
+    "total_count": 9,
+    "jobs": [
+      {"id": 3011, "run_id": 103, "run_attempt": 1, "name": "Native checks (ubuntu-24.04)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:00:02Z", "started_at": "2026-12-16T12:00:10Z", "completed_at": "2026-12-16T12:01:10Z", "check_run_url": "https://api.github.com/repos/example/fixture/check-runs/3011"},
+      {"id": 3012, "run_id": 103, "run_attempt": 1, "name": "Native checks (windows-2022)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:00:02Z", "started_at": "2026-12-16T12:00:10Z", "completed_at": "2026-12-16T12:01:10Z"},
+      {"id": 3013, "run_id": 103, "run_attempt": 1, "name": "Linux image health and browser smoke", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:00:02Z", "started_at": "2026-12-16T12:00:10Z", "completed_at": "2026-12-16T12:01:40Z"},
+      {"id": 3014, "run_id": 103, "run_attempt": 1, "name": "Terraform tests, structure and security scan", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:00:02Z", "started_at": "2026-12-16T12:00:10Z", "completed_at": "2026-12-16T12:00:40Z"},
+      {"id": 3015, "run_id": 103, "run_attempt": 1, "name": "In-process end-to-end journey", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:00:02Z", "started_at": "2026-12-16T12:00:10Z", "completed_at": "2026-12-16T12:00:40Z"},
+      {"id": 3016, "run_id": 103, "run_attempt": 1, "name": "Harness checks", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:00:02Z", "started_at": "2026-12-16T12:00:10Z", "completed_at": "2026-12-16T12:00:30Z"},
+      {"id": 3017, "run_id": 103, "run_attempt": 1, "name": "Dependency review", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:00:02Z", "started_at": "2026-12-16T12:00:10Z", "completed_at": "2026-12-16T12:00:15Z"},
+      {"id": 3018, "run_id": 103, "run_attempt": 1, "name": "Candidate history", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:00:02Z", "started_at": "2026-12-16T12:00:10Z", "completed_at": "2026-12-16T12:00:25Z"},
+      {"id": 3019, "run_id": 103, "run_attempt": 1, "name": "Project checks", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:01:41Z", "started_at": "2026-12-16T12:01:50Z", "completed_at": "2026-12-16T12:02:00Z"}
+    ]
+  },
+  "104/1": {
+    "total_count": 9,
+    "jobs": [
+      {"id": 4011, "run_id": 104, "run_attempt": 1, "name": "Native checks (ubuntu-24.04)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:10:02Z", "started_at": "2026-12-16T12:10:10Z", "completed_at": "2026-12-16T12:11:10Z", "check_run_url": "https://api.github.com/repos/example/fixture/check-runs/4011"},
+      {"id": 4012, "run_id": 104, "run_attempt": 1, "name": "Native checks (windows-2022)", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:10:02Z", "started_at": "2026-12-16T12:10:10Z", "completed_at": "2026-12-16T12:11:10Z"},
+      {"id": 4013, "run_id": 104, "run_attempt": 1, "name": "Linux image health and browser smoke", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:10:02Z", "started_at": "2026-12-16T12:10:10Z", "completed_at": "2026-12-16T12:11:40Z"},
+      {"id": 4014, "run_id": 104, "run_attempt": 1, "name": "Terraform tests, structure and security scan", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:10:02Z", "started_at": "2026-12-16T12:10:10Z", "completed_at": "2026-12-16T12:10:40Z"},
+      {"id": 4015, "run_id": 104, "run_attempt": 1, "name": "In-process end-to-end journey", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:10:02Z", "started_at": "2026-12-16T12:10:10Z", "completed_at": "2026-12-16T12:10:40Z"},
+      {"id": 4016, "run_id": 104, "run_attempt": 1, "name": "Harness checks", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:10:02Z", "started_at": "2026-12-16T12:10:10Z", "completed_at": "2026-12-16T12:10:30Z"},
+      {"id": 4017, "run_id": 104, "run_attempt": 1, "name": "Dependency review", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:10:02Z", "started_at": "2026-12-16T12:10:10Z", "completed_at": "2026-12-16T12:10:15Z"},
+      {"id": 4018, "run_id": 104, "run_attempt": 1, "name": "Candidate history", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:10:02Z", "started_at": "2026-12-16T12:10:10Z", "completed_at": "2026-12-16T12:10:25Z"},
+      {"id": 4019, "run_id": 104, "run_attempt": 1, "name": "Project checks", "status": "completed", "conclusion": "success", "created_at": "2026-12-16T12:11:41Z", "started_at": "2026-12-16T12:11:50Z", "completed_at": "2026-12-16T12:12:00Z"}
+    ]
+  },
+  "105/1": {"total_count": 0, "jobs": []},
+  "501/1": {
+    "total_count": 1,
+    "jobs": [{"id": 5011, "run_id": 501, "run_attempt": 1, "name": "SDD gates", "status": "completed", "conclusion": "success"}]
+  },
+  "502/1": {
+    "total_count": 1,
+    "jobs": [{"id": 5021, "run_id": 502, "run_attempt": 1, "name": "SDD gates", "status": "completed", "conclusion": "success"}]
+  },
+  "503/1": {
+    "total_count": 1,
+    "jobs": [{"id": 5031, "run_id": 503, "run_attempt": 1, "name": "SDD gates", "status": "completed", "conclusion": "success"}]
+  }
+}
