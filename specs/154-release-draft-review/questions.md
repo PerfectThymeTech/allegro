@@ -2,7 +2,7 @@
 feature: 154-release-draft-review
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P154-C1
 ---
 
@@ -24,7 +24,7 @@ Q3 matters most: it replaces a privacy rule that people approved in #129.
 ### Presentation
 
 ```json
-{"gate": "clarify", "revision": "e0429738ea0ec3dcf39368098968e5369a99dc3e", "presentation_id": "P154-C1", "ready_ids": ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7"], "prior_ids": []}
+{"gate": "clarify", "revision": "e042973", "presentation_id": "P154-C1", "ready_ids": ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7"], "prior_ids": []}
 ```
 
 ## Ready
@@ -165,4 +165,13 @@ None.
 
 ## Settled
 
-None.
+All answered in [one comment](https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8085369829) (P154-C1, revision e042973), posted by the
+Copilot app from @marvinbuss's account under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+
+- Q1: A, list left with drafts on top, one card right; the third column belongs to #166. Covers: FR-001, FR-002, FR-005.
+- Q2: A, yes, one flow, added to the draft flow in the configuration guide. Covers: FR-006.
+- Q3: A, yes, every editor, read-only; decided by Copilot under the standing instruction and not confirmed by @marvinbuss himself; replaces [owner only in #129](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896975436). Covers: FR-001, FR-003, FR-010.
+- Q4: A, recorded actions with time, for everyone who can read the draft; no item names. Covers: FR-009.
+- Q5: A, yes, test host only; #298 activates both together. Covers: FR-001 to FR-009.
+- Q6: A, only the items this draft changed, each against live now, plus the notice. Covers: FR-002, FR-008.
+- Q7: A, refuse to load it, say why and keep the current draft. Covers: FR-006, FR-007.

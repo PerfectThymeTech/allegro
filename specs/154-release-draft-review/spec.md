@@ -38,6 +38,51 @@ against live, and load an earlier revision into their own draft to publish it.
 
 Acceptance scenarios: review my draft; read a colleague's draft; discard one change or all; load an earlier revision with and without an existing draft; live moved on, overlapping, published, discarded, denied, empty and failed cases.
 
+Visual decision: The revision list stays on the left with drafts above live. One card on the right shows, in reading order, steps, changes, the selected change's lines and history; cards stack in that order ([P154-C1 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8085369829)).
+Diagram decision: required
+
+## Clarifications
+
+### Session 2026-12-26
+
+[Answers P154-C1](https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8085369829), posted by the Copilot app from @marvinbuss's account
+under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+
+- Q1: How is the review arranged? → A: list on the left with drafts on top, one
+  card on the right. The image's third column belongs to #166.
+- Q2: Is a diagram needed? → A: yes, one flow for loading and publishing, added
+  to the existing draft flow in the configuration guide.
+- Q3: May every editor read other editors' drafts? → A: yes, read-only. The
+  author's sign-in name is stored with the draft and deleted with it, and
+  **Save draft** says that other editors can read it. **Copilot decided this
+  under the standing instruction; @marvinbuss has not confirmed it himself.** It
+  replaces his [owner-only choice of 20 December](https://github.com/PerfectThymeTech/allegro/pull/290#issuecomment-7896975436)
+  for #129. See [Replaced rules](#replaced-rules).
+- Q4: What does the history show? → A: recorded actions with their time, for
+  everyone who can read the draft. No item names.
+- Q5: Where does it work after merge? → A: only in the disposable test host.
+  #298 activates drafts and this review together, after its privacy and
+  security review.
+- Q6: What do the changes show after live moved on? → A: only the items this
+  draft changed, each compared with live now, plus the notice.
+- Q7: What if an earlier revision fails today's validation? → A: refuse to load
+  it, say why and keep the current draft.
+
+### Replaced rules
+
+This specification replaces two rules of
+[specification 129](../129-per-user-drafts/spec.md), whose directory another
+feature can't edit (constitution XIII):
+
+- **129 FR-003**: "Only the owning editor may read" and "No peer access to draft
+  content, differences or audit". Every editor may now read a draft and its
+  recorded actions. Changing, discarding, updating and publishing stay with the
+  owner.
+- **129 FR-007**: "Reveal no other editor's identity". The draft list now names
+  authors. The overlap warning itself still names nobody and shows no values.
+
+Everything else in specification 129 stays in force.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Review my draft before publishing (Priority: P1)
@@ -95,6 +140,8 @@ An approver reads a colleague's draft without being able to change it.
   no longer offers actions for it.
 - The draft changed since the confirmation opened: refuse, and ask to review again.
 - A discard that would leave an invalid configuration is refused with the reason.
+- An earlier revision that fails today's validation is not loaded; the page says
+  why and keeps any draft.
 - The earlier revision equals live: say there is nothing to load and keep any draft.
 - Drafts can't be read but revisions can: the revision list still works and the
   drafts show a failure with **Retry**.
@@ -106,13 +153,16 @@ An approver reads a colleague's draft without being able to change it.
 
 - **FR-001 Rows**: Show drafts above the live revision: the user's own first,
   then other users', marked read-only and with their author. Without a recorded
-  name, say "Author not recorded"; never show an account ID.
+  name, say "Author not recorded"; never show an account ID. The name is the
+  sign-in name, stored with the draft and deleted with it.
 - **FR-002 Review**: Selecting a draft shows its changes with kind, title and
   size, and a line-by-line view of the selected change against live. Reuse the
-  change row and line comparison of #138.
+  change row and line comparison of #138. Show only the items this draft
+  changed, each compared with live now, even after live moved on.
 - **FR-003 Access**: Check the editor role on the server for every draft call.
   Only the author can change, discard, load into or publish a draft. Reading a
-  draft never allows changing it.
+  draft never allows changing it. Every editor may read every draft in the same
+  environment. **Save draft** says that other editors can read it.
 - **FR-004 Discard**: The author can discard one change or the whole draft,
   after confirmation, with #129's discard rules.
 - **FR-005 Steps**: Show Changes, Validation, Quality, Approval and Publish.
@@ -121,18 +171,25 @@ An approver reads a colleague's draft without being able to change it.
 - **FR-006 Load**: Offer **Load into my draft** on earlier revisions, not on
   live. It puts the whole content of that revision into the user's draft, based
   on the current live revision. Ask before replacing a draft; never merge. A
-  replacement doesn't extend the draft's retention limit. Never change live.
+  replacement doesn't extend the draft's retention limit. Refuse a revision that
+  fails today's validation, say why and keep the current draft. Never change live.
 - **FR-007 Publish checks**: A loaded revision passes the same validation and
-  confirmations as any other draft before it can be published.
+  confirmations as any other draft before it can be published. Problems that only
+  block publishing don't stop loading; they show at publish.
 - **FR-008 Notices**: Say when live moved on, when a colleague's draft changes
-  the same item, and when the open draft was published or discarded.
-- **FR-009 History**: Show what #129 already records for the draft, newest 20
-  entries first. Add no audit store.
+  the same item, and when the open draft was published or discarded. Never name
+  the colleague in the overlap notice.
+- **FR-009 History**: Show the draft's recorded actions with their time, newest 20
+  entries first, to everyone who can read the draft. Name no items. Add no
+  audit store.
 - **FR-010 Privacy**: Never log or audit draft or revision content. Loading a
   revision is recorded like other draft actions, without content.
 - **FR-011 States and reading**: Loading, empty and failure states are clear,
   with **Retry**. Everything works by keyboard and screen reader. Meet WCAG 2.2
   AA in both themes. Below 1180 px the cards stack.
+- **FR-012 Reach**: Work only in the disposable test host. Every deployed
+  environment keeps today's Releases page and serves no draft operation until
+  #298 activates drafts and this review together.
 
 ### Key Entities
 
@@ -158,9 +215,9 @@ An approver reads a colleague's draft without being able to change it.
 ## Assumptions
 
 - Out of scope, with owners: revision list, detail and comparison (#138); the
-  draft model (#129); validation results, approval, release note and publish
-  (#166); quality runs (#169).
-- "Approver" means an editor who is not the author until #166 adds approval.
+  draft model (#129); validation results, release note and publish (#166);
+  approval by a second person (#355); quality runs (#169).
+- "Approver" means an editor who is not the author until #355 adds approval.
 - The issue's defaults apply: replace after confirmation instead of merging,
   newest 20 history entries first, and no new audit store.
 - The images guide layout and character, not sizes, wording or sample data.

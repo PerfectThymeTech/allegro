@@ -1,9 +1,9 @@
 ---
 feature: 154-release-draft-review
 issue: 154
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,7 @@ on the human's behalf.
 
 - 2026-12-26 — specified from issue #154; compared with specs 129 and 138: high-risk track, because reading colleagues' drafts conflicts with 129 FR-003
 - 2026-12-26 — clarify round 1: 7 question(s) posted (P154-C1)
+- 2026-12-26 — resumed: clarify round 1 answers (P154-C1, https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8085369829)
+- 2026-12-26 — scope compared on resume: issue #154, its linked authority (#129, #138, #166, #298, #355) and the branch diff; no approved design exists yet. Impacts unchanged (high-risk). Approval by a second person moved from #166 to #355
+- 2026-12-26 — spec 129 stays unedited although the reply asks for it: constitution XIII and the SDD gates check allow one feature directory per pull request. Spec 154 lists the replaced rules instead
+- 2026-12-26 — clarify round 1: 7 answered, 0 deferred
