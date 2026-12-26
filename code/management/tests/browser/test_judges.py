@@ -52,7 +52,6 @@ def check_accessible(page: Page) -> None:
         options={"runOnly": ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]},
     )
     assert result.violations_count == 0, result.generate_report()
-    _check_visual_contrast(page.locator("#caller-content"))
 
 
 def test_a_tester_opens_a_link_and_only_reads(browser: Browser, judges_host):
@@ -75,6 +74,7 @@ def test_a_tester_opens_a_link_and_only_reads(browser: Browser, judges_host):
         expect(editor(page)).to_contain_text("Passes with at most 1 handover.")
         expect(page).to_have_url(judges_host["ui"] + f"/judges?judge=judge-{2:032x}")
         check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
 
         judges(judges_host, "fail")
         page.reload()
@@ -83,5 +83,75 @@ def test_a_tester_opens_a_link_and_only_reads(browser: Browser, judges_host):
         judges(judges_host, "work")
         retry.click()
         expect(editor(page)).to_contain_text("Correct handover")
+    finally:
+        context.close()
+
+
+def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
+    browser: Browser, judges_host
+):
+    judges(judges_host, "some")
+    context, page = open_judges(browser, judges_host)
+    answers: list[bool] = []
+    asked: list[str] = []
+
+    def answer(dialog) -> None:
+        asked.append(dialog.type)
+        dialog.accept() if answers.pop(0) else dialog.dismiss()
+
+    page.on("dialog", answer)
+    try:
+        # A sign-in opens the first judge by name; a link then opens its own.
+        expect(editor(page).get_by_role("heading", level=2)).to_have_text("Correct handover")
+        page.goto(judges_host["ui"] + "/judges?judge=" + TASK_SUCCESS)
+        text = page.get_by_role("textbox", name="Instructions", exact=True)
+        save = page.get_by_role("button", name="Save", exact=True)
+        expect(text).to_have_value("Was the goal of the caller met?")
+        expect(save).to_be_disabled()
+        text.fill("Pass when the caller got a new card.")
+        page.get_by_role("group", name="Scale").get_by_role("button", name="1 to 5").click()
+        expect(editor(page)).to_contain_text("a score of 4 or more counts as passed")
+        check_accessible(page)
+        save.click()
+        expect(page.get_by_role("status")).to_contain_text("Version 2 of Task success is stored.")
+        expect(save).to_be_disabled()
+
+        text.fill("My own words.")
+        expect(page.get_by_text("Unsaved changes", exact=True)).to_be_visible()
+        judges(judges_host, "change")
+        save.click()
+        refusal = editor(page).get_by_role("alert")
+        expect(refusal).to_contain_text("changed in the meantime")
+        expect(text).to_have_value("My own words.")
+
+        question = page.get_by_role("alertdialog")
+        rows(page).filter(has_text="Tool use").click()
+        question.get_by_role("button", name="Keep editing").click()
+        expect(question).to_be_hidden()
+        expect(text).to_have_value("My own words.")
+
+        answers[:] = [False]
+        with page.expect_event("dialog"):
+            page.get_by_test_id("nav-studio").click()
+        expect(text).to_have_value("My own words.")
+        assert asked == ["confirm"] and "/judges" in page.url
+
+        refusal.get_by_role("button", name="Load current version").click()
+        question.get_by_role("button", name="Discard changes").click()
+        expect(text).to_have_value("Pass when the caller got a new card.")
+        expect(editor(page)).to_contain_text("Version 3")
+
+        text.fill("Typed again.")
+        expect(save).to_be_enabled()
+        rows(page).filter(has_text="Tool use").click()
+        question.get_by_role("button", name="Discard changes").click()
+        expect(editor(page)).to_contain_text("no call failed")
+        page.get_by_role("group", name="Channels").get_by_role("button", name="Voice").click()
+        expect(save).to_be_enabled()
+        answers[:] = [True]
+        with page.expect_event("dialog"):
+            page.get_by_test_id("nav-studio").click()
+        expect(page).not_to_have_url(judges_host["ui"] + f"/judges?judge=judge-{3:032x}")
+        assert asked == ["confirm", "confirm"]
     finally:
         context.close()

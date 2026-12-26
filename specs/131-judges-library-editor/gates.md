@@ -67,3 +67,5 @@ on the human's behalf.
 - 2026-12-26 — implement session: T001–T003 (Phase 1)
 - 2026-12-26 — scope for T001: issue #131, comment 8088026680 and the approved spec, plan and tasks (8d0ed95) compared with the diff to main; unchanged. Code changes only in the page, its state, page_registry.py, the listed tests and docs
 - 2026-12-26 — T001 done: 8 state tests, the page-list and frame tests, the first browser test and ci.py check pass. The container image tests were skipped here (no image) and run in CI
+- 2026-12-26 — scope for T002: approved design, comment 8088026680 and the pushed T001 diff compared; unchanged
+- 2026-12-26 — T002: state tests failed first (no draft or save), now 18 pass; the browser journey with save, conflict and leaving passes; ci.py check exits 0; viewed in light and at 320 px in dark

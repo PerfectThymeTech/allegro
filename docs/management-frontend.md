@@ -144,6 +144,14 @@ API. `state/judges.py` holds the list, the selection and the typed text, on the 
 Without the [setting](configuration-guide.md#evaluation-storage) the page says that judges aren't
 set up here and reads nothing.
 
+An editor changes the instructions or the rule, the scale, what the judge reads, where it
+applies and its channels. On the 1 to 5 scale a score of 4 or more counts as passed. Every save
+stores the next version, and a message names it. If someone else saved or archived the judge in
+the meantime, nothing is stored, the typed text stays, and **Load current version** shows what is
+stored now. A refusal names the field and the problem, never the text. The page asks before
+unsaved changes are lost: on another judge, on **Load current version**, on another page of the
+console, and on closing or reloading the tab.
+
 The number in the navigation is the last one this app process read. It is empty after a restart
 until someone opens Judges, and can differ between replicas.
 

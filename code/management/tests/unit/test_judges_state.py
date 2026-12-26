@@ -132,3 +132,139 @@ def test_the_count_is_empty_until_the_first_read_and_then_follows_the_list(libra
         asyncio.run(library.service.archive(SOMEONE, "judge", number, 1))
     run(page.load())
     assert (judges_badge(None).text, judges_badge(None).accessible_text) == ("1", "1 judge")
+
+
+TEXT = "Pass when the caller got a new card."
+
+
+def typed(page, text=TEXT) -> None:
+    page.write(text, 1, page.reset_id)
+
+
+def test_a_save_stores_exactly_the_next_version_and_names_it(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    assert not page.dirty and run(page.save()) == [] and library.version(JUDGE_ID) == 1
+    typed(page)
+    assert page.dirty
+    run(page.save())
+    assert library.version(JUDGE_ID) == 2 and (page.version, page.dirty) == (2, False)
+    assert page.message == "Version 2 of Task success is stored."
+    stored = library.control.documents[f"{JUDGE_ID}-v2"]["content"]
+    assert stored == JUDGE | {"gate": False, "rubric": TEXT}
+    run(page.save())
+    assert library.version(JUDGE_ID) == 2
+
+
+def test_a_tester_cannot_save_by_calling_the_server(library):
+    page = library.page(TESTER, link=JUDGE_ID)
+    typed(page)
+    run(page.save())
+    assert library.version(JUDGE_ID) == 1 and "Only editors" in page.refusal and not page.message
+
+
+def test_a_conflict_stores_nothing_and_keeps_the_text_until_the_editor_decides(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    library.store(JUDGE_ID, JUDGE | {"gate": False, "channels": "text"}, 1)
+    run(page.save())
+    assert library.version(JUDGE_ID) == 2 and page.outdated and page.refusal
+    assert page.draft["rubric"] == TEXT and page.dirty
+
+    run(page.load_current())
+    assert page.question == "current" and page.draft["rubric"] == TEXT
+    page.keep()
+    assert page.question == "" and page.draft["rubric"] == TEXT
+    run(page.load_current())
+    run(page.discard())
+    assert (page.version, page.dirty, page.outdated) == (2, False, False)
+    assert page.draft["channels"] == "text" and page.draft["rubric"] == JUDGE["rubric"]
+
+
+def test_a_judge_archived_meanwhile_keeps_the_text_and_leads_back_to_the_list(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    asyncio.run(library.service.archive(SOMEONE, "judge", JUDGE_ID, 1))
+    run(page.save())
+    assert "archived" in page.refusal and page.outdated and page.draft["rubric"] == TEXT
+    run(page.load_current())
+    run(page.discard())
+    assert page.selected == "" and page.unknown_link and len(page.rows) == 2
+
+
+def test_a_suspected_secret_is_refused_without_repeating_or_logging_it(library, caplog):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    suspicious = "password" + "=" + "made-up-value-1234567890"
+    typed(page, f"Pass with {suspicious}")
+    with caplog.at_level("DEBUG"):
+        run(page.save())
+    assert library.version(JUDGE_ID) == 1 and page.draft["rubric"].endswith(suspicious)
+    assert "Instructions" in page.refusal and "secret" in page.refusal
+    assert suspicious not in page.refusal + page.message + caplog.text
+
+
+@pytest.mark.parametrize("hanging", [False, True])
+def test_a_failed_save_keeps_the_text(library, hanging, monkeypatch):
+    monkeypatch.setattr(judges, "SECONDS", 0.05)
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    library.control.failing, library.control.hanging = not hanging, hanging
+    run(page.save())
+    assert page.dirty and not page.saving and "Try again" in page.refusal
+    assert PRIVATE not in page.refusal
+    run(page.load())
+    assert page.status == "failed" and page.draft["rubric"] == TEXT
+    library.control.failing = library.control.hanging = False
+    run(page.load())
+    run(page.save())
+    assert library.version(JUDGE_ID) == 2
+
+
+def test_a_change_whose_record_is_pending_says_so(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    library.audit.failing = True
+    run(page.save())
+    assert library.version(JUDGE_ID) == 1 and page.dirty and "Try again" in page.refusal
+
+    fresh = library.page(EDITOR, link=TOOL_USE_ID)
+    library.audit.failing = False
+    fresh.choose("channels", "both")
+    library.service._store.record = _record_only_before_the_change(library)
+    run(fresh.save())
+    assert library.version(TOOL_USE_ID) == 2 and not fresh.dirty
+    assert fresh.message.endswith("The record of this change is still pending.")
+
+
+def _record_only_before_the_change(library):
+    record = library.service._store.record
+
+    async def check(item):
+        library.audit.failing = item.latest_version == 2
+        await record(item)
+
+    return check
+
+
+def test_unsaved_text_is_only_discarded_after_a_question(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    assert page.select(TOOL_USE_ID) is None
+    assert page.question == "select" and page.selected == JUDGE_ID
+    page.keep()
+    library.visit(page, TOOL_USE_ID)
+    assert page.question == "select" and page.selected == JUDGE_ID and page.dirty
+    assert page.draft["rubric"] == TEXT
+    run(page.discard())
+    assert not page.dirty and page.question == ""
+    library.visit(page, TOOL_USE_ID)
+    assert page.selected == TOOL_USE_ID and page.draft["type"] == "tool_use"
+
+
+def test_someone_else_in_the_same_tab_does_not_get_the_typed_text(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    library.visit(page, JUDGE_ID)
+    assert page.draft["rubric"] == TEXT
+    page._owner = "someone-else"
+    library.visit(page, JUDGE_ID)
+    assert not page.dirty and page.draft["rubric"] == JUDGE["rubric"]

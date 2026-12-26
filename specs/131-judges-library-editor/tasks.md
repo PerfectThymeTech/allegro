@@ -19,7 +19,7 @@ Merge `main` before T001 and before the last push, because #358 changes
   - Docs (FR-018): the page, its roles and its count in `docs/management-frontend.md`; the page instead of "It has no page" in `docs/architecture.md`; what the page says without the setting in `docs/configuration-guide.md`; the new tests in `docs/testing.md`.
 
   Check: the quickstart state, route and browser tests and `ci.py check` pass; the legacy pages are unchanged.
-- [ ] T002 [US2] Change a judge (FR-005, FR-007, FR-009 to FR-011, FR-015, SC-001, SC-006).
+- [X] T002 [US2] Change a judge (FR-005, FR-007, FR-009 to FR-011, FR-015, SC-001, SC-006).
   - Tests first, in `code/management/tests/unit/test_judges_state.py`: a save stores exactly the next version and names it; a tester's save is refused on the server; a conflict stores nothing and keeps the typed text; a suspected secret is refused without being repeated or logged; a stored change with a pending record says so; selecting another judge with unsaved changes asks first.
   - Add `Page.draft`, `Page.question` and the save to `code/management/management_app/state/judges.py`, with the results in [data-model.md](data-model.md#results-of-a-change). Add the fields to `code/management/management_app/pages/judges.py`: `Judge.rubric`, `Judge.scale`, `Judge.reads`, `Judge.appliesTo`, `Judge.channels` and `Judge.maxHandovers` as [data-model.md](data-model.md#values-for-a-new-judge) limits them.
   - Ask before typed text is lost: on another judge or link, on **Load current version**, on another page of the console, and on closing or reloading.
