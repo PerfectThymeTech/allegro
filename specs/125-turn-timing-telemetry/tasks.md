@@ -50,7 +50,7 @@ never in this file. Unless a task says otherwise, the check command comes from
 
 **Goal:** Privacy, cost and inactivity are proven, and the documents match the code.
 
-- [ ] T009 [P] Plant words in caller speech, prompts, tool arguments, tool results and answers of text and voice turns in `code/backend/tests/integration/test_content_privacy.py`, and find none of them in a timing event or log entry (FR-010, SC-004).
+- [X] T009 [P] Plant words in caller speech, prompts, tool arguments, tool results and answers of text and voice turns in `code/backend/tests/integration/test_content_privacy.py`, and find none of them in a timing event or log entry (FR-010, SC-004).
   Check: `uv run --directory code/backend --locked pytest tests/integration/test_content_privacy.py -q` passes.
 - [ ] T010 [P] Measure the added work per turn and per frame in `code/backend/tests/load/test_record_capacity.py`, reusing its helpers as described in research R8 (FR-015, SC-003).
   Check: `uv run --directory code/backend --locked pytest tests/load/test_record_capacity.py -k turn_timing -s` reports at most 3 ms per turn and 0.1 ms per frame at p95.

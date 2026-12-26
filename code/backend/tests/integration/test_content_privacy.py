@@ -5,10 +5,15 @@ import json
 
 import pytest
 
+from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
+from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
+from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import text_execution_case as text_execution_case
+
+__all__ = ["voice_endpoint"]
 
 pytestmark = pytest.mark.anyio
 
@@ -339,6 +344,95 @@ async def test_voice_history_holds_no_instructions_updates_or_configuration(
         assert marker not in everything, marker
     await segment.close()
     await adapter.close()
+
+
+PLANTED = {
+    "question": "planted-question",
+    "argument": "planted-argument",
+    "result": "planted-result",
+    "reply": "planted-reply",
+}
+
+
+def plant(controls, monkeypatch, *handovers):
+    """Plant words in a handover and a tool call, the tool's result and the answer."""
+    from caller_runtime.adapters.capability_client import ConversationCapabilityClient
+    from tests.integration.test_turn_timing import LOOKUP
+
+    async def execute(self, **request):
+        return {"name": PLANTED["result"]}
+
+    monkeypatch.setattr(ConversationCapabilityClient, "execute", execute)
+    controls["reply"] = PLANTED["reply"]
+    # The handover is refused for its argument.
+    controls["wire_actions"] = [
+        ("handover_1", {"other": PLANTED["argument"]}),
+        *handovers,
+        (LOOKUP, {"inputs": {}}),
+    ]
+
+
+def assert_timing_holds_no_content(timing, telemetry, requests, prompts):
+    # The turn did run with the planted words: they reached the model.
+    sent = json.dumps([request for request in requests if request.get("stream")])
+    for word in ("question", "argument", "result"):
+        assert PLANTED[word] in sent, word
+    assert any(prompt in sent for prompt in prompts)
+    assert {"tool", "agent"} <= {phase["kind"] for phase in timing["phases"]}
+    assert timing["handovers"]
+    entries = [event for event in telemetry.events if event["event"] == "test.turn"]
+    assert entries
+    everything = json.dumps([timing, entries])
+    for word in ["planted", *prompts]:
+        assert word not in everything, word
+
+
+async def test_the_timing_of_a_text_turn_holds_no_content(
+    text_execution_case, admission_case, monkeypatch
+):
+    from caller_runtime.adapters.capability_client import ConversationCapabilityClient
+    from caller_runtime.observability import Telemetry
+
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controller = await setup()
+    telemetry = controller._telemetry = Telemetry("caller-runtime", "local")
+    plant(controls, monkeypatch)
+    controller.capability_client = object.__new__(ConversationCapabilityClient)
+    controller.timing.asked = True
+    controller.timing.text_received(asyncio.get_running_loop().time())
+    await controller.submit_text("text-1", PLANTED["question"])
+    while await controller.process_next(emit=emit):
+        pass
+    assert PLANTED["reply"] in "".join(message.get("text", "") for message in messages)
+    (event,) = [message for message in messages if message["type"] == "turn.timing"]
+    prompts = [agent["prompt"] for agent in controller.policy.snapshot.for_runtime()["agents"]]
+    assert_timing_holds_no_content(event["timing"], telemetry, requests, prompts)
+    await controller.close()
+    telemetry.close()
+
+
+def test_the_timing_of_a_voice_turn_holds_no_content(voice_endpoint, monkeypatch):
+    from tests.contract.test_voice_endpoint import provider_event
+    from tests.integration.test_turn_timing import answered, delegate, timings, voice_test
+
+    endpoint = voice_endpoint
+    # From Routing to b-entry, which has the tool; the text conversation starts there.
+    plant(endpoint.controls, monkeypatch, ("handover_1", {}))
+
+    def scenario(browser, provider):
+        spoken = {"delta": PLANTED["question"], "start_ms": 0, "end_ms": 1000}
+        provider_event(
+            endpoint,
+            {"type": "session.input_transcript.delta", "event_id": "event_planted"} | spoken,
+        )
+        delegate(endpoint, "delegation-1", 1000)
+        answered(endpoint, provider, "delegation-1", PLANTED["reply"])
+
+    events, _entries = voice_test(endpoint, scenario)
+    (timing,) = timings(events)
+    telemetry = endpoint.client.app.state.telemetry
+    prompts = ["Synthetic routing prompt", "Synthetic b-entry prompt"]
+    assert_timing_holds_no_content(timing, telemetry, endpoint.requests, prompts)
 
 
 # --- live mode: no token, key or input value in an error, a log event or a health body ---
