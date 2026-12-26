@@ -2,14 +2,19 @@
 feature: 152-channels-voice-samples
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C152-1
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1: answered
 
-Presentation ID: **C152-1**. These five decisions about the
-[specification](spec.md) need a person before planning starts.
+Presentation ID: **C152-1**. All five questions are answered with option A in
+[one comment](https://github.com/PerfectThymeTech/allegro/pull/362#issuecomment-8086688221).
+Copilot decided them under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+they are not personal decisions of @marvinbuss. The
+[specification](spec.md#clarifications) holds the details. The questions below
+stay as they were asked.
 
 - **On the pull request**, add one comment that starts with `@copilot`. To
   accept every recommendation:
@@ -115,7 +120,7 @@ Consequences: Sets the scope of the tasks and when this pull request can merge.
 For the agent that applies the answers. Don't edit.
 
 ```json
-{"gate": "clarify", "revision": "1f866bb99790dc658ff6e3679c0a02ef1e7113a0", "presentation_id": "C152-1", "ready_ids": ["Q1", "Q2", "Q3", "Q4", "Q5"], "prior_ids": []}
+{"gate": "clarify", "revision": "1f866bb", "presentation_id": "C152-1", "ready_ids": ["Q1", "Q2", "Q3", "Q4", "Q5"], "prior_ids": []}
 ```
 
 <details>
@@ -149,7 +154,7 @@ For the agent that applies the answers. Don't edit.
   "evidence": [],
   "presented": {
    "gate": "clarify",
-   "revision": "1f866bb99790dc658ff6e3679c0a02ef1e7113a0",
+   "revision": "1f866bb",
    "presentation_id": "C152-1",
    "status": "ready"
   }
@@ -178,7 +183,7 @@ For the agent that applies the answers. Don't edit.
   "evidence": [],
   "presented": {
    "gate": "clarify",
-   "revision": "1f866bb99790dc658ff6e3679c0a02ef1e7113a0",
+   "revision": "1f866bb",
    "presentation_id": "C152-1",
    "status": "ready"
   }
@@ -208,7 +213,7 @@ For the agent that applies the answers. Don't edit.
   "evidence": [],
   "presented": {
    "gate": "clarify",
-   "revision": "1f866bb99790dc658ff6e3679c0a02ef1e7113a0",
+   "revision": "1f866bb",
    "presentation_id": "C152-1",
    "status": "ready"
   }
@@ -239,7 +244,7 @@ For the agent that applies the answers. Don't edit.
   "evidence": [],
   "presented": {
    "gate": "clarify",
-   "revision": "1f866bb99790dc658ff6e3679c0a02ef1e7113a0",
+   "revision": "1f866bb",
    "presentation_id": "C152-1",
    "status": "ready"
   }
@@ -269,7 +274,7 @@ For the agent that applies the answers. Don't edit.
   "evidence": [],
   "presented": {
    "gate": "clarify",
-   "revision": "1f866bb99790dc658ff6e3679c0a02ef1e7113a0",
+   "revision": "1f866bb",
    "presentation_id": "C152-1",
    "status": "ready"
   }

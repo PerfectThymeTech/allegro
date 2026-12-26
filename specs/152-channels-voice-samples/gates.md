@@ -1,9 +1,9 @@
 ---
 feature: 152-channels-voice-samples
 issue: 152
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -46,3 +46,9 @@ on the human's behalf.
 - 2026-12-26 — spec created from issue #152 (no comments with decisions); the image shows play buttons on the voice cards
 - 2026-12-26 — scope compared with issue #152 at 1f866bb: unchanged; standard evidence
 - 2026-12-26 — clarify round 1: 5 question(s) posted (C152-1)
+- 2026-12-26 — resumed: C152-1 answered in PR comment 8086688221; scope compared with issue 152 and main at 10c898c: unchanged, standard evidence
+- 2026-12-26 — clarify round 1: 5 answered, 0 deferred (Q1-Q5 option A, decided by Copilot under the standing instruction in issue 176, not personally by @marvinbuss)
+- 2026-12-26 — agent decision Q6: the script sends its own fixed instruction to read the sentence word for word — the voice model is conversational and would otherwise answer it
+- 2026-12-26 — agent decision Q7: a failed sample keeps its play button usable — a brief network problem should not need a page reload
+- 2026-12-26 — secret scan failure on 7b5ef03 fixed: questions.md now names the revision with 7 characters
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
