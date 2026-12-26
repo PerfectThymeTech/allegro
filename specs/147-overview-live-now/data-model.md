@@ -8,7 +8,7 @@ The browser receives one `LiveNow`:
 | `LiveNow` field | Content |
 | --- | --- |
 | `total`, `voice`, `text` | Counts of all running conversations |
-| `updated_at`, `age` | Time of the last good read and its age in seconds when sent; empty when unavailable |
+| `updated_at`, `age` | Time of the last good read and its age in seconds when the request arrived, negative if the read ended later; empty when unavailable |
 | `asked` | The browser's own time from its request, returned unchanged |
 | `rows` | At most three `LiveRow`, earliest start first |
 
