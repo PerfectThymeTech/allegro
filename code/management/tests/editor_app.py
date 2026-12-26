@@ -64,6 +64,7 @@ from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.overview_kpis import OverviewKpis
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
@@ -345,7 +346,7 @@ async def fixture_fault(
     nothing: bool = False,
     unrouted: bool = False,
 ):
-    known = {"/v2/configuration", "/v1/status", "live-revision"}
+    known = {"/v2/configuration", "/v1/status", "live-revision", "overview-kpis"}
     # Past the ten seconds after which the pages give up.
     if (
         not (path in known or path.startswith(("/v2/revisions", "/v2/agents/", "/v2/voices/")))
@@ -466,6 +467,64 @@ if registry.v2:
         telemetry=test_telemetry,
         clock=lambda: live_now["later"],
     )
+
+    from tests.unit.test_overview_kpis import NOON, answer
+
+    # Started, ended and resolved per interval, for the period and for the one before it.
+    # Only the first interval of the earlier period has any.
+    kpi_rows = {
+        "5m": ([(1, 1, 1), (), (2, 2, 1), (), (3, 1, 1)], (6, 4, 2)),
+        "hour": (
+            [
+                (2, 2, 1),
+                *[()] * 5,
+                (1, 1, 1),
+                (),
+                (),
+                (3, 3, 2),
+                (5, 4, 3),
+                (9, 8, 6),
+                (14, 13, 11),
+            ],
+            (31, 30, 25),
+        ),
+        "day": (
+            [(8, 8, 7), (6, 6, 5), (), (9, 9, 8), (7, 6, 5), (10, 8, 7), (5, 3, 2)],
+            (50, 40, 32),
+        ),
+    }
+    # `running` conversations of the last hour started after the rows above.
+    kpi_clock = {"passed": 0.0, "reads": 0, "running": 0}
+
+    async def overview_counts(params):
+        kpi_clock["reads"] += 1
+        fault = faults.get("overview-kpis", {})
+        await asyncio.sleep(fault.get("delay", 0))
+        if fault.get("fail"):
+            raise RuntimeError("fixture_failure")
+        current, earlier = kpi_rows[params["bucket"]]
+        if fault.get("nothing"):
+            current = []
+        elif params["bucket"] == "5m":
+            current = [*current, (kpi_clock["running"],)]
+        # Only the current period of a range reaches up to now.
+        ends_now = datetime.fromisoformat(params["to"]) == NOON
+        return answer(params, *(current if ends_now else [earlier]))
+
+    api.state.overview_kpis = OverviewKpis(
+        authorize=api.state.overview_services.authorize,
+        aggregates=overview_counts,
+        telemetry=test_telemetry,
+        utc_now=lambda: NOON,
+        monotonic=lambda: time.monotonic() + kpi_clock["passed"],
+    )
+
+    @api.get("/_test/overview-kpis")
+    async def fixture_overview_kpis(passed: float = 0, running: int | None = None):
+        kpi_clock["passed"] += passed
+        if running is not None:
+            kpi_clock["running"] = running
+        return {"reads": kpi_clock["reads"]}
 
 
 @api.get("/_test/datasets")
