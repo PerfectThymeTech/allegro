@@ -264,6 +264,26 @@ def test_new_voice_connection_starts_a_new_timeline(clock):
     assert event["estimated"] is True and event["totalMs"] == 1500
 
 
+def test_first_answer_audio_on_new_voice_connection_does_not_need_a_pause(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    answer(timing, clock, 1.5)
+    audio(timing, clock, 2.0)
+    assert len(timing.take()) == 1
+
+    clock.at(2.05)
+    timing.caller_words(0, 40, generation=2)
+    clock.at(2.08)
+    timing.delegated("two", offset_ms=70, arrived=clock(), generation=2)
+    answer(timing, clock, 2.1, task="two")
+    audio(timing, clock, 2.15, sent=2.16)
+
+    (event,) = timing.take()
+    assert event["interrupted"] is False and event["estimated"] is False
+    assert main(event)[-1] == ("speech_starts", 50, 60)
+    assert [entry[:2] for entry in logged] == [("success", "completed"), ("success", "completed")]
+
+
 def test_failed_turn_is_logged_with_its_time_so_far_and_sends_nothing(clock):
     timing, logged = collector(clock)
     words(timing, clock, 0, 1000, arrives=1.0)

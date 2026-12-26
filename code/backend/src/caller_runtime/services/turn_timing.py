@@ -193,6 +193,7 @@ class TurnTiming:
         if generation != self._generation:
             # A new voice connection has its own timeline; older positions mean nothing on it.
             self._generation, self._origin, self._ended_ms = generation, None, -1.0
+            self._audible_at = float("-inf")
             turn = self._turn
             for words in (self._caller, turn.caller if turn is not None else None):
                 if words is not None:
