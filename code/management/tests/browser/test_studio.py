@@ -24,6 +24,7 @@ from tests.conftest import capability_graph_document
 pytestmark = pytest.mark.browser
 
 EDITOR = "studio-one"
+OTHER = "studio-two"
 FIELDS = ["request_summary", "transfer_reason"]
 
 
@@ -71,7 +72,7 @@ def studio_graph() -> dict:
 @pytest.fixture(scope="module")
 def studio_host(editor_host_factory):
     with editor_host_factory(
-        graph=studio_graph(), identities=(EDITOR,), mode="local", shell_v2=DISPLAY
+        graph=studio_graph(), identities=(EDITOR, OTHER), mode="local", shell_v2=DISPLAY
     ) as host:
         yield host
 
@@ -909,3 +910,87 @@ def test_toolbar_legend_and_minimap_never_cover_each_other(
                 or one["y"] + one["height"] <= other["y"]
                 or other["y"] + other["height"] <= one["y"]
             ), (one, other)
+
+
+STUDIO_KEYS = "Object.keys(localStorage).filter(key => key.startsWith('caller-studio-view:'))"
+
+
+def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_host):
+    canvas = lenses.get_by_test_id("studio-canvas")
+    # An automatic fit is not a choice of the editor.
+    show_outline(lenses)
+    lenses.wait_for_timeout(200)
+    assert lenses.evaluate(STUDIO_KEYS) == []
+    show_outline(lenses)
+    expect(lenses.locator(".studio-outline")).to_have_count(0)
+
+    sent = sent_events(lenses)
+    sent.clear()
+    view(lenses, "Voice").click()
+    tool(lenses, "Zoom in").click()
+    area = canvas.bounding_box()
+    assert area is not None
+    x, y = area["x"] + 6, area["y"] + area["height"] / 2
+    lenses.mouse.move(x, y)
+    lenses.mouse.down()
+    lenses.mouse.move(x + 90, y - 70, steps=5)
+    lenses.mouse.up()
+    lenses.wait_for_timeout(200)
+    left, shown = placed(lenses), level(lenses)
+    fading = faded(lenses)
+    assert sent == []
+    expect(status(lenses)).to_have_text("")
+    # More card entries than the limit push out old cards, but not the view.
+    lenses.evaluate("""() => {
+        const key = Object.keys(localStorage).find(k => k.startsWith("caller-studio-view:"));
+        const cards = {};
+        for (let i = 0; i < 450; i++) cards["a-filler-" + i] = {x: i, y: 0, t: i};
+        localStorage.setItem(key.replace("studio", "graph"), JSON.stringify(cards));
+    }""")
+    alpha = node(lenses, "c-community-alpha")
+    alpha.get_by_role("button", name="Collapse alpha").press("Enter")
+    alpha.get_by_role("button", name="Expand alpha").press("Enter")
+
+    def returned(page: Page) -> None:
+        expect(view(page, "Voice")).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_test_id("studio-zoom-level")).to_have_text(f"{shown}%")
+        assert all(abs(now - then) <= 1 for now, then in zip(placed(page), left, strict=True))
+        expect(page.get_by_test_id("studio-view-announcer")).to_have_text("")
+
+    lenses.reload(wait_until="networkidle")
+    returned(lenses)
+    assert faded(lenses) == fading
+    show_outline(lenses)
+    expect(lenses.locator(".studio-outline")).to_be_visible()
+    lenses.wait_for_timeout(200)
+    returned(lenses)
+
+    # The same browser with another user is a first visit, and it changes nothing for the first.
+    def signed_in_tab(user: str) -> Page:
+        login = studio_host["management"] + "/_test/login/" + user
+        query = {"roles": "editor+tester", "target": "/studio"}
+        assert lenses.context.request.get(login, params=query).ok
+        page = lenses.context.new_page()
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.goto(studio_host["ui"] + "/studio", wait_until="networkidle")
+        expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+        return page
+
+    other = signed_in_tab(OTHER)
+    expect(view(other, "Structure")).to_have_attribute("aria-pressed", "true")
+    assert everything_fits(other)
+    returned(signed_in_tab(EDITOR))
+
+
+def test_a_position_without_any_item_fits_instead(lenses: Page):
+    view(lenses, "Text").click()
+    tool(lenses, "Zoom in").click()
+    lenses.wait_for_timeout(200)
+    lenses.evaluate("""() => {
+        const key = Object.keys(localStorage).find(k => k.startsWith("caller-studio-view:"));
+        const view = JSON.parse(localStorage.getItem(key));
+        localStorage.setItem(key, JSON.stringify({...view, x: 90000}));
+    }""")
+    lenses.reload(wait_until="networkidle")
+    expect(view(lenses, "Text")).to_have_attribute("aria-pressed", "true")
+    assert everything_fits(lenses)

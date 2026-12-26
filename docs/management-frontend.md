@@ -579,6 +579,12 @@ a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
 Until the editor zooms or moves the canvas, everything fits again whenever the canvas changes its
 size, for example when the outline opens. After that the zoom and the position stay.
 
+View, zoom and position come back on the next visit in the same browser. They are one record in
+`localStorage` for each address and user, with the key prefix `caller-studio-view:`, apart from the
+card positions and their limit of 400 entries. Only the editor's own changes are saved. Damaged
+values, or a position that shows no item any more, are ignored and everything fits; without storage
+the page works like a first visit. A restored view is not announced.
+
 The minimap at the bottom right shows the communities and the visible part. A dashed outline marks an
 unreachable community, a dotted one an invalid community and a thick one the selected community. A
 click centers the canvas there and a drag moves it; both keep the zoom. It is hidden from assistive

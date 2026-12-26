@@ -361,6 +361,9 @@ The minimap at the bottom right shows all communities and the part you see. Clic
 jump to another part. Dashed means unreachable, dotted invalid and a thick outline selected. A small
 canvas doesn't show it.
 
+When you come back in the same browser, view, zoom and position are as you left them. Another browser
+or another user starts with everything on the screen.
+
 ## Settings Page
 
 Open **Settings** (`/settings`); it needs the editor role. It groups the service settings by topic:

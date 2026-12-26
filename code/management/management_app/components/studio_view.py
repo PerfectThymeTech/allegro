@@ -24,13 +24,14 @@ const studioLensText = (lens, nodes) => {
         studioCount(agents.length, "agent", "agents") + (count === 1 ? " has" : " have") +
         " a " + lens + " addition.";
 };
-function StudioLensAnnouncer({lens, nodes}) {
+// `known` is the last view that was restored or announced; only an editor's change differs from it.
+function StudioLensAnnouncer({lens, nodes, actor, known}) {
     const [text, setText] = useState("");
-    const known = useRef(lens);
     useEffect(() => {
         if (known.current === lens) return;
         known.current = lens;
         setText(studioLensText(lens, nodes || []));
+        studioSaveView(actor, {lens});
     }, [lens]);
     return createElement("span", {
         className: "allegro-sr-only", "aria-live": "polite", "data-testid": "studio-view-announcer"
@@ -91,6 +92,62 @@ function useStudioOutline(open, onOutline) {
         return () => document.removeEventListener("keydown", close);
     }, [open]);
     return button;
+}
+const studioViewKey = actor => "caller-studio-view:" + window.location.origin + ":" + actor;
+const studioReadView = actor => {
+    let value = null;
+    try {
+        if (actor) value = JSON.parse(window.localStorage.getItem(studioViewKey(actor)));
+    } catch (error) {}
+    const {lens, x, y, zoom} = value || {};
+    const kept = {lens: ["voice", "text"].includes(lens) ? lens : "structure"};
+    const usable = [x, y, zoom].every(Number.isFinite) && zoom >= 0.2 && zoom <= 2;
+    return usable ? {...kept, x, y, zoom} : kept;
+};
+const studioSaveView = (actor, change) => {
+    if (!actor) return;
+    try {
+        window.localStorage.setItem(
+            studioViewKey(actor), JSON.stringify({...studioReadView(actor), ...change}));
+    } catch (error) {}
+};
+// `saved` holds the card positions and collapsed communities of `callerReadView`.
+const studioShows = ({x, y, zoom}, width, height, nodes, saved) => {
+    const own = node => {
+        const card = saved[node.id] || {};
+        return Number.isFinite(card.x) && Number.isFinite(card.y) ? card : node.position;
+    };
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    return nodes.some(node => {
+        const parent = byId.get(node.parentId);
+        if (parent && saved[parent.id]?.collapsed) return false;
+        const from = parent ? own(parent) : {x: 0, y: 0};
+        const left = (own(node).x + from.x) * zoom + x, top = (own(node).y + from.y) * zoom + y;
+        const tall = saved[node.id]?.collapsed ? 96 : node.style.height;
+        return left < width && top < height &&
+            left + node.style.width * zoom > 0 && top + tall * zoom > 0;
+    });
+};
+// Restores the view of this user once the items are known. Without a usable position, everything
+// fits, and fits again after a change of the size until the editor zooms or moves.
+function useStudioMemory({actor, nodes, area, flow, onLens}) {
+    const known = useRef("structure"), moved = useRef(false);
+    const ready = !!(area && flow && nodes?.length);
+    useEffect(() => {
+        if (!ready) return;
+        const {lens, ...place} = studioReadView(actor);
+        known.current = lens;
+        onLens(lens);
+        moved.current = "zoom" in place && studioShows(
+            place, area.clientWidth, area.clientHeight, nodes, callerReadView(actor));
+        if (moved.current) flow.setViewport(place);
+        const observer = new ResizeObserver(() => {
+            if (!moved.current) flow.fitView(studioFit);
+        });
+        observer.observe(area);
+        return () => observer.disconnect();
+    }, [ready, area, flow, actor]);
+    return [known, moved];
 }
 const studioMapSize = {width: 180, height: 120};
 const studioMapClass = node => {

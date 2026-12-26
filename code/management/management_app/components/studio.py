@@ -168,7 +168,9 @@ function StudioLegend() {
                         strokeLinecap: key === "goodbye" ? "round" : "butt"})),
                 line.name))));
 }
-function StudioView({nodes, edges, actor, lens, outlineOpen, onOutline, onLink, onPick}) {
+function StudioView({
+    nodes, edges, actor, lens, onLens, outlineOpen, onOutline, onLink, onPick
+}) {
     const {resolvedColorMode} = useContext(ColorModeContext);
     const [localNodes, shownEdges, changed] = useCallerGraphView(nodes, edges, actor, "studio");
     // A change of the view draws no node or line again.
@@ -181,8 +183,7 @@ function StudioView({nodes, edges, actor, lens, outlineOpen, onOutline, onLink, 
     const [area, setArea] = useState(null);
     const [flow, setFlow] = useState(null);
     const outlineButton = useStudioOutline(outlineOpen, onOutline);
-    // Everything fits again after a change of the size, until the editor zooms or moves.
-    const moved = useRef(false);
+    const [known, moved] = useStudioMemory({actor, nodes, area, flow, onLens});
     const act = name => {
         if (!flow) return;
         const level = studioLevel(flow.getZoom());
@@ -192,14 +193,6 @@ function StudioView({nodes, edges, actor, lens, outlineOpen, onOutline, onLink, 
         if (name === "fit") flow.fitView(studioFit);
         else flow.zoomTo(next / 100);
     };
-    useEffect(() => {
-        if (!area || !flow) return;
-        const observer = new ResizeObserver(() => {
-            if (!moved.current) flow.fitView(studioFit);
-        });
-        observer.observe(area);
-        return () => observer.disconnect();
-    }, [area, flow]);
     const pick = id => { if (onPick && callerNodeId.test(id || "")) onPick(id); };
     return createElement("div", {
         role: "region", "aria-label": "Community and agent canvas", className: "studio-canvas",
@@ -223,6 +216,9 @@ function StudioView({nodes, edges, actor, lens, outlineOpen, onOutline, onLink, 
         onInit: setFlow, minZoom: 0.2, maxZoom: 2,
         // Only the editor's own moves come with an event.
         onMove: event => { if (event) moved.current = true; },
+        onMoveEnd: (_event, {x, y, zoom}) => {
+            if (moved.current) studioSaveView(actor, {x, y, zoom});
+        },
         colorMode: resolvedColorMode === "dark" ? "dark" : "light",
         deleteKeyCode: null, multiSelectionKeyCode: null,
         elementsSelectable: false, edgesFocusable: false,
@@ -237,7 +233,8 @@ function StudioView({nodes, edges, actor, lens, outlineOpen, onOutline, onLink, 
         }
     }, createElement(Background, {gap: 24, size: 1, color: "var(--grid-dot)"}),
        createElement(StudioMinimap, {flow, onMoved: () => { moved.current = true; }})),
-       createElement(StudioLegend), createElement(StudioLensAnnouncer, {lens, nodes}));
+       createElement(StudioLegend),
+       createElement(StudioLensAnnouncer, {lens, nodes, actor, known}));
 }
 function CallerStudioCanvas(props) {
     return createElement(ReactFlowProvider, null, createElement(StudioView, props));
@@ -381,6 +378,7 @@ class StudioCanvas(ConfigurationGraph):
 
     tag = "CallerStudioCanvas"
     lens: rx.Var[str]
+    on_lens: rx.Var[Any]
     outline_open: rx.Var[bool]
     on_outline: rx.Var[Any]
 

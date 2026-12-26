@@ -216,6 +216,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                                         edges=StudioState.studio_paths,
                                         actor=Editor.actor_ref,
                                         lens=lens.value,
+                                        on_lens=lens.set,
                                         outline_open=outline_open.value,
                                         on_outline=outline_open.set,
                                         on_link=Editor.link,
