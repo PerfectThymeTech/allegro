@@ -17,7 +17,7 @@ import re
 import time
 from collections import deque
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from threading import Lock, RLock
 from uuid import uuid4
@@ -28,6 +28,15 @@ from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from opentelemetry.trace.status import Status, StatusCode
+
+from caller_runtime.metrics import RuntimeMetrics
+
+RECORD_REASONS = {
+    "conversation_record.write": frozenset({"written", "failed", "dropped"}),
+    "conversation_record.read": frozenset(
+        {"read", "invalid", "denied", "not_found", "unavailable"}
+    ),
+}
 
 TEST_OPERATIONS = frozenset(
     {
@@ -52,6 +61,7 @@ TEST_OPERATIONS = frozenset(
     }
 )
 TEST_MEASUREMENTS = {
+    **{name: frozenset({"latency_ms"}) for name in RECORD_REASONS},
     "test.usage": frozenset(
         {
             "voice_seconds_snapshot",
@@ -191,6 +201,7 @@ OPERATIONS = (
         }
     )
     | TEST_OPERATIONS
+    | frozenset(RECORD_REASONS)
 )
 RECORDING_REASONS = {
     ("recording.started", "success"): {"accepted"},
@@ -232,6 +243,7 @@ EVENTS = (
         }
     )
     | TEST_OPERATIONS
+    | frozenset(RECORD_REASONS)
     | RECORDING_EVENTS
 )
 VALUES = {
@@ -243,6 +255,10 @@ VALUES = {
             "/v1/conversations/text",
             "/v1/conversations/voice",
             "/v1/status",
+            "/v1/conversation-records",
+            "/v1/conversation-records/aggregates",
+            "/v1/conversation-records/live",
+            "/v1/conversation-records/{id}",
             "/v2/runtime/configuration",
             "unmatched",
         }
@@ -340,11 +356,13 @@ class Telemetry:
         *,
         monotonic: Callable[[], float] = time.monotonic,
         alert_sink: Callable[[dict[str, str]], None] | None = None,
+        metrics: RuntimeMetrics | None = None,
     ) -> None:
         if service not in {"caller-runtime", "management"} or mode not in {"local", "live"}:
             raise ValueError("invalid_telemetry_identity")
         self.service = service
         self.mode = mode
+        self.metrics = metrics
         self._exporter = MemoryExporter()
         self._provider = TracerProvider(
             resource=Resource(
@@ -431,6 +449,39 @@ class Telemetry:
         self._propagator.inject(headers)
         return {key: value for key, value in headers.items() if key == "traceparent"}
 
+    def record_event(
+        self,
+        operation: str,
+        reason: str,
+        seconds: float,
+        *,
+        correlation_id: str | None,
+        traceparent: str | None = None,
+    ) -> None:
+        """A worker restores only the source traceparent, never the request context."""
+        name = f"conversation_record.{operation}"
+        if name not in RECORD_REASONS or reason not in RECORD_REASONS[name]:
+            raise ValueError("unsafe_record_metadata")
+        if self.metrics:
+            with suppress(Exception):
+                self.metrics.record_duration(operation, seconds)
+                if reason in {"failed", "unavailable"}:
+                    self.metrics.dependency_failure("record_store", "unavailable")
+        with (
+            suppress(Exception),
+            self.span(
+                name, headers={"traceparent": traceparent} if traceparent is not None else None
+            ),
+        ):
+            self.event(
+                name,
+                "success" if reason in {"written", "read"} else "failure",
+                correlation_id=correlation_id,
+                reason=reason,
+                measurement="latency_ms",
+                value=seconds * 1000,
+            )
+
     def event(
         self,
         name: str,
@@ -448,7 +499,14 @@ class Telemetry:
         if outcome not in {"success", "failure"}:
             raise ValueError("unsafe_event_outcome")
         recording_fields = {}
-        if name in RECORDING_EVENTS:
+        if name in RECORD_REASONS:
+            if (
+                mode is not None
+                or reason not in RECORD_REASONS[name]
+                or measurement != "latency_ms"
+            ):
+                raise ValueError("unsafe_record_metadata")
+        elif name in RECORDING_EVENTS:
             if mode is not None or reason not in RECORDING_REASONS.get((name, outcome), set()):
                 raise ValueError("unsafe_recording_metadata")
             recording_fields = _recording_fields(name, fields or {})

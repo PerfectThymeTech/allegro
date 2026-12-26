@@ -57,7 +57,8 @@ async def test_text_content_exists_only_in_the_history_container(
     controls["telemetry"] = telemetry
     history = ContainerDouble(partition_field="ownerKey")
 
-    async def start(granted, *, emit):
+    async def start(granted, *, emit, text_id=None):
+        assert text_id is not None
         return await setup()
 
     turns = TextConversationService(
