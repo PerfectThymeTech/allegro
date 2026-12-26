@@ -94,17 +94,20 @@ composes another registry.
 
 | Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
 |---|---|---|---|
-| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | — |
+| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | `/status` |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
-| TEST | Test Lab `/test` | Test | `/configuration/test` |
+| TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
 | OPERATE | Releases `/releases` | None; editors only | — |
-| OPERATE | Status `/status` | Status | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
 exact canonical page paths qualify as `returnTo`; other values fall back to `/`. The server
 still checks each operation. For example, a tester without editor access following `/settings`
 in v2 reaches **Role required** at `/channels`, not the settings data.
+
+v2 has no Status page. Editors and testers following `/status` reach Overview, whose
+[Service health](#overview) card shows each state and the last calls. The other details are in
+the Service section of [Channels](#channels-page), for editors.
 
 Successful session reads and extensions in v2 add `environmentCode`, `environmentName`,
 `environmentDescription` and `tenantDisplayName`. Optional `badges` come from local providers
@@ -152,6 +155,10 @@ page as one row each for the conversation service, the text model and the voice 
 
 The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
 and offers **Retry**. The header and the card load separately, so one can fail without the other.
+
+Overview leaves out the service hosts, the check time of a model that answers and the last success
+of an unreachable conversation service. Editors find these details in the Service section of
+[Channels](#channels-page); testers see the states and the last calls here.
 
 ### Activation
 
@@ -613,6 +620,14 @@ discarding unpublished edits. **Changed** marks a setting whose value
 differs from the live revision, and the section that holds it. A refused publication opens the
 first section with an error. Voice shows the catalog as cards with a language filter, which never
 changes the chosen voice, and explains what each model receives in a voice turn.
+Text explains how a text turn is built: platform rules, global prompt, agent prompt and text
+addition, in that order, and whether each is edited on this page or in Studio.
+
+Service shows the same **Service health** card as [Overview](#overview), and below each row
+every detail of the Status page: service host, region, deployment, last check, last call and, while
+the conversation service is unreachable, its last success. The check runs when Service opens.
+**Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
+settings. The values that the deployment sets are no longer listed separately.
 
 ## Test Page Endings
 
@@ -630,11 +645,16 @@ The conversation stays until the next start or a mode change. A test that failed
 and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot
 within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state/test_console.py`.
 
-### Test Lab fixture lifecycle
+### Test Lab page
 
-Only the isolated editor double substitutes the [Test Lab conversation](configuration-guide.md#test-lab-conversation-local-fixture-only)
-on a copy of `V2`. Export and serving use the same copy. The shipped page,
-the plain v2 binding and the shared `LiveAudio` engine stay unchanged.
+Console v2 shows the [Test Lab conversation](configuration-guide.md#test-lab-conversation-console-v2)
+at `/test`. `_test` in `management_app/page_registry.py` binds `pages/test_lab.py`
+only when `registry.v2`; today's console keeps `pages/test_console.py`. Both pages
+share the `LiveAudio` engine, `TestConsoleState` and the same server checks. The page's own
+browser code is `components/lab_audio_js.py`. Console v2 is off in every
+environment, so no one sees this page yet. The two independent reviews in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) come before it is
+switched on.
 
 ```mermaid
 flowchart TD
@@ -654,7 +674,9 @@ flowchart TD
 One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
-bubbles and announcements say “Agent”, never an ID. A handover updates
+bubbles and announcements say “Agent”, never an ID. The page gets no names
+yet, so everyone sees “Agent” until
+[#142](https://github.com/PerfectThymeTech/allegro/issues/142). A handover updates
 **Now with** and turns an unfinished reply's earlier name neutral, without a
 handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
@@ -666,7 +688,7 @@ Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements
 and unfinished words. A cached return reloads rather than resuming. A failed
 test keeps its recovery notice, not a reusable conversation. See the
-[fixture checks and rollback](testing.md#test-lab-verification).
+[checks and rollback](testing.md#test-lab-verification).
 
 ## Tests
 

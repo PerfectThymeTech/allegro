@@ -274,3 +274,34 @@ def test_phone_drawer_keeps_keyboard_focus_out_of_the_covered_canvas_and_outline
     expect(panel).to_be_hidden()
     expect(opener).to_be_focused()
     keyboard_reach(studio, opener)
+
+
+HOLD_MEASUREMENTS = """
+    window.ResizeObserver = class extends ResizeObserver {
+        constructor(callback) {
+            super((...entries) => { if (!window.holdMeasurements) callback(...entries); });
+        }
+    };
+"""
+
+
+@pytest.mark.parametrize("width", [1440, 800])
+def test_the_card_keeps_the_focus_when_closing_brings_new_nodes(studio: Page, width: int):
+    # A busy browser measures replaced nodes late, so hold every measurement while closing.
+    studio.add_init_script(HOLD_MEASUREMENTS)
+    studio.reload()
+    studio.set_viewport_size({"width": width, "height": 900})
+    panel, card = inspector(studio), node(studio, "a-agent-alpha")
+    expect(card).to_be_visible()
+    tab_to(studio, card)
+    studio.keyboard.press("Enter")
+    expect(card).to_have_attribute("aria-label", re.compile("selected$"))
+    close = panel.get_by_role("button", name="Close inspector", exact=True)
+    expect(close).to_be_visible()
+    tab_to(studio, close)
+    studio.evaluate("window.holdMeasurements = true")
+    studio.keyboard.press("Enter")
+    expect(close).to_be_hidden()
+    expect(card).not_to_have_attribute("aria-label", re.compile("selected$"))
+    expect(card).to_be_visible()
+    expect(card).to_be_focused()

@@ -135,18 +135,24 @@ results, not new hosted CI, image publication or live-environment acceptance.
 ## Evaluation Storage
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's
-[evaluation module](architecture.md#evaluation-module). `enabled` is the only valid value. Without
-the setting, the module is off and no evaluation container is opened. Any other value, even an
+[evaluation module](architecture.md#evaluation-module), including the background task for
+evaluation runs. `enabled` is the only valid value. Without the setting, the module is off, no
+evaluation container is opened and no task starts. Any other value, even an
 empty one, stops the start with `settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
-data in them. The privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
-must be recorded first. Terraform doesn't set it.
+data in them. The privacy and security reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded first. Terraform
+doesn't set it.
+
+Before turning it on, deploy a runtime version that accepts the `origin` field in
+[text permits](conversation-endpoints.md). An older runtime refuses every conversation of a run.
 
 - **Upgrade:** without the setting, the reviewed fingerprint stays the same.
 - **Turn on:** the fingerprint changes, so the new settings need their own review.
 - **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
-  together. Stored items stay unchanged and can be read again after turning it back on.
+  together. Stored items stay unchanged and can be read again after turning it back on. Items that
+  were running then fail, and waiting ones continue.
 
 ## Explicit Browser-Test Runtime
 
@@ -360,7 +366,8 @@ catalog and limits are unknown, so the settings are read-only with an explanatio
 
 In the v2 console the same settings are on the **Channels** page (`/channels`), one section at a
 time: **Voice**, **Text**, **Handovers** and **Service**. **Telephony** is listed too, but is planned
-and not available yet. A menu marks the sections with unpublished changes, the voices are cards, the
+and not available yet. **Service** has no settings: it shows whether the conversation service and
+both models answer. A menu marks the sections with unpublished changes, the voices are cards, the
 idle timeout is a slider, and **Publish settings** covers the changes of all sections. A refused
 value opens its section. During a conversation service outage, Channels shows stored values for the
 voice, idle timeout and reply length limit, or **unknown** if they were not stored. Unpublished edits
@@ -711,19 +718,22 @@ unsaved draft are not routing authority: every new test refreshes the current pu
 starts its global Welcome/Routing flow and displays the runtime's pinned revision and agent.
 Use Text or Speech explicitly. Text shares the configured backend without microphone or Live.
 
-### Test Lab conversation (local fixture only)
+### Test Lab conversation (Console v2)
 
-The shipped console uses **Start published test** and **Stop test**. Stop clears
-the thread. The following controls exist only in the [synthetic Test Lab
-fixture](testing.md#test-lab-verification), not in `int` or a plain v2 shell.
-Use synthetic content only. The server requires both editor and tester roles,
+Today's console uses **Start published test** and **Stop test**. Stop clears
+the thread. The following controls belong to the [Test Lab
+page](management-frontend.md#test-lab-page) of Console v2, which is off in every
+environment, including `int`. Until the reviews in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are done, open it
+only in the local test host with synthetic content.
+The server requires both editor and tester roles,
 or tester alone when `TESTER_ONLY_TESTS` permits it.
 
 - **Text:** Type in Message and press Enter. Shift+Enter adds a line; Space
   inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
   Text and sends once the session is live.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
-  before pressing the mic. The simulated choice starts off each time. Permission
+  before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
   the available mic action. During Voice, **Mute microphone** stops capture;
   **Mute replies** silences playback without hiding transcripts.
@@ -737,7 +747,8 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   or a closed socket does not prove the slot is free.
 
 The bar shows elapsed time since admission and the current agent, using
-**Agent** when no name is authorized. Trace and Session are empty tabs.
+**Agent** for everyone until [#142](https://github.com/PerfectThymeTech/allegro/issues/142)
+adds names. Trace and Session are empty tabs.
 Starting fresh, leaving, hiding the page or losing access clears the local
 view. This does not change owner-only Text history (30 days after the last
 turn) or session-only Voice transcripts. Waveforms use temporary levels, not
@@ -759,8 +770,8 @@ locks during startup and the call. “This session is recorded.” means the bac
 the request at start, not that storage succeeded. Otherwise the line says “This session is
 not recorded.” Permission failure, stopping, disconnecting or changing modes clears the
 choice. Reloads and other tabs never inherit it. If availability cannot be verified, the
-control stays hidden and you can still make an unrecorded call. The Test Lab fixture
-simulates this choice without activating recording.
+control stays hidden and you can still make an unrecorded call. The Test Lab page
+offers the same choice and activates nothing. Browser tests simulate it.
 
 The central voice backend, not the browser, enforces availability for **all** authorized test
 clients. Terraform's `app_environment.recordings` binds `account_name` and `enabled` (default

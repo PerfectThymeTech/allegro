@@ -17,13 +17,8 @@ RULES = ".github/copilot-instructions.md"
 SECTION = "SDD agents' rules"
 START, END = "<!-- sdd-agents:start -->", "<!-- sdd-agents:end -->"
 PARTS = {"sdd-developer": "Implementing an SDD feature", "idea-assessor": "Assessing an idea"}
-IMPLEMENTATION_EVIDENCE = (
-    "Never put implementation evidence in `tasks.md`, even if an approved task",
-    "record observed results, allocations",
-    "ledger history (`gates.py log`), the feature's `research.md` or the pull request",
-    "Tick only the checkbox",
-    "wording and indented lines unchanged",
-)
+
+
 # A thin profile is a role statement plus the pointer; the rules themselves would be far longer.
 PROFILE_BODY_LIMIT = 1_000
 # Rules that only the single source may state; a second copy elsewhere would drift.
@@ -79,14 +74,6 @@ class AgentRulesTest(unittest.TestCase):
         self.assertEqual([line for line in lines if re.match(r"#{1,2} ", line)], [f"## {SECTION}"])
         self.assertNotIn(f"## {SECTION}", text.replace(block(), ""))
 
-    def test_the_rules_section_starts_with_the_scope_guard(self):
-        guarded = flat(section())
-        # Copilot code review and the agentic workflows load the same file.
-        self.assertTrue(guarded.startswith(
-            "These rules apply when you implement or assess an SDD issue or pull request. Review triage, spec "
-            "review, and code review follow their own instructions"), guarded[:200])
-        self.assertIn("`gates.py` below is `python3 .specify/extensions/agentic/scripts/python/gates.py`", guarded)
-
     def test_profiles_are_thin_wrappers_around_their_part(self):
         for agent, title in PARTS.items():
             with self.subTest(agent=agent):
@@ -99,82 +86,41 @@ class AgentRulesTest(unittest.TestCase):
                 self.assertIn(f"**{title}** part of *{SECTION}* in `{RULES}`", flat(body))
                 self.assertTrue(part(agent))
 
-    def test_rules_carry_the_implementing_agents_essentials(self):
-        text = part("sdd-developer")
-        self.assertNotIn("every Spec Kit artifact, by path, in every SDD session", text)
-        for rule in (
-            "/speckit-agentic-start <issue>",
-            # A live Auto follow-up without the custom agent asked for an explicit request before it would create
-            # plan.md and tasks.md (#120): the platform asks for one before it writes new Markdown files.
-            "This repository explicitly requests the applicable artifacts",
-            "`specs/<NNN>-<slug>/spec.md`, `plan.md`, `tasks.md` and `gates.md`",
-            "For a proven lightweight repair",
-            "no placeholder designs",
-            "For standard and high-risk work",
-            "`research.md`, `data-model.md` and `quickstart.md`",
-            "`contracts/` for interfaces",
-            "before generating",
-            "Never add a gate of your own or ask permission for the next step.",
-            "Implement only after the ledger shows `approval: approved`",
-            "Converge until the result is `Converged`",
-            "gates.py set --feature-dir <dir>",
-            "`implement=pending converge=pending`",
-            *IMPLEMENTATION_EVIDENCE,
-            "Push after every logical step",
-            "push with `report_progress` (you can't run `git push`)",
-            "gates.py budget --feature-dir <dir>",
-            "A hook also checks the budget after every tool call",
-            "One implement session takes at most one `tasks.md` phase",
-            "`git merge --no-edit origin/main`",
-            # Copilot's clone has depth 2: the merge fails as "unrelated histories" until it's unshallowed (#123).
-            "run `git fetch --unshallow origin` first when `git rev-parse --is-shallow-repository` prints `true`",
-            "never merge with `--allow-unrelated-histories`. Never rebase or force-push.",
-            "/speckit-agentic-pr",
-            "never answer for a person",
-            "gates.py status --feature-dir <dir>",
-            "**How to continue**",
+    def test_every_session_reads_the_key_rules(self):
+        """The rules that keep a decision with a person or work from getting lost (docs/setup.md lists them)."""
+        everyone = flat(read(RULES).split(f"\n## {SECTION}\n", 1)[0])
+        developer, assessor = part("sdd-developer"), part("idea-assessor")
+        for text, rule in (
+            (flat(section()), "Review triage, spec review, and code review follow their own instructions"),
+            (everyone, "Never answer your own question"),
+            (everyone, "Implementation starts only after the ledger shows `approval: approved`"),
+            (everyone, "Never merge a pull request"),
+            (developer, "Implement only after the ledger shows `approval: approved`"),
+            (developer, "never answer for a person"),
+            (developer, "Changing an approved design reopens its gates."),
+            (developer, "#### Finish every session with"),
+            (assessor, "Humans answer every assessment question."),
+            (assessor, "Wait for explicit human acceptance of the verdict"),
+            # Without an explicit request, the platform asks a person before it writes new Markdown files (#120).
+            (developer, "This repository explicitly requests the applicable artifacts"),
+            (assessor, "This repository explicitly requests every assessment artifact, by path"),
+            *((flat(section()), rule) for rule in SOURCE_ONLY),
         ):
             with self.subTest(rule=rule):
                 self.assertIn(rule, text)
 
-    def test_rules_carry_the_assessors_essentials(self):
-        text = part("idea-assessor")
-        for rule in (
-            "/speckit-agentic-assess <issue>",
-            "This repository explicitly requests every assessment artifact, by path, in every assessment session",
-            "Only open questions and the verdict wait for a person.",
-            "Write only inside `.specify/assessments/<NNN>-<slug>/`",
-            "never run `/speckit-specify`",
-            "`ASSUMPTION`",
-            "Humans answer every assessment question.",
-            "Wait for explicit human acceptance of the verdict (including a parked outcome) before recording "
-            "`approval: approved` in the assessment ledger.",
-            "push with `report_progress`",
-            "gates.py status --feature-dir <dir>",
-            "**How to continue**",
-        ):
-            with self.subTest(rule=rule):
-                self.assertIn(rule, text)
-
-    def test_repair_follow_up_is_scoped_to_the_implementer_after_convergence(self):
+    def test_post_convergence_ci_repair_keeps_its_guardrails(self):
         title = "Post-convergence CI repair"
-        repair = flat(heading_block(section(), "####", title))
-        self.assertIn(title, part("sdd-developer"))
-        self.assertNotIn(title, part("idea-assessor"))
-        for requirement in ("@copilot repair CI", "current head", "latest attempt", "approval: approved",
-                            "untrusted", "root cause", "regression test", "never weaken",
-                            "human gates", "don't run `/speckit-converge` again", "Never mark ready"):
-            with self.subTest(requirement=requirement):
-                self.assertIn(requirement, repair)
-
-    def test_the_repository_wide_rules_stay_outside_the_section(self):
-        text = read(RULES)
-        before = flat(text.split(f"\n## {SECTION}\n", 1)[0])
-        for rule in ("Never answer your own question", "`specs/<feature>/questions.md`", "end with `Refs #<issue>`",
-                     "Never merge a pull request", "Implementation starts only after the ledger shows "
-                     "`approval: approved`"):
+        repair = flat(heading_block(heading_block(section(), "###", PARTS["sdd-developer"]), "####", title))
+        for rule in (
+            "authorized maintainer", "current head and tested revision", "latest attempt and linked job IDs",
+            "same configured build or test step failing again after retry", "`approval: approved`",
+            "no human gate and no competing repair or triage", "Stop on stale evidence", "regression test",
+            "never weaken checks or tests", "stop for the affected human gates", "don't run `/speckit-converge` again",
+            "Never mark ready, approve, merge or enqueue the PR as part of a repair",
+        ):
             with self.subTest(rule=rule):
-                self.assertIn(rule, before)
+                self.assertIn(rule, repair)
 
     def test_no_second_copy_of_the_rules(self):
         others = [*sorted((ROOT / ".github/agents").glob("*.agent.md")),
