@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-26
 ---
 
@@ -114,3 +114,4 @@ on the human's behalf.
 - 2026-12-26 — review follow-up, PR comment 8094407166: the runbook query and table and the contract now read the whole turn time from value with the measurement turn_seconds, as the runtime logs it; no change to code, tests, spec, plan or tasks, so no gate reopens. Merged main with 361 and 345; on that merge the check command and the full documentation check with all diagrams passed
 - 2026-12-26 — review round 2: 0 applied, 1 rejected, 0 escalated
 - 2026-12-26 — review round 3: 2 applied, 0 rejected, 0 escalated; carried out both maintainer decisions. Collector pytest: 2 expected regressions failed and 16 passed before the fixes; all 18 passed on the matching patch. Backend lint, formatting, and type checks passed.
+- 2026-12-26 — review round 4: 1 applied, 0 rejected, 0 escalated; carried out the maintainer decision in PR #364 (discussion_r5061301647). FR-008 fallback speech is no longer attributed to a later turn and FR-014 failed voice logs retain the wait after handover without emitting an event. Focused timing tests: 45 passed. Full backend pytest on the matching code patch: 1989 passed, including the timing load checks. Backend lint, formatting, and type checks passed. Documentation validation reached browser preparation, where prepared Chromium was unavailable. No change to the separate approval, deferral, or required CI findings.
