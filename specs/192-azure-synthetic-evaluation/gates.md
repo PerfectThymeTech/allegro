@@ -11,7 +11,7 @@ analyze_passes: 15
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: done
 converge: pending
 converge_passes: 17
 converge_gap_passes: 0
@@ -391,3 +391,5 @@ live authorization or waiver is recorded here.
 - 2026-12-26 — agent decision Q7 (A2, LOW): the plan states that a partly created set can't use the teardown exception; finish the apply first or make a separate reviewed change — widening the exact six-address guard would contradict the 2026-12-22 approval.
 - 2026-12-26 — analyze passed after a fresh pass at 9a7e0140: 2 findings (A1 MEDIUM, A2 LOW) fixed as agent decisions Q6 and Q7, 0 unresolved; size within limits; checklists complete. Waiting for approval (Q8), which must also confirm the three deferred domain reviews.
 - 2026-12-26 — approved for implementation by @marvinbuss (Q8 A, comment https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-8080998304): spec, plan and tasks at 9a7e0140, with agent decisions Q6 and Q7. Decided by Copilot under @marvinbuss's standing instruction to apply recommended options (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a new personal review. The three domain design reviews stay deferred until before the first apply: he deferred them himself on 2026-12-17 (https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656) and 2026-12-18 (live session, above); this only renews that for the smaller scope. No Azure access, plan, apply, activation or merge authorized.
+- 2026-12-26 — implementation check: issue #310, the design approved at 9a7e0140 and the full diff keep the same scope and impacts; no new obligation. T113 was ticked but its runs did not cover the names and evidence levels, a missing top-level attribute or a wrongly typed evidence field, and SC-005 lacked another region and an uppercase or dotted name. Completed T113 with 11 runs in 64e38718 (47/47 pass, no production change). With the validations disabled, 9 of the 11 fail as intended; the missing top-level attribute and missing name stay rejected by the second validation as well
+- 2026-12-26 — implementation complete
