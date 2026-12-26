@@ -1,7 +1,7 @@
 ---
 feature: 162-studio-lenses-zoom
 issue: 162
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -55,3 +55,6 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q5 (F2, LOW): T003 checks overlaps with and without the minimap — FR-009 applies at every size, not only on a small canvas
 - 2026-12-26 — analyze passed after 2 pass(es) at 12220348 (design 947d0cdb): no findings; waiting for approval (P162-A1 Q6). Merged main (#390, backend test only)
 - 2026-12-26 — approval prompt Q6: presentation ID removed, because the questions template reserves it for decision lists; question and design unchanged
+- 2026-12-26 — approved for implementation (Q6: A, https://github.com/PerfectThymeTech/allegro/pull/397#issuecomment-8101580342, design revision d1433346, including agent decisions Q4 and Q5); decided by Copilot under the standing instruction in #176 and posted from the account of marvinbuss, not a personal decision; not covered: merge and switching v2 on
+- 2026-12-26 — scope reassessed: issue #162 and the design at d1433346 are unchanged, main merged (#362, Channels); the approval adds working instructions inside the plan: leave studio_menu.py alone, make the 200 ms checks robust on a busy runner
+- 2026-12-26 — implement session: T001 to T005 and converge, as far as the time budget allows; the approval comment asks for this instead of one phase per session
