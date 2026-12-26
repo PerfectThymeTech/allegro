@@ -35,13 +35,13 @@ text_endpoint = test_text_endpoint.endpoint
 voice_endpoint = test_voice_endpoint.endpoint
 
 
-def assert_console(endpoint, *keys):
+def assert_origin(endpoint, *keys, origin="console_test"):
     endpoint.client.portal.call(endpoint.runtime.records.flush)
     for key in keys:
         versions = endpoint.records._versions[key]
         assert versions
         for version in versions:
-            assert version.document["origin"] == "console_test"
+            assert version.document["origin"] == origin
             assert not {"runId", "itemId"} & version.document.keys()
 
 
@@ -56,7 +56,7 @@ def test_voice_ready_and_stop_are_console_tests(voice_endpoint):
         browser, _ = start(endpoint, socket, 2)
         browser.command({"type": "stop"})
         assert browser.until_ended()[-1]["code"] == "stopped"
-    assert_console(endpoint, browser.ready["sessionId"])
+    assert_origin(endpoint, browser.ready["sessionId"])
 
 
 @pytest.mark.parametrize("text_endpoint", [RecordStore()], indirect=True)
@@ -67,7 +67,30 @@ def test_open_first_turn_and_continuation_are_console_tests(text_endpoint):
     opened = identifier(open_conversation(endpoint, 2))
     assert identifier(endpoint.post(3, conversationId=opened)) == opened
     first_turn = identifier(endpoint.post(4))
-    assert_console(endpoint, opened, first_turn)
+    assert_origin(endpoint, opened, first_turn)
+
+
+@pytest.mark.parametrize("text_endpoint", [RecordStore()], indirect=True)
+def test_a_conversation_of_an_evaluation_run_is_a_quality_run(text_endpoint, signed_test_permit):
+    endpoint = text_endpoint
+
+    def permit(number):
+        digest = f"{number:064x}"
+        return signed_test_permit[1](
+            {
+                "actorId": "evaluation-1",
+                "requestId": f"request-{number}",
+                "nonce": digest,
+                "managementSessionDigest": digest,
+                "origin": "quality_run",
+            }
+        )
+
+    opened = identifier(open_conversation(endpoint, 1, permit=permit(1)))
+    assert identifier(endpoint.post(2, permit=permit(2), conversationId=opened)) == opened
+    by_hand = identifier(open_conversation(endpoint, 3))
+    assert_origin(endpoint, opened, origin="quality_run")
+    assert_origin(endpoint, by_hand)
 
 
 @pytest.mark.parametrize("text_endpoint", [RecordStore()], indirect=True)

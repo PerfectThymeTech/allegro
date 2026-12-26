@@ -17,80 +17,43 @@ def test_shipped_registry_matches_legacy_shell():
 
 
 @pytest.mark.parametrize("name", ["RELEASE", "LEGACY", "V2"])
-def test_shipped_test_route_keeps_the_published_console(name):
+def test_test_route_shows_the_lab_only_in_v2(name):
     from management_app import page_registry
+    from management_app.frontend_export import export_editor
+    from management_app.management_app import create_app, export_app
     from management_app.pages.test_console import test_console_content
+    from management_app.pages.test_lab import lab_content
     from management_app.state.test_console import TestConsoleState
 
     registry = getattr(page_registry, name)
     page = next(page for page in registry.pages if page.id == "test")
     assert (page.route, page.access, page.aliases) == ("/test", "test", ("/configuration/test",))
-    assert page.bind(registry) == (test_console_content, TestConsoleState.enter_view)
+    content = lab_content if registry.v2 else test_console_content
+    assert page.bind(registry) == (content, TestConsoleState.enter_view)
     assert registry.return_path("/test?lab=true") is None
     assert registry.return_path("/test#lab") is None
 
-
-def test_lab_changes_only_the_fixture_test_binding():
-    from management_app.management_app import export_app
-    from management_app.page_registry import LEGACY, V2
-    from management_app.pages.test_console import test_console_content
-    from management_app.state.test_console import TestConsoleState
-    from tests.lab_page import lab_content, lab_registry
-
-    with pytest.raises(ValueError, match="v2"):
-        lab_registry(LEGACY)
-    fixture = lab_registry(V2)
-    assert fixture is not V2 and fixture.v2
-    for original, candidate in zip(V2.pages, fixture.pages, strict=True):
-        if original.id != "test":
-            assert candidate == original
-            continue
-        assert replace(candidate, bind=original.bind) == original
-        assert original.bind(V2) == (test_console_content, TestConsoleState.enter_view)
-        assert candidate.bind(fixture) == (lab_content, TestConsoleState.enter_view)
-
-    pages = export_app(registry=fixture)._unevaluated_pages
-    assert pages["test"].on_load == TestConsoleState.enter_view
-    assert 'to:"/test"' in str(pages["configuration/test"].component().render())
-    rendered = str(pages["test"].component().render())
-    for marker in ("CallerLeaveNotice", "Role required", 'when:"allowed"', "Behind the scenes"):
-        assert marker in rendered
-    for registry in (LEGACY, V2):
-        shipped = export_app(registry=registry)._unevaluated_pages["test"]
-        markup = str(shipped.component().render())
-        assert "Start published test" in markup and "Behind the scenes" not in markup
-
-
-@pytest.mark.parametrize("name", ["RELEASE", "LEGACY", "V2"])
-def test_lab_fixture_does_not_change_server_or_export_defaults(monkeypatch, name):
-    from management_app import page_registry
-    from management_app.frontend_export import export_editor
-    from management_app.management_app import create_app, export_app
-    from management_app.pages.test_console import test_console_content
-    from management_app.state.test_console import TestConsoleState
-    from tests.lab_page import lab_registry
-
-    registry = getattr(page_registry, name)
-    monkeypatch.setenv("TEST_LAB", "true")
-    monkeypatch.setenv("CALLER_TEST_LAB", "true")
-    before = registry.routes.copy()
-    candidate = lab_registry(page_registry.V2)
-    assert candidate is not registry
-    for application in (create_app(editor=export_editor(), registry=registry), export_app()):
+    shown = ("CallerLabAudio", "test-channel-dialog", "Behind the scenes")
+    hidden = ("Start published test", "Stop test")
+    if not registry.v2:
+        shown, hidden = hidden, shown
+    for application in (
+        create_app(editor=export_editor(), registry=registry),
+        export_app(registry=registry),
+    ):
         pages = application._unevaluated_pages
         assert pages["test"].on_load == TestConsoleState.enter_view
+        assert 'to:"/test"' in str(pages["configuration/test"].component().render())
         rendered = str(pages["test"].component().render())
-        assert "Start published test" in rendered and "Stop test" in rendered
-        assert "CallerLabAudio" not in rendered and "test-channel-dialog" not in rendered
-    assert registry.routes == before
-    test = next(page for page in registry.pages if page.id == "test")
-    assert test.bind(registry) == (test_console_content, TestConsoleState.enter_view)
+        for marker in ("CallerLeaveNotice", "Role required", 'when:"allowed"', *shown):
+            assert marker in rendered
+        assert not any(marker in rendered for marker in hidden)
 
 
 def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs():
     from management_app.pages.test_console import TEXT_RETENTION_NOTICE
+    from management_app.pages.test_lab import lab_content
     from management_app.state.test_console import TestConsoleState
-    from tests.lab_page import lab_content
 
     (guard,) = lab_content().render()["children"]
     assert guard["cond_state"] == str(TestConsoleState.authorized)
@@ -307,6 +270,43 @@ def test_editor_pages_gain_no_empty_child_without_personal_drafts():
 
     for content in (community_agent_content, settings_content, studio_content):
         assert "{'contents': 'null'}" not in str(content().render())
+
+
+def test_save_draft_says_that_other_editors_can_read_it():
+    from management_app.pages.channels import channels_content
+    from management_app.pages.community_agent import community_agent_content
+    from management_app.pages.settings import settings_content
+    from management_app.pages.studio import studio_content
+
+    for content in (community_agent_content, studio_content, settings_content, channels_content):
+        assert "Other editors can read" in str(content(personal=True).render())
+        assert "Other editors can read" not in str(content().render())
+
+
+def test_releases_shows_drafts_only_with_personal_drafts():
+    from management_app.pages.releases import releases_content
+    from management_app.state.drafts import draft_page
+
+    today = str(releases_content().render())
+    assert "draft" not in today.lower()
+    review = str(draft_page(releases_content)().render())
+    assert "Draft details" in review and "Drafts" in review
+
+
+def test_open_draft_announces_warning_updates_in_one_status_region():
+    from management_app.components.draft_card import draft_card
+    from management_app.state.draft_review import DraftReviewState
+
+    (card,) = draft_card().render()["children"]
+    _, body = card["children"]
+    _, _, content = body["children"]
+    (condition,) = content["children"][-1]["children"]
+    open_draft = condition["true_value"]
+    region = open_draft["children"][0]
+    assert 'role:"status"' in region["props"]
+    moved, overlap = region["children"]
+    assert str(DraftReviewState.moved) in str(moved["children"][0]["true_value"])
+    assert str(DraftReviewState.overlap) in str(overlap["children"][0]["true_value"])
 
 
 def test_unknown_page_is_refused():

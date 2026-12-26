@@ -205,7 +205,7 @@ class OverviewKpis:
     def __init__(
         self,
         *,
-        authorize: Callable[[str, str], None],
+        authorize: Callable[[str, str], object],
         aggregates: Callable[[dict[str, str]], Awaitable[dict[str, Any]]] | None,
         telemetry: Telemetry,
         utc_now: Callable[[], datetime] = lambda: datetime.now(UTC),

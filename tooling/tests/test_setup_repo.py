@@ -81,10 +81,7 @@ class SetupRepoTest(unittest.TestCase):
             for current, requested, expected, logged in (
                 ("", "", "auto", "variable set SDD_INTAKE_ASSIGN --repo example/project --body auto"),
                 ("manual", "", "manual (unchanged)", ""),
-                ("MANUAL", "", "MANUAL (unchanged)", ""),
-                ("Manual", "", "Manual (unchanged)", ""),
                 ("AUTO", "", "AUTO (unchanged)", ""),
-                ("auto", "manual", "manual", "variable set SDD_INTAKE_ASSIGN --repo example/project --body manual"),
                 ("auto", "Manual", "Manual", "variable set SDD_INTAKE_ASSIGN --repo example/project --body Manual"),
                 ("manual", "sometimes", "auto", "variable set SDD_INTAKE_ASSIGN --repo example/project --body auto"),
             ):
@@ -140,7 +137,7 @@ class SetupRepoTest(unittest.TestCase):
     def test_sha_pinning_keeps_the_existing_actions_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "calls.txt"
-            for allowed in ("selected", "local_only", "all"):
+            for allowed in ("selected", "all"):
                 with self.subTest(allowed=allowed):
                     log.write_text("")
                     self.run_setup(MOCK_ACTIONS_POLICY=f"true {allowed}", MOCK_LOG=str(log))
@@ -174,12 +171,6 @@ class SetupRepoTest(unittest.TestCase):
         for filename in ("main.json", "tags.json"):
             with self.subTest(filename=filename):
                 self.assertRegex(manual, rf"import \S*tooling/repo/rulesets/{filename} under Settings > Rules > Rulesets\.")
-
-    def test_manual_summary_includes_public_repository_code_review_limits(self):
-        output, _ = self.run_setup()
-        manual = output.split("== Manual steps (not performed by this script)\n", 1)[1]
-        self.assertIn("Optional, for public repositories: Settings > Moderation options > Code review limits", manual)
-        self.assertIn("Limit to users explicitly granted read or higher access", manual)
 
     def test_flags_only_the_template_history_in_a_repository_created_from_it(self):
         with tempfile.TemporaryDirectory() as root:

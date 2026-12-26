@@ -6,6 +6,7 @@ import os
 import secrets
 import ssl
 import time
+import wave
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -24,6 +25,7 @@ from reflex.config import get_config
 from starlette.responses import JSONResponse, RedirectResponse
 
 import management_app.security as management_security
+import management_app.state.settings as settings_state
 from management_app.adapters.audit_repository import LocalAuditRepository
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.configuration_repository import (
@@ -37,6 +39,8 @@ from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
+from management_app.api.voice_samples import clips
+from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
@@ -79,6 +83,11 @@ def unavailable_badge(principal: Principal) -> None:
     raise RuntimeError("fixture_badge_unavailable")
 
 
+# No clips until a test asks for them, as in the app before the clips are added.
+SAMPLES = fixture_path.with_name("voice-samples")
+SAMPLES.mkdir(exist_ok=True)
+settings_state.clips = lambda: clips(SAMPLES)
+
 registry = RELEASE
 display = None
 if fixture.get("shell_v2") is not None:
@@ -91,14 +100,6 @@ if fixture.get("shell_v2") is not None:
     registry = replace(
         V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
     )
-
-test_lab = fixture.get("test_lab", False)
-if not isinstance(test_lab, bool):
-    raise ValueError("invalid_test_lab_opt_in")
-if test_lab:
-    from tests.lab_page import lab_registry
-
-    registry = lab_registry(registry)
 
 origin = fixture["origin"]
 fixture_namespace = uuid5(NAMESPACE_URL, fixture_path.resolve().as_uri())
@@ -272,6 +273,31 @@ if registry.v2:
             audit=AuditService(repository=LocalAuditRepository()),
         )
     )
+    api.include_router(
+        voice_samples_router(
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+            folder=SAMPLES,
+        )
+    )
+
+
+@api.get("/_test/voice-samples/{mode}")
+def fixture_voice_samples(mode: str):
+    """Synthetic clips: two that outlast every wait, a short and a damaged one. Nuri has none."""
+    if mode not in {"on", "off"}:
+        raise HTTPException(400, "unknown_fixture_samples")
+    for path in SAMPLES.glob("*.wav"):
+        path.unlink()
+    if mode == "on":
+        for voice, seconds in {"marin": 60, "quartz": 60, "brise": 0.3}.items():
+            with wave.open(str(SAMPLES / f"{voice}.wav"), "wb") as clip:
+                clip.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+                clip.writeframes(bytes(int(seconds * 8000) * 2))
+        (SAMPLES / "vesper.wav").write_bytes(b"not a clip")
+    return {"mode": mode}
+
+
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
 # Real time never moves `later`, so the speed of the machine cannot expire the live values.
@@ -288,41 +314,39 @@ async def fixture_faults(request, call_next):
         await asyncio.sleep(fault.get("delay", 0))
         if fault.get("fail"):
             return JSONResponse({"code": "fixture_failure"}, status_code=503)
+        if fault.get("unrouted"):
+            # No publication can remove a pre-defined agent, so only the response loses it.
+            response = await call_next(request)
+            graph = json.loads(b"".join([part async for part in response.body_iterator]))
+            graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
+            return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
     return await call_next(request)
 
 
-if test_lab:
-
-    @api.middleware("http")
-    async def guard_lab_availability(request, call_next):
-        if request.url.path == "/v1/console/recording-availability":
-            try:
-                roles = identity.browser_session(request, mutation=False).principal.roles
-                if "test" not in registry.allowed_pages(
-                    editor=policy.manager_role in roles,
-                    tester=test_role in roles,
-                    tester_only_tests=management_security.TESTER_ONLY_TESTS,
-                ):
-                    raise HTTPException(403)
-            except HTTPException as error:
-                return JSONResponse(
-                    {"available": False},
-                    status_code=error.status_code,
-                    headers={"Cache-Control": "no-store"},
-                )
-        return await call_next(request)
-
-
 @api.get("/_test/fault")
-async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
+async def fixture_fault(
+    path: str,
+    delay: float = 0,
+    fail: bool = False,
+    nothing: bool = False,
+    unrouted: bool = False,
+):
     known = {"/v2/configuration", "/v1/status", "live-revision", "overview-kpis"}
     # Past the ten seconds after which the pages give up.
-    if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
+    if (
+        not (path in known or path.startswith(("/v2/revisions", "/v2/voices/")))
+        or not 0 <= delay <= 12
+    ):
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not fail and not nothing:
+    if delay == 0 and not any((fail, nothing, unrouted)):
         faults.pop(path, None)
     else:
-        faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
+        faults[path] = {
+            "delay": delay,
+            "fail": float(fail),
+            "nothing": float(nothing),
+            "unrouted": float(unrouted),
+        }
     return {"faults": faults}
 
 

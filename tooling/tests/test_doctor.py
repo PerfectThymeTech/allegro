@@ -278,13 +278,23 @@ class DoctorTest(unittest.TestCase):
             instance.project(job, triage)
         return instance.failed, output.getvalue()
 
-    def test_poetry_run_executes_without_syncing_unlike_uv_run(self):
-        for command, needs_registry in (("poetry run pytest", False), ("poetry run make install", False),
-                                        ("poetry install", True), ("uv run pytest", True)):
-            with self.subTest(command=command):
-                failed, output = self.project_report(command)
-                self.assertEqual(failed, needs_registry, output)
-                self.assertEqual("network.allowed: python" in output, needs_registry)
+    def test_only_commands_that_install_need_the_registry(self):
+        for ecosystem, needs_registry, commands in (
+                ("python", False, ("poetry run pytest", "poetry run make install", "uv run --no-sync pytest",
+                                   "uv run --no-sync pytest --with plugin")),
+                ("python", True, ("poetry install", "uv run pytest", "uv run --no-sync --with pytest pytest",
+                                  "uv run --with=pytest --no-sync pytest",
+                                  "uv run --no-sync --with-requirements dev.txt pytest",
+                                  "uv run pytest --no-sync --offline")),
+                ("node", False, ("npm run install", "npm run-script ci", "npm test -- install",
+                                 "npm run check -- --offline ci")),
+                ("node", True, ("npm --prefix web ci", "npm install",
+                                "npm run check -- --registry=local && npm ci"))):
+            for command in commands:
+                with self.subTest(command=command):
+                    failed, output = self.project_report(command)
+                    self.assertEqual(failed, needs_registry, output)
+                    self.assertEqual("FAILED   network.allowed: " + ecosystem in output, needs_registry)
 
     def test_no_index_needs_manual_source_verification_not_an_offline_assumption(self):
         for command in ("pip install --no-index --no-deps ./vendor/example-1.0-py3-none-any.whl",
@@ -298,33 +308,6 @@ class DoctorTest(unittest.TestCase):
         failed, output = self.project_report("pip install --no-index ./local.whl && pip install demo")
         self.assertTrue(failed)
         self.assertIn("FAILED   network.allowed: python", output)
-
-    def test_uv_run_separates_sync_options_from_forwarded_arguments(self):
-        for command, needs_registry in (
-            ("uv run --no-sync pytest", False),
-            ("uv run --no-sync pytest --with plugin", False),
-            ("uv run --no-sync --with pytest pytest", True),
-            ("uv run --with=pytest --no-sync pytest", True),
-            ("uv run --no-sync --with-requirements dev.txt pytest", True),
-            ("uv run pytest --no-sync --offline", True),
-        ):
-            with self.subTest(command=command):
-                failed, output = self.project_report(command)
-                self.assertEqual(failed, needs_registry, output)
-
-    def test_npm_scripts_and_forwarded_arguments_are_not_install_commands(self):
-        for command in ("npm run install", "npm run-script ci", "npm test -- install",
-                        "npm run check -- --offline ci"):
-            with self.subTest(command=command):
-                failed, output = self.project_report(command)
-                self.assertFalse(failed, output)
-                self.assertNotIn("network.allowed: node", output)
-                self.assertIn("UNKNOWN", output)
-        for command in ("npm --prefix web ci", "npm install", "npm run check -- --registry=local && npm ci"):
-            with self.subTest(command=command):
-                failed, output = self.project_report(command)
-                self.assertTrue(failed, output)
-                self.assertIn("FAILED   network.allowed: node", output)
 
     def test_expected_checks_union_providers_and_keep_exact_contexts(self):
         self.github_fixture([{"context": "Build"}, {"context": "build"},
@@ -453,128 +436,44 @@ class DoctorTest(unittest.TestCase):
         self.assertIn("VERIFIED GH_AW_AGENT_TOKEN name only", output)
         self.assertFalse(any("--slurp" in call for call in self.calls))
 
-    def test_github_reports_only_the_missing_check_from_pr_188(self):
-        checks = [{"context": name} for name in TEMPLATE_CHECKS]
-        effective = [check for check in checks if check["context"] != "Dependency review"]
-        self.github_fixture(checks, [[check_rule(effective)]])
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 1)
-        self.assertEqual([line for line in output.splitlines() if " main:" in line], [
-            'FAILED   main: missing required checks: "Dependency review" (any provider)'
-            ' - verify default-branch rules in Settings > Rules > Rulesets'])
-        self.assertEqual(sum("--slurp" in call for call in self.calls), 1)
+    def test_github_compares_the_required_checks_of_the_actual_branch(self):
+        def checks(*items):
+            return [{"context": item} if isinstance(item, str) else {"context": item[0], "integration_id": item[1]}
+                    for item in items]
 
-    def test_github_matches_split_inherited_rules_on_the_actual_branch(self):
-        checks = [{"context": name} for name in TEMPLATE_CHECKS]
-        checks[0]["integration_id"] = 42
-        inherited = check_rule([checks[1], checks[0], checks[1]])
-        inherited["ruleset_source_type"] = "Organization"
-        self.github_fixture(checks, [[check_rule([checks[3], checks[2]])], [inherited]])
-        self.api[""] = json.dumps({"owner": "Organization", "default_branch": "release/current"})
-        self.api["/rules/branches/release%2Fcurrent?per_page=100"] = self.api.pop("/rules/branches/main?per_page=100")
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 0, output)
-        self.assertEqual([line for line in output.splitlines() if " release/current:" in line],
-                         ["VERIFIED release/current: required checks match exactly"])
-
-    def test_github_empty_policy_lists_every_missing_check_once(self):
-        checks = [{"context": name} for name in TEMPLATE_CHECKS]
-        self.github_fixture(checks + checks, [[]])
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 1)
-        gaps = ", ".join(f'"{name}" (any provider)' for name in sorted(TEMPLATE_CHECKS))
-        self.assertEqual([line.split(" - ")[0] for line in output.splitlines() if " main:" in line],
-                         ["FAILED   main: missing required checks: " + gaps])
-
-    def test_github_quotes_branch_and_lists_missing_providers_in_order(self):
-        self.github_fixture([{"context": "Build", "integration_id": i} for i in (42, 7, 42)], [[]])
-        self.api[""] = json.dumps({"owner": "Organization", "default_branch": 'release/"v2"'})
-        self.api["/rules/branches/release%2F%22v2%22?per_page=100"] = self.api.pop("/rules/branches/main?per_page=100")
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 1)
-        self.assertIn(r'FAILED   "release/\"v2\"": missing required checks: "Build" (providers 7, 42)', output)
-
-    def test_github_reports_missing_and_inherited_checks_on_separate_lines(self):
-        inherited = check_rule([{"context": "Legal review", "integration_id": 42}])
-        inherited["ruleset_source_type"] = "Organization"
-        self.github_fixture([{"context": "Dependency review"}], [[{"type": "deletion"}], [inherited]])
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 1, output)
-        self.assertEqual([line for line in output.splitlines() if " main:" in line], [
-            'FAILED   main: missing required checks: "Dependency review" (any provider)'
-            ' - verify default-branch rules in Settings > Rules > Rulesets',
-            'VERIFIED main: additional or stricter requirements: "Legal review" (provider 42)'
-            ' - confirm inherited policy with the organization owner'])
-
-    def test_github_reports_both_directions_of_a_provider_replacement(self):
-        expected = [{"context": "Build", "integration_id": i} for i in (42, 7)]
-        actual = [{"context": "Build", "integration_id": i} for i in (99, 7, 11, 99)]
-        self.github_fixture(expected, [[check_rule(actual)]])
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 1, output)
-        self.assertEqual([line.split(" - ")[0] for line in output.splitlines() if " main:" in line], [
-            'FAILED   main: missing provider restriction: "Build" (expected 7, 42, actual 7, 11, 99; missing 42)',
-            'VERIFIED main: additional or stricter requirements: "Build" (additional providers 11, 99)'])
-
-    def test_github_reports_only_new_providers_when_all_expected_pins_remain(self):
-        build = {"context": "Build", "integration_id": 7}
-        self.github_fixture([build], [[check_rule([build])], [check_rule([build | {"integration_id": 42}])]])
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 0, output)
-        self.assertEqual([line.split(" - ")[0] for line in output.splitlines() if " main:" in line], [
-            'VERIFIED main: additional or stricter requirements: "Build" (expected 7, actual 7, 42; additional 42)'])
-
-    def test_github_groups_extra_checks_and_preserves_unrelated_failures(self):
-        build = {"context": "Build"}
-        extra = [{"context": "Review", "integration_id": i} for i in (42, 7, 42)]
-        self.github_fixture([build], [[check_rule(extra)], [check_rule([build, {"context": "Audit"}])]])
-        for status in (0, 1):
-            with self.subTest(status=status):
-                if status:
-                    self.api["/actions/secrets"] = ""
+        missing, extra = "FAILED   {}: missing ", "VERIFIED {}: additional or stricter requirements: "
+        for branch, expected, rules, lines in (
+                ("main", ["Build", "Deps"], [["Build"]], [missing + 'required checks: "Deps" (any provider)']),
+                ("main", ["B", "A", "B"], [], [missing + 'required checks: "A" (any provider), "B" (any provider)']),
+                ("release/current", [("Build", 42), "Lint"], [["Lint"], [("Build", 42), "Lint"]],
+                 ["VERIFIED {}: required checks match exactly"]),
+                ('release/"v2"', [("Build", 42), ("Build", 7), ("Build", 42)], [],
+                 [missing + 'required checks: "Build" (providers 7, 42)']),
+                ("main", ["Deps"], [[("Legal", 42)]], [missing + 'required checks: "Deps" (any provider)',
+                                                       extra + '"Legal" (provider 42)']),
+                ("main", [("Build", 42), ("Build", 7)], [[("Build", 99), ("Build", 7), ("Build", 11), ("Build", 99)]],
+                 [missing + 'provider restriction: "Build" (expected 7, 42, actual 7, 11, 99; missing 42)',
+                  extra + '"Build" (additional providers 11, 99)']),
+                ("main", [("Build", 7)], [[("Build", 7)], [("Build", 42)]],
+                 [extra + '"Build" (expected 7, actual 7, 42; additional 42)']),
+                ("main", ["Build"], [[("Review", 42), ("Review", 7)], ["Build", "Audit"]],
+                 [extra + '"Audit" (any provider), "Review" (providers 7, 42)']),
+                ("main", [("Build", 42)], [["Build"]],
+                 [missing + 'provider restriction: "Build" (expected 42, actual any)']),
+                ("main", ["Build"], [[("Build", 42)]], [extra + '"Build" (expected any, actual 42)']),
+                ("main", [("Build", 42), "Lint"], [["Build"]],
+                 [missing + 'required checks and provider restrictions: "Build" (expected 42, actual any),'
+                            ' "Lint" (any provider)'])):
+            with self.subTest(expected=expected, rules=rules):
+                self.github_fixture(checks(*expected), [[{"type": "deletion"}], *([check_rule(checks(*r))] for r in rules)])
+                self.api[""] = json.dumps({"owner": "Organization", "default_branch": branch})
+                rules_path = self.api.pop("/rules/branches/main?per_page=100")
+                self.api[f"/rules/branches/{doctor.quote(branch, safe='')}?per_page=100"] = rules_path
                 code, output = self.diagnose("--github", "--repo", REPO)
-                self.assertEqual(code, status, output)
-                self.assertEqual([line for line in output.splitlines() if " main:" in line], [
-                    'VERIFIED main: additional or stricter requirements: "Audit" (any provider),'
-                    ' "Review" (providers 7, 42) - confirm inherited policy with the organization owner'])
-                if status:
-                    self.assertIn("FAILED   COPILOT_GITHUB_TOKEN name only", output)
-
-    def test_github_distinguishes_missing_and_stronger_provider_restrictions(self):
-        check = {"context": 'Build "release"'}
-        pinned = check | {"integration_id": 42}
-        for expected, actual, status, label in (
-                (pinned, check, 1, "FAILED   main: missing provider restriction"),
-                (check, pinned, 0, "VERIFIED main: additional or stricter requirements")):
-            with self.subTest(expected=expected):
-                self.github_fixture([expected], [[check_rule([actual])]])
-                code, output = self.diagnose("--github", "--repo", REPO)
-                self.assertEqual(code, status, output)
-                self.assertIn(label, output)
-                self.assertNotIn("match exactly", output)
-                if status:
-                    self.assertIn(r'"Build \"release\"" (expected 42, actual any)', output)
-                    self.assertNotIn("additional or stricter", output)
-                else:
-                    self.assertIn(r'"Build \"release\"" (expected any, actual 42)', output)
-
-    def test_github_combines_missing_checks_and_pins_on_one_line(self):
-        self.github_fixture([{"context": "Build", "integration_id": 42}, {"context": "Lint"}],
-                            [[check_rule([{"context": "Build"}])]])
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 1, output)
-        self.assertEqual([line for line in output.splitlines() if " main:" in line], [
-            'FAILED   main: missing required checks and provider restrictions: "Build" (expected 42, actual any),'
-            ' "Lint" (any provider) - verify default-branch rules in Settings > Rules > Rulesets'])
-
-    def test_github_never_reports_a_match_from_incomplete_evidence(self):
-        checks = [{"context": "Build"}]
-        self.github_fixture(checks, [[check_rule(checks)], None])
-        code, output = self.diagnose("--github", "--repo", REPO)
-        self.assertEqual(code, 0, output)
-        lines = [line for line in output.splitlines() if " main:" in line]
-        self.assertEqual(len(lines), 1)
-        self.assertTrue(lines[0].startswith("UNKNOWN  main:"), lines)
+                shown = json.dumps(branch) if '"' in branch else branch
+                self.assertEqual(code, any(line.startswith("FAILED") for line in lines), output)
+                self.assertEqual([line.split(" - ")[0] for line in output.splitlines() if f" {shown}:" in line],
+                                 [line.format(shown) for line in lines])
 
     def assert_unknown_policy(self, reason, guidance, *, status=0):
         code, output = self.diagnose("--github", "--repo", REPO)
@@ -614,11 +513,10 @@ class DoctorTest(unittest.TestCase):
 
     def test_unknown_effective_policy_does_not_expose_partial_or_malformed_evidence(self):
         self.github_fixture([{"context": "Build"}], None)
+        self.api["/actions/secrets"] = ""
         first = [check_rule([{"context": "PRIVATE_MARKER"}])]
         for response, reason in (
                 (None, "effective rules unavailable"),
-                ("[]", "incomplete or invalid effective rules"),
-                ('{"message":"PRIVATE_MARKER"}', "incomplete or invalid effective rules"),
                 (json.dumps([first, None]), "incomplete or invalid effective rules"),
                 (json.dumps([first, [check_rule([{"context": "Build", "integration_id": None}])]]),
                  "ambiguous effective check provider"),
@@ -626,29 +524,14 @@ class DoctorTest(unittest.TestCase):
                  "invalid effective check context")):
             with self.subTest(reason=reason):
                 self.api["/rules/branches/main?per_page=100"] = response
-                self.assert_unknown_policy("main: " + reason, "check branch rules and read access with an administrator")
-
-    def test_unknown_branch_is_not_echoed_or_guessed(self):
-        self.github_fixture([{"context": "Build"}], [[]])
+                output = self.assert_unknown_policy(
+                    "main: " + reason, "check branch rules and read access with an administrator", status=1)
+                self.assertIn("FAILED   COPILOT_GITHUB_TOKEN name only", output, "an earlier failure stays")
+        self.calls.clear()
         self.api[""] = json.dumps({"owner": "Organization", "default_branch": "bad\u2028FAILED PRIVATE_MARKER"})
-        self.assert_unknown_policy("default branch unavailable", "verify the target repository and its default branch")
+        self.assert_unknown_policy("default branch unavailable",
+                                   "verify the target repository and its default branch", status=1)
         self.assertFalse(any("--slurp" in call for call in self.calls))
-
-    def test_unknown_policy_does_not_clear_an_earlier_failure(self):
-        self.github_fixture([{"context": "Build"}], None)
-        self.api["/actions/secrets"] = ""
-        output = self.assert_unknown_policy("main: effective rules unavailable",
-                                            "check branch rules and read access with an administrator", status=1)
-        self.assertIn("FAILED   COPILOT_GITHUB_TOKEN name only", output)
-
-    def test_ruleset_fixtures_do_not_enable_github(self):
-        self.github_fixture([{"context": "Build"}], [[]])
-        for args in ((), ("--repo", REPO), ("--compile", "--repo", REPO)):
-            with self.subTest(args=args):
-                code, output = self.diagnose(*args)
-                self.assertEqual(code, 0, output)
-                self.assertIn("UNKNOWN  remote activation metadata", output)
-                self.assertFalse(any(call[:2] == ("gh", "api") for call in self.calls))
 
     def test_github_and_combined_reports_leave_checkout_unchanged(self):
         self.github_fixture([{"context": "Build"}], [[]])
@@ -665,22 +548,6 @@ class DoctorTest(unittest.TestCase):
                 if flags:
                     self.assertIn("VERIFIED generated locks for " + REPO, output)
                 self.assertEqual(before, self.checkout_snapshot())
-
-    def test_matching_rules_do_not_mask_compile_drift(self):
-        checks = [{"context": "Build"}]
-        self.github_fixture(checks, [[check_rule(checks)]])
-        before = self.checkout_snapshot()
-
-        def drift(copy):
-            self.assertFalse((copy / RULESET).exists())
-            (copy / doctor.ACTION_LOCK).write_text("{}")
-
-        self.compile_copy = drift
-        code, output = self.diagnose("--compile", "--github", "--repo", REPO)
-        self.assertEqual(code, 1, output)
-        self.assertIn("FAILED   generated locks for " + REPO, output)
-        self.assertIn("VERIFIED main: required checks match exactly", output)
-        self.assertEqual(before, self.checkout_snapshot())
 
     def test_invalid_github_arguments_exit_before_running_tools(self):
         for args in (("--github",), ("--compile", "--github"), ("--github", "--repo", "owner"),

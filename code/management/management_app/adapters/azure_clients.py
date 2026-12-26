@@ -23,6 +23,7 @@ ALLOWED_CONTAINERS: Final = frozenset(
         "call-audit",
         "evaluation-control",
         "evaluation-audit",
+        "evaluation-records",
     }
 )
 

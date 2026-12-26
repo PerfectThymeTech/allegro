@@ -135,18 +135,24 @@ results, not new hosted CI, image publication or live-environment acceptance.
 ## Evaluation Storage
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's
-[evaluation module](architecture.md#evaluation-module). `enabled` is the only valid value. Without
-the setting, the module is off and no evaluation container is opened. Any other value, even an
+[evaluation module](architecture.md#evaluation-module), including the background task for
+evaluation runs. `enabled` is the only valid value. Without the setting, the module is off, no
+evaluation container is opened and no task starts. Any other value, even an
 empty one, stops the start with `settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
-data in them. The privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
-must be recorded first. Terraform doesn't set it.
+data in them. The privacy and security reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded first. Terraform
+doesn't set it.
+
+Before turning it on, deploy a runtime version that accepts the `origin` field in
+[text permits](conversation-endpoints.md). An older runtime refuses every conversation of a run.
 
 - **Upgrade:** without the setting, the reviewed fingerprint stays the same.
 - **Turn on:** the fingerprint changes, so the new settings need their own review.
 - **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
-  together. Stored items stay unchanged and can be read again after turning it back on.
+  together. Stored items stay unchanged and can be read again after turning it back on. Items that
+  were running then fail, and waiting ones continue.
 
 ## Explicit Browser-Test Runtime
 
@@ -328,8 +334,16 @@ is never replaced silently, and **Reload** is your choice.
 
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
-the graph, **Outline** opens the list of communities and agents, and **Add a community** and the
-Tools section show when nothing is selected. All rules above apply unchanged. See
+the graph, **Outline** opens the list of communities and agents, and the Tools section shows when
+nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
+Routing link. An agent or a connection starts at the selected community and a handover at the
+selected agent; an entry that can't be used now says why and keeps the menu open. A bar below the canvas lists the problems
+of the draft, the ones that block publishing first. **Open** selects a community to correct;
+**Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
+in the draft only. All rules above apply unchanged. **Test agent** opens the
+[Test Lab](management-frontend.md#console-v2-candidate), which tests the published configuration, not
+the draft. The browser first warns about unsaved changes. Without the tester role the button is
+unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
 ## Settings Page
@@ -368,9 +382,49 @@ voice, idle timeout and reply length limit, or **unknown** if they were not stor
 remain in the draft. Hidden edits to those settings do not trigger **Changed** badges on the fields
 or their sections until the service recovers and the draft values are shown again.
 
+The play button on a voice card plays a short sample of that voice, and **Stop** ends it. Playing a
+sample doesn't choose the voice; press anywhere else on the card for that. "Sample unavailable"
+means that the voice has no sample or that it can't be played. The voice can still be chosen and
+published.
+
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
 values outside the limits (rule `conversation_limit`); until the runtime status has been read, only
 an unchanged voice is accepted. The runtime refuses a revision whose settings break the same rules.
+
+### Creating the voice samples
+
+This is for maintainers with access to the Azure voice deployment. A script has every voice of the
+catalog say one fixed greeting in its language and saves each clip in
+`code/management/management_app/voice_samples/`. Each voice uses a short, billed voice session. The
+script sends only the greeting, its own reading instruction and silence, never a prompt, caller text
+or setting. Create the clips again when the voice model changes, and add the new ones when a voice
+joins the catalog. A new language first needs a greeting in the script.
+
+1. Prepare the runtime's environment as in [development setup](development-setup.md) and sign in
+   with an Azure identity that has the **Cognitive Services OpenAI User** role on the account, for
+   example with `az login`.
+2. Set `CALLER_LIVE_ENDPOINT` to the `https` address of Allegro's Azure voice account, and set
+   `CALLER_APPROVED_HOSTS` to the runtime's comma-separated list of approved hostnames. The script
+   stops before sign-in if the endpoint's exact hostname is not on the list or the list is missing.
+3. Run the script from the repository root. On Windows, use `code/backend/.venv/Scripts/python.exe`.
+   Add `--voice marin` for a single voice and repeat the option for more.
+
+   ```text
+   code/backend/.venv/bin/python code/tools/scripts/create_voice_samples.py
+   ```
+
+4. If a clip fails, is silent or is longer than 8 seconds, the script names the voice, keeps its
+   earlier clip and ends with an error. Run it again for those voices.
+5. Listen to every clip. The voice model holds a conversation and may not read the greeting word for
+   word. Delete a clip that says anything else or sounds wrong, and create that voice again. Have
+   someone who speaks the language check the greeting.
+6. Add the clips you listened to in a pull request. They ship with the next release of the
+   management app.
+
+An account with a private endpoint, such as the one of `int`, is reachable only from its own network.
+There, run the script on a machine in that network, or with its owner's approval inside the runtime
+container: copy the script to `/tmp`, run it with `/app/.venv/bin/python` and
+`--output /tmp/voice_samples`, then copy the clips out before the container restarts.
 
 ### Voice and text behavior (schema 2.2.0)
 
@@ -633,7 +687,9 @@ reads: nothing on the page publishes, restores or changes a revision.
 - **Compare revisions** shows the changes between any two revisions in the list, from **From** to
   **To**. **Close** returns to the selected revision.
 
-To go back to earlier values, enter them in the draft and publish a new revision.
+To go back to earlier values, enter them in the draft and publish a new revision. Only the
+disposable host can [load an earlier revision](#personal-drafts-in-the-disposable-host) into a
+draft for you.
 
 ## Personal drafts in the disposable host
 
@@ -644,19 +700,42 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
 1. In Agent Studio or Channels, choose **Save draft**. The first accepted save
    pins the live base. Later saves replace only the edited section. Sign in as
    the same editor in the same environment to resume from either page while
-   the fixture exists. Unsaved typing does not follow you.
+   the fixture exists. Unsaved typing does not follow you. Every editor of the
+   environment can read your saved draft, including its prompts, but only you
+   can change, discard, replace or publish it. Your sign-in name is stored with
+   the draft, shown to those editors and deleted with the draft.
 2. Check the changed items. Editing a target again updates its entry; saving
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing
-   live. Cancel to keep it. If a dependency prevents discard, correct the
-   dependent edit first.
+   live. Cancel to keep it. If validation prevents a discard on **Releases**,
+   the draft card names the affected paths and rules. Correct the dependent
+   edits before trying again.
 3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
    If another tab saved first, reload the saved version and reapply only the
    edits still needed. Do not retry an old confirmation.
+4. To read the whole draft against live, open **Releases** and select **My
+   draft** above the revisions. Select a change to see its lines. **Discard
+   this change** and **Discard whole draft** ask first and never change live.
+   After the whole draft is gone, the live revision is selected. An item that
+   another editor's draft also changes says so.
+   Other editors' drafts follow yours, read-only and with their author.
+   See [Draft review](management-frontend.md#draft-review).
+5. To go back to an earlier revision, select it on **Releases** and choose
+   **Load into my draft**. If you already have a draft, confirm that it is
+   replaced: it can't be brought back. Then review and publish the draft as
+   usual. Loading never changes live. A revision that doesn't pass today's
+   validation isn't loaded; the page says why and your draft stays as it is.
 
 ```mermaid
 flowchart TD
     Save[Save one section] --> Review[Review the combined draft]
+    Load[Load an earlier revision] --> Exists{Draft exists?}
+    Exists -->|No| Valid{Passes today's validation?}
+    Exists -->|Yes| Replace{Replace it?}
+    Replace -->|Confirm| Valid
+    Replace -->|Cancel| Kept[Nothing changes]
+    Valid -->|Yes| Review
+    Valid -->|No| Kept
     Review --> Stale{Live base changed?}
     Stale -->|Yes| Update[Choose mine or live for conflicts and update]
     Update -->|Changes remain| Review
@@ -687,19 +766,22 @@ unsaved draft are not routing authority: every new test refreshes the current pu
 starts its global Welcome/Routing flow and displays the runtime's pinned revision and agent.
 Use Text or Speech explicitly. Text shares the configured backend without microphone or Live.
 
-### Test Lab conversation (local fixture only)
+### Test Lab conversation (Console v2)
 
-The shipped console uses **Start published test** and **Stop test**. Stop clears
-the thread. The following controls exist only in the [synthetic Test Lab
-fixture](testing.md#test-lab-verification), not in `int` or a plain v2 shell.
-Use synthetic content only. The server requires both editor and tester roles,
+Today's console uses **Start published test** and **Stop test**. Stop clears
+the thread. The following controls belong to the [Test Lab
+page](management-frontend.md#test-lab-page) of Console v2, which is off in every
+environment, including `int`. Until the reviews in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are done, open it
+only in the local test host with synthetic content.
+The server requires both editor and tester roles,
 or tester alone when `TESTER_ONLY_TESTS` permits it.
 
 - **Text:** Type in Message and press Enter. Shift+Enter adds a line; Space
   inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
   Text and sends once the session is live.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
-  before pressing the mic. The simulated choice starts off each time. Permission
+  before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
   the available mic action. During Voice, **Mute microphone** stops capture;
   **Mute replies** silences playback without hiding transcripts.
@@ -713,7 +795,8 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   or a closed socket does not prove the slot is free.
 
 The bar shows elapsed time since admission and the current agent, using
-**Agent** when no name is authorized. Trace and Session are empty tabs.
+**Agent** for everyone until [#142](https://github.com/PerfectThymeTech/allegro/issues/142)
+adds names. Trace and Session are empty tabs.
 Starting fresh, leaving, hiding the page or losing access clears the local
 view. This does not change owner-only Text history (30 days after the last
 turn) or session-only Voice transcripts. Waveforms use temporary levels, not
@@ -735,8 +818,8 @@ locks during startup and the call. “This session is recorded.” means the bac
 the request at start, not that storage succeeded. Otherwise the line says “This session is
 not recorded.” Permission failure, stopping, disconnecting or changing modes clears the
 choice. Reloads and other tabs never inherit it. If availability cannot be verified, the
-control stays hidden and you can still make an unrecorded call. The Test Lab fixture
-simulates this choice without activating recording.
+control stays hidden and you can still make an unrecorded call. The Test Lab page
+offers the same choice and activates nothing. Browser tests simulate it.
 
 The central voice backend, not the browser, enforces availability for **all** authorized test
 clients. Terraform's `app_environment.recordings` binds `account_name` and `enabled` (default

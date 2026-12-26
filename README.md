@@ -43,8 +43,8 @@ can go through an [idea assessment](docs/assessment.md) first.
 | Document | Contents |
 | --- | --- |
 | [Vision](docs/vision.md) | The harness's vision: the customer lifecycle and the development cycle as two connected loops that carry a project through four stages: Explore, Design, Prove, and Scale |
-| [Process](docs/process.md) | The development cycle: roles, stages, answer formats, labels, ledger, troubleshooting |
-| [Harness setup](docs/setup.md) | Repository settings, secrets, manual steps, upgrading Spec Kit and gh-aw, changing the harness |
+| [Process](docs/process.md) | One feature from issue to merge, answer formats, labels, the ledger, troubleshooting |
+| [Harness setup](docs/setup.md) | Manual steps, secrets, models, notifications, public repositories, upgrading Spec Kit and gh-aw, changing the harness |
 | [Versioning](docs/versioning.md) | The adopted harness version and how to upgrade it |
 | [Devices](docs/devices.md) | Working from the web, GitHub Mobile, the Copilot app, IDEs and the CLI |
 | [Review guidelines](REVIEW.md) | What every reviewer, person or agent, checks |

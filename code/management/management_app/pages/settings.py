@@ -409,6 +409,17 @@ def settings_content(*, personal: bool = False) -> rx.Component:
                                 else SettingsState.read_only,
                                 loading=SettingsState.busy,
                             ),
+                            *(
+                                (
+                                    rx.text(
+                                        "Other editors can read your saved draft.",
+                                        size="2",
+                                        color=var("fg-muted"),
+                                    ),
+                                )
+                                if personal
+                                else ()
+                            ),
                             rx.text(
                                 SettingsState.message, role="status", data_testid="settings-status"
                             ),

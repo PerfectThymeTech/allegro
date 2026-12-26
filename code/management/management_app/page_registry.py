@@ -183,8 +183,14 @@ def _releases(registry: Registry) -> Binding:
 
 
 def _test(registry: Registry) -> Binding:
-    from management_app.pages.test_console import test_console_content
     from management_app.state.test_console import TestConsoleState
+
+    if registry.v2:
+        from management_app.pages.test_lab import lab_content
+
+        return lab_content, TestConsoleState.enter_view
+
+    from management_app.pages.test_console import test_console_content
 
     return test_console_content, TestConsoleState.enter_view
 

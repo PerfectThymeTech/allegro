@@ -220,6 +220,38 @@ def test_only_an_editor_or_a_tester_gets_an_answer(monkeypatch):
     assert source.reads == 1
 
 
+def test_a_session_that_loses_access_while_waiting_gets_no_live_values():
+    async def run():
+        source = Source(running(1))
+        source.gate = asyncio.Event()
+        services = service(source)
+        authorized = {"revoked", "active"}
+        joined = asyncio.Event()
+
+        def authorize(sid: str, _token: str) -> None:
+            if sid not in authorized:
+                raise HTTPException(status_code=403)
+            if sid == "active":
+                joined.set()
+
+        services.authorize = authorize
+        revoked = asyncio.create_task(services.read("revoked", "token", 1))
+        active = asyncio.create_task(services.read("active", "token", 2))
+        await joined.wait()
+        assert source.reads == 1
+        authorized.remove("revoked")
+        source.gate.set()
+
+        result = await active
+        assert (result.total, result.asked, result.rows[0].agent) == (1, 2, "Billing")
+        with pytest.raises(HTTPException) as refused:
+            await revoked
+        assert refused.value.status_code == 403
+        assert source.reads == 1
+
+    asyncio.run(run())
+
+
 def test_only_the_v2_shell_has_the_live_reader(monkeypatch):
     state = composed(monkeypatch, V2)
     assert state.live_now_services.live == state.record_client.live

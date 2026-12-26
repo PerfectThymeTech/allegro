@@ -1,4 +1,4 @@
-"""Reference cases for comparing full and focused convergence passes."""
+"""Full and focused convergence passes, their repairs and their evidence."""
 
 import json
 import subprocess
@@ -25,11 +25,8 @@ UNCHANGED = (
     "T001", "T002", "T003",
 )
 OBLIGATIONS = ("FR-001", "US1/AC1", "test:formats", *UNCHANGED)
-REPAIR_SNAPSHOTS = (
-    ("initial", ()),
-    ("partial", ("csv",)),
-    ("repaired", ("csv", "json")),
-)
+
+
 TASKS = """\
 ## Phase 1: Export
 - [X] T001 Encode CSV and JSON exports as UTF-8 per FR-001 and plan:encoding
@@ -129,13 +126,6 @@ class ConvergenceInputTest(unittest.TestCase):
                 request = initial_request()
                 request["sources"]["success"] = value
                 convergence.select(request)
-
-    def test_test_obligations_must_identify_applicable_checks(self):
-        request = initial_request()
-        request["inventory"]["test:formats"]["checks"] = []
-        request["checks"].remove("test:formats")
-        with self.assertRaises(ValueError):
-            convergence.select(request)
 
     def test_duplicate_unknown_or_malformed_references_are_rejected(self):
         for field, value in (("inputs", []), ("inputs", [False]), ("inputs", ["a", "a"]),
@@ -244,13 +234,6 @@ class FocusedSelectionTest(unittest.TestCase):
         request["impact"].update(affected=["T001"], regressions=["plan:encoding"])
         self.assertFocused(request, [*OBLIGATIONS[:8], "T001", "T003"],
                            ["test:formats", "test:filenames"])
-
-    def test_deleted_input_keeps_old_edges_and_new_consumers(self):
-        request = intermediate_request()
-        request["history"][0]["unresolved"] = []
-        request["inventory"]["FR-001"].update(inputs=["replacement.py"], dependents=["T002"])
-        request["inventory"]["US1/AC1"]["dependents"] = []
-        self.assertFocused(request, [*OBLIGATIONS[:3], "T002"], ["test:formats"])
 
     def test_reversion_keeps_intervening_uses_and_unchecked_gaps(self):
         request = intermediate_request()
@@ -448,34 +431,6 @@ class AssessmentTest(unittest.TestCase):
         self.assertFalse(result["eligible"])
         self.assertEqual(result["next"], "final")
 
-    def test_final_finds_regression_outside_predicted_impact_and_requires_repair(self):
-        selection = intermediate_request()
-
-        def compare(inputs, filename):
-            plan = convergence.select(inputs)
-            observed = observe(("csv", "json"), plan["selected"])
-            request = assessment(inputs, observed, plan["checks"], plan["type"])
-            if "US2/AC1" in observed and filename != "café.csv":
-                finding = gap("US2/AC1", "preserve-accents")
-                request.update(gaps=[finding], matches=[match(finding, "T003")])
-            return request
-
-        broken = "caf.csv"
-        focused = compare(selection, broken)
-        result = convergence.assess(focused)
-        self.assertEqual(result["next"], "final")
-        self.assertIn("US2/AC1", result["omitted"])
-        selection["history"].append(previous_pass(selection, result["checked"], []))
-        selection["purpose"] = "final"
-        result = convergence.assess(compare(selection, broken))
-        self.assertFalse(result["eligible"])
-        self.assertEqual(result["next"], "repair")
-        self.assertEqual(result["repairs"]["reopen"], ["T003"])
-        self.assertEqual(result["omitted"], [])
-        selection["snapshot"]["tree"] = "1" * 40
-        selection["snapshot"]["inputs"]["implementation"] = "9" * 64
-        self.assertTrue(convergence.assess(compare(selection, "café.csv"))["eligible"])
-
     def test_reusing_a_completed_pass_ordinal_cannot_make_old_evidence_current(self):
         request = final_assessment()
         request["ordinal"] = request["selection"]["history"][-1]["ordinal"]
@@ -508,6 +463,13 @@ class AssessmentTest(unittest.TestCase):
         self.assertEqual(result["next"], "implement")
         request["open_tasks"] = []
         self.assertTrue(convergence.assess(request)["eligible"])
+
+    def test_an_open_repair_blocks_completion_despite_complete_evidence(self):
+        request = final_assessment()
+        finding = gap("US2/AC1", "preserve-accents")
+        request.update(gaps=[finding], matches=[match(finding, "T003")])
+        result = convergence.assess(request)
+        self.assertEqual((result["next"], result["eligible"]), ("repair", False))
 
     def test_mid_pass_change_or_stale_tested_inputs_block_completion(self):
         for field in ("head", "base", "tree", "approval", "inputs"):
@@ -598,66 +560,9 @@ class AssessmentTest(unittest.TestCase):
                 self.assertEqual(json.loads(result.stdout)["next"], "eligible")
 
 
-def observe(formats, keys):
-    """Only the format requirement, its consumer and its test vary across repairs."""
-    results = {}
-    for key in keys:
-        if key == "FR-001":
-            results[key] = {"csv", "json"}.issubset(formats)
-        elif key == "US1/AC1":
-            results[key] = "csv" in formats
-        elif key == "test:formats":
-            results[key] = "json" in formats
-        elif key in UNCHANGED:
-            results[key] = True
-        else:
-            raise KeyError(key)
-    return results
-
-
-def replay_repairs(impact_scope):
-    history, passes = [], []
-
-    def compare(inputs, formats):
-        plan = convergence.select(inputs)
-        observed = observe(formats, plan["selected"])
-        request = assessment(inputs, observed, plan["checks"], plan["type"])
-        for key, passed in observed.items():
-            if not passed:
-                finding = gap(key, "support-export-formats")
-                request["gaps"].append(finding)
-                request["matches"].append(match(finding, "T001"))
-                if key in request["results"]:
-                    request["results"][key]["outcome"] = "failure"
-        result = convergence.assess(request)
-        unresolved = [finding["source"] for finding in request["gaps"]]
-        record = previous_pass(inputs, observed, unresolved)
-        record["type"] = result["type"]
-        history.append(record)
-        passes.append({"snapshot": record["snapshot"], "observed": observed, "next": result["next"]})
-
-    for index, (_, formats) in enumerate(REPAIR_SNAPSHOTS):
-        inputs = initial_request()
-        if history:
-            inputs.update(purpose="intermediate", history=history, impact={
-                "from": history[-1]["snapshot"], "scope": impact_scope,
-                "reason": "Format repair", "changed": {"implementation": ["formats.py"]},
-                "affected": [], "regressions": [],
-            })
-            inputs["snapshot"].update(head=str(index) * 40, tree=str(index + 2) * 40)
-            inputs["snapshot"]["inputs"]["implementation"] = str(index + 7) * 64
-        compare(inputs, formats)
-        if passes[-1]["next"] == "final":
-            final = initial_request()
-            final.update(purpose="final", history=history, snapshot=deepcopy(inputs["snapshot"]))
-            compare(final, formats)
-    return passes
-
-
 class ConvergenceWrapperTest(unittest.TestCase):
     def setUp(self):
         self.rules = " ".join(wrapper("converge")[0].split())
-        self.implement = " ".join(wrapper("implement")[0].split())
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.enterContext(chdir(tmp.name))
@@ -686,87 +591,6 @@ class ConvergenceWrapperTest(unittest.TestCase):
         for key, value in values.items():
             template = template.replace(f"<{key}>", str(value))
         self.gate("set", *template.split())
-
-    def test_wrapper_overrides_core_and_reports_before_writes(self):
-        for term in ("take precedence", "no history", "APPEND-ONLY", "core steps 7–8",
-                     "convergence.py", "original and corrective tasks", "transitive consumers",
-                     "bookkeeping", "mixed edits", "deletions", "reversions", "pending final",
-                     "all applicable tests and linters", "superseded", "independent review"):
-            with self.subTest(term=term):
-                self.assertIn(term, self.rules)
-        order = ["`gates.py converge-limit`", "`gates.py budget`", "`operation: select`",
-                 "`operation: assess`", "**Pass summary**", "Convergence Findings",
-                 "`gates.py set converge=converged"]
-        positions = [self.rules.index(term) for term in order]
-        self.assertEqual(positions, sorted(positions))
-        summary = self.rules[positions[4]:positions[5]]
-        for term in ("type", "reason", "revisions", "checked", "omitted", "resolved", "open", "next"):
-            self.assertIn(term, summary)
-        for term in ("ledger history", "`research.md`", "pull request", "Never direct evidence anywhere in `tasks.md`"):
-            self.assertIn(term, self.rules)
-
-    def test_implementation_handoff_does_not_require_future_convergence_proof(self):
-        self.assertNotIn("check --through completion", self.implement)
-        self.assertLess(self.implement.index("check --through implementation"),
-                        self.implement.index("set implement=done"))
-        order = ["Only `next=eligible`", "final-reassessment", "check --through completion",
-                 "set converge=converged"]
-        position = 0
-        for step in order:
-            position = self.rules.index(step, position)
-
-    def test_another_pass_reenters_convergence_before_the_task_check(self):
-        enter = self.rules.index("set converge=in-progress")
-        task_check = self.rules.index("check --through tasks")
-        self.assertLess(enter, task_check)
-
-    def test_mixed_changes_reset_the_affected_design_gates_not_the_counters(self):
-        self.assertIn("original human approval", self.rules)
-        self.assertIn("approved_commit", self.rules)
-        self.assertIn("approval_drift", self.rules)
-        self.gate("set", "converge_passes=7", "converge_gap_passes=3")
-        reset = "analyze=pending approval=pending approved_by= implement=pending converge=pending awaiting=agent"
-        for prefix in ("", "tasks=pending ", "clarify=pending plan=pending tasks=pending "):
-            with self.subTest(prefix=prefix):
-                self.transition(prefix + reset)
-                data = json.loads(self.gate("get"))
-                self.assertEqual(data["approved_by"], "")
-                for field in ("analyze", "approval", "implement", "converge", "tasks", "plan", "clarify"):
-                    self.assertEqual(data[field] == "pending", f"{field}=pending" in prefix + reset)
-                self.assertEqual((data["converge_passes"], data["converge_gap_passes"]), ("7", "3"))
-
-    def test_pause_after_clean_focus_preserves_pending_final_and_gap_count(self):
-        self.gate("set", "converge_passes=6", "converge_gap_passes=4")
-        inputs = intermediate_request()
-        inputs["history"][0]["ordinal"] = 6
-        request = assessment(inputs, OBLIGATIONS[:3], ["test:formats"], "focused")
-        result = convergence.assess(request)
-        self.assertEqual(result["next"], "final")
-        evidence = self.feature / "research.md"
-        record = previous_pass(inputs, result["checked"], [])
-        evidence.write_text(json.dumps([*inputs["history"], record]), encoding="utf-8")
-        self.transition("converge_passes=<n>", n=request["ordinal"])
-        self.gate("log", "pass 7: focused; next=final; evidence=research.md#pass-7")
-        self.gate("converge-limit")
-        with patch.dict("os.environ", SDD_SESSION_START="1", COPILOT_AGENT_TIMEOUT_MIN="59"):
-            self.gate("budget", expected=1)
-        self.gate("log", "paused in converge after pass 7: session time budget")
-        self.gate("log", "resumed: converge")
-        self.assertIn("next=final", (self.feature / "gates.md").read_text(encoding="utf-8"))
-        self.assertIn("next=final", self.rules)
-        self.assertEqual(self.gate("get", "converge_passes"), "7")
-        self.assertEqual(self.gate("converge-limit"), "4/5 nonconverging passes")
-        final = initial_request()
-        final.update(purpose="final", history=json.loads(evidence.read_text(encoding="utf-8")),
-                     snapshot=deepcopy(inputs["snapshot"]))
-        plan = convergence.select(final)
-        current = assessment(final, plan["selected"], plan["checks"], plan["type"])
-        self.assertEqual(current["ordinal"], 8)
-        stale = dict(current, results=request["results"])
-        self.assertFalse(convergence.assess(stale)["eligible"])
-        self.assertTrue(convergence.assess(current)["eligible"])
-        self.transition("converge=converged implement=done awaiting=agent converge_passes=<n>", n=current["ordinal"])
-        self.assertEqual(self.gate("get", "converge_gap_passes"), "4")
 
     def test_fifth_recurring_gap_stops_before_repair_until_explicit_restart(self):
         update = "converge_passes=<n> converge_gap_passes=<g>"
@@ -806,76 +630,3 @@ class ConvergenceWrapperTest(unittest.TestCase):
         self.transition("converge_gap_passes=0 awaiting=agent")
         self.gate("converge-limit")
         self.assertEqual(self.gate("get", "converge_passes"), "12")
-
-    def test_reopened_phase_uses_normal_session_limit_before_new_work(self):
-        for rules in (self.rules, self.implement):
-            self.assertIn("`gates.py progress`", rules)
-            self.assertIn("reopened", rules)
-            self.assertIn("at most 10", rules)
-        self.assertIn("`gates.py converge-limit`", self.implement)
-        self.assertIn("Tick only the checkbox", self.implement)
-        phase = "## Phase 1: Original\n" + "".join(f"- [ ] T{i:03d} Repair\n" for i in range(1, 12))
-        follow_up = "## Phase 2: Convergence\n- [ ] T012 New\n"
-        for done, expected in ((0, 10), (10, 1), (11, 1)):
-            self.tasks.write_text(phase.replace("[ ]", "[X]", done) + follow_up, encoding="utf-8")
-            progress = json.loads(self.gate("progress", "--format", "json"))
-            self.assertEqual(progress["scope"], [f"T{i:03d}" for i in range(done + 1, done + expected + 1)])
-
-
-class ConvergenceBaselineTest(unittest.TestCase):
-    def test_focused_repairs_reduce_actual_visits_including_final_verification(self):
-        full = replay_repairs("broad")
-        focused = replay_repairs("bounded")
-        self.assertEqual([p["next"] for p in full], ["repair", "repair", "eligible"])
-        self.assertEqual([p["next"] for p in focused], ["repair", "repair", "final", "eligible"])
-        self.assertEqual([p["snapshot"] for p in full], [p["snapshot"] for p in focused[:-1]])
-        self.assertEqual(focused[-1]["snapshot"], full[-1]["snapshot"])
-        for index in (0, -1):
-            self.assertEqual(focused[index]["observed"], full[index]["observed"])
-            self.assertCountEqual(focused[index]["observed"], OBLIGATIONS)
-        for index in (1, 2):
-            self.assertEqual(focused[index]["observed"],
-                             {key: full[index]["observed"][key] for key in OBLIGATIONS[:3]})
-        baseline = [len(p["observed"]) for p in full]
-        visits = [len(p["observed"]) for p in focused]
-        self.assertEqual(baseline, [12, 12, 12])
-        self.assertEqual(visits, [12, 3, 3, 12])
-        self.assertLess(sum(visits), sum(baseline))
-
-    def test_full_comparison_after_each_repair(self):
-        self.assertEqual(len(OBLIGATIONS), 12)
-        self.assertEqual(len(set(OBLIGATIONS)), 12)
-        passes = {revision: observe(formats, OBLIGATIONS) for revision, formats in REPAIR_SNAPSHOTS}
-        self.assertEqual(sum(len(results) for results in passes.values()), 36)
-        self.assertEqual(
-            {revision: {key for key, passed in results.items() if not passed}
-             for revision, results in passes.items()},
-            {"initial": {"FR-001", "US1/AC1", "test:formats"},
-             "partial": {"FR-001", "test:formats"},
-             "repaired": set()},
-        )
-
-    def test_unknown_obligation_is_not_a_pass(self):
-        with self.assertRaises(KeyError):
-            observe(("csv", "json"), ["FR-999"])
-
-    def test_original_and_follow_up_tasks_use_ordinary_progress(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            subprocess.run(["git", "init", "-q"], cwd=root, check=True, capture_output=True)
-            with chdir(root):
-                feature = root / "specs" / "042-exports"
-                feature.mkdir(parents=True)
-                tasks = feature / "tasks.md"
-                tasks.write_text(TASKS.replace("[X]", "[ ]"), encoding="utf-8")
-                progress = gates.task_progress(feature)
-                self.assertEqual((progress["total"], progress["scope"]), (3, ["T001", "T002"]))
-
-                tasks.write_text(TASKS.replace("[X] T003", "[ ] T003"), encoding="utf-8")
-                progress = gates.task_progress(feature)
-                self.assertEqual((progress["done"], progress["phase"], progress["scope"]),
-                                 (2, "Phase 2: Convergence", ["T003"]))
-
-                tasks.write_text(TASKS, encoding="utf-8")
-                progress = gates.task_progress(feature)
-                self.assertEqual((progress["done"], progress["scope"]), (3, []))

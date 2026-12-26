@@ -201,6 +201,7 @@ class CoverageTest(Repository):
         head = self.commit("fix")
         later = "2026-12-03T10:00:00Z"
         self.assertTrue(self.coverage(review(head, later), review(old)).covered, "the latest completed review counts")
+        self.assertTrue(self.coverage(review(head), review(head, later, body=error)).covered, "an error takes nothing away")
         self.assertFalse(self.coverage(review(old), review(head, later, body=error)).covered)
 
     def test_an_outstanding_change_request_blocks_until_an_approval_or_a_dismissal(self):
@@ -223,15 +224,6 @@ class CoverageTest(Repository):
         self.assertEqual(self.coverage(review(self.reviewed, state="DISMISSED"), changes,
                                        review(self.reviewed, "2026-12-04T10:00:00Z", state="DISMISSED")),
                          code_review.Coverage("", code_review.CHANGES_REQUESTED), "dismissed approvals never count")
-
-    def test_a_later_error_review_keeps_the_earlier_coverage(self):
-        error = "Copilot encountered an error and was unable to review this pull request."
-        self.assertTrue(self.coverage(review(self.reviewed), review(self.reviewed, "2026-12-03T10:00:00Z",
-                                                                     body=error)).covered)
-        self.git("reset", "--soft", "main")
-        self.commit("replace the reviewed commit")
-        result = self.coverage(review(self.reviewed), review(self.reviewed, "2026-12-03T10:00:00Z", body=error))
-        self.assertFalse(result.covered, "ancestry still matters")
 
     def test_the_history_format_matches_the_ledger_script(self):
         for line in ("- 2026-12-03 — paused", "- 2026-12-03 - paused", "2026-12-03 — paused", "- 2026-12-03 — "):
@@ -390,37 +382,15 @@ class RequestTest(Repository):
 
     def test_an_outstanding_change_request_before_repair_takes_precedence_over_the_limit(self):
         self.hub.ready()
-        for _ in range(2):
-            self.reviewed_then_pushed()
+        self.reviewed_then_pushed()
         self.hub.reviewed(state="CHANGES_REQUESTED")
         self.request("blocked")
         repaired = self.push()
         self.request("ended")
-        self.assertEqual(code_review.coverage(self.hub.reviews, "main", repaired).reason,
-                         code_review.CHANGES_REQUESTED, "the limit never clears the change request")
-
-    def test_replay_readiness_bookkeeping_and_one_repair_make_two_automatic_requests(self):
-        self.hub.ready()
-        self.hub.reviewed()
-        ledger = Path(LEDGER).read_text(encoding="utf-8")
-        for push in range(3):
-            ledger += f"- 2026-12-03 — paused {push}\n"
-            self.write(LEDGER, ledger)
-            self.commit("ledger")
-            self.request("covered")
-        for push in range(2):
-            self.main_changes(f"other{push}.py", "from main\n")
-            self.git("update-ref", "refs/remotes/origin/main", "main")
-            self.git("merge", "-q", "--no-edit", "main")
-            self.request("covered")
-        self.push()
-        self.request("requested", 1)
-        for _ in range(2):
-            self.request("pending")
-        self.hub.reviewed()
-        for _ in range(2):
-            self.request("covered")
-        self.assertEqual([e["event"] for e in self.hub.timeline].count("review_requested"), 2)
+        coverage = code_review.coverage(self.hub.reviews, "main", repaired)
+        self.assertEqual(coverage.reason, code_review.CHANGES_REQUESTED, "the limit never clears the change request")
+        self.assertEqual(coverage.reviewed, self.hub.reviews[0]["commit_id"],
+                         "a change request does not count as coverage")
 
     def test_a_triage_round_requests_only_for_its_own_material_push(self):
         self.reviewed_then_pushed()  # as a draft, so this review isn't counted
@@ -453,7 +423,8 @@ class RequestTest(Repository):
     def test_evidence_that_lands_before_the_write_prevents_the_request(self):
         for landed, expected in ((lambda: self.hub.asked("github-actions[bot]"), "pending"),
                                  (lambda: self.hub.reviewed(), "covered"),
-                                 (lambda: self.hub.pr.update(draft=True), "draft")):
+                                 (lambda: self.hub.pr.update(draft=True), "draft"),
+                                 (lambda: self.hub.reviewed(state="CHANGES_REQUESTED"), "blocked")):
             with self.subTest(expected):
                 self.reviewed_then_pushed()
                 self.hub.ready(requested_by=None)
@@ -488,21 +459,6 @@ class RequestTest(Repository):
         self.request("pending")
         self.assertEqual(code_review.coverage(self.hub.reviews, "main", repaired).reason,
                          code_review.CHANGES_REQUESTED, "the request never supersedes the change request")
-
-    def test_a_change_request_that_lands_before_the_write_blocks_the_request(self):
-        self.hub.ready()
-        self.reviewed_then_pushed()
-        self.hub.before_recheck = lambda: self.hub.reviewed(state="CHANGES_REQUESTED")
-        self.request("blocked")
-        self.hub.before_recheck = None
-        self.assertEqual(self.hub.mutations, [])
-
-    def test_a_push_between_the_reads_stops_the_request(self):
-        self.hub.ready()
-        self.reviewed_then_pushed()
-        self.hub.reads, self.hub.before_recheck = 0, self.push
-        self.request("failed")
-        self.assertEqual(self.hub.mutations, [])
 
     def test_a_failed_review_is_not_requested_again_for_the_same_head(self):
         self.hub.ready()

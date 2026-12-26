@@ -745,7 +745,7 @@ def _unique_object(pairs):
 
 def main():
     try:
-        data = json.load(sys.stdin, object_pairs_hook=_unique_object)
+        data = json.load(sys.stdin.buffer, object_pairs_hook=_unique_object)
         view = reconcile(data)
     except (ValueError, RecursionError) as exc:
         print(f"Invalid decision records: {exc}", file=sys.stderr)

@@ -56,7 +56,7 @@ from caller_runtime.domain.ports import ContainerPort, CredentialPort, RecordCon
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
-from caller_runtime.services.admission import AdmissionError, TestAdmissionService
+from caller_runtime.services.admission import AdmissionError, RecordSource, TestAdmissionService
 from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanupVerifier
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
@@ -612,7 +612,12 @@ class ConversationRuntime:
                     transport=self._capability_transport,
                     settlement_observer=observations,
                 )
-                policy = ConversationPolicy(slot=slot, snapshot=snapshot, admission=admission)
+                policy = ConversationPolicy(
+                    slot=slot,
+                    snapshot=snapshot,
+                    admission=admission,
+                    source=RecordSource.of(permit),
+                )
                 controller = ConversationExecutor(
                     policy=policy,
                     text_adapter=text,

@@ -1105,8 +1105,8 @@ def test_lab_peaks_only_measure_accepted_pcm_and_compact_without_retaining_frame
     import shutil
     import subprocess
 
+    from management_app.components.lab_audio_js import LAB_CODE
     from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
-    from tests.lab_audio_js import LAB_CODE
 
     node = shutil.which("node")
     assert node is not None, "prepared_node_required"
@@ -1153,8 +1153,8 @@ def test_lab_cleanup_requires_matching_receipt_and_keeps_local_failure():
     import shutil
     import subprocess
 
+    from management_app.components.lab_audio_js import LAB_CODE
     from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
-    from tests.lab_audio_js import LAB_CODE
 
     node = shutil.which("node")
     assert node is not None, "prepared_node_required"
