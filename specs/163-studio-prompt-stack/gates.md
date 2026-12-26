@@ -1,13 +1,13 @@
 ---
 feature: 163-studio-prompt-stack
 issue: 163
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,6 @@ as a person's answer or approval.
 - 2026-12-26 — clarify, plan and tasks reopened before analysis: the spec did not say what happens to a text over its own limit
 - 2026-12-26 — agent decision Q5: a text over its own limit stays in the draft, counts and says so — this is how editing and publishing work today, and the issue rules out new rules
 - 2026-12-26 — clarify rescan: no questions left; plan, data model, research and tasks updated for Q5, with field citations and the missing test row
+- 2026-12-26 — analyze pass 1 at cf36610: no findings, no size limit exceeded
+- 2026-12-26 — analyze passed after 1 pass(es); waiting for approval
+- 2026-12-26 — approval requested as Q6 for the design at cf36610
