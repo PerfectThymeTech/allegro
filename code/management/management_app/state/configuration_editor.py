@@ -26,6 +26,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.models.configuration import DESCRIPTION_LIMIT
 from management_app.services import graph_view
+from management_app.services.agent_tools import choosable_actions, shown_name
 from management_app.services.configuration_validation import (
     DESCRIPTION_REQUIRED,
     description_message,
@@ -526,7 +527,11 @@ class ConfigurationEditorState(rx.State):
             {
                 **copy.deepcopy(tool),
                 "index": index,
-                "groupLabel": self._draft.reviewed.tool(tool["toolId"])["name"],
+                "groupLabel": shown_name(
+                    [*self._draft.reviewed.tools, tool], "toolId", tool["toolId"]
+                )
+                if self._draft.v2
+                else self._draft.reviewed.tool(tool["toolId"])["name"],
                 "schemaJson": json.dumps(tool["inputSchema"], indent=2),
                 "outputs": ", ".join(tool["outputAllowlist"]),
                 "connection": tool["mcpConnectionId"] or "None",
@@ -549,7 +554,13 @@ class ConfigurationEditorState(rx.State):
             {
                 **copy.deepcopy(item),
                 "index": index,
-                "groupLabel": self._draft.reviewed.connection(item["connectionId"])["name"],
+                "groupLabel": shown_name(
+                    [*self._draft.reviewed.connections, item],
+                    "connectionId",
+                    item["connectionId"],
+                )
+                if self._draft.v2
+                else self._draft.reviewed.connection(item["connectionId"])["name"],
                 "credentialOptions": list(self._draft.reviewed.credential_refs),
             }
             for index, item in enumerate(self._draft.graph["mcpConnections"])
@@ -573,12 +584,10 @@ class ConfigurationEditorState(rx.State):
                 available = tool["enabled"] and (
                     tool["mcpConnectionId"] is None or bool(connection and connection["enabled"])
                 )
-                actions = self._draft.reviewed.actions(tool["toolId"])
-                if connection is not None:
-                    declared = {
-                        item["actionName"] for item in connection["reviewedCapabilityCatalog"]
-                    }
-                    actions = [action for action in actions if action in declared]
+                if not self._draft.v2:
+                    # Raises for a tool that left the reviewed catalog.
+                    self._draft.reviewed.tool(tool["toolId"])
+                actions = choosable_actions(self._draft.reviewed, tool["toolId"], connection)
                 tools.append(
                     {
                         "id": tool["toolId"],
@@ -825,7 +834,7 @@ class ConfigurationEditorState(rx.State):
             if saved is not None:
                 body = saved._remember("studio", body)
             self._draft = EditorDraft.from_revision(
-                body, response.headers["ETag"], reviewed=services.reviewed
+                body, response.headers["ETag"], reviewed=services.reviewed, v2=services.v2
             )
             self._remember(body, response.headers["ETag"])
             self._personal = personal

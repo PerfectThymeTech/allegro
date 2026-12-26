@@ -649,7 +649,10 @@ async def compose_management(
                 )
             )
             editor = EditorServices(
-                api=api, guard=ReflexEventGuard(identity=identity), reviewed=resolved.reviewed
+                api=api,
+                guard=ReflexEventGuard(identity=identity),
+                reviewed=resolved.reviewed,
+                v2=registry.v2,
             )
             if registry.v2:
                 api.state.overview_services = OverviewServices(

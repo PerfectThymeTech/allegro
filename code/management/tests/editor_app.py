@@ -762,7 +762,9 @@ async def fixture_login(
 
 
 app = create_app(
-    settings, editor=EditorServices(api=api, guard=guard, reviewed=reviewed), registry=registry
+    settings,
+    editor=EditorServices(api=api, guard=guard, reviewed=reviewed, v2=registry.v2),
+    registry=registry,
 )
 app.add_page(gallery, route="/gallery", title="Component gallery | Allegro")
 

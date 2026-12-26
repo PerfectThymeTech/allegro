@@ -808,6 +808,7 @@ def test_only_the_v2_shell_serves_the_revision_history(composition_case, name, m
         "/v2/voices/{voice}/sample",
     }
     assert served & paths == (served if mounted else set())
+    assert application.api.state.editor_services.v2 is mounted
 
 
 def test_composition_rechecks_authority_at_startup(composition_case):

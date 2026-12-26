@@ -44,6 +44,8 @@ class EditorServices:
     api: FastAPI = field(repr=False)
     guard: ReflexEventGuard = field(repr=False)
     reviewed: ApprovedCapabilities = field(default_factory=ApprovedCapabilities, repr=False)
+    # Only the v2 composition sets it; without it the shared editor behaves as before (#165).
+    v2: bool = False
 
     async def request(
         self,
@@ -76,11 +78,17 @@ class EditorDraft:
     conflict: bool = False
     labels: dict[str, str] = field(default_factory=dict, repr=False)
     reviewed: ApprovedCapabilities = field(default_factory=ApprovedCapabilities, repr=False)
+    v2: bool = False
     _identity: str = field(default_factory=lambda: uuid4().hex, init=False, repr=False)
 
     @classmethod
     def from_revision(
-        cls, revision: Document, etag: str, *, reviewed: ApprovedCapabilities | None = None
+        cls,
+        revision: Document,
+        etag: str,
+        *,
+        reviewed: ApprovedCapabilities | None = None,
+        v2: bool = False,
     ) -> Self:
         graph = {
             key: copy.deepcopy(value)
@@ -95,6 +103,7 @@ class EditorDraft:
             etag,
             labels={agent["agentId"]: agent["name"] for agent in revision["agents"]},
             reviewed=reviewed if reviewed is not None else ApprovedCapabilities(),
+            v2=v2,
         )
 
     def changes(self, base: Document, *, actor: str, now: datetime) -> list[Change]:
@@ -496,7 +505,7 @@ class EditorDraft:
         }
 
     def committed(self, revision: Document, etag: str) -> None:
-        accepted = self.from_revision(revision, etag, reviewed=self.reviewed)
+        accepted = self.from_revision(revision, etag, reviewed=self.reviewed, v2=self.v2)
         self.graph, self.etag, self.labels = accepted.graph, accepted.etag, accepted.labels
         self.errors.clear()
         self.conflict = False
