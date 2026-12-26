@@ -97,7 +97,7 @@ composes another registry.
 | Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | `/status` |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
-| TEST | Test Lab `/test` | Test | `/configuration/test` |
+| TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
 | OPERATE | Releases `/releases` | None; editors only | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
@@ -591,11 +591,16 @@ The conversation stays until the next start or a mode change. A test that failed
 and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot
 within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state/test_console.py`.
 
-### Test Lab fixture lifecycle
+### Test Lab page
 
-Only the isolated editor double substitutes the [Test Lab conversation](configuration-guide.md#test-lab-conversation-local-fixture-only)
-on a copy of `V2`. Export and serving use the same copy. The shipped page,
-the plain v2 binding and the shared `LiveAudio` engine stay unchanged.
+Console v2 shows the [Test Lab conversation](configuration-guide.md#test-lab-conversation-console-v2)
+at `/test`. `_test` in `management_app/page_registry.py` binds `pages/test_lab.py`
+only when `registry.v2`; today's console keeps `pages/test_console.py`. Both pages
+share the `LiveAudio` engine, `TestConsoleState` and the same server checks. The page's own
+browser code is `components/lab_audio_js.py`. Console v2 is off in every
+environment, so no one sees this page yet. The two independent reviews in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) come before it is
+switched on.
 
 ```mermaid
 flowchart TD
@@ -615,7 +620,9 @@ flowchart TD
 One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
-bubbles and announcements say “Agent”, never an ID. A handover updates
+bubbles and announcements say “Agent”, never an ID. The page gets no names
+yet, so everyone sees “Agent” until
+[#142](https://github.com/PerfectThymeTech/allegro/issues/142). A handover updates
 **Now with** and turns an unfinished reply's earlier name neutral, without a
 handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
@@ -627,7 +634,7 @@ Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements
 and unfinished words. A cached return reloads rather than resuming. A failed
 test keeps its recovery notice, not a reusable conversation. See the
-[fixture checks and rollback](testing.md#test-lab-verification).
+[checks and rollback](testing.md#test-lab-verification).
 
 ## Tests
 
