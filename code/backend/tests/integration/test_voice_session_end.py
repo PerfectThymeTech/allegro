@@ -503,6 +503,60 @@ def test_a_broken_connection_or_a_restart_ends_without_a_goodbye(endpoint, cause
     assert not said(provider, GOODBYE) and not said(provider, FALLBACK_GOODBYE)
 
 
+@pytest.mark.parametrize("other", ["relay_failure", "goodbye"])
+def test_a_stop_decides_the_end_when_another_task_finishes_with_it(endpoint, monkeypatch, other):
+    # The stop fences the call, which lets the relay fail (or the goodbye finish) in the event-loop
+    # pass between the stop and the endpoint reading which tasks finished (#329).
+    from caller_runtime.api import voice
+    from caller_runtime.services.conversation import ConversationExecutor
+    from caller_runtime.services.session_end import Delivery
+
+    endpoint.controls["goodbye"] = GOODBYE
+    waiting, fenced = threading.Event(), asyncio.Event()
+
+    async def heard_at_the_stop(self, deadline):
+        waiting.set()
+        await fenced.wait()
+        return True
+
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        settle(endpoint)
+        fence = ConversationExecutor.fence
+
+        def fence_and_wake(self):
+            fence(self)
+            if fenced.is_set():
+                return
+            fenced.set()
+            if other == "relay_failure":
+                # The relay reads this event, finds the call fenced and fails.
+                provider.events.put_nowait(
+                    json.dumps({"type": "session.output_audio.delta", "delta": "AAA="})
+                )
+
+        monkeypatch.setattr(ConversationExecutor, "fence", fence_and_wake)
+        if other == "goodbye":
+            monkeypatch.setattr(Delivery, "wait", heard_at_the_stop)
+            monkeypatch.setattr(voice, "due", lambda *_args, **_options: "time_limit")
+            wait_for(waiting.is_set)
+        browser.command({"type": "stop"})
+        events = browser.until_ended()
+        assert (events[-1]["type"], events[-1]["code"]) == ("ended", "stopped"), events
+        closed = browser.closed()
+        assert (closed.code, closed.reason) == (1000, "stopped")
+    wait_for(lambda: not authority_slots(endpoint))
+    # The other task did finish with the stop: the goodbye was recorded as delivered.
+    assert [outcome(event) for event in end_events(endpoint)] == (
+        [("success", "time_limit", "delivered", "false")] if other == "goodbye" else []
+    )
+    assert not [
+        event
+        for event in endpoint.client.app.state.telemetry.events
+        if event["event"] in {"test.session.failure", "test.slot"}
+    ]
+
+
 def slot_times(*, idle, expires=600, auth=900):
     start = datetime(2026, 10, 30, tzinfo=UTC)
     return start, SimpleNamespace(

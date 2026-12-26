@@ -13,7 +13,7 @@ still reported.
 
 **Independent test**: The regression of T001.
 
-- [ ] T001 [US1] Reproduce `server-control-messages` with `code/backend/tests/integration/test_voice_session_end.py::test_a_stop_decides_the_end_when_another_task_finishes_with_it`; expected failure: the last message is `error` or `ended` with `time_limit` instead of `ended` with `stopped`; fix task T002
+- [X] T001 [US1] Reproduce `server-control-messages` with `code/backend/tests/integration/test_voice_session_end.py::test_a_stop_decides_the_end_when_another_task_finishes_with_it`; expected failure: the last message is `error` or `ended` with `time_limit` instead of `ended` with `stopped`; fix task T002
   Add one test with two cases that finish exactly when the stop fences the call: the voice service relay fails with `live_unavailable`, and the service's goodbye finishes with `time_limit` (FR-001; SC-001). Assert the last message, and that no `test.session.failure` or `test.slot` event is recorded (FR-002). Use events, not sleeps, to force the order.
   Check: `uv run --locked python -m pytest -q tests/integration/test_voice_session_end.py -k stop_decides` must fail in both cases for the stated reason, not in setup. `uv run --locked ruff check .` and `uv run --locked ruff format --check .` pass.
 - [ ] T002 [US1] Fix `server-control-messages` in `code/backend/src/caller_runtime/api/voice.py`; rerun `code/backend/tests/integration/test_voice_session_end.py::test_a_stop_decides_the_end_when_another_task_finishes_with_it`
