@@ -15,7 +15,11 @@ from management_app.components.configuration_graph import ConfigurationLeaveGuar
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
 from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu, test_agent
-from management_app.components.studio_warnings import WARNINGS_CSS, warnings_bar
+from management_app.components.studio_warnings import (
+    WARNINGS_CSS,
+    warnings_announcer,
+    warnings_bar,
+)
 from management_app.pages.community_agent import (
     NOTICE_SECONDS,
     OUTLINE_CSS,
@@ -192,6 +196,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
             if personal
             else Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
             _bar(personal=personal),
+            warnings_announcer(),
             page_content(
                 loading=cast(rx.Var[bool], Editor.loading),
                 error=rx.cond(Editor.authorized, "", Editor.error),

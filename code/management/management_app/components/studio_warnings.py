@@ -18,7 +18,7 @@ from reflex.vars.sequence import ArrayVar
 
 from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
-from management_app.state.editor_draft import EditorDraft, personal_drafts
+from management_app.state.editor_draft import EditorDraft
 from management_app.theme import var
 
 WARNINGS_CSS = f"""
@@ -203,60 +203,77 @@ def _line(row: ObjectVar[dict[str, Any]]) -> rx.Component:
 
 
 def warnings_bar() -> rx.Component:
-    """The bar; the empty live region stays in the page so that new warnings are announced."""
     return cast(
         rx.Component,
         rx.el.div(
             rx.foreach(StudioWarningState.warning_rows, _line),
-            aria_live="polite",
             class_name="studio-warnings",
             data_testid="studio-warnings",
         ),
     )
 
 
+def warnings_announcer() -> rx.Component:
+    """The text of the bar for screen readers.
+
+    The empty bar is hidden, and a hidden live region doesn't announce its first text. This one
+    is always in the page.
+    """
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.foreach(
+                StudioWarningState.warning_rows,
+                lambda row: rx.el.p(
+                    row["title"].to(str), " ", row["detail"].to(str), key=row["kind"].to(str)
+                ),
+            ),
+            aria_live="polite",
+            class_name="allegro-sr-only",
+            data_testid="studio-warnings-announcer",
+        ),
+    )
+
+
 class StudioCountState(Editor):
-    """The count in the navigation: the unsaved changes, or else the last read configuration."""
+    """The count in the navigation: the unsaved changes, or else the live revision."""
 
-    read_count: int = 0
-
-    @rx.var(cache=False)
-    def studio_count(self) -> int:
-        """On the Studio page: the loaded draft, like the warnings bar."""
-        return affected(self._draft.graph) if self.authorized and self._draft else 0
+    live_count: int = 0
 
     @rx.var(cache=False)
-    def elsewhere_count(self) -> int:
-        """On the other pages: the draft only while it has unsaved changes."""
+    def affected_count(self) -> int:
         if self.authorized and self._draft and self.dirty:
             return affected(self._draft.graph)
-        return self.read_count
+        return self.live_count
 
     @rx.event(background=True)
     async def read(self) -> None:
-        """Read in the background; a failure only removes the number."""
+        """Read the live revision in the background; a failure only removes the number."""
         try:
             async with self:
                 services = self._services()
                 session = self.router.session
                 sid, token = session.session_id, session.client_token
-            personal = personal_drafts(services)
-            response = await services.request(
-                sid, token, "GET", path="/draft/v1" if personal else "/v2/configuration"
-            )
+            response = await services.request(sid, token, "GET", path="/v2/configuration")
             if response.status_code != 200:
                 raise ValueError("configuration_unavailable")
-            body = response.json()
-            count = affected(
-                EditorDraft.from_revision(body["graph"] if personal else body, "").graph
-            )
+            count = affected(EditorDraft.from_revision(response.json(), "").graph)
         except Exception:
             count = 0
         async with self:
-            self.read_count = count
+            self.live_count = count
 
 
 @rx.memo
 def studio_count_reader() -> rx.Component:
     """Start the read when the access gate mounts this, not on route load."""
     return cast(rx.Component, rx.fragment(on_mount=StudioCountState.read))
+
+
+def live_count_reader(page: str) -> rx.Component:
+    """Read once per visit; Agent Studio waits for its load and reads each new revision."""
+    if page != "studio":
+        return cast(rx.Component, studio_count_reader())
+    revision = cast(rx.Var[int], StudioCountState.loaded_revision)
+    loaded = (StudioCountState.loaded_revision > 0) | (StudioCountState.error != "")
+    return cast(rx.Component, rx.cond(loaded, studio_count_reader(key=revision.to(str))))

@@ -8,7 +8,7 @@ import pytest
 import reflex as rx
 from fastapi import HTTPException
 
-from management_app.components import studio_menu, studio_warnings
+from management_app.components import studio_menu
 from management_app.components.studio_menu import StudioMenuState
 from management_app.components.studio_warnings import (
     StudioCountState,
@@ -346,20 +346,18 @@ class Background:
         setattr(self.state, name, value)
 
 
-def read_count(monkeypatch, state, graph, *, status=200, personal=False, failure=None):
-    """Run the read of the live revision or, with personal drafts, of the saved draft."""
+def read_count(monkeypatch, state, graph, *, status=200, failure=None):
+    """Run the read of the live revision."""
     paths = []
 
     async def request(_sid, _token, method, *, path):
         paths.append((method, path))
         if failure is not None:
             raise failure
-        body = {"graph": graph} if personal else graph
-        return SimpleNamespace(status_code=status, json=lambda: body)
+        return SimpleNamespace(status_code=status, json=lambda: graph)
 
     services = SimpleNamespace(request=request)
     monkeypatch.setattr(ConfigurationEditorState, "_services", lambda self: services)
-    monkeypatch.setattr(studio_warnings, "personal_drafts", lambda _services: personal)
     asyncio.run(StudioCountState.read.fn(Background(state)))
     return paths
 
@@ -376,18 +374,24 @@ def test_a_community_with_several_problems_counts_once(graph_v2, problems, count
     assert affected(break_graph(graph_v2, *problems)) == count
 
 
-@pytest.mark.parametrize("personal,path", [(False, "/v2/configuration"), (True, "/draft/v1")])
-def test_unsaved_changes_win_over_the_last_read(monkeypatch, editor, graph_v2, personal, path):
-    published = break_graph(copy.deepcopy(graph_v2), "unreachable", "both")
-    state = editor(graph_v2, state=StudioCountState)
-    assert read_count(monkeypatch, state, published, personal=personal) == [("GET", path)]
-    assert (state.studio_count, state.elsewhere_count) == (0, 2)
-    state.status = "Unsaved"
-    assert (state.studio_count, state.elsewhere_count) == (0, 0)
-    state._draft.graph["communities"][0]["routingDescription"] = ""
-    assert (state.studio_count, state.elsewhere_count) == (1, 1)
+def test_the_count_is_the_live_revision_unless_there_are_unsaved_changes(
+    monkeypatch, editor, graph_v2
+):
+    live = break_graph(copy.deepcopy(graph_v2), "unreachable", "both")
+    unsaved = break_graph(copy.deepcopy(graph_v2), "missing", "unreachable", "both")
+    saved = break_graph(graph_v2, "unreachable")
+    assert (affected(live), affected(saved), affected(unsaved)) == (2, 1, 3)
+    state = editor(saved, state=StudioCountState)
+    assert read_count(monkeypatch, state, live) == [("GET", "/v2/configuration")]
+    for status in ("", "Draft saved"):
+        state.status = status
+        assert state.affected_count == 2
+    state._draft.graph = unsaved
+    for status in ("Unsaved", "Saving"):
+        state.status = status
+        assert state.affected_count == 3
     state.authorized = False
-    assert (state.studio_count, state.elsewhere_count) == (0, 2)
+    assert state.affected_count == 2
 
 
 @pytest.mark.parametrize(
@@ -395,32 +399,33 @@ def test_unsaved_changes_win_over_the_last_read(monkeypatch, editor, graph_v2, p
 )
 def test_a_failed_read_gives_no_number_and_no_error(monkeypatch, editor, graph_v2, outcome):
     state = editor(graph_v2, state=StudioCountState)
-    state.read_count = 2
+    state.live_count = 2
     broken = break_graph(copy.deepcopy(graph_v2), "unreachable")
     read_count(monkeypatch, state, **{"graph": broken} | outcome)
-    assert (state.elsewhere_count, state.error, state.status) == (0, "", "")
+    assert (state.affected_count, state.error, state.status) == (0, "", "")
 
 
 def test_the_count_is_not_read_without_the_editor_role(monkeypatch, editor, graph_v2):
     state = editor(graph_v2, state=StudioCountState)
-    state.read_count = 2
+    state.live_count = 2
 
     def refuse(_self):
         raise HTTPException(403, "permission_denied")
 
     monkeypatch.setattr(ConfigurationEditorState, "_services", refuse)
     asyncio.run(StudioCountState.read.fn(Background(state)))
-    assert (state.elsewhere_count, state.error) == (0, "")
+    assert (state.affected_count, state.error) == (0, "")
 
 
 def test_only_the_agent_studio_link_of_the_candidate_has_the_count():
     from management_app.components.frame import _shell_sidebar, _sidebar
     from management_app.page_registry import V2
 
-    for current, count in (("studio", "studio_count"), ("status", "elsewhere_count")):
+    for current in ("studio", "status"):
         rendered = str(_shell_sidebar(V2, current).render())
         (link,) = [part for part in rendered.split("CallerNavLink") if "warningCount" in part]
-        assert 'page:"studio"' in link and count in link
-        # The Studio shows its draft, so only the other pages read the configuration.
-        assert ("StudioCountReader" in rendered) is (current != "studio")
+        assert 'page:"studio"' in link and "affected_count" in link
+        assert "StudioCountReader" in rendered
+        # Agent Studio reads again when it loads another revision, for example after publishing.
+        assert ("loaded_revision" in rendered) is (current == "studio")
     assert "warningCount" not in str(_sidebar("configuration").render())

@@ -293,15 +293,70 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
     expect(inspector(studio).get_by_label("Name", exact=True)).to_have_value("Billing")
 
     bar = studio.get_by_test_id("studio-warnings")
+    announcer = studio.get_by_test_id("studio-warnings-announcer")
+    expect(announcer).to_have_text("1 community can't be reached. No handover leads to beta.")
     tab_to(studio, bar.get_by_role("button", name="Add handover from Routing to beta", exact=True))
     keys.press("Enter")
     expect(bar).to_be_hidden()
     expect(studio.locator(".studio-canvas")).to_be_focused()
+    # The bar is hidden while it is empty; the live region must stay to announce the next warning.
+    expect(announcer).to_have_text("")
+    assert "aria-live" in announcer.evaluate("element => element.outerHTML")
+    assert announcer.evaluate("element => element.checkVisibility()")
     expect(count).to_have_accessible_name("Agent Studio")
     tab_to(studio, studio.get_by_test_id("nav-status"), "Shift+Tab")
     keys.press("Enter")
     studio.wait_for_url(re.compile("/status/?$"))
     expect(count).to_have_accessible_name("Agent Studio")
+
+
+def test_the_count_follows_the_live_revision_after_publishing(studio: Page):
+    count = studio.get_by_test_id("nav-studio")
+    expect(count).to_have_accessible_name("Agent Studio, 1 community with warnings")
+    show_outline(studio)
+    outline(studio, "gamma (Custom)").click()
+    settings = inspector(studio).get_by_test_id("community-settings")
+    enabled = settings.get_by_label("Enabled", exact=True)
+    enabled.click()
+    expect(count).to_have_accessible_name("Agent Studio, 2 communities with warnings")
+    enabled.click()
+    studio.get_by_role("button", name="Add handover from Routing to beta", exact=True).click()
+    expect(count).to_have_accessible_name("Agent Studio")
+    publish(studio)
+    expect(count).to_have_accessible_name("Agent Studio")
+
+
+def test_warnings_open_the_named_community_and_a_missing_agent_has_no_action(
+    browser: Browser, studio_host
+):
+    publish_graph(studio_host, studio_graph(), EDITOR)
+    path = {"path": "/v2/configuration"}
+    with api_client(studio_host, EDITOR) as client:
+        client.get("/_test/fault", params=path | {"unrouted": True}).raise_for_status()
+    context, page = signed_in(browser, studio_host, user=EDITOR, target="/studio")
+    try:
+        page.set_viewport_size({"width": 1440, "height": 900})
+        bar = page.get_by_test_id("studio-warnings")
+        missing = bar.locator(
+            ".studio-warning", has_text="The pre-defined Routing agent is missing"
+        )
+        expect(missing).to_contain_text("This blocks publishing.")
+        expect(missing.get_by_role("button")).to_have_count(0)
+        settings = inspector(page).get_by_test_id("community-settings")
+        name = settings.get_by_label("Name", exact=True)
+        show_outline(page)
+        outline(page, "beta (Custom, Unreachable)").click()
+        settings.get_by_label("Description (required)", exact=True).fill("")
+        outline(page, "gamma (Custom)").click()
+        expect(name).to_have_value("gamma")
+        settings.get_by_label("Enabled", exact=True).click()
+        for community in ("beta", "gamma"):
+            bar.get_by_role("button", name=f"Open {community}", exact=True).click()
+            expect(name).to_have_value(community)
+    finally:
+        with api_client(studio_host, EDITOR) as client:
+            client.get("/_test/fault", params=path).raise_for_status()
+        context.close()
 
 
 def test_the_drawer_offers_only_tools_without_a_selection(studio: Page):

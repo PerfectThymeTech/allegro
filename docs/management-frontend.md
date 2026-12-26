@@ -562,15 +562,18 @@ problem in the unsaved changes, and is absent without problems. It uses the rule
 
 A community without an enabled entry agent is also unreachable, but only its entry agent line names
 it. A fix calls the editor actions of the legacy page for the named communities that still have the
-problem, and changes only the draft. Changes to the bar are announced politely. When a fix removes
-its line, the focus moves to the first remaining action, or to the canvas.
+problem, and changes only the draft. A separate, visually hidden live region repeats the lines for
+screen readers. It stays in the page while the bar is empty and hidden, so that the first problem
+can be announced too. When a fix removes its line, the focus moves to the first remaining action, or
+to the canvas.
 
 The Agent Studio link in the navigation shows the **number of affected communities**, also in its
-accessible name; a community with several problems counts once. The Studio page counts its loaded
-draft. The other pages count the draft while it has unsaved changes, and otherwise the live revision
-or, with [personal drafts](#personal-draft-controls), the saved draft. For editors, each visit to
-such a page reads it once in the background (`StudioCountState`). A failed read only leaves out the
-number.
+accessible name; a community with several problems counts once. Every page, Agent Studio included, counts the
+draft while it has unsaved changes, and otherwise the live revision. A saved
+[personal draft](#personal-draft-controls) doesn't count, so the number can differ from the warnings
+bar, which always shows the loaded draft. For editors, each visit reads the live revision once in the
+background (`StudioCountState`); Agent Studio reads it after its own load and again when that
+revision changes. A failed read only leaves out the number.
 
 ## Settings Page
 

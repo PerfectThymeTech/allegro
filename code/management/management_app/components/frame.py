@@ -685,15 +685,10 @@ def _shell_sidebar(
     registry: Registry, current: str, revision: str | rx.Var[str] | None = None
 ) -> rx.Component:
     from management_app.components.profile import account_card
-    from management_app.components.studio_warnings import StudioCountState, studio_count_reader
+    from management_app.components.studio_warnings import StudioCountState, live_count_reader
 
     home = registry.pages[0]
-    links: list[rx.Component] = []
-    count = StudioCountState.elsewhere_count
-    if current == "studio":
-        count = StudioCountState.studio_count
-    else:
-        links.append(gate("has_page", studio_count_reader(), page="studio"))
+    links: list[rx.Component] = [gate("has_page", live_count_reader(current), page="studio")]
     for group, entries in groupby(registry.pages, key=lambda page: page.group):
         pages = list(entries)
         if group:
@@ -712,7 +707,7 @@ def _shell_sidebar(
                 label=page.label,
                 current=page.id == current,
                 draft_revision=revision if page.id == DRAFT_BADGE_PAGE else None,
-                warning_count=count if page.id == "studio" else None,
+                warning_count=StudioCountState.affected_count if page.id == "studio" else None,
             )
             for page in pages
         )
