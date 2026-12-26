@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -70,3 +70,6 @@ on the human's behalf.
 - 2026-12-26 — paused after T002: session time budget. Next: confirm the full management suite for T003, tick it, then converge
 - 2026-12-26 — resumed: T003, confirm its full test run, then converge. Scope reassessed: issue 147, its linked authority and the design are unchanged since 811c024e, main has nothing new and the diff holds only planned files. No gate reopens
 - 2026-12-26 — defect found in the T003 review, before T003 was ticked: when the values passed 30 seconds with no request on its way, the card said Loading for up to 5 seconds instead of Live data unavailable (FR-005, states table of data-model.md). The new browser test for it failed first with Loading, then passed after the fix in components/live_now.py; all 10 tests of the file pass. No design change
+- 2026-12-26 — T003 done: on the code of c80af32 the full management suite of ci.py test exits 0 (it prints no test count when it passes), the full backend suite passes (1929), ci.py check passes, the documentation check passes and ci.py e2e passes (6)
+- 2026-12-26 — scope reassessed before converge: issue 147, its linked authority and the design are unchanged since 811c024e. Main has nothing new. The diff holds only planned files, and the shared edits stay small. No follow-up task is needed and no gate reopens
+- 2026-12-26 — implementation complete

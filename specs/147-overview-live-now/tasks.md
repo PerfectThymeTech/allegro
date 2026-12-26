@@ -39,7 +39,7 @@ too.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py test`
   passes with the new file, and the legacy page tests and
   `tests/integration/test_live_tester_access.py` pass unchanged.
-- [ ] T003 [US2] Pass the live count to the Overview link in
+- [X] T003 [US2] Pass the live count to the Overview link in
   `management_app/components/frame.py` like the draft revision, with the 40-second limit
   (FR-004, FR-006, FR-009). `Registry.badges()` stays unchanged. Cover in
   `tests/browser/test_live_now.py` on another page: "Overview, 3 live", the 30-second
