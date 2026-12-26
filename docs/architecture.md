@@ -29,16 +29,23 @@ flowchart LR
 ## Evaluation Module
 
 The management app contains one module that stores callers, datasets and judges for testing
-agents. It has no public API or service of its own. The Datasets page calls it directly, and later
-pages will too.
+agents, and runs the text cases of datasets from a queue. It has no public API or service of its
+own. The Datasets page calls it directly, and later pages will too.
 
 ```mermaid
 flowchart LR
-    D[Datasets page] --> S[Evaluation service<br/>roles, checks, versions]
+    DP[Datasets page] --> S[Evaluation service<br/>roles, checks, versions]
     P[Later evaluation pages] -.-> S
     S --> E[Evaluation store]
     E -->|item and version in one batch| C[(evaluation-control)]
     E -->|who changed what, no content| A[(evaluation-audit)]
+    P -.-> R[Run service<br/>roles, limits, cancel]
+    R -->|reads dataset versions| E
+    R --> Q[Run store]
+    T[Background task<br/>at most three items at once] --> Q
+    Q -->|runs, items, answers| D[(evaluation-records)]
+    Q -->|start and end, no content| A
+    T -->|text turns with a signed permit| B[Public text endpoint]
 ```
 
 - Editors save and archive. Editors and testers read. Every other user is refused.
@@ -52,9 +59,29 @@ flowchart LR
   expiry yet. Readers see the name, never the ID.
 - Storage failures count as `evaluation_store` in `caller.dependency.failures`.
 
+**Runs**
+
+- Editors start and cancel. Editors and testers read. The stored items are the queue, and one
+  background task in the management app works it off: one active run, five waiting runs and 200
+  items per run.
+- At most three items run at once, as the technical callers `evaluation-1` to `evaluation-3`, so
+  people keep the other two conversation slots.
+- A full or unreachable runtime means that an item waits and tries again. If no item can start for
+  60 minutes, the run stops. An item that breaks after it started, or takes more than 10 minutes,
+  fails and isn't repeated.
+- After a restart, items that never started continue and started ones fail.
+- After a storage outage, a start that was refused can still appear in the list, where an editor
+  can cancel it.
+- After a cancel, waiting items end at once and running ones after their current turn.
+- A run belongs to the live revision it was started with. When another revision goes live, it
+  stops.
+- Runs keep the starter's name and ID, and the assistant's answers. There is no expiry yet. Logs
+  and audit records hold no conversation content.
+
 The module is off by default. Its
-[setting](configuration-guide.md#evaluation-storage) stays unset in every environment until the
-privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
+[setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both
+the privacy and security reviews in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+are recorded.
 
 ## Management Console Connection
 

@@ -135,26 +135,32 @@ results, not new hosted CI, image publication or live-environment acceptance.
 ## Evaluation Storage
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's
-[evaluation module](architecture.md#evaluation-module). `enabled` is the only valid value. Without
-the setting, the module is off and no evaluation container is opened. Any other value, even an
+[evaluation module](architecture.md#evaluation-module), including the background task for
+evaluation runs. `enabled` is the only valid value. Without the setting, the module is off, no
+evaluation container is opened and no task starts. Any other value, even an
 empty one, stops the start with `settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
-data in them. The privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
-must be recorded first. Terraform doesn't set it.
+data in them. The privacy and security reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded first. Terraform
+doesn't set it.
+
+Before turning it on, deploy a runtime version that accepts the `origin` field in
+[text permits](conversation-endpoints.md). An older runtime refuses every conversation of a run.
 
 - **Upgrade:** without the setting, the reviewed fingerprint stays the same.
 - **Turn on:** the fingerprint changes, so the new settings need their own review.
 - **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
-  together. Stored items stay unchanged and can be read again after turning it back on.
+  together. Stored items stay unchanged and can be read again after turning it back on. Items that
+  were running then fail, and waiting ones continue.
 
 ### Read and change datasets (console v2)
 
 A dataset is a named set of made-up test cases for comparing versions of Allegro. **Datasets**
 (`/datasets`) needs both the [console v2 shell](management-frontend.md#console-v2-candidate) and
 the setting above. Every environment leaves both off, and the setting stays off until the privacy
-review in #273, because the page shows who saved each version. Without the setting, the page says
-that datasets aren't set up here.
+and security reviews in #273 are recorded. The page shows who saved each version. Without the
+setting, the page says that datasets aren't set up here.
 
 Testers and editors can read:
 
