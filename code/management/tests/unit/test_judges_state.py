@@ -303,18 +303,19 @@ def test_a_rule_saves_its_gate_and_threshold_as_a_new_version(library):
 
 
 @pytest.mark.parametrize(
-    ("item_id", "change"),
+    ("item_id", "change", "reason"),
     [
-        (JUDGE_ID, {"gate": True}),
-        (HANDOVER_ID, {"gate": True, "gateThreshold": 79}),
-        (HANDOVER_ID, {"gate": True, "gateThreshold": 101}),
+        (JUDGE_ID, {"gate": True}, judges.UNCHECKED),
+        (HANDOVER_ID, {"gate": True, "gateThreshold": 79}, "Pass rate is out of range."),
+        (HANDOVER_ID, {"gate": True, "gateThreshold": 101}, "Pass rate is out of range."),
     ],
 )
-def test_the_server_refuses_a_gate_that_is_not_allowed(library, item_id, change):
+def test_the_server_refuses_a_gate_that_is_not_allowed(library, item_id, change, reason):
     page = library.page(EDITOR, link=item_id)
     page.draft.update(change)
     run(page.save())
-    assert library.version(item_id) == 1 and page.refusal and page.dirty and not page.message
+    assert library.version(item_id) == 1 and page.dirty and not page.message
+    assert page.refusal == f"Not saved. {reason}"
 
 
 NO_MODEL: dict = {"status": None}

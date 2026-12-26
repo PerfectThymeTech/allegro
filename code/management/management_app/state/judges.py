@@ -202,6 +202,8 @@ def _refusal(error: Exception, done: str = "saved") -> str:
         if error.code == "invalid" and error.problems:
             path, problem = error.problems[0]
             field = next((FIELDS[part] for part in path.split(".") if part in FIELDS), "A value")
+            if problem == "unchecked":
+                return f"{prefix} {UNCHECKED}"
             if problem == "secret":
                 return f"{prefix} {field}: this looks like a secret. Remove it."
             return f"{prefix} {field} {PROBLEMS.get(problem, 'is not valid.')}"
@@ -592,10 +594,6 @@ class JudgesState(rx.State):
         try:
             content = deepcopy(dict(self.draft))
             actor, service = _editing(_app_state(), self.router.session)
-            # The service stores any valid judge, so this rule is checked here.
-            if content["gate"] and content["type"] == "model":
-                self.refusal = f"Not saved. {UNCHECKED}"
-                return
             async with asyncio.timeout(SECONDS):
                 change = await service.save(actor, "judge", self.selected, content, self.version)
             self.version, self.saved = change.item.version, content

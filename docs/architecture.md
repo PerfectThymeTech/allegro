@@ -44,6 +44,7 @@ flowchart LR
 - Editors save and archive. Editors and testers read. Every other user is refused.
 - Each save creates a new version, and a version never changes. The 1 MB limit includes the
   version's metadata. Saves and archives from an older version are refused without changes.
+- A judge that asks a model is never stored as a release gate. Versions stored before stay readable.
 - If the audit record can't be written, the change stays and is marked as pending. The record is
   written before the item's next change. A retry only counts as written if the existing record
   matches the expected one.

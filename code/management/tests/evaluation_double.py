@@ -51,7 +51,7 @@ JUDGE: dict[str, Any] = {
     "reads": ["transcript", "case"],
     "appliesTo": "both",
     "channels": "both",
-    "gate": True,
+    "gate": False,
     "gateThreshold": 90,
     "unsureToPeople": True,
 }
