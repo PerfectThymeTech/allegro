@@ -2,14 +2,16 @@
 feature: 350-record-turn-latency
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P350-C1
 ---
 
 # Open questions: clarify round 1
 
-Three choices need a person before planning starts. Answer in one comment on
-the pull request, for example:
+All three are answered with the recommendation (A). Copilot decided them under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted them [from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/410#issuecomment-8105378543).
+The round was answered in one comment, for example:
 
 `@copilot P350-C1 Q1: yes, Q2: yes, Q3: A`
 
@@ -27,6 +29,8 @@ The questions refer to the [specification at f085845](https://github.com/Perfect
 ## Ready
 
 ## Q1: Number of turns in the totals
+
+**Answer:** A: timed and estimated turns, for voice and for text, for each bucket and for the whole period. ([source](https://github.com/PerfectThymeTech/allegro/pull/410#issuecomment-8105378543))
 
 **Question:** Should each time bucket and the whole period also say how many turns were timed, and how many of those were estimated?
 
@@ -47,6 +51,8 @@ Scope: Contents of the totals. Premises: #149 hides values under a minimum numbe
 
 ## Q2: Older conversations in a period
 
+**Answer:** A: leave older records out of the percentiles, without a count. ([source](https://github.com/PerfectThymeTech/allegro/pull/410#issuecomment-8105378543))
+
 **Question:** When a period contains conversations recorded before this change, is it enough that they add nothing to the percentiles, without a separate count of them?
 
 Why it matters: "Counts as no timing" can mean that they are left out, or that the totals say how many there were. Without a count, a week in which only half of the conversations have times looks like any other.
@@ -64,6 +70,8 @@ Depends on: none. Covers: [FR-010](https://github.com/PerfectThymeTech/allegro/b
 Scope: Older records in the totals. Premises: Recording is off in every environment; Records expire. Consequence: Decides whether readers can tell an older conversation from one without timed turns.
 
 ## Q3: Waits longer than 10 seconds
+
+**Answer:** A: at most 10 percent off up to 60 seconds. Longer waits count as 60 seconds. ([source](https://github.com/PerfectThymeTech/allegro/pull/410#issuecomment-8105378543))
 
 **Question:** How precise should the values be for turns that take longer than 10 seconds?
 

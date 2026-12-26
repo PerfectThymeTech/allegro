@@ -1,9 +1,9 @@
 ---
 feature: 350-record-turn-latency
 issue: 350
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,10 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-26 — clarify round 1: 3 question(s) posted
+- 2026-12-26 — resumed: answers to clarify round 1. Scope compared: issue 350, its linked issues and the design are unchanged; the answers and the plan guidance stay inside the issue. High-risk evidence stays
+- 2026-12-26 — spec changed by the answers to clarify round 1 (P350-C1); plan and later gates stay pending
+- 2026-12-26 — clarify Q1 to Q3: A. Copilot decided them under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted them [from the account of @marvinbuss](https://github.com/PerfectThymeTech/allegro/pull/410#issuecomment-8105378543); they aren't his personal decisions
+- 2026-12-26 — clarify round 1: 3 answered, 0 deferred
+- 2026-12-26 — agent decision Q4 (FR-010): in a text conversation from before this change, only the turns after it count — the issue leaves out older times, and those turns were never stored
+- 2026-12-26 — agent decision Q5 (FR-005): the summary takes at most 1 KiB of the room for single events — the fixed part of a record can already fill its own reserve, and the 32 KiB limit must hold
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
