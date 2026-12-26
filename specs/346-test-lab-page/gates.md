@@ -2,11 +2,11 @@
 feature: 346-test-lab-page
 issue: 346
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -58,3 +58,6 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 3 at 0c80ee6a: 1 finding(s) posted as questions (F1, HIGH, as Q4 in P346-2)
 - 2026-12-26 — scope recheck: issue #346 unchanged; #299 comment 7907602708 asks for a stricter recording check before activation, now named in the spec; standard track kept
 - 2026-12-26 — analyze round 3: Q4 A by @marvinbuss (P346-2, comment 8083949397): keep today's recording rule; spec changed, so clarify and later gates reopened
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan after Q4 found no remaining questions
+- 2026-12-26 — plan updated: Q4 settled, #299 recording check and threats named
+- 2026-12-26 — tasks rechecked against the updated spec and plan; T001 to T004 unchanged
