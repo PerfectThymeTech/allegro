@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-26
 ---
 
@@ -105,3 +105,4 @@ on the human's behalf.
 - 2026-12-26 — merged fd6d57d (#377 and #348) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8095952314: the Console v2 page lists and guides keep both Test Lab and Datasets; spec, plan and tasks are unchanged and no gate reopens
 - 2026-12-26 — review round 3: 0 applied, 0 rejected, 3 escalated; no maintainer decisions after the two-batch limit. Open: shared Overview authorization scope, draft recovery after a confirmed conflict and failed refresh, and attribution of identical concurrent saves. No product changes.
 - 2026-12-26 — merged main at 2d3ae5f (#359) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8097755474: the architecture guide keeps the queue of runs and the Datasets page, with separate node names in the diagram, and the Datasets guide names both reviews of #273; spec, plan and tasks are unchanged and no gate reopens
+- 2026-12-26 — review round 4: 0 applied, 2 rejected, 1 escalated; maintainer retained the existing conflict recovery and identical-content outcome rules (threads 5061418516 and 5061418520). The requested private-to-shared Overview authorization rename (thread 5061418509) exceeds the approved module boundary; git merge-file on the requested three substitutions found one signature conflict with each of #367 and #365 in both merge directions (bool vs None). No product changes.
