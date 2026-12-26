@@ -193,6 +193,20 @@ class ContainerDouble(SyntheticPartition):
         self.batches.append(copy.deepcopy(batch_operations))
         return responses
 
+    async def query_items(self, *, query, parameters, partition_key, max_item_count):
+        """Answer the one listing query, projected like Cosmos DB answers it."""
+        assert partition_key == "default" and query.startswith("SELECT TOP @limit c.id, ")
+        assert " ORDER BY c.revisionNumber DESC" in query
+        assert '(SELECT VALUE {"agentId": a.agentId, "name": a.name} FROM a IN c.agents)' in query
+        assert {"name": "@limit", "value": max_item_count} in parameters
+        async for row in super().query_items(
+            query=query,
+            parameters=parameters,
+            partition_key=partition_key,
+            max_item_count=max_item_count,
+        ):
+            yield row
+
 
 def test_synthetic_initialization_seed_and_marker_loss(validator, configuration_graph):
     from management_app.adapters.configuration_repository import (
@@ -260,6 +274,31 @@ def test_conditional_initialization_is_idempotent_and_detached(
         first[0]["agents"][0]["prompt"] = "Changed caller-owned copy"
         latest = await store.read_active()
         assert latest[0]["agents"][0]["prompt"] == "Synthetic approved prompt"
+
+    asyncio.run(scenario())
+
+
+def test_earlier_revisions_are_listed_newest_first_without_their_content(
+    repository, configuration_graph
+) -> None:
+    store, container = repository
+
+    async def scenario():
+        latest, etag = await store.initialize(configuration_graph, actor_id="bootstrap")
+        ids = [latest["id"]]
+        for _ in range(3):
+            latest, etag = await store.publish(
+                configuration_graph, if_match=etag, actor_id="manager", actor_name="Manager"
+            )
+            ids.append(latest["id"])
+        rows = await store.list_revisions(before=4, limit=2, exclude=ids[1])
+        assert [row["id"] for row in rows] == [ids[2], ids[0]]
+        assert rows[0]["publication"]["publishedByName"] == "Manager"
+        assert "Synthetic approved prompt" not in str(rows)
+        if container is not None:
+            container.query_items = None
+            with pytest.raises(RuntimeError, match="^configuration_store_unavailable$"):
+                await store.list_revisions(before=4, limit=2)
 
     asyncio.run(scenario())
 

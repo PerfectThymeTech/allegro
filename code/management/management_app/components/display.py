@@ -477,26 +477,34 @@ def list_row(
 
 
 def selectable_row(
-    symbol: IconName,
+    symbol: IconName | rx.Component,
     title: Text,
-    detail: Text,
+    detail: Text | rx.Component,
     *,
     key: Text,
     selected: Text | None,
     on_select: Callable[[Text], Any],
     tone: TileTone = "neutral",
+    auto_focus: bool | rx.Var[bool] = False,
 ) -> rx.Component:
-    """One native Tab stop per row. Only the owner changes the selected key."""
+    """One native Tab stop per row. Only the owner changes the selected key.
+
+    Pass a component instead of an icon name for another leading mark, such as a number. A row
+    with `auto_focus` takes the focus when it first appears, for rows that the user asked for.
+    """
     pressed = selected is not None and key == selected
+    own_mark = isinstance(symbol, rx.Component)
     button = rx.el.button(
-        icon_tile(symbol, tone=tone),
+        symbol if isinstance(symbol, rx.Component) else icon_tile(symbol, tone=tone),
         _row_text(title, detail),
         rx.cond(pressed, icon("i-check", size=14)),
         type="button",
         aria_pressed=pressed,
         on_click=on_select(key),
+        auto_focus=auto_focus,
         style={
             **_ROW_BUTTON,
+            **({"grid_template_columns": "auto minmax(0, 1fr) auto"} if own_mark else {}),
             "color": var("fg"),
             "border": f"1px solid {var('surface')}",
             '&[aria-pressed="true"]': {

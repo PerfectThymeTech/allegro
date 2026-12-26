@@ -9,9 +9,7 @@ with a fixed code and, for validation, issues that carry only a field path and r
 import asyncio
 import json
 import re
-from datetime import UTC, datetime
 from typing import Any, Protocol
-from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from starlette.responses import JSONResponse
@@ -23,7 +21,7 @@ from management_app.adapters.configuration_repository import (
     graph_document,
     verified_revision,
 )
-from management_app.api.problems import problem_response
+from management_app.api.problems import problem_response, record_denial
 from management_app.models.configuration import (
     AGENT_ADDITIONS,
     AGENT_HANDOVER_FIELDS,
@@ -179,23 +177,6 @@ def create_router(
         raise ValueError("configuration_ports_required")
     router = APIRouter()
 
-    async def denial(correlation: str, actor: str | None, deadline: float) -> None:
-        try:
-            record = AuditRecord(
-                id="audit-" + uuid4().hex,
-                timestamp=datetime.now(UTC),
-                action="authorization.check",
-                outcome="denied",
-                actor_ref=actor or "anonymous",
-                revision_id=None,
-                correlation_id=correlation,
-                reason_code="permission_denied",
-            )
-            async with asyncio.timeout_at(min(deadline, asyncio.get_running_loop().time() + 2)):
-                await audit.record(record)
-        except Exception:
-            return
-
     @router.get("/v2/configuration")
     async def read(request: Request) -> JSONResponse:
         deadline = asyncio.get_running_loop().time() + 10
@@ -219,7 +200,7 @@ def create_router(
                 return revision_response(current, correlation, editor=editor)
         except HTTPException as error:
             if error.status_code in (401, 403):
-                await denial(correlation, actor, deadline)
+                await record_denial(audit, correlation, actor, deadline)
             return problem(
                 error.status_code if error.status_code in ERROR_CODES else 503, correlation
             )
@@ -273,7 +254,7 @@ def create_router(
             return problem(status, correlation, error.issues)
         except HTTPException as error:
             if error.status_code in (401, 403):
-                await denial(correlation, actor, deadline)
+                await record_denial(audit, correlation, actor, deadline)
             return problem(
                 error.status_code if error.status_code in ERROR_CODES else 503, correlation
             )

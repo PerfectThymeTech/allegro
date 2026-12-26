@@ -347,7 +347,8 @@ Text submission is not part of the voice protocol. Any failure sends one `error`
 normal end sends `ended` (`cleanupStatus` is `complete` once the slot is released) and closes
 with code 1000. Its `code` says why: `stopped` (the tester stopped), or `inactivity`,
 `time_limit` or `ended_by_server` when the service ended the call after a goodbye (see
-[Server-side end](#server-side-end)). Dispose of session audio, transcripts and provider
+[Server-side end](#server-side-end)). A handled `stop` always gives `stopped`, even if something
+else ends or fails at the same moment. Dispose of session audio, transcripts and provider
 bodies on close. Only [explicitly requested test audio](#test-recordings-v1) can survive
 as a separate recording. It does not persist voice history or resume a session.
 

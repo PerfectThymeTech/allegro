@@ -169,6 +169,13 @@ def _channels(registry: Registry) -> Binding:
     return settings_content, SettingsState.load
 
 
+def _releases(registry: Registry) -> Binding:
+    from management_app.pages.releases import releases_content
+    from management_app.state.releases import ReleasesState
+
+    return releases_content, ReleasesState.load
+
+
 def _test(registry: Registry) -> Binding:
     from management_app.pages.test_console import test_console_content
     from management_app.state.test_console import TestConsoleState
@@ -232,6 +239,16 @@ V2 = Registry(
             description="Run text and voice tests against the published configuration.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "releases",
+            "/releases",
+            "Releases",
+            "OPERATE",
+            "i-release",
+            "editor",
+            bind=_releases,
+            description="See what is live, what came before and what changed.",
         ),
         Page(
             "status",

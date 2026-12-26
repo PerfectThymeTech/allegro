@@ -115,6 +115,10 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         expect(action).to_have_count(0)
         page.goto(review_host["ui"] + "/channels")
         expect(page.get_by_label("Idle timeout (seconds)", exact=True)).to_have_value(str(value))
+        page.goto(review_host["ui"] + "/releases")
+        live = page.get_by_role("list", name="Revisions", exact=True).get_by_role("button").first
+        expect(live).to_contain_text(f"R{number + 1}")
+        expect(live).to_contain_text("Live now")
     finally:
         context.close()
         other.close()

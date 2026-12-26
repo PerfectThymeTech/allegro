@@ -142,7 +142,7 @@ def compiled(root: Path, registry: Registry) -> Path:
         "configuration/communities/[community_id]",
     ]
     if registry.v2:
-        routes.extend(("studio", "channels"))
+        routes.extend(("studio", "channels", "releases"))
     (root / "routes.json").write_text(json.dumps(routes))
     (root / "reflex.json").write_text("{}")
     return script
