@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -91,3 +91,4 @@ on the human's behalf.
 - 2026-12-26 — decided by @marvinbuss personally (https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8088024501): every editor may read other editors' drafts and see the author's sign-in name, replacing his owner-only choice for #129; the independent identity/security and privacy reviews happen in #298 before activation. Not covered: merging, activating drafts, switching v2 on
 - 2026-12-26 — Q8 to Q16 stay agent decisions by Copilot: @marvinbuss approved the design that contains them, but they were not put to him one by one
 - 2026-12-26 — scope compared on resume: issue #154 (unchanged), approved design 7675677 (unchanged) and the merge of main (#320 Channels page, #182 conversation records). Impacts unchanged (high-risk). The Channels page has draft editing too, so FR-003's Save draft note is checked there in T006
+- 2026-12-26 — implement session: T001–T001 (Phase 1: Foundation — who and which draft)
