@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,9 @@ on the human's behalf.
 - 2026-12-26 — T003 evidence: 18 script tests failed without the script (file not found) and pass with it, no network; the seven sentences match plan.md; four deliberate faults (no length limit, cut-off clip accepted, non-atomic write, any host accepted) each failed a test. No clip created and nothing run against Azure
 - 2026-12-26 — T003 checks: ci.py check passed (1941 passed, 9 skipped) and the secret scan passed; main had nothing new to merge
 - 2026-12-26 — paused after T003: Phase 2 done
+- 2026-12-26 — resumed: T004; scope compared with issue 152, the approved design at a99f2b5, main (nothing new) and the branch diff: unchanged, standard evidence
+- 2026-12-26 — implement session: T004 (Phase 3: Final check)
+- 2026-12-26 — T004 evidence: cards compared with the image in issue 152 in dark and light at 1920, 1280 and 360 px, in the ready, playing, failed and no-clip states: button, name, chip, description and outline match, no overflow or sideways scrolling; channels.py needed no fix. The check mark, the grid and the side columns come from main
+- 2026-12-26 — T004 checks: main had nothing new to merge; quickstart 1 (64 passed), 2 (24 passed), 3 (18 passed) and ci.py check (1941 passed, 9 skipped) pass
+- 2026-12-26 — scope compared after the last task with issue 152, the approved design at a99f2b5 and the final diff: unchanged, standard evidence
+- 2026-12-26 — implementation complete

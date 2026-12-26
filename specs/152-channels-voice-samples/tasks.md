@@ -19,7 +19,7 @@ never here.
 
 ## Phase 3: Final check
 
-- [ ] T004 Compare the cards with the image in #152 in a browser in both themes and at 360 px, and fix what differs in `code/management/management_app/pages/channels.py` (FR-006). Merge `main` and run every check again.
+- [X] T004 Compare the cards with the image in #152 in a browser in both themes and at 360 px, and fix what differs in `code/management/management_app/pages/channels.py` (FR-006). Merge `main` and run every check again.
   Check: `ci.py check` (quickstart 4) and the tests of quickstart 1 to 3 pass.
 
 ## Dependencies
