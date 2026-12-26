@@ -87,7 +87,7 @@ and page modules. US1 alone is already useful.
 
 ## Phase 4: Convergence
 
-- [ ] T006 Add the `conversations.read` event with its fields to the table of *Frontend and
+- [X] T006 Add the `conversations.read` event with its fields to the table of *Frontend and
   Status Events* in `docs/runbooks/monitoring.md` and say when to read it, per Constitution
   VII (missing). Check: `ci.py check` passes and the fields match
   `management_app/observability.py`. Record the result in the ledger history.

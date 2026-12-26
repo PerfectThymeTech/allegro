@@ -146,6 +146,7 @@ prompt, setting value, host or token can reach the log. Failures are logged at `
 | `auth.sign_in` | Management | `outcome`, `reason` (`none`, `invalid_response`, `unavailable`, `capacity`) | Sign-in failures rise: `invalid_response` points at the identity provider answer, `capacity` at the session store |
 | `auth.session_extend` | Management | `outcome` | "Stay signed in" fails: the session or the sign-in token ended |
 | `configuration.rule_refused` | Management | `outcome` (`refused`), `rule`, `item_kind` | Editors hit a graph rule repeatedly: the rule name shows which one |
+| `conversations.read` | Management | `outcome` (`success`, `failure`), `duration_ms`, `rows` (only when a read of rows succeeds), `filters` (names of `channel`, `outcome`, `community`, `revision`, `agent`, `tool`, `id`, `time`, never their values) | Users report "Conversations unavailable", a missing number or a slow Conversations page: `failure` means the page could not read the records |
 | `status.check` | Management | `outcome`, `text`, `voice` (`reachable`, `unreachable`, `unknown`) | The Status page shows the runtime or a model unreachable |
 | `status.probe` | Runtime | `outcome`, `measurement` (`text_probe_seconds` or `voice_probe_seconds`), `value` | A model is unreachable: a failure means the token or the TLS connection to the model host did not succeed within 2 seconds |
 

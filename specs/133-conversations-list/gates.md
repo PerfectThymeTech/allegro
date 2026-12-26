@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -84,3 +84,8 @@ on the human's behalf.
 - 2026-12-26 — T002 repaired: docs/security.md now names communities, published tools and revision numbers among what testers newly see, and what stays closed, compared with plan Access change and the options in state/conversations.py. The page, frame and tester access tests pass (63), ci.py quick passes, and ci.py check passes with 1941 passed and 9 skipped. Scope compared with the issue, the design approved at af9d035 and the full diff: unchanged.
 - 2026-12-26 — test results after pass 1, not a pass: the management half of ci.py test passes with the browser tests on the code from before the T001 repair, which clears the 11 failures of the earlier direct run. The backend half had 1928 passed and 1 failed, a latency comparison in tests/load/test_record_capacity.py while other suites ran beside it; that file passes alone with 19 tests, and this branch changes nothing in the backend. CodeQL timed out in this session, so the T001 repair has no local CodeQL result.
 - 2026-12-26 — paused after T002: Phase 1 done. Next are T006 and the full converge pass 2, with ci.py check and ci.py test on one committed tree and nothing beside the backend suite.
+- 2026-12-26 — resumed: T006, then converge pass 2. Scope reassessed: the issue text, the design approved at af9d035 and the full diff against main at 38435e8 agree and are unchanged; main has not moved.
+- 2026-12-26 — implement session: T006–T006 (Phase 4: Convergence)
+- 2026-12-26 — T006 done: the monitoring runbook lists conversations.read in one entry, with outcome, duration_ms, rows and filters compared with management_app/observability.py and the calls in state/conversations.py. ci.py check passes with 1941 passed and 9 skipped.
+- 2026-12-26 — scope reassessed with all six tasks done: the issue, the design approved at af9d035 and the full diff against main at 38435e8 agree. T006 adds documentation only.
+- 2026-12-26 — implementation complete
