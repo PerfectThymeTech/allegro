@@ -6,6 +6,22 @@
 The [2026-12-20 delta](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-7890677662)
 changes the delivery checkpoint, not the enabled contract or thresholds.
 
+## Scope evidence
+
+Evidence: {"track": "high-risk", "reason": "intentChanged, interface, data, access, security, privacy, breaking", "required": ["spec", "ledger", "scope", "expected outcome", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "contract", "compatibility", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery", "tasks", "current scope"]}
+
+Rationale: the runtime already sees every lifecycle event, so a bounded worker there can write records without delaying a caller; a separate event service, reuse of history content and synchronous writes were rejected in R1 to R7.
+
+Checks: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `ci.py test` pass on Linux and Windows, including the unchanged T065 budgets; `verify_docs.py` passes for the documents.
+
+Impact: off by default, so merging changes no stored data, access or caller behavior; when enabled it adds operational metadata, one container-scoped role, management reads and storage and monitoring cost.
+
+Rollout: merge switched off, then reconcile the actual infrastructure, deploy compatible readers, qualify with production-representative traffic, and enable each environment only after its own reviews and authorization.
+
+Success and failure checks: zero healthy drops, both latency budgets, list and aggregate read times and matching caller events count as success; sustained drops raise the alert, and store failures give a 503 on record reads while calls continue.
+
+Recovery: roll back consumers, switch recording off on the compatible runtime, drain writes and keep data, expiry, grants and resources, as the [runbook](../../docs/runbooks/conversation-records.md#roll-back-or-restore) describes.
+
 ## Summary
 
 The runtime owns recording and querying. An executor observer accepts typed
@@ -53,6 +69,12 @@ target, not permission to deploy it.
   limit, methodology and persisted format, and requalify T065 against it.
   Before first activation @marvinbuss requires production-representative
   qualification of both budgets; CI doubles do not satisfy it.
+- For T065, release each finished model run instead of leaving it to the
+  garbage collector ([R10](research.md#r10-release-finished-model-runs)).
+  In `ConversationExecutor`, clear the SDK's unused sandbox cleanup hook when
+  a completed run is dropped. Add a regression test that the run is freed
+  without a collection. Change no budget, test method, garbage collector
+  setting, stored format or SDK version.
 
 ## Technical Context
 

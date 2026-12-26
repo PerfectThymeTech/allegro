@@ -227,3 +227,32 @@ recovery tools and rollback revisions ([capacity](../../docs/capacity.md#caller-
 **Rejected.** Changing the stored format now, removing or moving the test,
 relaxing the frame budget, excluding modes or samples, and treating test
 doubles as production evidence.
+
+## R10. Release finished model runs
+
+**Decision.** Clear the Agents SDK's sandbox cleanup hook on a model run once
+that run has completed and the executor drops it. The change applies with
+recording on and off. It doesn't change what callers, records or the store see.
+
+**Evidence.** The SDK (0.26.0, `agents/sandbox/runtime.py:111-147`) gives every
+streamed run a cleanup function that refers back to the same run, even when no
+sandbox is used. That loop keeps the run, its agents and its model reply in
+memory until the garbage collector finds them. Its pauses then land inside
+measured turns.
+
+On local Linux (four CPUs, CPython 3.15.2) the unchanged T065 test ran three
+times without and three times with the change, alternating, 75 pairs each:
+
+| Measure | Without | With |
+|---|---:|---:|
+| Sides with a turn holding more than 2 ms of collector pauses | 117 of 150 | 9 of 150 |
+| Pairs above 3 ms | 10 of 75 | 4 of 75 |
+| Largest pair | 6.22 ms | 3.45 ms |
+
+This doesn't qualify T065. Only the hosted Linux and Windows runs on the exact
+revision can.
+
+**Rejected.** The SDK's public `release_agents()` doesn't break the loop and
+left the garbage unchanged. Tuning or freezing the garbage collector would
+affect the whole process and only move the pauses. Changing the budget, the
+test method or the stored format stays rejected (R9).
