@@ -4,7 +4,7 @@ issue: 147
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,4 @@ on the human's behalf.
 - 2026-12-26 — Q4: the independent security review of tester access to published names is proposed for deferral to #297; it is granted only together with the implementation approval
 - 2026-12-26 — agent decision Q5 (badge age on other pages): the badge keeps its value until its next refresh, at most 40 seconds after the last update, because a strict 30-second limit would hide it before each 30-second refresh
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
