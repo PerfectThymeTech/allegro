@@ -2,8 +2,8 @@
 
 Text and voice both go through `compose_request`, so the console's traffic is exactly what any
 other client sends: the workload token in `Authorization`, one signed start permit and an
-optional empty `settings` object. The permit for a text turn is minted on the server for that
-turn only and is never shown to the browser.
+optional `settings` object that can only ask for turn timing. The permit for a text turn is minted
+on the server for that turn only and is never shown to the browser.
 """
 
 import hashlib
@@ -52,11 +52,11 @@ def compose_request(
 ) -> BackendRequest:
     if kind not in {"text", "voice"} or not token or not signed_permit or not request_id:
         raise ValueError("invalid_backend_request")
-    # Reserved extension point: omitted or empty today. The backend rejects anything else too, but
+    # Asking for turn timing is the only setting. The backend rejects anything else too, but
     # the console never sends it, so a console bug cannot become an authority change.
-    if settings is not None and len(settings) != 0:
+    if settings and (set(settings) != {"turnTiming"} or type(settings["turnTiming"]) is not bool):
         raise ValueError("settings_not_supported")
-    extra: dict[str, Any] = {} if settings is None else {"settings": {}}
+    extra: dict[str, Any] = {} if settings is None else {"settings": dict(settings)}
     headers = {"Authorization": "Bearer " + token}
     if correlation_id is not None:
         headers["X-Correlation-ID"] = correlation_id

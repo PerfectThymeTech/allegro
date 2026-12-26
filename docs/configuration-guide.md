@@ -174,8 +174,9 @@ The pending management console cannot select a revision, agent, provider URL or 
 
 One test per stable tenant/actor applies across cookies, modes, tabs and devices; uncertain
 cleanup occupies one of five slots. Startup has the original signed ten-second deadline,
-then new accepted work has its own immutable ten seconds including queue/model/tool/transfer
-time, at most eight steps and no retries. Initial startup expiry is not a later-session timer.
+then new accepted work has its own immutable budget (20 seconds for text; for voice
+`speech_work_seconds`, 30 by default) including queue/model/tool/transfer time, at most eight
+steps and no retries. Initial startup expiry is not a later-session timer.
 Only accepted user text or verified input speech resets 120-second idle; lifetime stays 600
 seconds and earlier login/security expiry wins. Stop requires no surviving business/login
 permission and uses the separate bounded cleanup path.

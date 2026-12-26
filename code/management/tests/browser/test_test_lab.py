@@ -866,6 +866,20 @@ def test_lab_voice_deadline_ignores_blank_status_audio_and_handover(voice_clock)
     assert clip.last.locator('[aria-hidden="true"]').count() == 0
 
 
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_lab_turn_timing_shows_nothing_and_the_conversation_goes_on(voice_clock, mode):
+    page = voice_clock
+    page.evaluate("mode => { lab.mode = mode; }", mode)
+    page.evaluate("receive('turn.timing', {timing: {mode: 'speech', totalMs: 900}})")
+    assert page.locator("#test-messages").inner_text() == ""
+    assert page.evaluate("lab.terminal") is False
+    if mode == "speech":
+        page.evaluate("words('assistant', 'Next', 100, 600)")
+    else:
+        page.evaluate("receive('text.completed', {messageId: 'message-1', text: 'Next'})")
+    assert "Next" in page.locator("#test-messages").inner_text()
+
+
 @pytest.mark.parametrize("gap", [1000, 1500])
 def test_lab_late_timer_speaker_change_and_end_never_repeat(voice_clock, gap):
     page = voice_clock

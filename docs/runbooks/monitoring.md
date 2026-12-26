@@ -133,6 +133,33 @@ long GPT-Live sentences) or the runtime is overloaded. Many `budget` ends point 
 tools (compare `test.latency` `work_seconds`); many `failed` ends at the model or the
 capabilities (compare `test.work.failure`).
 
+### Turn timing
+
+Every answered, interrupted or failed turn is logged once, also when no client asked for its timing
+(feature 125, see [turn timing](../conversation-endpoints.md#turn-timing)). The events carry fixed
+words, yes/no values and durations only.
+
+| Event | Service | Outcome and reason | Fields | Meaning |
+|-------|---------|--------------------|--------|---------|
+| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
+| `test.turn_timing.dropped` | Management | none | the mode | The console received a timing event it couldn't validate and dropped it. The conversation went on |
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where Log_s has "test.turn"
+| extend entry = parse_json(Log_s)
+| where tostring(entry["event"]) == "test.turn"
+| where tostring(entry["measurement"]) == "turn_seconds"
+| summarize n = count(), p90_turn = percentile(todouble(entry["value"]), 90),
+    p90_start = percentile(todouble(entry["start_seconds"]), 90),
+    p90_agents = percentile(todouble(entry["agents_seconds"]), 90),
+    p90_answer = percentile(todouble(entry["answer_seconds"]), 90)
+    by kind = tostring(entry["kind"]), delegated = tostring(entry["delegated"]),
+    reason = tostring(entry["reason_code"])
+```
+
+`test.turn_timing.dropped` points at a runtime and a console from different versions.
+
 ## Frontend and Status Events
 
 The management frontend and the status checks add these events (feature 005). Every field and value comes

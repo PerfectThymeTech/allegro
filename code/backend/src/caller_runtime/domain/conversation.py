@@ -699,6 +699,11 @@ class WorkBudget:
             raise PermissionError("work_deadline_exceeded")
         return cls(now, deadline)
 
+    @property
+    def allowed(self) -> float:
+        """Seconds from acceptance to the deadline."""
+        return (self.work_deadline_utc - self.work_accepted_at).total_seconds()
+
     def remaining(self, now: datetime) -> float:
         now = utc(now)
         if now < self.work_accepted_at:

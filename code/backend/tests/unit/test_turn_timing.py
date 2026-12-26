@@ -1,0 +1,431 @@
+"""The turn collector: exact sums, limits, interruption and the voice service's timeline."""
+
+import json
+
+import pytest
+
+from caller_runtime.services.turn_timing import MAX_BYTES, MAX_PHASES, TurnTiming
+
+
+class Clock:
+    now = 100.0
+
+    def __call__(self):
+        return self.now
+
+    def at(self, seconds):
+        self.now = 100.0 + seconds
+
+
+@pytest.fixture
+def clock():
+    return Clock()
+
+
+def collector(clock, mode="speech"):
+    logged = []
+    timing = TurnTiming(
+        mode, log=lambda outcome, reason, **values: logged.append((outcome, reason, values))
+    )
+    timing.clock, timing.asked = clock, True
+    return timing, logged
+
+
+def words(timing, clock, start_ms, end_ms, *, arrives):
+    clock.at(arrives)
+    timing.caller_words(start_ms, end_ms, generation=1)
+
+
+def audio(timing, clock, received, sent=None):
+    clock.at(received)
+    frame = timing.audio_received()
+    clock.at(received if sent is None else sent)
+    timing.audio_sent(frame)
+
+
+def delegate(timing, clock, at, offset_ms, task="one"):
+    clock.at(at)
+    timing.delegated(task, offset_ms=offset_ms, arrived=clock(), generation=1)
+
+
+def answer(timing, clock, at, task="one"):
+    clock.at(at)
+    timing.handed_over(task)
+
+
+def main(event):
+    return [
+        (phase["kind"], phase["startMs"], phase["durationMs"])
+        for phase in event["phases"]
+        if phase["kind"] not in {"agent", "tool"}
+    ]
+
+
+def test_text_turn_adds_up_and_nests_tools_in_their_agent(clock):
+    timing, logged = collector(clock, "text")
+    timing.text_received(clock())
+    clock.at(0.1004)
+    timing.accepted("text-1")
+    clock.at(0.2006)
+    timing.step("text-1", "routing")
+    clock.at(0.4)
+    timing.reply("text-1")  # Text before a handover isn't the reply.
+    clock.at(0.5)
+    timing.step("text-1", "billing")
+    clock.at(0.9)
+    timing.tool("text-1", "invoice-lookup", clock() - 0.3, completed=False)
+    clock.at(1.0)
+    timing.step("text-1", "billing")
+    clock.at(1.3)
+    timing.reply("text-1")
+    clock.at(1.7004)
+    timing.completed("text-1")
+
+    (event,) = timing.take()
+    assert timing.take() == []
+    assert [(p["kind"], p["id"], p["startMs"], p["durationMs"]) for p in event["phases"]] == [
+        ("received", None, 0, 100),
+        ("delegated", None, 100, 101),
+        ("agent", "routing", 201, 299),
+        ("agent", "billing", 500, 800),
+        ("tool", "invoice-lookup", 600, 300),
+        ("reply", None, 1300, 400),
+    ]
+    assert [p["ok"] for p in event["phases"]] == [None, None, None, None, False, None]
+    assert event["totalMs"] == 1700
+    assert event["messageId"] == "text-1" and event["delegated"] is True
+    assert sum(p["durationMs"] for p in event["phases"] if p["kind"] != "tool") == 1700
+    assert logged == [
+        (
+            "success",
+            "completed",
+            {
+                "turn_seconds": 1.7,
+                "delegated": True,
+                "estimated": False,
+                "start_seconds": 0.201,
+                "agents_seconds": 1.099,
+                "answer_seconds": 0.4,
+            },
+        )
+    ]
+
+
+@pytest.mark.parametrize("reply_started", [False, True], ids=["before-delta", "after-delta"])
+def test_failed_text_turn_logs_only_the_phases_that_started(clock, reply_started):
+    timing, logged = collector(clock, "text")
+    timing.text_received(clock())
+    clock.at(0.1)
+    timing.accepted("text-1")
+    clock.at(0.2)
+    timing.step("text-1", "routing")
+    if reply_started:
+        clock.at(0.8)
+        timing.reply("text-1")  # The first text.delta.
+    clock.at(1.2)
+    timing.failed("text-1")
+
+    assert timing.take() == []
+    ((outcome, reason, values),) = logged
+    assert (outcome, reason) == ("failure", "failed")
+    assert values["turn_seconds"] == 1.2
+    assert values["start_seconds"] == 0.2
+    assert values["agents_seconds"] == (0.6 if reply_started else 1.0)
+    assert values["answer_seconds"] == (0.4 if reply_started else 0.0)
+
+
+def test_delegated_voice_turn_counts_from_the_voice_timeline(clock):
+    timing, _ = collector(clock)
+    # The words arrive 2 s late; the delegation has the least delay and places the timeline.
+    words(timing, clock, 1000, 2000, arrives=4.0)
+    delegate(timing, clock, 5.0, offset_ms=4500)
+    clock.at(5.1)
+    timing.step("one", "billing")
+    answer(timing, clock, 6.0)
+    audio(timing, clock, 6.4, sent=6.5)
+    (event,) = timing.take()
+    assert main(event) == [
+        ("end_of_turn", 0, 2500),
+        ("agents", 2500, 1000),
+        ("speech_starts", 3500, 500),
+    ]
+    assert event["totalMs"] == 4000 and event["estimated"] is False
+    assert [p["kind"] for p in event["phases"]] == [
+        "end_of_turn",
+        "agents",
+        "agent",
+        "speech_starts",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("spoken", "arrives"), [(None, 0), ((900, 1400), 2.0)], ids=["no-words", "stops-after"]
+)
+def test_unknown_or_late_end_of_sentence_counts_from_the_delegation(clock, spoken, arrives):
+    timing, _ = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    if spoken:
+        words(timing, clock, *spoken, arrives=arrives)
+    answer(timing, clock, 2.0)
+    audio(timing, clock, 2.5)
+    (event,) = timing.take()
+    assert main(event)[0] == ("end_of_turn", 0, 0)
+    assert event["estimated"] is True and event["totalMs"] == 1500
+
+
+@pytest.mark.parametrize("handed", [False, True])
+def test_words_after_the_delegation_interrupt_once(clock, handed):
+    timing, logged = collector(clock)
+    words(timing, clock, 0, 800, arrives=0.9)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    words(timing, clock, 900, 950, arrives=1.1)  # Began before the delegation: same turn.
+    assert timing.take() == []
+    if handed:
+        answer(timing, clock, 1.5)
+    words(timing, clock, 1600, 1900, arrives=2.0)
+    (event,) = timing.take()
+    assert event["interrupted"] is True and event["totalMs"] is None
+    assert "speech_starts" not in [p["kind"] for p in event["phases"]]
+    assert [entry[:2] for entry in logged] == [("success", "interrupted")]
+    # The old answer never answers the new words.
+    if not handed:
+        answer(timing, clock, 2.5)
+    audio(timing, clock, 3.0)
+    words(timing, clock, 3500, 3600, arrives=3.7)
+    timing.finish()
+    assert timing.take() == [] and len(logged) == 1
+
+
+def test_new_delegation_interrupts_and_old_work_is_ignored(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    delegate(timing, clock, 2.0, offset_ms=2000, task="two")
+    timing.step("one", "old-agent")
+    timing.failed("one")
+    answer(timing, clock, 3.0, task="two")
+    audio(timing, clock, 3.5)
+    first, second = timing.take()
+    assert first["interrupted"] is True and second["interrupted"] is False
+    assert not any(p["kind"] == "agent" for p in second["phases"])
+    assert [entry[1] for entry in logged] == ["interrupted", "completed"]
+
+
+def test_speech_already_playing_is_not_the_answer(clock):
+    timing, _ = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    audio(timing, clock, 1.95)
+    answer(timing, clock, 2.0)
+    audio(timing, clock, 2.05)  # The remark is still being spoken.
+    assert timing.take() == []
+    audio(timing, clock, 2.3)
+    (event,) = timing.take()
+    assert main(event)[-1] == ("speech_starts", 1000, 300)
+    # Without a pause, the first audible frame counts, but as an estimate.
+    words(timing, clock, 3000, 3100, arrives=3.2)
+    delegate(timing, clock, 3.5, offset_ms=3500, task="two")
+    audio(timing, clock, 3.95)
+    answer(timing, clock, 4.0, task="two")
+    audio(timing, clock, 4.05)
+    timing.finish()
+    (event,) = timing.take()
+    assert main(event)[-1][2] == 50 and event["estimated"] is True
+
+
+def test_undelegated_turn_ends_when_the_caller_speaks_again(clock):
+    timing, logged = collector(clock)
+    words(timing, clock, 0, 1000, arrives=1.0)
+    audio(timing, clock, 1.6, sent=1.7)
+    words(timing, clock, 1000, 1200, arrives=1.9)  # Late words of the same sentence.
+    assert timing.take() == [] and logged == []
+    words(timing, clock, 3000, 3300, arrives=3.4)
+    (event,) = timing.take()
+    assert event["delegated"] is False and event["estimated"] is False
+    assert main(event) == [("end_of_turn", 0, 400), ("speech_starts", 400, 100)]
+    assert event["totalMs"] == 500
+    assert event["limits"]["usedMs"] == event["limits"]["usedSteps"] == 0
+    # The new words had no answer, so ending the test adds nothing.
+    timing.finish()
+    assert timing.take() == [] and len(logged) == 1
+
+
+def test_undelegated_wait_is_never_negative(clock):
+    timing, _ = collector(clock)
+    words(timing, clock, 0, 1000, arrives=1.0)
+    audio(timing, clock, 1.3)
+    words(timing, clock, 1200, 1800, arrives=1.9)
+    timing.finish()
+    (event,) = timing.take()
+    assert main(event)[0] == ("end_of_turn", 0, 0)
+    assert event["estimated"] is True and event["totalMs"] == 0
+
+
+def test_remark_before_a_delegation_is_dropped_unless_words_came_between(clock):
+    timing, logged = collector(clock)
+    words(timing, clock, 0, 1000, arrives=1.0)
+    audio(timing, clock, 1.5)
+    delegate(timing, clock, 3.0, offset_ms=3000)
+    assert timing.take() == []
+    # Words spoken between the answer and the delegation make the answer its own turn.
+    words(timing, clock, 2000, 2600, arrives=3.2)
+    (spoken,) = timing.take()
+    assert spoken["delegated"] is False and spoken["totalMs"] == 500
+    answer(timing, clock, 4.0)
+    audio(timing, clock, 4.5)
+    (event,) = timing.take()
+    assert event["delegated"] is True and main(event)[0] == ("end_of_turn", 0, 400)
+    assert len(logged) == 2
+
+
+def test_new_voice_connection_starts_a_new_timeline(clock):
+    timing, _ = collector(clock)
+    words(timing, clock, 60000, 61000, arrives=61.0)
+    clock.at(62.0)
+    timing.delegated("one", offset_ms=500, arrived=clock(), generation=2)
+    answer(timing, clock, 63.0)
+    audio(timing, clock, 63.5)
+    (event,) = timing.take()
+    assert event["estimated"] is True and event["totalMs"] == 1500
+
+
+def test_first_answer_audio_on_new_voice_connection_does_not_need_a_pause(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    answer(timing, clock, 1.5)
+    audio(timing, clock, 2.0)
+    assert len(timing.take()) == 1
+
+    clock.at(2.05)
+    timing.caller_words(0, 40, generation=2)
+    clock.at(2.08)
+    timing.delegated("two", offset_ms=70, arrived=clock(), generation=2)
+    answer(timing, clock, 2.1, task="two")
+    audio(timing, clock, 2.15, sent=2.16)
+
+    (event,) = timing.take()
+    assert event["interrupted"] is False and event["estimated"] is False
+    assert main(event)[-1] == ("speech_starts", 50, 60)
+    assert [entry[:2] for entry in logged] == [("success", "completed"), ("success", "completed")]
+
+
+@pytest.mark.parametrize("handed", [False, True], ids=["work-failed", "client-left"])
+def test_failed_turn_is_logged_with_its_time_so_far_and_sends_nothing(clock, handed):
+    timing, logged = collector(clock)
+    words(timing, clock, 0, 1000, arrives=1.0)
+    delegate(timing, clock, 1.5, offset_ms=1500)
+    if handed:
+        answer(timing, clock, 2.5)
+    clock.at(3.5)
+    if not handed:
+        timing.failed("one")
+    timing.finish()
+    assert timing.take() == []
+    ((outcome, reason, values),) = logged
+    assert (outcome, reason) == ("failure", "failed")
+    assert values["turn_seconds"] == 2.5
+    assert values["start_seconds"] == 0.5
+    assert values["agents_seconds"] == (1.0 if handed else 2.0)
+    assert values["answer_seconds"] == (1.0 if handed else 0.0)
+
+
+@pytest.mark.parametrize("arrival", ["before-fallback", "late", "after-fallback"])
+def test_fallback_audio_is_not_the_answer_to_the_next_words(clock, arrival):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    clock.at(2.0)
+    timing.failed("one")
+    clock.at(2.1)
+    timing.handed_over("one", fallback=True)
+    if arrival == "before-fallback":
+        words(timing, clock, 2200, 2400, arrives=2.4)
+    audio(timing, clock, 2.5, sent=2.6)
+    if arrival != "before-fallback":
+        start, end = (2200, 2400) if arrival == "late" else (2700, 2800)
+        words(timing, clock, start, end, arrives=2.8)
+    audio(timing, clock, 3.0, sent=3.1)  # The actual undelegated answer.
+    timing.finish()
+
+    (event,) = timing.take()
+    assert event["delegated"] is False
+    expected = 200 if arrival == "after-fallback" else 600
+    assert main(event) == [
+        ("end_of_turn", 0, expected),
+        ("speech_starts", expected, 100),
+    ]
+    assert [entry[:2] for entry in logged] == [("failure", "failed"), ("success", "completed")]
+
+
+def test_fallback_audio_does_not_complete_a_new_delegation(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    clock.at(2.0)
+    timing.failed("one")
+    clock.at(2.1)
+    timing.handed_over("one", fallback=True)
+    words(timing, clock, 2200, 2400, arrives=2.4)
+    delegate(timing, clock, 2.5, offset_ms=2500, task="two")
+    answer(timing, clock, 2.7, task="two")
+    audio(timing, clock, 2.8)
+    audio(timing, clock, 2.9)
+    assert timing.take() == []
+
+    audio(timing, clock, 3.2)
+    (event,) = timing.take()
+    assert event["delegated"] is True
+    assert main(event)[-1] == ("speech_starts", 300, 500)
+    assert [entry[:2] for entry in logged] == [
+        ("failure", "failed"),
+        ("success", "completed"),
+    ]
+
+
+def test_fallback_without_a_leading_pause_does_not_hide_the_next_answer(clock):
+    timing, logged = collector(clock)
+    words(timing, clock, 0, 800, arrives=0.8)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    audio(timing, clock, 1.9)  # Wait remark.
+    clock.at(1.95)
+    timing.failed("one")
+    timing.handed_over("one", fallback=True)
+    audio(timing, clock, 2.0)
+    audio(timing, clock, 2.1)
+    assert timing.take() == []
+
+    words(timing, clock, 2300, 2450, arrives=2.45)
+    delegate(timing, clock, 2.5, offset_ms=2500, task="two")
+    answer(timing, clock, 2.7, task="two")
+    audio(timing, clock, 2.9, sent=3.0)
+
+    (event,) = timing.take()
+    assert event["delegated"] is True and event["interrupted"] is False
+    assert main(event)[-1] == ("speech_starts", 250, 300)
+    timing.finish()
+    assert timing.take() == []
+    assert [entry[:2] for entry in logged] == [("failure", "failed"), ("success", "completed")]
+
+
+def test_largest_turn_keeps_its_agents_and_stays_within_the_limits(clock):
+    timing, _ = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    agents = [str(index) + "a" * 127 for index in range(8)]
+    for index, agent in enumerate(agents):
+        clock.at(2.0 + index)
+        timing.step("one", agent)
+        timing.tool("one", "t" * 128, clock(), completed=True)
+        timing.handover("one", agent, "b" * 128, "refused_step_limit")
+    answer(timing, clock, 11.0)
+    audio(timing, clock, 11.5)
+    (event,) = timing.take()
+    size = len(json.dumps(event, separators=(",", ":")).encode())
+    assert size <= MAX_BYTES and len(event["phases"]) <= MAX_PHASES
+    assert event["truncated"] is True
+    assert [p["id"] for p in event["phases"] if p["kind"] == "agent"] == agents
+    assert len(main(event)) == 3 and event["totalMs"] == 10500
+
+
+def test_a_client_that_did_not_ask_gets_only_the_log_entry(clock):
+    timing, logged = collector(clock, "text")
+    timing.asked = False
+    timing.text_received(clock())
+    timing.accepted("text-1")
+    timing.completed("text-1")
+    assert timing.take() == [] and [entry[1] for entry in logged] == ["completed"]

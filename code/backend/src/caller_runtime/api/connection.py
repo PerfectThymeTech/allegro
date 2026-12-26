@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from fastapi import HTTPException
-from pydantic import ValidationError
+from pydantic import ConfigDict, Field, ValidationError
 from starlette.requests import HTTPConnection
 
 from caller_runtime.domain.conversation import Metadata, StartPermit
@@ -253,11 +253,15 @@ def public_error_for(error: BaseException) -> PublicError:
 
 
 class ConnectionSettings(Metadata):
-    """Reserved extension point; no setting exists yet, so every key is rejected."""
+    """The optional settings of a client; every other key is rejected."""
+
+    model_config = ConfigDict(validate_by_name=False, validate_by_alias=True)
+    # Send one `turn.timing` event per turn.
+    turn_timing: bool = Field(default=False, alias="turnTiming")
 
 
 def parse_settings(value: Any) -> ConnectionSettings:
-    """Accept an absent or empty `settings` object and reject anything else."""
+    """Accept an absent `settings` object or one with known settings; reject anything else."""
     if value is None:
         return ConnectionSettings()
     try:

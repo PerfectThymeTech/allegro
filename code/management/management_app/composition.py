@@ -558,6 +558,7 @@ async def compose_management(
                     permits=TurnPermits(signer, lambda: datetime.now(UTC)),
                     active_revision=active_revision,
                     http_transport=resolved.tests.transport,
+                    turn_timing=registry.v2,
                 )
             gateway = CapabilityGateway(
                 repository=repository,

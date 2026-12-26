@@ -238,7 +238,7 @@ CONTROL_CODE = r"""
             "progress": this.mode === "text" ? ["messageId", "state", "text"] : ["state", "text"],
             "transcript.delta": ["speaker", "fragment", "start_ms", "end_ms"],
             "agent.changed": ["agentId", "communityId"], "generation.changed": ["reason"],
-            "history.condensed": [],
+            "history.condensed": [], "turn.timing": ["timing"],
             "audio.credit": ["availableSamples", "acceptedAudioSequence"],
             "command.ack": ["acceptedSequence"], "ping": ["nonce"], "pong": ["nonce"],
             "error": ["code", "cleanupStatus", "correlationId"],

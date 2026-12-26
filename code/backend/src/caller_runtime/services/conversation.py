@@ -33,6 +33,7 @@ from caller_runtime.adapters.gpt_live import GptLiveAdapter, GptLiveSession
 from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
+    TEXT_WORK_SECONDS,
     Metadata,
     TestSlot,
     WorkBudget,
@@ -61,6 +62,7 @@ from caller_runtime.services.conversation_policy import (
     SpeechSegments,
 )
 from caller_runtime.services.delegation import (
+    MAX_WORK_STEPS,
     Acceptance,
     DelegationQueue,
     SpeechFragments,
@@ -77,6 +79,7 @@ from caller_runtime.services.greeting import (
 from caller_runtime.services.handover_rules import Destination
 from caller_runtime.services.listening import ListeningState
 from caller_runtime.services.speech_parts import QUIET_HANDOVER, dropped_note, split_reply
+from caller_runtime.services.turn_timing import TurnTiming
 from caller_runtime.services.wait_feedback import EndReason, WaitFeedback
 from caller_runtime.settings import (
     REASONING_EFFORT,
@@ -251,6 +254,11 @@ class ConversationExecutor:
         self._handover_started: tuple[datetime, str] | None = None
         # Whether each accepted voice delegation was unambiguous, reported when its item ends.
         self._delegation_ready: dict[str, bool] = {}
+        # Where the time of each turn goes; the endpoint says whether the client asked for it.
+        work_seconds = speech_work_seconds if policy.slot.mode == "speech" else TEXT_WORK_SECONDS
+        self.timing = TurnTiming(
+            policy.slot.mode, log=self._turn_event, allowed=(work_seconds, MAX_WORK_STEPS)
+        )
         self._reported_cleanup: bool | None = None
         self._closing = asyncio.Lock()
         self._cleanup_result: bool | None = None
@@ -487,7 +495,7 @@ class ConversationExecutor:
         reason: str,
         measurement: str | None = None,
         value: float | None = None,
-        fields: Mapping[str, str | bool] | None = None,
+        fields: Mapping[str, str | bool | float] | None = None,
     ) -> None:
         """A content-free event of this session, with its correlation id (FR-018)."""
         if self._telemetry is not None:
@@ -500,6 +508,27 @@ class ConversationExecutor:
                 measurement=measurement,
                 value=value,
                 fields=fields,
+            )
+
+    def _turn_event(self, outcome: str, reason: str, **values: bool | float) -> None:
+        self._event(
+            "test.turn",
+            outcome,
+            reason=reason,
+            measurement="turn_seconds",
+            value=values.pop("turn_seconds"),
+            fields=values,
+        )
+
+    async def send_timing(self, emit: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
+        """Send the timing of the turns that just ended, if the client asked for it."""
+        for timing in self.timing.take():
+            await emit(
+                {
+                    "type": "turn.timing",
+                    "timing": timing,
+                    "generation": self.policy.slot.generation,
+                }
             )
 
     def _role(self, agent_id: str) -> str:
@@ -567,6 +596,7 @@ class ConversationExecutor:
                     )
                 raise
             if not accepted.duplicate:
+                self.timing.accepted(task_id, accepted.receipt.work.allowed)
                 try:
                     await self.policy.admission.user_activity(
                         slot.session_id, slot.owner_epoch, generation=slot.generation, mode="text"
@@ -612,6 +642,7 @@ class ConversationExecutor:
                 segment.protocol.context_event(delegation_id, "Please clarify your request.")
             except Exception:
                 raise PermissionError("invalid_delegation") from None
+            arrived = self.timing.clock()
             slot = await self.policy.admission.check_output(
                 self.policy.slot.session_id,
                 self.policy.slot.owner_epoch,
@@ -634,6 +665,13 @@ class ConversationExecutor:
                 offset_ms=offset_ms,
             )
             if not accepted.duplicate:
+                self.timing.delegated(
+                    task_id,
+                    offset_ms=offset_ms,
+                    arrived=arrived,
+                    generation=slot.generation,
+                    allowed=accepted.receipt.work.allowed,
+                )
                 # A delegation ends the voice assistant's response before it; the caller's turn
                 # stays open, its transcript may still be catching up (FR-024).
                 if self._open_speech is not None and self._open_speech[0] == "assistant":
@@ -948,9 +986,11 @@ class ConversationExecutor:
                 raise PermissionError("invalid_work_input")
             actions.called = True
             item.step(self.utc_now())
+            self.timing.used(item.receipt.task_id, item.steps)
             if self.capability_client is None:
                 raise PermissionError("capability_unavailable")
             call_id = getattr(context, "tool_call_id", None) or "call_" + uuid4().hex
+            started = self.timing.clock()
             try:
                 result = await self.policy.capability(
                     self.capability_client,
@@ -962,10 +1002,12 @@ class ConversationExecutor:
                     source_agent_epoch=source.agent_epoch,
                 )
             except Exception as error:
+                self.timing.tool(item.receipt.task_id, tool_id, started, completed=False)
                 # A failed call is kept too, so later agents do not repeat it blindly (FR-002).
                 code = error.args[0] if error.args and isinstance(error.args[0], str) else "error"
                 self._record_tool(item, name, call_id, arguments, "failed: " + code)
                 raise
+            self.timing.tool(item.receipt.task_id, tool_id, started, completed=True)
             output = json.dumps(result, allow_nan=False, separators=(",", ":"))
             self._record_tool(item, name, call_id, arguments, output)
             await self._gate(item)
@@ -1068,6 +1110,7 @@ class ConversationExecutor:
         """Apply a handoff the model requested; a refusal raises `HandoverRefused` (FR-008)."""
         text = arguments or "{}"
         community_id: str | None = None
+        moved = (item.receipt.task_id, source.active_agent_id, destination.agent_id)
         try:
             values = (
                 json.loads(text, object_pairs_hook=unique_object)
@@ -1091,6 +1134,7 @@ class ConversationExecutor:
                 raise PermissionError("stale_agent_epoch")
             actions.called = True
             item.step(self.utc_now())
+            self.timing.used(item.receipt.task_id, item.steps)
             record = await self.policy.handover(
                 destination.agent_id,
                 destination.path,
@@ -1108,6 +1152,7 @@ class ConversationExecutor:
                 destination.agent_id, destination.path, community_id=community_id, reason=reason
             )
             self._handover_event(refused)
+            self.timing.handover(*moved, reason)
             raise HandoverRefused(destination, refused, text) from None
         item.generation = self.policy.slot.generation
         item.agent_epoch = self.policy.agent_epoch
@@ -1115,6 +1160,7 @@ class ConversationExecutor:
         self._handed_on = True
         self._handover_started = (self.utc_now(), destination.path)
         self._handover_event(record)
+        self.timing.handover(*moved, "applied")
 
     def _progress_tool(
         self,
@@ -1299,6 +1345,7 @@ class ConversationExecutor:
             if segment is None:
                 raise PermissionError("clarification_required")
             self.end_waits("answer", item.receipt.task_id)
+            self.timing.handed_over(item.receipt.task_id)
             await segment.append_context(
                 item.receipt.delegation_id, "Please clarify your request.", work=item.receipt.work
             )
@@ -1321,6 +1368,8 @@ class ConversationExecutor:
                     item.receipt.work.require(self.utc_now())
                 else:
                     item.step(self.utc_now())
+                self.timing.step(item.receipt.task_id, slot.active_agent_id)
+                self.timing.used(item.receipt.task_id, item.steps)
                 model = self.text_adapter.model_for(slot, item.receipt.work)
                 actions = StepActions()
                 # The running item's own model input, beyond the shared history (R11).
@@ -1443,6 +1492,8 @@ class ConversationExecutor:
                             reply.append(delta)
                             if slot.mode == "speech":
                                 continue
+                            if delta:
+                                self.timing.reply(item.receipt.task_id)
                             for offset in range(0, len(delta), 512):
                                 await emit(
                                     {
@@ -1515,6 +1566,8 @@ class ConversationExecutor:
                             )
                     else:
                         self._record_item(item, "agent_answer", answer)
+                        self.timing.completed(item.receipt.task_id)
+                        await self.send_timing(emit)
                         await emit(
                             {
                                 "type": "text.completed",
@@ -1615,6 +1668,7 @@ class ConversationExecutor:
                     if work.remaining(self.utc_now()) <= PART_MARGIN_SECONDS:
                         # The work budget is spent; the rest is dropped without a note.
                         break
+                self.timing.handed_over(item.receipt.task_id)
                 last = index == len(parts) - 1
                 event_id = None if last else "part_" + uuid4().hex
                 await segment.append_context(delegation_id, part, work=work, event_id=event_id)
@@ -1727,23 +1781,24 @@ class ConversationExecutor:
         self._event("test.history", "success", reason="condensed", fields=size)
         await emit({"type": "history.condensed", "generation": slot.generation})
 
-    async def _tell_live(self, item: WorkItem, content: str) -> None:
-        """Best effort: give the Live model a fixed line for this delegation."""
+    async def _tell_live(self, item: WorkItem, content: str) -> bool:
+        """Try to give the Live model a fixed line; report whether it was sent."""
         if self._closing_started:
-            return
+            return False
         segment = self._speech.get(item.receipt.task_id)
         if segment is None:
-            return
+            return False
         delegation_id = item.receipt.delegation_id
         try:
             if segment.intent.generation != self.policy.slot.generation:
                 if self.speech_segments is None:
-                    return
+                    return False
                 segment, delegation_id = self.speech_segments.current, None
             async with asyncio.timeout(1):
                 await segment.append_context(delegation_id, content)
         except Exception:
-            pass
+            return False
+        return True
 
     async def process_next(self, *, emit: Callable[[dict[str, Any]], Awaitable[None]]) -> bool:
         if self._processing.locked():
@@ -1754,6 +1809,7 @@ class ConversationExecutor:
             try:
                 item = self.queue.take(now=self.utc_now())
             except PermissionError as error:
+                self.timing.failed()
                 if error.args == ("work_deadline_exceeded",):
                     # The pending item expired while earlier work ran; it is dropped, not run.
                     if self.policy.observer:
@@ -1785,6 +1841,7 @@ class ConversationExecutor:
                     if isinstance(error, (PermissionError, AdmissionError)) and error.args
                     else None
                 )
+                self.timing.failed(item.receipt.task_id)
                 # The wait's remarks stop before the failure line (R10, FR-028).
                 self.end_waits(
                     "closing"
@@ -1825,7 +1882,8 @@ class ConversationExecutor:
                     # The fixed line only stands in when the agent reported no final state.
                     if not progress.final_reported and item.receipt.delegation_id is not None:
                         self._progress_event("failure", "fallback_line")
-                        await self._tell_live(item, WORK_FAILED_LINE)
+                        if await self._tell_live(item, WORK_FAILED_LINE):
+                            self.timing.handed_over(item.receipt.task_id, fallback=True)
             finally:
                 # A run that returned has answered; one cancelled from outside was cancelled.
                 self.end_waits("answer" if executed else "cancelled", item.receipt.task_id)
@@ -1933,6 +1991,7 @@ class ConversationExecutor:
         failed_at: float | None = None,
     ) -> bool:
         """Release the slot within 10 s; `failure` names the closed category of a failed test."""
+        self.timing.finish()
         self.fence()
         started = asyncio.get_running_loop().time()
         if self._close_started is None:

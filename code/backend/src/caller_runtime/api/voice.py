@@ -18,6 +18,7 @@ from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any, Literal, Protocol, cast
 
 from fastapi import APIRouter, WebSocket
@@ -121,7 +122,7 @@ class PlaybackQueue:
     """Live output waiting for playback room, so other Live events are read as they arrive."""
 
     def __init__(self, limit: int) -> None:
-        self._items: deque[tuple[int, bytes, bool]] = deque()
+        self._items: deque[tuple[int, bytes, bool, float | None]] = deque()
         self._bytes, self._audible_bytes, self._limit = 0, 0, limit
         self._ready = asyncio.Event()
 
@@ -136,7 +137,8 @@ class PlaybackQueue:
     def has_audible(self, generation: int) -> bool:
         return bool(self._items and self._items[0][0] == generation and self._audible_bytes)
 
-    def put(self, generation: int, pcm: bytes) -> None:
+    def put(self, generation: int, pcm: bytes, received: float | None = None) -> None:
+        """Queue output; `received` is when an audible delta arrived, for the turn timing."""
         if self._items and self._items[0][0] < generation:
             self._items = deque(item for item in self._items if item[0] >= generation)
             self._bytes = sum(len(item[1]) for item in self._items)
@@ -144,19 +146,19 @@ class PlaybackQueue:
         if self._bytes + len(pcm) > self._limit:
             raise WirePressure("playback_credit_exhausted")
         loud = audible(pcm)
-        self._items.append((generation, pcm, loud))
+        self._items.append((generation, pcm, loud, received))
         self._bytes += len(pcm)
         self._audible_bytes += len(pcm) if loud else 0
         self._ready.set()
 
-    async def get(self) -> tuple[int, bytes, bool]:
+    async def get(self) -> tuple[int, bytes, bool, float | None]:
         while not self._items:
             self._ready.clear()
             await self._ready.wait()
-        generation, pcm, loud = self._items.popleft()
+        generation, pcm, loud, received = self._items.popleft()
         self._bytes -= len(pcm)
         self._audible_bytes -= len(pcm) if loud else 0
-        return generation, pcm, loud
+        return generation, pcm, loud, received
 
 
 def finished_in_priority(
@@ -226,6 +228,7 @@ def server_control(event: dict[str, Any]) -> dict[str, Any]:
         "agent.changed": ({"agentId", "communityId"}, set()),
         "history.condensed": (set(), set()),
         "progress": ({"state", "text"}, set()),
+        "turn.timing": ({"timing"}, set()),
         "audio.credit": ({"availableSamples"}, {"acceptedAudioSequence"}),
         "command.ack": ({"acceptedSequence"}, set()),
         "pong": ({"nonce"}, set()),
@@ -548,7 +551,10 @@ class VoiceWire:
         except asyncio.QueueFull:
             raise WirePressure("control_queue_full") from None
 
-    async def audio_output(self, pcm: bytes, *, generation: int) -> None:
+    async def audio_output(
+        self, pcm: bytes, *, generation: int, sent: Callable[[], None] | None = None
+    ) -> None:
+        """Send audio as playback room allows; `sent` is called when its first frame is queued."""
         if self.session is None or self.session.policy.slot.mode != "speech":
             raise PermissionError("mode_mismatch")
         if generation < self._generation:
@@ -585,6 +591,9 @@ class VoiceWire:
                     self._outbound.put_nowait((generation, frame))
             except asyncio.QueueFull:
                 raise WirePressure("control_queue_full") from None
+            if sent is not None:
+                sent()
+                sent = None
 
     def audio_input(self, raw: bytes) -> tuple[int, bytes] | None:
         accepted = self.audio.input(raw)
@@ -602,7 +611,10 @@ class VoiceWire:
                 if self.session is None:
                     raise PermissionError("conversation_not_ready")
                 kind = json.loads(raw)["type"] if isinstance(raw, str) else None
-                terminal = kind in {"error", "ended"}
+                # The timing of the last turn goes out between the fence of a stop and `ended`.
+                terminal = kind in {"error", "ended"} or (
+                    kind == "turn.timing" and self.session.ended
+                )
                 if self.session.ended and not terminal:
                     continue
                 if not terminal:
@@ -818,7 +830,7 @@ def create_router(
                         raise PermissionError("invalid_test_permit")
                     if permit.mode != "speech":
                         raise PermissionError("mode_mismatch")
-                    parse_settings(assertion.settings)
+                    settings = parse_settings(assertion.settings)
                     if pre_auth_by_actor.get(permit.actor_key, 0) >= 2:
                         # One manager cannot fill the pre-auth pool with unfinished starts.
                         raise WirePressure("actor_pre_auth_full")
@@ -839,6 +851,7 @@ def create_router(
                 session = await service.start(permit, emit=wire.emit)
             first = ""
             del assertion
+            session.timing.asked = settings.turn_timing
             wire.session = session
             activity.event("test.admission", "success", mode=permit.mode, reason="ready")
             release_pre_auth()
@@ -921,6 +934,9 @@ def create_router(
             def stop_caller_audio() -> None:
                 nonlocal closing
                 closing = True
+                # The last turn ends before the goodbye.
+                session.timing.finish()
+                greeters.add(asyncio.create_task(session.send_timing(wire.emit)))
 
             async def ender() -> EndRecord:
                 """Say goodbye and end when the service must end the call (R9)."""
@@ -1095,6 +1111,7 @@ def create_router(
                         continue
                     kind = event["type"]
                     if kind == "session.output_audio.delta":
+                        received = None
                         if audible(event["pcm"]):
                             # Replies can overlap in the playback buffer. A new delegation
                             # starts a fresh interruption window only once audio is audible.
@@ -1106,7 +1123,8 @@ def create_router(
                             greeting_output()
                             listening.output()
                             delivery.output()
-                        playback.put(generation, event["pcm"])
+                            received = session.timing.audio_received()
+                        playback.put(generation, event["pcm"], received)
                     elif kind in {
                         "session.input_transcript.delta",
                         "session.output_transcript.delta",
@@ -1124,6 +1142,10 @@ def create_router(
                         elif input_speech and event["delta"].strip():
                             skip_greeting()
                             session.interrupt_speech()
+                            session.timing.caller_words(
+                                event["start_ms"], event["end_ms"], generation=generation
+                            )
+                            await session.send_timing(wire.emit)
                             if (
                                 observer
                                 and interrupted_generation != generation
@@ -1198,6 +1220,7 @@ def create_router(
                             if error.args[:1] == ("session_closing",):
                                 continue
                             raise
+                        await session.send_timing(wire.emit)
                         if not accepted.duplicate:
                             awaiting_reply_audio = generation
                         work_ready.set()
@@ -1208,12 +1231,19 @@ def create_router(
             async def play() -> None:
                 nonlocal playing_generation
                 while True:
-                    generation, pcm, loud = await playback.get()
+                    generation, pcm, loud, received = await playback.get()
                     playing_generation = generation if loud else None
                     try:
-                        await wire.audio_output(pcm, generation=generation)
+                        await wire.audio_output(
+                            pcm,
+                            generation=generation,
+                            sent=None
+                            if received is None
+                            else partial(session.timing.audio_sent, received),
+                        )
                     finally:
                         playing_generation = None
+                    await session.send_timing(wire.emit)
 
             tasks.add(asyncio.create_task(credit()))
             tasks.add(asyncio.create_task(voice()))
@@ -1271,6 +1301,8 @@ def create_router(
                     if message["type"] == "stop":
                         if observer:
                             observer.facts(working=session.working)
+                        session.timing.finish()
+                        await session.send_timing(wire.emit)
                         terminate_local()
                         return
                     if message["type"] == "ping":
