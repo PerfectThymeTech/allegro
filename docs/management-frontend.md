@@ -150,8 +150,27 @@ page as one row each for the conversation service, the text model and the voice 
 | Unreachable | It did not answer |
 | Not checked | The conversation service is unreachable, so the model was not asked |
 
-The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
-and offers **Retry**. The header and the card load separately, so one can fail without the other.
+The header and this card never refresh by themselves. **Refresh** runs one new check; a failure
+clears the rows and offers **Retry**. The header and the cards load separately, so one can fail
+without the others.
+
+The **Live now** card (`components/live_now.py`) shows how many conversations are running, how
+many are voice and text, and the three that have run longest. Tests count too. It refreshes
+every 5 seconds while the browser tab is visible and once when the tab becomes visible again;
+the elapsed times keep counting in the browser. All browsers share one result per management
+process (`LiveNowServices` in `state/live_now.py`), which reads the conversation service at most
+once every 5 seconds. See [what the browser receives](security.md#threats-and-controls).
+
+| State | What the card shows |
+|---|---|
+| Loading | **Loading**, for at most 10 seconds |
+| Running | The counts and rows, with the time of the last update. They stay for up to 30 seconds while refreshes fail |
+| Nothing running | 0 and **No conversations right now.** |
+| Unavailable | **Live data unavailable** with **Retry**: the first read failed, or the last values are older than 30 seconds |
+
+A row says **Unknown agent** or **Unknown community** when the published configuration no longer
+has it, and **Default** when the conversation has no community. If the names can't be read, the
+refresh counts as failed.
 
 ### Activation
 
@@ -618,7 +637,8 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`) and its Live now
+card (`test_live_now.py`), the Settings page
 (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run

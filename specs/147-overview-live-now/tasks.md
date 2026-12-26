@@ -24,7 +24,7 @@ too.
   `docs/runbooks/monitoring.md`.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
   passes; the new cases fail before the change.
-- [ ] T002 [US1] Add the state to `management_app/state/live_now.py`, and the card and
+- [X] T002 [US1] Add the state to `management_app/state/live_now.py`, and the card and
   the timer to `management_app/components/live_now.py`. Place the card first in
   `management_app/pages/overview.py` and start the timer for v2 in
   `management_app/components/frame.py` (FR-001 to FR-005, FR-009). Extend

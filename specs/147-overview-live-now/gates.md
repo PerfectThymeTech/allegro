@@ -65,3 +65,4 @@ on the human's behalf.
 - 2026-12-26 — scope reassessed at the resume: issue 147, its linked authority and the design are unchanged since 811c024e; main has nothing new and the diff holds only this feature's artifacts. No gate reopens
 - 2026-12-26 — implement session: T001–T003 (Phase 1: US1 and US2 — See what is running)
 - 2026-12-26 — T001 done: the new unit tests failed first because the service did not exist, then passed. ci.py check and ci.py quick pass (management 1941 passed and 9 skipped, backend 1541 passed)
+- 2026-12-26 — T002 done: the new browser tests failed first because there was no card, then passed. The full management suite of ci.py test passes on this change, legacy page tests and test_live_tester_access included. ci.py check passes together with the T003 code

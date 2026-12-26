@@ -27,6 +27,7 @@ from management_app.components.control_styles import control_styles
 from management_app.components.controls import count_badge_classes
 from management_app.components.icons import IconName
 from management_app.components.icons import icon as design_icon
+from management_app.components.live_now import live_timer
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
 from management_app.page_registry import DRAFT_BADGE_PAGE, RELEASE, BadgeVariant, Page, Registry
@@ -869,6 +870,7 @@ def frame(
                         role="main",
                     ),
                     session_warning(current.route),
+                    live_timer(5 if page == "overview" else 30) if registry.v2 else None,
                     class_name="caller-frame caller-shell" if registry.v2 else "caller-frame",
                 ),
                 page=page,

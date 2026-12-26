@@ -7,6 +7,9 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
+import reflex as rx
+from reflex_base.registry import RegistrationContext
+
 from management_app.observability import Telemetry
 
 REFRESH_SECONDS = 5
@@ -115,3 +118,29 @@ class LiveNowServices:
             )
             for item in longest[:MAX_ROWS]
         ]
+
+
+class LiveNowState(rx.State):
+    live: LiveNow = LiveNow()
+
+    def _services(self) -> LiveNowServices:
+        api = RegistrationContext.ensure_context().app.api_transformer
+        services = getattr(getattr(api, "state", None), "live_now_services", None)
+        if not isinstance(services, LiveNowServices):
+            raise RuntimeError("live_now_unavailable")
+        return services
+
+    # In the background, so that a slow read cannot hold up the rest of the page.
+    @rx.event(background=True)
+    async def refresh(self, asked: int, again: bool = False) -> None:
+        """`asked` is the browser's own time. With `again` the card first says Loading."""
+        async with self:
+            if again:
+                self.live = LiveNow()
+            session = self.router.session
+        try:
+            live = await self._services().read(session.session_id, session.client_token, asked)
+        except Exception:
+            live = LiveNow(asked=asked)
+        async with self:
+            self.live = live
