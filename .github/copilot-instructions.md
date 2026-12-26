@@ -40,7 +40,8 @@ non-negotiable.
   findings. Settle the rest yourself only where *Agent decisions* in
   `.specify/extensions/agentic/templates/questions-template.md` allows it.
   Never answer your own question in any other case. Never set
-  `approval: approved` on a human's behalf. Never treat silence as consent.
+  `approval: approved` without a person's approval. Never treat silence as
+  consent.
 - If you can't wait for a reply (an issue assignment, a pull request mention,
   or an agentic workflow), write the questions to `specs/<feature>/questions.md`,
   set `awaiting=human` in the ledger, refresh the pull request status block,
@@ -104,6 +105,9 @@ and effort) follow them alike. Pick the part for your work:
 - **Assessing an idea:** an issue labeled `assess:idea`, or a pull request
   that references one (`Refs #N`) and changes only
   `.specify/assessments/<NNN>-<slug>/`.
+
+*Who decided* in `REVIEW.md` says when an answer or approval counts as a
+person's, also when an agent posted it.
 
 `gates.py` below is
 `python3 .specify/extensions/agentic/scripts/python/gates.py`, run from the

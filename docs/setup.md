@@ -232,6 +232,11 @@ gh variable set SDD_AUTO_CONTINUE --body on
 - It stops after 8 sessions per approval, when a session makes no progress,
   or when Copilot doesn't start within 20 minutes. The status block says so,
   and usually a 🔔 does too. Comment `@copilot continue` to go on.
+- It names the model that a person last named in a pull request comment, for
+  example `@copilot+claude-opus-5.6:high continue`. If nobody did, the session
+  keeps its task's model.
+- If you continue a session yourself, with or without a model, it doesn't
+  continue the same one again.
 - If a pause goes unnoticed, comment `@copilot continue`, or run **SDD triage
   sweep** from the Actions tab with the pull request's number.
 - Each session costs its own [AI credits](#cloud-agent-model-and-effort).
@@ -255,16 +260,31 @@ gh variable set GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS --body 15000
 ## Notifications
 
 When something starts waiting on a person, one 🔔 comment mentions the person
-who opened the issue and the maintainers, without AI. It comes once per round,
-not on every run.
+who opened the issue and the maintainers, without AI. It lists only what is
+open:
 
 | What waits | Where |
 | --- | --- |
 | Questions, approval, or an escalated review thread | Pull request |
 | Missing information, or an issue ready to [assign](#intake-assignment) | Issue |
-| A finished draft to mark ready, or a pull request to review | Pull request |
-| A merge conflict, or a branch that runs an older copy of the review automation | Pull request ([conflict scans](#conflict-scans-and-recovery)) |
-| A command or URL that [triage was denied](#let-review-triage-run-your-checks-and-read-sources) | Pull request |
+| A finished draft to mark ready | Pull request |
+| A merge conflict | Pull request ([conflict scans](#conflict-scans-and-recovery)) |
+
+GitHub notifies you only about new comments. So a new question, approval
+request, finished draft or conflict replaces the comment, and everything else
+edits it. More escalated threads don't notify you again while earlier ones
+wait. Once nothing is open on an open pull request, its comment disappears.
+
+No notice comes for a question that you answered in a comment after the last
+push, or for a conflict or outdated branch while a Copilot session runs there:
+the session merges the default branch itself. Once a pull request is ready,
+maintainers other than its author get GitHub's review request instead.
+
+Problems with the automation itself get their own 🔔, once each: a branch that
+runs an older copy of the review automation, a command or URL that
+[triage was denied](#let-review-triage-run-your-checks-and-read-sources),
+fixes or checks that need your approval, and stopped
+[automatic continuation](#automatic-continuation).
 
 The maintainers are the people in `.github/CODEOWNERS`; teams are skipped. To
 name others, run `gh variable set SDD_MAINTAINERS --body "alice bob"`.
@@ -357,6 +377,51 @@ line to add. Add it only if it's really one of your checks.
 > `package.json`) still limit what triage can push. Checks that need Docker or
 > Windows stay CI-only ([CHANGELOG](../CHANGELOG.md)).
 
+### Skip your expensive jobs when only specs changed
+
+In a pull request, `Project checks` is skipped if only files under `specs/`
+differ from the base, or from the newest commit with a green CI run that
+included it, among the pull request's last 100 commits. A skipped job counts as
+passed. In every other case it runs. The merge queue, pushes to `main` and
+manually started runs always run it.
+
+To skip your own expensive jobs too, make each one in `.github/workflows/ci.yml`
+depend on `changes` and add the skip condition. For a job with no dependencies:
+
+```yaml
+  e2e:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+```
+
+If the job already has `needs`, append `changes` to the existing list rather
+than adding a second `needs` key. Keep any existing `if` logic. Because
+`!cancelled()` replaces the implicit `success()` check, explicitly require
+success for prerequisites that must pass. For example:
+
+```yaml
+  e2e:
+    needs: [build, changes]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.changes.outputs.code != 'false' }}
+```
+
+- Keep `!cancelled()`. Without it, the job is skipped in the merge queue, and
+  that counts as passed.
+- If `Project checks` only collects the results of other jobs, add `changes`
+  to its `needs` and combine the skip condition with its existing `if` logic.
+  Don't require `changes` to succeed: outside pull requests it is skipped.
+- If your build or tests read `specs/`, remove the `changes` job, its entries
+  in `needs`, and the skip logic, keeping your original conditions.
+- A push still cancels the running CI. If a commit's CI didn't finish, the
+  next push runs everything, even if it changes only `specs/`.
+- Without a merge queue, bring the branch up to date with `main` before you
+  merge. A skipped run doesn't test newer changes on `main`.
+
+> **Allegro:** *Foundation CI* has no `changes` job and always runs every
+> required job. The native checks read `specs/` (secret scan, tooling and
+> contract tests, documentation), and `Project checks` accepts no skipped job
+> ([Windows validation](testing.md#windows-validation)).
+
 ### Cloud agent model and effort
 
 | How a session starts | Model and effort |
@@ -392,7 +457,8 @@ The checks come with the files:
 - **`SDD gates`** checks the feature's ledger and review threads.
 - **`Harness checks`** tests and lints the harness, and checks action pins and
   lock files.
-- **`Project checks`** runs your build and tests.
+- **`Project checks`** runs your build and tests, unless
+  [only specs changed](#skip-your-expensive-jobs-when-only-specs-changed).
 - **`Dependency review`** fails when a pull request adds or updates a
   dependency with a known high or critical vulnerability. Update or replace
   the dependency. If the advisory doesn't apply, add its ID to `allow-ghsas`
@@ -465,9 +531,13 @@ AI, starts review triage instead. It runs:
 
 - when someone or something requests a Copilot review: it waits up to 10
   minutes for the result;
-- when `SDD gates` finishes on Copilot's branch, also for
+- when `SDD gates` finds something for it to do on Copilot's branch: a Copilot
+  finding without a triage reply, or a finished session for
   [automatic continuation](#automatic-continuation);
 - when you run it from the Actions tab with a pull request number.
+
+Each pull request has its own queue, where a newer sweep replaces the waiting
+one; GitHub shows the replaced one as cancelled.
 
 It starts triage for unresolved Copilot findings that have no triage reply,
 and refreshes `SDD gates` when a review has none. There's no schedule: if a
@@ -478,13 +548,21 @@ private repository, the wait uses Actions minutes, usually 2 to 5 per review.
 ### Conflict scans and recovery
 
 **SDD conflicts** runs on supported branch pushes, excluding merge-queue refs
-(`gh-readonly-queue/**`). It asks once per head commit to resolve a merge
-conflict, because GitHub runs no pull request checks until that happens.
+(`gh-readonly-queue/**`). It asks once per merge conflict to resolve it,
+because GitHub runs no pull request checks until that happens.
 After a push to the default branch, it also asks to update pull requests
 that still run an older copy of the review automation.
 
-If a scan failed or missed a pull request, choose **Actions → SDD conflicts →
-Run workflow** on the default branch. Repeating it posts nothing twice.
+Normally each branch has its own queue. A newer push to the same branch
+replaces its waiting scan, which GitHub then shows as cancelled; you don't
+need to rerun that scan. GitHub ignores case in queue names, though, so
+branches such as `Fix` and `fix` can replace each other's waiting scans.
+The notifier matches branch names exactly, so the replacement may miss pull
+requests the cancelled scan would have checked.
+
+If a case collision cancelled a scan, or a scan failed or missed a pull
+request, run a full scan: choose **Actions → SDD conflicts → Run workflow**
+on the default branch. Repeating it posts nothing twice.
 
 ### One source for the agents' rules
 
