@@ -24,6 +24,18 @@ See [outputs.tf](outputs.tf): account ID, name, endpoint and database name.
 - Containers: `configuration` (`/organizationId`, no default TTL), `configuration-audit` and `call-audit`
   (`/dayBucket`), `call-sessions` (`/id`), `text-conversations` (`/ownerKey`, item TTL).
 - A role naming another container fails validation.
+- The account uses `Strong` consistency. The applications request Strong reads, and a request can only
+  relax the account's level, so a weaker account is expected to refuse them.
+- Strong reads cost [twice the request units](https://learn.microsoft.com/azure/cosmos-db/consistency-levels#consistency-levels-and-throughput)
+  of session reads. Writes cost the same.
+
+To move an existing account from `Session` to `Strong`:
+
+1. Check that the plan updates the account in place. Never apply a plan that replaces it: that deletes
+   its data.
+2. Apply the account change before deploying applications that depend on it.
+3. Restart the applications. Their Cosmos DB client
+   [reads the account's level at startup](https://learn.microsoft.com/azure/cosmos-db/consistency-levels#configure-the-default-consistency-level).
 
 ## Security assumptions
 
