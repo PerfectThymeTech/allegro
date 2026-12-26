@@ -312,6 +312,26 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
     expect(count).to_have_accessible_name("Agent Studio")
 
 
+def test_the_closing_add_menu_leaves_the_focus_in_the_dialog(studio: Page):
+    # The menu closes while the text is typed, as on a slow computer.
+    studio.add_style_tag(
+        content=".rt-DropdownMenuContent[data-state=closed],"
+        " .rt-DropdownMenuContent[data-state=closed] *"
+        " { animation-duration: 150ms !important; }"
+    )
+    add = studio.get_by_role("button", name="Add", exact=True)
+    add.focus()
+    studio.keyboard.press("Enter")
+    expect(studio.get_by_role("menuitem", name="Community", exact=True)).to_be_focused()
+    studio.keyboard.press("Enter")
+    name = studio.get_by_role("dialog").get_by_label("Community name", exact=True)
+    expect(name).to_be_focused()
+    studio.keyboard.type("Billing and invoices", delay=20)
+    expect(studio.get_by_role("menu", include_hidden=True)).to_have_count(0)
+    expect(name).to_be_focused()
+    expect(name).to_have_value("Billing and invoices")
+
+
 @pytest.mark.parametrize(
     "source,entry,field,target,line",
     [
