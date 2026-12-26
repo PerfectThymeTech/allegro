@@ -53,7 +53,7 @@ class Page:
         self.now += timedelta(minutes=1)
         return self.now
 
-    async def store(self, name: str, source: str = "synthetic", **case: str) -> str:
+    async def store(self, name: str, source: str = "synthetic", **case: str | None) -> str:
         content = copy.deepcopy(DATASET) | {"name": name, "source": source}
         content["cases"][0] |= case
         item_id = new_item_id("dataset")
@@ -300,6 +300,26 @@ def test_only_an_editor_receives_agent_names(page):
         assert (await page.open(EDITOR)).agents == ["Hidden agent", AGENT]
         state = await page.open(TESTER)
         assert state.agents == [] and "Hidden agent" not in str(page.root.dict())
+
+    asyncio.run(scenario())
+
+
+def test_a_tester_without_a_stored_agent_does_not_read_configuration(page):
+    reads = 0
+
+    async def read_active():
+        nonlocal reads
+        reads += 1
+        return {"agents": [{"name": AGENT}]}, '"etag"'
+
+    async def scenario():
+        item = await page.store("With agent", expectedAgent="Retired agent")
+        await page.store("No agent", expectedAgent=None)
+        page.replace_live(read_active)
+        state = await page.open(TESTER)
+        assert state.details["name"] == "No agent" and reads == 0
+        await page.run(state.select(item))
+        assert state.details["cases"][0]["agentMissing"] and reads == 1
 
     asyncio.run(scenario())
 

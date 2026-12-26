@@ -7,7 +7,6 @@ A save starts from the version that was open. If its answer is lost, only the ve
 have created can tell whether it arrived, so the next try sends exactly the same content.
 """
 
-import asyncio
 import copy
 from collections.abc import AsyncIterator
 from typing import Any
@@ -24,6 +23,7 @@ from management_app.models.evaluation import (
     new_item_id,
     parse,
 )
+from management_app.observability import Telemetry
 from management_app.services.evaluation import Actor, EvaluationService, FullVersion, actor_for
 from management_app.state.overview import OverviewServices
 
@@ -32,7 +32,6 @@ ALL = "all"
 SOURCES = {"synthetic": "Synthetic", "simulated_callers": "Simulated callers", "chats": "Chats"}
 USES = {"quality_gate": "Quality gate", "judges": "Judges", "exploratory": "Exploratory"}
 CHANNELS = {"voice": "Voice", "text": "Text", "both": "Voice and text"}
-READ_SECONDS = 2
 NO_ACCESS = "You can't read datasets any more. Sign in again, or ask an administrator for access."
 LIST_FAILED = "Datasets can't be read right now."
 UNCLEAR = (
@@ -120,8 +119,6 @@ class DatasetsState(rx.State):
     # The element that gets the focus when the dialog closes.
     focus_id: str = ""
     _items: list[Document] = []
-    # None until the live revision was read, so that the page never claims an agent is gone.
-    _live_agents: list[str] | None = None
     _content: Document = {}
     # The version to read; None for the latest one.
     _version: int | None = None
@@ -172,7 +169,7 @@ class DatasetsState(rx.State):
     def _clear(self) -> None:
         self.rows, self.total, self._items = [], "", []
         self.selected, self.details, self._content, self.detail_error = "", {}, {}, ""
-        self.agents, self._live_agents, self.read_only = [], None, True
+        self.agents, self.read_only = [], True
         self.versions, self.versions_error, self.versions_loading = [], "", False
         self._want_latest()
         self.unknown_link = self.loading = self.detail_loading = self.can_create = False
@@ -216,7 +213,7 @@ class DatasetsState(rx.State):
         self.selected = "" if self.unknown_link else linked
         if not self.unknown_link:
             self._keep_or_move_selection()
-        yield [DatasetsState.load_details, DatasetsState.load_agents]
+        yield DatasetsState.load_details
 
     async def _read_list(self) -> None:
         global _last_count
@@ -290,18 +287,39 @@ class DatasetsState(rx.State):
 
     async def _read_details(self) -> None:
         self.details, self._content, self.detail_error = {}, {}, ""
+        self.agents = []
         try:
             actor, service = self._actor(), self._evaluation()
             if self.selected and service is not None:
                 found = await service.read(actor, "dataset", self.selected, self._version)
-                self._show(actor, found)
+                expected = {
+                    case["expectedAgent"]
+                    for case in found.content["cases"]
+                    if case["expectedAgent"]
+                }
+                missing = await self._read_agents(expected)
+                self._show(actor, found, missing)
         except Exception as error:
             if not self._refused(error):
                 self.detail_error = "This dataset can't be read right now."
         finally:
             self.detail_loading = False
 
-    def _show(self, actor: Actor, found: FullVersion) -> None:
+    async def _read_agents(self, expected: set[str]) -> set[str]:
+        session = self.router.session
+        try:
+            choices, missing = await self._services().dataset_agents(
+                session.session_id, session.client_token, expected
+            )
+        except RuntimeError, TimeoutError:
+            telemetry = getattr(self._app(), "telemetry", None)
+            if isinstance(telemetry, Telemetry):
+                telemetry.event("configuration", "failure")
+            return set()
+        self.agents = choices
+        return missing
+
+    def _show(self, actor: Actor, found: FullVersion, missing: set[str]) -> None:
         content = self._content = found.content
         version = found.info.version
         self.older = version if version < found.item.version else 0
@@ -318,22 +336,11 @@ class DatasetsState(rx.State):
                     "channel": CHANNELS[case["channel"]],
                     "turnCount": _counted(len(case["turns"]), "turn"),
                     "expectedAgent": case["expectedAgent"] or "",
-                    "agentMissing": False,
+                    "agentMissing": case["expectedAgent"] in missing,
                 }
                 for index, case in enumerate(content["cases"])
             ],
         }
-        self._note_missing_agents()
-
-    def _note_missing_agents(self) -> None:
-        live = self._live_agents
-        if live is None or not self.details:
-            return
-        cases = [
-            case | {"agentMissing": case["expectedAgent"] not in ("", *live)}
-            for case in self.details["cases"]
-        ]
-        self.details = self.details | {"cases": cases}
 
     @rx.event
     def open_versions(self) -> Any:
@@ -393,21 +400,6 @@ class DatasetsState(rx.State):
         await self._read_details()
         if self.details:
             yield rx.set_focus("dataset-versions")
-
-    @rx.event
-    async def load_agents(self) -> None:
-        """Read the agents of the live revision; without them the page works as before."""
-        self.agents, self._live_agents = [], None
-        try:
-            actor = self._actor()
-            async with asyncio.timeout(READ_SECONDS):
-                publication = await self._services().read_active()
-            if publication is not None:
-                self._live_agents = [agent["name"] for agent in publication[0]["agents"]]
-                self.agents = self._live_agents if actor.editor else []
-        except Exception as error:
-            self._refused(error)
-        self._note_missing_agents()
 
     @rx.event
     def open_dataset_form(self) -> None:

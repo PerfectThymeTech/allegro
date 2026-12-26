@@ -163,6 +163,8 @@ Testers and editors can read:
   always opens its latest version.
 - **Versions** lists who saved each version and when. An older version opens read-only, also for
   editors. **Back to latest** returns to the current one.
+- If a case names an agent that is no longer live, the page marks that stored name. Testers get
+  this note, not the live agent list. No note is shown if the live revision cannot be read.
 
 Only editors can change datasets. Use made-up text only, never data of real people:
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -60,3 +61,27 @@ def test_an_editor_and_a_tester_read_exactly_two_values_and_nobody_else(monkeypa
 
 def test_the_legacy_shell_has_no_live_revision_reader(monkeypatch):
     assert not hasattr(composed(monkeypatch, LEGACY), "overview_services")
+
+
+def test_dataset_agents_authorizes_before_returning_the_role_limited_projection(monkeypatch):
+    state = composed(monkeypatch, V2)
+    existing = state.overview_services
+    read_active = AsyncMock(
+        return_value=({"agents": [{"name": "Current"}, {"name": "Unrelated"}]}, '"etag"')
+    )
+    services = type(existing)(existing.guard, existing.test_role, read_active)
+    expected = {"Current", "Retired"}
+
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(services.dataset_agents(*connect(state), expected))
+    assert refused.value.status_code == 403
+    read_active.assert_not_awaited()
+
+    assert asyncio.run(services.dataset_agents(*connect(state, TESTER), expected)) == (
+        [],
+        {"Retired"},
+    )
+    assert asyncio.run(services.dataset_agents(*connect(state, EDITOR), expected)) == (
+        ["Current", "Unrelated"],
+        {"Retired"},
+    )

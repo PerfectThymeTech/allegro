@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-26
 ---
 
@@ -101,3 +101,4 @@ on the human's behalf.
 - 2026-12-26 — review fix (thread 5060168022, same comment): the keyboard journey starts at /datasets and stays at 320 px in both themes, with the Add, Remove and Versions dialogs; the page needed no change for it
 - 2026-12-26 — merged 3921fdd (#361, with #345 and #371) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8092559153: the Console v2 page lists keep Datasets and drop Status; spec, plan and tasks are unchanged and no gate reopens
 - 2026-12-26 — review round 1: 0 applied, 6 rejected, 0 escalated
+- 2026-12-26 — review round 2: 1 applied, 0 rejected, 0 escalated; FR-001 and FR-008/T001 retain the approved editor choices and tester missing-agent note through an authorized projection; 35 Datasets and Overview state tests passed, management mypy and touched-file Ruff checks passed; browser and aggregate CI were not run locally
