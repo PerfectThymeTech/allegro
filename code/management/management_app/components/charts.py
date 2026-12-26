@@ -131,6 +131,24 @@ def _scale(maximum: int) -> list[int]:
     return list(range(0, maximum + step + 1, step))
 
 
+def _server_line(points: rx.Var[str], tone: str) -> rx.Component:
+    # The last segment has no length: its round cap turns a single point into a dot.
+    return cast(
+        rx.Component,
+        rx.el.svg.path(
+            d=f"M{points} l0,0",
+            custom_attrs={
+                "stroke": _ink(tone),
+                "strokeWidth": rx.cond(points.to(str).contains(" "), 2, 7),
+                "strokeLinejoin": "round",
+                "strokeLinecap": "round",
+                "vectorEffect": "non-scaling-stroke",
+                "fill": "none",
+            },
+        ),
+    )
+
+
 def _line(points: str, tone: str, *, dashed: bool = False) -> rx.Component:
     return cast(
         rx.Component,
@@ -157,11 +175,21 @@ def _band(points: str, tone: str) -> rx.Component:
 
 
 def sparkline(
-    values: Sequence[float], *, tone: Tone, summary: str | None = None, decorative: bool = False
+    values: Sequence[float] | rx.Var[str],
+    *,
+    tone: Tone,
+    summary: str | rx.Var[str] | None = None,
+    decorative: bool = False,
 ) -> rx.Component:
-    """Fit a trend to its range; hide it only when adjacent text conveys the change."""
+    """Fit a trend to its range; hide it only when adjacent text conveys the change.
+
+    A `Var` holds points the server scaled to 0-100 on both axes, such as "0,100 100,0". That
+    line fills the width of its container, and one point is a dot.
+    """
     if not isinstance(decorative, bool):
         raise ValueError("Expected a boolean decorative flag")
+    if isinstance(values, rx.Var):
+        return _trend([_server_line(values, tone)], summary, decorative, width="100%")
     if (
         not _is_sequence(values)
         or not values
@@ -184,18 +212,31 @@ def sparkline(
             for i, v in enumerate(values)
         )
         shapes = [_band(f"0,100 {points} 100,100", tone), _line(points, tone)]
+    return _trend(shapes, summary, decorative, fit="xMidYMid meet" if len(values) == 1 else "none")
+
+
+def _trend(
+    shapes: list[rx.Component],
+    summary: str | rx.Var[str] | None,
+    decorative: bool,
+    *,
+    width: str = "108px",
+    fit: str = "none",
+) -> rx.Component:
+    if not decorative and not isinstance(summary, rx.Var):
+        summary = _label(summary or "")
     return cast(
         rx.Component,
         rx.el.svg(
             *shapes,
             view_box="0 0 100 100",
-            preserve_aspect_ratio="xMidYMid meet" if len(values) == 1 else "none",
-            width="108px",
+            preserve_aspect_ratio=fit,
+            width=width,
             height="32px",
             style={"max_width": "100%", "overflow": "visible", "display": "block"},
             role=None if decorative else "img",
             aria_hidden="true" if decorative else None,
-            aria_label=None if decorative else _label(summary or ""),
+            aria_label=None if decorative else summary,
         ),
     )
 

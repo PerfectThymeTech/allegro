@@ -29,7 +29,7 @@ leaves every check green. Paths are under `code/management/` unless they start w
   days for the 7-day comparison.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
   passes; the new cases fail before the change.
-- [ ] T002 [US1] Extend `kpi_card` and `KpiDelta` in
+- [X] T002 [US1] Extend `kpi_card` and `KpiDelta` in
   `management_app/components/display.py` with a neutral change, "no change" and a
   full-width line, and `sparkline` in `management_app/components/charts.py` with a line
   and its text calculated on the server (FR-003 to FR-006, FR-011). Extend

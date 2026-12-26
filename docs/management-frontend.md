@@ -193,7 +193,9 @@ inputs and feedback, see [Actions and form controls](#actions-and-form-controls)
   every layout has one column.
 - `kpi_card` accepts a sparkline child. In `KpiDelta` specify direction and judgement separately:
   decreasing latency can mean “down 0.2 s, better”. The card shows the judgement as text, so
-  it stays readable without colour. Use `large_number`, `section_label` and `separator` for
+  it stays readable without colour. A `neutral` judgement adds no such text, and without a
+  direction the amount is plain text, such as “No change”. All four values can be state
+  variables. A `line` spans the card below the change. Use `large_number`, `section_label` and `separator` for
   standalone values, labels and rules.
 - `tile_group` wraps persona, estimate, key-value and metric tiles. Pair a `meter` with its
   visible value or missing-data text. Its segments and optional target are decorative.
@@ -265,7 +267,7 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 
 | Factory | What the owner supplies and what the user reads |
 | --- | --- |
-| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. |
+| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. A state variable instead of values holds points that the server scaled to 0–100, and that line fills the width of its container. |
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
 | `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. |
 | `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |

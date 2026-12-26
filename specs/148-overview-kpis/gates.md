@@ -76,3 +76,4 @@ on the human's behalf.
 - 2026-12-26 — scope compared before implementation: issue 148, the approved design and the diff are unchanged, main has no new commits; the reply asks that other uses of Interval keep refreshing or a test shows it, which fits T003
 - 2026-12-26 — implement session: T001-T003 (Phase 1)
 - 2026-12-26 — T001 done: 39 new cases and the management quick tests pass after the new cases failed on the missing module. The backend half of the quick check was still running at commit time; T001 changes no backend file.
+- 2026-12-26 — T002 done: new display and chart cases failed first and pass now. Quick tier: backend 1541 passed, management 2877 passed. The first management run caught a font weight outside the typography tokens, fixed. ci.py check passed before that small fix; ruff and the quick tier passed after it
