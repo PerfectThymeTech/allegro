@@ -38,7 +38,7 @@ leaves every check green. Paths are under `code/management/` unless they start w
   component text in `docs/management-frontend.md`.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
   passes; the new cases fail before the change.
-- [ ] T003 [US2] Add `management_app/state/overview_kpis.py` with
+- [X] T003 [US2] Add `management_app/state/overview_kpis.py` with
   `OverviewKpiState.range` and the page state in [data-model.md](data-model.md), and
   `management_app/components/overview_kpis.py`. Let `Interval` in
   `management_app/components/configuration_graph.py` tick only while the page is
