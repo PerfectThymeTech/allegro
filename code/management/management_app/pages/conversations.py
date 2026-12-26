@@ -15,7 +15,16 @@ from management_app.components.states import (
     loading_state,
 )
 from management_app.components.table import TableColumn, TableRow, data_table
-from management_app.state.conversations import MORE, TABLE, ConversationsState, Row
+from management_app.state.conversations import (
+    ALL,
+    MORE,
+    PERIODS,
+    SEARCH,
+    TABLE,
+    ConversationsState,
+    Option,
+    Row,
+)
 from management_app.theme import var
 
 COLUMNS = (
@@ -25,7 +34,7 @@ COLUMNS = (
     TableColumn("Path"),
     TableColumn("Outcome"),
 )
-_RETRY = [rx.set_focus(TABLE), ConversationsState.load]
+_RETRY = [rx.set_focus(TABLE), ConversationsState.load, ConversationsState.load_options]
 
 
 def _whole(label: Any) -> Any:
@@ -83,6 +92,146 @@ def _path(row: Any) -> Any:
 def _row(row: Any) -> TableRow:
     return TableRow(
         row.key, (row.start, _whole(_channel(row)), row.duration, _path(row), _whole(_outcome(row)))
+    )
+
+
+def _found() -> Any:
+    """What the search text offers, as buttons that the Tab key reaches next."""
+    return rx.el.div(
+        rx.foreach(
+            cast(rx.Var[list[Option]], ConversationsState.matches),
+            lambda match: rx.el.button(
+                rx.el.span(match.label, overflow_wrap="anywhere"),
+                rx.el.span(match.kind, color=var("fg-muted"), font_size=var("fs-12")),
+                type="button",
+                on_click=cast(Any, ConversationsState.pick)(match.key),
+                class_name="allegro-control allegro-option",
+                display="flex",
+                justify_content="space-between",
+                gap=var("sp-8"),
+                width="100%",
+                text_align="start",
+            ),
+        ),
+        role="group",
+        aria_label="Matching agents and tools",
+        class_name="allegro-popup",
+        position="absolute",
+        z_index="20",
+        top="calc(100% + 4px)",
+        inset_inline="0",
+        max_height="280px",
+        overflow_y="auto",
+    )
+
+
+def _search() -> Any:
+    """The field keeps its own text, so a slow answer can't undo newer typing."""
+    found = cast(Any, ConversationsState.matches).length()
+    return rx.el.div(
+        rx.el.div(
+            icon("i-search", size=14),
+            rx.el.input(
+                id=SEARCH,
+                key=ConversationsState.search_reset,
+                type="text",
+                default_value=ConversationsState.search,
+                on_change=cast(Any, ConversationsState.search_for),
+                placeholder="Search agent, tool or id",
+                aria_label="Search agent, tool or id",
+                auto_complete="off",
+                spell_check=False,
+                class_name="allegro-control allegro-editor allegro-input",
+            ),
+            class_name="allegro-input-wrap",
+        ),
+        rx.el.span(
+            rx.cond(found > 0, f"{found} matching agents or tools", ""),
+            role="status",
+            class_name="allegro-sr-only",
+        ),
+        rx.cond(found > 0, _found()),
+        position="relative",
+        flex="1 1 220px",
+        max_width="320px",
+        min_width="0",
+    )
+
+
+def _select(name: str, shown: Any, value: Any, items: Any, on_change: Any) -> Any:
+    return rx.select.root(
+        rx.select.trigger(
+            rx.el.span(
+                shown,
+                icon("i-chev-d", size=14),
+                display="flex",
+                align_items="center",
+                gap=var("sp-6"),
+            ),
+            aria_label=name,
+            class_name="allegro-control allegro-select",
+        ),
+        rx.select.content(items, position="popper", align="start", class_name="allegro-popup"),
+        value=value,
+        on_change=on_change,
+    )
+
+
+def _item(label: Any, value: Any) -> Any:
+    return rx.select.item(label, value=value, class_name="allegro-control allegro-option")
+
+
+def _menu(name: str, kind: str) -> Any:
+    chosen = cast(Any, ConversationsState.chosen)[kind]
+    options = cast(Any, ConversationsState.options)[kind]
+    return rx.cond(
+        options.length() > 0,
+        _select(
+            f"{name}: {chosen.label}",
+            rx.fragment(
+                rx.el.span(name, color=var("fg-muted")),
+                rx.el.span(chosen.label, font_weight=var("fw-650")),
+            ),
+            chosen.key,
+            rx.fragment(
+                _item(ALL.label, ALL.key),
+                rx.foreach(options, lambda option: _item(option.label, option.key)),
+            ),
+            lambda key: cast(Any, ConversationsState.choose)(kind, key),
+        ),
+    )
+
+
+def _filters() -> tuple[Any, ...]:
+    period = ConversationsState.period
+    return (
+        _search(),
+        _menu("Channel", "channel"),
+        _menu("Outcome", "outcome"),
+        _menu("Community", "community"),
+        _menu("Revision", "revision"),
+        _select(
+            f"Time: {period}",
+            rx.fragment(icon("i-clock", size=14), period),
+            period,
+            rx.fragment(*(_item(label, label) for label in PERIODS)),
+            ConversationsState.choose_time,
+        ),
+    )
+
+
+def _search_note() -> Any:
+    """Announced under the filters: why they have no effect, or why nothing is offered."""
+    return rx.el.div(
+        rx.cond(
+            ConversationsState.by_id,
+            "Searching this id in the last 30 days. The other filters are not applied.",
+            rx.cond(ConversationsState.no_match, "No agent or tool matches this text.", ""),
+        ),
+        role="status",
+        flex_basis="100%",
+        color=var("fg-muted"),
+        font_size=var("fs-13"),
     )
 
 
@@ -235,7 +384,9 @@ def conversations_content() -> rx.Component:
                 ),
             ),
             rx.el.div(
+                *_filters(),
                 _number(),
+                _search_note(),
                 display="flex",
                 align_items="center",
                 flex_wrap="wrap",
@@ -243,6 +394,6 @@ def conversations_content() -> rx.Component:
                 margin_bottom=var("sp-12"),
             ),
             _table(),
-            on_mount=ConversationsState.load,
+            on_mount=[ConversationsState.load, ConversationsState.load_options],
         ),
     )

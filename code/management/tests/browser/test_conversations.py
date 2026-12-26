@@ -6,7 +6,9 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_releases import check_axe
 from tests.browser.test_status_page import fixture_call
+from tests.browser.test_theme import expect_theme, tab_to
 
 pytestmark = pytest.mark.browser
 
@@ -83,5 +85,85 @@ def test_without_a_role_the_page_shows_and_reads_nothing(browser: Browser, host)
         expect(page.get_by_role("heading", name="No access")).to_be_visible()
         expect(page.get_by_role("region", name="Conversations")).to_have_count(0)
         expect(page.get_by_text("agent-alpha")).to_have_count(0)
+    finally:
+        context.close()
+
+
+def choose(page: Page, name: str, label: str) -> None:
+    trigger = page.get_by_role("combobox", name=f"{name}: ")
+    tab_to(page, trigger)
+    page.keyboard.press("Enter")
+    option = page.get_by_role("option", name=label, exact=True)
+    expect(page.locator("[role=option]:focus")).to_have_count(1)
+    for _ in range(8):
+        if option.evaluate("element => element === document.activeElement"):
+            break
+        page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("option")).to_have_count(0)
+    expect(trigger).to_have_accessible_name(f"{name}: {label}")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_finds_conversations_with_the_keyboard(browser: Browser, host, theme):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
+        check_axe(page)
+        more = page.get_by_role("button", name="Show 50 more", exact=True)
+        tab_to(page, more, limit=80)
+        page.keyboard.press("Enter")
+        expect(rows(page)).to_have_count(60)
+
+        page.reload()
+        expect(rows(page)).to_have_count(50)
+        search = page.get_by_role("textbox", name="Search agent, tool or id")
+        tab_to(page, search)
+        page.keyboard.type("AGENT-R")
+        match = page.get_by_role("group", name="Matching agents and tools").get_by_role("button")
+        expect(match).to_have_count(1)
+        check_axe(page)
+        tab_to(page, match, limit=1)
+        page.keyboard.press("Enter")
+        expect(search).to_be_focused()
+        expect(search).to_have_value("agent-routing")
+        expect(page.get_by_text("1 conversation", exact=True)).to_be_visible()
+        choose(page, "Community", "beta")
+        choose(page, "Time", "Last 7 days")
+        expect(rows(page)).to_have_count(1)
+        expect(rows(page)).to_contain_text("Tool timeout")
+
+        page.get_by_role("link", name="Releases", exact=True).press("Enter")
+        expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
+        page.get_by_role("link", name="Conversations", exact=True).press("Enter")
+        expect(rows(page)).to_have_count(1)
+        expect(search).to_have_value("agent-routing")
+        expect(page.get_by_role("combobox", name="Time: Last 7 days")).to_be_visible()
+
+        choose(page, "Channel", "Text")
+        expect(page.get_by_text("No conversations match these filters")).to_be_visible()
+        expect(page.get_by_text("0 conversations", exact=True)).to_be_visible()
+        check_axe(page)
+        page.set_viewport_size({"width": 320, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        tab_to(page, page.get_by_role("button", name="Clear filters", exact=True))
+        fixture_call(host, "/_test/fault", path="conversations", fail=True)
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("alert")).to_contain_text("Conversations unavailable")
+        expect(search).to_have_value("")
+        fixture_call(host, "/_test/fault", path="conversations")
+        tab_to(page, page.get_by_role("button", name="Retry", exact=True))
+        page.keyboard.press("Enter")
+        expect(rows(page)).to_have_count(50)
+        expect(page.get_by_role("combobox", name="Time: Last 30 days")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+
+        tab_to(page, search, limit=100)
+        page.keyboard.type("0" * 32)
+        expect(page.get_by_text("The other filters are not applied.")).to_be_visible()
+        expect(rows(page)).to_have_count(1)
+        expect(rows(page)).to_contain_text("Running")
     finally:
         context.close()

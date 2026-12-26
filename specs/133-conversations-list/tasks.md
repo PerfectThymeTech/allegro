@@ -57,7 +57,7 @@ number.
   filters** for every choice, and no search text, id or filter value in the logs.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py`
   passes; the new cases fail before the change.
-- [ ] T004 [US2] Add the row with the search field and filters, and the note that filters aren't
+- [X] T004 [US2] Add the row with the search field and filters, and the note that filters aren't
   applied while an id is searched, to `management_app/pages/conversations.py` (FR-006,
   FR-007, FR-009, FR-010, FR-014). Extend `tests/browser/test_conversations.py` to one
   keyboard journey in both themes with axe: search, filters, another page and back, **Show

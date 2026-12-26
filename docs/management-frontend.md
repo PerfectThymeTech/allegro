@@ -160,6 +160,12 @@ Editors and testers look back at running and past conversations, newest first, 5
 up to 1,000. The page shows events, timings and outcomes only; it never shows what was said, tool
 arguments or results, or who called. Times are in UTC.
 
+- **Search** offers agents and tools of the published revision; pick one to filter by it. A
+  complete conversation id is searched at once in the last 30 days, without the other filters.
+- **Filters** combine: channel, outcome, community, revision and time (the last 24 hours at first).
+  Communities come from the published revision. The outcome doesn't offer "Running". The filters
+  stay while you move between pages in the same browser tab.
+- **Clear filters** shows the last 30 days.
 - **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
   All agents are in the tooltip and for a screen reader. Names come from the revision that the
   conversation started with; a name that can't be found shows as "Unknown agent".
