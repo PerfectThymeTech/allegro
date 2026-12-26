@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -62,3 +62,6 @@ on the human's behalf.
 - 2026-12-26 — T002 done: the regression passes at both widths; test_studio.py and test_configuration_editor.py pass (35 passed) with no existing test changed; ci.py check passes (1941 passed, 9 skipped)
 - 2026-12-26 — T003 done: with one endless loop per processor (4), 20 of 20 runs in a row of the unchanged keyboard test report 4 passed; the diff of test_studio.py to origin/main only adds 31 lines at the end. The load alone did not reproduce the failure before the fix either (10 of 10 passed), so this only guards against a regression; T001 is the proof.
 - 2026-12-26 — scope reassessed on the full diff: issue #370, FR-007 of spec 136 and the design approved at 1f6f2a88 are unchanged (only ticks differ); the diff holds one effect in configuration_graph.py, one test and this feature's artifacts. No gate reopens.
+- 2026-12-26 — merged main (#345, #361) and reran the regression on the merged code: both widths pass. The record below replaces the earlier one, which described the result in other words than the expected outcome. Scope and design are unchanged by the merge.
+- 2026-12-26 — regression {"requirement":"specs/136-agent-studio-canvas/spec.md#FR-007","test":"code/management/tests/browser/test_studio.py::test_the_card_keeps_the_focus_when_closing_brings_new_nodes","revision":"snapshot:6dd22c68588e46b0a39c208f42404e7003b42965e11790cc6756740af401a67e","expected":"When the Studio inspector closes, the card that opened it is visible and has the keyboard focus, even if new canvas data arrives at that moment.","actual":"When the Studio inspector closes, the card that opened it is visible and has the keyboard focus, even if new canvas data arrives at that moment.","result":"pass"}
+- 2026-12-26 — implementation complete
