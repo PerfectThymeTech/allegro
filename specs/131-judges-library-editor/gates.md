@@ -1,8 +1,8 @@
 ---
 feature: 131-judges-library-editor
 issue: 131
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — scope: high-risk (intent, interaction, privacy); new feature, compared with issue 131 and specs/119
+- 2026-12-26 — clarify round 1: 7 question(s) posted
