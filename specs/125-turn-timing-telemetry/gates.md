@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 0
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,8 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q9 (FR-008): a spoken request to clarify is an answer, the failure line isn't — the caller hears a reply in the first case and an apology in the second
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated. High-risk track (new public event about a conversation). Review deferral to #299 is only proposed; it needs an explicit decision at approval. Open point: the issue's caller-stops mapping is late by the recorded clock drift (research R5).
+- 2026-12-26 — tasks created or updated: 12 tasks in 5 phases, tests first within each task.
+- 2026-12-26 — analyze pass 1 at 1f41e46 plus the new tasks: F1 HIGH (caller-stops mapping is late, research R5), F2 MEDIUM, F3 LOW, F4 LOW. F1 needs a person (Q10).
+- 2026-12-26 — agent decision Q11 (F2, MEDIUM): an oversized event drops tool calls, then handovers, never agents. The spec keeps agents, and they always fit.
+- 2026-12-26 — agent decision Q12 (F3, LOW): a client lost after an undelegated answer gives a completed log entry and no event. The answer had started.
+- 2026-12-26 — agent decision Q13 (F4, LOW): T003 and T005 state that handovers and limits follow in T008. Each push then says what its event holds.

@@ -71,6 +71,7 @@ Rules that the diagram doesn't show:
 | Answer started (voice) or `text.completed` is next (text) | Yes | `success`, `completed` |
 | Caller spoke again first | Yes, `interrupted`, `totalMs` is null | `success`, `interrupted` |
 | Failure, time limit, lost client, or test ended before the answer | No | `failure`, `failed`, with durations so far |
+| Undelegated answer played, then the client is lost | No, there is no connection left | `success`, `completed` |
 | Greeting or goodbye | No | None |
 | Clarification request in voice | Yes, no agents and no steps | `success`, `completed` |
 
@@ -82,5 +83,6 @@ not turns. A later failure to save the history doesn't change a completed turn;
 
 At most 32 phases and 4096 bytes of compact UTF-8 JSON for the `timing` value.
 If it is larger, the collector removes tool entries from the end, then
-handovers from the end, then agent entries from the end, until it fits. It then
-sets `truncated`. Main phases, totals and limits always stay.
+handovers from the end, until it fits. It then sets `truncated`. Main phases,
+agents, totals and limits always stay. They fit, because ids have at most 128
+characters and a turn has at most 8 steps.
