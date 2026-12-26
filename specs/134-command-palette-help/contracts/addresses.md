@@ -11,8 +11,8 @@ document or accepted sign-in return address changes.
 | `/channels?section=<section>` | Channels opens that section: `voice`, `text`, `handovers` or `service`. |
 | `/channels?section=<unknown>` | Channels opens Voice. |
 
-- The page removes the parameter from the address after using it. It adds no
-  history entry.
+- The page removes the parameter from the address after using it, unless the
+  address has a newer value by then. It adds no history entry.
 - Unpublished edits stay, as when the page is opened from the sidebar.
 - Users without the editor role get **Role required**, as today.
 - Someone who is signed out lands on the page without the selection.

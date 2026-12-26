@@ -305,6 +305,51 @@ def test_an_answer_to_an_earlier_opening_stays_hidden(browser: Browser, palette_
         context.close()
 
 
+@pytest.mark.parametrize(
+    ("first", "second", "address"),
+    [
+        ("agent-beta", "Billing Desk", re.compile(r"/studio/?\?agent=agent-alpha$")),
+        ("Text", "Service", re.compile(r"/channels/?\?section=service$")),
+    ],
+    ids=["agent", "section"],
+)
+def test_the_clean_up_of_one_jump_keeps_the_next(
+    browser: Browser, palette_host, first, second, address
+):
+    context, page = signed_in(browser, palette_host, user=USERS[0])
+    held: list[str] = []
+
+    def clean_up(message: str) -> bool:
+        if "history.replaceState" in message:
+            held.append(message)
+            return False
+        return True
+
+    try:
+        _servers, pages = relay(page, to_page=clean_up)
+        # The first clean-up is still on its way to the browser when the user jumps again.
+        for count, name in enumerate((first, second), start=1):
+            dialog, _field = open_dialog(page)
+            page.keyboard.type(name)
+            dialog.get_by_role("option", name=name, exact=False).first.click()
+            wait_until(page, lambda count=count: len(held) == count)
+        expect(page).to_have_url(address)
+        pages[-1].send(held[0])
+        page.wait_for_timeout(500)
+        expect(page).to_have_url(address)
+        pages[-1].send(held[1])
+        expect(page).to_have_url(re.compile(r"/(studio|channels)/?$"))
+        if second == "Service":
+            sections = page.get_by_role("navigation", name="Channel sections")
+            chosen = sections.get_by_role("button", name=second)
+            expect(chosen).to_have_attribute("aria-current", "true")
+        else:
+            card = page.locator('.react-flow__node[data-id="a-agent-alpha"]')
+            expect(card).to_have_attribute("aria-label", re.compile("selected$"))
+    finally:
+        context.close()
+
+
 def test_a_lost_connection_keeps_the_pages_and_offers_retry(browser: Browser, palette_host):
     context, page = signed_in(browser, palette_host, user=USERS[0])
     problem = "Agents and settings didn’t load."

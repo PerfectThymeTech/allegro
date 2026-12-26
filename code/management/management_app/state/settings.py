@@ -384,7 +384,7 @@ class SettingsState(rx.State):
         async for _update in cast(EventHandler, SettingsState.load).fn(self):
             yield None
         if section:
-            yield forget_parameter("/channels", "section")
+            yield forget_parameter("/channels", "section", section)
 
     @rx.event
     async def load(self) -> AsyncIterator[None]:

@@ -583,7 +583,8 @@ group and card is focusable, and Enter or Space opens its settings.
 `/studio?agent=<agentId>` opens Agent Studio with that agent selected and keeps unpublished
 edits. An unknown agent selects nothing and shows "Item unavailable". The page removes the
 parameter from the address once it has used it: a reconnect loads the page again, and a parameter
-left there would undo a later selection. A signed-out user lands on the page without the selection.
+left there would undo a later selection. If the address already names another agent by then, that
+one stays until it is used too. A signed-out user lands on the page without the selection.
 
 ## Settings Page
 

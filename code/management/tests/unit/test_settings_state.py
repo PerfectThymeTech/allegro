@@ -287,6 +287,7 @@ def test_channels_opens_at_the_section_of_its_address_and_keeps_the_draft(monkey
             (cleanup,) = await enter("?section=" + section)
             assert state.section == section
             assert "history.replaceState" in str(cleanup.args)
+            assert section in str(cleanup.args)
         assert len(await enter("?section=telephony")) == 1
         assert state.section == "voice"
         await enter("?section=text")

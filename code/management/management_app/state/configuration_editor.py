@@ -688,7 +688,7 @@ class ConfigurationEditorState(rx.State):
             return
         self.selected_community_id = self.selected_agent_id = ""
         cast(EventHandler, ConfigurationEditorState.pick).fn(self, "a-" + agent)
-        yield forget_parameter("/studio", "agent")
+        yield forget_parameter("/studio", "agent", agent)
 
     def _refuse(self, refusal: graph_view.Refusal | None, item_kind: str) -> bool:
         """Show and record a refused rule; True means the edit must not happen."""

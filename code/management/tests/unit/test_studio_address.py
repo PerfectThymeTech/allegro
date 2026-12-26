@@ -1,7 +1,9 @@
 """Agent Studio opened with an agent in its address."""
 
 import asyncio
+import json
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import pytest
 from reflex.istate.data import RouterData
@@ -49,7 +51,10 @@ def test_a_known_agent_is_selected_and_leaves_the_address(studio) -> None:
         "community-alpha",
     )
     assert studio.selection_error == ""
-    assert "history.replaceState" in str(cleanup.args) and "agent-alpha" not in str(cleanup.args)
+    script = str(cleanup.args)
+    assert "history.replaceState" in script
+    # Only the value that was used is removed.
+    assert "agent-alpha" in script and "agent-beta" not in script
 
     # A reconnect loads the page again, now without the parameter.
     ConfigurationEditorState.pick.fn(studio, "a-agent-beta")
@@ -63,6 +68,16 @@ def test_an_unknown_agent_replaces_an_earlier_selection_with_a_message(studio, u
     enter(studio, "?agent=" + unknown)
     assert (studio.selected_agent_id, studio.selected_community_id) == ("", "")
     assert studio.selection_error == "Item unavailable"
+
+
+def test_a_crafted_agent_is_only_text_in_the_clean_up(studio) -> None:
+    crafted = '"); alert(1); ("<reflex.Var>1</reflex.Var>'
+    (cleanup,) = enter(studio, "?agent=" + quote(crafted))
+    assert studio.selection_error == "Item unavailable"
+    script = cleanup.args[0][1]._var_value
+    literal = json.dumps(crafted).replace("<", "\\u003c")
+    assert json.loads(literal) == crafted and f".includes({literal})" in script
+    assert "alert" not in script.replace(literal, "")
 
 
 def test_an_empty_agent_counts_as_none(studio) -> None:

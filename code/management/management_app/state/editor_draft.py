@@ -41,17 +41,22 @@ def personal_drafts(services: object) -> bool:
     return isinstance(services, EditorServices) and isinstance(services.guard, DraftEventGuard)
 
 
-def forget_parameter(route: str, name: str) -> EventSpec:
-    """Remove a used query parameter from the address, unless the user has left the page.
+def forget_parameter(route: str, name: str, used: str) -> EventSpec:
+    """Remove a query parameter from the address, unless the user has moved on since its use.
 
     A reconnect loads the page again. A parameter still there would undo a later selection.
     """
     page, parameter = json.dumps(route), json.dumps(name)
+    # Anyone can write the value into a link. Reflex would read a "<reflex.Var>" tag in it.
+    value = json.dumps(used).replace("<", "\\u003c")
     return rx.call_script(
-        f"""if (location.pathname.replace(/\\/$/, "") === {page}) {{
+        f"""{{
             const address = new URL(location.href);
-            address.searchParams.delete({parameter});
-            history.replaceState(history.state, "", address);
+            if (address.pathname.replace(/\\/$/, "") === {page} &&
+                address.searchParams.getAll({parameter}).includes({value})) {{
+                address.searchParams.delete({parameter});
+                history.replaceState(history.state, "", address);
+            }}
         }}"""
     )
 
