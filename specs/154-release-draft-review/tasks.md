@@ -30,7 +30,7 @@ never here. Everything stays in the synthetic draft composition (FR-012).
 
 ## Phase 5: One journey
 
-- [ ] T007 Prove the whole page once (FR-011, SC-001, SC-002, SC-005). Add `code/management/tests/browser/test_draft_review.py`: one keyboard-only journey in both themes that reads a change, discards it after confirming, cancels and then confirms a replacement with an earlier revision, and opens a colleague's draft, with the existing contrast and axe checks and stacked cards below 1180 px. Fix what it finds in the modules from T003, T005 and T006.
+- [X] T007 Prove the whole page once (FR-011, SC-001, SC-002, SC-005). Add `code/management/tests/browser/test_draft_review.py`: one keyboard-only journey in both themes that reads a change, discards it after confirming, cancels and then confirms a replacement with an earlier revision, and opens a colleague's draft, with the existing contrast and axe checks and stacked cards below 1180 px. Fix what it finds in the modules from T003, T005 and T006.
   Check: the quickstart browser tests and `ci.py check` pass; look at the page in both themes against the issue's images.
 
 ## Dependencies and implementation strategy

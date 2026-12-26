@@ -91,9 +91,9 @@ class Page:
         monkeypatch.setattr(drafts, "personal_drafts", lambda services: host)
         self.studio = SimpleNamespace(dirty=False, busy=False)
         self.settings = SimpleNamespace(dirty=False, busy=False, _services=lambda: services)
-        self.releases = SimpleNamespace(
-            selected="revision-live", comparing=True, revisions=[LIVE, EARLIER]
-        )
+        self.releases = ReleasesState(_reflex_internal_init=True)
+        self.releases.selected, self.releases.comparing = "revision-live", True
+        self.releases.revisions = [LIVE, EARLIER]
         states = {
             ConfigurationEditorState: self.studio,
             SettingsState: self.settings,
@@ -169,6 +169,19 @@ def test_an_ended_draft_says_so_and_shows_no_content(review, outcome):
     # The page hides the draft's content and actions by this value.
     assert review.state.live == ""
     assert review.state.draft == {} and review.state.changes == [] and review.state.lines == []
+
+
+def test_publishing_updates_which_revision_the_list_calls_live(review):
+    review.open("agents:one")
+    published = [LIVE | {"id": "revision-new", "number": 4}, LIVE | {"live": False}, EARLIER]
+    review.answers |= {
+        DETAIL: {"state": "published"},
+        "/draft/v1/drafts": {"drafts": []},
+        "/v2/revisions": {"revisions": published, "next": None},
+    }
+    asyncio.run(drain(review.state.refresh()))
+    assert review.releases.revisions == published
+    assert review.state.ended and review.releases.selected == ""
 
 
 def test_failed_drafts_offer_a_retry_that_keeps_the_open_draft(review):

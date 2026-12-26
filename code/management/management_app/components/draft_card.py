@@ -40,6 +40,8 @@ def _discard(label: str, target: Any, question: str) -> rx.Component:
                     variant="outline",
                     radius="large",
                     size="2",
+                    font_size=var("fs-12-5"),
+                    font_weight=var("fw-600"),
                     disabled=DraftReviewState.busy,
                 )
             ),
@@ -87,7 +89,7 @@ def _steps() -> rx.Component:
             role="list",
             aria_label="Steps",
             display="grid",
-            grid_template_columns="repeat(auto-fit, minmax(min(130px, 100%), 1fr))",
+            grid_template_columns="repeat(auto-fit, minmax(min(110px, 100%), 1fr))",
             gap=var("sp-8"),
             list_style="none",
             padding="0",

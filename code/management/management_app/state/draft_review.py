@@ -98,6 +98,19 @@ class DraftReviewState(rx.State):
         except Exception:
             self.rows, self.error = [], "Drafts unavailable"
 
+    async def _read_revisions(self) -> None:
+        """Correct the list's live revision after a publication, and keep the selection."""
+        releases = await self.get_state(ReleasesState)
+        try:
+            page = await self._get("/v2/revisions")
+        except Exception:
+            # The list stays as it was. Show live revision reads it again, with a retry.
+            return
+        if releases.revisions and page["revisions"][0]["id"] != releases.revisions[0]["id"]:
+            releases.revisions = []
+            releases._add(page)
+            releases.revision = releases._listed(releases.selected) or releases.revision
+
     def _clear(self) -> None:
         self.draft, self._view, self._changes = {}, {}, []
         self.changes, self.lines, self.history = [], [], []
@@ -184,6 +197,7 @@ class DraftReviewState(rx.State):
         yield
         await self._read_rows()
         await self._read()
+        await self._read_revisions()
         self.busy = False
 
     @rx.event
