@@ -122,9 +122,13 @@ def create_router(
                 raise HTTPException(422)
             active = await live()
             after = await revision(revision_id)
-            if other is None:
-                previous = await repository.list_revisions(before=after["revisionNumber"], limit=1)
-                other = previous[0]["id"] if previous else None
+            number = after["revisionNumber"]
+            if other is None and number > 1:
+                previous = await repository.list_revisions(before=number, limit=1)
+                # Numbers have no gaps, so another number means that the history can't be trusted.
+                if not previous or previous[0]["revisionNumber"] != number - 1:
+                    raise HTTPException(503)
+                other = previous[0]["id"]
             before = await revision(other) if other is not None else None
             return {
                 "revision": revision_row(after, active["id"]),

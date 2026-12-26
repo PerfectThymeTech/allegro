@@ -84,6 +84,18 @@ def test_changes_default_to_the_previous_revision_and_read_from_against(releases
     assert first["against"] is None and first["changes"] == []
 
 
+@pytest.mark.parametrize("missing", [(3,), (1, 2, 3)], ids=["gap", "nothing-older"])
+def test_a_missing_previous_revision_is_a_failure_not_another_comparison(releases, missing):
+    client, _identity, _audit, repository, publish = releases
+    ids = publish(4)
+    for number in missing:
+        del repository._revisions[ids[number]]
+    path = f"{LIST}/{ids[4]}/changes"
+    problem(client.get(path), 503)
+    if 1 not in missing:
+        assert client.get(path, params={"against": ids[1]}).json()["against"]["number"] == 1
+
+
 @pytest.mark.parametrize("mode,status", [("anonymous", 401), ("forbidden", 403)])
 @pytest.mark.parametrize("path", [LIST, f"{LIST}/revision-1/changes"])
 def test_only_editors_read_the_history(releases, mode, status, path):

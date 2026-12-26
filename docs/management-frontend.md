@@ -114,7 +114,8 @@ These values do not belong in exported HTML, login, URLs or
 
 Releases uses two read-only endpoints that only the v2 shell mounts. `GET /v2/revisions` returns
 20 revisions a page, the live one first; pass its `next` as `before` for older ones.
-`GET /v2/revisions/{id}/changes` compares a revision with the previous one, or with `against`.
+`GET /v2/revisions/{id}/changes` compares a revision with the previous one, or with `against`. If the
+previous revision is missing, it answers 503 instead of comparing with an older one.
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
