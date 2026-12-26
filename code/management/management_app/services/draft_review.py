@@ -84,7 +84,9 @@ class DraftReview:
     reader: DraftReader
 
     def list(self, scope: DraftScope) -> Document:
-        return {"drafts": [_row(scope, stored) for stored in self.reader.drafts(scope)]}
+        rows = [_row(scope, stored) for stored in self.reader.drafts(scope)]
+        self.access.recheck(scope)
+        return {"drafts": rows}
 
     async def read(self, scope: DraftScope, draft_id: str, *, limit: int) -> Document:
         draft = await self.reader.read(scope, draft_id)
@@ -97,6 +99,7 @@ class DraftReview:
         except Exception:
             overlaps = None
         history = self.reader.history(scope, draft_id)
+        self.access.recheck(scope)
         return {
             "state": "open",
             "draft": _row(scope, draft.stored),

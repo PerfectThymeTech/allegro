@@ -400,3 +400,26 @@ def test_a_session_revoked_during_the_read_gets_no_draft(host, monkeypatch):
     monkeypatch.setattr(GuardedConfigurationRepository, "read_revision", revoking)
     response = client.get(f"{LIST}/{draft}", headers=ben)
     assert response.status_code in (401, 403) and PROMPT not in response.text
+
+
+@pytest.mark.parametrize("scan", ["drafts", "history"])
+def test_a_session_revoked_during_the_last_scan_gets_only_the_refusal(host, monkeypatch, scan):
+    client, access, ada, ben = host
+    save(client, ada, graph=edited(client, ada, prompt=PROMPT))
+    draft = drafts(client, ada)[0]["id"]
+    original = getattr(DraftReader, scan)
+    results = []
+
+    def revoking(self, *args):
+        access.authority.revoke(access.authority.owners[1])
+        results.append(original(self, *args))
+        return results[-1]
+
+    monkeypatch.setattr(DraftReader, scan, revoking)
+    path = LIST if scan == "drafts" else f"{LIST}/{draft}"
+    response = client.get(path, headers=ben)
+    assert len(results) == 1 and results[0]  # The scan itself still found something to hide.
+    usual = client.get(path, headers=ben)
+    assert response.status_code == usual.status_code == 401
+    assert response.json() | {"correlation_id": ""} == usual.json() | {"correlation_id": ""}
+    assert not any(text in response.text for text in (PROMPT, draft, *NAMES))
