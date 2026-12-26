@@ -90,3 +90,4 @@ on the human's behalf.
 - 2026-12-26 — review fix 2: a start whose reply is lost reads its run number once and counts as started if the stored run equals the one just built; one sentence in docs/architecture.md
 - 2026-12-26 — review fix 3: a runtime test shows that two people get a slot beside three open quality_run conversations (SC-003); no limit changed, and with one slot fewer the test fails
 - 2026-12-26 — review fix 4: evaluation.run and evaluation.task carry environment, outcome, correlation_id, trace_id and span_id. The fields were added to the existing line, because the shared emitter only accepts closed sets of names, reasons and fields
+- 2026-12-26 — review fix 5: removed the two remarks in the checklist that still called Q1 to Q5 open
