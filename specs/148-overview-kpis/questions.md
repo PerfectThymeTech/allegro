@@ -2,7 +2,7 @@
 feature: 148-overview-kpis
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P148-1
 ---
 
@@ -28,7 +28,7 @@ The questions refer to the [specification](spec.md) at revision `a6b0f115`.
 {"gate": "clarify", "revision": "a6b0f115", "presentation_id": "P148-1", "ready_ids": ["Q1", "Q2", "Q3", "Q4"], "prior_ids": []}
 ```
 
-## Ready
+## Answered
 
 ## Q1: Card layout
 
@@ -104,4 +104,15 @@ None.
 
 ## Settled
 
-None.
+Q1 to Q4: option A each, for revision `a6b0f115`, in [answer P148-1](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495)
+from @marvinbuss's account. Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+these are not personal decisions of @marvinbuss.
+
+- Q1: As in the issue's images, line across the card's width, neutral change of
+  Conversations. Covers: [FR-001, FR-006, FR-011](spec.md#functional-requirements).
+- Q2: No diagram; a table of the three ranges and a short text. Covers:
+  [FR-002](spec.md#functional-requirements).
+- Q3: Today and the six days before it, in UTC days, up to now, compared with the
+  same stretch one week earlier. Covers: [FR-002](spec.md#functional-requirements).
+- Q4: Each interval on its own. Covers: [FR-006](spec.md#functional-requirements).

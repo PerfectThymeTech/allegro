@@ -1,9 +1,9 @@
 ---
 feature: 148-overview-kpis
 issue: 148
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — clarify round 1: 4 question(s) posted as P148-1 (Q1-Q4)
+- 2026-12-26 — clarify round 1: 4 answered, 0 deferred; P148-1 Q1-Q4 option A each, decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), given in https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495; not personal decisions of @marvinbuss

@@ -32,6 +32,25 @@ Overview, with a time range that later cards share.
 }
 ```
 
+## Clarifications
+
+### Session 2026-12-26
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and given in [answer P148-1](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495).
+These are not personal decisions of @marvinbuss.
+
+- Q1: How are the range and the cards arranged? → A: As in the issue's images, with the
+  line across the card's width and a neutral color for the change of Conversations.
+- Q2: Is a new diagram needed? → A: No. A table of the three ranges and a short text are enough.
+- Q3: What does "last 7 days" cover? → A: Today and the six days before it, in UTC
+  days, up to now, compared with the same stretch one week earlier.
+- Q4: What does the line show? → A: Each interval on its own.
+
+Visual decision: the range sits on the right of the page header; each card shows, from top to bottom, label, large value, change with its comparison, and a line across its width. Reading order: header, range, then for each card label, value and change ([Q1](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495)).
+
+Diagram decision: not required ([Q2](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495)).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See today's conversations and how many were resolved (Priority: P2)
@@ -104,7 +123,7 @@ Acceptance scenarios: new cases for the time range
   | --- | --- | --- | --- |
   | 1 h | "Conversations, last hour" | The 60 minutes up to now | "vs. previous hour" |
   | 24 h | "Conversations today" | Since 00:00 UTC | "vs. yesterday", up to the same time |
-  | 7 days | "Conversations, last 7 days" | See Q3 in [questions.md](questions.md) | "vs. previous 7 days" |
+  | 7 days | "Conversations, last 7 days" | Today and the six days before it, in UTC days, up to now | "vs. previous 7 days", the same stretch one week earlier |
 
 - **FR-003**: **Conversations** MUST show the number of conversations that
   started in the period, including running ones. When both periods have
@@ -115,7 +134,11 @@ Acceptance scenarios: new cases for the time range
 - **FR-005**: The change MUST say "No earlier data" when there is nothing to
   compare with and "No change" when it rounds to zero. Direction MUST be
   readable without color.
-- **FR-006**: Each card MUST show a small line with the trend in the period.
+- **FR-006**: Each card MUST show a small line across its width with one point per
+  interval: 5 minutes for 1 h, an hour for 24 h and a UTC day for 7 days. Each point
+  shows that interval on its own: the conversations started in it, or the resolved
+  share of those that ended. Resolved by agents MUST skip intervals without an ended
+  conversation. The first and last interval can cover less time than the others.
   Without conversations the cards MUST show "0" and "—" with a short explanation
   instead of the change, and no line.
 - **FR-007**: While a new range loads, the cards MUST NOT show values of another
