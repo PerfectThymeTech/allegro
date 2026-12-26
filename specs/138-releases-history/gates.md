@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 0
-review_rounds: 4
+review_rounds: 5
 updated: 2026-12-26
 ---
 
@@ -89,3 +89,4 @@ on the human's behalf.
 - 2026-12-26 — converged after 2 pass(es); tests green
 - 2026-12-26 — Copilot code review of 36d3ecd6: 1 of 2 findings fixed in 191ec8dd, so the text Default or None is quoted next to any other text; the other does not apply, because a dict union keeps its order. Decided by Copilot under the standing instruction, https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685
 - 2026-12-26 — review round 4: 0 applied, 2 rejected, 2 escalated; recorded the inline Q10 and dictionary-order rejections without changing approval or convergence. The predecessor and sentinel fixes are already on the branch, but the local regression command was denied and passing native CI used a merge checkout, not the required head checkout. Both threads stay open for verification on the original branch.
+- 2026-12-26 — review round 5: 0 applied, 0 rejected, 2 escalated; 96e7a845 and 191ec8dd are already present at 8c8717565a12. Local regression execution was denied before tests started, and no relevant passing check was verified on that head. Both threads stay open for verification on the original branch. No application code, approval, or convergence state changed.
