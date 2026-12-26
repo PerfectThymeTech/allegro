@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -85,3 +85,4 @@ on the human's behalf.
 - 2026-12-26 — review fixes done in 1f28a74 (an unavailable Add entry keeps the menu open) and d47a6ab (count of the live revision, live region for the first warning, browser test of the warning actions). The menu and publishing tests fail without their fix; the Open and missing-agent test covers behavior that already worked. ci.py check exit 0; full management suite on d47a6ab: 3 failures, all in test_controls.py while a CPU stress run was active, and they pass alone; backend not run (no backend change). GitHub CodeQL passes on d47a6ab. No screen reader check was done: it is listed in #297
 - 2026-12-26 — open CI risk: test_editing_with_the_keyboard_only (from #319, not changed here) failed the native checks on 3db51b1, before these fixes. Here it failed 2 of 24 runs beside the full suite, on the focus return after closing the inspector, and passed 8 of 8 alone and 32 of 32 in a later run under CPU load. Cause unknown and not compared with main; test left unchanged. No gate reopened, converge stays valid
 - 2026-12-26 — review round 2: 0 applied, 5 rejected, 0 escalated
+- 2026-12-26 — review round 3: 1 applied, 0 rejected, 0 escalated; maintainer decision E5060022857. FR-008/T004: the overlap regression failed on the starting code; all 65 Studio toolbar unit cases passed on the fix, including older success and timeout. Management mypy and touched-file Ruff checks passed.

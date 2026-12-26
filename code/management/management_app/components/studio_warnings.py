@@ -239,6 +239,7 @@ class StudioCountState(Editor):
     """The count in the navigation: the unsaved changes, or else the live revision."""
 
     live_count: int = 0
+    _read_generation: int = 0
 
     @rx.var(cache=False)
     def affected_count(self) -> int:
@@ -249,8 +250,11 @@ class StudioCountState(Editor):
     @rx.event(background=True)
     async def read(self) -> None:
         """Read the live revision in the background; a failure only removes the number."""
+        read_generation: int | None = None
         try:
             async with self:
+                self._read_generation += 1
+                read_generation = self._read_generation
                 services = self._services()
                 session = self.router.session
                 sid, token = session.session_id, session.client_token
@@ -261,7 +265,8 @@ class StudioCountState(Editor):
         except Exception:
             count = 0
         async with self:
-            self.live_count = count
+            if self._read_generation == read_generation:
+                self.live_count = count
 
 
 @rx.memo

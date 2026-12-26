@@ -394,6 +394,39 @@ def test_the_count_is_the_live_revision_unless_there_are_unsaved_changes(
     assert state.affected_count == 2
 
 
+@pytest.mark.parametrize("older_fails", [False, True], ids=["success", "failure"])
+def test_an_older_read_cannot_overwrite_the_latest_count(
+    monkeypatch, editor, graph_v2, older_fails
+):
+    state = editor(graph_v2, state=StudioCountState)
+    older_graph = break_graph(copy.deepcopy(graph_v2), "unreachable")
+    newer_graph = break_graph(copy.deepcopy(graph_v2), "unreachable", "both")
+
+    async def overlap_reads():
+        older_started, finish_older = asyncio.Event(), asyncio.Event()
+
+        async def request(_sid, _token, _method, *, path):
+            if older_started.is_set():
+                return SimpleNamespace(status_code=200, json=lambda: newer_graph)
+            older_started.set()
+            await finish_older.wait()
+            if older_fails:
+                raise TimeoutError()
+            return SimpleNamespace(status_code=200, json=lambda: older_graph)
+
+        services = SimpleNamespace(request=request)
+        monkeypatch.setattr(ConfigurationEditorState, "_services", lambda self: services)
+        older = asyncio.create_task(StudioCountState.read.fn(Background(state)))
+        await older_started.wait()
+        await StudioCountState.read.fn(Background(state))
+        assert state.affected_count == 2
+        finish_older.set()
+        await older
+
+    asyncio.run(overlap_reads())
+    assert state.affected_count == 2
+
+
 @pytest.mark.parametrize(
     "outcome", [{"status": 403}, {"status": 503}, {"failure": TimeoutError()}, {"graph": {}}]
 )
