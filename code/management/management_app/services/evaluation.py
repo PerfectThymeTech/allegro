@@ -143,29 +143,13 @@ class EvaluationService:
             if expected_version == 0 and _fits(kind, item_id):
                 if await self._store.item(item_id) is not None:
                     raise EvaluationRefused("conflict")
-                etag = None
+                current, etag = None, None
             else:
                 current, etag = await self._current(kind, item_id)
                 if current.archived:
                     raise EvaluationRefused("archived")
                 self._require_current_version(current, expected_version)
-                await self._require_audit(current)
-            if isinstance(parsed, Caller):
-                await self._check_judges(parsed)
-            if etag is None and (await self._store.counts())[kind] >= ITEM_LIMITS[kind]:
-                raise EvaluationRefused("limit_reached")
             moment, number = self._clock(), expected_version + 1
-            item = Item(
-                id=item_id,
-                kind=kind,
-                latest_version=number,
-                archived=False,
-                changed_at=moment,
-                changed_by=actor.key,
-                changed_by_name=actor.name,
-                cases=case_count(parsed),
-                summary=summary(parsed),
-            )
             version = Version(
                 id=f"{item_id}-v{number}",
                 kind=kind,
@@ -174,8 +158,26 @@ class EvaluationService:
                 created_at=moment,
                 created_by=actor.key,
                 created_by_name=actor.name,
-                cases=item.cases,
+                cases=case_count(parsed),
                 content=parsed,
+            )
+            version.check_size()
+            if current is not None:
+                await self._require_audit(current)
+            if isinstance(parsed, Caller):
+                await self._check_judges(parsed)
+            if etag is None and (await self._store.counts())[kind] >= ITEM_LIMITS[kind]:
+                raise EvaluationRefused("limit_reached")
+            item = Item(
+                id=item_id,
+                kind=kind,
+                latest_version=number,
+                archived=False,
+                changed_at=moment,
+                changed_by=actor.key,
+                changed_by_name=actor.name,
+                cases=version.cases,
+                summary=summary(parsed),
             )
             return await self._commit(item, version, etag)
 

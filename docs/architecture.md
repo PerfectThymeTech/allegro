@@ -40,10 +40,11 @@ flowchart LR
 ```
 
 - Editors save and archive. Editors and testers read. Every other user is refused.
-- Each save creates a new version, and a version never changes. A save from an older version is
-  refused, so nobody overwrites someone else's change.
+- Each save creates a new version, and a version never changes. The 1 MB limit includes the
+  version's metadata. Saves and archives from an older version are refused without changes.
 - If the audit record can't be written, the change stays and is marked as pending. The record is
-  written before the item's next change.
+  written before the item's next change. A retry only counts as written if the existing record
+  matches the expected one.
 - Content is made-up text only: no audio, recorded calls or data about real people.
 - Items and versions keep the editor's name and ID, and audit records keep the ID. There is no
   expiry yet. Readers see the name, never the ID.

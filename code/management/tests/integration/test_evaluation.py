@@ -12,9 +12,17 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 import management_app.adapters.evaluation_store as store_module
 from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
 from management_app.metrics import ManagementMetrics
-from management_app.models.evaluation import EvaluationRefused, case_count, dump, parse, summary
+from management_app.models.evaluation import (
+    VERSION_BYTES,
+    EvaluationRefused,
+    case_count,
+    dump,
+    parse,
+    summary,
+)
 from management_app.security import Principal
 from management_app.services import evaluation as service_module
+from management_app.services.configuration_validation import encoded
 from management_app.services.evaluation import Actor, EvaluationService, actor_for
 from tests.evaluation_double import (
     CALLER,
@@ -331,6 +339,35 @@ def test_content_that_is_too_large_secret_or_invalid_is_refused_without_its_valu
             await evaluation.refused("invalid", operation, (problem,))
         assert not evaluation.control.calls and not evaluation.audit.calls
         await save(EDITOR, "dataset", item_id, DATASET | {"cases": large[:115]}, 0)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("expected_version", [0, 1])
+def test_version_limit_includes_the_stored_document_envelope(evaluation, expected_version):
+    case = DATASET["cases"][0]
+    turns = ["a"] * 20
+    cases = [case | {"turns": ["a" * 4096] * 2} for _ in range(115)]
+    content = DATASET | {"cases": [*cases, case | {"turns": turns}]}
+    remaining = VERSION_BYTES - 1 - len(encoded(content))
+    for index in range(len(turns)):
+        extra = min(4095, remaining)
+        turns[index] += "a" * extra
+        remaining -= extra
+    assert len(encoded(content)) == VERSION_BYTES - 1
+
+    async def scenario():
+        item_id, save = ITEM_IDS["dataset"], evaluation.service.save
+        if expected_version:
+            await save(EDITOR, "dataset", item_id, DATASET, 0)
+            evaluation.audit.documents.clear()
+            evaluation.audit.calls.clear()
+        await evaluation.refused(
+            "invalid",
+            save(EDITOR, "dataset", item_id, content, expected_version),
+            (("cases", "too_long"),),
+        )
+        assert not evaluation.audit.calls
 
     asyncio.run(scenario())
 

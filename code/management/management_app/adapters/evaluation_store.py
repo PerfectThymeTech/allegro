@@ -23,7 +23,15 @@ from management_app.adapters.configuration_repository import (
 )
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ConfigurationModel
-from management_app.models.evaluation import ITEM_ID, KINDS, Content, EvaluationRefused, Kind, parse
+from management_app.models.evaluation import (
+    ITEM_ID,
+    KINDS,
+    VERSION_BYTES,
+    Content,
+    EvaluationRefused,
+    Kind,
+    parse,
+)
 from management_app.services.configuration_validation import encoded
 
 TIMEOUT_SECONDS = 2.0
@@ -72,6 +80,10 @@ class Version(VersionInfo):
     item_id: ItemId
     created_by: UserId = Field(repr=False)
     content: Content = Field(repr=False)
+
+    def check_size(self) -> None:
+        if len(encoded(_document(self))) > VERSION_BYTES:
+            raise EvaluationRefused("invalid", (("cases", "too_long"),))
 
 
 _KIND: TypeAdapter[Kind] = TypeAdapter(Kind)
