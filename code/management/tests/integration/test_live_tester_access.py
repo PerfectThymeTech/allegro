@@ -58,7 +58,6 @@ def test_candidate_tester_browser_cannot_read_editor_data(monkeypatch):
         assert browser.get("/auth/session?page=studio").json()["pages"] == [
             "overview",
             "conversations",
-            "status",
         ]
         assert browser.get("/v2/configuration").status_code == 403
         views = [e for e in managed.api.state.telemetry.events if e["event"] == "ui.page_view"]

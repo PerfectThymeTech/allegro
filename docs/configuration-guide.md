@@ -328,8 +328,16 @@ is never replaced silently, and **Reload** is your choice.
 
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
-the graph, **Outline** opens the list of communities and agents, and **Add a community** and the
-Tools section show when nothing is selected. All rules above apply unchanged. See
+the graph, **Outline** opens the list of communities and agents, and the Tools section shows when
+nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
+Routing link. An agent or a connection starts at the selected community and a handover at the
+selected agent; an entry that can't be used now says why and keeps the menu open. A bar below the canvas lists the problems
+of the draft, the ones that block publishing first. **Open** selects a community to correct;
+**Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
+in the draft only. All rules above apply unchanged. **Test agent** opens the
+[Test Lab](management-frontend.md#console-v2-candidate), which tests the published configuration, not
+the draft. The browser first warns about unsaved changes. Without the tester role the button is
+unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
 ## Settings Page
@@ -360,7 +368,8 @@ catalog and limits are unknown, so the settings are read-only with an explanatio
 
 In the v2 console the same settings are on the **Channels** page (`/channels`), one section at a
 time: **Voice**, **Text**, **Handovers** and **Service**. **Telephony** is listed too, but is planned
-and not available yet. A menu marks the sections with unpublished changes, the voices are cards, the
+and not available yet. **Service** has no settings: it shows whether the conversation service and
+both models answer. A menu marks the sections with unpublished changes, the voices are cards, the
 idle timeout is a slider, and **Publish settings** covers the changes of all sections. A refused
 value opens its section. During a conversation service outage, Channels shows stored values for the
 voice, idle timeout and reply length limit, or **unknown** if they were not stored. Unpublished edits
