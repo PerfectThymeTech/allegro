@@ -1,7 +1,7 @@
 ---
 feature: 340-cosmos-strong-consistency
 issue: 340
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — spec created from issue #340 and its decision; requirements checklist 13/16, the rest wait for FR-004
+- 2026-12-26 — clarify round 1: 1 question(s) posted (P340C1). The issue decision settles the account level; Q1 asks about a consequence it does not mention: Session reads on a Strong account lose the client's session token.
