@@ -181,7 +181,7 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         save = dialog.get_by_role("button", name="Save", exact=True)
         tab_to(page, save)
         page.keyboard.press("Enter")
-        expect(dialog.get_by_role("alert")).to_contain_text("someone else")
+        expect(dialog.get_by_role("alert")).to_contain_text("Version 2 now has 2 cases.")
         for control, text in typed.items():
             expect(control).to_have_value(text)
         check_fit(page, dialog)

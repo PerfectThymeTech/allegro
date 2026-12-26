@@ -13,7 +13,7 @@ from reflex.event import EventHandler
 from reflex.istate.data import RouterData
 
 from management_app.adapters.evaluation_store import EvaluationStore
-from management_app.models.evaluation import new_item_id
+from management_app.models.evaluation import EvaluationRefused, new_item_id
 from management_app.page_registry import V2
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.state import datasets as module
@@ -394,11 +394,35 @@ def test_a_conflict_keeps_the_text_and_the_next_save_works(page):
         await page.fill_case()
         await page.colleague_saves(dataset)
         await page.run(state.save())
-        assert state.dialog == "case" and state.form["name"] == "Typed case" and state.notice
+        assert state.dialog == "case" and state.form["name"] == "Typed case"
+        assert "Version 2 now has 2 cases. Your text is kept." in state.notice
         assert state.details["version"] == 2 and await page.versions(dataset) == 2
         await page.run(state.save())
         assert state.dialog == "" and "Version 3" in state.result
         assert await page.saved(dataset) == ["Colleague's case", "Lost card", "Typed case"]
+
+    asyncio.run(scenario())
+
+
+def test_a_conflict_names_no_version_while_the_latest_one_cannot_be_read(page, monkeypatch):
+    async def unreadable(*arguments):
+        raise EvaluationRefused("unavailable")
+
+    async def scenario():
+        dataset = await page.store("Shared")
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        await page.colleague_saves(dataset)
+        with monkeypatch.context() as patch:
+            patch.setattr(page.service, "read", unreadable)
+            await page.run(state.save())
+        assert state.dialog == "case" and state.form["name"] == "Typed case"
+        assert state.notice == (
+            "Nothing was saved, because someone else changed this dataset in the meantime. "
+            "Your text is kept. Save again to add it to the latest version."
+        )
+        await page.run(state.save())
+        assert "Version 2 now has 2 cases." in state.notice and await page.versions(dataset) == 2
 
     asyncio.run(scenario())
 

@@ -178,8 +178,9 @@ Only editors can change datasets. Use made-up text only, never data of real peop
   an opened case, removes it after a confirmation. To correct a case, remove it and add a new one.
 - Each change saves a new version, and a message names it. Earlier versions never change, so a
   removed case can still be read there.
-- If someone else saved first, nothing is saved. The page shows their version and keeps your text;
-  **Save** again adds it to that version. A removal has to be started again.
+- If someone else saved first, nothing is saved, and the page shows their version. When you add a
+  case, a message names that version and its number of cases, and your text is kept; **Save** again
+  adds it to that version. A removal has to be started again.
 - If it's unclear whether a change was saved, **Save** or **Remove** again. The page never saves
   the same change twice.
 

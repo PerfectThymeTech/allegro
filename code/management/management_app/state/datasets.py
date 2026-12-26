@@ -541,12 +541,15 @@ class DatasetsState(rx.State):
                 "Check the latest version and try again."
             )
         elif self.dialog:
-            self.notice = (
-                "Nothing was saved, because someone else changed this dataset in the meantime. "
-                "Your text is kept. Save again to add it to the latest version."
-            )
+            latest, target = "", "the latest version"
             if self.details and self.selected == dataset_id:
                 self._starts_from, self._base = self.details["version"], self._content
+                cases = _counted(len(self._content["cases"]), "case")
+                latest, target = f"Version {self._starts_from} now has {cases}. ", "this version"
+            self.notice = (
+                "Nothing was saved, because someone else changed this dataset in the meantime. "
+                f"{latest}Your text is kept. Save again to add it to {target}."
+            )
 
     async def _show_latest(self, dataset_id: str) -> None:
         """Read the list and the details again after a change by this person or someone else."""
