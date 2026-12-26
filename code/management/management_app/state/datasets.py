@@ -564,7 +564,7 @@ class DatasetsState(rx.State):
                 if not self._listed(dataset_id):
                     self.source = ALL
                     self._show_rows()
-                self.selected = dataset_id
+                self.selected, self.unknown_link = dataset_id, False
             self._keep_or_move_selection()
         except Exception as error:
             if self._refused(error):

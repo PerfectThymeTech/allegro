@@ -228,6 +228,18 @@ def test_an_unknown_link_shows_the_list_and_says_so(page):
     asyncio.run(scenario())
 
 
+def test_the_first_dataset_replaces_the_warning_about_an_unknown_link(page):
+    async def scenario():
+        state = await page.open(EDITOR, linked=new_item_id("dataset"))
+        assert state.unknown_link and state.count == 0
+        await page.run(state.open_dataset_form())
+        page.fill(name="New set")
+        await page.run(state.save())
+        assert state.details["name"] == "New set" and not state.unknown_link
+
+    asyncio.run(scenario())
+
+
 def test_the_last_selection_wins_over_an_earlier_one(page):
     async def scenario():
         first, last = await page.store("First"), await page.store("Last")

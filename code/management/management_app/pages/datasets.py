@@ -48,6 +48,8 @@ function CallerDatasetLink({selected, count}) {
 }
 """
 
+_MISSING_LINK = "The linked dataset doesn't exist."
+
 # The state opens the dialogs, so Radix knows no trigger to focus again.
 _RETURN_FOCUS = rx.call_function(
     """() => document.getElementById(
@@ -325,9 +327,7 @@ def _datasets() -> rx.Component:
         rx.el.div(
             rx.cond(
                 DatasetsState.unknown_link,
-                inline_notice(
-                    "warning", "The linked dataset doesn't exist. Pick one from the list."
-                ),
+                inline_notice("warning", f"{_MISSING_LINK} Pick one from the list."),
             ),
             rx.el.div(
                 _list(),
@@ -609,14 +609,22 @@ def datasets_content() -> rx.Component:
                         ),
                         rx.cond(
                             DatasetsState.count == 0,
-                            empty_state(
-                                "i-dataset",
-                                "No datasets yet",
+                            rx.el.div(
                                 rx.cond(
-                                    DatasetsState.can_create,
-                                    "Create the first one with New dataset.",
-                                    "They appear here as soon as an editor creates one.",
+                                    DatasetsState.unknown_link,
+                                    inline_notice("warning", _MISSING_LINK),
                                 ),
+                                empty_state(
+                                    "i-dataset",
+                                    "No datasets yet",
+                                    rx.cond(
+                                        DatasetsState.can_create,
+                                        "Create the first one with New dataset.",
+                                        "They appear here as soon as an editor creates one.",
+                                    ),
+                                ),
+                                display="grid",
+                                gap=var("sp-14"),
                             ),
                             _datasets(),
                         ),

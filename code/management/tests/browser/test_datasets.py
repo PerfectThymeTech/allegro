@@ -21,7 +21,7 @@ FIRST_LISTED = "Made-up small talk"
 
 
 @pytest.fixture(scope="module")
-def datasets_host(editor_host_factory):
+def shared_host(editor_host_factory):
     from tests.conftest import configuration_graph_document
 
     with editor_host_factory(
@@ -29,12 +29,19 @@ def datasets_host(editor_host_factory):
     ) as host:
         trusted = ssl.create_default_context(cafile=host["certificate"])
         with httpx.Client(verify=trusted, trust_env=False) as api:
-            api.get(host["management"] + "/_test/datasets").raise_for_status()
+            fixture = host["management"] + "/_test/datasets"
             yield host | {
-                "colleague_saves": lambda: api.get(
-                    host["management"] + "/_test/datasets/colleague"
-                ).raise_for_status()
+                "start_again": lambda **options: api.get(
+                    fixture, params=options
+                ).raise_for_status(),
+                "colleague_saves": lambda: api.get(fixture + "/colleague").raise_for_status(),
             }
+
+
+@pytest.fixture
+def datasets_host(shared_host):
+    shared_host["start_again"]()
+    return shared_host
 
 
 def details(page: Page):
@@ -90,6 +97,14 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         expect(rows.filter(has_text="Choose All")).to_be_visible()
         source.get_by_role("button", name="All", exact=True).click()
         expect(other).to_have_attribute("aria-selected", "true")
+
+        # The link's dataset is gone, and no other one is left to pick.
+        datasets_host["start_again"](empty=True)
+        page.goto(address + DATASET_ID)
+        expect(page.get_by_text("No datasets yet", exact=True)).to_be_visible()
+        warning = page.get_by_role("note", name="Warning", exact=True)
+        expect(warning).to_have_text("The linked dataset doesn't exist.")
+        check_axe(page)
     finally:
         context.close()
 

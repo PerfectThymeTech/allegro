@@ -381,18 +381,23 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+def made_up_evaluation():
+    return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
+
+
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
     )
-    api.state.evaluation = EvaluationService(
-        EvaluationStore(ControlDouble(), AuditDouble()), validator.detector
-    )
+    api.state.evaluation = made_up_evaluation()
 
 
 @api.get("/_test/datasets")
-async def fixture_datasets():
-    """Store two made-up datasets; `DATASET_ID` is the one that isn't listed first."""
+async def fixture_datasets(empty: bool = False):
+    """Start again with two made-up datasets, or none; `DATASET_ID` isn't listed first."""
+    api.state.evaluation = made_up_evaluation()
+    if empty:
+        return {"datasets": 0}
     editor = Actor("fixture-editor", "Fixture editor", editor=True, tester=False)
     other = DATASET | {"name": "Made-up small talk", "source": "chats", "cases": []}
     for item_id, content in ((DATASET_ID, DATASET), (f"dataset-{2:032x}", other)):
