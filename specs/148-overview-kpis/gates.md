@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -64,3 +64,8 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 2 answered: Q8 (F8) option A, the line's text says the first, last, lowest and highest interval in one short sentence, and one value when there is only one or all are the same; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), given in https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8089426582, posted in https://github.com/PerfectThymeTech/allegro/blob/a0ff2ef/specs/148-overview-kpis/questions.md; not a personal decision of the maintainer; replaces agent decision Q8
 - 2026-12-26 — same reply: figures of the day before for up to a minute after midnight UTC are accepted, and the deferral of the independent security review to 297 is agreed; the deferral still takes effect only with the implementation approval
 - 2026-12-26 — design updated for Q8 in the plan, research, display data and T001-T002; tasks rechecked
+- 2026-12-26 — analyze pass 3 at 9e5d5a5, with an independent review: F8 is resolved; 3 new MEDIUM findings (F9-F11), settled as agent decisions Q12-Q14; the plan and the tasks change, so tasks and analyze reopen
+- 2026-12-26 — agent decision Q12 (F9, MEDIUM; the independent review rated it HIGH): compose the reader for v2 in T001 instead of T003, and run ci.py check for every task — CI refuses a production module that nothing imports, so T001 alone would have failed
+- 2026-12-26 — agent decision Q13 (F10, MEDIUM): give the browser fixture controlled aggregate answers and a fault for them in T003 — it has no conversation records, so the cards could never show figures or a recovery there
+- 2026-12-26 — agent decision Q14 (F11, MEDIUM): state that records must be kept at least 14 days for the 7-day comparison, in the record runbook and the page docs — 30 and 90 days are defaults, and a shorter setting would understate earlier figures; int uses the defaults
+- 2026-12-26 — design updated for Q12-Q14 in the plan, research and tasks; tasks rechecked

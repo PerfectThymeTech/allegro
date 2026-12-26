@@ -38,8 +38,11 @@
 - **Late results are dropped by range.** After a read the state compares its range with
   the selected one. Going 1 h → 24 h → 1 h can show the first read's result, which is
   correct for 1 h. Rejected: cancelling the read, because others may wait for it.
-- **Records live long enough.** They are kept at least 30 days, and the longest
-  comparison looks back 14 days, so expiry can't distort it.
+- **Records must live at least 14 days**, because the 7-day comparison looks back that
+  far. The defaults are 90 days, and 30 for test conversations. A shorter setting is
+  possible and would understate the earlier figures without a sign, so the record
+  runbook and the page's documentation name the 14 days. Rejected: reading the lifetime
+  in the management app, which needs a new setting.
 - **The first and last interval may be shorter.** For 1 h the period rarely starts on a
   five-minute mark, so the line has up to 13 points. Rejected: dropping the first one,
   which would hide conversations that the value counts.

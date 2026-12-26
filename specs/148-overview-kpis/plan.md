@@ -59,6 +59,9 @@ late result and an unknown range; one keyboard browser journey in both themes. S
 - **Just after midnight UTC** the cards can show the day before for up to about a
   minute, because the issue keeps each result for 60 seconds. This is
   [accepted](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8089426582).
+- **Records are kept at least 14 days.** The 7-day comparison looks back that far. The
+  defaults (90 and 30 days) cover it; the [record runbook](../../docs/runbooks/conversation-records.md)
+  says so for anyone who shortens them.
 - **One range.** `OverviewKpiState.range` is the only place that holds the selection.
   #149 and #161 read it and add their own figures.
 - **Small layout details** follow the issue's second image and the v2 components.
@@ -129,11 +132,14 @@ All paths are under `code/management/` unless they start with `docs/`.
   tick only while the page is visible, and at once when an overdue page becomes visible.
 - `management_app/state/overview.py`: the role check becomes callable by the new reader.
 - `management_app/pages/overview.py`: place the range and the cards, a few lines.
-- `management_app/composition.py` and `tests/editor_app.py`: build the reader for v2.
+- `management_app/composition.py`: build the reader for v2, together with the reader
+  itself, because CI refuses a module that nothing imports.
+- `tests/editor_app.py`: a reader over controlled aggregate answers that tests can delay
+  and fail, because the browser fixture has no conversation records.
 - `management_app/observability.py`: one closed event, `overview.kpis`.
-- `docs/management-frontend.md`, `docs/security.md`, `docs/testing.md` and
-  `docs/runbooks/monitoring.md`: the cards and their ranges, the threat, the tests
-  and the event.
+- `docs/management-frontend.md`, `docs/security.md`, `docs/testing.md`,
+  `docs/runbooks/monitoring.md` and `docs/runbooks/conversation-records.md`: the cards
+  and their ranges, the threat, the tests, the event and the 14 days.
 
 Live now (#147) edits `pages/overview.py`, `state/overview.py`, `composition.py`,
 `observability.py` and `tests/editor_app.py` in parallel, so the edits there stay small.
