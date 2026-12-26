@@ -33,7 +33,7 @@ Flow: Select an agent → read its header → use the switch, or open a tab and 
 created the agent. Selecting another agent keeps the open tab.
 
 Layout: Top to bottom as pictured in the issue: name and role with the switch
-and **Delete** at the right, labels, tab bar, the open tab, last published line.
+and **Delete** at the right, labels, tab bar, the open tab and, for agents, the last published line.
 Only the open tab scrolls, also in the narrow drawer.
 
 Reading order: Name and role, switch, **Delete**, labels, tabs, the open tab, last
@@ -47,7 +47,9 @@ focus to the first new row.
 
 Impact: Editors see, per agent, revision numbers, dates and publishers' names
 that the Releases page already shows them. No other role gains access. The
-answer holds no prompt text or account ID and nothing is logged or written.
+answer holds no prompt text or account ID and nothing is written. The main threat
+is a caller without the editor role reading publishers' names: the server checks the
+role before any read, and refusals are audited.
 Ten rows cost about ten small queries, started when an editor selects an agent.
 
 Rollout: Off in every environment, because v2 is. Before v2 is first switched on
@@ -91,6 +93,11 @@ Before and after design: one disabled increment exception (X), which needs the
 approver's explicit consent. The independent privacy and security review of the
 history endpoint would be deferred until before v2 is first switched on, with
 the Releases review that #297 tracks.
+
+Proof that it stays off: existing tests show that no checked-in environment selects v2
+and that missing or invalid settings, upgrades and rollback keep the legacy shell. T003
+extends the test that the legacy shell has no history endpoint. After approval, the
+ledger records the exception, its owner (@marvinbuss) and this proof.
 
 The endpoint uses the existing sign-in, session boundary, service identity and
 denial audit (I, II, IV, V), and logs no content (VII). No infrastructure change

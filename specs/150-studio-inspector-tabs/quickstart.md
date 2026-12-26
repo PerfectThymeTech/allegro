@@ -8,6 +8,7 @@ and synthetic fixtures only. Run Python tests from `code/management` as
 uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick
 uv run --project code/tools --no-sync python code/tools/scripts/ci.py check
 cd code/management
+uv run --no-sync python -m pytest -q tests/unit/test_inspector_state.py
 uv run --no-sync python -m pytest -q tests/contract/test_agent_history_api.py
 uv run --no-sync python -m pytest -q tests/browser/test_studio_inspector.py tests/browser/test_studio.py
 ```

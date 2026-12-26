@@ -16,7 +16,8 @@ The walk starts at the live revision, or below `before`:
 
 1. The agent isn't in the revision: stop.
 2. It has a stamp: add an entry, then continue below the stamp's revision.
-3. It has no stamp: continue with the previous revision, without an entry.
+3. It has no stamp: continue with the previous revision, without an entry. These
+   revisions are read fifty at a time.
 4. The previous revision doesn't contain it, or there is none: that entry is the
    creation, and the walk ends.
 

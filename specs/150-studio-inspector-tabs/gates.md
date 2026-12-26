@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,9 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1 at edeb29d: 4 findings (3 MEDIUM, 1 LOW), all settled as agent decisions
+- 2026-12-26 — agent decision Q5 (F1, MEDIUM): keep today's Enabled switch in T001 and today's community form until T005 — no push may drop a control
+- 2026-12-26 — agent decision Q6 (F2, MEDIUM): read revisions without change records fifty at a time — one query each could reach the time limit on every Retry
+- 2026-12-26 — agent decision Q7 (F3, MEDIUM): name the main threat and the planned proof of the disabled increment exception — constitution X asks for both
+- 2026-12-26 — agent decision Q8 (F4, LOW): state that the last published line is for agents, add the unit test command and test closing after deletion — wording and coverage only
+- 2026-12-26 — plan and tasks updated after analyze pass 1
