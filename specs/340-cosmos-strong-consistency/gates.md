@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -120,3 +120,4 @@ on the human's behalf.
 - 2026-12-26 — scope comparison before T005: issue #340 is unchanged, its latest authority is @marvinbuss's Q7 and Q8 answers, and spec.md, plan.md and tasks.md are those of 300184c. The diff has the account, the recording-audit reader, their tests and texts, and the merge of main with the corrected textOrder comment in main.tf. No new impact; every approved obligation is kept
 - 2026-12-26 — T005 evidence: with only evaluation_double.py expecting Strong, test_evaluation_models.py and test_evaluation.py gave 25 failed, 57 passed. With both reads of evaluation_store.py asking for Strong, the same files and test_recording_audit.py gave 95 passed. Run from a disposable copy. No reader in code/ asks for Session any more
 - 2026-12-26 — regression {"requirement":"docs/acceptance/us2.md#L91-L92","test":"code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl::account_supports_the_strong_reads_applications_request","revision":"snapshot:8a54d56f3a9cbbc5be13244d717e31a28eb47b89c92f84a278995d152c05ca9a","expected":"The data store account is created with Strong consistency, the level its live-authority readers request. The Azure account must actually support Strong consistency; no weaker-consistency fallback is provided.","actual":"The data store account is created with Strong consistency, the level its live-authority readers request. The Azure account must actually support Strong consistency; no weaker-consistency fallback is provided.","result":"pass"}
+- 2026-12-26 — implementation complete
