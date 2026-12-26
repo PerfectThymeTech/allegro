@@ -44,3 +44,8 @@ Copilot decided these answers under @marvinbuss's
 [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
 to apply recommended options. They are not his personal decisions. Only Q12
 approves implementation.
+
+**Update, 2026-12-26:** @marvinbuss has since
+[approved the design at `b8824810` himself](https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8088585672)
+and confirmed Q1, Q2, Q4 and Q11 as his own answers. Copilot had approved first, and
+T001 to T005 were written before his approval. Q3 and Q5 to Q10 stay decided by Copilot.
