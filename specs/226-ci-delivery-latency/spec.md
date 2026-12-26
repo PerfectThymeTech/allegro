@@ -43,6 +43,26 @@ merging #236 neither completes the rollout nor authorizes activation.
 CI maintainers must complete both [real-run proofs](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214)
 before first activation. Offline replay cannot satisfy either proof.
 
+## Scope record
+
+```sdd-scope
+{"repair": false,
+ "expected": "Maintainers can replay saved CI history offline and see queue, phase, failure, cancellation and last-required-result timings, the predicted draft selection and the cancellation decision, while every existing check runs unchanged.",
+ "source": null,
+ "impact": {
+  "internalOnly": {"value": "no", "fact": "Adds a maintainer-facing report, a command-line reader and a documented observation format."},
+  "intentChanged": {"value": "yes", "fact": "Adds new delivery measurement, impact mapping and cancellation policy; it restores no approved behavior."},
+  "interaction": {"value": "yes", "fact": "A maintainer decided the report's reading order and the documentation timeline in clarify round 1."},
+  "interface": {"value": "yes", "fact": "Defines the delivery-v1 notice, the report JSON and the reader's command-line options in contracts/delivery.md."},
+  "data": {"value": "yes", "fact": "Defines versioned timing, selection and sanitized slice records with keys, deduplication and expiry in data-model.md."},
+  "access": {"value": "no", "fact": "Changes no workflow, token or permission; the tools have no live adapter and stop without an offline source."},
+  "security": {"value": "yes", "fact": "Validates untrusted provider metadata, notices and archives and decides which runs could be cancelled."},
+  "privacy": {"value": "no", "fact": "Keeps only numeric identifiers, counts, times and fixed codes; never logs, test names or caller data."},
+  "breaking": {"value": "no", "fact": "Only adds isolated modules, tests and documentation; existing commands, checks and formats keep working."},
+  "destructive": {"value": "no", "fact": "Deletes no stored data; the offline cancellation decision sends no request."},
+  "irreversible": {"value": "no", "fact": "Removing the modules and their tests undoes the change; there is no migration or remote state."}}}
+```
+
 ## Clarifications
 
 ### Session 2026-12-16
