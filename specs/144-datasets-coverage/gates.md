@@ -1,13 +1,13 @@
 ---
 feature: 144-datasets-coverage
 issue: 144
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -64,3 +64,6 @@ as a person's answer or approval.
 - 2026-12-26 — agent decision Q13 (F6, MEDIUM): remove surrounding spaces before looking up the known spelling — otherwise a stray space brings back the second spelling
 - 2026-12-26 — agent decision Q14 (F7, MEDIUM): add unit cases for the most common spelling and for a tie — taking the first spelling found would pass otherwise
 - 2026-12-26 — agent decision Q15 (F8, MEDIUM): check the wide layout by widening the window in the same browser test — it proves the answer to Q1 without a second browser test
+- 2026-12-26 — analyze pass 4 on 4059af1, with a second independent read-only review: F6 to F8 are fixed and nothing new was found
+- 2026-12-26 — analyze passed after 4 pass(es); waiting for approval
+- 2026-12-26 — implementation approval requested as Q16 for the design at 4059af1
