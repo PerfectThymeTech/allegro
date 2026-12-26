@@ -80,3 +80,7 @@ on the human's behalf.
 - 2026-12-26 — the record above repeats the T004 regression (11 passed, 0 failed) in the form the gate accepts: a passing record's actual must equal its expected text
 - 2026-12-26 — implementation complete
 - 2026-12-26 — scope reassessed before converge pass 1: issue, decision, Q1 answer and design at df71fe6 unchanged; the code diff is the account level, its test, the module README, the recording-audit reader, its test double and the runbook; main has not moved; #335 not on main; no new impact
+- 2026-12-26 — converge pass 1 not completed, so not counted: comparing all 31 source keys at 502d5ac0 found no gap; validate_environment, check_terraform_structure, verify_terraform check, ci.py check, verify_docs, audit_dependencies and ci.py e2e passed locally; ci.py test had passed its backend part (1154) but its management part was stopped unfinished at the time budget
+- 2026-12-26 — the first ci.py e2e run was discarded because code/e2e/.venv held an old copy of the reader; it passed again after both packages were reinstalled from the current source
+- 2026-12-26 — next session: start ci.py test first (17 minutes or more here); all checks must run again on the commit being assessed
+- 2026-12-26 — paused in converge after pass 0: session time budget
