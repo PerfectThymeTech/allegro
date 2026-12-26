@@ -32,7 +32,10 @@ between tries.
 | --- | --- |
 | Saved | Shows the new version and names it. If the audit record is pending, adds that the change is saved |
 | `conflict` | Nothing saved. Shows the latest version. An open dialog keeps its text and continues from there |
-| `unavailable` | Reads the latest version. Next version with the same content: saved. Otherwise says that it is unclear and keeps the text |
-| `conflict` right after an unclear save | Same check first, so an earlier try that did arrive counts as saved |
+| `unavailable` | Runs the check below. If the version doesn't exist or can't be read, says that it is unclear and keeps the text and `Save.startsFrom` |
+| Any refusal right after an unclear save | Runs the check below first, so an earlier try that did arrive counts as saved |
 | `invalid` | Shows the reason at each field and keeps the text |
 | `limit_reached`, `archived`, `not_found`, `audit_pending`, `forbidden` | Nothing saved. Says why and what to do next |
+
+The check reads the version after `Save.startsFrom`, not the latest one, because someone
+else may have saved since. The same content means saved, other content means `conflict`.

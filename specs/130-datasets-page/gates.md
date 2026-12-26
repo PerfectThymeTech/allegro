@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,7 @@ on the human's behalf.
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
 - 2026-12-26 — tasks corrected before analyze pass 1: they now name each constrained field of data-model.md, as /speckit-tasks requires; behavior and checks unchanged
+- 2026-12-26 — analyze pass 1 on afb6b0c: F1 (MEDIUM, an unclear save was compared only with the latest version) and F2 (MEDIUM, no planned proof that the page stays off); every requirement has a task, no size limit exceeded
+- 2026-12-26 — agent decision Q5 (F1, MEDIUM): after an unclear save, read exactly the version it would have created — someone else may have saved since, and the case must never be added twice
+- 2026-12-26 — agent decision Q6 (F2, MEDIUM): name the existing tests that prove the page stays off, instead of writing new ones — they already cover it (constitution X)
+- 2026-12-26 — plan and tasks updated for Q5 and Q6; scope compared with issue #130 and the answers to P130-C1: unchanged

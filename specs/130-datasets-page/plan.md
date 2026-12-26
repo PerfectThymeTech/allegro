@@ -51,7 +51,9 @@ makes a few small reads.
 
 Rollout: Off in every environment. The page needs the v2 shell (#297) and the
 evaluation setting (#273), and neither is set anywhere. The deferred independent
-privacy review under #273 must pass before the setting is first used.
+privacy review under #273 must pass before the setting is first used. Existing tests
+prove that both are off everywhere, that wrong values are refused and that going back
+changes nothing ([validation](quickstart.md#stays-off)).
 
 Success and failure checks: Testers and editors read every version; only editors
 change; the legacy shell has no page; without the setting nothing is read. A
