@@ -5,13 +5,14 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
-from tests.browser.test_configuration_editor import node, publish_graph
+from tests.browser.test_configuration_editor import api_client, node, publish, publish_graph
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_studio import inspector, studio_graph
 
 pytestmark = pytest.mark.browser
 
 EDITOR = "inspector-one"
+MINUTE = r"\d{4}-\d\d-\d\d \d\d:\d\d"
 
 
 def inspector_graph() -> dict:
@@ -167,3 +168,106 @@ def test_the_switch_follows_todays_rules_and_the_header_says_so(studio: Page):
     reason = re.compile("is a pre-defined agent; it cannot be deleted, moved, disabled")
     expect(toggle).to_have_accessible_description(reason)
     expect(panel.get_by_text(reason)).to_be_visible()
+
+
+def set_history_fault(host: dict, agent_id: str, **fault) -> None:
+    with api_client(host, EDITOR) as client:
+        path = f"/v2/agents/{agent_id}/revisions"
+        assert client.get("/_test/fault", params={"path": path, **fault}).is_success
+
+
+def last_published(page: Page) -> Locator:
+    return inspector(page).get_by_test_id("agent-last-published")
+
+
+def test_history_lists_the_revisions_that_changed_an_agent(browser: Browser, inspector_host):
+    graph = inspector_graph()
+    alpha = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-alpha")
+    agent = {**graph["agents"][-1], "agentId": "agent-history", "name": "Chronicle"}
+    graph["agents"].append(agent)
+    changed = []
+    for number in range(12):
+        agent["prompt"] = f"Prompt {number}"
+        changed.insert(0, f"R{publish_graph(inspector_host, graph, EDITOR)['revisionNumber']}")
+        alpha["prompt"] = f"Another agent {number}"
+        publish_graph(inspector_host, graph, EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    try:
+        node(page, "a-agent-history").click()
+        expect(last_published(page)).to_have_text(
+            re.compile(rf"Last published {MINUTE} UTC · Fixture inspector-one · {changed[0]}$")
+        )
+        panel = open_tab(page, "History")
+        rows = panel.get_by_role("listitem")
+        expect(rows.locator("strong")).to_have_text(changed[:10])
+        expect(rows.first).to_contain_text(re.compile(f"{MINUTE} UTC · Fixture inspector-one"))
+        expect(panel.get_by_text("Created agent", exact=True)).to_have_count(0)
+        older = panel.get_by_role("button", name="Show older", exact=True)
+        older.click()
+        expect(rows.locator("strong")).to_have_text(changed)
+        expect(rows.nth(10)).to_be_focused()
+        expect(older).to_have_count(0)
+        expect(rows.last).to_contain_text("Created agent")
+        # The label must not cut off the editor's name.
+        detail = rows.last.locator("strong + span")
+        assert detail.evaluate("element => element.scrollWidth <= element.clientWidth")
+
+        # The open tab stays open; the next agent's history replaces this one.
+        node(page, "a-agent-alpha").click()
+        expect(rows).to_have_count(10)
+        expect(rows.locator("strong").first).not_to_have_text(changed[0])
+    finally:
+        context.close()
+
+
+def test_a_new_agent_says_so_until_its_publication_reloads_the_history(studio: Page):
+    node(studio, "c-community-alpha").click()
+    panel = inspector(studio)
+    panel.get_by_label("New agent name", exact=True).fill("Newcomer")
+    panel.get_by_label("New agent prompt", exact=True).fill("Synthetic prompt")
+    panel.get_by_role("button", name="Add agent", exact=True).click()
+    studio.locator(".react-flow__node", has_text="Newcomer").click()
+    expect(last_published(studio)).to_have_text("Not published yet")
+    history = open_tab(studio, "History")
+    expect(history.get_by_role("group", name="Not published yet", exact=True)).to_be_visible()
+
+    publish(studio)
+    expect(history.get_by_role("listitem")).to_have_count(1)
+    expect(history.get_by_role("listitem")).to_contain_text("Created agent")
+    revision = history.locator("strong").inner_text()
+    expect(last_published(studio)).to_contain_text(revision)
+
+
+def test_a_failed_history_stays_in_its_tab_and_can_be_retried(studio: Page, inspector_host):
+    set_history_fault(inspector_host, "agent-peer", fail=True)
+    try:
+        node(studio, "a-agent-peer").click()
+        expect(last_published(studio)).to_have_text("Last published: unavailable")
+        expect(open_tab(studio, "Handovers").get_by_label("Handover target")).to_be_visible()
+        history = open_tab(studio, "History")
+        expect(history.get_by_role("alert")).to_contain_text("History unavailable")
+    finally:
+        set_history_fault(inspector_host, "agent-peer")
+    history.get_by_role("button", name="Retry", exact=True).click()
+    expect(history.get_by_role("listitem").first).to_be_visible()
+    expect(history.get_by_role("alert")).to_have_count(0)
+
+
+def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
+    studio: Page, inspector_host
+):
+    set_history_fault(inspector_host, "agent-peer", delay=4)
+    try:
+        node(studio, "a-agent-peer").click()
+        history = open_tab(studio, "History")
+        expect(history.get_by_role("status")).to_have_text("Loading")
+        open_tab(studio, "Instructions")
+        node(studio, "a-agent-third").click()
+        rows = open_tab(studio, "History").get_by_role("listitem")
+        expect(rows.first).to_be_visible(timeout=3000)
+        shown = rows.all_inner_texts()
+        studio.wait_for_timeout(5000)
+        assert rows.all_inner_texts() == shown
+        expect(last_published(studio)).to_contain_text(shown[0].split()[0])
+    finally:
+        set_history_fault(inspector_host, "agent-peer")

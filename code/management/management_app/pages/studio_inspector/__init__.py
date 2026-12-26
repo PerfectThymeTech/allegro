@@ -13,9 +13,10 @@ from reflex.vars.object import ObjectVar
 
 from management_app.components import Choice, chip, icon_tile, switch
 from management_app.components import tabs as tab_bar
-from management_app.pages.agents import ENABLE_AGENT, delete_control, last_changed
+from management_app.pages.agents import ENABLE_AGENT, delete_control
 from management_app.pages.community_agent import settings_panel
 from management_app.pages.studio_inspector.handovers import handovers_tab
+from management_app.pages.studio_inspector.history import history_tab, last_published
 from management_app.pages.studio_inspector.instructions import instructions_tab
 from management_app.pages.studio_inspector.tools import tools_tab
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
@@ -46,6 +47,7 @@ AGENT_CHOICES = (
     Choice("instructions", "Instructions"),
     Choice("handovers", "Handovers"),
     Choice("tools", "Tools"),
+    Choice("history", "History"),
 )
 
 
@@ -83,6 +85,7 @@ def _agent() -> rx.Component:
         "instructions": instructions_tab(),
         "handovers": handovers_tab(),
         "tools": tools_tab(),
+        "history": history_tab(),
     }
     return cast(
         rx.Component,
@@ -122,7 +125,7 @@ def _agent() -> rx.Component:
                 on_change=InspectorState.open_agent_tab,
                 keep_mounted=True,
             ),
-            rx.el.div(last_changed(agent), class_name="studio-item-footer"),
+            rx.el.div(last_published(), class_name="studio-item-footer"),
             data_testid="agent-settings",
             aria_label="Agent settings",
             class_name="studio-item",

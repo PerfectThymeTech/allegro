@@ -10,7 +10,7 @@ import pytest
 import reflex as rx
 
 from management_app.services.draft_changes import compare
-from management_app.state import configuration_editor
+from management_app.state import agent_history, configuration_editor
 from management_app.state.configuration_editor import ConfigurationEditorState
 from management_app.state.drafts import DraftState
 from management_app.state.inspector import InspectorState
@@ -173,3 +173,16 @@ def test_a_new_agent_is_changed_until_it_is_published(opened):
     edit(state, "add_agent", {"community": "community-alpha", "name": "New", "prompt": "Help"})
     assert state.selected_agent_id
     assert changed(state)
+
+
+def test_a_history_row_reads_utc_and_never_guesses_a_missing_author():
+    row = agent_history._row(
+        {
+            "number": 7,
+            "publishedAt": "2026-03-05T01:14:09+02:00",
+            "author": "",
+            "created": False,
+        }
+    )
+    assert row["date"] == "2026-03-04 23:14 UTC"
+    assert row["author"] == "Author not recorded"

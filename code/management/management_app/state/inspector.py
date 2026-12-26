@@ -10,7 +10,7 @@ from management_app.services.draft_changes import targets
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.editor_draft import Document
 
-AGENT_TABS: Final = ("instructions", "handovers", "tools")
+AGENT_TABS: Final = ("instructions", "handovers", "tools", "history")
 COMMUNITY_WORDS: Final = {
     "invalid": "Community invalid",
     "unreachable": "Community unreachable",
