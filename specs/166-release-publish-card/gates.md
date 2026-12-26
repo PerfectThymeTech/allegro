@@ -1,7 +1,7 @@
 ---
 feature: 166-release-publish-card
 issue: 166
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-26 — specification written from issue #166
+- 2026-12-26 — clarify round 1: 4 question(s) posted (P166-C1)
