@@ -70,6 +70,15 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   the steps in [the upgrade notes](docs/versioning.md#160-to-200).
 - Constitution 8.0.0 allows these agent decisions (XI) and triage follow-ups
   (XIV), and adds the final `Refs #<issue>` line of a pull request (XVI).
+- Upgraded from 2.0.0 to
+  [agentic-engineering 2.0.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.0.1)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)). The setup
+  and process guides are less than half as long. Code that only moved or got
+  another name than the plan says no longer needs a new approval. Finished
+  converge passes stay valid when the constitution changes on `main`. Agents
+  that post a `triage:` decision for a person must name that person. Open
+  feature pull requests need the new `main` merged into them
+  ([upgrade notes](docs/versioning.md#200-to-201)).
 
 ### Changed (Allegro differences from the template)
 

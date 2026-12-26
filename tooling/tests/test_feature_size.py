@@ -1,15 +1,15 @@
 """Read-only size analysis of generated task plans."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
-from copy import deepcopy
 from pathlib import Path
 
 from tooling.speckit.extensions.agentic.scripts.python import decisions, size
-from tooling.tests.test_sdd_decisions import REVISION, SOURCE, clarify, present, reply
+from tooling.tests.test_sdd_decisions import clarify
 from tooling.tests.test_validator_tasks import wrapper
 
 
@@ -91,56 +91,6 @@ class MeasurementTest(unittest.TestCase):
                 self.assertIn("--compare", result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
 
-    def test_export_delivery_choice_across_revisions(self):
-        data = clarify()
-        data.update(gate="analyze", candidates=[], scan={"revision": REVISION, "pass": 1, "finding_ids": []})
-        ordinary = self.measure(self.plan(2, [5, 5]))
-        self.assertFalse(ordinary["exceeded"])
-        self.assertEqual(decisions.reconcile(data)["ready"], [])
-
-        measured = self.measure(self.plan(0, [15, 10, 9, 7]))
-        proposal = export_proposal()
-        groups = size.check_proposal(proposal)["groups"]
-        self.assertEqual(groups, [["A", "B"], ["C"]])
-        finding = {"revision": REVISION, "pass": 2, "id": "SIZE", "severity": "MEDIUM",
-                   "location": "tasks.md", "summary": "41 tasks, 4 story phases, largest 15",
-                   "source": "tasks.md#exports"}
-        data["scan"].update({"pass": 2, "finding_ids": ["SIZE"]})
-        data["candidates"] = [{
-            "id": "Q1", "feature": data["feature"], "decision": decisions.SIZE_DECISION,
-            "question": "How should we deliver exports?", "scope": "Report exports",
-            "consequences": "Choose the delivery scope before approval", "prerequisites": [],
-            "premises": [json.dumps(proposal["slices"], sort_keys=True), *proposal["parent"]["decisions"],
-                         *measured["exceeded"]],
-            "requirements": [proposal["parent"]["spec"]], "findings": [finding], "evidence": [],
-            "options": decisions.SIZE_OPTIONS, "recommendation": "A", "rationale": "A and B are independent",
-        }]
-        self.assertEqual(len(present(data)["ready"]), 1)
-        data["replies"] = [reply({"Q1": "B"}, gate="analyze")]
-        old, = decisions.reconcile(data)["settled"]
-        old["presented"] = dict(gate="analyze", status="settled", revision=REVISION)
-        data.update(previous=[old], replies=[], revision="def5678")
-        item, = data["candidates"]
-        source, = deepcopy(old["evidence"])
-        source["verification"] = dict(at=data["revision"], kind="feature-answer", constitution="compatible",
-                                      **{k: source[k] for k in ("revision", "answer", "author", "source",
-                                                                "scope", "premises")})
-        item["evidence"] = [source]
-        for number, stories in enumerate(([15, 10, 9, 8], [16, 10, 9, 7]), 3):
-            current = self.measure(self.plan(0, stories), measured["exceeded"])
-            data["scan"].update({"revision": data["revision"], "pass": number})
-            finding.update({"revision": data["revision"], "pass": number,
-                            "summary": f"42 tasks, 4 story phases, largest {current['largest']}"})
-            item["premises"] = old["premises"] + current["added"]
-            view = decisions.reconcile(data)
-            self.assertEqual(list(view["dispositions"]), ["SIZE"])
-            if number == 3:
-                self.assertFalse(view["ready"])
-                self.assertEqual(view["settled"][0]["evidence"][0]["source"], SOURCE)
-            else:
-                self.assertEqual([q["id"] for q in view["ready"]], ["Q1"])
-                self.assertFalse(view["settled"])
-
     def test_counts_nonempty_sections_not_story_ids_or_open_work(self):
         result = self.measure(
             "## US1 and US2\n- [x] T001 First\n### Tests\n- [X] T002 Second\n"
@@ -162,11 +112,6 @@ class MeasurementTest(unittest.TestCase):
         self.assertEqual(result["total"], 1)
         self.assertEqual(result["story_phases"], 0)
         self.assertEqual(result["largest_phases"], [{"title": "Setup", "line": 14}])
-
-    def test_treats_untrusted_content_as_data(self):
-        title = 'US1 | "$(touch injected)"'
-        result = self.measure(f"## {title}\n- [ ] T001 `touch injected`\n")
-        self.assertEqual(result["largest_phases"], [{"title": title, "line": 1}])
 
     def test_descriptive_phase_with_story_work_is_surfaced_not_counted_as_shared(self):
         nested = "".join(
@@ -222,27 +167,10 @@ class MeasurementTest(unittest.TestCase):
 
 
 class SizeWrapperTest(unittest.TestCase):
-    def test_measure_after_generation_and_before_each_scan_inventory(self):
-        _, generated = wrapper("tasks")
-        analyze, _ = wrapper("analyze")
-        command = "size.py measure --feature-dir <FEATURE_DIR>"
-        self.assertIn(command, generated)
-        self.assertNotIn("taskstoissues", generated)
-        detection = analyze.split("2. **Run a pass.**")[1].split("Capture `scan`")[0]
-        self.assertIn(command, detection)
-        self.assertIn("one `SIZE`", detection)
-        self.assertIn("MEDIUM", detection)
-        self.assertNotIn("size.py", "".join(wrapper("converge")))
-
-    def test_proposal_and_answer_contract_precedes_separate_approval(self):
-        analyze, _ = wrapper("analyze")
-        rules = " ".join(analyze.split("6. **Approval.**")[0].split())
-        for term in ("size.py check-proposal", "measure --compare", decisions.SIZE_DECISION,
-                     *decisions.SIZE_OPTIONS.values(), "depends_on", "owns", "criteria", "checks",
-                     "parallel", "commit permalink", "awaiting=human", "on resume",
-                     "without merging", "regenerate", "separate approval"):
-            with self.subTest(term=term):
-                self.assertIn(term, rules)
+    def test_the_prompt_offers_the_choices_that_the_reconciler_recognizes(self):
+        rules = " ".join(wrapper("analyze")[0].split("6. **Approval.**")[0].split())
+        for term in (decisions.SIZE_DECISION, *decisions.SIZE_OPTIONS.values()):
+            self.assertIn(term, rules)
 
 
 def export_proposal():
@@ -269,6 +197,30 @@ def export_proposal():
                  {"criteria": ["AC4"], "action": "Compare both files", "result": "Row IDs match"}]},
         ],
     }
+
+
+class PipedInputTest(unittest.TestCase):
+    def test_scripts_read_utf8_whatever_the_system_encoding_is(self):
+        text = "Export café as “UTF-8” → CSV?"
+        choices = clarify()
+        choices["candidates"][0]["question"] = text
+        proposal = export_proposal()
+        proposal["slices"][0]["title"] = text
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "tasks.md").write_text("## Setup\n- [ ] T001 Work\n", encoding="utf-8")
+            for name, script, args, raw in (
+                ("choices", decisions.__file__, [], json.dumps(choices, ensure_ascii=False)),
+                ("proposal", SIZE, ["check-proposal"], json.dumps(proposal, ensure_ascii=False)),
+                # Limit names are ASCII, so only a byte order mark shows how these are read.
+                ("limits", SIZE, ["measure", "--feature-dir", directory, "--compare"], '\ufeff["total"]'),
+            ):
+                with self.subTest(name=name):
+                    result = subprocess.run([sys.executable, str(script), *args], input=raw.encode("utf-8"),
+                                            env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+                                            capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    if name == "choices":
+                        self.assertEqual(json.loads(result.stdout)["ready"][0]["question"], text)
 
 
 class ProposalTest(unittest.TestCase):

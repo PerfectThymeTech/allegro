@@ -236,10 +236,10 @@ def main():
                 result = measure(tasks)
             if args.compare:
                 source = "--compare"
-                answered = _ids(json.load(sys.stdin), "answered limit", LIMITS, allow_empty=True)
+                answered = _ids(json.load(sys.stdin.buffer), "answered limit", LIMITS, allow_empty=True)
                 result["added"] = [key for key in result["exceeded"] if key not in answered]
         else:
-            result = check_proposal(json.load(sys.stdin, object_pairs_hook=decisions._unique_object))
+            result = check_proposal(json.load(sys.stdin.buffer, object_pairs_hook=decisions._unique_object))
     except (OSError, ValueError, RecursionError) as exc:
         parser.error(f"{source}: {exc}")
     print(json.dumps(result))
