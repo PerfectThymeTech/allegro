@@ -1,22 +1,77 @@
 """The Handovers tab: where the selected agent can hand over to, and why.
 
-`services/handover_rows.py` decides the rows. This module adds their text and controls.
+`services/handover_rows.py` decides the rows. Changes run the actions of the configuration editor,
+so the rules, their messages and the server-side role check are those of the legacy page.
 """
 
-from typing import Any, cast
+import copy
+from typing import Any, Final, cast
 
 import reflex as rx
 from reflex.event import EventHandler
 from reflex.vars.object import ObjectVar
+from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.controls import chip
-from management_app.components.display import list_row, row_group
+from management_app.components.display import icon_tile, list_row, row_group
 from management_app.components.states import inline_notice
-from management_app.pages.community_agent import handover_form
+from management_app.components.studio_menu import MAX_LINKS
 from management_app.services.handover_rows import handover_rows
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.editor_draft import Document
 from management_app.theme import var
+
+# For each kind of row that is an edge of the graph: its list, its ID and its two ends.
+_EDGES: Final = {
+    "peer": ("relationships", "relationshipId", "sourceAgentId", "targetAgentId"),
+}
+
+_ACTION: Final = {
+    "width": "100%",
+    "min_height": "32px",
+    "padding": var("sp-8"),
+    "border_radius": var("r-10"),
+    "background": "none",
+    "color": var("fg"),
+    "cursor": "pointer",
+    "text_align": "start",
+    "overflow_wrap": "anywhere",
+    "&:hover": {"background": var("hover")},
+}
+
+# Moves the focus to the row at `place` whenever `moves` counts a change on.
+HANDOVERS_CODE = """
+function CallerHandovers({source, moves, place, onSource, children}) {
+    const root = useRef(null), before = useRef(moves);
+    useEffect(() => { onSource(); }, [source]);
+    useEffect(() => {
+        const row = moves !== before.current && root.current.querySelectorAll("li")[place];
+        before.current = moves;
+        if (row) { row.tabIndex = -1; row.focus(); }
+    }, [moves]);
+    return createElement("div", {ref: root}, children);
+}
+"""
+
+
+class _Handovers(rx.Component):
+    tag = "CallerHandovers"
+    source: rx.Var[str]
+    moves: rx.Var[int]
+    place: rx.Var[int]
+    on_source: rx.EventHandler
+
+    def add_imports(self) -> ImportDict:
+        return {
+            "react": [ImportVar(tag=symbol) for symbol in ("createElement", "useEffect", "useRef")]
+        }
+
+    def add_custom_code(self) -> list[str]:
+        return [HANDOVERS_CODE]
+
+    @classmethod
+    def get_event_triggers(cls) -> dict[str, Any]:
+        return super().get_event_triggers() | {"on_source": lambda: []}
 
 
 def _detail(row: Document) -> str:
@@ -26,6 +81,18 @@ def _detail(row: Document) -> str:
 
 class HandoversState(Editor):
     """The rows of the selected agent; the legacy console never imports this module."""
+
+    adding: bool = False
+    needle: str = ""
+    # Count of accepted changes, the row that takes the focus after the last one, and its text.
+    moves: int = 0
+    place: int = 0
+    said: str = ""
+    _refused: tuple[str, int, str] = ("", 0, "")
+    # Removed edges by kind and ends, and the order all known edges had, so that adding a target
+    # again leads back to the same draft.
+    _removed: dict[tuple[str, str, str], Document] = {}
+    _order: dict[str, list[str]] = {}
 
     def _rows(self) -> list[Document]:
         if not self.authorized or self._draft is None:
@@ -48,6 +115,154 @@ class HandoversState(Editor):
             for row in self._rows()
         ]
 
+    def _source(self) -> Document:
+        """The selected agent, or nothing for an agent whose handovers are all fixed."""
+        if not self.authorized or self._draft is None:
+            return {}
+        return next(
+            (
+                agent
+                for agent in self._draft.graph["agents"]
+                if agent["agentId"] == self.selected_agent_id and agent["role"] == "ordinary"
+            ),
+            {},
+        )
+
+    def _offer(self, targets: list[Document]) -> list[dict[str, str]]:
+        needle = self.needle.strip().casefold()
+        return sorted(
+            (
+                {
+                    "id": target["id"],
+                    "name": target["name"],
+                    "note": "" if target["enabled"] else "Disabled, not offered to callers",
+                }
+                for target in targets
+                if needle in target["name"].casefold()
+            ),
+            key=lambda row: (row["name"].casefold(), row["id"]),
+        )
+
+    @rx.var(cache=False)
+    def can_add(self) -> bool:
+        return bool(self._source())
+
+    @rx.var(cache=False)
+    def colleagues(self) -> list[dict[str, str]]:
+        """Agents of the same community without a handover from the selected agent."""
+        if not self._source() or self._draft is None:
+            return []
+        enabled = {agent["agentId"]: agent["enabled"] for agent in self._draft.graph["agents"]}
+        return self._offer(
+            [row | {"enabled": enabled[row["id"]]} for row in self.relationship_destinations]
+        )
+
+    @rx.var(cache=False)
+    def unmatched(self) -> str:
+        """Why the list offers nothing, or an empty text."""
+        if self.colleagues:
+            return ""
+        return "No target matches this filter." if self.needle.strip() else "No target is left."
+
+    @rx.var(cache=False)
+    def limit(self) -> str:
+        """Why no handover can be added, or an empty text."""
+        if not self._source() or self._draft is None:
+            return ""
+        graph = self._draft.graph
+        if len(graph["relationships"]) + len(graph["communityConnections"]) < MAX_LINKS:
+            return ""
+        return f"The limit of {MAX_LINKS} handovers and connections is reached."
+
+    @rx.var(cache=False)
+    def refusal(self) -> str:
+        """The message of a refused change, until another selection or change."""
+        agent, generation, message = self._refused
+        current = agent == self.selected_agent_id and generation == self.generation
+        return message if current else ""
+
+    def _refuse_change(self, message: str) -> None:
+        self._refused = (self.selected_agent_id, self.generation, message)
+        self.adding = False
+
+    def _attempt(self, action: Any, *arguments: Any) -> bool:
+        """Run an action of the editor; an accepted one moves the generation of the draft on."""
+        generation, shown = self.generation, self.error
+        self.error = ""
+        try:
+            cast(EventHandler, action).fn(self, *arguments)
+            message = self.error
+        finally:
+            if self.generation == generation:
+                self.error = shown
+        if self.generation == generation:
+            self._refuse_change(message)
+            return False
+        return True
+
+    def _moved(self, place: int, said: str) -> None:
+        self.adding, self.said = False, said
+        self.place, self.moves = place, self.moves + 1
+
+    def _restore(self, kind: str, source: str, target: str) -> None:
+        """Put a removed edge back in its place, instead of the new one that was just added."""
+        removed = self._removed.get((kind, source, target))
+        if removed is None or self._draft is None:
+            return
+        collection, key = _EDGES[kind][:2]
+        edges = self._draft.graph[collection]
+        if any(edge[key] == removed[key] for edge in edges):
+            return
+        edges.pop()
+        order = self._order[collection]
+        later = set(order[order.index(removed[key]) + 1 :])
+        place = next((at for at, edge in enumerate(edges) if edge[key] in later), len(edges))
+        edges.insert(place, copy.deepcopy(removed))
+
+    @rx.event
+    def reset_messages(self) -> None:
+        self.adding, self.needle, self.said, self._refused = False, "", "", ("", 0, "")
+
+    @rx.event
+    def set_open(self, value: bool) -> None:
+        self.adding, self.needle = value and self.can_add and not self.limit, ""
+        self.said = ""
+
+    @rx.event
+    def search(self, value: str) -> None:
+        self.needle = value[:128]
+
+    @rx.event
+    def add(self, kind: str, identifier: str) -> None:
+        if self.limit:
+            self._refuse_change(self.limit)
+            return
+        if not self._attempt(Editor.add_relationship, {"target": identifier}):
+            return
+        self._restore(kind, self.selected_agent_id, identifier)
+        rows = self._rows()
+        place = next(at for at, row in enumerate(rows) if row["agentId"] == identifier)
+        self._moved(place, "Added a handover to " + rows[place]["name"] + ".")
+
+    @rx.event
+    def remove(self, identifier: str) -> None:
+        rows = self._rows()
+        place = next((at for at, row in enumerate(rows) if row["itemId"] == identifier), None)
+        if not identifier or place is None or self._draft is None:
+            self._refuse_change("This handover is no longer in the draft.")
+            return
+        row = rows[place]
+        collection, key, source, target = _EDGES[row["kind"]]
+        edges = self._draft.graph[collection]
+        edge = copy.deepcopy(next(edge for edge in edges if edge[key] == identifier))
+        known = self._order.get(collection, [])
+        order = known + [edge[key] for edge in edges if edge[key] not in known]
+        if not self._attempt(Editor.delete_relationship, identifier):
+            return
+        self._removed = self._removed | {(row["kind"], edge[source], edge[target]): edge}
+        self._order = self._order | {collection: order}
+        self._moved(place, "Removed the handover to " + row["name"] + ".")
+
     @rx.var(cache=False)
     def closed(self) -> str:
         """Why callers are offered none of the rows; only then not even Goodbye is offered."""
@@ -67,7 +282,7 @@ def _remove_button(row: ObjectVar[dict[str, Any]]) -> rx.Component:
             title=label,
             variant="ghost",
             color_scheme="red",
-            on_click=cast(EventHandler, Editor.delete_relationship)(row["id"].to(str)),
+            on_click=cast(EventHandler, HandoversState.remove)(row["id"].to(str)),
         ),
     )
 
@@ -108,19 +323,137 @@ def _row(row: ObjectVar[dict[str, Any]]) -> rx.Component:
     )
 
 
-def handovers_tab() -> rx.Component:
-    rows, closed = cast(Any, HandoversState.handovers), HandoversState.closed
+def _target(kind: str, row: ObjectVar[dict[str, str]]) -> rx.Component:
     return cast(
         rx.Component,
-        rx.vstack(
-            rx.cond(closed != "", inline_notice("warning", closed)),
-            rx.cond(
-                rows.length() > 0,
-                row_group("Handovers", rx.foreach(rows, _row), variant="bordered"),
-                rx.text("Goodbye hands over to no one.", color=var("fg-muted")),
+        rx.el.li(
+            rx.el.button(
+                row["name"].to(str),
+                rx.cond(
+                    row["note"].to(str) != "",
+                    rx.el.span(row["note"].to(str), color=var("fg-muted"), font_size=var("fs-12")),
+                ),
+                type="button",
+                style={**_ACTION, "display": "grid"},
+                on_click=cast(EventHandler, HandoversState.add)(kind, row["id"].to(str)),
             ),
-            rx.cond(~Editor.selected_agent_row["protected"].to(bool), handover_form()),
-            align="stretch",
-            gap=var("sp-12"),
+            key=row["id"].to(str),
+        ),
+    )
+
+
+def _group(kind: str, title: str, targets: Any, note: Any = None) -> rx.Component:
+    identifier = "handover-targets-" + kind
+    return cast(
+        rx.Component,
+        rx.cond(
+            targets.length() > 0,
+            rx.el.div(
+                rx.el.strong(title, id=identifier, font_size=var("fs-13")),
+                note,
+                rx.el.ul(
+                    rx.foreach(targets, lambda row: _target(kind, row)),
+                    list_style="none",
+                    margin="0",
+                    padding="0",
+                ),
+                role="group",
+                aria_labelledby=identifier,
+            ),
+        ),
+    )
+
+
+def _add_control() -> rx.Component:
+    state = HandoversState
+    return cast(
+        rx.Component,
+        rx.box(
+            rx.popover.root(
+                rx.popover.trigger(
+                    rx.el.button(
+                        icon_tile("i-plus"),
+                        "Add a handover target",
+                        type="button",
+                        style={
+                            **_ACTION,
+                            "display": "flex",
+                            "align_items": "center",
+                            "gap": var("sp-8"),
+                            "border": f"1px dashed {var('line-strong')}",
+                            "&[aria-disabled=true]": {
+                                "color": var("fg-muted"),
+                                "cursor": "not-allowed",
+                            },
+                        },
+                        aria_disabled=state.limit != "",
+                        aria_describedby="handover-limit",
+                    )
+                ),
+                rx.popover.content(
+                    rx.el.input(
+                        type="search",
+                        placeholder="Filter by name",
+                        aria_label="Filter handover targets",
+                        width="100%",
+                        min_height="32px",
+                        padding=var("sp-8"),
+                        border=f"1px solid {var('line-strong')}",
+                        border_radius=var("r-10"),
+                        background=var("surface"),
+                        color=var("fg"),
+                        on_change=cast(EventHandler, state.search),
+                    ),
+                    _group("peer", "Same community", cast(Any, state.colleagues)),
+                    rx.el.p(state.unmatched, role="status", margin="0", color=var("fg-muted")),
+                    aria_label="Add a handover target",
+                    width="320px",
+                    max_width="calc(100vw - 32px)",
+                    max_height="min(400px, var(--radix-popover-content-available-height))",
+                    overflow_y="auto",
+                    align="start",
+                    # After an addition the new row takes the focus, otherwise the button.
+                    on_close_auto_focus=rx.cond(state.said != "", rx.prevent_default, rx.noop()),
+                ),
+                open=state.adding,
+                on_open_change=cast(EventHandler, state.set_open),
+            ),
+            rx.el.p(
+                state.limit,
+                id="handover-limit",
+                margin="0",
+                color=var("fg-muted"),
+                font_size=var("fs-13"),
+            ),
+        ),
+    )
+
+
+def handovers_tab() -> rx.Component:
+    state = HandoversState
+    rows, closed, refusal = cast(Any, state.handovers), state.closed, state.refusal
+    return cast(
+        rx.Component,
+        _Handovers.create(
+            rx.vstack(
+                rx.cond(closed != "", inline_notice("warning", closed)),
+                rx.cond(
+                    rows.length() > 0,
+                    row_group("Handovers", rx.foreach(rows, _row), variant="bordered"),
+                    rx.text("Goodbye hands over to no one.", color=var("fg-muted")),
+                ),
+                rx.el.div(
+                    rx.cond(refusal != "", inline_notice("danger", refusal)),
+                    role="alert",
+                ),
+                rx.cond(state.can_add, _add_control()),
+                rx.el.div(state.said, role="status", class_name="allegro-sr-only"),
+                align="stretch",
+                gap=var("sp-12"),
+            ),
+            source=Editor.selected_agent_id,
+            moves=state.moves,
+            place=state.place,
+            on_source=cast(EventHandler, state.reset_messages),
         ),
     )

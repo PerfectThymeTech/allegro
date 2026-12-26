@@ -62,3 +62,7 @@ as a person's answer or approval.
 - 2026-12-26 — implement session: T001 to T006 as directed in comment 8104373880, one pushed commit per task
 - 2026-12-26 — scope reassessed before T001: issue 164, the approved design at 720351f and the diff agree; no application code yet, nothing added or removed; main had nothing new to merge
 - 2026-12-26 — scope reassessment before T002: issue 164, approved design at 720351f and the diff with the T001 row function unchanged in scope; the tab view, its count and both guides follow
+- 2026-12-26 — scope reassessment before T003: issue 164, the approved design at 720351f and the full diff including the merge of main unchanged in scope; adding and removing colleagues follows
+- 2026-12-26 — T001 checked: the quick suite passed on commit f7b09aa, backend 1583 tests and the management half run separately because the worktree first lacked its environment
+- 2026-12-26 — T002 checked: 97 unit and Studio browser tests passed including the unchanged legacy editor tests; its quick run on the merge with main is still running
+- 2026-12-26 — T003 checked: 49 unit tests and 39 Studio browser tests passed; its quick run starts with this commit

@@ -3,14 +3,20 @@ its changes to the draft."""
 # ruff: noqa: F811 - pytest injects the fixture imported from test_inspector_state
 
 import copy
+import itertools
 import runpy
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from management_app.pages.studio_inspector import handovers
 from management_app.pages.studio_inspector.handovers import HandoversState
 from management_app.services.handover_rows import handover_rows
-from tests.unit.test_inspector_state import opened  # noqa: F401 - shared fixture
+from management_app.state import configuration_editor
+from management_app.state.configuration_editor import ConfigurationEditorState
+from tests.browser.test_studio import studio_graph
+from tests.unit.test_inspector_state import opened, run  # noqa: F401 - shared fixture
 
 EXAMPLES = runpy.run_path(str(Path(__file__).parents[3] / "contracts/handover_vectors.py"))[
     "EXAMPLES"
@@ -105,17 +111,19 @@ def test_a_colleague_that_moved_to_another_community_stays_and_says_why():
 
 
 @pytest.fixture
-def tab(opened):
+def tab(opened, monkeypatch):
+    # A refused rule is recorded through the running application.
+    application = SimpleNamespace(app=SimpleNamespace(api_transformer=None))
+    monkeypatch.setattr(
+        configuration_editor.RegistrationContext, "ensure_context", lambda: application
+    )
+
     def open_tab(agent: str = "agent-alpha", **options):
         editor = opened(**options).parent_state
         editor.selected_agent_id = agent
         return editor.get_substate((HandoversState.get_name(),))
 
     return open_tab
-
-
-def names(state) -> list[str]:
-    return [row["name"] for row in state.handovers]
 
 
 def test_the_tab_says_what_each_row_is_and_returns_nothing_without_the_editor_role(tab):
@@ -137,3 +145,108 @@ def test_the_tab_says_what_each_row_is_and_returns_nothing_without_the_editor_ro
     )
     state.parent_state.authorized = False
     assert not state.handovers and not state.closed
+
+
+def add(state, kind: str, identifier: str) -> None:
+    HandoversState.add.fn(state, kind, identifier)
+
+
+def remove(state, name: str) -> None:
+    row = next(row for row in state.handovers if row["name"] == name)
+    HandoversState.remove.fn(state, row["id"])
+
+
+def draft(state) -> dict:
+    return copy.deepcopy(state.parent_state._draft.graph)
+
+
+def three_colleagues() -> dict:
+    graph = studio_graph()
+    peer = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-peer")
+    link = graph["relationships"][0]
+    for name in ("Second", "Third"):
+        identifier = "agent-" + name.lower()
+        graph["agents"].append({**peer, "agentId": identifier, "name": name})
+        graph["relationships"].append(
+            {**link, "relationshipId": "alpha-" + name.lower(), "targetAgentId": identifier}
+        )
+    return graph
+
+
+def test_only_allowed_colleagues_are_offered_and_disabled_ones_say_so(tab):
+    state = tab("agent-peer")
+    assert [(row["name"], row["note"]) for row in state.colleagues] == [("Alpha entry", "")]
+    HandoversState.search.fn(state, "nobody")
+    assert not state.colleagues and state.unmatched == "No target matches this filter."
+    state = tab()
+    assert not state.colleagues
+    remove(state, "Peer")
+    assert [(row["name"], row["note"]) for row in state.colleagues] == [
+        ("Peer", "Disabled, not offered to callers")
+    ]
+    state.parent_state.authorized = False
+    assert not state.colleagues
+
+
+def test_a_removal_and_an_addition_say_where_the_focus_goes(tab):
+    state = tab(graph=three_colleagues())
+    remove(state, "Peer")
+    assert (state.moves, state.place, state.said) == (1, 0, "Removed the handover to Peer.")
+    add(state, "peer", "agent-peer")
+    assert (state.moves, state.place, state.said) == (2, 0, "Added a handover to Peer.")
+
+
+@pytest.mark.parametrize("back", list(itertools.permutations(["Peer", "Second", "Third"])))
+def test_removing_and_adding_again_gives_the_same_draft_also_after_a_save(tab, back):
+    state = tab(graph=three_colleagues())
+    before = draft(state)
+    for name in ("Third", "Second", "Peer"):
+        remove(state, name)
+    run(state.parent_state, "save")
+    for name in back:
+        add(state, "peer", "agent-" + name.lower())
+    assert draft(state) == before
+
+
+def test_a_refused_change_shows_its_message_until_another_agent_is_selected(tab):
+    state = tab()
+    before, shown = draft(state), state.handovers
+    state.parent_state.error = "An earlier message"
+    for identifier in ("agent-gamma", "agent-peer", "agent-deleted"):
+        add(state, "peer", identifier)
+        assert state.refusal and draft(state) == before
+    add(state, "peer", "agent-gamma")
+    assert "different communities" in state.refusal
+    HandoversState.remove.fn(state, "already-removed")
+    assert state.refusal == "This handover is no longer in the draft."
+    assert (state.parent_state.error, state.handovers) == ("An earlier message", shown)
+    state.parent_state.selected_agent_id = "agent-peer"
+    assert not state.refusal
+
+
+def test_the_limit_disables_adding_and_refuses_a_late_request(tab, monkeypatch):
+    state = tab("agent-peer")
+    HandoversState.set_open.fn(state, True)
+    assert state.adding
+    monkeypatch.setattr(handovers, "MAX_LINKS", 2)
+    before = draft(state)
+    add(state, "peer", "agent-alpha")
+    assert state.refusal == state.limit
+    assert state.limit == "The limit of 2 handovers and connections is reached."
+    HandoversState.set_open.fn(state, True)
+    assert not state.adding and draft(state) == before
+
+
+def test_a_lost_editor_role_is_refused(tab, monkeypatch):
+    state = tab()
+    before, row = draft(state), state.handovers[0]
+
+    def revoked(self):
+        raise PermissionError
+
+    monkeypatch.setattr(ConfigurationEditorState, "_services", revoked)
+    with pytest.raises(PermissionError):
+        HandoversState.remove.fn(state, row["id"])
+    with pytest.raises(PermissionError):
+        add(state, "peer", "agent-peer")
+    assert draft(state) == before
