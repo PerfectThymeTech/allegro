@@ -2,7 +2,9 @@
 
 Nothing is stored. The service turns
 [conversation records](../118-conversation-records/data-model.md) into rows and returns
-only these fields to the browser:
+only these fields to the browser.
+
+## Row
 
 | Field | Content |
 | --- | --- |
@@ -23,7 +25,7 @@ counts once, at its latest position. Welcome and Goodbye are left out of the las
 unless nobody else took part. The names come from the revision that the conversation
 started with; anything else is "Unknown agent".
 
-## Filters
+## Filter
 
 | Filter | Choices |
 | --- | --- |
@@ -38,7 +40,7 @@ Filters stay in the page state of the browser tab and end with the session. A ch
 option stays selectable when a newer revision no longer has it. While an id is searched,
 the reads use only the id and the last 30 days.
 
-## States
+## Page state
 
 | State | Condition |
 | --- | --- |
