@@ -1,0 +1,405 @@
+"""The Channels page of the v2 shell in a real browser: sections, voice cards and publishing."""
+
+import re
+
+import pytest
+from playwright.sync_api import Browser, Page, expect
+
+from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
+from tests.browser.test_settings_page import client, open_page
+from tests.browser.test_theme import contrast
+
+pytestmark = pytest.mark.browser
+
+USERS = tuple(f"channels-{number}" for number in range(1, 15))
+DISPLAY = {
+    "code": "INT",
+    "name": "Synthetic test",
+    "description": "Isolated browser fixture",
+    "tenant": "Fixture",
+}
+
+
+@pytest.fixture(scope="module")
+def channels_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(), identities=USERS, mode="local", shell_v2=DISPLAY
+    ) as host:
+        host["unused"] = iter(USERS)
+        yield host
+
+
+@pytest.fixture
+def service(channels_host):
+    with client(channels_host, USERS[0]) as api:
+        api.get("/_test/status/up").raise_for_status()
+        yield channels_host
+        api.get("/_test/status/up").raise_for_status()
+
+
+@pytest.fixture
+def channels(browser: Browser, service):
+    """The page, signed in as an identity no other test uses."""
+    context, page = open_page(browser, service, next(service["unused"]), "/channels")
+    yield page
+    context.close()
+
+
+# The colours as painted: every ancestor's background from the root down, then the property.
+PAINTED = """(element, property) => {
+  const context = Object.assign(document.createElement('canvas'), {width: 1, height: 1})
+    .getContext('2d', {willReadFrequently: true});
+  const paint = (colour) => {
+    context.fillStyle = colour;
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data];
+  };
+  const layers = [];
+  for (let node = element; node; node = node.parentElement) layers.unshift(node);
+  let background = paint('white');
+  for (const node of layers) background = paint(getComputedStyle(node).backgroundColor);
+  return [background, paint(getComputedStyle(element)[property])];
+}"""
+
+
+def active(host: dict) -> dict:
+    with client(host, USERS[0]) as api:
+        return api.get("/v2/configuration").json()
+
+
+def settings(host: dict) -> dict:
+    return active(host).get("conversationSettings") or {}
+
+
+def publish(page: Page) -> None:
+    page.get_by_role("button", name="Publish settings", exact=True).click()
+
+
+def published(page: Page) -> None:
+    expect(page.get_by_test_id("settings-status")).to_contain_text("Published revision")
+
+
+def section(page: Page, name: str):
+    return page.get_by_role("navigation", name="Channel sections").get_by_role("button", name=name)
+
+
+def group(page: Page, name: str):
+    return page.get_by_role("group", name=name, exact=True)
+
+
+def use_theme(page: Page, theme: str) -> None:
+    page.emulate_media(color_scheme=theme)
+    page.evaluate("theme => localStorage.setItem('theme', theme)", theme)
+    page.reload()
+    expect(page.locator("html")).to_have_class(re.compile(rf"\b{theme}\b"))
+
+
+def changes(page: Page):
+    return page.get_by_text("Changed", exact=True)
+
+
+def tab_to(page: Page, target, key: str = "Tab") -> None:
+    for _step in range(60):
+        if target.evaluate("node => node === document.activeElement"):
+            return
+        page.keyboard.press(key)
+    raise AssertionError(f"{target} is not reachable with {key}")
+
+
+def test_voice_cards_filter_by_language_and_mark_changes(channels: Page) -> None:
+    page = channels
+    expect(section(page, "Voice")).to_have_attribute("aria-current", "true")
+    expect(section(page, "Telephony")).to_be_disabled()
+    expect(page.get_by_text("5 voices in 3 languages", exact=True)).to_be_visible()
+    expect(page.get_by_role("radio")).to_have_count(5)
+    marin, quartz = (page.get_by_role("radio", name=name) for name in ("Marin", "Quartz"))
+    expect(marin).to_be_checked()
+    expect(marin).to_have_accessible_name("Marin Default English")
+    expect(quartz).to_have_accessible_name("Quartz English · Australian, Feminine")
+    languages = group(page, "Filter voices by language")
+    german = languages.get_by_role("button", name="German", exact=True)
+    german.click()
+    expect(german).to_have_attribute("aria-pressed", "true")
+    expect(marin).to_have_count(0)
+    expect(page.get_by_test_id("channels-voice-name")).to_have_text("Selected: Marin")
+    expect(changes(page)).to_have_count(0)
+    languages.get_by_role("button", name="All", exact=True).click()
+    page.locator("label", has=quartz).click()
+    expect(changes(group(page, "Voice"))).to_be_visible()
+    expect(section(page, "Voice")).to_have_accessible_name("Voice Changed")
+    page.locator("label", has=marin).click()
+    expect(changes(page)).to_have_count(0)
+
+
+def test_only_voice_explains_the_order_of_the_instruction_layers(channels: Page) -> None:
+    page = channels
+    explainer = page.get_by_role("heading", name="How a voice turn is built", exact=True)
+    expect(explainer).to_be_visible()
+    expect(page.locator("section[aria-label='Frontend model'] li")).to_contain_text(
+        ["Frontend model instructions", "What each community handles"]
+    )
+    expect(page.locator("section[aria-label='Backend agent'] li")).to_contain_text(
+        ["Voice platform rules", "Voice global prompt", "Agent prompt", "Voice addition"]
+    )
+    receivers = page.locator(
+        "section:is([aria-label='Frontend model'], [aria-label='Backend agent'])"
+    )
+    assert receivers.evaluate_all("all => all.map(node => node.ariaLabel)") == [
+        "Frontend model",
+        "Backend agent",
+    ]
+    section(page, "Text").click()
+    expect(section(page, "Text")).to_have_attribute("aria-current", "true")
+    expect(explainer).to_have_count(0)
+
+
+def test_changed_rules_are_confirmed_and_can_be_restored(channels: Page, service) -> None:
+    page = channels
+    rules = group(page, "Voice platform rules")
+    restore = rules.get_by_role("button", name="Restore default")
+    dialog = page.get_by_role("alertdialog")
+    before = active(service)["revisionNumber"]
+    expect(restore).to_be_disabled()
+    rules.get_by_role("textbox").fill("Synthetic voice rules")
+    expect(rules.get_by_text("21 of 8,192 bytes")).to_be_visible()
+    expect(changes(rules)).to_be_visible()
+    publish(page)
+    expect(dialog).to_contain_text("This can break voice or text behavior.")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    assert active(service)["revisionNumber"] == before
+    publish(page)
+    dialog.get_by_role("button", name="Publish anyway").click()
+    published(page)
+    assert settings(service)["voicePlatformRules"] == "Synthetic voice rules"
+    expect(changes(page)).to_have_count(0)
+    restore.click()
+    expect(rules.get_by_role("textbox")).not_to_have_value("Synthetic voice rules")
+    expect(rules.get_by_text("Default", exact=True)).to_be_visible()
+    publish(page)
+    dialog.get_by_role("button", name="Publish anyway").click()
+    expect(changes(page)).to_have_count(0)
+    assert "voicePlatformRules" not in settings(service)
+
+
+def test_the_confirmation_is_operated_by_keyboard(channels: Page, service) -> None:
+    page = channels
+    action = page.get_by_role("button", name="Publish settings", exact=True)
+    dialog = page.get_by_role("alertdialog")
+    cancel = dialog.get_by_role("button", name="Cancel", exact=True)
+    before = active(service)["revisionNumber"]
+    rules = group(page, "Voice platform rules").get_by_role("textbox")
+    tab_to(page, rules)
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.type("Rules by keyboard")
+    tab_to(page, action, "Shift+Tab")
+    for key in ("Escape", "Enter"):
+        page.keyboard.press("Enter")
+        expect(cancel).to_be_focused()
+        page.keyboard.press(key)
+        expect(dialog).to_be_hidden()
+        expect(action).to_be_focused()
+    assert active(service)["revisionNumber"] == before
+    page.keyboard.press("Enter")
+    expect(cancel).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(dialog.get_by_role("button", name="Publish anyway")).to_be_focused()
+    page.keyboard.press("Enter")
+    published(page)
+    expect(action).to_be_focused()
+    assert settings(service)["voicePlatformRules"] == "Rules by keyboard"
+    group(page, "Voice platform rules").get_by_role("button", name="Restore default").click()
+    publish(page)
+    dialog.get_by_role("button", name="Publish anyway").click()
+    expect(changes(page)).to_have_count(0)
+    assert "voicePlatformRules" not in settings(service)
+
+
+def test_returning_to_channels_opens_voice_and_keeps_the_text_draft(channels: Page) -> None:
+    page = channels
+    section(page, "Text").click()
+    prompt = group(page, "Text global prompt")
+    prompt.get_by_role("textbox").fill("Unpublished text prompt")
+    expect(changes(prompt)).to_be_visible()
+    page.get_by_test_id("nav-overview").click()
+    expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+    page.get_by_test_id("nav-channels").click()
+    expect(section(page, "Voice")).to_have_attribute("aria-current", "true")
+    section(page, "Text").click()
+    expect(prompt.get_by_role("textbox")).to_have_value("Unpublished text prompt")
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_every_section_is_operated_by_keyboard(channels: Page, service, theme: str) -> None:
+    """SC-001 and SC-003: from the top of the page to the publication without a pointer."""
+    page = channels
+    use_theme(page, theme)
+    slider = page.get_by_role("slider", name="Idle timeout")
+    expect(slider).to_be_enabled()
+
+    tab_to(page, section(page, "Text"))
+    page.keyboard.press("Tab")
+    expect(section(page, "Handovers")).to_be_focused()
+    tab_to(page, section(page, "Voice"), "Shift+Tab")
+    english = page.get_by_role("button", name="English", exact=True)
+    tab_to(page, english)
+    page.keyboard.press("Enter")
+    expect(english).to_have_attribute("aria-pressed", "true")
+    chosen = page.locator("input[type=radio]:checked")
+    before = chosen.get_attribute("value")
+    tab_to(page, chosen)
+    page.keyboard.press("ArrowRight")
+    expect(chosen).not_to_have_value(before)
+    voice = chosen.get_attribute("value")
+    expect(page.locator("input[type=radio]:focus")).to_have_value(voice)
+    tab_to(page, slider)
+    page.keyboard.press("End")
+    page.keyboard.press("ArrowLeft")
+    expect(slider).to_have_attribute("aria-valuetext", "119 seconds")
+    tab_to(page, page.get_by_role("button", name="Publish settings", exact=True), "Shift+Tab")
+    page.keyboard.press("Enter")
+    published(page)
+    stored = {"idleTimeoutSeconds": 119} | ({"voice": voice} if voice != "marin" else {})
+    assert settings(service) == stored
+
+    for name, control in (
+        ("Text", page.get_by_label("Reply length limit (tokens)", exact=True)),
+        ("Handovers", page.get_by_role("switch", name="Announce agent changes")),
+        ("Service", None),
+    ):
+        tab_to(page, section(page, name))
+        page.keyboard.press("Enter")
+        expect(section(page, name)).to_have_attribute("aria-current", "true")
+        if control is not None:
+            tab_to(page, control)
+            tab_to(page, section(page, name), "Shift+Tab")
+
+
+def test_one_publication_covers_the_changes_of_every_section(channels: Page, service) -> None:
+    """SC-002: all ten settings can be changed here and are published together."""
+    page = channels
+    texts = {
+        "Voice": ("Frontend model instructions", "Voice platform rules", "Voice global prompt"),
+        "Text": ("Text platform rules", "Text global prompt"),
+    }
+
+    def rewrite(name: str) -> None:
+        section(page, name).click()
+        for label in texts[name]:
+            group(page, label).get_by_role("textbox").fill(f"Synthetic {label}")
+            expect(changes(group(page, label))).to_be_visible()
+
+    before = active(service)["revisionNumber"]
+    rewrite("Voice")
+    page.locator("label", has=page.get_by_role("radio", name="Vesper")).click()
+    page.get_by_role("slider", name="Idle timeout").press("Home")
+    page.get_by_role("switch", name="Quiet update on delegation").click()
+    rewrite("Text")
+    page.get_by_label("Reply length limit (tokens)", exact=True).fill("512")
+    section(page, "Handovers").click()
+    page.get_by_role("switch", name="Announce agent changes").click()
+    for name in ("Voice", "Text", "Handovers"):
+        expect(section(page, name)).to_have_accessible_name(f"{name} Changed")
+    publish(page)
+    page.get_by_role("alertdialog").get_by_role("button", name="Publish anyway").click()
+    published(page)
+    assert active(service)["revisionNumber"] == before + 1
+    assert settings(service) == {
+        "voice": "vesper",
+        "idleTimeoutSeconds": 30,
+        "quietHandover": False,
+        "voiceInstructions": "Synthetic Frontend model instructions",
+        "voicePlatformRules": "Synthetic Voice platform rules",
+        "voiceGlobalPrompt": "Synthetic Voice global prompt",
+        "maxOutputTokens": 512,
+        "textPlatformRules": "Synthetic Text platform rules",
+        "textGlobalPrompt": "Synthetic Text global prompt",
+        "announceAgentChanges": True,
+    }
+    expect(changes(page)).to_have_count(0)
+
+
+def test_refusals_open_their_section_and_conflicts_keep_the_edits(channels: Page, service) -> None:
+    page = channels
+    section(page, "Text").click()
+    limit = page.get_by_label("Reply length limit (tokens)", exact=True)
+    limit.fill("5000")
+    section(page, "Service").click()
+    expect(page.get_by_test_id("settings-environment")).to_contain_text("gpt-fixture-text")
+    before = active(service)["revisionNumber"]
+    publish(page)
+    expect(section(page, "Text")).to_have_attribute("aria-current", "true")
+    expect(page.get_by_role("alert")).to_contain_text("Not published.")
+    expect(limit).to_have_value("5000")
+    expect(limit).to_have_accessible_description("Integer, 1 to 1024.")
+    assert active(service)["revisionNumber"] == before
+
+    limit.fill("700")
+    with client(service, next(service["unused"])) as api:
+        current = api.get("/v2/configuration")
+        graph = current.json()
+        graph["communities"][0]["routingDescription"] += " Published elsewhere."
+        api.put(
+            "/v2/configuration",
+            json={key: graph[key] for key in graph if key in PUBLISHED_FIELDS},
+            headers={
+                "If-Match": current.headers["ETag"],
+                "X-CSRF-Token": api.get("/auth/session").json()["csrf"],
+                "Origin": service["ui"],
+            },
+        ).raise_for_status()
+    publish(page)
+    conflict = page.get_by_test_id("settings-conflict")
+    expect(conflict).to_be_visible()
+    conflict.get_by_role("button", name="Reload").click()
+    expect(conflict).to_have_count(0)
+    expect(limit).to_have_value("700")
+    publish(page)
+    published(page)
+    assert settings(service)["maxOutputTokens"] == 700
+
+
+def test_unreachable_service_makes_every_section_read_only(browser: Browser, service) -> None:
+    with client(service, USERS[0]) as api:
+        api.get("/_test/status/down").raise_for_status()
+    context, page = open_page(browser, service, next(service["unused"]), "/channels")
+    try:
+        expect(page.get_by_test_id("settings-read-only")).to_contain_text("read-only")
+        expect(page.get_by_role("button", name="Publish settings", exact=True)).to_be_disabled()
+        expect(page.get_by_role("radio")).to_have_count(0)
+        expect(page.get_by_role("switch", name="Quiet update on delegation")).to_be_disabled()
+        rules = group(page, "Voice platform rules").get_by_role("textbox")
+        expect(rules).not_to_be_editable()
+        section(page, "Text").click()
+        limit = page.get_by_label("Reply length limit (tokens)", exact=True)
+        expect(limit).not_to_be_editable()
+        section(page, "Service").click()
+        expect(page.get_by_text("Unknown until the conversation service")).to_be_visible()
+        expect(changes(page)).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme: str) -> None:
+    """SC-003: marks and the selected card stand out, and nothing scrolls sideways."""
+    page = channels
+    use_theme(page, theme)
+    card = page.locator("label", has=page.get_by_role("radio", name="Brise"))
+    card.click()
+    expect(page.get_by_role("radio", name="Brise")).to_be_checked()
+    page.wait_for_timeout(300)
+    mark = changes(group(page, "Voice"))
+    assert contrast(*mark.evaluate(PAINTED, "color")) >= 4.5
+    assert contrast(*card.evaluate(PAINTED, "borderTopColor")) >= 3
+    for width in (1180, 360):
+        page.set_viewport_size({"width": width, "height": 900})
+        for name in ("Voice", "Text", "Handovers", "Service"):
+            section(page, name).click()
+            expect(section(page, name)).to_have_attribute("aria-current", "true")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
+                name,
+                width,
+            )

@@ -183,6 +183,14 @@ def good_world(module):
         f"{VAULT_ID}/secrets/permit-private-key": {"properties": {"attributes": {"enabled": True}}},
         STATE_ACCOUNT_ID: {"properties": {"allowSharedKeyAccess": False}},
     }
+    defaults = {
+        "CALLER_RECORDS_ENABLED": "false",
+        "CALLER_RECORD_PRODUCTION_TTL_SECONDS": "7776000",
+        "CALLER_RECORD_TEST_TTL_SECONDS": "2592000",
+    }
+    for setting in world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]:
+        if setting["name"] in defaults:
+            setting["value"] = defaults[setting["name"]]
     # Synthetic Single-mode weights, not observations from a deployed app.
     for key, app_id in (("runtime", RUNTIME_ID), ("management", MANAGEMENT_ID)):
         path = f"{app_id}/revisions"
@@ -339,6 +347,41 @@ def test_display_settings_match_only_the_bound_management_app(case):
         application["management_shell"] = invalid
         check = module.settings_complete(context)
         assert check.status == "fail" and SENTINEL not in check.detail
+
+
+def test_metadata_settings_match_only_the_reviewed_runtime_values(case):
+    module, world, _, build = case
+    context = build()
+    runtime = world[RUNTIME_ID]["properties"]["template"]["containers"][0]["env"]
+    management = world[MANAGEMENT_ID]["properties"]["template"]["containers"][0]["env"]
+    metadata = [item for item in runtime if item["name"].startswith("CALLER_RECORD")]
+    assert len(metadata) == 3 and module.settings_complete(context).status == "pass"
+    runtime.append(metadata[0])
+    assert module.settings_complete(context).status == "fail"
+    runtime.pop()
+    context.files["app_environment"]["application"] = {"records_enabled": "false"}
+    assert module.settings_complete(context).status == "fail"
+    del context.files["app_environment"]["application"]
+    for item in metadata:
+        value = item["value"]
+        item["value"] = SENTINEL
+        result = module.settings_complete(context)
+        assert result.status == "fail" and SENTINEL not in result.detail
+        item["value"] = value
+        management.append(item)
+        assert module.settings_complete(context).status == "fail"
+        management.pop()
+    context.files["app_environment"]["application"] = {
+        "records_enabled": True,
+        "record_test_ttl": 60,
+    }
+    assert module.settings_complete(context).status == "fail"
+    for item in metadata:
+        if item["name"] == "CALLER_RECORDS_ENABLED":
+            item["value"] = "true"
+        if item["name"] == "CALLER_RECORD_TEST_TTL_SECONDS":
+            item["value"] = "60"
+    assert module.settings_complete(context).status == "pass"
 
 
 def test_recording_bindings_are_checked_even_while_capture_is_off(case):

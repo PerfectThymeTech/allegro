@@ -20,6 +20,7 @@ REPOSITORY_KEYS = {
     "configuration-audit": ("/dayBucket", MANAGEMENT / "adapters/audit_repository.py", "dayBucket"),
     "text-conversations": ("/ownerKey", BACKEND / "adapters/text_history_repository.py", None),
     "call-sessions": ("/id", BACKEND / "adapters/admission_repository.py", "id"),
+    "conversation-records": ("/id", BACKEND / "adapters/record_repository.py", "id"),
 }
 
 
@@ -54,7 +55,43 @@ def test_call_audit_shares_the_audit_partition_key() -> None:
     assert declared()["call-audit"][0] == "/dayBucket"
 
 
-@pytest.mark.parametrize("container", ["configuration", "text-conversations"])
+def test_only_runtime_identity_gets_the_record_role_on_the_private_account() -> None:
+    root = MODULE.parents[2] / "app_environment/data_store.tf"
+    text = root.read_text(encoding="utf-8")
+    assert re.search(
+        r"records_principal_id\s*=\s*data\.azurerm_user_assigned_identity\.runtime\.principal_id",
+        text,
+    )
+    assert re.search(r"target_resource_id\s*=\s*module\.data_store\.id", text)
+    assert 'local.zones["cosmos"]' in text
+    assert "conversation-records" not in text
+    assert "azurerm_cosmosdb_sql_role_definition.records[0].id" in MODULE.read_text(
+        encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    "module,kind,old,name",
+    [
+        ("data-store", "cosmosdb_sql_container", 'this["conversation-records"]', "records"),
+        ("data-store", "cosmosdb_sql_stored_procedure", "text_order", "text_order"),
+        ("data-store", "cosmosdb_sql_role_definition", "records", "records"),
+        ("data-store", "cosmosdb_sql_role_assignment", "records", "records"),
+        ("monitoring", "monitor_scheduled_query_rules_alert_v2", 'this["record-drops"]', "records"),
+    ],
+)
+def test_disabling_metadata_cannot_destroy_previously_managed_resources(module, kind, old, name):
+    source = (MODULE.parents[1] / module / "main.tf").read_text(encoding="utf-8")
+    resource = f"azurerm_{kind}"
+    move = f"from = {resource}.{old} to = {resource}.{name}[0]"
+    assert move in " ".join(source.split())
+    block = source.split(f'resource "{resource}" "{name}" {{', 1)[1].split("\n}", 1)[0]
+    assert re.search(r"lifecycle\s*\{\s*prevent_destroy\s*=\s*true\s*\}", block)
+
+
+@pytest.mark.parametrize(
+    "container", ["configuration", "text-conversations", "conversation-records"]
+)
 def test_containers_with_item_level_ttl_enable_it_without_a_default_expiry(
     container: str,
 ) -> None:
