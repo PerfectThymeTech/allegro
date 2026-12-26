@@ -54,7 +54,7 @@ combination and compare the result with today's.
   #142, and that #299 comes before v2 is switched on.
   Check: `ci.py check` passes, and searching `docs/` finds no text that limits the
   page to a fixture.
-- [ ] T004 Follow steps 3 and 4 of `specs/346-test-lab-page/quickstart.md`: compare
+- [X] T004 Follow steps 3 and 4 of `specs/346-test-lab-page/quickstart.md`: compare
   the page with the images in #346 in both themes, and prove that no environment
   shows it (FR-005, FR-006, SC-003, SC-004). Put the screenshots in the pull request
   and the result in ledger history (`gates.py log`).
