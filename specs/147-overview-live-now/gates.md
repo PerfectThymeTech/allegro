@@ -1,13 +1,13 @@
 ---
 feature: 147-overview-live-now
 issue: 147
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,7 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q6 (I1, LOW): name the browser's own request time in FR-007 — the browser needs it to work out the age of the values and it holds no live data
 - 2026-12-26 — spec changed by Q6: clarify, plan, tasks and analyze reopened
 - 2026-12-26 — fresh clarify scan after Q6 found no question; plan and tasks checked against the changed FR-007 and need no edit
+- 2026-12-26 — analyze pass 2 at 811c024e: 0 findings; FR-001 to FR-009 and SC-001 to SC-004 are covered by T001 to T003, no size limit exceeded, checklist 13 of 13
+- 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-26 — proposed deferral, not yet granted (constitution X, disabled increment exception): independent security review of tester access to the published names of agents and communities in use, to https://github.com/PerfectThymeTech/allegro/issues/297. Owner: @marvinbuss. Rationale: reversible pre-production increment that stores nothing. Inactive everywhere: v2 is off by default and needs an explicit, valid selection. Undo: turn v2 off or revert the commit. Planned proof: T001 (no service in the legacy shell), T002 and T003 (no timer, card or badge there), and the existing settings and Terraform tests. The review must be complete before v2 is first switched on; pull request reviews are not deferred
+- 2026-12-26 — approval posted as Q7 for the design at 811c024e. It also asks @marvinbuss to confirm Q1-Q4 personally, because constitution XI wants a person to answer the first clarify round
