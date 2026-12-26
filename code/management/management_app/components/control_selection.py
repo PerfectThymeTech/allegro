@@ -326,6 +326,7 @@ def switch(
     on_change: EventType[bool],
     show_state: bool = False,
     disabled: Flag = False,
+    described_by: str = "",
 ) -> rx.Component:
     _require_text(name)
     if not isinstance(checked, (bool, rx.Var)):
@@ -336,6 +337,7 @@ def switch(
         on_change=on_change,
         disabled=disabled,
         class_name="allegro-control allegro-switch",
+        **({"aria_describedby": described_by} if described_by else {}),
     )
     state = [rx.el.span(rx.cond(checked, "On", "Off"), aria_hidden="true")] if show_state else []
     return cast(rx.Component, rx.el.label(control, name, *state, class_name="allegro-switch-label"))

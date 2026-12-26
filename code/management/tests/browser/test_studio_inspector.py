@@ -1,5 +1,7 @@
 """The Studio inspector: header, tabs and the settings they hold, against an owned test host."""
 
+import re
+
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
@@ -135,3 +137,33 @@ def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Pag
     expect(prompt).to_have_value("Typed just before the change")
     open_tab(studio, "Tools")
     expect(constraints).to_have_value(applied)
+
+
+def test_the_switch_follows_todays_rules_and_the_header_says_so(studio: Page):
+    panel = inspector(studio)
+    toggle = panel.get_by_role("switch", name="Enabled", exact=True)
+    node(studio, "a-agent-peer").click()
+    expect(toggle).not_to_be_checked()
+    expect(panel.get_by_text("Disabled", exact=True)).to_be_visible()
+    expect(panel.get_by_text("1 handover", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Changed in draft", exact=True)).to_have_count(0)
+    toggle.click()
+    expect(toggle).to_be_checked()
+    expect(panel.get_by_text("Disabled", exact=True)).to_have_count(0)
+    expect(panel.get_by_text("Changed in draft", exact=True)).to_be_visible()
+
+    node(studio, "a-agent-alpha").click()
+    expect(panel.get_by_text("1 tool", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Changed in draft", exact=True)).to_have_count(0)
+    toggle.click()
+    expect(studio.get_by_test_id("editor-error")).to_contain_text(
+        "Alpha entry is the entry agent of alpha"
+    )
+    expect(toggle).to_be_checked()
+    expect(panel.get_by_text("Changed in draft", exact=True)).to_have_count(0)
+
+    node(studio, "a-agent-welcome").click()
+    expect(toggle).to_be_disabled()
+    reason = re.compile("is a pre-defined agent; it cannot be deleted, moved, disabled")
+    expect(toggle).to_have_accessible_description(reason)
+    expect(panel.get_by_text(reason)).to_be_visible()

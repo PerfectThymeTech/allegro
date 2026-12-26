@@ -6,9 +6,21 @@ import reflex as rx
 from reflex.event import EventHandler
 
 from management_app.services import graph_view
+from management_app.services.draft_changes import targets
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.state.editor_draft import Document
 
 AGENT_TABS: Final = ("instructions", "handovers", "tools")
+COMMUNITY_WORDS: Final = {
+    "invalid": "Community invalid",
+    "unreachable": "Community unreachable",
+    "disabled": "Community disabled",
+}
+
+
+def _count(number: int, noun: str) -> str:
+    """For example "2 tools"; nothing for zero, so the label is hidden."""
+    return f"{number} {noun}{'' if number == 1 else 's'}" if number else ""
 
 
 class InspectorState(Editor):
@@ -26,6 +38,67 @@ class InspectorState(Editor):
                 place = "Entry agent of" if entry else "Agent in"
                 return f"{kind} · {place} {community['name']}"
         return ""
+
+    def _graph(self) -> Document | None:
+        return self._draft.graph if self.authorized and self._draft is not None else None
+
+    @rx.var(cache=False)
+    def agent_states(self) -> list[str]:
+        """Why callers may not reach the agent, in words."""
+        graph = self._graph()
+        view = graph_view.cards(graph) if graph else {"agents": {}, "communities": {}}
+        if self.selected_agent_id not in view["agents"]:
+            return []
+        words = ["Disabled"] if view["agents"][self.selected_agent_id]["states"] else []
+        community = next(
+            row["communityId"]
+            for row in graph_view.project(cast(Document, graph))["communities"]
+            if self.selected_agent_id in row["agentIds"]
+        )
+        states = view["communities"][community]["states"]
+        return words + [word for state, word in COMMUNITY_WORDS.items() if state in states]
+
+    @rx.var(cache=False)
+    def agent_tools(self) -> str:
+        graph = self._graph()
+        card = graph_view.cards(graph)["agents"].get(self.selected_agent_id) if graph else None
+        return _count(card["tools"], "tool") if card else ""
+
+    @rx.var(cache=False)
+    def agent_handovers(self) -> str:
+        """The handovers the tab lists: neither Goodbye nor the Routing path."""
+        return _count(len(self.selected_handovers), "handover") if self._graph() else ""
+
+    @rx.var(cache=False)
+    def agent_switch_reason(self) -> str:
+        """Why a pre-defined agent can't be switched off; other rules answer the attempt."""
+        graph = self._graph()
+        refusal = (
+            graph_view.check_agent_change(graph, self.selected_agent_id, "disable")
+            if graph
+            else None
+        )
+        return refusal[1] if refusal and refusal[0] == "predefined_agent" else ""
+
+    @rx.var(cache=False)
+    async def agent_changed(self) -> bool:
+        """The agent's own settings or tools differ from the loaded or the published ones."""
+        graph = self._graph()
+        key = f"Agent:agents:{self.selected_agent_id}"
+        current = targets(graph).get(key) if graph else None
+        if current is None:
+            return False
+        # The editor removes an emptied text; a stored empty one means the same.
+        loaded = {name: value for name, value in self._loaded.get(key, {}).items() if value != ""}
+        current = {name: value for name, value in current.items() if value != ""}
+        if current != loaded:
+            return True
+        if not self._personal:
+            return False
+        # Shipped builds have no personal drafts and must not load their state.
+        from management_app.state.drafts import DraftState
+
+        return any(row["key"] == key for row in (await self.get_state(DraftState)).markers)
 
     @rx.event
     def open_agent_tab(self, tab: str) -> None:

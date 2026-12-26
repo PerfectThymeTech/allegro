@@ -11,7 +11,7 @@ import reflex as rx
 from reflex.event import EventHandler
 from reflex.vars.object import ObjectVar
 
-from management_app.components import Choice, icon_tile, switch
+from management_app.components import Choice, chip, icon_tile, switch
 from management_app.components import tabs as tab_bar
 from management_app.pages.agents import ENABLE_AGENT, delete_control, last_changed
 from management_app.pages.community_agent import settings_panel
@@ -32,6 +32,8 @@ INSPECTOR_CSS = f"""
 .studio-item-header {{ flex: none; display: flex; flex-wrap: wrap; align-items: center;
   gap: 8px 12px; }}
 .studio-item-title {{ flex: 1 1 100px; min-width: 0; }}
+.studio-item-labels {{ flex: none; display: flex; flex-wrap: wrap; gap: 6px; }}
+.studio-item-labels:empty {{ display: none; }}
 .studio-item > .allegro-tabs {{ flex: 1; min-height: 240px; display: flex;
   flex-direction: column; }}
 .studio-item .allegro-tab-list {{ flex: none; }}
@@ -45,6 +47,33 @@ AGENT_CHOICES = (
     Choice("handovers", "Handovers"),
     Choice("tools", "Tools"),
 )
+
+
+def _state(word: rx.Var[str]) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.match(
+            word,
+            ("Disabled", chip(word, size="sm")),
+            ("Community invalid", chip(word, variant="danger", size="sm")),
+            chip(word, variant="warn", size="sm"),
+        ),
+    )
+
+
+def _agent_labels() -> rx.Component:
+    tools, handovers = InspectorState.agent_tools, InspectorState.agent_handovers
+    changed = InspectorState.agent_changed
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.cond(changed, chip("Changed in draft", variant="draft", size="sm")),
+            rx.foreach(InspectorState.agent_states, _state),
+            rx.cond(tools != "", chip(tools, variant="tool", size="sm")),
+            rx.cond(handovers != "", chip(handovers, size="sm", icon="i-handover")),
+            class_name="studio-item-labels",
+        ),
+    )
 
 
 def _agent() -> rx.Component:
@@ -70,10 +99,21 @@ def _agent() -> rx.Component:
                     agent["enabled"].to(bool),
                     on_change=ENABLE_AGENT(identifier),
                     disabled=agent["protected"].to(bool),
+                    described_by="agent-switch-reason",
                 ),
                 delete_control(agent, DELETE),
                 class_name="studio-item-header",
             ),
+            rx.cond(
+                InspectorState.agent_switch_reason != "",
+                rx.text(
+                    InspectorState.agent_switch_reason,
+                    id="agent-switch-reason",
+                    size="1",
+                    color=var("fg-muted"),
+                ),
+            ),
+            _agent_labels(),
             tab_bar(
                 "Agent settings",
                 AGENT_CHOICES,
