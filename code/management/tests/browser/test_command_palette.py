@@ -1,6 +1,7 @@
 """The "Jump to" dialog of the v2 console in a real browser against an owned test host."""
 
 import re
+from collections.abc import Callable
 
 import pytest
 from playwright.sync_api import Browser, Locator, Page, WebSocketRoute, expect
@@ -71,6 +72,39 @@ def expect_readable(page: Page, element: Locator, background: str, under: tuple[
     colour = element.evaluate("el => getComputedStyle(el).color")
     channels = list(map(float, re.findall(r"[\d.]+", colour)))
     assert contrast(channels, stack(page, background, under)) >= 4.5
+
+
+def relay(
+    page: Page,
+    *,
+    to_server: Callable[[str], bool] = lambda _message: True,
+    to_page: Callable[[str], bool] = lambda _message: True,
+) -> tuple[list[WebSocketRoute], list[WebSocketRoute]]:
+    """Reload with a connection that passes on only the messages the two checks let through.
+
+    Returns the sides that send to the server and to the page.
+    """
+    servers: list[WebSocketRoute] = []
+    pages: list[WebSocketRoute] = []
+
+    def connect(socket: WebSocketRoute) -> None:
+        server = socket.connect_to_server()
+        servers.append(server)
+        pages.append(socket)
+        socket.on_message(lambda message: to_server(str(message)) and server.send(message))
+        server.on_message(lambda message: to_page(str(message)) and socket.send(message))
+
+    page.route_web_socket(re.compile("/_event"), connect)
+    page.reload(wait_until="networkidle")
+    return servers, pages
+
+
+def wait_until(page: Page, reached: Callable[[], bool]) -> None:
+    for _attempt in range(100):
+        if reached():
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("condition_not_reached")
 
 
 def test_a_tester_sees_only_permitted_pages(browser: Browser, palette_host):
@@ -219,6 +253,54 @@ def test_a_failed_read_keeps_the_pages_and_offers_retry(browser: Browser, palett
         expect_active(field, dialog.get_by_role("option", name="Billing Desk"))
         expect(retry).to_have_count(0)
         expect(dialog.get_by_role("status")).to_have_text("1 result")
+    finally:
+        context.close()
+
+
+def test_an_answer_to_an_earlier_opening_stays_hidden(browser: Browser, palette_host):
+    context, page = signed_in(browser, palette_host, user=USERS[0])
+    path = {"path": "/v2/configuration"}
+    holding = False
+    held: list[str] = []
+    failures: list[str] = []
+
+    def ask(message: str) -> bool:
+        if holding and "command_palette_state.load" in message:
+            held.append(message)
+            return False
+        return True
+
+    def answer(message: str) -> bool:
+        if "Agents and settings" in message:
+            failures.append(message)
+        return True
+
+    try:
+        servers, _pages = relay(page, to_server=ask, to_page=answer)
+        with client(palette_host, USERS[0]) as api:
+            slow = {**path, "fail": True, "delay": 2}
+            api.get("/_test/fault", params=slow).raise_for_status()
+            try:
+                dialog, _field = open_dialog(page)
+                page.keyboard.press("Escape")
+                expect(dialog).to_have_count(0)
+                holding = True
+                page.evaluate(RECORD_RETRY)
+                open_dialog(page)
+                page.keyboard.type("bill")
+                wait_until(page, lambda: bool(held and failures))
+            finally:
+                api.get("/_test/fault", params=path).raise_for_status()
+        # The first load has failed, and the server doesn't know about the second one yet.
+        page.wait_for_timeout(500)
+        expect(dialog.get_by_text("Loading results").first).to_be_visible()
+        assert not page.evaluate("window.__retryShown")
+
+        holding = False
+        for message in held:
+            servers[-1].send(message)
+        expect(dialog.get_by_role("option", name="Billing Desk")).to_be_visible()
+        assert not page.evaluate("window.__retryShown")
     finally:
         context.close()
 

@@ -87,7 +87,7 @@ class Tab:
         self.editor.authorized = True
 
     def load(self) -> None:
-        asyncio.run(CommandPaletteState.load.fn(self.palette))
+        asyncio.run(CommandPaletteState.load.fn(self.palette, str(uuid4())))
 
     def rows(self, kind: str) -> list[tuple[str, str]]:
         return [(row["name"], row["href"]) for row in self.palette.results if row["kind"] == kind]
@@ -211,16 +211,16 @@ def test_a_slow_earlier_load_cannot_replace_a_later_one(monkeypatch, tab) -> Non
             return [answer]
 
         sources(monkeypatch, Synthetic=read)
-        earlier = asyncio.create_task(CommandPaletteState.load.fn(editor.palette))
+        earlier = asyncio.create_task(CommandPaletteState.load.fn(editor.palette, "earlier"))
         await asyncio.sleep(0)
         await asyncio.sleep(0)
-        await CommandPaletteState.load.fn(editor.palette)
+        await CommandPaletteState.load.fn(editor.palette, "later")
         release.set()
         await earlier
 
     asyncio.run(scenario())
     assert editor.rows("Synthetic") == [("Later", "/status")]
-    assert editor.palette.status == "ready"
+    assert (editor.palette.status, editor.palette.answered) == ("ready", "later")
 
 
 def test_a_later_page_adds_a_source_without_a_dialog_change(monkeypatch, tab) -> None:

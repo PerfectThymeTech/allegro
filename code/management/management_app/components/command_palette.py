@@ -13,6 +13,7 @@ from typing import Any, cast
 
 import reflex as rx
 from reflex_base.constants import MemoizationDisposition, MemoizationMode
+from reflex_base.event import passthrough_event_spec
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.frame import _FrameComponent
@@ -45,8 +46,8 @@ function CallerCommandPalette({
     const [query, setQuery] = useState("");
     const [active, setActive] = useState(0);
     const [announced, setAnnounced] = useState("");
-    // The load that was answered last when the dialog asked, and whether the wait is over.
-    const [asked, setAsked] = useState({after: answered, late: false});
+    // The newest request, and whether the wait for its answer is over.
+    const [asked, setAsked] = useState({id: "", late: false});
     const mac = usePaletteMac();
     const button = useRef(null);
     const field = useRef(null);
@@ -58,9 +59,9 @@ function CallerCommandPalette({
     // Only a session that may open the page of a source asks the server for more.
     const allowed = sources.filter(source => session?.pages.includes(source.page));
     const asks = allowed.length > 0;
-    // Until the server answers this request, its state still describes an earlier opening.
+    // Until the server answers this request, its state still describes an earlier one.
     const waiting = asks &&
-        (asked.after === answered || status === "idle" || status === "loading");
+        (asked.id !== answered || status === "idle" || status === "loading");
     const loading = waiting && !asked.late;
     const missing = !asks || loading ? [] : waiting ? allowed.map(source => source.name) : failed;
     const problem = missing.length ? missing.join(" and ") + " didn\u2019t load." : "";
@@ -74,6 +75,8 @@ function CallerCommandPalette({
         : results.length + (results.length === 1 ? " result" : " results");
     const summary = problem ? count + ". " + problem : count;
 
+    // Each opening and each Retry has its own id, which stays unique after a reload.
+    const ask = () => setAsked({id: crypto.randomUUID(), late: false});
     const show = () => {
         // Help closes when the dialog takes the focus, so the focus goes back to its button.
         origin.current = document.activeElement.closest(".caller-help-panel")
@@ -81,7 +84,7 @@ function CallerCommandPalette({
         jumped.current = false;
         setQuery("");
         setActive(0);
-        setAsked({after: answered, late: false});
+        ask();
         setOpen(true);
     };
     const jump = item => {
@@ -94,7 +97,7 @@ function CallerCommandPalette({
         navigate(item.href);
     };
 
-    useEffect(() => { if (open && asks) onAsk(); }, [open, asks]);
+    useEffect(() => { if (open && asks) onAsk(asked.id); }, [open, asks, asked.id]);
     useEffect(() => {
         if (!open || !loading) return;
         // A lost connection brings no answer at all, not even a failure.
@@ -117,7 +120,7 @@ function CallerCommandPalette({
         };
         document.addEventListener("keydown", press);
         return () => document.removeEventListener("keydown", press);
-    }, [mac, answered]);
+    }, [mac]);
     useEffect(() => {
         if (!open) { setAnnounced(""); return; }
         // A live region must exist before its text changes, and typing should not interrupt it.
@@ -199,8 +202,7 @@ function CallerCommandPalette({
                         // The button goes away while loading, so the focus moves first.
                         onClick: () => {
                             field.current?.focus();
-                            setAsked({after: answered, late: false});
-                            onAsk();
+                            ask();
                         }
                     }, "Retry")),
                 createElement("p", {role: "status", className: "allegro-sr-only"}, announced),
@@ -321,7 +323,7 @@ class CommandPalette(_FrameComponent):
     pages: rx.Var[list[dict[str, str]]]
     found: rx.Var[list[dict[str, str]]]
     status: rx.Var[str]
-    answered: rx.Var[int]
+    answered: rx.Var[str]
     failed: rx.Var[list[str]]
     sources: rx.Var[list[dict[str, str]]]
     wait: rx.Var[int]
@@ -341,7 +343,7 @@ class CommandPalette(_FrameComponent):
 
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
-        return super().get_event_triggers() | {"on_ask": lambda: []}
+        return super().get_event_triggers() | {"on_ask": passthrough_event_spec(str)}
 
 
 class KeyboardHelp(_FrameComponent):

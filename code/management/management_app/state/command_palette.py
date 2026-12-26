@@ -95,21 +95,20 @@ class CommandPaletteState(rx.State):
     results: list[dict[str, str]] = []
     status: str = "idle"
     failed: list[str] = []
-    # The number of the last finished load. The dialog tells a new answer from an old one by it.
-    answered: int = 0
-    _newest: int = 0
+    # The request the last finished load answers. The dialog waits until it is its own.
+    answered: str = ""
+    _newest: str = ""
 
     # In the background, so that a slow read cannot hold up the page the user jumps to.
     @rx.event(background=True)
-    async def load(self) -> None:
+    async def load(self, request: str) -> None:
         async with self:
-            self._newest += 1
-            own = self._newest
+            self._newest = request
             self.results, self.failed, self.status = [], [], "loading"
         sources = SOURCES
         answers = await asyncio.gather(*(_answer(source, self) for source in sources))
         async with self:
-            if own != self._newest:
+            if request != self._newest:
                 return
             results: list[Result] = []
             failed = []
@@ -125,4 +124,4 @@ class CommandPaletteState(rx.State):
                     failed.append(source.name)
             self.results, self.failed = results, failed
             self.status = "failed" if failed else "ready"
-            self.answered = own
+            self.answered = request

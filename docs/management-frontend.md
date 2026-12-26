@@ -139,7 +139,8 @@ Agents and settings load each time the dialog opens. The agents are those that A
 shows in this browser tab, unpublished edits included, so every result opens. If the read
 fails, or the server doesn't answer within 12 seconds because the connection is lost, the
 pages stay usable and the dialog offers **Retry**. While a load runs, the dialog shows nothing
-from an earlier one. A late answer still replaces the message. The API's role check decides
+from an earlier one: each opening and each **Retry** sends its own random id, and the dialog
+waits for the answer to that id. A late answer still replaces the message. The API's role check decides
 who gets results: a user without the editor role receives none.
 
 `state/command_palette.py` loads them from its `SOURCES` list. To add another kind of result,
