@@ -7,7 +7,7 @@ task says otherwise. Results go into the ledger history (`gates.py log`), never 
 
 ## Phase 1: User Story 1 — Start and read runs (P1)
 
-- [ ] T001 [US1] Add the formats, states and limits in `code/management/management_app/models/evaluation_runs.py` and the store in `code/management/management_app/adapters/evaluation_run_store.py`, and allow `evaluation-records` in `code/management/management_app/adapters/azure_clients.py` (FR-001, FR-002, FR-014)
+- [X] T001 [US1] Add the formats, states and limits in `code/management/management_app/models/evaluation_runs.py` and the store in `code/management/management_app/adapters/evaluation_run_store.py`, and allow `evaluation-records` in `code/management/management_app/adapters/azure_clients.py` (FR-001, FR-002, FR-014)
   - Tests first in `code/management/tests/integration/test_evaluation_runs.py`, with `code/management/tests/evaluation_double.py` extended: two starts at the same time get different numbers, a failed start leaves nothing, a change with an old ETag is read again, an audit record is written once. `code/management/tests/unit/test_azure_clients.py` now expects the container to be allowed.
   - Check: `uv run --locked pytest tests/integration/test_evaluation_runs.py tests/unit/test_azure_clients.py` passes.
 - [ ] T002 [US1] Add estimate, start, cancel and the reads with their roles in `code/management/management_app/services/evaluation_runs.py` (FR-001, FR-002, FR-008 to FR-013, FR-017, FR-019)

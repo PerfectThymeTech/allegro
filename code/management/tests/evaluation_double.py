@@ -7,6 +7,7 @@ from typing import Any
 
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
 
+from management_app.adapters.evaluation_run_store import ANSWERS, OPEN_NUMBERS, RUNS
 from management_app.adapters.evaluation_store import ITEMS, KINDS_IN_USE, VERSIONS
 
 JUDGE_ID = f"judge-{1:032x}"
@@ -168,6 +169,84 @@ class ControlDouble(_Double):
                 )
             self.sequence += 1
             candidate[document["id"]] = document | {"_etag": f'"made-up-{self.sequence}"'}
+        self.documents = candidate
+        return []
+
+
+@dataclass
+class RecordsDouble(_Double):
+    """`evaluation-records`: runs share one bucket, and the answers of a run have their own."""
+
+    sequence: int = 0
+
+    def run(self, number: int) -> dict[str, Any]:
+        return self.documents["runs", f"run-{number}"]
+
+    async def read_item(
+        self, *, item: str, partition_key: str, initial_headers: dict[str, str]
+    ) -> dict[str, Any]:
+        assert initial_headers == {"x-ms-consistency-level": "Session"}
+        await self._call(f"read {item}")
+        key = partition_key, item
+        if key not in self.documents:
+            raise CosmosHttpResponseError(status_code=404, message=PRIVATE)
+        return json.loads(json.dumps(self.documents[key]))
+
+    async def query_items(
+        self,
+        *,
+        query: str,
+        parameters: list[dict[str, object]],
+        partition_key: str,
+        max_item_count: int,
+    ):
+        await self._call("query")
+        values = {str(entry["name"]): entry["value"] for entry in parameters}
+        rows = [
+            json.loads(json.dumps(document))
+            for (bucket, _), document in self.documents.items()
+            if bucket == partition_key
+        ]
+        runs = [row for row in rows if row["recordType"] == "evaluation-run-v1"]
+        if query == RUNS:
+            runs.sort(key=lambda row: row["number"], reverse=True)
+            fields = [name.removeprefix("c.") for name in query.split() if name.startswith("c.")]
+            fields = [name.rstrip(",") for name in fields[: fields.index("recordType")]]
+            found: list[Any] = [
+                {name: row[name] for name in fields} for row in runs[: values["@limit"]]
+            ]
+        elif query == OPEN_NUMBERS:
+            found = sorted(row["number"] for row in runs if row["endedAt"] is None)
+        else:
+            assert query == ANSWERS
+            found = [row for row in rows if row["item"] == values["@item"]]
+        for row in found:
+            yield row
+
+    async def execute_item_batch(
+        self, *, batch_operations: list[Any], partition_key: str, retry_write: int
+    ) -> list[dict[str, Any]]:
+        assert retry_write == 0
+        await self._call("batch")
+        candidate = dict(self.documents)
+        for index, (action, arguments, *options) in enumerate(batch_operations):
+            document = json.loads(json.dumps(arguments[-1]))
+            assert document["bucket"] == partition_key
+            key = partition_key, document["id"]
+            known = candidate.get(key)
+            status = 200
+            if action == "create" and known is not None:
+                status = 409
+            elif action == "replace" and known is None:
+                status = 404
+            elif action == "replace" and options[0]["if_match_etag"] != known["_etag"]:
+                status = 412
+            if status != 200:
+                raise CosmosBatchOperationError(
+                    error_index=index, status_code=status, headers={}, message=PRIVATE
+                )
+            self.sequence += 1
+            candidate[key] = document | {"_etag": f'"made-up-{self.sequence}"'}
         self.documents = candidate
         return []
 
