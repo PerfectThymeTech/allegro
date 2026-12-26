@@ -45,7 +45,15 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         release = page.get_by_test_id("nav-releases")
         expect(release).to_have_accessible_name("Releases")
         value = 47 if theme == "light" else 49
+        # An editor without a draft sees the live settings.
+        live = peer.get_by_role("slider", name="Idle timeout")
+        expect(live).to_be_enabled()
+        before = live.input_value()
+        assert before != str(value)
         save(page, value)
+        peer.reload(wait_until="networkidle")
+        expect(live).to_be_enabled()
+        expect(live).to_have_value(before)
         label = page.locator("#draft-pill").get_attribute("aria-label")
         number = int(re.fullmatch(r"Draft R(\d+) · 1 change", label)[1])
         pill = page.get_by_role("button", name=f"Draft R{number} · 1 change", exact=True)
@@ -110,6 +118,9 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         expect(action).to_have_count(0)
         page.goto(review_host["ui"] + "/channels")
         expect(page.get_by_role("slider", name="Idle timeout")).to_have_value(str(value))
+        peer.reload(wait_until="networkidle")
+        expect(peer.locator("#draft-pill")).to_have_count(0)
+        expect(live).to_have_value(str(value))
     finally:
         context.close()
         other.close()
