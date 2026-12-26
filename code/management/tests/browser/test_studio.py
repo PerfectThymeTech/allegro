@@ -312,6 +312,46 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
     expect(count).to_have_accessible_name("Agent Studio")
 
 
+@pytest.mark.parametrize(
+    "source,entry,field,target,line",
+    [
+        (
+            "a-agent-peer",
+            "Handover",
+            "Handover target",
+            "Alpha entry",
+            "Handover: Peer to Alpha entry",
+        ),
+        (
+            "c-community-beta",
+            "Community connection",
+            "Destination community",
+            "alpha",
+            "Connection: beta to alpha",
+        ),
+        # Beta can't connect to itself, so only the list of the Routing link offers it.
+        ("c-community-beta", "Routing link", "Community", "beta", "Routing: Routing to beta"),
+    ],
+)
+def test_the_add_menu_links_the_chosen_ends(
+    studio: Page, source: str, entry: str, field: str, target: str, line: str
+):
+    added = studio.locator(f'.react-flow__edge[aria-label="{line}"]')
+    expect(node(studio, "a-agent-peer")).to_be_visible()
+    expect(added).to_have_count(0)
+    node(studio, source).locator("strong").click()
+    expect(node(studio, source)).to_have_attribute("aria-label", re.compile("selected$"))
+    studio.get_by_role("button", name="Add", exact=True).click()
+    studio.get_by_role("menuitem", name=entry, exact=True).click()
+    dialog = studio.get_by_role("dialog")
+    dialog.get_by_role("combobox", name=field, exact=True).select_option(label=target)
+    dialog.get_by_role("button", name="Add", exact=True).click()
+    expect(dialog).to_be_hidden()
+    # A straight line has no height or no width, so Playwright calls it hidden.
+    expect(added).to_have_count(1)
+    expect(status(studio)).to_have_text("Unsaved")
+
+
 def test_the_count_follows_the_live_revision_after_publishing(studio: Page):
     count = studio.get_by_test_id("nav-studio")
     expect(count).to_have_accessible_name("Agent Studio, 1 community with warnings")
@@ -328,7 +368,7 @@ def test_the_count_follows_the_live_revision_after_publishing(studio: Page):
     expect(count).to_have_accessible_name("Agent Studio")
 
 
-def test_warnings_open_the_named_community_and_a_missing_agent_has_no_action(
+def test_warnings_disable_or_open_the_named_community_and_a_missing_agent_has_no_action(
     browser: Browser, studio_host
 ):
     publish_graph(studio_host, studio_graph(), EDITOR)
@@ -347,7 +387,19 @@ def test_warnings_open_the_named_community_and_a_missing_agent_has_no_action(
         settings = inspector(page).get_by_test_id("community-settings")
         name = settings.get_by_label("Name", exact=True)
         show_outline(page)
-        outline(page, "beta (Custom, Unreachable)").click()
+        # Disable must reach the named community, not the selected one.
+        outline(page, "alpha (Custom)").click()
+        expect(name).to_have_value("alpha")
+        expect(status(page)).to_have_text("")
+        bar.get_by_role("button", name="Disable: beta", exact=True).click()
+        expect(status(page)).to_have_text("Unsaved")
+        expect(bar.get_by_text("can't be reached")).to_have_count(0)
+        expect(page.get_by_role("alertdialog").or_(page.get_by_role("dialog"))).to_have_count(0)
+        expect(outline(page, "alpha (Custom)")).to_be_visible()
+        outline(page, "beta (Custom)").click()
+        expect(
+            inspector(page).get_by_role("switch", name="Enabled", exact=True)
+        ).not_to_be_checked()
         settings.get_by_label("Description (required)", exact=True).fill("")
         outline(page, "gamma (Custom)").click()
         expect(name).to_have_value("gamma")
