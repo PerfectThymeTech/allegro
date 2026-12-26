@@ -66,7 +66,11 @@ def _graph(**changes):
                 "targetCommunityId": target,
                 "allowedContextFields": list(fields),
             }
-            for source, target in (("billing", "sales"), ("billing", "orders"), ("closed", "sales"))
+            for source, target in (
+                ("billing", "sales"),
+                ("billing", "orders"),
+                ("closed", "sales"),
+            )
         ],
     }
     for community in graph["communities"]:

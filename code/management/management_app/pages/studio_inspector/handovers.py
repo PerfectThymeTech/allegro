@@ -13,7 +13,8 @@ from reflex.vars.object import ObjectVar
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.controls import chip
-from management_app.components.display import icon_tile, list_row, row_group
+from management_app.components.display import list_row, row_group
+from management_app.components.icons import icon_tile
 from management_app.components.states import inline_notice
 from management_app.components.studio_menu import MAX_LINKS
 from management_app.services.handover_rows import handover_rows
@@ -83,7 +84,7 @@ class _Handovers(rx.Component):
 
 def _detail(row: Document) -> str:
     entry = " · entry agent " + row["entry"] if row["entry"] else ""
-    return row["reason"] + entry + ("" if row["removable"] else " · can't be removed")
+    return str(row["reason"]) + entry + ("" if row["removable"] else " · can't be removed")
 
 
 class HandoversState(Editor):
@@ -332,7 +333,7 @@ class HandoversState(Editor):
         rows = self._rows()
         if not rows or rows[-1]["kind"] != "lifecycle" or not rows[-1]["blocked"]:
             return ""
-        return "None of these handovers is offered to callers. " + rows[-1]["blocked"] + "."
+        return f"None of these handovers is offered to callers. {rows[-1]['blocked']}."
 
 
 def _remove_button(row: ObjectVar[dict[str, Any]]) -> rx.Component:

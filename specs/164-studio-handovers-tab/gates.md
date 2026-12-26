@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: done
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-26
 ---
 
@@ -76,3 +76,7 @@ as a person's answer or approval.
 - 2026-12-26 — T006: the row tests, the inspector journeys and the Studio browser tests pass together with a temporary screenshot run, 76 in total; the keyboard journey passes in both themes, wide and in the narrow drawer
 - 2026-12-26 — T006: compared both themes with the image in issue 164; the add button and the list used larger text than the rows and now match them, and the connection dialog says what the spec asks; the rest differs only in the decided details such as the text label Locked
 - 2026-12-26 — the quick run on the T004 commit was stopped a third of the way through because later commits replace it; quick runs on the finished work instead
+- 2026-12-26 — scope reassessment after T006: issue 164, the design approved at 720351f and the full diff to main compared; one rows module, the tab module, the header count, shared examples, tests and three guides, all inside the approved scope; spec, plan and task wording unchanged; no rule, endpoint, setting, dependency or stored data added
+- 2026-12-26 — implementation complete
+- 2026-12-26 — converge pass 1, full, at 6deb68a against main 9583e7f: all 63 requirements, scenarios, plan decisions, tasks and principles compared; behavior matches, no missing or unrequested work; one gap, T006 HIGH: ci.py check fails on the format of the shared examples and on three type errors in the tab; next repair, T006 reopened
+- 2026-12-26 — T006 repaired: format, lint and management types pass, 55 row and state tests and 23 runtime comparison tests pass; scope unchanged, no design change; the quick and browser runs on 6deb68a were stopped because this fix replaces that code
