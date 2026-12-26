@@ -77,6 +77,7 @@ from caller_runtime.services.greeting import (
 from caller_runtime.services.handover_rules import Destination
 from caller_runtime.services.listening import ListeningState
 from caller_runtime.services.speech_parts import QUIET_HANDOVER, dropped_note, split_reply
+from caller_runtime.services.turn_timing import TurnTiming
 from caller_runtime.services.wait_feedback import EndReason, WaitFeedback
 from caller_runtime.settings import (
     REASONING_EFFORT,
@@ -251,6 +252,8 @@ class ConversationExecutor:
         self._handover_started: tuple[datetime, str] | None = None
         # Whether each accepted voice delegation was unambiguous, reported when its item ends.
         self._delegation_ready: dict[str, bool] = {}
+        # Where the time of each turn goes; the endpoint says whether the client asked for it.
+        self.timing = TurnTiming(policy.slot.mode, log=self._turn_event)
         self._reported_cleanup: bool | None = None
         self._closing = asyncio.Lock()
         self._cleanup_result: bool | None = None
@@ -487,7 +490,7 @@ class ConversationExecutor:
         reason: str,
         measurement: str | None = None,
         value: float | None = None,
-        fields: Mapping[str, str | bool] | None = None,
+        fields: Mapping[str, str | bool | float] | None = None,
     ) -> None:
         """A content-free event of this session, with its correlation id (FR-018)."""
         if self._telemetry is not None:
@@ -500,6 +503,27 @@ class ConversationExecutor:
                 measurement=measurement,
                 value=value,
                 fields=fields,
+            )
+
+    def _turn_event(self, outcome: str, reason: str, **values: bool | float) -> None:
+        self._event(
+            "test.turn",
+            outcome,
+            reason=reason,
+            measurement="turn_seconds",
+            value=values.pop("turn_seconds"),
+            fields=values,
+        )
+
+    async def send_timing(self, emit: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
+        """Send the timing of the turns that just ended, if the client asked for it."""
+        for timing in self.timing.take():
+            await emit(
+                {
+                    "type": "turn.timing",
+                    "timing": timing,
+                    "generation": self.policy.slot.generation,
+                }
             )
 
     def _role(self, agent_id: str) -> str:
@@ -567,6 +591,7 @@ class ConversationExecutor:
                     )
                 raise
             if not accepted.duplicate:
+                self.timing.accepted(task_id)
                 try:
                     await self.policy.admission.user_activity(
                         slot.session_id, slot.owner_epoch, generation=slot.generation, mode="text"
@@ -951,6 +976,7 @@ class ConversationExecutor:
             if self.capability_client is None:
                 raise PermissionError("capability_unavailable")
             call_id = getattr(context, "tool_call_id", None) or "call_" + uuid4().hex
+            started = self.timing.clock()
             try:
                 result = await self.policy.capability(
                     self.capability_client,
@@ -962,10 +988,12 @@ class ConversationExecutor:
                     source_agent_epoch=source.agent_epoch,
                 )
             except Exception as error:
+                self.timing.tool(item.receipt.task_id, tool_id, started, completed=False)
                 # A failed call is kept too, so later agents do not repeat it blindly (FR-002).
                 code = error.args[0] if error.args and isinstance(error.args[0], str) else "error"
                 self._record_tool(item, name, call_id, arguments, "failed: " + code)
                 raise
+            self.timing.tool(item.receipt.task_id, tool_id, started, completed=True)
             output = json.dumps(result, allow_nan=False, separators=(",", ":"))
             self._record_tool(item, name, call_id, arguments, output)
             await self._gate(item)
@@ -1321,6 +1349,7 @@ class ConversationExecutor:
                     item.receipt.work.require(self.utc_now())
                 else:
                     item.step(self.utc_now())
+                self.timing.step(item.receipt.task_id, slot.active_agent_id)
                 model = self.text_adapter.model_for(slot, item.receipt.work)
                 actions = StepActions()
                 # The running item's own model input, beyond the shared history (R11).
@@ -1443,6 +1472,8 @@ class ConversationExecutor:
                             reply.append(delta)
                             if slot.mode == "speech":
                                 continue
+                            if delta:
+                                self.timing.reply(item.receipt.task_id)
                             for offset in range(0, len(delta), 512):
                                 await emit(
                                     {
@@ -1515,6 +1546,8 @@ class ConversationExecutor:
                             )
                     else:
                         self._record_item(item, "agent_answer", answer)
+                        self.timing.completed(item.receipt.task_id)
+                        await self.send_timing(emit)
                         await emit(
                             {
                                 "type": "text.completed",
@@ -1754,6 +1787,7 @@ class ConversationExecutor:
             try:
                 item = self.queue.take(now=self.utc_now())
             except PermissionError as error:
+                self.timing.failed()
                 if error.args == ("work_deadline_exceeded",):
                     # The pending item expired while earlier work ran; it is dropped, not run.
                     if self.policy.observer:
@@ -1785,6 +1819,7 @@ class ConversationExecutor:
                     if isinstance(error, (PermissionError, AdmissionError)) and error.args
                     else None
                 )
+                self.timing.failed(item.receipt.task_id)
                 # The wait's remarks stop before the failure line (R10, FR-028).
                 self.end_waits(
                     "closing"
@@ -1933,6 +1968,7 @@ class ConversationExecutor:
         failed_at: float | None = None,
     ) -> bool:
         """Release the slot within 10 s; `failure` names the closed category of a failed test."""
+        self.timing.finish()
         self.fence()
         started = asyncio.get_running_loop().time()
         if self._close_started is None:

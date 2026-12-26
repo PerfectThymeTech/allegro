@@ -156,8 +156,9 @@ class TurnTiming:
         if turn is not None:
             turn.steps = steps
 
-    def failed(self, task_id: str) -> None:
-        turn = self._current(task_id)
+    def failed(self, task_id: str | None = None) -> None:
+        """This work item failed, or the newest one did before it ran."""
+        turn = self._turn if task_id is None else self._current(task_id)
         if turn is not None:
             self._end(turn, "failed")
         else:
