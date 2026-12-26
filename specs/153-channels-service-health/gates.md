@@ -1,13 +1,13 @@
 ---
 feature: 153-channels-service-health
 issue: 153
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,6 @@ on the human's behalf.
 - 2026-12-26 — plan created
 - 2026-12-26 — tasks created: 3 tasks in one phase
 - 2026-12-26 — analyze pass 1: 2 findings, both settled by the agent: phases follow the user stories so review size can be measured (MEDIUM); T002 checks Overview for secrets and full URLs, SC-002 (LOW)
+- 2026-12-26 — agent decision Q4 (F1, MEDIUM): one task phase per user story — the size check needs unambiguous phases
+- 2026-12-26 — agent decision Q5 (F2, LOW): T002 checks Overview for secrets and full URLs — SC-002 names both places
+- 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
