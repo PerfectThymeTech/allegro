@@ -21,6 +21,7 @@ from tests.browser.test_theme import expect_theme
 pytestmark = pytest.mark.browser
 
 EDITOR = "inspector-one"
+ADDITION = "Added by keyboard."
 MINUTE = r"\d{4}-\d\d-\d\d \d\d:\d\d"
 
 
@@ -419,6 +420,35 @@ def test_keyboard_journey_through_header_tabs_and_history(
         keyboard_reach(page, prompt)
         keys.type("Typed by keyboard. ")
         check()
+        text_mode = panel.get_by_role("button", name="Text", exact=True)
+        keyboard_reach(page, text_mode)
+        keys.press("Space")
+        expect(text_mode).to_have_attribute("aria-pressed", "true")
+        add = panel.get_by_role("button", name="Add Text addition", exact=True)
+        keyboard_reach(page, add)
+        keys.press("Enter")
+        addition = panel.get_by_label("Text addition", exact=True)
+        expect(addition).to_be_focused()
+        keys.type(ADDITION)
+        remove = panel.get_by_role("button", name="Remove Text addition", exact=True)
+        keyboard_reach(page, remove)
+        expect(panel.get_by_text("New", exact=True)).to_be_visible()
+        keys.press("Enter")
+        expect(add).to_be_focused()
+        keys.press("Enter")
+        expect(addition).to_be_focused()
+        keys.type(ADDITION)
+        preview = panel.get_by_role("button", name="Preview full prompt", exact=True)
+        keyboard_reach(page, preview)
+        keys.press("Enter")
+        dialog = page.get_by_role("dialog", name="Full prompt for text", exact=True)
+        full_text = re.compile(f"Typed by keyboard. .*{ADDITION}$", re.DOTALL)
+        expect(dialog.get_by_role("textbox")).to_have_value(full_text)
+        _check_visual_contrast(dialog)
+        check_axe(page)
+        keys.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(preview).to_be_focused()
         keyboard_reach(page, tab(page, "Instructions"))
         next_tab("Handovers")
         check()
@@ -433,7 +463,7 @@ def test_keyboard_journey_through_header_tabs_and_history(
         expect(rows.nth(10)).to_be_focused()
         keyboard_reach(page, tab(page, "History"))
         keys.press("Home")
-        expect(prompt).to_have_value(re.compile("Typed by keyboard. "))
+        expect(addition).to_have_value(ADDITION)
 
         if width < 960:
             keys.press("Escape")
@@ -447,5 +477,23 @@ def test_keyboard_journey_through_header_tabs_and_history(
         next_tab("Connections")
         check()
         keyboard_reach(page, panel.get_by_role("button", name="Delete connection alpha to gamma"))
+
+        if width < 960:
+            keys.press("Escape")
+            expect(panel).to_be_hidden()
+        standard = page.get_by_role("region", name="Standard system", exact=True)
+        shared_texts = standard.get_by_role("link", name=re.compile("^Text"))
+        keyboard_reach(page, shared_texts)
+        _check_visual_contrast(standard)
+        check_axe(page)
+        keys.press("Enter")
+        sections = page.get_by_role("navigation", name="Channel sections", exact=True)
+        opened = sections.get_by_role("button", name=re.compile("^Text"))
+        expect(opened).to_have_attribute("aria-current", "true")
+        page.go_back()
+        node(page, "a-agent-peer").click()
+        layer(page, "Agent prompt").click()
+        expect(prompt).to_have_value(re.compile("Typed by keyboard. "))
+        expect(layer(page, "Text addition")).to_be_visible()
     finally:
         context.close()

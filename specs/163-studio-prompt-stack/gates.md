@@ -61,3 +61,6 @@ as a person's answer or approval.
 - 2026-12-26 — direction in the approval comment: work through as many tasks as the session allows instead of one phase; after each task run ci.py quick, the changed test files and the Studio browser tests, and leave the whole ci.py test to CI
 - 2026-12-26 — implement session: T001 to T006 as far as the time allows
 - 2026-12-26 — T001 and T002 done. After each task only the quick tier, the changed test files and the Studio browser tests run, as the approval comment asks. A sentence of 27 letters sends fewer edits than letters. The text that the legacy panel shows below a pre-defined prompt is not repeated, because the header gives the reason
+- 2026-12-26 — T003 to T005 done. The Studio browser run found that the wrapped bar pushed the canvas out of the window at 1024 x 768; the bar is more compact now and both page fit tests pass
+- 2026-12-26 — merged main at d6fa924 (CI with two jobs, turn timing, Datasets) without conflicts
+- 2026-12-26 — T006 done: the keyboard journey passes in both themes at 1440 and 360 px, quick tier 3129 passed, both Studio browser files 38 passed, ci.py check passed. The whole ci.py test is left to CI, as the approval comment asks. The tab, the preview and the bar match the images in layout and character; the bar takes two rows at 1440 with the inspector open
