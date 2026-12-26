@@ -9,7 +9,7 @@ uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick
 uv run --project code/tools --no-sync python code/tools/scripts/ci.py check
 cd code/management
 uv run --no-sync python -m pytest -q tests/contract/test_draft_review.py tests/integration/test_draft_review.py tests/unit/test_draft_review_state.py
-uv run --no-sync python -m pytest -q tests/contract/test_drafts.py tests/integration/test_drafts.py tests/integration/test_audit_privacy.py
+uv run --no-sync python -m pytest -q tests/contract/test_drafts.py tests/integration/test_drafts.py tests/integration/test_draft_recovery.py tests/integration/test_audit_privacy.py
 uv run --no-sync python -m pytest -q tests/browser/test_draft_review.py tests/browser/test_releases.py
 ```
 

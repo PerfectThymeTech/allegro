@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -74,3 +74,8 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions (agent decisions Q8-Q10)
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1 at 8f829ef: 4 findings (D1, U1 MEDIUM; U2, C1 LOW), none CRITICAL or HIGH
+- 2026-12-26 — agent decision Q11 (D1, MEDIUM): correct docs/security.md in T002, where reading starts — constitution III asks for it in the same change
+- 2026-12-26 — agent decision Q12 (U1, MEDIUM): test in T003 that page events are refused without the draft host — they can be sent without the routes
+- 2026-12-26 — agent decision Q13 (U2, LOW): the replace confirmation says that the old draft can't be brought back — the plan promises it
+- 2026-12-26 — agent decision Q14 (C1, LOW): run the existing recovery tests too — recovery reads the changed records

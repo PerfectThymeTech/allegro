@@ -67,7 +67,8 @@ host" in `docs/configuration-guide.md`, next to the steps it explains.
    `state/draft_review.py`: the rows, card and page state.
    `pages/releases.py` shows them only when the draft host asks for them.
 5. The two **Save draft** buttons say that other editors can read the draft.
-6. `docs/configuration-guide.md` and `docs/management-frontend.md`.
+6. `docs/configuration-guide.md`, `docs/management-frontend.md` and
+   `docs/security.md`.
 
 Impact: In the test host, editors can newly read colleagues' unpublished prompts
 and sign-in names. Main threats and answers: reading turns into changing (the
