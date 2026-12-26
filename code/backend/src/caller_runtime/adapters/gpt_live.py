@@ -458,6 +458,7 @@ class GptLiveAdapter:
             raise PermissionError("live_deadline_exceeded")
         socket: LiveSocket | None = None
         intent: AttemptIntent | None = None
+        dispatched = False
         stage = "identity"
         try:
             async with asyncio.timeout(remaining):
@@ -480,7 +481,8 @@ class GptLiveAdapter:
                 stage = "connect"
 
                 async def begin() -> LiveSocket:
-                    nonlocal socket, stage
+                    nonlocal socket, stage, dispatched
+                    dispatched = True
                     socket = await self._factory(
                         self._url,
                         token=token.token,
@@ -508,7 +510,6 @@ class GptLiveAdapter:
 
                 connected = await self.admission.perform(intent, begin, work=work)
                 stage = "bind"
-                self._observe_call(True)
                 provider_id = protocol.provider_session_id
                 if provider_id is None:
                     raise ValueError("live_not_started")
@@ -525,10 +526,11 @@ class GptLiveAdapter:
         except PermissionError:
             raise
         except Exception as error:
-            self._observe_call(False)
             self._start_failed(error, stage, protocol.rejection)
             raise PermissionError("live_unavailable") from None
         finally:
+            if dispatched and slot.session_id not in self._sessions:
+                self._observe_call(False)
             if socket is not None and slot.session_id not in self._sessions:
                 # A socket opened by a start that failed must not outlive it.
                 try:
@@ -613,8 +615,14 @@ class GptLiveSession:
         self._transport_disposed = False
         self._retired = False
         self._lost = False
+        self._observed = False
         # Context appends waiting for their `.appended` event, keyed by client event id.
         self._acks: dict[str, asyncio.Event] = {}
+
+    def _terminal(self, success: bool) -> None:
+        if not self._observed:
+            self._observed = True
+            self.adapter._observe_call(success)
 
     @property
     def provider_session_id(self) -> str:
@@ -664,6 +672,7 @@ class GptLiveSession:
                     value=self.protocol.voice_seconds,
                 )
             if event["type"] == "session.closed":
+                self._terminal(event["reason"] in {"close_requested", "expired"})
                 self._receipt = ClosureReceipt(
                     sessionId=self.intent.session_id,
                     providerSessionId=self.provider_session_id,
@@ -808,6 +817,7 @@ class GptLiveSession:
         except Exception as error:
             if not isinstance(error, (PermissionError, AdmissionError)):
                 self._lost = True
+                self._terminal(False)
                 self._read_failed(error)
             raise PermissionError("live_unavailable") from None
 
@@ -900,6 +910,7 @@ class GptLiveSession:
                 self._close_failed(error, stage)
                 raise PermissionError("live_closure_unverified") from None
             finally:
+                self._terminal(False)
                 if not self._disposed:
                     self._disposed = True
                     try:

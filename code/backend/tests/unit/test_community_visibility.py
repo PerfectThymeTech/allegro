@@ -213,6 +213,24 @@ def test_views_are_detached_and_pinned_against_input_or_return_mutation(
     assert fresh["agent"]["prompt"] == "Synthetic prompt for a-source" and len(fresh["peers"]) == 2
 
 
+def test_lifecycle_ids_stay_pinned_without_decoding_the_graph_on_each_lookup(
+    community_configuration, monkeypatch
+):
+    from caller_runtime.domain.visibility import CommunityVisibility
+
+    goodbye = next(a for a in community_configuration["agents"] if a["role"] == "goodbye")
+    community_configuration["relationships"] = []
+    goodbye["agentId"] = "published-goodbye"
+    visibility = CommunityVisibility(community_configuration)
+    goodbye["agentId"] = "unpublished"
+    monkeypatch.setattr(visibility, "_graph", lambda: pytest.fail("decoded the full graph"))
+    assert visibility.lifecycle_target("goodbye") == "published-goodbye"
+    assert visibility.lifecycle_target("routing") == "routing"
+    assert visibility.lifecycle_target("welcome") == "welcome"
+    with pytest.raises(PermissionError, match="^handover_not_allowed$"):
+        visibility.lifecycle_target("ordinary")
+
+
 def test_disabled_community_and_entry_cannot_be_materialized(community_configuration) -> None:
     from caller_runtime.domain.visibility import CommunityVisibility
 

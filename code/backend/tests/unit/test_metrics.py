@@ -192,6 +192,20 @@ def test_runtime_exports_bounded_operational_signals(measured):
     }
 
 
+def test_saturation_samples_each_resources_latest_value_at_collection(measured):
+    metrics, reader = measured
+    metrics.saturation("session_slots", 0.4)
+    metrics.saturation("record_queue", 0.5)
+    metrics.saturation("record_queue", 1.0)
+
+    def samples():
+        return {p.attributes["resource"]: p.value for p in points(reader)["caller.saturation"]}
+
+    assert samples() == {"session_slots": 0.4, "record_queue": 1}
+    metrics.saturation("record_queue", 0)
+    assert samples() == {"session_slots": 0.4, "record_queue": 0}
+
+
 @pytest.mark.parametrize("kind", ["request", "admission", "dependency", "reason", "resource"])
 def test_untrusted_metric_dimensions_are_rejected_without_export(measured, kind):
     metrics, reader = measured
