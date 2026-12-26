@@ -238,6 +238,59 @@ def test_editing_with_the_keyboard_only(studio: Page, width: int, theme: str):
     expect(prompt).to_have_value(re.compile("Edited by keyboard. "))
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page, theme: str):
+    if theme == "dark":
+        studio.get_by_test_id("theme-toggle").click()
+    keys, count = studio.keyboard, studio.get_by_test_id("nav-studio")
+    tab_to(studio, studio.get_by_test_id("nav-status"), "Shift+Tab")
+    keys.press("Enter")
+    studio.wait_for_url(re.compile("/status/?$"))
+    expect(count).to_have_accessible_name("Agent Studio, 1 community with warnings")
+    tab_to(studio, count)
+    keys.press("Enter")
+    expect(studio.get_by_test_id("studio-canvas")).to_be_visible()
+
+    add = studio.get_by_role("button", name="Add", exact=True)
+    dialog = studio.get_by_role("dialog", name="Add community", exact=True)
+    for attempt in ("closed", "saved"):
+        tab_to(studio, add)
+        keys.press("Enter")
+        expect(studio.get_by_role("menuitem", name="Community", exact=True)).to_be_focused()
+        keys.press("Enter")
+        name = dialog.get_by_label("Community name", exact=True)
+        expect(name).to_be_focused()
+        keys.type("Welcome")
+        if attempt == "closed":
+            keys.press("Escape")
+            expect(dialog).to_be_hidden()
+            expect(add).to_be_focused()
+            expect(status(studio)).to_have_text("")
+    for text in ("Invoices", "Desk", "Help"):
+        keys.press("Tab")
+        keys.type(text)
+    keys.press("Enter")
+    expect(dialog.get_by_role("alert")).to_contain_text("Welcome is the name of a default")
+    tab_to(studio, name, "Shift+Tab")
+    keys.press("ControlOrMeta+a")
+    keys.type("Billing")
+    keys.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(status(studio)).to_have_text("Unsaved")
+    expect(inspector(studio).get_by_label("Name", exact=True)).to_have_value("Billing")
+
+    bar = studio.get_by_test_id("studio-warnings")
+    tab_to(studio, bar.get_by_role("button", name="Add handover from Routing to beta", exact=True))
+    keys.press("Enter")
+    expect(bar).to_be_hidden()
+    expect(studio.locator(".studio-canvas")).to_be_focused()
+    expect(count).to_have_accessible_name("Agent Studio")
+    tab_to(studio, studio.get_by_test_id("nav-status"), "Shift+Tab")
+    keys.press("Enter")
+    studio.wait_for_url(re.compile("/status/?$"))
+    expect(count).to_have_accessible_name("Agent Studio")
+
+
 def test_the_drawer_offers_only_tools_without_a_selection(studio: Page):
     studio.set_viewport_size({"width": 800, "height": 900})
     panel = inspector(studio)

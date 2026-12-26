@@ -12,6 +12,7 @@ from reflex.event import EventHandler
 from reflex.vars.object import ObjectVar
 
 from management_app.components.frame import gate
+from management_app.components.icons import icon
 from management_app.models.configuration import ConfigurationGraph
 from management_app.pages.tools import INPUT
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
@@ -186,7 +187,7 @@ def add_menu() -> rx.Component:
 
 def test_agent() -> rx.Component:
     """Open the Test Lab with a full page load, so that the browser warns about unsaved changes."""
-    label = (rx.icon("play", size=16), "Test agent")
+    label = (icon("i-test", size=14), "Test agent")
     return cast(
         rx.Component,
         rx.fragment(
