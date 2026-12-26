@@ -405,19 +405,21 @@ def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
     # The management lifespan is not started: the runtime's pull below proves it serves.
     world.management.api.state.ready = True
     hosts = Hosts(world.runtime, world.management.api)
+    # A ticket is bound to its token, and a token made a second later differs.
+    headers = bearer_headers()
 
     with TestClient(hosts, base_url=MANAGEMENT_ORIGIN) as client:
         ready = client.get("/readyz", headers={"Host": RUNTIME_HOST})
         assert ready.status_code == 200, ready.text
 
-        configuration = client.get("/v2/configuration", headers=bearer_headers())
+        configuration = client.get("/v2/configuration", headers=headers)
         assert configuration.status_code == 200
         assert any(agent["role"] == "welcome" for agent in configuration.json()["agents"])
 
         ticket = client.post(
             "/v1/console/tickets",
             json={"mode": "text", "requestId": "journey-1"},
-            headers=bearer_headers(),
+            headers=headers,
         )
         assert ticket.status_code == 200, ticket.text
         permit = ticket.json()["permit"]
@@ -425,7 +427,7 @@ def test_a_tester_gets_a_model_reply_through_both_apps_and_one_correlation_id(
         with client.websocket_connect(
             f"wss://{MANAGEMENT_HOST}" + ticket.json()["socketPath"],
             subprotocols=["caller.console.v1"],
-            headers=bearer_headers(),
+            headers=headers,
         ) as socket:
             socket.send_text(
                 json.dumps({"type": "authenticate", "permit": permit, "requestId": "journey-1"})
