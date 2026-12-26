@@ -43,7 +43,7 @@ class LiveNow:
 class LiveNowServices:
     """One shared result: at most one runtime read starts in any five seconds."""
 
-    authorize: Callable[[str, str], None] = field(repr=False)
+    authorize: Callable[[str, str], object] = field(repr=False)
     live: Callable[[], Awaitable[list[dict[str, Any]]]] | None = field(repr=False)
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
     telemetry: Telemetry = field(repr=False)
