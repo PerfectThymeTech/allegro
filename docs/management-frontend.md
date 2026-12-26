@@ -152,6 +152,12 @@ stored now. A refusal names the field and the problem, never the text. The page 
 unsaved changes are lost: on another judge, on **Load current version**, on another page of the
 console, and on closing or reloading the tab.
 
+A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
+conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
+gate at once. A judge that asks a model can't gate until it is checked against people; the page
+says so, and the server refuses the save. The gate and the threshold are part of the judge, so
+changing them also stores a version. Judges only store this rule; nothing computes it yet.
+
 The number in the navigation is the last one this app process read. It is empty after a restart
 until someone opens Judges, and can differ between replicas.
 

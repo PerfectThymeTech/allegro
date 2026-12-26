@@ -26,7 +26,7 @@ Merge `main` before T001 and before the last push, because #358 changes
   - Extend the journey in `code/management/tests/browser/test_judges.py` with a save, a conflict and leaving with unsaved changes.
 
   Check: the quickstart state and browser tests and `ci.py check` pass.
-- [ ] T003 [US3] Decide what blocks a release (FR-008, SC-002, SC-003).
+- [X] T003 [US3] Decide what blocks a release (FR-008, SC-002, SC-003).
   - Tests first, in `code/management/tests/unit/test_judges_state.py`: a rule-based check saves its gate and threshold as a new version; the server refuses a gate for a judge that asks a model and a threshold outside the range, and stores nothing.
   - Add the refusal before the service call in `code/management/management_app/state/judges.py`, and the switch, its reason, the threshold and its sentence in `code/management/management_app/pages/judges.py` for `Judge.gate` and `Judge.gateThreshold` as [data-model.md](data-model.md#values-for-a-new-judge) limits them.
   - Describe the gate rule in `docs/management-frontend.md` (FR-018), and add the gate to the journey in `code/management/tests/browser/test_judges.py`.

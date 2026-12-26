@@ -268,3 +268,29 @@ def test_someone_else_in_the_same_tab_does_not_get_the_typed_text(library):
     page._owner = "someone-else"
     library.visit(page, JUDGE_ID)
     assert not page.dirty and page.draft["rubric"] == JUDGE["rubric"]
+
+
+def test_a_rule_saves_its_gate_and_threshold_as_a_new_version(library):
+    page = library.page(EDITOR, link=HANDOVER_ID)
+    page.set_gate(True)
+    page.set_threshold(90, 1, page.reset_id)
+    run(page.save())
+    stored = library.control.documents[f"{HANDOVER_ID}-v2"]["content"]
+    assert (stored["gate"], stored["gateThreshold"]) == (True, 90)
+    assert next(row for row in page.rows if row["id"] == HANDOVER_ID)["gate"]
+    assert page.texts["gate"] == "A release is blocked when fewer than 90% of conversations pass."
+
+
+@pytest.mark.parametrize(
+    ("item_id", "change"),
+    [
+        (JUDGE_ID, {"gate": True}),
+        (HANDOVER_ID, {"gate": True, "gateThreshold": 79}),
+        (HANDOVER_ID, {"gate": True, "gateThreshold": 101}),
+    ],
+)
+def test_the_server_refuses_a_gate_that_is_not_allowed(library, item_id, change):
+    page = library.page(EDITOR, link=item_id)
+    page.draft.update(change)
+    run(page.save())
+    assert library.version(item_id) == 1 and page.refusal and page.dirty and not page.message

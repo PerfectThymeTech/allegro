@@ -29,6 +29,7 @@ FIELDS = {
     "gateThreshold": "Pass rate",
     "gate": "Release gate",
 }
+UNCHECKED = "Not checked against people yet, so this judge can't block a release."
 PROBLEMS = {
     "too_short": "can't be empty.",
     "missing": "can't be empty.",
@@ -84,6 +85,12 @@ def _read_failure(error: Exception) -> str:
     if isinstance(error, HTTPException) and error.status_code == 401:
         return "Your session has ended. Sign in again to see the judges."
     return "The judges can't be read right now. Try again."
+
+
+def _effect(judge: dict[str, Any]) -> str:
+    if not judge.get("gate"):
+        return "Advisory. It never blocks a release."
+    return f"A release is blocked when fewer than {judge['gateThreshold']}% of conversations pass."
 
 
 def _refusal(error: Exception) -> str:
@@ -162,13 +169,13 @@ class JudgesState(rx.State):
             "reads": ", ".join(label for key, label in READS.items() if key in judge["reads"]),
             "appliesTo": APPLIES_TO[judge["appliesTo"]],
             "channels": CHANNELS[judge["channels"]],
-            "gate": (
-                "A release is blocked when fewer than "
-                f"{judge['gateThreshold']}% of conversations pass."
-                if judge["gate"]
-                else "Advisory. It never blocks a release."
-            ),
+            "gate": _effect(judge),
         }
+
+    @rx.var
+    def effect(self) -> str:
+        """What the gate does with the values in the controls, saved or not."""
+        return _effect(self.draft)
 
     def _link(self) -> str:
         return str(self.router.url.query_parameters.get("judge", ""))
@@ -303,6 +310,15 @@ class JudgesState(rx.State):
             self.draft["maxHandovers"] = value
 
     @rx.event
+    def set_gate(self, on: bool) -> None:
+        self.draft["gate"] = on
+
+    @rx.event
+    def set_threshold(self, value: int, _edit: int, reset: int) -> None:
+        if reset == self.reset_id:
+            self.draft["gateThreshold"] = value
+
+    @rx.event
     def choose(self, field: Literal["scale", "appliesTo", "channels"], value: str) -> None:
         if field in ("scale", "appliesTo", "channels"):
             self.draft[field] = value
@@ -325,6 +341,10 @@ class JudgesState(rx.State):
             service = _service(state)
             if service is None:
                 raise EvaluationRefused("unavailable")
+            # The service stores any valid judge, so this rule is checked here.
+            if content["gate"] and content["type"] == "model":
+                self.refusal = f"Not saved. {UNCHECKED}"
+                return
             async with asyncio.timeout(SECONDS):
                 change = await service.save(actor, "judge", self.selected, content, self.version)
             self.version, self.saved = change.item.version, content

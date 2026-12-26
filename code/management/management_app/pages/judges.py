@@ -8,7 +8,7 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.configuration_graph import ConfigurationLeaveGuard
 from management_app.components.control_fields import field, textarea
-from management_app.components.control_selection import Choice, segmented, stepper
+from management_app.components.control_selection import Choice, segmented, slider, stepper, switch
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
 from management_app.components.display import (
@@ -21,7 +21,14 @@ from management_app.components.display import (
 )
 from management_app.components.frame import SessionProbe, page_content
 from management_app.components.states import empty_state, inline_notice
-from management_app.state.judges import APPLIES_TO, CHANNELS, READS, SCALES, JudgesState
+from management_app.state.judges import (
+    APPLIES_TO,
+    CHANNELS,
+    READS,
+    SCALES,
+    UNCHECKED,
+    JudgesState,
+)
 from management_app.theme import var
 
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
@@ -219,6 +226,55 @@ def _rule() -> rx.Component:
     )
 
 
+def _gate_switch() -> rx.Component:
+    draft = cast(Any, JudgesState.draft)
+    asks_a_model, gate = draft["type"].to(str) == "model", draft["gate"].to(bool)
+    return cast(
+        rx.Component,
+        rx.el.div(
+            switch(
+                "Can block a release",
+                gate,
+                on_change=cast(Any, JudgesState.set_gate),
+                show_state=True,
+                # A gate that is on already can still be switched off.
+                disabled=asks_a_model & ~gate,
+            ),
+            rx.cond(asks_a_model, rx.el.p(UNCHECKED, style=MUTED)),
+            style=GROUP,
+        ),
+    )
+
+
+def _threshold() -> rx.Component:
+    draft = cast(Any, JudgesState.draft)
+    return cast(
+        rx.Component,
+        rx.el.div(
+            section_label("Release gate"),
+            rx.cond(
+                draft["gate"].to(bool),
+                slider(
+                    "Pass rate",
+                    draft["gateThreshold"].to(int),
+                    minimum=80,
+                    maximum=100,
+                    step=1,
+                    on_change=cast(Any, JudgesState.set_threshold),
+                    reset_id=cast(rx.Var[int], JudgesState.reset_id),
+                    unit="%",
+                    spoken_unit="percent",
+                    described_by="judge-gate-effect",
+                ),
+            ),
+            rx.el.p(JudgesState.effect, id="judge-gate-effect", margin="0", font_size="13px"),
+            display="grid",
+            gap=var("sp-8"),
+            min_width="0",
+        ),
+    )
+
+
 def _refused() -> rx.Component:
     return cast(
         rx.Component,
@@ -251,6 +307,7 @@ def _editing() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
+            _gate_switch(),
             rx.cond(
                 asks_a_model,
                 field(
@@ -281,6 +338,7 @@ def _editing() -> rx.Component:
             _sources(),
             _choice("Applies to", "appliesTo", APPLIES_TO),
             _choice("Channels", "channels", CHANNELS),
+            _threshold(),
             _refused(),
             rx.el.div(
                 button(

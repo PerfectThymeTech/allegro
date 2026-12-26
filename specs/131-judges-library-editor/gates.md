@@ -69,3 +69,5 @@ on the human's behalf.
 - 2026-12-26 — T001 done: 8 state tests, the page-list and frame tests, the first browser test and ci.py check pass. The container image tests were skipped here (no image) and run in CI
 - 2026-12-26 — scope for T002: approved design, comment 8088026680 and the pushed T001 diff compared; unchanged
 - 2026-12-26 — T002: state tests failed first (no draft or save), now 18 pass; the browser journey with save, conflict and leaving passes; ci.py check exits 0; viewed in light and at 320 px in dark
+- 2026-12-26 — scope for T003: approved design and the pushed T002 diff compared; unchanged
+- 2026-12-26 — T003: the two gate tests failed first (no gate switch; a model judge's gate was stored), now 22 state tests pass; the browser journey with the gate passes; ci.py check exits 0; viewed in light and at 320 px in dark
