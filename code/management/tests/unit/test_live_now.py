@@ -178,6 +178,34 @@ def test_fifty_callers_and_a_cancelled_one_share_one_read_in_five_seconds():
     asyncio.run(run())
 
 
+def test_the_age_counts_from_the_moment_a_browser_asked():
+    async def slow(services, source, *waits):
+        """Callers that arrive before each wait, while one read is running."""
+        source.gate = asyncio.Event()
+        callers = []
+        for seconds in waits:
+            callers.append(asyncio.create_task(ask(services)))
+            await asyncio.sleep(0)
+            source.now += seconds
+        source.gate.set()
+        return await asyncio.gather(*callers)
+
+    async def run():
+        source = Source(running(1))
+        services = service(source)
+        # The browser adds the time since it asked, so a read of four seconds must not count twice.
+        assert [result.age for result in await slow(services, source, 3, 1)] == [-4, -1]
+        source.now += 0.5
+        assert (await ask(services)).age == 0.5
+        # Asked after 29 seconds, but the values are 31 seconds old when the failed read ends.
+        source.now += 28.5
+        source.fail = True
+        assert [result.updated_at for result in await slow(services, source, 2)] == [""]
+        assert source.reads == 2
+
+    asyncio.run(run())
+
+
 def test_only_an_editor_or_a_tester_gets_an_answer(monkeypatch):
     state = composed(monkeypatch, V2)
     source = Source(running(1))

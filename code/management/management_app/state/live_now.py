@@ -55,6 +55,7 @@ class LiveNowServices:
     _outcome: str = field(default="", init=False, repr=False)
 
     async def read(self, sid: str, token: str, asked: int) -> LiveNow:
+        arrived = self.clock()
         self.authorize(sid, token)
         if self.live is None:
             return LiveNow(asked=asked)
@@ -67,10 +68,10 @@ class LiveNowServices:
         if self._reading is not None:
             # A browser that leaves must not cancel the read that the others wait for.
             await asyncio.shield(self._reading)
-        age = self.clock() - self._read_at
-        if self._values is None or age >= KEEP_SECONDS:
+        if self._values is None or self.clock() - self._read_at >= KEEP_SECONDS:
             return LiveNow(asked=asked)
-        return replace(self._values, age=round(age, 3), asked=asked)
+        # The browser adds the time since it asked, so values read after that have a negative age.
+        return replace(self._values, age=round(arrived - self._read_at, 3), asked=asked)
 
     async def _refresh(self, live: Callable[[], Awaitable[list[dict[str, Any]]]]) -> None:
         started = self.clock()
