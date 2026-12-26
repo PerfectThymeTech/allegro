@@ -58,10 +58,12 @@ from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.settings import Display, Settings
+from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
+from tests.conversation_records import Records, fixture_conversations
 from tests.gallery import gallery
 
 get_config().app_module_import = "tests.editor_app"
@@ -311,7 +313,13 @@ if test_lab:
 
 @api.get("/_test/fault")
 async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
-    known = {"/v2/configuration", "/v1/status", "live-revision"}
+    known = {
+        "/v2/configuration",
+        "/v1/status",
+        "live-revision",
+        "conversations",
+        "conversations-number",
+    }
     # Past the ten seconds after which the pages give up.
     if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
@@ -374,9 +382,31 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+conversations = Records()
+
+
+async def conversation_reads(kind):
+    # The Conversations page reads in process too.
+    publication = await repository.read_active()
+    if publication and not conversations.items:
+        now, revision = datetime.now(UTC), publication[0]["id"]
+        conversations.items = fixture_conversations(now, revision)
+    fault = faults.get({"list": "conversations", "number": "conversations-number"}[kind], {})
+    await asyncio.sleep(fault.get("delay", 0))
+    conversations.failing = {kind} if fault.get("fail") else set()
+
+
+conversations.during = conversation_reads
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
+    )
+    api.state.conversations_services = ConversationsServices(
+        guard=guard,
+        test_role=test_role,
+        records=conversations,
+        read_revision=repository.read_revision,
+        telemetry=test_telemetry,
     )
 
 

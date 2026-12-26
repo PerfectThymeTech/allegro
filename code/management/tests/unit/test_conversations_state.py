@@ -3,16 +3,16 @@
 import asyncio
 import json
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 import reflex as rx
 from fastapi import HTTPException
 
-from management_app.adapters.record_client import RecordReadError
 from management_app.page_registry import LEGACY, V2
 from management_app.state import conversations
 from management_app.state.conversations import ConversationsServices, ConversationsState
+from tests.conversation_records import NOW, Records, handover, record
 from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers)
     EDITOR,
     TESTER,
@@ -21,7 +21,6 @@ from tests.unit.test_overview_state import (  # noqa: F401  (fixture and helpers
     reflex_environment,
 )
 
-NOW = datetime(2026, 12, 26, 12, tzinfo=UTC)
 REVISION = {
     "agents": [
         {"agentId": "a-hello", "name": "Reception", "role": "welcome", "prompt": "SECRET"},
@@ -31,81 +30,6 @@ REVISION = {
         {"agentId": "a-bye", "name": "Goodbye", "role": "goodbye"},
     ],
 }
-
-
-def handover(target, result="applied"):
-    return {"fromAgentId": "a-hello", "toAgentId": target, "result": result}
-
-
-def record(number, minutes=5, **values):
-    return {
-        "id": f"{number:032x}",
-        "startedAt": (NOW - timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z"),
-        "channels": ["voice"],
-        "status": "ended",
-        "revision": {"id": "r13", "number": 13},
-        "entryAgentId": "a-hello",
-        "currentAgentId": "a-billing",
-        "handovers": [handover("a-route"), handover("a-billing")],
-        "truncated": False,
-        "lengthSeconds": 192.4,
-        "outcome": "resolved",
-        "toolCalls": [{"toolId": "t-invoice", "arguments": "SECRET"}],
-    } | values
-
-
-class Records:
-    """The runtime's two reads over a list: fixed period, newest first, resumable."""
-
-    def __init__(self):
-        self.items, self.calls, self.failing, self.incomplete = [], [], set(), set()
-        self.during = None
-
-    async def _matching(self, kind, params):
-        self.calls.append((kind, dict(params)))
-        if self.during is not None:
-            await self.during(kind)
-        if kind in self.failing:
-            raise RecordReadError("http_status_503")
-        exact = {
-            "channel": lambda item: item["channels"],
-            "outcome": lambda item: [item.get("outcome")],
-            "recordId": lambda item: [item["id"]],
-            "revisionId": lambda item: [item["revision"]["id"]],
-            "toolId": lambda item: [tool["toolId"] for tool in item["toolCalls"]],
-            "agentId": lambda item: [item["currentAgentId"]],
-            "communityId": lambda item: [item.get("firstCommunityId")],
-        }
-        at = datetime.fromisoformat
-        return sorted(
-            (
-                item
-                for item in self.items
-                if at(params["from"]) <= at(item["startedAt"]) < at(params["to"])
-                and all(params[key] in read(item) for key, read in exact.items() if key in params)
-            ),
-            key=lambda item: (at(item["startedAt"]), item["id"]),
-            reverse=True,
-        )
-
-    async def list_records(self, params):
-        found = await self._matching("list", params)
-        size, start = int(params["pageSize"]), 0
-        if token := params.get("continuationToken"):
-            start = next(i for i, item in enumerate(found) if item["id"] == token) + 1
-        page = found[start : start + size]
-        return {
-            "items": page,
-            "continuationToken": page[-1]["id"] if len(found) > start + size else None,
-            "potentiallyIncomplete": "list" in self.incomplete,
-        }
-
-    async def aggregates(self, params):
-        total = len(await self._matching("number", params))
-        return {"totals": {"total": total}, "potentiallyIncomplete": "number" in self.incomplete}
-
-    def of(self, kind):
-        return [params for name, params in self.calls if name == kind]
 
 
 class Telemetry:
@@ -186,7 +110,9 @@ def test_paging_reaches_1000_rows_without_repeats_or_gaps_while_new_ones_start(t
     assert len({row.key for row in tab.state.rows}) == len(tab.state.rows) == 1000
     assert not tab.state.more and tab.state.limited
     newest_first = sorted(range(1050), key=lambda n: (n // 2, -n))[:1000]
-    assert [row.length for row in tab.state.rows] == [conversations.length(n) for n in newest_first]
+    assert [row.duration for row in tab.state.rows] == [
+        conversations.length(n) for n in newest_first
+    ]
     tab.go(MORE)
     assert len(tab.records.of("list")) == 20 and len(tab.records.of("number")) == 1
 
@@ -322,7 +248,7 @@ def test_a_row_says_start_channel_length_and_outcome_as_text(tab):
         record(3, 3, lengthSeconds=3725, outcome="advisor"),
     ]
     tab.go(LOAD)
-    assert [(r.start, r.channel, r.length, r.outcome) for r in tab.state.rows] == [
+    assert [(r.start, r.channel, r.duration, r.outcome) for r in tab.state.rows] == [
         ("26 Dec, 11:59", "Text", "—", "Running"),
         ("26 Dec, 11:58", "Voice", "1:05", "Tool timeout"),
         ("26 Dec, 11:57", "Voice", "1:02:05", "Other"),

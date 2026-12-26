@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
+| OPERATE | Conversations `/conversations` | None; editors and testers, [own content](#conversations) | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 | OPERATE | Status `/status` | Status | — |
 
@@ -152,6 +153,25 @@ page as one row each for the conversation service, the text model and the voice 
 
 The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
 and offers **Retry**. The header and the card load separately, so one can fail without the other.
+
+### Conversations
+
+Editors and testers look back at running and past conversations, newest first, 50 rows at a time
+up to 1,000. The page shows events, timings and outcomes only; it never shows what was said, tool
+arguments or results, or who called. Times are in UTC.
+
+- **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
+  All agents are in the tooltip and for a screen reader. Names come from the revision that the
+  conversation started with; a name that can't be found shows as "Unknown agent".
+- **The number** counts every match, not only the rows shown. "At least" and a notice appear when
+  the runtime reports that a result may be incomplete.
+- **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
+  the button tries again for the same period.
+- "No conversations yet" appears only when the last 30 days hold none.
+
+`state/conversations.py` reads the conversation records and the agents' names on the server and
+checks the role on every read; `pages/conversations.py` shows them. The page adds no HTTP endpoint.
+See also [who may see what](security.md).
 
 ### Activation
 
@@ -618,7 +638,8 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`),
+the v2 Conversations page (`test_conversations.py`), the Settings page
 (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run

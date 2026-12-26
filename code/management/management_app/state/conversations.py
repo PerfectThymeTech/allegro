@@ -39,6 +39,7 @@ OUTCOMES = {
     "resolved": "Resolved",
     "unresolved": "Unresolved",
 }
+TABLE, MORE = "conversations-table", "conversations-more"
 CHANNELS = {"text": "Text", "voice": "Voice"}
 UNKNOWN_AGENT = "Unknown agent"
 # The runtime's parameters, and the names that the logs use for them.
@@ -89,10 +90,12 @@ class Row:
     key: str
     start: str
     channel: str
-    length: str
+    duration: str
     previous: str
     last: str
     agents: str
+    # The last two names leave out others or may lack some.
+    hides: bool
     incomplete: bool
     outcome: str
 
@@ -136,10 +139,11 @@ def _row(record: Document, names: Names, key: str) -> Row:
         key=key,
         start=f"{started.day} {started:%b, %H:%M}",
         channel=" and ".join(CHANNELS[channel] for channel in record["channels"]),
-        length="—" if running else length(record["lengthSeconds"]),
+        duration="—" if running else length(record["lengthSeconds"]),
         previous=shown[-2][0] if len(shown) > 1 else "",
         last=shown[-1][0],
         agents=" › ".join(name for name, _ in agents),
+        hides=len(agents) > len(shown[-2:]) or record["truncated"],
         incomplete=record["truncated"],
         outcome="Running" if running else OUTCOMES.get(record["outcome"], "Other"),
     )
@@ -358,11 +362,11 @@ class ConversationsState(rx.State):
         return True
 
     @rx.event(background=True)
-    async def load_more(self) -> None:
+    async def load_more(self) -> Any:
         async with self:
             query, cursor, wanted = self._query, self._cursor, self._wanted
             if query is None or not self.more or self.more_loading:
-                return
+                return None
             self.more_loading, self.more_failed = True, False
             first = len(self.rows)
         try:
@@ -373,9 +377,11 @@ class ConversationsState(rx.State):
             page = None
         async with self:
             if wanted != self._wanted:
-                return
+                return None
             self.more_loading = False
             if page is None:
                 self.more_failed = True
-            else:
-                self._add(page)
+                return None
+            self._add(page)
+            # The button goes away with the last page, so the focus moves to its place.
+            return None if self.more else rx.set_focus(MORE)

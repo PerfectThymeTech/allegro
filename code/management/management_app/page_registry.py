@@ -175,6 +175,12 @@ def _channels(registry: Registry) -> Binding:
     return settings_content, SettingsState.load
 
 
+def _conversations(registry: Registry) -> Binding:
+    from management_app.pages.conversations import conversations_content
+
+    return conversations_content, None
+
+
 def _releases(registry: Registry) -> Binding:
     from management_app.pages.releases import releases_content
     from management_app.state.releases import ReleasesState
@@ -245,6 +251,16 @@ V2 = Registry(
             description="Run text and voice tests against the published configuration.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "conversations",
+            "/conversations",
+            "Conversations",
+            "OPERATE",
+            "i-conv",
+            "either",
+            bind=_conversations,
+            description="Look back at conversations, their agents and outcomes.",
         ),
         Page(
             "releases",

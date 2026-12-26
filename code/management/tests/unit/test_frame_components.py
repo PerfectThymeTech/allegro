@@ -130,6 +130,7 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
         ("studio", "/studio", "BUILD", "Agent Studio"),
         ("channels", "/channels", "BUILD", "Channels"),
         ("test", "/test", "TEST", "Test Lab"),
+        ("conversations", "/conversations", "OPERATE", "Conversations"),
         ("releases", "/releases", "OPERATE", "Releases"),
         ("status", "/status", "OPERATE", "Status"),
     ]
@@ -142,7 +143,8 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
     }
     for page in V2.pages:
         assert page.breadcrumb == page.title == page.label
-        assert page.icon == ("i-release" if page.id == "releases" else f"i-{page.id}")
+        icons = {"releases": "i-release", "conversations": "i-conv"}
+        assert page.icon == icons.get(page.id, f"i-{page.id}")
         assert page.badge_provider is None
         assert V2.return_path(page.route) == page.route
     for path in [*V2.redirects, "/login", "//host", "/test/", "/studio?x", "/test#x", None]:
@@ -188,12 +190,32 @@ def test_one_new_entry_extends_only_its_registry():
 @pytest.mark.parametrize(
     "editor,tester,switch,expected",
     [
-        (True, True, False, ["overview", "studio", "channels", "test", "releases", "status"]),
-        (True, True, True, ["overview", "studio", "channels", "test", "releases", "status"]),
-        (True, False, False, ["overview", "studio", "channels", "releases", "status"]),
-        (True, False, True, ["overview", "studio", "channels", "releases", "status"]),
-        (False, True, False, ["overview", "status"]),
-        (False, True, True, ["overview", "test", "status"]),
+        (
+            True,
+            True,
+            False,
+            ["overview", "studio", "channels", "test", "conversations", "releases", "status"],
+        ),
+        (
+            True,
+            True,
+            True,
+            ["overview", "studio", "channels", "test", "conversations", "releases", "status"],
+        ),
+        (
+            True,
+            False,
+            False,
+            ["overview", "studio", "channels", "conversations", "releases", "status"],
+        ),
+        (
+            True,
+            False,
+            True,
+            ["overview", "studio", "channels", "conversations", "releases", "status"],
+        ),
+        (False, True, False, ["overview", "conversations", "status"]),
+        (False, True, True, ["overview", "test", "conversations", "status"]),
         (False, False, False, []),
         (False, False, True, []),
     ],
@@ -382,8 +404,8 @@ def test_candidate_export_binds_canonical_pages_and_redirects_without_probes():
     for entry in V2.pages:
         route = pages[entry.route.lstrip("/") or "index"]
         assert route.title == "Allegro Console"
-        if entry.id == "overview":
-            assert route.on_load is None, "Overview reads must not start before the access gate"
+        if entry.id in {"overview", "conversations"}:
+            assert route.on_load is None, "Reads must not start before the access gate"
         else:
             assert route.on_load is not None
         rendered = str(route.component().render())
@@ -436,7 +458,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
         < rendered.index("TEST")
         < rendered.index("OPERATE")
     )
-    assert rendered.count("CallerNavLink") == 6 and rendered.count("current:true") == 1
+    assert rendered.count("CallerNavLink") == 7 and rendered.count("current:true") == 1
     for page in V2.pages:
         assert f'page:"{page.id}"' in rendered and f'route:"{page.route}"' in rendered
         if page.route != "/":
@@ -447,7 +469,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
 
 
 @pytest.mark.parametrize(
-    "page_id", ["overview", "studio", "channels", "test", "releases", "status"]
+    "page_id", ["overview", "studio", "channels", "test", "conversations", "releases", "status"]
 )
 def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     import reflex as rx

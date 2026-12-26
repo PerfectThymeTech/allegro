@@ -123,6 +123,7 @@ def test_candidate_callback_and_page_views_use_only_selected_pages(security, sig
             ("studio", "role_required"),
             ("channels", "role_required"),
             ("test", "role_required"),
+            ("conversations", "shown"),
             ("releases", "role_required"),
             ("status", "shown"),
         ]
@@ -168,10 +169,13 @@ def test_any_role_mix_signs_in_and_the_session_reports_its_profile(
     [
         (
             ["Configuration.Manager", TESTER],
-            ["overview", "studio", "channels", "test", "releases", "status"],
+            ["overview", "studio", "channels", "test", "conversations", "releases", "status"],
         ),
-        (["Configuration.Manager"], ["overview", "studio", "channels", "releases", "status"]),
-        ([TESTER], ["overview", "status"]),
+        (
+            ["Configuration.Manager"],
+            ["overview", "studio", "channels", "conversations", "releases", "status"],
+        ),
+        ([TESTER], ["overview", "conversations", "status"]),
         ([], []),
     ],
 )

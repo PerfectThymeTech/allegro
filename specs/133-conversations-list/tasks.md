@@ -28,7 +28,7 @@ recovers from a failed read.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py
   tests/unit/test_overview_state.py tests/unit/test_observability.py` passes; the new cases
   fail before the change.
-- [ ] T002 [US1] Add `management_app/pages/conversations.py` with the privacy line, table,
+- [X] T002 [US1] Add `management_app/pages/conversations.py` with the privacy line, table,
   number, **Show 50 more**, **Clear filters**, **Retry**, the limit text and the states of
   `data-model.md` *Page state*, and bind it for editors and testers before Releases in
   `management_app/page_registry.py` (FR-001 to FR-004, FR-008, FR-010, FR-011, FR-014).

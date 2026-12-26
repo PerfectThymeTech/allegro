@@ -69,3 +69,4 @@ on the human's behalf.
 - 2026-12-26 — disabled increment exception (constitution X) confirmed with Q13: the independent security review of what testers newly see is deferred to issue 297 and must be finished before v2 is first switched on or used live. Same attribution as the approval
 - 2026-12-26 — implement session: T001–T005, then converge (all phases in one session, as the approval asks)
 - 2026-12-26 — T001: 57 tests of the reader, the overview state and the log event pass, and failed before the module existed; the static checks pass. Scope compared with the approved design at af9d035: unchanged
+- 2026-12-26 — T002: the 2 browser tests of the page and 38 integration tests pass; test_frame.py had 37 passes and one outdated expectation of the testers' navigation, which passes after its update; ci.py check passes (1941 tests). Looked at the page at 1440 px in light and 320 px in dark. Scope compared with the approved design at af9d035: unchanged
