@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -64,3 +64,5 @@ on the human's behalf.
 - 2026-12-26 — implementation approval posted as Q9 for abd90d6
 - 2026-12-26 — approved for implementation by @marvinbuss personally (Q9: A, design abd90d6, https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8088027758); he also confirmed the answers to Q1 to Q4 as his own. Q5 to Q8 stay agent decisions: part of the approved design, not listed for him one by one
 - 2026-12-26 — disabled increment (constitution X) approved by @marvinbuss personally in the same comment: the independent privacy review of the shown author names is deferred to #273. Nobody may switch the evaluation setting on before it; he names a reviewer other than himself later. Merging and activation aren't covered
+- 2026-12-26 — scope compared before T001: issue #130 (unchanged since the approval), the approval comment, the design at abd90d6 and the diff with main at 38435e8 (#182, conversation records): unchanged
+- 2026-12-26 — implement session: T001–T002 (Phase 1: US1)
