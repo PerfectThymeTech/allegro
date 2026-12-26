@@ -27,6 +27,7 @@ from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
 from tests.unit.test_backend_connection import reply, run_text_session
 from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete
+from tests.unit.test_test_console import build_active_relay_case, run_relay
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PERMIT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -886,3 +887,9 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
         for request in browser.opened + requests:
             body = json.loads(request.content)
             assert body.get("settings") == settings and ("settings" in body) is bool(settings)
+        client, socket, _runtime, permit, _credentials, sent, *_rest = build_active_relay_case(
+            turn_timing=options["turn_timing"]
+        )
+        run_relay(client, socket, permit)
+        start = json.loads(sent[0])
+        assert start.get("settings") == settings and ("settings" in start) is bool(settings)

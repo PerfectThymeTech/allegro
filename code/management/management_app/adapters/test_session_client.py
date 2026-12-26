@@ -39,7 +39,12 @@ from management_app.adapters.relay_frames import (
     parse_control,
 )
 from management_app.adapters.text_relay import ActiveRevision, TextRelay, valid_progress
-from management_app.models.test_session import ConsoleSnapshot, StartPermit, utc
+from management_app.models.test_session import (
+    ConsoleSnapshot,
+    StartPermit,
+    utc,
+    valid_turn_timing,
+)
 from management_app.observability import Telemetry
 from management_app.security import ServerSession
 
@@ -107,6 +112,7 @@ class TestSessionClient:
         except Exception:
             raise ValueError("invalid_test_relay_binding") from None
         self._origin = parts.netloc
+        self._settings = {"turnTiming": True} if turn_timing else None
         self._text = (
             TextRelay(
                 origin=parts.netloc,
@@ -384,6 +390,24 @@ class TestSessionClient:
                     raise BackendRefusal.from_message(value)
                 envelope(value, server=True)
                 kind = value.get("type")
+                if kind == "turn.timing" and self._settings is not None:
+                    if (
+                        set(value) == {"type", "sequence", "sessionId", "generation", "timing"}
+                        and type(value["generation"]) is int
+                        and value["generation"] <= generation
+                        and valid_turn_timing(value["timing"], "speech")
+                    ):
+                        if value["generation"] == generation:
+                            current()
+                            async with asyncio.timeout(1):
+                                await browser.send_text(raw)
+                    elif self._telemetry is not None:
+                        self._telemetry.diagnostic(
+                            "test.turn_timing.dropped",
+                            mode="speech",
+                            correlation_id=correlation_for(permit.request_id),
+                        )
+                    continue
                 fields = {
                     "pong": {"nonce"},
                     "ping": {"nonce"},
@@ -554,6 +578,7 @@ class TestSessionClient:
                     signed_permit=signed_permit,
                     request_id=permit.request_id,
                     correlation_id=correlation_for(permit.request_id),
+                    settings=self._settings,
                 )
                 runtime = await self._factory(
                     request.url,

@@ -6,6 +6,7 @@ from copy import deepcopy
 import pytest
 
 from tests.unit.test_backend_connection import run_text_session, sse
+from tests.unit.test_test_console import build_active_relay_case, run_relay
 
 PLANTED = "Planted caller words"
 
@@ -107,3 +108,67 @@ def test_a_timing_nobody_asked_for_is_refused_as_an_unknown_event():
 
     assert "turn.timing" not in [message["type"] for message in browser.displayed]
     assert browser.closed[0] == 1008
+
+
+def run_voice(*messages, asked=True):
+    """Send `messages` between the runtime's `ready` and its credit; the test then stops."""
+    from management_app.observability import Telemetry
+
+    telemetry = Telemetry("management", "local")
+    client, browser, runtime, permit, _credentials, _sent, shown, _clock, _ticks, envelope = (
+        build_active_relay_case(turn_timing=asked, telemetry=telemetry)
+    )
+    recv, waiting, count = runtime.recv, list(messages), 0
+
+    async def altered():
+        nonlocal count
+        count += 1
+        value = waiting.pop(0) if count > 1 and waiting else json.loads(await recv())
+        head = {"sessionId": envelope["sessionId"], "generation": 1}
+        return json.dumps(head | value | {"sequence": count})
+
+    runtime.recv = altered
+    run_relay(client, browser, permit)
+    return shown, telemetry.events, browser
+
+
+def notice(**changes):
+    return {"type": "turn.timing", "timing": timing("speech")} | changes
+
+
+def test_a_valid_voice_timing_reaches_the_browser_unchanged():
+    shown, events, _browser = run_voice(notice())
+
+    (event,) = [message for message in shown if message["type"] == "turn.timing"]
+    assert event["timing"] == timing("speech") and shown[-1]["type"] == "ended"
+    assert not [event for event in events if event["event"] == "test.turn_timing.dropped"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        notice(timing=timing("speech") | {"transcript": PLANTED}),
+        notice(timing=timing("text")),
+        notice(transcript=PLANTED),
+        notice(generation=2),
+        {"type": "turn.timing"},
+    ],
+    ids=["words", "other mode", "words beside it", "unknown generation", "missing"],
+)
+def test_an_invalid_voice_timing_is_dropped_and_logged_and_the_conversation_goes_on(value):
+    words = {"speaker": "user", "fragment": "Next", "start_ms": 0, "end_ms": 1}
+    shown, events, browser = run_voice(value, {"type": "transcript.delta"} | words)
+
+    kinds = [message["type"] for message in shown]
+    assert "turn.timing" not in kinds and "transcript.delta" in kinds and kinds[-1] == "ended"
+    assert browser.close.await_args.kwargs == {"code": 1000, "reason": "stopped"}
+    (dropped,) = [event for event in events if event["event"] == "test.turn_timing.dropped"]
+    assert dropped["mode"] == "speech"
+    assert PLANTED not in json.dumps(events)
+
+
+def test_a_voice_timing_nobody_asked_for_is_refused_as_an_unknown_event():
+    shown, _events, browser = run_voice(notice(), asked=False)
+
+    assert "turn.timing" not in [message["type"] for message in shown]
+    assert browser.close.await_args.kwargs["code"] == 1008
