@@ -14,6 +14,11 @@ import tempfile
 from pathlib import Path
 
 ERROR = "publication_hooks_unavailable: rerun publication_hooks.py install before publishing"
+CHECK_FAILED = (
+    "publication_checks_failed: a pre-commit check failed and its output is hidden; to see it, run "
+    "uv run --project code/tools --no-sync pre-commit run --config code/.pre-commit-config.yaml "
+    "(if that passes, run publication_hooks.py verify)"
+)
 MARKER = b"#!/bin/sh\n# Allegro publication guard\n"
 HOOKS = ("pre-commit", "pre-push")
 Snapshot = tuple[int, int, bytes | None]
@@ -195,7 +200,8 @@ def install(directory: Path, wrap: bool = True) -> None:
     """Guard both hooks, or with wrap=False only refresh earlier guards in place.
 
     A hook that another process changes at any point is kept, and installation fails. The hook's
-    name always refers to a hook. Platforms without a suitable primitive fail before any change.
+    name always refers to a hook. Only Windows and Linux are supported; elsewhere an existing hook
+    is never replaced and installation fails.
     """
     if wrap:
         directory.mkdir(exist_ok=True)
@@ -248,7 +254,7 @@ def run_hook(guard, path: Path, args: list[str]) -> int:
             command, input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
         if result.returncode:
-            print(ERROR, file=sys.stderr)
+            print(ERROR if push else CHECK_FAILED, file=sys.stderr)
             return result.returncode
     if not push:
         guard.check_index(guard.ROOT)

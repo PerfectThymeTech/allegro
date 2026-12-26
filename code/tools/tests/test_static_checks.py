@@ -1637,6 +1637,41 @@ def test_scan_starts_from_another_directory(ledger_scan: tuple[Path, Path], monk
     assert result.stderr.startswith(f"{name}:1: ")
 
 
+def test_only_the_scope_revision_in_a_feature_spec_is_exempt(
+    ledger_scan: tuple[Path, Path],
+) -> None:
+    script, ledger = ledger_scan
+    spec = ledger.with_name("spec.md")
+
+    def revision(length: int = 40) -> str:
+        return f'    "revision": "{secrets.token_hex(32)[:length]}"'
+
+    spec.write_text(f"{revision()},\n{revision()}\n", encoding="utf-8")
+    result = invoke(str(script), str(spec))
+    assert result.returncode == 0, result.stderr
+
+    others = [ledger.with_name("plan.md"), ledger, script.parents[2] / "specs/001-count/spec.md"]
+    others[-1].parent.mkdir(parents=True)
+    for other in others:
+        other.write_text(f"{revision()},\n", encoding="utf-8")
+    lines = (
+        revision(41),
+        revision(64),
+        f"{revision()}, x",
+        f'{revision()}, "signing_value": "{secrets.token_hex(32)}"',
+        revision().replace("revision", "signing_value"),
+        f'signing_value = "{secrets.token_hex(32)}"',
+        scope_evidence(),
+    )
+    spec.write_text("".join(f"{line}\n{revision()},\n" for line in lines), encoding="utf-8")
+    result = invoke(str(script), str(spec), *map(str, others))
+    assert result.returncode == 1
+    reported = {tuple(line.rsplit(":", 2)[:2]) for line in result.stderr.splitlines()}
+    assert reported == {(str(other), "1") for other in others} | {
+        (str(spec), str(number)) for number in range(1, 2 * len(lines), 2)
+    }
+
+
 def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None:
     monkeypatch.syspath_prepend(str(SCRIPTS))
     from check_secrets import FINAL_EVIDENCE_LINE

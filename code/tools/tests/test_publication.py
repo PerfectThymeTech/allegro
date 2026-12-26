@@ -823,7 +823,11 @@ def test_prior_hook_failure_is_preserved_and_redacted(repository, hook):
     listener(repository / ".git/hooks" / hook, "echo registry=hidden >&2\nexit 23")
     install(repository)
     result = run(repository, "git", "hook", "run", hook, expected=23)
-    assert "publication_hooks_unavailable" in result.stderr
+    assert "hidden\n" not in result.stderr
+    assert ("publication_hooks_unavailable" in result.stderr) == (hook == "pre-push")
+    if hook == "pre-commit":
+        assert "publication_checks_failed: a pre-commit check failed" in result.stderr
+        assert "pre-commit run --config code/.pre-commit-config.yaml" in result.stderr
 
 
 @pytest.mark.parametrize("unsafe", ["outside", "tracked", "occupied", "linked", "readonly"])
@@ -928,7 +932,7 @@ def test_agent_redirect_blocks_private_origins_at_both_entry_points(repository):
     # The setup guard's diagnostic is redacted with the listener's output, but its failure stops
     # the commit before the session guard's own index check.
     result = run(repository, "git", "commit", "-m", "Blocked", expected=1)
-    assert "publication_hooks_unavailable" in result.stderr
+    assert "publication_checks_failed" in result.stderr
     assert oid(repository) == head and agent_calls(repository) == ["pre-commit"]
     run(repository, "git", "reset", "--hard", "--quiet")
     result = run(repository, "git", "push", "origin", "main", expected=1)
@@ -946,7 +950,8 @@ def test_agent_redirect_propagates_setup_listener_failure(repository, hook):
     url = run(repository, "git", "remote", "get-url", "origin").stdout.strip()
     arguments = ("--", "origin", url) if hook == "pre-push" else ()
     result = run(repository, "git", "hook", "run", hook, *arguments, expected=23)
-    assert "publication_hooks_unavailable" in result.stderr
+    diagnostic = "hooks_unavailable" if hook == "pre-push" else "checks_failed"
+    assert f"publication_{diagnostic}" in result.stderr
     head = oid(repository)
     if hook == "pre-commit":
         run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
