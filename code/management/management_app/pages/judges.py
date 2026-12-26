@@ -38,6 +38,7 @@ GROUP = {"display": "grid", "justify_items": "start", "gap": var("sp-8"), "min_w
 SCORE_NOTE = "On the 1 to 5 scale, a score of 4 or more counts as passed."
 ARCHIVE_NOTE = "This can't be undone. Simulated callers may still use this judge."
 
+GONE = "This judge doesn't exist or was archived."
 LEAVE_CODE = """
 function AllegroJudgesLeave({dirty, onLeave}) {
     const blocker = useBlocker(({currentLocation, nextLocation}) =>
@@ -587,10 +588,7 @@ def _library() -> rx.Component:
                 _detail(),
                 rx.cond(
                     JudgesState.unknown_link,
-                    inline_notice(
-                        "info",
-                        "This judge doesn't exist or was archived. Pick another one in the list.",
-                    ),
+                    inline_notice("info", f"{GONE} Pick another one in the list."),
                 ),
             ),
             display="grid",
@@ -617,13 +615,16 @@ def _content() -> rx.Component:
                 _library(),
                 rx.cond(
                     JudgesState.status == "ready",
-                    empty_state(
-                        "i-judge",
-                        "No judges yet",
-                        "Judges score your test conversations.",
-                        action=cast(
-                            rx.Component,
-                            rx.cond(JudgesState.can_edit, _starting("Add starter set")),
+                    rx.el.div(
+                        rx.cond(JudgesState.unknown_link, inline_notice("info", GONE)),
+                        empty_state(
+                            "i-judge",
+                            "No judges yet",
+                            "Judges score your test conversations.",
+                            action=cast(
+                                rx.Component,
+                                rx.cond(JudgesState.can_edit, _starting("Add starter set")),
+                            ),
                         ),
                     ),
                 ),

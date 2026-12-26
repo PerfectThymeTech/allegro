@@ -61,6 +61,12 @@ def test_a_tester_opens_a_link_and_only_reads(browser: Browser, judges_host):
         link = page.get_by_test_id("nav-judges")
         expect(link.locator(".allegro-badge")).to_have_count(0)
 
+        judges(judges_host, "empty")
+        page.goto(judges_host["ui"] + "/judges?judge=" + TASK_SUCCESS)
+        expect(page.get_by_text("No judges yet", exact=True)).to_be_visible()
+        gone = page.get_by_text("This judge doesn't exist or was archived.", exact=True)
+        expect(gone).to_be_visible()
+
         judges(judges_host, "some")
         page.goto(judges_host["ui"] + "/judges?judge=" + TASK_SUCCESS)
         expect(rows(page)).to_have_count(3)
