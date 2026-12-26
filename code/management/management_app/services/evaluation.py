@@ -148,7 +148,8 @@ class EvaluationService:
                 current, etag = await self._current(kind, item_id)
                 if current.archived:
                     raise EvaluationRefused("archived")
-                await self._ready_for_change(current, expected_version)
+                self._require_current_version(current, expected_version)
+                await self._require_audit(current)
             if isinstance(parsed, Caller):
                 await self._check_judges(parsed)
             if etag is None and (await self._store.counts())[kind] >= ITEM_LIMITS[kind]:
@@ -185,9 +186,10 @@ class EvaluationService:
         self._require_editor(actor)
         async with self._changes:
             current, etag = await self._current(kind, item_id)
+            self._require_current_version(current, expected_version)
             if current.archived:
                 return Change(_view(current), await self._audit_pending(current))
-            await self._ready_for_change(current, expected_version)
+            await self._require_audit(current)
             item = current.model_copy(
                 update={
                     "archived": True,
@@ -258,9 +260,12 @@ class EvaluationService:
             raise EvaluationRefused("not_found")
         return found
 
-    async def _ready_for_change(self, current: Item, expected_version: int) -> None:
+    @staticmethod
+    def _require_current_version(current: Item, expected_version: int) -> None:
         if current.latest_version != expected_version:
             raise EvaluationRefused("conflict")
+
+    async def _require_audit(self, current: Item) -> None:
         if await self._audit_pending(current):
             raise EvaluationRefused("audit_pending")
 

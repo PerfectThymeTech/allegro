@@ -379,6 +379,9 @@ def test_a_missing_audit_record_is_written_before_the_next_change(evaluation):
         assert (await service.archive(EDITOR, "judge", JUDGE_ID, 2)).audit_pending
         assert (await service.archive(EDITOR, "judge", JUDGE_ID, 2)).audit_pending
         audit.create_item, audit.failing = original, False
+        before = list(audit.calls)
+        await evaluation.refused("conflict", service.archive(EDITOR, "judge", JUDGE_ID, 1))
+        assert audit.calls == before
         assert not (await service.archive(EDITOR, "judge", JUDGE_ID, 2)).audit_pending
         assert [record["action"] for record in audit.documents.values()][2:] == ["archive"]
         assert audit.calls[calls:] == [
