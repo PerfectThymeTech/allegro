@@ -4,7 +4,7 @@ issue: 165
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-26 — agent decision Q7 (clarify): an unreadable permission record shows Unknown for every tool - Blocked would come first, so no other state is certain
 - 2026-12-26 — agent decision Q8 (clarify): a disabled agent or community doesn't change a tool's state - the header already says it
 - 2026-12-26 — clarify passed after round 1: a fresh scan found nothing left to ask; check --through clarify passes
+- 2026-12-26 — plan written: one read-only endpoint, one pure state function, the tab and the dialog; plan evidence complete
