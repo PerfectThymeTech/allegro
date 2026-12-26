@@ -136,7 +136,7 @@ resource "azurerm_cosmosdb_sql_stored_procedure" "text_order" {
   database_name       = azurerm_cosmosdb_sql_database.this.name
   container_name      = azurerm_cosmosdb_sql_container.this["text-conversations"].name
 
-  # Stored procedures read on the primary even when ordinary reads use Session consistency.
+  # Stored procedures read on the primary, whatever level ordinary reads use.
   body = <<-JS
     function textOrder(id, etag) {
       var collection = getContext().getCollection();
