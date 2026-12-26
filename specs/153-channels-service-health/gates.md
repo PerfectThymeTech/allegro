@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -64,3 +64,6 @@ on the human's behalf.
 - 2026-12-26 — T003: the explainer test failed first because Text had no explainer; then test_channels_page passed (14) and ci.py check passed (1931); screenshots of Text in both themes at three widths viewed
 - 2026-12-26 — scope check after T003: issue, approval comment, approved design and full diff agree; no new impact
 - 2026-12-26 — implementation complete
+- 2026-12-26 — converge pass 1 (full, initial) on 9ee4bacb with main 38435e83: scope unchanged; every FR, scenario, SC, plan decision, task and principle compared; ci.py check, unit, contract, live composition and seven browser files passed; one gap FR-005 (HIGH, partial): the packaged-image probe in code/tools/tests/test_management_image.py still expects Status in the v2 pages (CI run 51913026102, job 160502629513); next=repair, T002 reopened
+- 2026-12-26 — T002 repair: the packaged-image probe failed in CI run 51913026102 (job 160502629513) because it still expected Status; after correcting the v2 page list the same test passed against a locally built image (6 passed)
+- 2026-12-26 — implementation complete after the pass 1 repair
