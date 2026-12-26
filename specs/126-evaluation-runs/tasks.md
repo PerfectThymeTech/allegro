@@ -16,7 +16,7 @@ task says otherwise. Results go into the ledger history (`gates.py log`), never 
 
 ## Phase 2: User Story 2 — Run the conversations, with cancel and recovery (P1)
 
-- [ ] T003 [US2] Move sending one turn and checking its events into a module function in `code/management/management_app/adapters/text_relay.py`, used by `TextRelay` (FR-004)
+- [X] T003 [US2] Move sending one turn and checking its events into a module function in `code/management/management_app/adapters/text_relay.py`, used by `TextRelay` (FR-004)
   - The Test page must not change, so its existing tests stay as they are.
   - Check: `uv run --locked pytest tests/unit/test_backend_connection.py` passes without an edit to that file.
 - [ ] T004 [US2] Add the background task with its three workers in `code/management/management_app/services/evaluation_runs.py` (FR-003 to FR-008, FR-013, FR-014, FR-018)

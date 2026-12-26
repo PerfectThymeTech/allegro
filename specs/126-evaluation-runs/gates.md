@@ -66,3 +66,6 @@ on the human's behalf.
 - 2026-12-26 — T002 done: scope unchanged against c5a2f7a. The new tests failed first (the service module was missing). Now 26 tests pass in test_evaluation_runs.py; ruff and mypy are clean. All management tests without the browser: 3339 pass, 11 fail because this checkout has no generated .web folder; the same 11 fail at d8b9c73, before T001
 - 2026-12-26 — Correction to the T002 entry: 10 of the 11 failures come from the missing .web folder. The one in test_audit_privacy.py only reports store_unavailable; its cause isn't confirmed, but it fails the same way at d8b9c73
 - 2026-12-26 — paused after T002: Phase 1 done
+- 2026-12-26 — resumed: T003; main has nothing new. Scope compared: issue #126, the approved design at c5a2f7a and the full diff (T001, T002) match; only checkboxes and ledger entries changed since the approval, so no gate reopens and every evidence item stays. The CI run of 3cc1cd4 was cancelled while it installed packages; no test failed
+- 2026-12-26 — implement session: T003–T004 (Phase 2: User Story 2 — Run the conversations, with cancel and recovery)
+- 2026-12-26 — T003 done: scope unchanged against c5a2f7a. The turn function moved out of TextRelay; test_backend_connection.py passes without an edit (46 tests), and so do the other tests of the Test page; ruff and mypy are clean
