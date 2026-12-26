@@ -2,7 +2,7 @@
 feature: 150-studio-inspector-tabs
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -24,3 +24,9 @@ Why it matters: implementation starts automatically once you approve. Two small 
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
 Earlier decisions: [clarify answers P150-C1](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8085370562), recorded in the [spec](spec.md#clarifications) and applied in `2c3495b`.
+
+**Answer:** A, decided by @marvinbuss personally on 2026-12-26 for the design at
+`cb22bc7` ([comment](https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8088025541)).
+It includes the deferred review of the history endpoint (#297), but not merging
+or switching v2 on. Q4 to Q8 remain decisions of Copilot: he approved the design
+that contains them and wasn't asked about them one by one.

@@ -1,7 +1,7 @@
 ---
 feature: 150-studio-inspector-tabs
 issue: 150
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -58,3 +58,6 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 2 at cb22bc7: no findings
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-26 — approval question Q9 posted for the design at cb22bc7
+- 2026-12-26 — approved for implementation by @marvinbuss: Q9 A for the design at cb22bc7, decided personally (https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8088025541); merging and switching v2 on are not covered. He also confirmed P150-C1 Q1 A, Q2 A and Q3 A as his own
+- 2026-12-26 — agent decisions Q4 to Q8 stay decided by Copilot: @marvinbuss approved the design that contains them, but they were not listed for him one by one (https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8088025541)
+- 2026-12-26 — disabled increment exception (constitution X), granted by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8088025541). Rationale: a reversible, read-only pre-production increment that exists only in the v2 shell, which no environment selects. Deferred: the independent privacy and security review of the history endpoint, until before v2 is first switched on. Owner: @marvinbuss. Activation issue: #297. Planned proof: no checked-in environment selects v2; missing or invalid settings, upgrades and rollback keep the legacy shell; the legacy shell has no history endpoint (T003). Undo: leave v2 unselected or revert
