@@ -600,7 +600,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_shell.py` | Login page without a session |
 | `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): six bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
-| `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer and keyboard-only editing in both themes |
+| `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer, the leave warning of Test agent, the actions of the warnings, the navigation count after publishing, and keyboard-only editing, adding, fixing a warning and reading its count in both themes |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_console_formatting.py` | [Synthetic Test Lab](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
