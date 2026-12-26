@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,10 @@ as a person's answer or approval.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1 on c81f351 (with two corrections that were not yet pushed): F1 (MEDIUM, no planned proof that the page stays off), F2 (LOW, the query's filter was not named), F3 (MEDIUM, no named test for a slow read or the card's states), F4 (LOW, known names were dropped during a reload, against FR-009); every requirement has a task, no size limit exceeded
+- 2026-12-26 — agent decision Q8 (F1, MEDIUM): name the existing tests that prove the page stays off, instead of writing new ones — they already cover it (constitution X); 167 and 2 passed on this branch
+- 2026-12-26 — agent decision Q9 (F2, LOW): select the latest versions by document id with IN — Azure documents IN as an index seek
+- 2026-12-26 — agent decision Q10 (F3, MEDIUM): name the slow read in T001 and the card's states in T002, without a browser test for a failed read — the issue asks that the table keeps working, and the state tests cover the failure
+- 2026-12-26 — agent decision Q11 (F4, LOW): keep using the known names while the card reloads — otherwise a second spelling could be saved right after a change
+- 2026-12-26 — correction before pass 1 was recorded: T001 also names the CaseScenarios fields; they have no constraints in data-model.md, so this is a reference only
+- 2026-12-26 — tasks checked against the changed plan and updated with it

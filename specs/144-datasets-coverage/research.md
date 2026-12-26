@@ -4,9 +4,10 @@
 
 - **Decision**: Take the latest versions from the list that the page already read, and get
   the scenarios of exactly those documents with one query that selects only the dataset, the
-  version and each case's scenario.
+  version and each case's scenario. It filters the document ids with `IN`.
 - **Rationale**: The list has case counts but no scenarios. One query is enough for 1 or 100
-  datasets, uses Cosmos's default index on `id`, and matches what the table shows.
+  datasets and matches what the table shows. The container keeps Cosmos's default index, and
+  `IN` is an [index seek](https://learn.microsoft.com/en-us/azure/cosmos-db/index-overview#index-usage).
 - **Alternatives considered**: Reading each version would take 100 reads and load all case
   text. Counts stored with the dataset need a format change, which is excluded. Counting in
   the query can't apply our rule for upper and lower case.

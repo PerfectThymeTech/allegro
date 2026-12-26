@@ -89,5 +89,6 @@ service identity and store (I, II, IV, V), selects no case text and logs no scen
 (II, VII). Reads are bounded and in the background (V). No infrastructure change (VIII).
 Tests come first (IX), docs change with the code (III), and the card meets WCAG 2.2 AA
 (XVII). The new modules follow the issue's request for own files, and nothing generic is
-added (XVI). No environment sets the evaluation setting, so merging activates nothing (X).
+added (XVI). No environment sets the evaluation setting, so merging activates nothing (X);
+the existing tests in [quickstart](quickstart.md#stays-off) prove it before merge.
 A person approves before code (XI).

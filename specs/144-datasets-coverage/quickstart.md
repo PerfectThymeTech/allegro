@@ -23,3 +23,18 @@ uv run --no-sync python -m pytest -q tests/browser/test_datasets.py
   themes and at 320 px. The test waits for what the page shows, never for a fixed time.
 
 Look at the page in both themes next to the issue's images. CI runs the full suites.
+
+## Stays off
+
+These existing tests must pass before merge (constitution X):
+
+```sh
+cd code/management
+uv run --no-sync python -m pytest -q tests/unit/test_live_settings.py tests/contract/test_entrypoint.py tests/integration/test_live_composition.py \
+  --deselect tests/contract/test_entrypoint.py::test_local_mode_keeps_the_existing_shell
+cd ../tools
+uv run --no-sync python -m pytest -q tests/test_application_settings_contract.py tests/test_validate_environment.py -k "evaluation_storage or binds_the_shell"
+```
+
+- No environment sets the evaluation setting or the v2 shell.
+- Without them the app starts as before, and removing them restores the earlier behavior.

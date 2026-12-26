@@ -12,7 +12,8 @@ Nothing new is stored, and no stored format changes. All values below live in th
 | `version` | Latest version, as the list shows it |
 | `scenarios` | The scenario of each case, in order; no other case data |
 
-The answer must contain exactly the requested versions. Otherwise the read counts as failed.
+The query filters the document ids with `IN`. The answer must contain exactly the requested
+versions. Otherwise the read counts as failed.
 
 ## Counting
 
@@ -50,5 +51,5 @@ skipped if the shown numbers already belong to the listed versions.
   case, alphabetically.
 - **Saved name**: the shown spelling if the typed name is known, otherwise the typed name.
   Trying an unclear save again sends the same content as before.
-- While the names are loading or can't be read, there are no suggestions and the typed name
-  is saved.
+- During a reload after a change, the names from before stay in use. Until the first read is
+  done, or after a failed one, there are no suggestions and the typed name is saved (Q7).
