@@ -92,3 +92,4 @@ on the human's behalf.
 - 2026-12-26 — Q8 to Q16 stay agent decisions by Copilot: @marvinbuss approved the design that contains them, but they were not put to him one by one
 - 2026-12-26 — scope compared on resume: issue #154 (unchanged), approved design 7675677 (unchanged) and the merge of main (#320 Channels page, #182 conversation records). Impacts unchanged (high-risk). The Channels page has draft editing too, so FR-003's Save draft note is checked there in T006
 - 2026-12-26 — implement session: T001–T001 (Phase 1: Foundation — who and which draft)
+- 2026-12-26 — T001 evidence: the four new tests in tests/integration/test_draft_review.py failed before the change and pass after it; ci.py quick (1541 passed) and ci.py check pass, including the audit privacy tests. The author's sign-in name is Principal.display_name (the name claim), as in the contract's example and in evaluation items; the account name is never stored or shown.

@@ -6,7 +6,7 @@ never here. Everything stays in the synthetic draft composition (FR-012).
 
 ## Phase 1: Foundation — who and which draft
 
-- [ ] T001 Store what a reader needs (FR-001, FR-006, FR-009, FR-010). First add `code/management/tests/integration/test_draft_review.py` for a draft that keeps its identifier until it ends, the author's name, and commands that end a draft. Then add `Draft.draftId`, `Draft.author`, `Command.draftId` and `Command.ended` as [data-model.md](data-model.md#stored-fields) defines them to `code/management/management_app/adapters/draft_repository.py`, taking the name from the session through `DraftScope` in `security.py` without comparing or printing it.
+- [X] T001 Store what a reader needs (FR-001, FR-006, FR-009, FR-010). First add `code/management/tests/integration/test_draft_review.py` for a draft that keeps its identifier until it ends, the author's name, and commands that end a draft. Then add `Draft.draftId`, `Draft.author`, `Command.draftId` and `Command.ended` as [data-model.md](data-model.md#stored-fields) defines them to `code/management/management_app/adapters/draft_repository.py`, taking the name from the session through `DraftScope` in `security.py` without comparing or printing it.
   Check: the new test, the quickstart's existing draft and privacy tests, including recovery, and `ci.py quick` pass; the name is in the draft only, never in a receipt, audit record or log.
 
 ## Phase 2: US1 — review my draft (P1)

@@ -53,6 +53,8 @@ class StoredDraft(ConfigurationModel):
     organizationId: Literal["default"]
     kind: Literal["draft-v1"]
     owner: str
+    draftId: str = Field(pattern=r"^[0-9a-f]{32}$")
+    author: str = Field(max_length=256)
     namespace: str
     base_id: str = Field(pattern=r"^revision-[0-9a-f]{32}$")
     base_etag: str = Field(pattern=r'^"[^"]+"$')
@@ -68,6 +70,8 @@ class StoredCommand(ConfigurationModel):
     id: str
     organizationId: Literal["default"]
     owner: str
+    draftId: str = Field(pattern=r"^[0-9a-f]{32}$")
+    ended: bool
     receipt: DraftReceipt
     ttl: int = Field(gt=0)
     acknowledged: bool = False
@@ -84,6 +88,7 @@ class DraftView:
     graph: Document
     stamps: dict[str, datetime]
     created: datetime | None
+    draft_id: str | None
     item_tag: str | None
     owner_tag: str | None
     version: str
@@ -205,6 +210,7 @@ class DraftRepository:
                 {},
                 None,
                 None,
+                None,
                 owner_tag,
                 self._version(key, owner_tag, None, int(now)),
             )
@@ -262,6 +268,7 @@ class DraftRepository:
             graph,
             stored.stamps,
             stored.created,
+            stored.draftId,
             stored.etag,
             owner_tag,
             self._version(key, owner_tag, stored.etag, int(now)),
@@ -385,6 +392,8 @@ class DraftRepository:
             "id": COMMAND_PREFIX + receipt.operation_id,
             "organizationId": "default",
             "owner": key,
+            "draftId": view.draft_id if item is None else item["draftId"],
+            "ended": item is None,
             "receipt": receipt.model_dump(mode="json"),
             "ttl": self.audit_seconds,
         }
@@ -477,6 +486,8 @@ class DraftRepository:
                 "organizationId": "default",
                 "kind": "draft-v1",
                 "owner": key,
+                "draftId": view.draft_id or uuid4().hex,
+                "author": scope.author,
                 "namespace": namespace(scope),
                 "base_id": view.base["id"],
                 "base_etag": view.base_etag,
