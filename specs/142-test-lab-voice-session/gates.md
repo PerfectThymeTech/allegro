@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -76,3 +76,7 @@ on the human's behalf.
 - 2026-12-26 — T006 done: scope unchanged against the issue, the approved design and the full diff. All 3864 management tests passed on this code, run in parts instead of as one command: unit and contract 2863, integration with theme, frame, overview and status page 704, controls, display, channels, settings and recording playback 128, editor, drafts, releases, shell and studio 51, Test Lab, formatting and test page 118. The product check passed. Backend code is unchanged since T001 and its 1957 tests passed after T002.
 - 2026-12-26 — T007 started, not ticked. Merged main with the Agent Studio toolbar of issue 151 without conflicts; it changes no backend file. On the merge: 2928 management unit and contract tests passed. The product check hit my time limit in its last step, the tools tests, without a failure up to there. Backend rerun in four parts: 1396 passed in three parts, the fourth was stopped unfinished without a failure up to there. Not run on the merge: management integration and browser tests. Step 7 done before the merge: compared with the images in dark and light at 1440 and in dark at 320 pixels, no sideways scrolling at either width in both themes. Step 8 holds: the shell default is legacy in settings and Terraform, no environment or image selects v2, and the page used today sends no voice. Still to do: step 1 on the merged code, then the tick.
 - 2026-12-26 — paused after T006: session time budget
+- 2026-12-26 — resumed: T007, step 1 on the merged code. Scope compared again: issue text, approved design and full diff are unchanged in scope
+- 2026-12-26 — implement session: T007 to T007 (Phase 4: Look and proof)
+- 2026-12-26 — T007 done: step 1 on the merged code. The product check passed. All 5891 tests, 1957 backend and 3934 management, were run in 15 groups, four at a time: 5888 passed and 3 failed, all three passed again without that load. Two were backend load tests with time limits, 2.02 seconds against 2 and a latency median of 3.16 against 3; the whole load group passed alone, 29 of 29. The third is the gallery test test_field_text_stays_local_and_inert: the shared text field sometimes holds the end of the filled text twice. Unchanged main shows the same failure under the same load, 1 of 8 against 4 of 8 here, a sample too small to compare rates. The field, its styles, the gallery and the locks are identical to main. So it also happens without this feature. Cause unknown, not fixed here.
+- 2026-12-26 — implementation complete

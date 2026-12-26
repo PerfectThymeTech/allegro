@@ -99,7 +99,7 @@ tester without that role, and compare what each one receives.
   in dark and light, pick a voice, start, change it, confirm, and copy an id. Update
   the page description in `docs/configuration-guide.md`.
   Check: `ci.py test` passes, and Space still types a space inside the field.
-- [ ] T007 Merge `main`, then follow steps 1, 7 and 8 of
+- [X] T007 Merge `main`, then follow steps 1, 7 and 8 of
   `specs/142-test-lab-voice-session/quickstart.md`: compare the page with the images
   in both themes and widths, and prove that v2 is off everywhere and that today's test page
   sends no voice (FR-010, FR-013). Put the screenshots in the pull request and the
