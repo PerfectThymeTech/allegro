@@ -73,3 +73,5 @@ as a person's answer or approval.
 - 2026-12-26 — F13: SC-001, quickstart and T001 still assumed an input that meets the constraints; wording corrected as Q9 decided, no new choice
 - 2026-12-26 — agent decision Q19 (F14, MEDIUM): T001 also uses the new module in the editor state - ci.py check refuses a module that only tests import
 - 2026-12-26 — clarify scan after the wording change: no new question; plan and tasks rechecked against the changed spec
+- 2026-12-26 — agent decision Q20 (F15, MEDIUM): T001 calls the runtime with an input that meets every valid schema - the runtime stops at the first mismatch, which would hide a later invalid schema
+- 2026-12-26 — tasks rechecked after Q20: only the test input of T001 and its line in the quickstart changed
