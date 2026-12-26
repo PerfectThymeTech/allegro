@@ -71,7 +71,7 @@ number.
 
 Independent test: **Open conversations** on the Live now card opens the page.
 
-- [ ] T005 [US3] Merge `main`. If it has the Live now card (#147), add **Open
+- [X] T005 [US3] Merge `main`. If it has the Live now card (#147), add **Open
   conversations** to it in `management_app/pages/overview.py` or the card's own module, with
   a case in `tests/browser/test_overview.py` and a line in `docs/management-frontend.md`
   (FR-015). If not, change no code and record in the ledger history and the pull request

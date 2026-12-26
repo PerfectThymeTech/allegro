@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -72,3 +72,6 @@ on the human's behalf.
 - 2026-12-26 — T002: the 2 browser tests of the page and 38 integration tests pass; test_frame.py had 37 passes and one outdated expectation of the testers' navigation, which passes after its update; ci.py check passes (1941 tests). Looked at the page at 1440 px in light and 320 px in dark. Scope compared with the approved design at af9d035: unchanged
 - 2026-12-26 — T003 done: filters, search and options with 34 unit tests in test_conversations_state.py passing. The new cases failed first because the handlers did not exist, and one more failed until matches followed options that arrive late. Scope compared with the issue, the design approved at af9d035 and the full diff: unchanged.
 - 2026-12-26 — T004 done: search and filter row with one keyboard journey in both themes and axe. The 4 cases in tests/browser/test_conversations.py pass and ci.py check passes with 1941 passed and 9 skipped. The page was compared with the first image of the issue at 1440 px light and 320 px dark. Scope compared with the issue, the design approved at af9d035 and the full diff: unchanged.
+- 2026-12-26 — T005 done without a code change: main at 38435e8 is merged and has no Live now card (issue 147 is still open in PR 367), so Open conversations stays out as planned. tests/browser/test_overview.py passes with 7 cases.
+- 2026-12-26 — scope reassessed with all tasks done: the issue, the design approved at af9d035 and the full diff against main agree. Changed are the page, its state, its registry entry, wiring, one log event, tests and docs. No runtime, contract, storage, setting, Terraform or dependency change.
+- 2026-12-26 — implementation complete
