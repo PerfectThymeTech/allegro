@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -80,3 +80,5 @@ on the human's behalf.
 - 2026-12-26 — implement session: T007 to T007 (Phase 4: Look and proof)
 - 2026-12-26 — T007 done: step 1 on the merged code. The product check passed. All 5891 tests, 1957 backend and 3934 management, were run in 15 groups, four at a time: 5888 passed and 3 failed, all three passed again without that load. Two were backend load tests with time limits, 2.02 seconds against 2 and a latency median of 3.16 against 3; the whole load group passed alone, 29 of 29. The third is the gallery test test_field_text_stays_local_and_inert: the shared text field sometimes holds the end of the filled text twice. Unchanged main shows the same failure under the same load, 1 of 8 against 4 of 8 here, a sample too small to compare rates. The field, its styles, the gallery and the locks are identical to main. So it also happens without this feature. Cause unknown, not fixed here.
 - 2026-12-26 — implementation complete
+- 2026-12-26 — converge pass 1: initial, full, unsuccessful, next repair. Compared the code at 110dcf71 with base 5f0f07bf and approval 3395b76e: 13 requirements, 15 acceptance scenarios, 6 success criteria, 10 plan decisions, 7 tasks, 10 principles and 6 test groups; nothing omitted. Scope compared again with the issue, the approved design and the full diff: unchanged. One gap, MEDIUM, partial, FR-001, matched to T003: the published revision is read when the page opens, when a new session id appears and after a test, but not when a start begins as the plan asks. A probe on the state class showed the effect: after somebody publishes another voice while the page is open, the button keeps the old one, and picking that old voice sends no voice, so the test would use the new one. The Session tab corrects itself once the session is ready. Fresh local checks on that code: the product check passed; 1957 backend tests passed; of 3934 management tests 3933 passed in the full run beside the product check, and the gallery test test_field_text_stays_local_and_inert failed again as described under T007. Its whole group then passed alone, 78 of 78.
+- 2026-12-26 — paused in converge after pass 1: T003 reopened for the missing read before a start; this session already implemented T007, so the repair waits for the next one. It starts with a failing test: a newer publication, then a start with the old voice picked. The browser takes the voice when it asks for the permit, so check that a read at the start is early enough for that pick
