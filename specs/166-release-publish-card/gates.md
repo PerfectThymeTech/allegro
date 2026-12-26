@@ -78,5 +78,5 @@ as a person's answer or approval.
 - 2026-12-26 — agent decision Q7 (plan): before going back to an older version, publish once without a note — the older console can't read a live revision with one; earlier ones only lose their details
 - 2026-12-26 — agent decision Q8 (plan): the card moves below the review under 1400 px, and everything stacks under 1180 px as today — three columns get too narrow
 - 2026-12-26 — analyze passed after 1 pass(es) on b2bde48 (scan: no findings; size 6 tasks, 3 story phases, largest 3); waiting for approval
-- 2026-12-26 — approval question posted as Q9 (P166-A1)
+- 2026-12-26 — approval question posted as Q9
 - 2026-12-26 — merged main (5b75ffb, #354): its agent history exposes no note and reads live through the same check; design unchanged

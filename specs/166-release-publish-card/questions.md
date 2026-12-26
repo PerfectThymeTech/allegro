@@ -3,13 +3,12 @@ feature: 166-release-publish-card
 gate: analyze
 round: 1
 status: open
-presentation_id: P166-A1
 ---
 
 # Open question: approval
 
-Reply in a pull request comment: `@copilot P166-A1 Q9: A` or `@copilot approve`.
-To change something, answer `P166-A1 Q9: B` and describe it, or name the decision
+Reply in a pull request comment: `@copilot Q9: A` or `@copilot approve`.
+To change something, answer `Q9: B` and describe it, or name the decision
 to overturn. The clarify answers are in the [specification](https://github.com/PerfectThymeTech/allegro/blob/b2bde4890ef7490e14c6333d786b718d4f3258b4/specs/166-release-publish-card/spec.md#clarifications).
 
 The scan of this [design](https://github.com/PerfectThymeTech/allegro/blob/b2bde4890ef7490e14c6333d786b718d4f3258b4/specs/166-release-publish-card/plan.md) (analyze pass 1) had no findings: every
