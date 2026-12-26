@@ -70,3 +70,8 @@ on the human's behalf.
 - 2026-12-26 — T001 done: 13 of 14 new or extended checks failed first (no module, no route; the v2-off case already passed), then all 47 API and composition tests and ci.py check passed
 - 2026-12-26 — T002 done: unit and browser tests written first and failed for the expected reason (no samples argument; no play button or text). Now 57 unit, contract and browser tests pass (Channels, Settings, drafts) and ci.py check passes (1941 passed, 9 skipped). Removing stop-on-start or the stop on leaving makes a browser test fail; the second needed longer test clips (60 s), because the 8 s clip ended by itself. Scope compared with a99f2b5: unchanged
 - 2026-12-26 — paused after T002: Phase 1 done
+- 2026-12-26 — resumed: T003; scope compared with issue 152, the approved design at a99f2b5, main (nothing new since the last merge) and the branch diff: unchanged, standard evidence
+- 2026-12-26 — implement session: T003 (Phase 2: US3)
+- 2026-12-26 — T003 evidence: 18 script tests failed without the script (file not found) and pass with it, no network; the seven sentences match plan.md; four deliberate faults (no length limit, cut-off clip accepted, non-atomic write, any host accepted) each failed a test. No clip created and nothing run against Azure
+- 2026-12-26 — T003 checks: ci.py check passed (1941 passed, 9 skipped) and the secret scan passed; main had nothing new to merge
+- 2026-12-26 — paused after T003: Phase 2 done

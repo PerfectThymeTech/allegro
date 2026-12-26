@@ -14,7 +14,7 @@ never here.
 
 ## Phase 2: US3 — create the samples (P2)
 
-- [ ] T003 [US3] Add `code/tools/scripts/create_voice_samples.py` (FR-007, FR-008). First write `code/backend/tests/unit/test_create_voice_samples.py` with a stand-in for the voice connection: one clip per catalog voice with the sentence of its language (data-model.md `Script.sentences`, `Clip.file`), only the sentence and the fixed instruction are sent, a failed, silent or too long clip is named, ends the run with an error and leaves the earlier file untouched (SC-005), a later run replaces the clips, and chosen voices can be created alone. Send the Azure token only to an approved Azure address. Document running it, listening to every clip and adding the clips in `docs/configuration-guide.md` (FR-010).
+- [X] T003 [US3] Add `code/tools/scripts/create_voice_samples.py` (FR-007, FR-008). First write `code/backend/tests/unit/test_create_voice_samples.py` with a stand-in for the voice connection: one clip per catalog voice with the sentence of its language (data-model.md `Script.sentences`, `Clip.file`), only the sentence and the fixed instruction are sent, a failed, silent or too long clip is named, ends the run with an error and leaves the earlier file untouched (SC-005), a later run replaces the clips, and chosen voices can be created alone. Send the Azure token only to an approved Azure address. Document running it, listening to every clip and adding the clips in `docs/configuration-guide.md` (FR-010).
   Check: `pytest tests/unit/test_create_voice_samples.py` (quickstart 3) passes without a network call.
 
 ## Phase 3: Final check
