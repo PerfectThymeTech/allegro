@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 4
+review_rounds: 5
 updated: 2026-12-26
 ---
 
@@ -92,3 +92,4 @@ on the human's behalf.
 - 2026-12-26 — review round 4: 1 applied, 1 rejected, 0 escalated; maintainer decisions 5061399381 and 5061399570. T001/T002 now distinguish a missing clip directory from a scan failure without changing approved scope; the API regression reproduced 404 instead of 503 before the fix. On the matching patch, 66 management contract, composition and state tests passed, along with Ruff and strict mypy.
 - 2026-12-26 — PR comment 8097826259, thread 5061610497, on main merged at 2d3ae5f (bd212c8, no conflict): only the v2 Channels page looks for voice samples, also after Retry and a reload; the legacy Settings page no longer does. The new state test failed first (the legacy load listed the clips). 67 unit, contract and composition tests, 30 browser tests (Channels, Settings, drafts) and ci.py check (1935 passed, 9 skipped) pass. Scope unchanged, no gate reopened
 - 2026-12-26 — PR comment 8097826259, thread 5061610503: the keyboard journey now starts with an unpublished idle timeout; after play and stop its value, Changed mark and Publish are still there and the live revision is the same. A deliberate fault that reset the edit on a press failed the new check. Test only, no gate reopened
+- 2026-12-26 — review round 5: 0 applied, 2 rejected, 0 escalated; maintainer decisions 5061722217 and 5061722285 declined further edits because 5ddc264 and 1a43927 already contain the changes. No behavior or test changes in this round; inspection only.
