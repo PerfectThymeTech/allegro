@@ -59,14 +59,15 @@ server-sent event. Every key below is always present.
 | `phases[].id` | Agent or tool id for `agent` and `tool`, otherwise null. The agents in order are the `agent` entries in order. |
 | `phases[].ok` | For `tool` only: whether the call completed. Otherwise null. |
 | `handovers[]` | `from`, `to` and `result`: `applied`, `refused_graph`, `refused_stale`, `refused_budget` or `refused_step_limit` |
-| Times | Whole milliseconds from 0 to 3600000, counted from the start of the turn |
+| Times | Whole milliseconds from 0 to 3600000, counted from the start of the turn. Never negative: a wait that would be is 0 and `estimated` is true. |
 | `limits` | The limits in force for this turn. Used values are 0 for an undelegated turn. |
 
 **When it is sent:**
 
 - Text: after the last `text.delta`, directly before `text.completed`.
 - Delegated voice: with the first audio of the answer, or on interruption.
-- Undelegated voice: before the caller's next `transcript.delta`, before the
+- Undelegated voice: before the `transcript.delta` of the caller's next words
+  (not of late words from the same sentence), before the
   goodbye, or after `stop` and before `ended`.
 
 ## Log entry of the runtime

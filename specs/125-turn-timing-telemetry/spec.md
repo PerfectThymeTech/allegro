@@ -62,6 +62,9 @@ They aren't his personal decisions. Presentation: P125-C1 at `4af5ca0b`.
 - Q7: How does the event show that a tool call failed? → Each tool call says whether it completed or failed, without the reason. #141 names failed calls and gets them only from this event (FR-009) (agent decision Q7).
 - Q8: From when does an undelegated turn count if the end of the caller's sentence isn't known? → From the moment the caller's last words reached the runtime, marked `estimated`. There is no delegation to count from (FR-007) (agent decision Q8).
 - Q9: Is the voice request to clarify an unclear question an answer? → Yes. The turn completes with no agents and no steps. The spoken line after a failure isn't an answer, so that turn stays failed (FR-008) (agent decision Q9).
+- Q10: How does the runtime work out when the caller stopped speaking? → A: From the voice service's own timeline, placed on the runtime's clock by the message that arrived with the least delay. **This replaces the formula in the issue** (first audio frame plus the end of the transcript), which would be late by the drift between the two clocks. A wait is never negative: it is then zero and the turn is marked `estimated` (FR-004, FR-005, FR-007). Copilot [decided this](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8089402622) under the same standing instruction, not @marvinbuss personally. Presentation: P125-A3 at `33a0d197`.
+- Note on Q10: This pull request adds no measurement on real turns. Checking the assumption in `int` belongs to #299, before v2 is switched on.
+- Q15: Which turn do caller words belong to that arrive only after an answer without the agents has started? → The turn in which they were spoken. Only words that begin after the answer started count as the caller speaking again (FR-005) (agent decision Q15).
 
 Diagram decision: required
 
@@ -156,6 +159,10 @@ and compare the event with the configured limits.
   one starts ends the previous turn as `interrupted`.
 - **A remark before a delegation**: speech that the voice service adds by
   itself before it delegates isn't the answer to an undelegated turn.
+- **Late words**: the voice service can report the caller's words after the
+  delegation or the answer. They belong to the turn in which they were spoken.
+  If that puts the end of the sentence after the delegation or the answer, the
+  wait is zero and the turn is marked `estimated`.
 - **Undelegated turn**: it has no agents, handovers or model steps, so those
   lists are empty and the used values are zero.
 - **Greeting and goodbye**: they aren't turns, so they get no event and no log
@@ -187,12 +194,15 @@ and compare the event with the configured limits.
   and "speech starts" and say that the turn wasn't delegated. "End of turn"
   MUST end when the runtime receives the first audible audio of the answer
   from the voice service. The event MUST be sent when the caller speaks again
-  or the test ends. At most one event MUST be sent per voice turn.
+  or the test ends. Late words of the same sentence MUST NOT count as
+  speaking again. At most one event MUST be sent per voice turn.
 - **FR-006**: A turn whose answer hadn't started when the caller spoke again
   MUST be marked `interrupted` and MUST NOT have a time to first audio.
 - **FR-007**: If the end of the caller's sentence isn't known, the time MUST
   count from the delegation and be marked `estimated`. An undelegated turn
   MUST then count from the moment the caller's last words reached the runtime.
+  A wait MUST NOT be negative. If the caller seems to stop after the phase
+  ended, "end of turn" MUST be zero and the turn MUST be marked `estimated`.
 - **FR-008**: A filler phrase, a wait remark or the spoken line after a failure
   MUST NOT count as the first audio of the answer. A request to clarify an
   unclear question counts as an answer.
@@ -221,9 +231,10 @@ and compare the event with the configured limits.
 - **FR-016**: The documentation MUST describe the event with three sequence
   diagrams, one each for a text turn, a delegated voice turn and an
   undelegated voice turn, and explain interrupted and estimated turns in text
-  below them. It MUST describe the log event, say that the runtime is updated
-  before a console that asks for timing, and correct the outdated ten-second
-  budget.
+  below them. It MUST say that an undelegated turn before the first delegation
+  can show too short a wait. It MUST describe the log event, say that the
+  runtime is updated before a console that asks for timing, and correct the
+  outdated ten-second budget.
 
 ### Key Entities
 
@@ -232,8 +243,10 @@ and compare the event with the configured limits.
   and model steps.
 - **Phase**: a named part of a turn with start and duration. An agent phase
   contains the tool calls of that agent.
-- **Caller stops**: the end of the last caller transcript before the
-  delegation, on the runtime's clock.
+- **Caller stops**: the end of the caller's last words before the delegation
+  or, without one, before the answer. The voice service reports it on its own
+  timeline. The message that arrived with the least delay places that timeline
+  on the runtime's clock.
 - **First audio**: the first audible audio of the answer that the runtime
   sends after the answer was handed to the voice service.
 
@@ -263,6 +276,9 @@ and compare the event with the configured limits.
   measured in the same way.
 - The caller's end of sentence comes from the transcript, so it is as exact as
   the voice service reports it.
+- The voice service reports a delegation soon after the moment it refers to.
+  #299 checks this in `int`. Until the first delegation of a test, only the
+  later transcripts place the timeline, so a wait can look too short.
 - Caller speech that gets neither an answer nor a delegation isn't a turn of its
   own. What the caller says next continues the same turn.
 - The plan picks how a client asks for timing on each endpoint. The signed
@@ -274,3 +290,4 @@ and compare the event with the configured limits.
 - Storing the values, and percentiles (#350).
 - A latency target (#149).
 - Time spent in the browser.
+- Measuring real turns in `int` (#299).

@@ -26,7 +26,7 @@
 
 ## R5 When the caller stopped
 
-The issue decided this mapping: the time of the first forwarded audio frame
+The issue proposed this mapping: the time of the first forwarded audio frame
 plus `end_ms` of the last transcript, as `observed_speech` does it.
 
 **Problem found while planning.** `observed_speech` only checks a generous
@@ -39,8 +39,9 @@ after the delegation, and the turn could only be reported as `estimated`, with
 "end of turn" at zero. This follows from the recorded numbers; it wasn't
 measured on real turns.
 
-- **Proposal, needs a person's decision**: transcripts and delegations carry positions on the same voice-service timeline (`end_ms`, `offset_ms`). The start of that timeline on the runtime's clock is the smallest *arrival time − position* over all caller transcripts and delegations so far. "Caller stops" is that start plus `end_ms`.
-- **Rationale**: the smallest value comes from the message with the least delay. A delegation should arrive soon after its position, so it gives a close value (an assumption to confirm in `int`). The smallest value also follows a voice-service clock that runs fast. It needs no new data.
+- **Decision (Q10: A), replaces the issue's mapping**: transcripts and delegations carry positions on the same voice-service timeline (`end_ms`, `offset_ms`). The start of that timeline on the runtime's clock is the smallest *arrival time − position* over all caller transcripts and delegations so far. "Caller stops" is that start plus `end_ms`.
+- **Rationale**: the smallest value comes from the message with the least delay. A delegation should arrive soon after its position, so it gives a close value (an assumption that #299 checks in `int` before v2 is switched on). The smallest value also follows a voice-service clock that runs fast. It needs no new data.
+- **Never negative**: if "caller stops" would be after the end of `end_of_turn`, that phase is zero and the turn is `estimated`.
 - **Alternatives**: the issue's mapping (simple, but late as described); the time the transcript arrives (up to about 3 s late).
 - **Limit that stays**: before the first delegation, only transcripts set the start, so an undelegated first turn can show too short a wait. The documentation says so.
 
@@ -52,7 +53,7 @@ measured on real turns.
 
 ## R7 Undelegated turns
 
-- **Decision**: audible speech after caller words is kept as a possible answer. It becomes a turn when the caller speaks again, the goodbye begins or the test is stopped. A delegation without new caller words in between turns it into a remark, and it is dropped.
+- **Decision**: audible speech after caller words is kept as a possible answer. Words that arrive later but began before that speech still belong to the same turn (Q15). It becomes a turn when the caller speaks again, the goodbye begins or the test is stopped. A delegation without new caller words in between turns it into a remark, and it is dropped.
 - **Rationale**: the voice service doesn't say whether it answers itself (Q2, Q3).
 - **Alternatives**: a timeout, which would mislabel slow delegations.
 

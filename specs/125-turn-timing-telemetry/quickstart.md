@@ -17,8 +17,10 @@ uv run --directory code/management --locked pytest tests/unit/test_backend_conne
 | Wait remark, then answer | The remark isn't the first audio |
 | Remark before a delegation | One delegated turn, no undelegated one |
 | Undelegated turn | Event before the caller's next words, or at the end of the test |
+| Late words of the same sentence during an undelegated answer | Still one turn |
 | Caller speaks before the answer | `interrupted`, `totalMs` null, one event |
 | Unknown end of sentence | `estimated`, counted from the delegation |
+| Caller seems to stop after the delegation or the answer audio | "End of turn" is 0 and `estimated`; nothing is negative |
 | Failed turn | No event; `test.turn` with `failed` |
 | Long ids and many tool calls | At most 32 phases and 4096 bytes, `truncated` |
 | Client that doesn't ask | Same messages as before |

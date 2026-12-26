@@ -52,6 +52,8 @@ Rules that the diagram doesn't show:
 - Words that start at or before a delegation's position belong to that turn.
   Later words interrupt it. This is how the runtime already assigns words to
   a delegation (`SpeechFragments.consume`).
+- Words that arrive after a possible answer but began before it belong to its
+  turn. Only words that began after it are the caller speaking again.
 - Words that arrive late but were spoken between a possible answer and the
   delegation make that answer a turn of its own. It is reported first.
 - A new delegation before the first audio also interrupts the turn.
@@ -59,6 +61,9 @@ Rules that the diagram doesn't show:
   the new words.
 - If "caller stops" would be after the delegation, or no words arrived in
   time, the turn counts from the delegation and is `estimated`.
+- If "caller stops" would be after the first audible answer audio of an
+  undelegated turn, the turn counts from that audio, so `end_of_turn` is 0, and
+  is `estimated`. No phase is ever negative.
 - An undelegated turn without a usable end counts from the arrival of the last
   caller words and is `estimated`.
 - Words that arrive only after the event was sent don't change it.

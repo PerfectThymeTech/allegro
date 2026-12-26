@@ -36,3 +36,5 @@
 - Clarify round 1 settled the split of an undelegated turn, when it counts as
   undelegated, greetings and goodbyes, failed turns, and the diagrams.
   Checked again on 2026-12-26 after the answers: all items still hold.
+- Q10 and Q15 settled when the caller stops and which turn late words belong
+  to. Checked again on 2026-12-26: all items still hold.

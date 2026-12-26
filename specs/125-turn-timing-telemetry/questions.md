@@ -2,7 +2,7 @@
 feature: 125-turn-timing-telemetry
 gate: analyze
 round: 3
-status: open
+status: answered
 presentation_id: P125-A3
 ---
 

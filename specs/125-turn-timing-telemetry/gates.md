@@ -1,12 +1,12 @@
 ---
 feature: 125-turn-timing-telemetry
 issue: 125
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -62,3 +62,10 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q14 (F5, LOW): caller words with neither an answer nor a delegation aren't a turn, so they get no log entry. The spec's assumption already says so.
 - 2026-12-26 — analyze pass 3 at 33a0d197: only F1 HIGH is open. No new findings. Handover targets in the event are always configured agent ids, never text from the model.
 - 2026-12-26 — asked Q10 (F1, HIGH) as P125-A3. The approval question follows separately once Q10 is settled.
+- 2026-12-26 — Q10 (F1, HIGH): A, P125-A3 at 33a0d197. Copilot decided it under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not marvinbuss personally: https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8089402622
+- 2026-12-26 — spec changed by Q10: caller stops comes from the voice service timeline and replaces the formula in the issue; a wait is never negative. Clarify and all later gates reopened. No approval existed.
+- 2026-12-26 — agent decision Q15 (FR-005): late words of the same sentence belong to the turn in which they were spoken; only words that begin after the answer started count as speaking again — otherwise one sentence would give two turns
+- 2026-12-26 — scope compared on resume: issue 125 and the recorded impacts are unchanged; Q10 changes only how caller stops is computed. High-risk evidence stays.
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan after Q10 and Q15 found no remaining questions
+- 2026-12-26 — plan updated for Q10 and Q15: research R5 and R7, data model, contract, quickstart. The real-turn check of the timeline moves to #299.
+- 2026-12-26 — tasks updated: T001, T005, T006 and T011 cover Q10 and Q15; still 12 tasks with the same ids.

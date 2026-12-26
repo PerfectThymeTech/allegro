@@ -2,7 +2,7 @@
 
 **Branch**: `copilot/feature-console-v2-timing-telemetry` | **Date**: 2026-12-26 | **Spec**: [spec.md](spec.md)
 
-**Input**: Issue #125, clarify round 1 (P125-C1) and the [plan guidance](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632) posted with the answers.
+**Input**: Issue #125, clarify round 1 (P125-C1), the [plan guidance](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632) posted with the answers, and [Q10](spec.md#clarifications) (P125-A3).
 
 ## Scope evidence
 
@@ -75,7 +75,8 @@ The spec marks security and privacy as affected, because a new event about a
 conversation reaches the browser. This plan proposes to defer the independent
 security and privacy design reviews of **the event** to
 [#299](https://github.com/PerfectThymeTech/allegro/issues/299), before Console
-v2 is switched on. It takes effect only with an explicit decision at approval.
+v2 is switched on. The [reply to Q10](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8089402622)
+announces this decision. It takes effect with the approval.
 
 - **Why it can wait:** the event is off everywhere. The console asks for it
   only with `management_shell = "v2"`, which is `legacy` by default and
@@ -91,6 +92,9 @@ v2 is switched on. It takes effect only with an explicit decision at approval.
 - **Not covered:** the `test.turn` log entry starts with the next runtime
   deployment, whether or not v2 is on. It adds only fixed words, yes/no values
   and durations to the log.
+
+#299 also checks in `int` that delegations arrive soon after the moment they
+refer to (research R5). This pull request doesn't measure real turns.
 
 If v2 is already on in an environment when this is released, the reviews must
 be finished first. Reviews of this pull request are not deferred.
@@ -134,7 +138,8 @@ be finished first. Reviews of this pull request are not deferred.
 
 The voice service reports caller words late, often after the delegation. The
 collector therefore sorts them by position on the voice service's timeline,
-not by arrival. [The data model](data-model.md#voice-turn) has the rules.
+not by arrival. It places that timeline on the runtime's clock with the
+message that arrived with the least delay (research R5). [The data model](data-model.md#voice-turn) has the rules.
 
 ## Project Structure
 
