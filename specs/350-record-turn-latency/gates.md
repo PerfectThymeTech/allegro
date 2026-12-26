@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,6 @@ as a person's answer or approval.
 - 2026-12-26 — Q6 answered A at https://github.com/PerfectThymeTech/allegro/pull/410#issuecomment-8106154374: spec, plan and tasks at 87c6a9b are approved for implementation, including agent decisions Q4 and Q5. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 and posted from the account of marvinbuss, as principle XI allows since version 8.1.0. Not a personal decision of marvinbuss. Merging and switching recording on are not covered
 - 2026-12-26 — deferral accepted with the same approval and decided the same way: the independent privacy design review moves to https://github.com/PerfectThymeTech/allegro/issues/287 and must be done before recording is first switched on. The approver adds the entry there
 - 2026-12-26 — check of the tasks changed by the approval comment: after each task the quick mode of ci.py and the changed test files; the complete test run happens in CI on the finished work. The same comment asks for as many tasks as the session allows, so the limit of one phase for each session does not apply
+- 2026-12-26 — scope compared before T001: issue 350, the approved design at 87c6a9b, the branch and main at fee27db agree; no application code changed yet; scope unchanged
+- 2026-12-26 — implement session: T001 to T008, as many as the time allows
+- 2026-12-26 — T001: 13 histogram tests pass; the module was missing before; the largest error is 9.41 percent and both kinds full take 874 bytes
