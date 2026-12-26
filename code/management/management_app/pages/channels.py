@@ -20,6 +20,7 @@ from management_app.components.frame import page_content, saved_changes
 from management_app.components.icons import IconName, icon
 from management_app.components.service_health import service_health
 from management_app.components.states import inline_notice
+from management_app.components.voice_sample import voice_sample
 from management_app.pages.community_agent import NOTICE_SECONDS
 from management_app.services.default_prompts import TEXT_LIMITS
 from management_app.state.settings import ALL_LANGUAGES, SettingsState
@@ -153,51 +154,46 @@ def _language(language: Any) -> rx.Component:
 
 
 def _voice(voice: Any) -> rx.Component:
+    """The play button beside the voice choice, whose clickable area covers the rest of the card."""
     chosen = STATE.voice == voice["id"]
+    choice = rx.el.label(
+        rx.el.input(
+            type="radio",
+            name="channels-voice",
+            value=voice["id"],
+            checked=chosen,
+            on_change=STATE.set_voice(voice["id"]),
+            class_name="allegro-sr-only",
+        ),
+        rx.el.span(
+            rx.el.span(voice["name"], font_weight=var("fw-600")),
+            rx.cond(voice["default"].to(bool), chip("Default", variant="voice", size="sm")),
+            style=ROW,
+        ),
+        rx.el.span(
+            voice["language"],
+            rx.cond(voice["details"] != "", " · " + voice["details"].to(str), ""),
+            font_size=var("fs-12"),
+            color=var("fg-muted"),
+        ),
+        display="grid",
+        gap="2px",
+        cursor="pointer",
+        _after={"content": "''", "position": "absolute", "inset": "0"},
+    )
     return cast(
         rx.Component,
         rx.cond(
             (STATE.voice_language == ALL_LANGUAGES) | (STATE.voice_language == voice["language"]),
-            rx.el.label(
-                rx.el.input(
-                    type="radio",
-                    name="channels-voice",
-                    value=voice["id"],
-                    checked=chosen,
-                    on_change=STATE.set_voice(voice["id"]),
-                    class_name="allegro-sr-only",
-                ),
-                rx.el.span(
-                    icon("i-play", size=14),
-                    display="grid",
-                    place_items="center",
-                    flex="none",
-                    width="34px",
-                    height="34px",
-                    border_radius=var("r-pill"),
-                    background=var("voice-soft"),
-                    color=var("voice-ink"),
-                ),
-                rx.el.span(
-                    rx.el.span(
-                        rx.el.span(voice["name"], font_weight=var("fw-600")),
-                        rx.cond(
-                            voice["default"].to(bool), chip("Default", variant="voice", size="sm")
-                        ),
-                        style=ROW,
-                    ),
-                    rx.el.span(
-                        voice["language"],
-                        rx.cond(voice["details"] != "", " · " + voice["details"].to(str), ""),
-                        font_size=var("fs-12"),
-                        color=var("fg-muted"),
-                    ),
-                    display="grid",
-                    flex="1",
-                    min_width="0",
-                    gap="2px",
+            rx.el.div(
+                voice_sample(
+                    choice,
+                    voice=voice["id"].to(str),
+                    name=voice["name"].to(str),
+                    available=voice["sample"].to(bool),
                 ),
                 rx.cond(chosen, rx.el.span(icon("i-check", size=18), color=var("voice-ink"))),
+                class_name="allegro-voice",
                 style={
                     "position": "relative",
                     "display": "flex",
@@ -207,14 +203,24 @@ def _voice(voice: Any) -> rx.Component:
                     "border": f"1px solid {var('control-line')}",
                     "border_radius": var("r-10"),
                     "background": var("surface-2"),
-                    "cursor": "pointer",
                     "&:has(:checked)": {
                         "border_color": var("voice-ink"),
                         "box_shadow": f"0 0 0 1px {var('voice-ink')}",
                     },
-                    "&:has(:focus-visible)": {
+                    "&:has(input:focus-visible)": {
                         "outline": f"2px solid {var('focus')}",
                         "outline_offset": "3px",
+                    },
+                    # Above the clickable area of the voice choice.
+                    "& > button": {"z_index": "1", "flex": "none", "border_radius": var("r-pill")},
+                    "& > button:enabled": {
+                        "background": var("voice-soft"),
+                        "color": var("voice-ink"),
+                    },
+                    "& > .allegro-voice-choice": {"flex": "1", "min_width": "0"},
+                    "& .allegro-voice-note": {
+                        "font_size": var("fs-12"),
+                        "color": var("fg-muted"),
                     },
                 },
             ),
