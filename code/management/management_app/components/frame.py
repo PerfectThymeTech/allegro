@@ -284,7 +284,8 @@ BADGE_CLASSES = {variant: count_badge_classes(variant) for variant in get_args(B
 NAV_CODE = (
     f"const callerBadgeClasses = {json.dumps(BADGE_CLASSES)};"
     + """
-function CallerNavLink({page, route, label, current, children, draftRevision, live}) {
+function CallerNavLink({page, route, label, current, children, draftRevision,
+    warningCount, live}) {
     const session = useCallerSession();
     // Other pages refresh every 30 seconds, so there the badge outlives one interval.
     const limit = current ? 30 : 40;
@@ -293,6 +294,9 @@ function CallerNavLink({page, route, label, current, children, draftRevision, li
     const badge = draftRevision
         ? {text: draftRevision, variant: "draft", accessibleText: "Draft " + draftRevision}
         : running ? {text: running, variant: "live", accessibleText: running}
+        : warningCount
+        ? {text: String(warningCount), variant: "warn", accessibleText: warningCount +
+            (warningCount === 1 ? " community with warnings" : " communities with warnings")}
         : session.badges?.[page];
     const name = badge ? `${label}, ${badge.accessibleText}` : label;
     return createElement(ShellTooltip, {content: name},
@@ -533,6 +537,7 @@ class NavLink(_TooltipComponent):
     current: rx.Var[bool]
     draft_revision: rx.Var[str]
     live: rx.Var[LiveNow]
+    warning_count: rx.Var[int]
 
     def add_imports(self) -> ImportDict:
         return {
@@ -690,9 +695,10 @@ def _shell_sidebar(
     registry: Registry, current: str, revision: str | rx.Var[str] | None = None
 ) -> rx.Component:
     from management_app.components.profile import account_card
+    from management_app.components.studio_warnings import StudioCountState, live_count_reader
 
     home = registry.pages[0]
-    links: list[rx.Component] = []
+    links: list[rx.Component] = [gate("has_page", live_count_reader(current), page="studio")]
     for group, entries in groupby(registry.pages, key=lambda page: page.group):
         pages = list(entries)
         if group:
@@ -712,6 +718,7 @@ def _shell_sidebar(
                 current=page.id == current,
                 draft_revision=revision if page.id == DRAFT_BADGE_PAGE else None,
                 live=LiveNowState.live if page.id == "overview" else None,
+                warning_count=StudioCountState.affected_count if page.id == "studio" else None,
             )
             for page in pages
         )

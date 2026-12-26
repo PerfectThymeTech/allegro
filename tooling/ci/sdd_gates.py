@@ -15,7 +15,7 @@ Rules:
     commit that recorded the approval (git history of gates.md). Missing
     approval history blocks advancement. Ticking or adding tasks isn't drift.
   * Ready pull requests (exempt ones included) need every review thread
-    resolved and no review triage in progress. The SDD review triage resolves
+    handled and no review triage in progress. The SDD review triage resolves
     the threads it applies or rejects; escalated threads wait for a human.
   * Ready feature pull requests need a completed Copilot code review that
     covers their content, until two reviews completed since they last became
@@ -34,8 +34,7 @@ Merge groups also require QUEUE_ENTRIES, QUEUE_BASE_REF, QUEUE_PR and
 APPROVAL_HISTORY (the pull request's own head, set only in the merge queue)
 from the live queue and event. COPILOT_REVIEWS and PR_EVENTS (JSON Lines
 files with all reviews and events of the pull request) and BASE_REF (its base
-branch), optional RESOLVED_THREADS (the escalated threads that are resolved on
-GitHub), GITHUB_STEP_SUMMARY and GITHUB_OUTPUT.
+branch), optional GITHUB_STEP_SUMMARY and GITHUB_OUTPUT.
 """
 
 from __future__ import annotations
@@ -296,7 +295,8 @@ def approval_drift(feature_dir: str, history: str = "HEAD", *, gate_output: str 
 
 def waiting_round(ledger_dir: Path, label: str, ledger: dict[str, str]) -> str:
     """Identifies the question round a ledger waits on, so each new round notifies once:
-    the phase, the ledger's round counters, and questions.md's gate and round."""
+    the phase, the ledger's round counters, and questions.md's gate and round. '' when no
+    question is open and no approval is due, whatever the ledger's `awaiting` says."""
     # Unkeyed `get` returns only stored values. Preserve the keyed defaults for sparse ledgers.
     assessment = ledger.get("kind") == "assess"
     parts = [label, ledger.get("clarify_rounds", "0").strip(),
@@ -306,15 +306,15 @@ def waiting_round(ledger_dir: Path, label: str, ledger: dict[str, str]) -> str:
     questions = ledger_dir / "questions.md"
     front = re.match(r"\A---\r?\n(.*?)\r?\n---", questions.read_text(encoding="utf-8"), re.DOTALL) \
         if questions.exists() else None
+    if not label.endswith(":approval") and not (front and re.search(r"^status:\s*open\s*$", front.group(1), re.M)):
+        return ""
     for key in ("gate", "round"):
         found = re.search(rf"^{key}:\s*(\S+)", front.group(1), re.MULTILINE) if front else None
         parts.append(found.group(1) if found else "")
     return "|".join(parts)
 
 
-def review_problems(draft: bool, unresolved: int, escalated: int, triage_running: bool,
-                    resolved: int = 0) -> list[str]:
-    """`resolved` of the `escalated` threads are resolved on GitHub without a decision."""
+def review_problems(draft: bool, unresolved: int, escalated: int, triage_running: bool) -> list[str]:
     if draft:
         return []
     problems = []
@@ -328,9 +328,8 @@ def review_problems(draft: bool, unresolved: int, escalated: int, triage_running
         parts = []
         if escalated:
             parts.append(f"{escalated} escalated to a human: reply in the thread with "
-                         "`triage: apply` or `triage: reject <reason>`"
-                         + (f". {resolved} of them already resolved on GitHub, but without a decision: "
-                            "open the resolved conversation and reply there" if resolved else ""))
+                         "`triage: apply` or `triage: reject <reason>`, or resolve it and rerun this check. "
+                         "Resolving doesn't replace a change that a `triage:` reply asked for")
         if waiting:
             parts.append(f"{waiting} waiting for triage: the SDD review triage handles them, or add `sdd:re-triage`")
         problems.append(f"{unresolved} review thread(s) still open or undecided ({'; '.join(parts)}).")
@@ -375,8 +374,7 @@ def evaluate(paths: list[str], draft: bool, exempt: bool,
              existed_before: Optional[Callable[[str], bool]] = None,
              unresolved: int = 0, escalated: int = 0, triage_running: bool = False,
              references: Optional[set[int]] = None, approval_history: str = "HEAD", queue_head: str = "",
-             review: Callable[[], tuple[bool, str]] = lambda: (True, REVIEWS_NOT_LOADED),
-             resolved: int = 0) -> dict:
+             review: Callable[[], tuple[bool, str]] = lambda: (True, REVIEWS_NOT_LOADED)) -> dict:
     result = {"ok": True, "messages": [], "features": [], "assessments": [], "phase": "", "label": "",
               "phase_labels": [], "needs_input": escalated > 0, "awaiting_human": False, "waiting_round": "",
               "issue": "", "status_md": "", "ledger_dir": ""}
@@ -391,7 +389,7 @@ def evaluate(paths: list[str], draft: bool, exempt: bool,
         result["ok"] = False
         result["messages"].append(message)
 
-    for problem in review_problems(draft, unresolved, escalated, triage_running, resolved):
+    for problem in review_problems(draft, unresolved, escalated, triage_running):
         fail(problem)
 
     if exempt:
@@ -464,10 +462,10 @@ def evaluate(paths: list[str], draft: bool, exempt: bool,
                 phase = json.loads(phase_json)
                 result.update(phase=phase["phase"], label=phase["label"],
                               phase_labels=phase.get("phase_labels", []),
-                              awaiting_human=result["awaiting_human"] or phase["needs_input"],
                               needs_input=result["needs_input"] or phase["needs_input"])
                 if phase["needs_input"]:
                     result["waiting_round"] = waiting_round(Path(d), phase["label"], ledger)
+                    result["awaiting_human"] = bool(result["waiting_round"])
             needs_owner = kind == "assessment" or (
                 bool(behavioral) and existed_before is not None and existed_before(d)
             )
@@ -529,8 +527,7 @@ def main() -> int:
                       approval_history=history, queue_head=queue_head,
                       review=lambda: review_required(os.environ.get("COPILOT_REVIEWS", ""),
                                                      os.environ.get("PR_EVENTS", ""),
-                                                     os.environ.get("BASE_REF", ""), own_head or head),
-                      resolved=int(os.environ.get("RESOLVED_THREADS") or 0))
+                                                     os.environ.get("BASE_REF", ""), own_head or head))
 
     summary = ["## SDD gates", "", "✅ Passed" if result["ok"] else "❌ Failed", ""]
     if result["status_md"]:
