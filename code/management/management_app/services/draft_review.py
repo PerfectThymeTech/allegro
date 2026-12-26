@@ -80,26 +80,32 @@ def _changes(draft: OpenDraft) -> list[Document]:
 
 @dataclass(frozen=True, slots=True)
 class DraftReview:
+    """Both answers read everything first, then drop what has ended, then recheck the session."""
+
     access: DraftAccess
     reader: DraftReader
 
     def list(self, scope: DraftScope) -> Document:
-        rows = [_row(scope, stored) for stored in self.reader.drafts(scope)]
+        found = self.reader.drafts(scope)
+        rows = [_row(scope, stored) for stored in found if not self.reader.expired(stored)]
         self.access.recheck(scope)
         return {"drafts": rows}
 
     async def read(self, scope: DraftScope, draft_id: str, *, limit: int) -> Document:
         draft = await self.reader.read(scope, draft_id)
-        changes = await asyncio.to_thread(_changes, draft) if draft is not None else []
+        answer = await self._open(scope, draft, limit) if draft is not None else {}
+        if draft is None or not self.reader.is_open(draft.stored):
+            answer = {"state": self.reader.outcome(scope, draft_id)}
         self.access.recheck(scope)
-        if draft is None or self.reader.expired(draft.stored):
-            return {"state": self.reader.outcome(scope, draft_id)}
+        return answer
+
+    async def _open(self, scope: DraftScope, draft: OpenDraft, limit: int) -> Document:
+        changes = await asyncio.to_thread(_changes, draft)
         try:
             overlaps = self.reader.overlaps(draft.stored)
         except Exception:
             overlaps = None
-        history = self.reader.history(scope, draft_id)
-        self.access.recheck(scope)
+        history = self.reader.history(scope, draft.stored.draftId)
         return {
             "state": "open",
             "draft": _row(scope, draft.stored),

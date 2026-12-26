@@ -7,13 +7,14 @@ from dataclasses import replace
 import pytest
 from fastapi import HTTPException
 
-from management_app.adapters import draft_repository
+from management_app.adapters import draft_reader, draft_repository
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
     GuardedConfigurationRepository,
 )
 from management_app.adapters.draft_reader import DraftReader
 from management_app.security import COOKIE
+from management_app.services import draft_review
 from tests.contract.test_drafts import command, draft_host, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
 from tests.contract.test_drafts import draft_api as draft_api
@@ -68,6 +69,26 @@ def read(client, auth, draft_id, query=""):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
     return response.json()
+
+
+def discard(client, auth):
+    view = client.get(PATH, headers=auth).json()
+    body = command(view, action="discard", target="all", confirm="all")
+    return client.put(PATH, headers=auth, json=body)
+
+
+def during_scan(monkeypatch, scan, event):
+    """Let `event` happen when a scan of the reader ends; returns what each scan found."""
+    original = getattr(DraftReader, scan)
+    results = []
+
+    def interrupted(self, *args):
+        results.append(original(self, *args))
+        event()
+        return results[-1]
+
+    monkeypatch.setattr(DraftReader, scan, interrupted)
+    return results
 
 
 def principal_headers(access, **fields):
@@ -222,9 +243,7 @@ def test_an_ended_draft_returns_only_how_it_ended(host, finish):
     if finish == "publish":
         assert publish(client, ada, view).status_code == 200
     elif finish == "discard":
-        view = client.get(PATH, headers=ada).json()
-        body = command(view, action="discard", target="all", confirm="all")
-        assert client.put(PATH, headers=ada, json=body).status_code == 200
+        assert discard(client, ada).status_code == 200
     else:
         original = client.get(PATH, headers=ben).json()["graph"]
         original.pop("conversationSettings", None)
@@ -402,20 +421,16 @@ def test_a_session_revoked_during_the_read_gets_no_draft(host, monkeypatch):
     assert response.status_code in (401, 403) and PROMPT not in response.text
 
 
-@pytest.mark.parametrize("scan", ["drafts", "history"])
+@pytest.mark.parametrize("scan", ["drafts", "history", "outcome"])
 def test_a_session_revoked_during_the_last_scan_gets_only_the_refusal(host, monkeypatch, scan):
     client, access, ada, ben = host
     save(client, ada, graph=edited(client, ada, prompt=PROMPT))
     draft = drafts(client, ada)[0]["id"]
-    original = getattr(DraftReader, scan)
-    results = []
-
-    def revoking(self, *args):
-        access.authority.revoke(access.authority.owners[1])
-        results.append(original(self, *args))
-        return results[-1]
-
-    monkeypatch.setattr(DraftReader, scan, revoking)
+    if scan == "outcome":
+        assert discard(client, ada).status_code == 200
+    results = during_scan(
+        monkeypatch, scan, lambda: access.authority.revoke(access.authority.owners[1])
+    )
     path = LIST if scan == "drafts" else f"{LIST}/{draft}"
     response = client.get(path, headers=ben)
     assert len(results) == 1 and results[0]  # The scan itself still found something to hide.
@@ -423,3 +438,63 @@ def test_a_session_revoked_during_the_last_scan_gets_only_the_refusal(host, monk
     assert response.status_code == usual.status_code == 401
     assert response.json() | {"correlation_id": ""} == usual.json() | {"correlation_id": ""}
     assert not any(text in response.text for text in (PROMPT, draft, *NAMES))
+
+
+@pytest.mark.parametrize("scan", ["drafts", "history"])
+def test_a_draft_that_expires_during_the_last_scan_is_not_returned(host, monkeypatch, scan):
+    client, access, ada, _ = host
+    save(client, ada, graph=edited(client, ada, prompt=PROMPT))
+    draft = drafts(client, ada)[0]["id"]
+    environment = access.authority
+    environment.advance(3599)
+    auth = principal_headers(access, expires_at=int(environment.clock()) + 3600)
+    before = copy.deepcopy(environment.container.items)
+    results = during_scan(monkeypatch, scan, lambda: environment.advance(1))
+    if scan == "drafts":
+        assert drafts(client, auth) == []
+    else:
+        assert read(client, auth, draft) == {"state": "gone"}
+    assert len(results) == 1 and results[0]
+    assert environment.container.items == before
+
+
+@pytest.mark.parametrize("finish", ["publish", "discard"])
+def test_a_draft_that_ends_during_the_read_returns_only_how_it_ended(host, monkeypatch, finish):
+    client, _, ada, ben = host
+    save(client, ada, graph=edited(client, ada, prompt=PROMPT))
+    draft = drafts(client, ada)[0]["id"]
+    original = draft_review._changes
+    statuses = []
+
+    def ending(opened):  # The changes are compared in a thread, while the host serves the author.
+        if finish == "publish":
+            view = client.get(PATH + "/review", headers=ada).json()
+            statuses.append(publish(client, ada, view).status_code)
+        else:
+            statuses.append(discard(client, ada).status_code)
+        return original(opened)
+
+    monkeypatch.setattr(draft_review, "_changes", ending)
+    state = "published" if finish == "publish" else "discarded"
+    assert read(client, ben, draft) == {"state": state}
+    assert statuses == [200]
+
+
+def test_an_action_whose_retention_ends_during_the_lookup_is_not_used(host, monkeypatch):
+    client, access, ada, _ = host
+    save(client, ada, graph=edited(client, ada, prompt=PROMPT))
+    draft = drafts(client, ada)[0]["id"]
+    assert discard(client, ada).status_code == 200
+    environment = access.authority
+    environment.advance(86400 - 2)
+    auth = principal_headers(access, expires_at=int(environment.clock()) + 3600)
+    assert read(client, auth, draft) == {"state": "discarded"}
+    original = draft_reader._bounded_scan
+
+    def slow(items):
+        yield from original(items)
+        environment.advance(1)
+
+    # The search for the open draft takes the first second, the lookup of its actions the last.
+    monkeypatch.setattr(draft_reader, "_bounded_scan", slow)
+    assert read(client, auth, draft) == {"state": "gone"}

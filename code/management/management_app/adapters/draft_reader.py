@@ -56,6 +56,13 @@ class DraftReader:
     def expired(self, stored: StoredDraft) -> bool:
         return stored.expires.timestamp() <= self._repository.clock()
 
+    def is_open(self, stored: StoredDraft) -> bool:
+        """Whether a draft read earlier still exists: not published, discarded or expired since."""
+        item = self._repository.writer.container.items.get(stored.id)
+        return (
+            item is not None and item.get("draftId") == stored.draftId and not self.expired(stored)
+        )
+
     def drafts(self, scope: DraftScope) -> list[StoredDraft]:
         """The unexpired drafts of the caller's environment and tenant: own first, then newest."""
         group, own = namespace(scope), owner_key(scope)
@@ -91,7 +98,6 @@ class DraftReader:
 
     def _commands(self, scope: DraftScope, draft_id: str) -> list[StoredCommand]:
         """The draft's unexpired command records, newest first."""
-        now = self._repository.clock()
         found = []
         for key, item in _bounded_scan(self._repository.writer.container.items.items()):
             if not key.startswith(COMMAND_PREFIX) or item.get("draftId") != draft_id:
@@ -101,11 +107,10 @@ class DraftReader:
             except ValueError:
                 raise RuntimeError("invalid_draft_receipt") from None
             actor = str(stored.receipt.actor_ref)
-            if (
-                stored.owner == owner_digest(scope.environment_ref, scope.tenant_id, actor)
-                and stored.receipt.audit_deadline.timestamp() > now
-            ):
+            if stored.owner == owner_digest(scope.environment_ref, scope.tenant_id, actor):
                 found.append(stored)
+        now = self._repository.clock()
+        found = [item for item in found if item.receipt.audit_deadline.timestamp() > now]
         # The store keeps the order of writing, which decides between equal times.
         return sorted(reversed(found), key=lambda item: item.receipt.timestamp, reverse=True)
 
