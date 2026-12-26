@@ -23,7 +23,7 @@ from management_app.adapters.configuration_repository import (
 )
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ConfigurationModel
-from management_app.models.evaluation import ITEM_ID, KINDS, Content, EvaluationRefused, Kind
+from management_app.models.evaluation import ITEM_ID, KINDS, Content, EvaluationRefused, Kind, parse
 from management_app.services.configuration_validation import encoded
 
 TIMEOUT_SECONDS = 2.0
@@ -157,12 +157,16 @@ class EvaluationStore:
 
     async def version(self, item_id: str, number: int) -> Version | None:
         async def read() -> Version | None:
-            document = await self._read(f"{item_id}-v{number}")
+            identifier = f"{item_id}-v{number}"
+            document = await self._read(identifier)
             if document is None:
                 return None
             version = _parse(Version, document)
-            if (version.item_id, version.version) != (item_id, number):
+            if (version.id, version.item_id, version.version) != (identifier, item_id, number):
                 raise ValueError("invalid_version")
+            if not item_id.startswith(f"{version.kind}-"):
+                raise ValueError("invalid_version_kind")
+            parse(version.kind, version.content)
             return version
 
         return await self._guarded(read)
