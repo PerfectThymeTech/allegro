@@ -53,6 +53,7 @@ decisions.
 - Q: Does this feature need its own diagram? → A: No. Update the text of the two guides ([Q2](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
 - Q: Does the tab also warn when only the mode that isn't selected is over the limit? → A: Yes, and it names the mode. Publishing is refused if either mode is too long ([Q3](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
 - Q: What must the stack match? → A: Exactly what the runtime puts together: same text, order and length count, from one shared rule that a test compares with the runtime. Counting sends no request for each key press ([notes for the plan](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
+- Q: Does an addition show that it is new or changed? → A: Yes, "New" or "Changed" compared with the loaded version, on the addition only (agent decision Q4).
 
 Visual decision: One stack at a time under a Voice/Text switch, with the standard system bar under the canvas (P163-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)). Reading order: name and community, Voice/Text switch, layers, total and warnings, handover description, Preview full prompt, Try in Test Lab.
 
@@ -155,7 +156,8 @@ unreachable, and use both parts of the bar.
   voice stack, with an explanation of its role, outside the agent's total.
 - **FR-004 Editing**: Open the prompt and the addition in place with size and
   limit. Offer **Add** and **Remove** for the addition and **Restore default**
-  for pre-defined agents. Use today's rules and limits only.
+  for pre-defined agents. An addition that differs from the loaded version is
+  marked "New" or "Changed". Use today's rules and limits only.
 - **FR-005 Total**: Take the layers, the total and the preview from the one
   composition that publishing checks and that matches the runtime, including
   unsaved edits. Counting sends no request for each key press. If either mode is

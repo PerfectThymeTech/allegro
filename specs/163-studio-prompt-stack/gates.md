@@ -2,7 +2,7 @@
 feature: 163-studio-prompt-stack
 issue: 163
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -46,3 +46,5 @@ as a person's answer or approval.
 - 2026-12-26 — clarify round 1: 3 question(s) posted (P163-C1, spec at 44e464c)
 - 2026-12-26 — resumed: clarify round 1 answers; issue #163, spec and diff compared, scope unchanged (no product code yet), standard track kept
 - 2026-12-26 — clarify round 1: 3 answered, 0 deferred (P163-C1 Q1 A, Q2 A, Q3 A; decided by Copilot under the standing instruction in #176, posted from @marvinbuss's account, not his personal decisions; source PR 407 comment 8104049412)
+- 2026-12-26 — agent decision Q4: mark an addition New or Changed against the loaded version — the issue allows it, and the comparison already exists for the inspector's label
+- 2026-12-26 — clarify rescan: no questions left; clarify passed
