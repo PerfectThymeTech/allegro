@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -62,3 +62,5 @@ on the human's behalf.
 - 2026-12-26 — T002: v2 registry, session, return and /status browser tests failed first because Status was still a v2 page; then test_frame and test_status_page passed (43) and unit, contract and live composition tests passed (2811)
 - 2026-12-26 — scope check before T003: issue, approved design and diff agree; no new impact
 - 2026-12-26 — T003: the explainer test failed first because Text had no explainer; then test_channels_page passed (14) and ci.py check passed (1931); screenshots of Text in both themes at three widths viewed
+- 2026-12-26 — scope check after T003: issue, approval comment, approved design and full diff agree; no new impact
+- 2026-12-26 — implementation complete
