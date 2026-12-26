@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -72,3 +72,6 @@ on the human's behalf.
 - 2026-12-26 — T003: tests failed first (no test_agent); then 53 unit and 13 Studio browser tests pass and ci.py quick passes. In Chromium a dirty draft raises beforeunload, Cancel stays, and the unsaved changes survive a visit to the Test Lab. Full ci.py test runs on the finished phase.
 - 2026-12-26 — T004: tests failed first (no StudioCountState); then 146 unit tests and the Studio and frame browser suites (51) pass. In Chromium the count shows on six pages, unsaved changes win over the read, and the console has no errors. ci.py quick passed on the second run: the first failed only in the backend voice test test_a_delegation_gets_a_quiet_handover, which passes alone 3 of 3 times; this branch changes no backend code.
 - 2026-12-26 — T005 done: keyboard journey in both themes; page compared with the images of #151 in both themes at 1440x900 and 1100x700. ci.py test exit 0 and ci.py check exit 0 on this code, secret scan clean. CodeQL timed out this session: no result for T003-T005
+- 2026-12-26 — scope reassessed before closing implement: issue #151, the approved spec, plan and tasks (59ac40b8) and the full diff agree; edits stay in the planned files, no new rule, setting, API or shared helper; no escalation
+- 2026-12-26 — implementation complete
+- 2026-12-26 — paused before converge pass 1: session time budget. Merged main (#193, Terraform; no application code), its delivery tests pass. Converge still needs a fresh ci.py test and ci.py check, and a CodeQL result for T003-T005
