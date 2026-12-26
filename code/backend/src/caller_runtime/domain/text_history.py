@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from pydantic import Field, model_validator
 
-from caller_runtime.domain.conversation import AwareTime, Digest, Identifier, Metadata
+from caller_runtime.domain.conversation import AwareTime, Digest, Identifier, Metadata, TurnOrder
 from caller_runtime.domain.shared_history import (
     ENTRY_LIMIT,
     HISTORY_LIMIT,
@@ -35,6 +35,12 @@ class TextConversation(Metadata):
     pending_destination: Identifier | None = Field(default=None, alias="pendingDestination")
     created_at: AwareTime = Field(alias="createdAt")
     updated_at: AwareTime = Field(alias="updatedAt")
+    saved_order: TurnOrder | None = Field(
+        default=None, alias="savedOrder", exclude_if=lambda v: v is None
+    )
+    goodbye_order: TurnOrder | None = Field(
+        default=None, alias="goodbyeOrder", exclude_if=lambda v: v is None
+    )
 
     @model_validator(mode="after")
     def bounded(self) -> Self:

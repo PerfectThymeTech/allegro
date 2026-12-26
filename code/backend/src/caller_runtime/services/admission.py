@@ -14,8 +14,10 @@ import math
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol, TypeVar
+from typing import Final, Protocol, Self, TypeVar
 from uuid import uuid4
+
+from pydantic import model_validator
 
 from caller_runtime.adapters.admission_repository import (
     OWNER_RETENTION,
@@ -33,6 +35,8 @@ from caller_runtime.domain.conversation import (
     CleanupEvidence,
     ClosingReason,
     ClosureReceipt,
+    Identifier,
+    Metadata,
     Mode,
     ResourceKind,
     StartPermit,
@@ -43,6 +47,7 @@ from caller_runtime.domain.conversation import (
     closing_deadline,
     utc,
 )
+from caller_runtime.domain.records import Origin, validate_linkage
 from caller_runtime.recovery import Released, candidates, release
 from caller_runtime.services.cleanup import CleanupReceiptVerifier
 
@@ -65,8 +70,22 @@ class SettlementObserver(Protocol):
     ) -> None: ...
 
 
+class RecordSource(Metadata):
+    """Trusted admission metadata, not part of the caller request or start permit."""
+
+    origin: Origin
+    run_id: Identifier | None = None
+    item_id: Identifier | None = None
+
+    @model_validator(mode="after")
+    def validate_source(self) -> Self:
+        validate_linkage(self.origin, self.run_id, self.item_id)
+        return self
+
+
 class TestAdmissionService:
     __test__ = False
+    record_source: Final = RecordSource(origin="console_test")
 
     def __init__(
         self,
@@ -124,7 +143,7 @@ class TestAdmissionService:
     def _heartbeat(self, current: AuthoritySnapshot, candidate: TestAuthority) -> TestAuthority:
         """Refresh this owner's heartbeat while it holds a slot, and prune the others."""
         high = candidate.utc_high_water
-        holders = {slot.owner_id for slot in current.authority.slots}
+        holders = current.slot_owner_ids
         owners = {
             owner: seen
             for owner, seen in candidate.owners.items()
@@ -187,22 +206,39 @@ class TestAdmissionService:
             raise AdmissionError(expired_code)
         return asyncio.get_running_loop().time() + remaining
 
-    def _document(self, current: AuthoritySnapshot) -> tuple[dict[str, Any], datetime]:
+    def _checked_now(self, current: AuthoritySnapshot) -> datetime:
         now = self._now()
-        authority = current.authority
-        if authority.utc_high_water > now + timedelta(seconds=self._skew):
+        if current.high_water > now + timedelta(seconds=self._skew):
             raise AdmissionError("clock_unavailable")
-        document = authority.model_dump(mode="json", by_alias=True)
-        document["utcHighWater"] = max(now, authority.utc_high_water).isoformat()
-        return document, now
+        return now
+
+    def _candidate(
+        self, current: AuthoritySnapshot, authority: TestAuthority | None = None
+    ) -> tuple[TestAuthority, datetime]:
+        now = self._checked_now(current)
+        # The view owns its mutable collections. Validate the complete document
+        # once in the repository, after the slot change and heartbeat are applied.
+        authority = authority if authority is not None else current.authority
+        if now > current.high_water:
+            authority = authority.model_copy(update={"utc_high_water": now})
+        return authority, now
 
     @staticmethod
-    def _owned(current: AuthoritySnapshot, session_id: str, owner_id: str, epoch: int) -> TestSlot:
-        for slot in current.authority.slots:
+    def _owned_authority(
+        authority: TestAuthority, session_id: str, owner_id: str, epoch: int
+    ) -> TestSlot:
+        for slot in authority.slots:
             if slot.session_id == session_id:
                 if slot.owner_id != owner_id or slot.owner_epoch != epoch:
                     break
                 return slot
+        raise AdmissionError("stale_owner")
+
+    @staticmethod
+    def _owned(current: AuthoritySnapshot, session_id: str, owner_id: str, epoch: int) -> TestSlot:
+        slot = current.slot(session_id)
+        if slot is not None and slot.owner_id == owner_id and slot.owner_epoch == epoch:
+            return slot
         raise AdmissionError("stale_owner")
 
     def _track(self, slot: TestSlot, revision: RevisionSnapshot) -> TestSlot:
@@ -250,7 +286,7 @@ class TestAdmissionService:
         ):
             raise AdmissionError("permit_expired")
 
-    async def reserve(self, permit: StartPermit) -> TestSlot:
+    async def reserve(self, permit: StartPermit, *, text_id: str | None = None) -> TestSlot:
         boundary = min(
             permit.admission_deadline_utc,
             permit.auth_expires_at,
@@ -261,9 +297,8 @@ class TestAdmissionService:
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
-                document, now = self._document(current)
+                authority, now = self._candidate(current)
                 self._permit_current(permit, now)
-                authority = current.authority
                 self._prune(authority)
                 if permit.nonce_digest in authority.consumed_nonces:
                     raise AdmissionError("permit_replayed")
@@ -273,16 +308,14 @@ class TestAdmissionService:
                 except ValueError, PermissionError:
                     raise AdmissionError("configuration_unavailable") from None
                 nonces = {
-                    digest: expiry.isoformat()
+                    digest: expiry
                     for digest, expiry in authority.consumed_nonces.items()
                     if expiry > now
                 }
                 if len(nonces) >= 100:
                     raise AdmissionError("capacity_unavailable")
-                nonces[permit.nonce_digest] = datetime.fromtimestamp(
-                    permit.expires_epoch, UTC
-                ).isoformat()
-                document["consumedNonces"] = nonces
+                nonces[permit.nonce_digest] = datetime.fromtimestamp(permit.expires_epoch, UTC)
+                candidate = authority.model_copy(update={"consumed_nonces": nonces})
                 denial = (
                     "manager_busy"
                     if any(slot.actor_key == permit.actor_key for slot in authority.slots)
@@ -297,6 +330,7 @@ class TestAdmissionService:
                     idle = int(revision.conversation_settings().get("idleTimeoutSeconds", 120))
                     slot = TestSlot(
                         sessionId=desired_id,
+                        textOrder=authority.next_order(text_id, now) if text_id else None,
                         actorKey=permit.actor_key,
                         requestId=permit.request_id,
                         mode=permit.mode,
@@ -314,8 +348,7 @@ class TestAdmissionService:
                         activeAgentId=welcome,
                         activeCommunityId=None,
                     )
-                    document["slots"].append(slot.model_dump(mode="json", by_alias=True))
-                candidate = TestAuthority.model_validate_json(encoded(document))
+                    candidate.slots.append(slot)
                 try:
                     await self._replace(current, candidate, deadline=deadline)
                 except AuthorityConflict:
@@ -342,7 +375,8 @@ class TestAdmissionService:
     def _business(
         self, slot: TestSlot, now: datetime, work: WorkBudget | None, *, media: bool = False
     ) -> None:
-        if slot.terminal_fence or self._terminal.get(slot.session_id, asyncio.Event()).is_set():
+        terminal = self._terminal.get(slot.session_id)
+        if slot.terminal_fence or (terminal is not None and terminal.is_set()):
             raise AdmissionError("terminal")
         checked = now + timedelta(seconds=self._skew)
         closing = slot.closing if slot.phase == "closing" else None
@@ -384,18 +418,13 @@ class TestAdmissionService:
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
-                slot = self._owned(current, session_id, self.owner_id, epoch)
-                document, now = self._document(current)
+                authority = current.authority
+                slot = self._owned_authority(authority, session_id, self.owner_id, epoch)
+                candidate, now = self._candidate(current, authority)
                 candidate_slot = transform(slot, now)
                 if candidate_slot == slot:
                     return slot
-                document["slots"] = [
-                    candidate_slot.model_dump(mode="json", by_alias=True)
-                    if entry["sessionId"] == session_id
-                    else entry
-                    for entry in document["slots"]
-                ]
-                candidate = TestAuthority.model_validate_json(encoded(document))
+                candidate.slots[candidate.slots.index(slot)] = candidate_slot
                 try:
                     written = await self._replace(current, candidate, deadline=deadline)
                 except AuthorityConflict:
@@ -461,22 +490,21 @@ class TestAdmissionService:
                 provenanceRef=provenance,
                 recordedAt=now,
             )
-            document = slot.model_dump(mode="json", by_alias=True)
-            document["resources"][kind].update(
-                attempted=intent.number, attempt=intent.model_dump(mode="json", by_alias=True)
+            resources = slot.resources.copy()
+            resources[kind] = progress.model_copy(
+                update={"attempted": intent.number, "attempt": intent}
             )
-            document["attemptedThrough"] = intent.number
-            document["liveEverAttempted"] = slot.live_ever_attempted or kind == "live"
-            unresolved = [
-                value["attempted"]
-                for value in document["resources"].values()
-                if value["attempted"] > value["settled"]
-            ]
-            document["settledThrough"] = min(unresolved) - 1
-            if kind == "live":
-                # A new Live attempt invalidates any earlier closure receipt.
-                document["closureReceipt"] = None
-            return TestSlot.model_validate_json(encoded(document))
+            first = min(p.attempted for p in resources.values() if p.attempted > p.settled)
+            return slot.model_copy(
+                update={
+                    "resources": resources,
+                    "attempted_through": intent.number,
+                    "settled_through": first - 1,
+                    "live_ever_attempted": slot.live_ever_attempted or kind == "live",
+                    # A new Live attempt invalidates any earlier closure receipt.
+                    "closure_receipt": None if kind == "live" else slot.closure_receipt,
+                }
+            )
 
         async with self._locks[session_id]:
             result = await self._change(session_id, owner_epoch, deadline, mutate)
@@ -487,6 +515,15 @@ class TestAdmissionService:
             if intent is None or intent.attempt_id != attempt_id:
                 raise AdmissionError("authority_unavailable")
             return intent
+
+    @staticmethod
+    def _restart_idle(slot: TestSlot, now: datetime) -> TestSlot:
+        return slot.model_copy(
+            update={
+                "last_user_at": now,
+                "idle_expires_at": min(now + timedelta(seconds=slot.idle_seconds), slot.expires_at),
+            }
+        )
 
     async def user_activity(
         self, session_id: str, owner_epoch: int, *, generation: int, mode: Mode
@@ -501,14 +538,7 @@ class TestAdmissionService:
                 raise AdmissionError("mode_mismatch")
             if slot.generation != generation:
                 raise AdmissionError("stale_generation")
-            document = slot.model_dump(mode="json", by_alias=True)
-            document.update(
-                lastUserAt=now.isoformat(),
-                idleExpiresAt=min(
-                    now + timedelta(seconds=slot.idle_seconds), slot.expires_at
-                ).isoformat(),
-            )
-            return TestSlot.model_validate_json(encoded(document))
+            return self._restart_idle(slot, now)
 
         return await self._change(session_id, owner_epoch, deadline, mutate)
 
@@ -530,14 +560,7 @@ class TestAdmissionService:
                 raise AdmissionError("mode_mismatch")
             if slot.generation != generation:
                 raise AdmissionError("stale_generation")
-            document = slot.model_dump(mode="json", by_alias=True)
-            document.update(
-                lastUserAt=now.isoformat(),
-                idleExpiresAt=min(
-                    now + timedelta(seconds=slot.idle_seconds), slot.expires_at
-                ).isoformat(),
-            )
-            return TestSlot.model_validate_json(encoded(document))
+            return self._restart_idle(slot, now)
 
         return await self._change(session_id, owner_epoch, deadline, mutate)
 
@@ -558,7 +581,8 @@ class TestAdmissionService:
         deadline = min(self._deadline(), asyncio.get_running_loop().time() + 2)
 
         def mutate(slot: TestSlot, now: datetime) -> TestSlot:
-            if slot.terminal_fence or self._terminal.get(session_id, asyncio.Event()).is_set():
+            terminal = self._terminal.get(session_id)
+            if slot.terminal_fence or (terminal is not None and terminal.is_set()):
                 raise AdmissionError("terminal")
             if slot.phase != "active":
                 raise AdmissionError("session_not_active")
@@ -615,14 +639,14 @@ class TestAdmissionService:
             speech = slot.mode == "speech"
             if not speech and slot.generation >= 2**32 - 1:
                 raise AdmissionError("generation_exhausted")
-            document = slot.model_dump(mode="json", by_alias=True)
-            document.update(
-                activeAgentId=target_agent_id,
-                activeCommunityId=target_community_id,
-                agentEpoch=slot.agent_epoch + 1,
-                generation=slot.generation if speech else slot.generation + 1,
+            return slot.model_copy(
+                update={
+                    "active_agent_id": target_agent_id,
+                    "active_community_id": target_community_id,
+                    "agent_epoch": slot.agent_epoch + 1,
+                    "generation": slot.generation if speech else slot.generation + 1,
+                }
             )
-            return TestSlot.model_validate_json(encoded(document))
 
         async with self._locks[session_id]:
             return await self._change(session_id, owner_epoch, deadline, mutate)
@@ -674,7 +698,7 @@ class TestAdmissionService:
                 except AuthorityUnavailable:
                     raise AdmissionError("authority_unavailable") from None
                 slot = self._owned(current, session_id, self.owner_id, intent.owner_epoch)
-                _, now = self._document(current)
+                now = self._checked_now(current)
                 self._business(slot, now, work)
                 progress = slot.resources[intent.kind]
                 if (
@@ -699,9 +723,7 @@ class TestAdmissionService:
             self._business(slot, now, None, media=slot.ready_at is not None)
             if slot.ready_at is not None:
                 return slot
-            document = slot.model_dump(mode="json", by_alias=True)
-            document.update(phase="active", readyAt=now.isoformat())
-            return TestSlot.model_validate_json(encoded(document))
+            return slot.model_copy(update={"phase": "active", "ready_at": now})
 
         async with self._locks[session_id]:
             return await self._change(session_id, owner_epoch, deadline, mutate)
@@ -763,24 +785,26 @@ class TestAdmissionService:
                 raise AdmissionError("closure_evidence_required")
             if unconfirmed and not slot.terminal_fence:
                 raise AdmissionError("terminal_fence_required")
-            document = slot.model_dump(mode="json", by_alias=True)
-            document["resources"][intent.kind].update(
-                settled=intent.number, settlementRef=settlement_ref
+            resources = slot.resources.copy()
+            resources[intent.kind] = progress.model_copy(
+                update={"settled": intent.number, "settlement_ref": settlement_ref}
             )
-            unresolved = [
-                value["attempted"]
-                for value in document["resources"].values()
-                if value["attempted"] > value["settled"]
-            ]
-            document["settledThrough"] = (
-                min(unresolved) - 1 if unresolved else slot.attempted_through
+            first = min(
+                (p.attempted for p in resources.values() if p.attempted > p.settled),
+                default=slot.attempted_through + 1,
             )
-            if closure is not None:
-                if closure.observed_at > now + timedelta(seconds=self._skew):
-                    raise AdmissionError("invalid_cleanup_evidence")
-                document["closureReceipt"] = closure.model_dump(mode="json", by_alias=True)
-                document["closedThroughGeneration"] = closure.generation
-            return TestSlot.model_validate_json(encoded(document))
+            if closure is not None and closure.observed_at > now + timedelta(seconds=self._skew):
+                raise AdmissionError("invalid_cleanup_evidence")
+            return slot.model_copy(
+                update={
+                    "resources": resources,
+                    "settled_through": first - 1,
+                    "closure_receipt": closure or slot.closure_receipt,
+                    "closed_through_generation": (
+                        closure.generation if closure else slot.closed_through_generation
+                    ),
+                }
+            )
 
         async with self._locks[intent.session_id]:
             return await self._change(intent.session_id, intent.owner_epoch, deadline, mutate)
@@ -810,6 +834,17 @@ class TestAdmissionService:
         except Exception:
             return False
 
+    @staticmethod
+    def _fenced(slot: TestSlot, now: datetime) -> TestSlot:
+        return slot.model_copy(
+            update={
+                "phase": "ending",
+                "terminal_fence": True,
+                "fenced_at": now,
+                "generation": min(slot.generation + 1, 2**32 - 1),
+            }
+        )
+
     async def fence_for_cleanup(self, session_id: str, owner_epoch: int) -> TestSlot:
         if self._cleanup_verifier is None:
             raise AdmissionError("cleanup_authority_required")
@@ -821,44 +856,20 @@ class TestAdmissionService:
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
-                slot = next(
-                    (entry for entry in current.authority.slots if entry.session_id == session_id),
-                    None,
-                )
+                slot = current.slot(session_id)
                 if slot is None or slot.owner_epoch != owner_epoch:
                     raise AdmissionError("stale_owner")
                 if slot.terminal_fence:
                     return slot
-                document, now = self._document(current)
-                updated = slot.model_dump(mode="json", by_alias=True)
-                updated.update(
-                    phase="ending",
-                    terminalFence=True,
-                    fencedAt=now.isoformat(),
-                    generation=min(slot.generation + 1, 2**32 - 1),
-                )
-                document["slots"] = [
-                    updated if entry["sessionId"] == session_id else entry
-                    for entry in document["slots"]
-                ]
+                candidate, now = self._candidate(current)
+                candidate.slots[candidate.slots.index(slot)] = self._fenced(slot, now)
                 try:
-                    await self._replace(
-                        current,
-                        TestAuthority.model_validate_json(encoded(document)),
-                        deadline=deadline,
-                    )
+                    await self._replace(current, candidate, deadline=deadline)
                 except AuthorityConflict:
                     continue
                 except AuthorityUnavailable:
                     observed = await self.repository.read(deadline=deadline)
-                    fenced = next(
-                        (
-                            entry
-                            for entry in observed.authority.slots
-                            if entry.session_id == session_id
-                        ),
-                        None,
-                    )
+                    fenced = observed.slot(session_id)
                     if (
                         fenced is None
                         or fenced.owner_epoch != owner_epoch
@@ -867,10 +878,7 @@ class TestAdmissionService:
                         raise
                     return fenced
                 observed = await self.repository.read(deadline=deadline)
-                fenced = next(
-                    (entry for entry in observed.authority.slots if entry.session_id == session_id),
-                    None,
-                )
+                fenced = observed.slot(session_id)
                 if fenced is None or fenced.owner_epoch != owner_epoch or not fenced.terminal_fence:
                     raise AdmissionError("authority_unavailable")
                 return fenced
@@ -883,8 +891,9 @@ class TestAdmissionService:
         if session_id not in self._locks:
             try:
                 observed = await self.repository.read(deadline=deadline)
-                self._prune(observed.authority)
-                if all(slot.session_id != session_id for slot in observed.authority.slots):
+                authority = observed.authority
+                self._prune(authority)
+                if all(slot.session_id != session_id for slot in authority.slots):
                     return True
             except AuthorityUnavailable:
                 return False
@@ -896,13 +905,9 @@ class TestAdmissionService:
             async with lock:
                 for _attempt in range(4):
                     current = await self.repository.read(deadline=deadline)
-                    document, now = self._document(current)
+                    candidate, now = self._candidate(current)
                     slot = next(
-                        (
-                            entry
-                            for entry in current.authority.slots
-                            if entry.session_id == session_id
-                        ),
+                        (entry for entry in candidate.slots if entry.session_id == session_id),
                         None,
                     )
                     if slot is None:
@@ -913,44 +918,29 @@ class TestAdmissionService:
                     if not await self._verified_cleanup(slot, evidence, now, deadline):
                         return False
                     if slot.cleanup_evidence != evidence:
-                        updated = slot.model_dump(mode="json", by_alias=True)
-                        updated.update(
-                            phase="cleanup_pending",
-                            terminalFence=True,
-                            cleanupEvidence=evidence.model_dump(mode="json", by_alias=True),
+                        candidate.slots[candidate.slots.index(slot)] = slot.model_copy(
+                            update={
+                                "phase": "cleanup_pending",
+                                "terminal_fence": True,
+                                "cleanup_evidence": evidence,
+                            }
                         )
-                        document["slots"] = [
-                            updated if entry["sessionId"] == session_id else entry
-                            for entry in document["slots"]
-                        ]
-                        candidate = TestAuthority.model_validate_json(encoded(document))
                         try:
                             await self._replace(current, candidate, deadline=deadline)
                         except AuthorityConflict:
                             continue
                         except AuthorityUnavailable:
                             observed = await self.repository.read(deadline=deadline)
-                            persisted = next(
-                                (
-                                    entry
-                                    for entry in observed.authority.slots
-                                    if entry.session_id == session_id
-                                ),
-                                None,
-                            )
+                            persisted = observed.slot(session_id)
                             if persisted is None:
                                 self._forget(session_id)
                                 return True
                             if persisted.cleanup_evidence != evidence:
                                 return False
                         current = await self.repository.read(deadline=deadline)
-                        document, now = self._document(current)
+                        candidate, now = self._candidate(current)
                         slot = next(
-                            (
-                                entry
-                                for entry in current.authority.slots
-                                if entry.session_id == session_id
-                            ),
+                            (entry for entry in candidate.slots if entry.session_id == session_id),
                             None,
                         )
                         if slot is None:
@@ -960,27 +950,19 @@ class TestAdmissionService:
                             slot, evidence, now
                         ):
                             return False
-                    document["slots"] = [
-                        entry for entry in document["slots"] if entry["sessionId"] != session_id
-                    ]
+                    candidate.slots.remove(slot)
                     try:
-                        await self._replace(
-                            current,
-                            TestAuthority.model_validate_json(encoded(document)),
-                            deadline=deadline,
-                        )
+                        await self._replace(current, candidate, deadline=deadline)
                     except AuthorityConflict:
                         continue
                     except AuthorityUnavailable:
                         observed = await self.repository.read(deadline=deadline)
-                        if any(
-                            entry.session_id == session_id for entry in observed.authority.slots
-                        ):
+                        if observed.slot(session_id) is not None:
                             return False
                         self._forget(session_id)
                         return True
                     observed = await self.repository.read(deadline=deadline)
-                    if any(entry.session_id == session_id for entry in observed.authority.slots):
+                    if observed.slot(session_id) is not None:
                         return False
                     self._forget(session_id)
                     return True
@@ -1015,7 +997,7 @@ class TestAdmissionService:
                 )
             )
             slot = self._owned(current, session_id, self.owner_id, owner_epoch)
-            _, now = self._document(current)
+            now = self._checked_now(current)
             self._business(slot, now, work)
             if slot.generation != generation:
                 raise AdmissionError("stale_generation")
@@ -1029,7 +1011,7 @@ class TestAdmissionService:
         try:
             current = await self._media_snapshot()
             slot = self._owned(current, session_id, self.owner_id, owner_epoch)
-            _, now = self._document(current)
+            now = self._checked_now(current)
             self._business(slot, now, None, media=True)
             if slot.generation != generation:
                 raise AdmissionError("stale_generation")
@@ -1057,7 +1039,7 @@ class TestAdmissionService:
                 deadline = min(self._deadline(), started + WATCH_CHECK_SECONDS)
                 current = await self.repository.read(deadline=deadline)
                 slot = self._owned(current, session_id, self.owner_id, owner_epoch)
-                _, now = self._document(current)
+                now = self._checked_now(current)
                 self._business(slot, now, None, media=slot.ready_at is not None)
                 try:
                     async with asyncio.timeout_at(deadline):
@@ -1094,18 +1076,11 @@ class TestAdmissionService:
         try:
             for _attempt in range(4):
                 current = await self.repository.read(deadline=deadline)
-                authority = current.authority
-                if self.owner_id not in authority.owners and not any(
-                    slot.owner_id == self.owner_id for slot in authority.slots
-                ):
+                if self.owner_id not in current.known_owner_ids:
                     return False
-                document, _now = self._document(current)
+                candidate, _now = self._candidate(current)
                 try:
-                    await self._replace(
-                        current,
-                        TestAuthority.model_validate_json(encoded(document)),
-                        deadline=deadline,
-                    )
+                    await self._replace(current, candidate, deadline=deadline)
                 except AuthorityConflict:
                     continue
                 return True
@@ -1118,7 +1093,7 @@ class TestAdmissionService:
         deadline = self._deadline()
         try:
             current = await self.repository.read(deadline=deadline)
-            _document, now = self._document(current)
+            now = self._checked_now(current)
             chosen = candidates(current.authority, now, alive=self.owner_id, ended=self._ended)
             if not chosen:
                 return []
@@ -1141,14 +1116,7 @@ class TestAdmissionService:
         def mutate(slot: TestSlot, now: datetime) -> TestSlot:
             if slot.terminal_fence:
                 return slot
-            document = slot.model_dump(mode="json", by_alias=True)
-            document.update(
-                phase="ending",
-                terminalFence=True,
-                fencedAt=now.isoformat(),
-                generation=min(slot.generation + 1, 2**32 - 1),
-            )
-            return TestSlot.model_validate_json(encoded(document))
+            return self._fenced(slot, now)
 
         async with self._locks[session_id]:
             return await self._change(session_id, owner_epoch, deadline, mutate)

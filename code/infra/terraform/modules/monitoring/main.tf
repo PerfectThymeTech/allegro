@@ -149,3 +149,39 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "this" {
     action_groups = [azurerm_monitor_action_group.this.id]
   }
 }
+
+moved {
+  from = azurerm_monitor_scheduled_query_rules_alert_v2.this["record-drops"]
+  to   = azurerm_monitor_scheduled_query_rules_alert_v2.records[0]
+}
+
+resource "azurerm_monitor_scheduled_query_rules_alert_v2" "records" {
+  count = var.records_enabled ? 1 : 0
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  name                  = "alert-record-drops"
+  resource_group_name   = var.resource_group_name
+  location              = var.location
+  scopes                = [azurerm_log_analytics_workspace.this.id]
+  description           = local.alert_description
+  severity              = 2
+  evaluation_frequency  = "PT5M"
+  window_duration       = "PT15M"
+  skip_query_validation = true
+  tags                  = var.tags
+
+  criteria {
+    query                   = "ContainerAppConsoleLogs_CL | extend entry = parse_json(Log_s) | where tostring(entry['service']) == 'caller-runtime' and tostring(entry['event']) == 'conversation_record.write' and tostring(entry['reason_code']) == 'dropped' | summarize by bin(TimeGenerated, 5m) | summarize Count = count()"
+    time_aggregation_method = "Total"
+    metric_measure_column   = "Count"
+    operator                = "GreaterThan"
+    threshold               = 1
+  }
+
+  action {
+    action_groups = [azurerm_monitor_action_group.this.id]
+  }
+}
