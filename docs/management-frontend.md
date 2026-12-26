@@ -204,15 +204,17 @@ server accepts none. The draft's card replaces the revision card and shows:
 - Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
   result for the middle three and says so. Publishing stays in **Review and publish**.
 - The changes, the lines of the selected change, and what was done to the draft and when.
-- A notice when live moved on, when another draft changes the same items, or
-  when that check failed.
+  An item that another draft also changes says so in its row, without a name.
+- A notice when live moved on, or when the check for other drafts failed.
 
 Discarding asks for confirmation and uses the version that was read before the
 changes on screen. If the draft or live changed since then, nothing is discarded
 and the card shows the draft as it is now. Save or reload unsaved edits on the
-editing pages first. When the draft was published or discarded elsewhere, the card
-says which and offers the live revision. **Refresh** reads the draft again; the page
-doesn't poll. If drafts can't be read, the revision list still works.
+editing pages first. After you discard the whole draft or its last change, the live
+revision is selected and its card says that the draft was discarded. When the draft
+was published or discarded elsewhere, the card says which and offers the live
+revision. **Refresh** reads the draft again; the page doesn't poll. If drafts can't
+be read, the revision list still works.
 
 An earlier revision's card has **Load into my draft**. It puts that revision's content
 into your draft and opens the draft; live stays unchanged. If you have a draft, the page

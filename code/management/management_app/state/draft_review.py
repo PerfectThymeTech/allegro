@@ -53,6 +53,8 @@ class DraftReviewState(rx.State):
     more: bool = False
     ended: str = ""
     status: str = ""
+    # The live revision that was selected because the user discarded their whole draft.
+    discarded: str = ""
     loading: bool = False
     detail_error: str = ""
     history_error: str = ""
@@ -150,13 +152,16 @@ class DraftReviewState(rx.State):
                 f"Live moved on. This draft is based on R{body['base']} and live is now "
                 f"{self.live}. The changes below compare with {self.live}."
             )
-        shared = ", ".join(row["title"] for row in body["changes"] if row["overlap"])
-        if shared:
-            other = "A colleague's draft" if self.own else "Another draft"
-            self.overlap = f"{other} also changes: {shared}."
-        elif body["overlapUnavailable"]:
+        if body["overlapUnavailable"]:
             self.overlap = "Couldn't check whether another draft changes the same items."
-        self._changes = body["changes"]
+        # The other draft of a colleague's item may be the user's own.
+        other = "A colleague's draft" if self.own else "Another draft"
+        self._changes = [
+            row | {"summary": f"{row['summary']} · {other} also changes this"}
+            if row["overlap"]
+            else row
+            for row in body["changes"]
+        ]
         self.changes = [
             {key: value for key, value in row.items() if key != "lines"} for row in self._changes
         ]
@@ -167,7 +172,7 @@ class DraftReviewState(rx.State):
     @rx.event
     async def load(self) -> AsyncIterator[None]:
         """List the drafts when the page opens. The live revision stays selected."""
-        self.selected = self.status = self.detail_error = self.refusal = ""
+        self.selected = self.status = self.detail_error = self.refusal = self.discarded = ""
         self.asking, self._pending = False, {}
         self._clear()
         yield
@@ -177,7 +182,7 @@ class DraftReviewState(rx.State):
         releases = await self.get_state(ReleasesState)
         releases.selected, releases.comparing = "", False
         self.selected, self.own = draft_id, own
-        self.status = self.detail_error = self.refusal = ""
+        self.status = self.detail_error = self.refusal = self.discarded = ""
         self._clear()
 
     @rx.event
@@ -249,6 +254,7 @@ class DraftReviewState(rx.State):
             return
         self.busy, self.status = True, ""
         yield
+        done = False
         try:
             _drafts, services = await self._host()
             session = self.router.session
@@ -259,7 +265,8 @@ class DraftReviewState(rx.State):
                 path="/draft/v1",
                 graph=self._view | {"action": "discard", "target": target, "confirm": target},
             )
-            if response.status_code == 200:
+            done = response.status_code == 200
+            if done:
                 status = "Draft discarded." if target == "all" else "Change discarded."
             elif response.status_code == 409:
                 status = "The draft or live changed. Nothing was discarded. Check the changes."
@@ -272,6 +279,13 @@ class DraftReviewState(rx.State):
         await self._read_rows()
         await self._read()
         self.status, self.busy = "" if self.ended else status, False
+        # Discarding the last change ends the draft too.
+        if done and (target == "all" or self.ended == ENDED["discarded"]):
+            await self._read_revisions()
+            await self._select("", own=False)
+            releases = await self.get_state(ReleasesState)
+            self.discarded = releases.revisions[0]["id"]
+            yield releases.select(self.discarded)
         yield DraftState.refresh
         if not self.changes:
             # The button that opened the confirmation is gone.

@@ -114,7 +114,11 @@ def _changes() -> rx.Component:
             cast(Any, DraftReviewState.changes).length() > 0,
             rx.fragment(
                 section_label(f"Changes against live {DraftReviewState.live}"),
-                row_group("Draft changes", rx.foreach(DraftReviewState.changes, _change)),
+                rx.el.div(
+                    row_group("Draft changes", rx.foreach(DraftReviewState.changes, _change)),
+                    # Wrap a row's details, so that a marked item stays readable when narrow.
+                    style={"& button > span > span": {"white_space": "normal"}},
+                ),
                 section_label("Lines"),
                 line_comparison("Draft lines", DraftReviewState.lines),
                 rx.cond(
@@ -230,14 +234,24 @@ def load_button() -> rx.Component:
     )
 
 
-def load_result() -> rx.Component:
+def revision_result() -> rx.Component:
+    """On a revision's card: why it wasn't loaded, or that the user's draft was discarded."""
     return cast(
         rx.Component,
         rx.el.p(
             rx.cond(
                 DraftReviewState.refused == ReleasesState.selected, DraftReviewState.refusal, ""
             ),
+            rx.cond(
+                (DraftReviewState.discarded != "")
+                & (DraftReviewState.discarded == ReleasesState.selected),
+                "Draft discarded.",
+                "",
+            ),
+            # The draft's card has the same id: only one of the two cards is on the page.
+            id=STATUS,
             role="status",
+            tab_index=-1,
             margin="0",
             overflow_wrap="anywhere",
             style={"&:not(:empty)": {"margin_bottom": var("sp-14")}},

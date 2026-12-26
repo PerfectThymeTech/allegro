@@ -67,7 +67,9 @@ def test_keyboard_journey_through_draft_review(browser: Browser, review_host, th
         # Read each change, then discard one.
         press(page, drafts.first)
         expect(changes).to_have_count(2)
-        expect(card).to_contain_text("A colleague's draft also changes: ")
+        shared = "A colleague's draft also changes this"
+        expect(changes.filter(has_text=shared)).to_have_count(1)
+        expect(changes.filter(has_text="rules")).not_to_contain_text(shared)
         press(page, changes.filter(has_text="rules"))
         expect(lines).to_contain_text(f"Synthetic {theme} rules")
         check_page(page)
@@ -121,10 +123,16 @@ def test_keyboard_journey_through_draft_review(browser: Browser, review_host, th
         expect(card).to_have_count(0)
         expect(rows(page).first).to_have_attribute("aria-pressed", "true")
 
-        peer.reload(wait_until="networkidle")
-        peer.get_by_role("button", name="Discard whole draft").click()
-        peer.get_by_role("button", name="Confirm discard").click()
-        expect(peer.get_by_test_id("saved-changes")).to_have_count(0)
+        # Discarding the whole draft goes straight to the live revision.
+        peer.goto(review_host["ui"] + "/releases", wait_until="networkidle")
+        press(peer, peer.get_by_role("list", name="Drafts", exact=True).get_by_role("button").first)
+        press(peer, peer.get_by_role("button", name="Discard whole draft", exact=True))
+        press(peer, peer.get_by_role("button", name="Confirm discard", exact=True))
+        expect(rows(peer).first).to_have_attribute("aria-pressed", "true")
+        expect(peer.locator("#draft-review-status")).to_have_text("Draft discarded.")
+        expect(peer.locator("#draft-review-status")).to_be_focused()
+        expect(peer.get_by_role("list", name="Drafts", exact=True)).to_have_count(0)
+        expect(peer.get_by_role("button", name="Show live revision")).to_have_count(0)
     finally:
         context.close()
         other.close()

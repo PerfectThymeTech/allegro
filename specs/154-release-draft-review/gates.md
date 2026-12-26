@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -118,3 +118,11 @@ on the human's behalf.
 - 2026-12-26 — converge pass 1 checks (local): ci.py check exit 0 and verify_docs.py passed (470 documents, 130 diagrams) at 43355186; 3395 management tests outside the browser suite passed at a295022, which differs only in this ledger. The full browser suite was stopped unfinished after about 14 minutes, so it counts as unavailable; the 12 journey, Releases and draft browser tests passed for T007. A first ci.py check run failed only because the tree changed while it ran; the rerun passed
 - 2026-12-26 — T003 reopened for the two gaps. Repair: first a failing state test each, then select live after the author's own whole-draft discard (a draft that ended elsewhere keeps its message) and mark the shared item. The next full pass needs the complete browser suite, run alone
 - 2026-12-26 — paused in converge after pass 1: T003 repairs wait for a fresh session
+- 2026-12-26 — resumed: T003, the two gaps of converge pass 1 (comment 8091028713)
+- 2026-12-26 — scope reassessed on resume: issue, approved design at f178002 and full diff against main compared; no design drift, scope unchanged. Both repairs are inside US1/AC4 and FR-008. The history is complete again (fetch --unshallow), main has not moved
+- 2026-12-26 — implement session: T003-T003 (Phase 2: US1, review my draft)
+- 2026-12-26 — T003 repair 1 (US1/AC4): test_discarding_the_whole_draft_or_its_last_change_selects_live failed first in both cases (selected '' instead of the live revision), then passed. Discarding the whole draft, or its last change, now selects the live revision; its card says 'Draft discarded.' and takes the focus, without a button. A draft that ended elsewhere keeps its message and button
+- 2026-12-26 — T003 repair 2 (FR-008): test_an_item_that_another_draft_changes_says_so_and_names_nobody failed first (summary 'Changed' without a mark), then passed. The item's row says that another draft also changes it; the notice at the top is left only for a failed check
+- 2026-12-26 — T003 done again: 27 state tests and 12 browser tests (journey in both themes, Releases, drafts) pass; marker and discarded message also looked at in screenshots at 1280 and 320 px
+- 2026-12-26 — scope reassessed on the final diff: only draft_review.py, draft_card.py, releases.py, their tests and the two guides changed; no design change
+- 2026-12-26 — implementation complete

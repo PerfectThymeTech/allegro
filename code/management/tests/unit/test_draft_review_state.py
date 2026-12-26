@@ -217,6 +217,24 @@ def test_a_stale_discard_changes_nothing_and_shows_the_current_draft(review):
     assert len(review.state.changes) == 2
 
 
+@pytest.mark.parametrize("target", ["all", "agents:one"])
+def test_discarding_the_whole_draft_or_its_last_change_selects_live(review, target):
+    review.open("agents:one")
+    published = [LIVE | {"id": "revision-new", "number": 4}, LIVE | {"live": False}, EARLIER]
+    review.answers |= {
+        DETAIL: {"state": "discarded"},
+        "/draft/v1/drafts": {"drafts": []},
+        "/v2/revisions": {"revisions": published, "next": None},
+    }
+    review.discard(target)
+    # A colleague may have published since the list was read.
+    assert review.releases.selected == "revision-new"
+    assert review.releases.revision["number"] == 4
+    assert review.state.selected == review.state.ended == ""
+    # The live revision's card says it, and no other card does.
+    assert review.state.discarded == "revision-new" and review.state.status == ""
+
+
 def test_unsaved_edits_stop_a_discard(review):
     review.open("agents:one")
     for editor in (review.studio, review.settings):
@@ -251,14 +269,19 @@ def test_a_colleagues_draft_is_read_without_any_action(review):
     assert review.commands == []
 
 
-def test_the_overlap_notice_on_a_colleagues_draft_names_nobody(review):
-    open_theirs(review, "agents:one")
-    review.answers[f"/draft/v1/drafts/{THEIRS['id']}"]["changes"] = [
-        change("agents:one", overlap=True)
+def test_an_item_that_another_draft_changes_says_so_and_names_nobody(review):
+    both = [change("agents:one"), change("agents:two", overlap=True)]
+    review.open(changes=both)
+    assert [row["summary"] for row in review.state.changes] == [
+        "Changed",
+        "Changed · A colleague's draft also changes this",
     ]
-    asyncio.run(drain(review.state.refresh()))
+    assert review.state.overlap == ""
+    open_theirs(review, changes=both)
     # The other draft may be the reader's own.
-    assert review.state.overlap == "Another draft also changes: agents:one."
+    assert review.state.changes[1]["summary"] == "Changed · Another draft also changes this"
+    open_theirs(review, "agents:one", overlapUnavailable=True)
+    assert "Couldn't check" in review.state.overlap
 
 
 def test_a_draft_without_a_recorded_name_says_so(review):

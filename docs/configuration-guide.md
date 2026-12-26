@@ -660,6 +660,8 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
 4. To read the whole draft against live, open **Releases** and select **My
    draft** above the revisions. Select a change to see its lines. **Discard
    this change** and **Discard whole draft** ask first and never change live.
+   After the whole draft is gone, the live revision is selected. An item that
+   another editor's draft also changes says so.
    Other editors' drafts follow yours, read-only and with their author.
    See [Draft review](management-frontend.md#draft-review).
 5. To go back to an earlier revision, select it on **Releases** and choose

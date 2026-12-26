@@ -257,11 +257,11 @@ def releases_content(*, personal: bool = False) -> rx.Component:
     details = rx.cond(ReleasesState.comparing, _comparison(), _detail())
     if personal:
         # Only the disposable editor host has drafts; other hosts must not load their state.
-        from management_app.components.draft_card import draft_card, load_button, load_result
+        from management_app.components.draft_card import draft_card, load_button, revision_result
         from management_app.components.draft_rows import draft_open, draft_rows
 
         drafts = (draft_rows(),)
-        revision = _detail(load_result(), action=load_button())
+        revision = _detail(revision_result(), action=load_button())
         details = rx.cond(
             draft_open(), draft_card(), rx.cond(ReleasesState.comparing, _comparison(), revision)
         )
