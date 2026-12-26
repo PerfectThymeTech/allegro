@@ -4,7 +4,7 @@ issue: 164
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-26 — clarify round 1: 4 answered, 0 deferred
 - 2026-12-26 — agent decision Q5 (saved removal): removing and adding again leads back to the same draft in the same browser session, also after a save; in a later session it is a new handover with the same effect — remembering it longer would need new storage
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
