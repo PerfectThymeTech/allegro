@@ -37,7 +37,12 @@ Copilot code review, and the spec-conformance reviewer agent.
   to settle; they never substitute for required human evidence.
 - Every checked task in `tasks.md` has matching code or tests in the diff.
 - Choices in `plan.md` (stack, structure, contracts) are followed. If the code
-  deviates, the plan must be updated in the same pull request with a reason.
+  deviates, the plan must be updated in the same pull request with a reason,
+  which needs a new approval. One exception: a deviation that changes only
+  where code lives or what it is called needs just an entry with the reason in
+  `gates.md`. Don't ask for a plan change then. The exception never covers a
+  different stack, contract, data model or requirement, or anything that
+  touches access, security, privacy or rollout.
 - Convergence is checked once, before the pull request becomes ready. Fixes
   made afterwards in review don't make it stale: don't report that.
 - Constitution violations are always blocking.
