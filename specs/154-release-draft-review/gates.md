@@ -2,7 +2,7 @@
 feature: 154-release-draft-review
 issue: 154
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -49,3 +49,7 @@ on the human's behalf.
 - 2026-12-26 — scope compared on resume: issue #154, its linked authority (#129, #138, #166, #298, #355) and the branch diff; no approved design exists yet. Impacts unchanged (high-risk). Approval by a second person moved from #166 to #355
 - 2026-12-26 — spec 129 stays unedited although the reply asks for it: constitution XIII and the SDD gates check allow one feature directory per pull request. Spec 154 lists the replaced rules instead
 - 2026-12-26 — clarify round 1: 7 answered, 0 deferred
+- 2026-12-26 — agent decision Q8 (clarify): notices refresh on selection, after each action and with Refresh — 129 FR-006 rules out rapid polling
+- 2026-12-26 — agent decision Q9 (clarify): Show more reaches history beyond 20 entries — the issue says the newest 20 show first
+- 2026-12-26 — agent decision Q10 (clarify): refuse to load while an editor page has unsaved edits — discarding already does this
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions (agent decisions Q8-Q10)

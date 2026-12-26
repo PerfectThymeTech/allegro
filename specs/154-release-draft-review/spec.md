@@ -67,6 +67,14 @@ under his [standing instruction](https://github.com/PerfectThymeTech/allegro/iss
   draft changed, each compared with live now, plus the notice.
 - Q7: What if an earlier revision fails today's validation? → A: refuse to load
   it, say why and keep the current draft.
+- Q8: When do an open draft's notices refresh? → When the draft is selected,
+  after each action and with **Refresh**; no polling, as in 129 FR-006 (agent
+  decision Q8).
+- Q9: How are history entries beyond 20 reached? → With **Show more** (agent
+  decision Q9).
+- Q10: What if an editor page has unsaved edits when a revision is loaded? →
+  Refuse and ask to save or reload them first, as discarding does today (agent
+  decision Q10).
 
 ### Replaced rules
 
@@ -140,6 +148,8 @@ An approver reads a colleague's draft without being able to change it.
   no longer offers actions for it.
 - The draft changed since the confirmation opened: refuse, and ask to review again.
 - A discard that would leave an invalid configuration is refused with the reason.
+- An editor page holds unsaved edits: refuse to load or discard, and ask to save
+  or reload them first.
 - An earlier revision that fails today's validation is not loaded; the page says
   why and keeps any draft.
 - The earlier revision equals live: say there is nothing to load and keep any draft.
@@ -178,9 +188,10 @@ An approver reads a colleague's draft without being able to change it.
   block publishing don't stop loading; they show at publish.
 - **FR-008 Notices**: Say when live moved on, when a colleague's draft changes
   the same item, and when the open draft was published or discarded. Never name
-  the colleague in the overlap notice.
+  the colleague in the overlap notice. Refresh when a draft is selected, after
+  each action and with **Refresh**.
 - **FR-009 History**: Show the draft's recorded actions with their time, newest 20
-  entries first, to everyone who can read the draft. Name no items. Add no
+  entries first with **Show more** for older ones, to everyone who can read the draft. Name no items. Add no
   audit store.
 - **FR-010 Privacy**: Never log or audit draft or revision content. Loading a
   revision is recorded like other draft actions, without content.
