@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -96,3 +96,4 @@ on the human's behalf.
 - 2026-12-26 — review fix 6: the run store asks for Strong when it reads a run and when it reads an audit record after a 409, like the evaluation storage since #345. The test double checks both
 - 2026-12-26 — review fix 7: docs/architecture.md keeps the setting unset until both the privacy and the security review in #273 are recorded. The review triage made this change in 7308d76, and nothing was missing
 - 2026-12-26 — review round 2: 0 applied, 3 rejected, 0 escalated
+- 2026-12-26 — review round 3: 0 applied, 1 rejected, 0 escalated
