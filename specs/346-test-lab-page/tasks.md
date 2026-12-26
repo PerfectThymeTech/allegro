@@ -12,7 +12,7 @@ It runs the types, the lint and the tests in `code/tools/tests`. Paths are under
 **Independent test**: open Test Lab in Console v2 as a tester, hold one text and
 one voice test, end each and start a new one.
 
-- [ ] T001 [US1] Move `tests/lab_page.py` to `management_app/pages/test_lab.py` and
+- [X] T001 [US1] Move `tests/lab_page.py` to `management_app/pages/test_lab.py` and
   `tests/lab_audio_js.py` to `management_app/components/lab_audio_js.py`, delete the
   originals, drop `lab_registry` and `_bind_lab`, and return `lab_content` from
   `_test` in `management_app/page_registry.py` when `registry.v2`, keeping

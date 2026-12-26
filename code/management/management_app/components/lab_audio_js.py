@@ -1,4 +1,4 @@
-"""Browser-only Test Lab bindings around the shipped engine, in the local fixture."""
+"""Browser-only bindings of the Console v2 Test Lab page around the shared audio engine."""
 
 # Reflex emits child component code before its parent's engine declaration.
 LAB_CODE = r"""
@@ -31,7 +31,7 @@ const createLabBudget = () => new class extends CallerAudioBudget {
 }();
 
 // Display names come only from data the caller is already authorized to see,
-// pinned to one revision. The fixture host supplies none, so it stays neutral.
+// pinned to one revision. The page supplies none, so the label stays neutral.
 const labNames = authorized => {
     const names = new Map();
     const revision = typeof authorized?.revisionId === "string" ? authorized.revisionId : null;

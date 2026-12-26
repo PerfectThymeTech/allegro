@@ -245,7 +245,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             ("overview", "Overview", "Overview"),
             ("studio", "Agent Studio", "Agent Studio"),
             ("channels", "Channels", "Channels"),
-            ("test", "Test Lab", "Test"),
+            ("test", "Test Lab", "Test Lab"),
             ("releases", "Releases", "Releases"),
             ("status", "Status", "Status"),
         ):
@@ -272,13 +272,13 @@ def test_candidate_test_lab_access(browser: Browser, candidate_host, roles, test
             page = context.new_page()
             page.goto(candidate_host["ui"] + "/configuration/test")
             page.get_by_role("link", name="Sign in", exact=True).click()
-            start = page.get_by_role("button", name="Start published test", exact=True)
+            new = page.get_by_role("button", name="New session", exact=True)
             if tester_only:
-                expect(start).to_be_enabled()
+                expect(new).to_be_enabled()
                 expect(page.get_by_test_id("nav-test")).to_have_attribute("aria-current", "page")
             else:
                 expect(page.get_by_role("heading", name="Role required")).to_be_visible()
-                expect(start).to_have_count(0)
+                expect(new).to_have_count(0)
                 expect(page.get_by_test_id("nav-test")).to_have_count(0)
             assert page.url.rstrip("/") == candidate_host["ui"] + "/test"
         finally:
@@ -381,8 +381,10 @@ def test_candidate_extension_and_test_left_notice(browser: Browser, candidate_ho
         expect(page.locator(".caller-name")).to_have_text("Fixture frame-one")
         expect(page).to_have_title("Test Lab · INT · Allegro Console")
         page.evaluate(REJECT_MEDIA)
-        page.get_by_role("button", name="Start published test", exact=True).click()
-        expect(page.locator("#test-status")).to_have_text("ready")
+        message = page.get_by_label("Message", exact=True)
+        message.fill("Synthetic question")
+        message.press("Enter")
+        expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
         page.get_by_test_id("nav-overview").click()
         expect(page.get_by_test_id("test-left-notice")).to_be_visible()
     finally:

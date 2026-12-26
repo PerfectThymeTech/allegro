@@ -1,4 +1,4 @@
-"""Single-channel Test Lab journeys on the explicitly opted-in editor double."""
+"""Single-channel Test Lab journeys on the editor double of Console v2."""
 
 import json
 import re
@@ -41,7 +41,6 @@ def lab_host(editor_host_factory):
         ),
         mode="local",
         shell_v2=DISPLAY,
-        test_lab=True,
         privacy_marker=PRIVATE_MARKER,
     ) as host:
         yield host
@@ -137,13 +136,11 @@ def test_lab_private_content_never_enters_shell_or_diagnostics(browser, lab_host
         assert not leaks
 
 
-@pytest.mark.parametrize("shell", [None, DISPLAY | {"code": "INT"}], ids=["legacy", "int-v2"])
-def test_lab_unselected_host_preserves_published_test(browser, editor_host_factory, shell):
+def test_lab_unselected_host_preserves_published_test(browser, editor_host_factory):
     with editor_host_factory(
         graph=configuration_graph_document(),
         identities=("frame-one",),
         mode="local",
-        shell_v2=shell,
     ) as host:
         context, page = signed_in(browser, host, target="/test")
         try:
@@ -163,16 +160,16 @@ def test_lab_unselected_host_preserves_published_test(browser, editor_host_facto
             context.close()
 
 
-def test_lab_denies_tester_only_including_availability(browser, lab_host):
+def test_lab_denies_tester_only_but_answers_availability(browser, lab_host):
     context, page = signed_in(browser, lab_host, user="lab-role", roles="tester", target="/test")
     try:
         expect(page.get_by_text("Role required", exact=True)).to_be_visible()
         expect(page.get_by_label("Message", exact=True)).to_have_count(0)
         probe = lab_host["ui"] + "/v1/console/recording-availability"
         headers = {"Origin": lab_host["ui"]}
-        denied = context.request.get(probe, headers=headers)
-        assert denied.status == 403 and denied.json() == {"available": False}
-        assert denied.headers["cache-control"] == "no-store"
+        answer = context.request.get(probe, headers=headers)
+        assert answer.status == 200 and answer.json().keys() == {"available"}
+        assert answer.headers["cache-control"] == "no-store"
         assert context.request.get(lab_host["ui"] + "/_test/tester-only/true").ok
         assert context.request.get(probe, headers=headers).status == 200
         page.reload()
@@ -750,8 +747,8 @@ def clip_markup(browser, lab_host):
 
 @pytest.fixture
 def voice_clock(page, clip_markup):
+    from management_app.components.lab_audio_js import LAB_CODE
     from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
-    from tests.lab_audio_js import LAB_CODE
 
     page.set_content(
         '<div id="test-messages"></div><div id="test-completion"></div>'

@@ -1,6 +1,6 @@
-"""Test Lab page for the disposable v2 editor fixture only."""
+"""Test Lab conversation page of Console v2."""
 
-from dataclasses import replace
+from typing import cast
 
 import reflex as rx
 
@@ -9,13 +9,12 @@ from management_app.components.control_selection import Choice, tabs
 from management_app.components.controls import button, chip, icon_button, status_dot
 from management_app.components.display import card, page_header
 from management_app.components.icons import icon
+from management_app.components.lab_audio_js import LAB_CODE
 from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.states import empty_state, inline_notice
-from management_app.page_registry import Binding, Registry
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.test_console import TestConsoleState as Console
 from management_app.theme import var
-from tests.lab_audio_js import LAB_CODE
 
 
 class LabAudio(LiveAudio):
@@ -25,141 +24,137 @@ class LabAudio(LiveAudio):
         return [LAB_CODE]
 
 
-def _bind_lab(registry: Registry) -> Binding:
-    return lab_content, Console.enter_view
-
-
-def lab_registry(registry: Registry) -> Registry:
-    if not registry.v2:
-        raise ValueError("test_lab_requires_v2")
-    return replace(
-        registry,
-        pages=tuple(
-            replace(page, bind=_bind_lab) if page.id == "test" else page for page in registry.pages
-        ),
-    )
-
-
 def _session_bar() -> rx.Component:
-    return rx.el.div(
-        rx.el.div(status_dot("Not started"), id="test-status", role="status"),
+    return cast(
+        rx.Component,
         rx.el.div(
-            rx.el.span(id="test-elapsed", font_family=var("mono"), aria_live="off"),
-            rx.el.span("·", aria_hidden="true"),
-            rx.el.span(chip("Text", variant="text"), id="test-text-chip"),
-            rx.el.span(chip("Voice", variant="voice"), id="test-voice-chip", hidden=True),
-            rx.el.span("Now with", margin_inline_start="auto", color=var("fg-muted")),
-            # The engine owns this label. A static chip caption could keep a stale name.
-            rx.el.span(
-                "Agent",
-                id="test-agent-label",
-                class_name="allegro-chip allegro-chip-default allegro-family-agent",
-                height="auto",
-                min_height="22px",
-                padding_block="3px",
-                line_height="1.3",
-                white_space="normal",
-                overflow_wrap="anywhere",
-            ),
+            rx.el.div(status_dot("Not started"), id="test-status", role="status"),
             rx.el.div(
-                icon_control("mic-off", "Mute microphone", "test-mute", disabled=True),
-                icon_control("volume-2", "Mute replies", "test-mute-output", disabled=True),
-                id="test-mutes",
+                rx.el.span(id="test-elapsed", font_family=var("mono"), aria_live="off"),
+                rx.el.span("·", aria_hidden="true"),
+                rx.el.span(chip("Text", variant="text"), id="test-text-chip"),
+                rx.el.span(chip("Voice", variant="voice"), id="test-voice-chip", hidden=True),
+                rx.el.span("Now with", margin_inline_start="auto", color=var("fg-muted")),
+                # The engine owns this label. A static chip caption could keep a stale name.
+                rx.el.span(
+                    "Agent",
+                    id="test-agent-label",
+                    class_name="allegro-chip allegro-chip-default allegro-family-agent",
+                    height="auto",
+                    min_height="22px",
+                    padding_block="3px",
+                    line_height="1.3",
+                    white_space="normal",
+                    overflow_wrap="anywhere",
+                ),
+                rx.el.div(
+                    icon_control("mic-off", "Mute microphone", "test-mute", disabled=True),
+                    icon_control("volume-2", "Mute replies", "test-mute-output", disabled=True),
+                    id="test-mutes",
+                    hidden=True,
+                    style={"& button[aria-pressed=true]": {"background": var("sel-bg")}},
+                ),
+                id="test-session",
                 hidden=True,
-                style={"& button[aria-pressed=true]": {"background": var("sel-bg")}},
+                flex="1 1 auto",
+                style={"&:not([hidden])": {"display": "flex"}},
+                align_items="center",
+                flex_wrap="wrap",
+                gap=var("sp-8"),
             ),
-            id="test-session",
-            hidden=True,
-            flex="1 1 auto",
-            style={"&:not([hidden])": {"display": "flex"}},
+            rx.el.span(
+                button("End", icon="i-stop", size="sm", variant="danger", on_click=rx.noop()),
+                id="test-end-action",
+                hidden=True,
+            ),
+            display="flex",
             align_items="center",
             flex_wrap="wrap",
             gap=var("sp-8"),
         ),
-        rx.el.span(
-            button("End", icon="i-stop", size="sm", variant="danger", on_click=rx.noop()),
-            id="test-end-action",
-            hidden=True,
-        ),
-        display="flex",
-        align_items="center",
-        flex_wrap="wrap",
-        gap=var("sp-8"),
     )
 
 
 def _audio_devices() -> rx.Component:
-    return rx.el.div(
-        rx.el.button(
-            icon("i-chev-d", size=14),
-            type="button",
-            id="test-device-menu",
-            aria_label="Audio devices",
-            aria_controls="test-devices",
-            aria_expanded="false",
-            aria_haspopup="dialog",
-            class_name="allegro-control allegro-button allegro-icon-button",
-            style={"anchor_name": "--lab-devices"},
-        ),
+    return cast(
+        rx.Component,
         rx.el.div(
-            device_control("Microphone", "test-input-device"),
-            device_control("Output", "test-output-device"),
-            rx.el.span("System default", role="status", id="test-device-status"),
-            id="test-devices",
-            role="dialog",
-            aria_label="Audio devices",
-            custom_attrs={"popover": "auto"},
-            padding=var("sp-14"),
-            width="min(18rem, 90vw)",
-            margin="auto",
-            style={
-                "@supports (position-area: top)": {
-                    "position_anchor": "--lab-devices",
-                    "position_area": "top span-left",
-                    "position_try_fallbacks": "flip-block, flip-inline",
-                    "inset": "auto",
-                    "margin": var("sp-6"),
+            rx.el.button(
+                icon("i-chev-d", size=14),
+                type="button",
+                id="test-device-menu",
+                aria_label="Audio devices",
+                aria_controls="test-devices",
+                aria_expanded="false",
+                aria_haspopup="dialog",
+                class_name="allegro-control allegro-button allegro-icon-button",
+                style={"anchor_name": "--lab-devices"},
+            ),
+            rx.el.div(
+                device_control("Microphone", "test-input-device"),
+                device_control("Output", "test-output-device"),
+                rx.el.span("System default", role="status", id="test-device-status"),
+                id="test-devices",
+                role="dialog",
+                aria_label="Audio devices",
+                custom_attrs={"popover": "auto"},
+                padding=var("sp-14"),
+                width="min(18rem, 90vw)",
+                margin="auto",
+                style={
+                    "@supports (position-area: top)": {
+                        "position_anchor": "--lab-devices",
+                        "position_area": "top span-left",
+                        "position_try_fallbacks": "flip-block, flip-inline",
+                        "inset": "auto",
+                        "margin": var("sp-6"),
+                    },
                 },
-            },
-            background=var("surface"),
-            color=var("fg"),
-            border=f"1px solid {var('control-line')}",
-            border_radius=var("r-10"),
+                background=var("surface"),
+                color=var("fg"),
+                border=f"1px solid {var('control-line')}",
+                border_radius=var("r-10"),
+            ),
         ),
     )
 
 
 def _channel_dialog() -> rx.Component:
-    return rx.el.dialog(
-        rx.el.h2("New session", id="test-dialog-title", font_size=var("fs-14")),
-        rx.el.div(
-            rx.el.label(rx.el.input(type="radio", name="channel", id="test-choose-text"), " Text"),
-            rx.el.label(
-                rx.el.input(type="radio", name="channel", id="test-choose-voice"), " Voice"
+    return cast(
+        rx.Component,
+        rx.el.dialog(
+            rx.el.h2("New session", id="test-dialog-title", font_size=var("fs-14")),
+            rx.el.div(
+                rx.el.label(
+                    rx.el.input(type="radio", name="channel", id="test-choose-text"), " Text"
+                ),
+                rx.el.label(
+                    rx.el.input(type="radio", name="channel", id="test-choose-voice"), " Voice"
+                ),
+                display="flex",
+                gap=var("sp-14"),
             ),
-            display="flex",
-            gap=var("sp-14"),
-        ),
-        rx.el.div(
-            rx.el.span(button("Cancel", on_click=rx.noop()), id="test-cancel"),
-            rx.el.button(
-                "Start",
-                type="button",
-                id="test-confirm",
-                class_name="allegro-control allegro-button allegro-button-primary",
+            rx.el.div(
+                rx.el.span(button("Cancel", on_click=rx.noop()), id="test-cancel"),
+                rx.el.button(
+                    "Start",
+                    type="button",
+                    id="test-confirm",
+                    class_name="allegro-control allegro-button allegro-button-primary",
+                ),
+                display="flex",
+                flex_wrap="wrap",
+                gap=var("sp-8"),
+                margin_top=var("sp-14"),
             ),
-            display="flex",
-            flex_wrap="wrap",
-            gap=var("sp-8"),
-            margin_top=var("sp-14"),
+            id="test-channel-dialog",
+            aria_labelledby="test-dialog-title",
+            background=var("surface"),
+            color=var("fg"),
+            border=f"1px solid {var('control-line')}",
+            border_radius=var("r-10"),
+            max_width="min(90vw, 28rem)",
         ),
-        id="test-channel-dialog",
-        aria_labelledby="test-dialog-title",
-        background=var("surface"),
-        color=var("fg"),
-        border=f"1px solid {var('control-line')}",
-        border_radius=var("r-10"),
-        max_width="min(90vw, 28rem)",
     )
 
 
@@ -298,34 +293,39 @@ def _side_panel() -> rx.Component:
 
 
 def lab_content() -> rx.Component:
-    return rx.cond(
-        Console.authorized,
-        rx.fragment(
-            page_header(
-                "Test Lab",
-                subtitle="Start a voice or text session. See what happens behind every turn.",
-                actions=[
-                    rx.el.span(
-                        button(
-                            "New session",
-                            icon="i-plus",
-                            variant="primary",
-                            on_click=rx.noop(),
-                            disabled=True,
-                        ),
-                        id="test-new-action",
-                    )
-                ],
+    return cast(
+        rx.Component,
+        rx.cond(
+            Console.authorized,
+            rx.fragment(
+                page_header(
+                    "Test Lab",
+                    subtitle="Start a voice or text session. See what happens behind every turn.",
+                    actions=[
+                        rx.el.span(
+                            button(
+                                "New session",
+                                icon="i-plus",
+                                variant="primary",
+                                on_click=rx.noop(),
+                                disabled=True,
+                            ),
+                            id="test-new-action",
+                        )
+                    ],
+                ),
+                rx.el.div(
+                    _conversation(),
+                    _side_panel(),
+                    display="grid",
+                    align_items="start",
+                    gap=var("sp-14"),
+                    grid_template_columns="minmax(0, 1fr) minmax(280px, 32%)",
+                    style={
+                        "@media (max-width: 1180px)": {"grid_template_columns": "minmax(0, 1fr)"}
+                    },
+                ),
             ),
-            rx.el.div(
-                _conversation(),
-                _side_panel(),
-                display="grid",
-                align_items="start",
-                gap=var("sp-14"),
-                grid_template_columns="minmax(0, 1fr) minmax(280px, 32%)",
-                style={"@media (max-width: 1180px)": {"grid_template_columns": "minmax(0, 1fr)"}},
-            ),
+            rx.el.p("Unavailable", role="status"),
         ),
-        rx.el.p("Unavailable", role="status"),
     )

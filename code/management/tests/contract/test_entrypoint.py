@@ -366,7 +366,8 @@ def test_rollback_restores_the_export_and_requires_the_legacy_review(monkeypatch
     settings.require_fingerprint(reviewed_fingerprint(settings.live(registry=V2)))
     upgraded = export_app(registry=V2)._unevaluated_pages
     assert "channels" in upgraded
-    assert_published_console(upgraded)
+    lab = str(upgraded["test"].component().render())
+    assert "Behind the scenes" in lab and "Start published test" not in lab
     with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
         settings.require_fingerprint(reviewed_fingerprint(settings.live()))
 
