@@ -58,3 +58,5 @@ on the human's behalf.
 - 2026-12-26 — implement session: T001–T003 and converge, as the approval reply asks for all tasks; the time budget still applies
 - 2026-12-26 — scope check before T001: issue #153, the approved design and the diff agree; main still at 10c898c, nothing to merge; no new impact
 - 2026-12-26 — T001: eight browser tests failed first because Service had no health card; then test_channels_page, test_overview and test_settings_page passed (29), the last two unchanged; ci.py check passed (1931)
+- 2026-12-26 — scope check before T002: issue, approved design and diff agree; the v2 page lists in test_session_profile, test_live_composition and test_live_tester_access also change with FR-005, no new impact
+- 2026-12-26 — T002: v2 registry, session, return and /status browser tests failed first because Status was still a v2 page; then test_frame and test_status_page passed (43) and unit, contract and live composition tests passed (2811)

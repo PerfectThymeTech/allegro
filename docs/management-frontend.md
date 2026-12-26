@@ -94,17 +94,20 @@ composes another registry.
 
 | Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
 |---|---|---|---|
-| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | — |
+| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | `/status` |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
 | OPERATE | Releases `/releases` | None; editors only | — |
-| OPERATE | Status `/status` | Status | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
 exact canonical page paths qualify as `returnTo`; other values fall back to `/`. The server
 still checks each operation. For example, a tester without editor access following `/settings`
 in v2 reaches **Role required** at `/channels`, not the settings data.
+
+v2 has no Status page. Editors and testers following `/status` reach Overview, whose
+[Service health](#overview) card shows each state and the last calls. The other details are in
+the Service section of [Channels](#channels-page), for editors.
 
 Successful session reads and extensions in v2 add `environmentCode`, `environmentName`,
 `environmentDescription` and `tenantDisplayName`. Optional `badges` come from local providers
