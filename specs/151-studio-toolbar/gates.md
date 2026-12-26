@@ -65,3 +65,5 @@ on the human's behalf.
 - 2026-12-26 — implement session: T002–T002 (Phase 2: US2 — see and fix problems)
 - 2026-12-26 — T002 evidence: tests first failed on the missing module; now 51 unit tests pass and six mutations of the module (entry agent listed once, named ids, still-has-the-problem, route value, role, blank description) are each caught; the 12 browser tests of test_studio pass; ci.py check passes. Seen in Chromium at 1440 px in both themes and at 1100, 800 and 360 px in the light theme: no page scroll, no console error, focus stays on the page after a fix
 - 2026-12-26 — T002 known limit: publishing also refuses a missing or foreign entry agent on a disabled community, which the approved spec (enabled communities) and graph_view.invalid don't name; the editor refuses the changes that would create it
+- 2026-12-26 — merged main (#321, #339) without conflicts; on the merged code ci.py test and ci.py check pass and CodeQL reports no alerts for T002
+- 2026-12-26 — paused after T002: Phase 2 done, one phase per session; next T003
