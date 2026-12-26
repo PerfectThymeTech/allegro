@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -61,3 +61,5 @@ on the human's behalf.
 - 2026-12-26 — approved for implementation by @marvinbuss: Q9 A for the design at cb22bc7, decided personally (https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8088025541); merging and switching v2 on are not covered. He also confirmed P150-C1 Q1 A, Q2 A and Q3 A as his own
 - 2026-12-26 — agent decisions Q4 to Q8 stay decided by Copilot: @marvinbuss approved the design that contains them, but they were not listed for him one by one (https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8088025541)
 - 2026-12-26 — disabled increment exception (constitution X), granted by @marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8088025541). Rationale: a reversible, read-only pre-production increment that exists only in the v2 shell, which no environment selects. Deferred: the independent privacy and security review of the history endpoint, until before v2 is first switched on. Owner: @marvinbuss. Activation issue: #297. Planned proof: no checked-in environment selects v2; missing or invalid settings, upgrades and rollback keep the legacy shell; the legacy shell has no history endpoint (T003). Undo: leave v2 unselected or revert
+- 2026-12-26 — scope reassessed: issue #150, the approved design at cb22bc7, the merge of main (#320, #182) and the diff (feature artifacts only) match; T001 is in scope; #351 is still open; scope unchanged
+- 2026-12-26 — implement session: T001–T001 (Phase 1: US2 — reach settings through tabs)
