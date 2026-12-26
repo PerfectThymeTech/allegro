@@ -136,7 +136,8 @@ results, not new hosted CI, image publication or live-environment acceptance.
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's
 [evaluation module](architecture.md#evaluation-module). `enabled` is the only valid value. Without
-the setting, the module is off and no evaluation container is opened. Any other value, even an
+the setting, the module is off, no evaluation container is opened and the
+[Judges page](management-frontend.md#judges) says that judges aren't set up here. Any other value, even an
 empty one, stops the start with `settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store

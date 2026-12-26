@@ -328,7 +328,7 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         "environmentDescription": DISPLAY["CALLER_ENVIRONMENT_DESCRIPTION"],
         "tenantDisplayName": DISPLAY["CALLER_TENANT_DISPLAY_NAME"],
     }
-    pages = ["overview", "studio", "channels", "test", "releases", "status"]
+    pages = ["overview", "studio", "channels", "test", "judges", "releases", "status"]
     editor, tester = "Caller.Editor", "Caller.Tester"
     with TestClient(app, base_url=settings.management_origin) as client:
         state = app._inner.api.state
@@ -340,9 +340,9 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         expected_views = [("studio", "login")]
         for roles, tester_only, allowed in (
             ((editor, tester), False, pages),
-            ((editor,), False, ["overview", "studio", "channels", "releases", "status"]),
-            ((tester,), False, ["overview", "status"]),
-            ((tester,), True, ["overview", "test", "status"]),
+            ((editor,), False, ["overview", "studio", "channels", "judges", "releases", "status"]),
+            ((tester,), False, ["overview", "judges", "status"]),
+            ((tester,), True, ["overview", "test", "judges", "status"]),
             ((), False, []),
         ):
             monkeypatch.setattr(security, "TESTER_ONLY_TESTS", tester_only)

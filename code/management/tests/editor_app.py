@@ -30,6 +30,7 @@ from management_app.adapters.configuration_repository import (
     LocalConfigurationRepository,
     verified_revision,
 )
+from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.configuration import create_router
@@ -57,11 +58,20 @@ from management_app.security import (
 from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.evaluation import Actor, EvaluationService
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.judges import judges_badge
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
+from tests.evaluation_double import (
+    HANDOVER_JUDGE,
+    JUDGE,
+    TOOL_USE_JUDGE,
+    AuditDouble,
+    ControlDouble,
+)
 from tests.gallery import gallery
 
 get_config().app_module_import = "tests.editor_app"
@@ -85,6 +95,7 @@ if fixture.get("shell_v2") is not None:
         "overview": lambda principal: Badge("2", "warn", "2 warnings"),
         "studio": lambda principal: None,
         "channels": unavailable_badge,
+        "judges": judges_badge,
     }
     registry = replace(
         V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
@@ -325,6 +336,38 @@ async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing
 @api.get("/_test/overview-reads")
 async def fixture_overview_reads():
     return {"count": len(overview_reads)}
+
+
+JUDGE_IDS = [f"judge-{number:032x}" for number in (1, 2, 3)]
+SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
+
+
+@api.get("/_test/judges/{mode}")
+async def fixture_judges(mode: str):
+    """Made-up judges in memory: none set up, an empty library, three judges, or a change."""
+    if mode in {"empty", "some"}:
+        control = ControlDouble()
+        api.state.evaluation_control = control
+        api.state.evaluation = EvaluationService(
+            EvaluationStore(control, AuditDouble()), validator.detector
+        )
+        if mode == "some":
+            contents = (JUDGE | {"gate": False}, HANDOVER_JUDGE, TOOL_USE_JUDGE)
+            for item_id, content in zip(JUDGE_IDS, contents, strict=True):
+                await api.state.evaluation.save(SOMEONE, "judge", item_id, content, 0)
+    elif mode == "missing":
+        del api.state.evaluation
+    elif mode in {"fail", "work"}:
+        api.state.evaluation_control.failing = mode == "fail"
+    elif mode == "change":
+        item_id = JUDGE_IDS[0]
+        latest = await api.state.evaluation.read(SOMEONE, "judge", item_id)
+        await api.state.evaluation.save(
+            SOMEONE, "judge", item_id, latest.content | {"channels": "text"}, latest.info.version
+        )
+    else:
+        raise HTTPException(400, "unknown_fixture_judges")
+    return {"mode": mode}
 
 
 @api.get("/_test/tester-only/{enabled}")

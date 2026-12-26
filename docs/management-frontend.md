@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
+| TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 | OPERATE | Status `/status` | Status | — |
 
@@ -131,6 +132,20 @@ groups and links. From 768 to 1180 px, focus or hover over a rail icon for its n
 The tenant hides before the environment and page on narrow screens. Open the account menu
 with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
 Escape closes the menu or profile and restores focus.
+
+### Judges
+
+A judge scores a test conversation. Editors and testers see every judge; only editors can change
+one. The server checks the role on each read and change. `/judges?judge=<id>` opens one judge;
+without a link the first one opens. An archived or unknown judge is named as such.
+
+The page calls the [evaluation module](architecture.md#evaluation-module) directly and adds no
+API. `state/judges.py` holds the list, the selection and the typed text, on the server.
+Without the [setting](configuration-guide.md#evaluation-storage) the page says that judges aren't
+set up here and reads nothing.
+
+The number in the navigation is the last one this app process read. It is empty after a restart
+until someone opens Judges, and can differ between replicas.
 
 ### Overview
 

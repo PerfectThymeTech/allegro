@@ -606,6 +606,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
+| `test_judges.py` | The v2 Judges page: a link opened by a tester, and the states without storage, with a failure and Retry |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, change marks, confirmation and keyboard publishing |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |

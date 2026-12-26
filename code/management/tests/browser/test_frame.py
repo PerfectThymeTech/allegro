@@ -246,6 +246,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             ("studio", "Agent Studio", "Agent Studio"),
             ("channels", "Channels", "Channels"),
             ("test", "Test Lab", "Test"),
+            ("judges", "Judges", "Judges"),
             ("releases", "Releases", "Releases"),
             ("status", "Status", "Status"),
         ):
@@ -296,8 +297,8 @@ def test_candidate_denied_destination_and_overview(browser: Browser, candidate_h
         expect(page.get_by_role("heading", name="Channels")).to_have_count(0)
         assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
         nav = page.get_by_role("navigation", name="Main")
-        expect(nav.locator(".caller-nav-group")).to_have_text(["OPERATE"])
-        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Status"])
+        expect(nav.locator(".caller-nav-group")).to_have_text(["TEST", "OPERATE"])
+        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Judges", "Status"])
         page.get_by_test_id("nav-overview").click()
         expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
         expect(page.get_by_role("group", name="Service health", exact=True)).to_be_visible()

@@ -10,7 +10,7 @@ Merge `main` before T001 and before the last push, because #358 changes
 
 ## Phase 1: US1 to US3 — read and change judges
 
-- [ ] T001 [US1] Show the judges (FR-001 to FR-008 for reading, FR-016, SC-004).
+- [X] T001 [US1] Show the judges (FR-001 to FR-008 for reading, FR-016, SC-004).
   - Tests first, in `code/management/tests/unit/test_judges_state.py` with the containers from `code/management/tests/evaluation_double.py`: an editor and a tester read; someone with neither role gets no data; without the setting nothing is read; a link selects its judge and an unknown one selects none; a failed read offers **Retry**; the count is empty until the first read and then follows the list.
   - Add `code/management/management_app/state/judges.py` with `Page.status`, `Page.can_edit`, `Page.rows`, `Page.selected`, `Page.saved` and `Count.last_read` as [data-model.md](data-model.md) defines them, and `code/management/management_app/pages/judges.py` with the list, the judge as text, and every state of FR-016.
   - Register the page after `test` in `V2` in `code/management/management_app/page_registry.py`, with the count as its `badge_provider`.

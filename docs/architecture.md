@@ -29,11 +29,13 @@ flowchart LR
 ## Evaluation Module
 
 The management app contains one module that stores callers, datasets and judges for testing
-agents. It has no page, public API or service of its own; later pages call it directly.
+agents. It has no public API or service of its own. The [Judges page](management-frontend.md#judges)
+calls it directly, as later pages will.
 
 ```mermaid
 flowchart LR
-    P[Later evaluation pages] -.-> S[Evaluation service<br/>roles, checks, versions]
+    J[Judges page] --> S[Evaluation service<br/>roles, checks, versions]
+    P[Later evaluation pages] -.-> S
     S --> E[Evaluation store]
     E -->|item and version in one batch| C[(evaluation-control)]
     E -->|who changed what, no content| A[(evaluation-audit)]
