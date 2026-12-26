@@ -2,7 +2,7 @@
 feature: 147-overview-live-now
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P147-C1
 ---
 
@@ -15,6 +15,14 @@ Presentation ID: **P147-C1**. Please answer in one comment on
 
 `Q2: yes` accepts the recommendation. Questions you leave out stay open. Short
 answers allow five words. The questions refer to the [specification at ec16f83](https://github.com/PerfectThymeTech/allegro/blob/ec16f83/specs/147-overview-live-now/spec.md).
+
+## Answers
+
+Q1: A, Q2: A, Q3: A, Q4: A, given in [one comment](https://github.com/PerfectThymeTech/allegro/pull/367#issuecomment-8088889294)
+from @marvinbuss's account on 2026-12-26. Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+not a personal decision of @marvinbuss. All four are integrated in the
+[specification](spec.md#clarifications).
 
 ## Ready
 

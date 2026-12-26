@@ -1,9 +1,9 @@
 ---
 feature: 147-overview-live-now
 issue: 147
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,8 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — clarify round 1: 4 question(s) posted as P147-C1
+- 2026-12-26 — resumed on PR comment 8088889294: issue #147 is unchanged, main has nothing new, and the diff holds only this feature's artifacts; no new impact and no gate to reset
+- 2026-12-26 — clarify round 1: 4 answered, 0 deferred. Q1-Q4 answered A in https://github.com/PerfectThymeTech/allegro/pull/367#issuecomment-8088889294 from @marvinbuss's account; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision by him
+- 2026-12-26 — Q4: the independent security review of tester access to published names is proposed for deferral to #297; it is granted only together with the implementation approval
+- 2026-12-26 — agent decision Q5 (badge age on other pages): the badge keeps its value until its next refresh, at most 40 seconds after the last update, because a strict 30-second limit would hide it before each 30-second refresh
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions

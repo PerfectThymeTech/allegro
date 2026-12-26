@@ -32,6 +32,29 @@ which three have run longest, with a small count next to Overview in the sidebar
 }
 ```
 
+## Clarifications
+
+### Session 2026-12-26
+
+Q1 to Q4 were answered in [one comment](https://github.com/PerfectThymeTech/allegro/pull/367#issuecomment-8088889294)
+from @marvinbuss's account, decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+
+- Q1: Should the card and the badge follow the issue's two images, without the parts
+  that are out of scope? → A: Yes, without **Open conversations** and "switched mid-call".
+- Q2: Does this feature need a new diagram? → A: No. A short text and a table of
+  states are enough.
+- Q3: What does a row show as community while the conversation isn't in one? → A: "Default".
+- Q4: May the independent security review wait until v2 is activated? → A: Yes. It is
+  deferred to #297 and done before v2 is switched on.
+- Q5 (agent decision): How old may the badge be on another page? → A: It keeps its
+  value until its next refresh, at most 40 seconds after the last update. A strict
+  30-second limit would hide it before each 30-second refresh.
+
+Visual decision: heading and refresh note, then total, split bar and legend on the left and up to three rows on the right; on narrow screens the rows follow the counts (Q1). Reading order: heading, refresh note, total, voice and text counts, rows.
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See what is running on the Overview (Priority: P1)
@@ -42,7 +65,7 @@ running. A tester sees their own test session with the agent that has it now.
 **Independent Test**: Open the v2 Overview with zero, two and five running
 conversations, then make the live read fail and recover.
 
-Acceptance scenarios: new cases for the Live now card
+Acceptance scenarios: new cases for the Live now card and the sidebar badge (both stories)
 
 1. **Given** running conversations, **When** an editor or tester opens the
    Overview, **Then** the card shows the total and the voice and text counts, as
@@ -51,7 +74,8 @@ Acceptance scenarios: new cases for the Live now card
    have run longest, longest first, each with voice or text, agent, community
    and elapsed time.
 3. **Given** the published configuration no longer has a row's agent or
-   community, **Then** the row says "Unknown agent" or "Unknown community".
+   community, **Then** the row says "Unknown agent" or "Unknown community". A
+   conversation that isn't in a community says "Default".
 4. **Given** nothing is running, **Then** the card shows 0 and "No conversations
    right now."
 5. **Given** a refresh fails, **Then** the last values stay for up to 30 seconds
@@ -68,7 +92,7 @@ the sidebar.
 **Independent Test**: Open another v2 page, change the number of running
 conversations and watch the badge. Then make the read fail.
 
-Acceptance scenarios: new cases for the sidebar badge
+Scenarios for the badge:
 
 1. **Given** three running conversations, **Then** the badge says "3 live" and
    the link's name is "Overview, 3 live".
@@ -80,7 +104,8 @@ Acceptance scenarios: new cases for the sidebar badge
 - With one to three conversations the card lists all of them.
 - Many open browsers cause no more reads than one.
 - A hidden browser tab stops refreshing and continues when it is visible again.
-- Values older than 30 seconds are never shown as current, also after a tab was hidden.
+- The card never shows values older than 30 seconds and the badge none older than
+  40 seconds, also after a tab was hidden or the connection was lost.
 
 ## Requirements *(mandatory)*
 
@@ -92,7 +117,8 @@ Acceptance scenarios: new cases for the sidebar badge
 - **FR-002**: The card MUST list at most three conversations, longest running
   first. Each row MUST show voice or text, the agent, the community and an
   elapsed time that keeps counting. Names come from the published configuration;
-  a missing one reads "Unknown agent" or "Unknown community".
+  a missing one reads "Unknown agent" or "Unknown community". A conversation that
+  isn't in a community, for example with the routing agent, reads "Default".
 - **FR-003**: With nothing running, the card MUST show 0 and "No conversations
   right now."
 - **FR-004**: While visible, the Overview MUST refresh live data every 5 seconds
@@ -104,11 +130,11 @@ Acceptance scenarios: new cases for the sidebar badge
   fails, or when live data isn't set up, the card MUST say "Live data
   unavailable" and offer **Retry**. Service health MUST keep working.
 - **FR-006**: The sidebar MUST show the number of running conversations next to
-  Overview, as part of the link's name. It MUST be hidden at zero and when live
-  data is unavailable.
+  Overview, as part of the link's name. It MUST be hidden at zero, when live data
+  is unavailable, and 40 seconds after the last update.
 - **FR-007**: The server MUST check the editor or tester role on every read and
   return nothing to anyone else. The browser MUST receive only the counts, the
-  time of the last update and at most three rows with channel, agent name,
+  time and age of the last update and at most three rows with channel, agent name,
   community name and start time, never an identifier or content of a conversation.
 - **FR-008**: Logs MUST hold only outcome, duration and counts.
 - **FR-009**: Counts and rows MUST be readable as text by a screen reader, and
