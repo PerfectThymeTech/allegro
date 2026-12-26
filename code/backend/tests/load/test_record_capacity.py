@@ -26,8 +26,9 @@ from caller_runtime.api.records import PATH, create_router
 from caller_runtime.api.voice import AudioFlow
 from caller_runtime.domain.conversation import TestAuthority
 from caller_runtime.observability import Telemetry
+from caller_runtime.services import conversation as conversation_service
 from caller_runtime.services.record_writer import MAX_PENDING, RecordWriter
-from caller_runtime.services.text_conversation import TextConversationService
+from caller_runtime.services.text_conversation import TextConversationService, TurnRecording
 from tests.contract.test_status_endpoint import AUTH, Workload, build, counting
 from tests.contract.test_text_endpoint import (
     admission_case as admission_case,
@@ -369,6 +370,10 @@ class VoiceSession:
         self.calls, self.observations = [], []
         self.request = None
         self.delegations = set()
+        self.timing = conversation_service.TurnTiming("speech", log=lambda *_, **__: None)
+
+    async def send_timing(self, emit):
+        assert self.timing.take() == []
 
     async def verify(self, raw):
         return SimpleNamespace(
@@ -916,6 +921,8 @@ def p95(values, expected):
 
 def text_service(store, records, calls, *, session=None, release=None, goodbye=True):
     class Controller:
+        timing = conversation_service.TurnTiming("text", log=lambda *_, **__: None)
+
         def observe(self, records, key, *, new):
             if records:
                 if session:
@@ -1019,7 +1026,15 @@ async def test_latency_samples_include_provider_admission_and_conditional_save(
 
 
 async def traffic(
-    store, mode, seed, telemetry, reader, timed_text, *, clock_ns=time.perf_counter_ns
+    store,
+    mode,
+    seed,
+    telemetry,
+    reader,
+    timed_text,
+    *,
+    clock_ns=time.perf_counter_ns,
+    turn_timing=False,
 ):
     replica = store.replica("traffic")
     runtime, history, permit, requests, controls = timed_text(
@@ -1079,7 +1094,13 @@ async def traffic(
             if key is not None:
                 controls["wire_actions"] = [("handover_2", {})]
             before = clock_ns()
-            result = await service.run(granted, text=question, conversation_id=key, emit=emit)
+            result = await service.run(
+                granted,
+                text=question,
+                conversation_id=key,
+                emit=emit,
+                recording=TurnRecording(turn_timing=turn_timing),
+            )
             samples.append(clock_ns() - before)
             assert result.completed
             doc = history.records[result.conversation_id]
@@ -1161,6 +1182,73 @@ async def test_paired_latency_and_caller_parity(virtual, mode, measured, timed_t
     # SC-003 turn budget amended to 3 ms on 2026-12-21 (research R9); frames stay at 0.1 ms.
     assert statistics.median(turns) <= 3
     assert statistics.median(frames) <= 0.1
+
+
+class NoTiming:
+    """A collector that does nothing, to compare the real one with."""
+
+    def __init__(self, *_, **__):
+        pass
+
+    def __getattr__(self, name):
+        return lambda *_, **__: [] if name == "take" else 0.0
+
+
+@pytest.mark.anyio
+async def test_turn_timing_adds_little_to_a_turn_and_a_frame(
+    virtual, measured, timed_text, monkeypatch
+):
+    metrics, reader = measured
+    telemetry = Telemetry("caller-runtime", "local", metrics=metrics)
+    collector = conversation_service.TurnTiming
+    turns, frames = [], []
+    try:
+        for seed in range(5):
+            p95s = []
+            for timing in (NoTiming, collector):
+                monkeypatch.setattr(conversation_service, "TurnTiming", timing)
+                gc.collect()
+                (events, _, _), samples = await traffic(
+                    RecordStore(clock=virtual.clock),
+                    None,
+                    seed,
+                    telemetry,
+                    reader,
+                    timed_text,
+                    turn_timing=True,
+                )
+                sent = sum(event["type"] == "turn.timing" for event in events)
+                assert sent == (24 if timing is collector else 0)
+                p95s.append(
+                    [p95(values, n) / 1e6 for values, n in zip(samples, (24, 240), strict=True)]
+                )
+            (turn_without, frame_without), (turn_with, frame_with) = p95s
+            turns.append(turn_with - turn_without)
+            frames.append(frame_with - frame_without)
+    finally:
+        telemetry.close()
+    # The answer's frames, which the traffic above doesn't have, and the rest of a voice turn.
+    voice = collector("speech", log=lambda *_, **__: None, allowed=(30, 8))
+    voice.asked = True
+    spoken, answered = [], []
+    for n in range(240):
+        voice.clock = lambda now=float(n + 1): now
+        before = time.perf_counter_ns()
+        voice.caller_words(n * 1000, n * 1000 + 500, generation=1)
+        voice.delegated(f"task{n}", offset_ms=n * 1000 + 600, generation=1, arrived=n + 1.0)
+        voice.step(f"task{n}", "welcome")
+        voice.handed_over(f"task{n}")
+        spoken.append(time.perf_counter_ns() - before)
+        before = time.perf_counter_ns()
+        voice.audio_sent(voice.audio_received())
+        answered.append(time.perf_counter_ns() - before)
+        (event,) = voice.take()
+        assert event["delegated"] and event["totalMs"] is not None
+    voice_turn, answer_frame = p95(spoken, 240) / 1e6, p95(answered, 240) / 1e6
+    print("added p95 ms per text turn and caller frame", turns, frames)
+    print("p95 ms per voice turn and answer frame", voice_turn, answer_frame)
+    assert statistics.median(turns) <= 3 and voice_turn <= 3
+    assert statistics.median(frames) <= 0.1 and answer_frame <= 0.1
 
 
 @pytest.mark.anyio
