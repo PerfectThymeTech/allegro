@@ -357,6 +357,10 @@ the focus, these keys work too:
 | `0` | Go to 100 percent |
 | `F` | Fit everything to the screen |
 
+The minimap at the bottom right shows all communities and the part you see. Click or drag in it to
+jump to another part. Dashed means unreachable, dotted invalid and a thick outline selected. A small
+canvas doesn't show it.
+
 ## Settings Page
 
 Open **Settings** (`/settings`); it needs the editor role. It groups the service settings by topic:

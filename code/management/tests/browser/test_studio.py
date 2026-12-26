@@ -716,3 +716,196 @@ def test_a_new_canvas_size_fits_only_until_the_editor_moves(studio: Page, change
     )
     studio.wait_for_timeout(200)
     assert placed(studio) == moved
+
+
+def crowded_graph() -> dict:
+    """The most that one configuration can hold: 50 communities and 200 agents."""
+    graph = view_graph()
+    community, agent = graph["communities"][0], graph["agents"][4]
+    for number in range(50 - len(graph["communities"])):
+        identifier = f"community-more-{number}"
+        graph["communities"].append(
+            {
+                **community,
+                "communityId": identifier,
+                "name": f"More {number}",
+                "entryAgentId": f"agent-more-{number}",
+            }
+        )
+    for number in range(200 - len(graph["agents"])):
+        graph["agents"].append(
+            {
+                **agent,
+                "agentId": f"agent-more-{number}",
+                "name": f"More {number}",
+                "communityId": f"community-more-{number % 47}",
+            }
+        )
+    return graph
+
+
+@pytest.fixture
+def crowded(browser: Browser, studio_host):
+    publish_graph(studio_host, crowded_graph(), EDITOR)
+    context, page = open_studio(browser, studio_host)
+    yield page
+    context.close()
+
+
+def minimap(page: Page) -> Locator:
+    return page.locator(".studio-minimap .react-flow__minimap")
+
+
+def map_marks(page: Page) -> dict[str, int]:
+    """How many communities the minimap draws in each line style and width."""
+    marks = (
+        minimap(page)
+        .locator("rect.react-flow__minimap-node")
+        .evaluate_all(
+            """items => items.map(item => getComputedStyle(item)).filter(style =>
+            style.display !== "none").map(style =>
+            style.strokeDasharray + " " + style.strokeWidth)"""
+        )
+    )
+    return {mark: marks.count(mark) for mark in set(marks)}
+
+
+def test_the_minimap_marks_communities_by_line_and_is_only_an_extra(crowded: Page):
+    expect(minimap(crowded)).to_be_visible()
+    groups = 53
+    expect(node(crowded, "c-community-beta")).to_contain_text("Unreachable")
+    expect(node(crowded, "c-community-gamma")).to_contain_text("Invalid")
+    assert map_marks(crowded) == {"none 1px": groups - 2, "7px, 4px 1px": 1, "2px, 3px 1px": 1}
+    show_outline(crowded)
+    outline(crowded, "gamma (Custom)").click()
+    expect(node(crowded, "c-community-gamma")).to_have_attribute(
+        "aria-label", re.compile("selected$")
+    )
+    assert map_marks(crowded) == {"none 1px": groups - 2, "7px, 4px 1px": 1, "2px, 3px 3px": 1}
+    outline(crowded, "alpha (Custom)").click()
+    expect(node(crowded, "c-community-alpha")).to_have_attribute(
+        "aria-label", re.compile("selected$")
+    )
+    assert map_marks(crowded) == {
+        "none 1px": groups - 3,
+        "none 3px": 1,
+        "7px, 4px 1px": 1,
+        "2px, 3px 1px": 1,
+    }
+    expect(crowded.get_by_role("img", name=re.compile("mini ?map", re.I))).to_have_count(0)
+    hidden = crowded.locator(".studio-minimap")
+    expect(hidden).to_have_attribute("aria-hidden", "true")
+    assert hidden.evaluate(
+        "item => [...item.querySelectorAll('*')].every(part => part.tabIndex < 0)"
+    )
+
+
+def test_a_click_and_a_drag_on_the_minimap_move_only_the_position(crowded: Page):
+    box = minimap(crowded).locator("svg").bounding_box()
+    assert box is not None
+
+    def at(across: float, down: float) -> tuple[float, float]:
+        return box["x"] + box["width"] * across, box["y"] + box["height"] * down
+
+    tool(crowded, "Zoom in").click()
+    zoom = placed(crowded)[2]
+    crowded.mouse.click(*at(0.25, 0.25))
+    left, top, kept = placed(crowded)
+    crowded.mouse.click(*at(0.75, 0.75))
+    right, bottom, still = placed(crowded)
+    assert right < left and bottom < top
+    assert kept == still == zoom
+    crowded.mouse.move(*at(0.75, 0.75))
+    crowded.mouse.down()
+    crowded.mouse.move(*at(0.5, 0.5), steps=5)
+    crowded.mouse.up()
+    crowded.wait_for_timeout(100)
+    dragged = placed(crowded)
+    assert right < dragged[0] and bottom < dragged[1]
+    assert dragged[2] == zoom
+    assert minimap(crowded).evaluate("item => !item.contains(document.activeElement)")
+
+    # Moving with the minimap alone counts as the editor's own position.
+    crowded.reload()
+    expect(minimap(crowded)).to_be_visible()
+    crowded.mouse.click(*at(0.25, 0.25))
+    moved = placed(crowded)
+    show_outline(crowded)
+    crowded.wait_for_timeout(200)
+    assert placed(crowded) == moved
+
+
+# The time from the click to the frame after the change, taken in the browser.
+SHOWN_AFTER = """async ([target, across, down]) => {
+    const item = document.querySelector(target), box = item.getBoundingClientRect();
+    const state = () => document.querySelector(".studio-canvas").dataset.lens +
+        document.querySelector(".react-flow__viewport").style.transform;
+    const frame = () => new Promise(requestAnimationFrame);
+    const before = state(), start = performance.now();
+    item.dispatchEvent(new MouseEvent("click", {bubbles: true, view: window,
+        clientX: box.left + box.width * across, clientY: box.top + box.height * down}));
+    while (state() === before && performance.now() - start < 2000) await frame();
+    await frame();
+    return performance.now() - start;
+}"""
+
+
+def test_a_full_canvas_shows_each_change_within_200_ms(crowded: Page):
+    expect(minimap(crowded)).to_be_visible()
+    group = '[role="group"][aria-label="View"] button:nth-of-type({})'
+    zoom = '.studio-toolbar button[aria-label="Zoom in"]'
+    actions = {
+        "zoom step": [(zoom, 0.5, 0.5)] * 3,
+        "view": [(group.format(turn), 0.5, 0.5) for turn in (2, 3, 2)],
+        "jump": [(".studio-minimap svg", place, place) for place in (0.2, 0.8, 0.3)],
+    }
+    for name, tries in actions.items():
+        taken = []
+        # A busy machine can delay one measurement, but not three in a row.
+        for attempt in tries:
+            taken.append(crowded.evaluate(SHOWN_AFTER, list(attempt)))
+            if taken[-1] <= 200:
+                break
+        assert taken[-1] <= 200, (name, taken)
+
+
+@pytest.mark.parametrize(
+    ("size", "wide", "shown"),
+    [
+        ((1440, 900), False, True),
+        ((1024, 768), False, True),
+        ((1440, 480), False, False),
+        ((760, 900), True, False),
+        ((360, 640), False, False),
+        ((360, 640), True, False),
+    ],
+)
+def test_toolbar_legend_and_minimap_never_cover_each_other(
+    studio: Page, size: tuple[int, int], wide: bool, shown: bool
+):
+    studio.set_viewport_size({"width": size[0], "height": size[1]})
+    if wide:
+        show_outline(studio)
+    expect(minimap(studio)).to_be_visible(visible=shown)
+    legend = studio.locator(".studio-legend")
+    if legend.get_attribute("open") is None:
+        legend.locator("summary").click()
+    expect(legend).to_have_attribute("open", "")
+    canvas = studio.get_by_test_id("studio-canvas").bounding_box()
+    parts = [studio.locator(".studio-toolbar"), legend]
+    if shown:
+        parts.append(minimap(studio))
+    boxes = [part.bounding_box() for part in parts]
+    for index, one in enumerate(boxes):
+        assert one and canvas
+        assert one["x"] >= canvas["x"] and one["y"] >= canvas["y"]
+        assert one["x"] + one["width"] <= canvas["x"] + canvas["width"]
+        assert one["y"] + one["height"] <= canvas["y"] + canvas["height"]
+        for other in boxes[index + 1 :]:
+            assert other
+            assert (
+                one["x"] + one["width"] <= other["x"]
+                or other["x"] + other["width"] <= one["x"]
+                or one["y"] + one["height"] <= other["y"]
+                or other["y"] + other["height"] <= one["y"]
+            ), (one, other)

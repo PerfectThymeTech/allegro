@@ -579,6 +579,13 @@ a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
 Until the editor zooms or moves the canvas, everything fits again whenever the canvas changes its
 size, for example when the outline opens. After that the zoom and the position stay.
 
+The minimap at the bottom right shows the communities and the visible part. A dashed outline marks an
+unreachable community, a dotted one an invalid community and a thick one the selected community. A
+click centers the canvas there and a drag moves it; both keep the zoom. It is hidden from assistive
+technology and takes no focus, because the outline and the cards do the same with the keyboard. On a
+canvas below 600 × 420 px it is hidden. The legend scrolls in the height that the toolbar and the
+minimap leave, so none of the three covers another.
+
 #### Layout and focus
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;

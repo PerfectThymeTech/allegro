@@ -1,9 +1,9 @@
 """How an editor looks at the Agent Studio canvas of the v2 console.
 
 The Structure, Voice and Text view fades the agents without that addition. The toolbar and the keys
-change the zoom and open the outline. Everything here runs in the browser: no view setting reaches
-the server, a draft or a log. `studio.py` holds the canvas and `pages/studio.py` places the view
-control in the studio bar.
+change the zoom and open the outline, and the minimap moves the canvas. Everything here runs in the
+browser: no view setting reaches the server, a draft or a log. `studio.py` holds the canvas and
+`pages/studio.py` places the view control in the studio bar.
 """
 
 from typing import Any, cast
@@ -92,6 +92,22 @@ function useStudioOutline(open, onOutline) {
     }, [open]);
     return button;
 }
+const studioMapSize = {width: 180, height: 120};
+const studioMapClass = node => {
+    if (node.data.kind !== "community") return "studio-map-agent";
+    const {states} = node.data.card;
+    return states.includes("invalid") ? "studio-map-invalid"
+        : states.includes("unreachable") ? "studio-map-unreachable" : "";
+};
+// The outline and the cards are the accessible way, so the minimap is hidden from screen readers.
+function StudioMinimap({flow, onMoved}) {
+    return createElement("div", {
+        className: "studio-minimap", "aria-hidden": true, onPointerDownCapture: onMoved
+    }, createElement(MiniMap, {
+        pannable: true, style: studioMapSize, nodeClassName: studioMapClass,
+        onClick: (_event, {x, y}) => flow?.setCenter(x, y, {zoom: flow.getZoom()})
+    }));
+}
 """
 
 
@@ -121,6 +137,27 @@ VIEW_CSS = f"""
 .studio-toolbar button[aria-disabled="true"] {{ color: {var("fg-muted")}; opacity: .5;
   background: none; cursor: default; }}
 .studio-toolbar span {{ min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }}
+.studio-canvas {{ container: studio-canvas / size; }}
+.studio-minimap {{ display: none; }}
+.studio-minimap .react-flow__minimap {{ overflow: hidden; border: 1px solid {var("line-strong")};
+  border-radius: {var("r-10")}; background: {var("surface")};
+  --xy-minimap-mask-background-color: color-mix(in srgb, {var("fg-muted")} 25%, transparent); }}
+.studio-minimap svg {{ display: block; cursor: pointer; }}
+.studio-minimap .react-flow__minimap-node {{ vector-effect: non-scaling-stroke; stroke-width: 1px;
+  fill: {var("grp-bg")}; stroke: {var("fg-muted")}; }}
+.studio-minimap .studio-map-agent {{ display: none; }}
+.studio-minimap .studio-map-unreachable {{ stroke: {var("warn")}; stroke-dasharray: 7px 4px; }}
+.studio-minimap .studio-map-invalid {{ stroke: {var("danger")}; stroke-dasharray: 2px 3px; }}
+.studio-minimap .react-flow__minimap-node.selected {{ stroke: {var("voice")}; stroke-width: 3px; }}
+/* The legend scrolls in the height that the toolbar and the minimap leave. */
+.studio-canvas > .studio-legend {{ box-sizing: border-box; max-height: calc(100% - 78px); }}
+@container studio-canvas (max-width: 230px) {{
+  .studio-canvas > .studio-legend {{ max-height: calc(100% - 142px); }}
+}}
+@container studio-canvas (min-width: 600px) and (min-height: 420px) {{
+  .studio-minimap {{ display: block; }}
+  .studio-canvas > .studio-legend {{ max-height: calc(100% - 164px); }}
+}}
 @media (forced-colors: active) {{ {_faded(" strong")} {{ color: GrayText; }} }}
 """
 

@@ -235,7 +235,8 @@ function StudioView({nodes, edges, actor, lens, outlineOpen, onOutline, onLink, 
             if (onLink && callerNodeId.test(source) && callerNodeId.test(target) &&
                 source !== target) onLink(source, target);
         }
-    }, createElement(Background, {gap: 24, size: 1, color: "var(--grid-dot)"})),
+    }, createElement(Background, {gap: 24, size: 1, color: "var(--grid-dot)"}),
+       createElement(StudioMinimap, {flow, onMoved: () => { moved.current = true; }})),
        createElement(StudioLegend), createElement(StudioLensAnnouncer, {lens, nodes}));
 }
 function CallerStudioCanvas(props) {
@@ -347,7 +348,7 @@ CANVAS_CSS = (
 .studio-canvas .studio-anchor {{ pointer-events: none; }}
 .studio-canvas .react-flow__edge-text {{ font-size: {var("fs-11")}; }}
 .studio-legend {{ position: absolute; top: 12px; right: 12px; z-index: 5;
-  max-width: min(480px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
+  max-width: min(480px, calc(100% - 24px)); overflow: auto;
   padding: 4px 12px;
   border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
   background: {var("surface")}; color: {var("fg-2")}; font-size: {var("fs-11-5")}; }}
@@ -387,7 +388,10 @@ class StudioCanvas(ConfigurationGraph):
         imports = super().add_imports()
         flow = next(name for name in imports if name.startswith("@xyflow/react@"))
         return imports | {
-            flow: [*imports[flow], ImportVar(tag="ReactFlowProvider"), ImportVar(tag="useStore")],
+            flow: [
+                *imports[flow],
+                *(ImportVar(tag=tag) for tag in ("MiniMap", "ReactFlowProvider", "useStore")),
+            ],
             "react": [*imports["react"], ImportVar(tag="useRef")],
         }
 
