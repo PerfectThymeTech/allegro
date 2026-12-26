@@ -135,3 +135,4 @@ on the human's behalf.
 - 2026-12-26 — Review evidence (FR-004, SC-002, T004): the first-open regression failed before the fix because editor-only rows reached palette state after authorization ended during the read. The final patch passed all 196 planned unit tests, Ruff lint and format on both changed Python files, and the management type check (117 files). The full browser and Project checks suites were not run locally; approved design and convergence are unchanged.
 - 2026-12-26 — review round 7: 0 applied, 1 rejected, 0 escalated
 - 2026-12-26 — review round 8: 0 applied, 0 rejected, 1 escalated
+- 2026-12-26 — Merged #351 and #392 at 4b7fe76 (merge queue) as 56cef65; both texts kept in the two conflicting docs files
