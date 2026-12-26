@@ -84,3 +84,4 @@ on the human's behalf.
 - 2026-12-26 — implement session: T005–T005 (Phase 4: US4 — edit a community in the same layout)
 - 2026-12-26 — T005 done: the new community tests failed first (no community header text, labels or tabs), then the two inspector test files, the frame component, Studio and legacy editor tests pass (145), and ci.py check and ci.py quick exit 0. Both themes and the narrow drawer looked right in screenshots. Today's rules refuse a community switch only for default communities, which have no switch, so the refused switch is a unit test of the event. #351 is still open, so Add an agent stays in Settings
 - 2026-12-26 — scope reassessed after T005: the diff matches T005 of the approved design at cb22bc7. Today's community form is split into functions that both pages use, with the legacy page's output unchanged. No new rule, storage or endpoint; scope unchanged
+- 2026-12-26 — paused after T005: Phase 4 done
