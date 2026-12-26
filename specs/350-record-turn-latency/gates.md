@@ -1,13 +1,13 @@
 ---
 feature: 350-record-turn-latency
 issue: 350
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,6 @@ as a person's answer or approval.
 - 2026-12-26 — plan created. High-risk track (records keep waiting times; an older runtime can't read a record with timing). The deferral of the privacy design review to #287 is only proposed; it needs an explicit decision at approval
 - 2026-12-26 — tasks created: 8 tasks in 4 phases
 - 2026-12-26 — plan and tasks completed before analysis: threat, failure and cost table (Principle X), exact data model fields cited in the tasks, edge cases of mixed conversations, truncated records and side-by-side replicas
+- 2026-12-26 — analyze pass 1 at 87c6a9b: no findings; 12 of 12 requirements, 5 of 5 success criteria and 6 of 6 constrained fields have tasks; 8 tasks in 4 phases, no size limit exceeded
+- 2026-12-26 — analyze passed after 1 pass(es); waiting for approval (Q6)
+- 2026-12-26 — proposed deferral (Constitution X), effective only with the approval: the independent privacy design review of waiting times in conversation records moves to https://github.com/PerfectThymeTech/allegro/issues/287, before recording is first switched on. Rationale: recording is off in every environment, so nothing is collected, stored or returned. Planned proof: T003, T004 and T008 show no write and unchanged 503 answers while recording is absent, off or misconfigured, also after upgrade and rollback, and that no environment file switches recording on. Owners: the independent privacy owner reviews; the owner of the activation decision in #287 tracks it. Undo: revert the pull request. Not covered: the reviews of this pull request. #287 doesn't mention this review yet
