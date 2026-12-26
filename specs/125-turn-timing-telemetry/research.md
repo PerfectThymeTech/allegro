@@ -39,7 +39,7 @@ after the delegation, and the turn could only be reported as `estimated`, with
 "end of turn" at zero. This follows from the recorded numbers; it wasn't
 measured on real turns.
 
-- **Decision (Q10: A), replaces the issue's mapping**: transcripts and delegations carry positions on the same voice-service timeline (`end_ms`, `offset_ms`). The start of that timeline on the runtime's clock is the smallest *arrival time − position* over all caller transcripts and delegations so far. "Caller stops" is that start plus `end_ms`.
+- **Decision (Q10: A), replaces the issue's mapping**: transcripts and delegations carry positions on the same voice-service timeline (`end_ms`, `offset_ms`). The start of that timeline on the runtime's clock is the smallest *arrival time − position* over all accepted caller transcripts and delegations so far. "Caller stops" is that start plus `end_ms`.
 - **Rationale**: the smallest value comes from the message with the least delay. A delegation should arrive soon after its position, so it gives a close value (an assumption that #299 checks in `int` before v2 is switched on). The smallest value also follows a voice-service clock that runs fast. It needs no new data.
 - **Never negative**: if "caller stops" would be after the end of `end_of_turn`, that phase is zero and the turn is `estimated`.
 - **Alternatives**: the issue's mapping (simple, but late as described); the time the transcript arrives (up to about 3 s late).

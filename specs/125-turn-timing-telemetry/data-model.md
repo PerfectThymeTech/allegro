@@ -49,6 +49,8 @@ listening ──caller words──▶ waiting ──delegation──▶ working 
 
 Rules that the diagram doesn't show:
 
+- Only words that the runtime accepts as caller speech count, for the turn and
+  for the timeline (`observed_speech`). A stray transcript changes nothing.
 - Words that start at or before a delegation's position belong to that turn.
   Later words interrupt it. This is how the runtime already assigns words to
   a delegation (`SpeechFragments.consume`).

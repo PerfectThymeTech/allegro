@@ -67,8 +67,8 @@ server-sent event. Every key below is always present.
 - Text: after the last `text.delta`, directly before `text.completed`.
 - Delegated voice: with the first audio of the answer, or on interruption.
 - Undelegated voice: before the `transcript.delta` of the caller's next words
-  (not of late words from the same sentence), before the
-  goodbye, or after `stop` and before `ended`.
+  (not of late words from the same sentence), before the goodbye, or after
+  `stop` and before `ended`.
 
 ## Log entry of the runtime
 

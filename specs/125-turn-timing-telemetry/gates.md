@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 3
+analyze: in-progress
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -69,3 +69,5 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan after Q10 and Q15 found no remaining questions
 - 2026-12-26 — plan updated for Q10 and Q15: research R5 and R7, data model, contract, quickstart. The real-turn check of the timeline moves to #299.
 - 2026-12-26 — tasks updated: T001, T005, T006 and T011 cover Q10 and Q15; still 12 tasks with the same ids.
+- 2026-12-26 — analyze pass 4 at 8876d204: F1 is fixed by Q10. F6 LOW new: the timeline rule did not exclude transcripts that the runtime rejects. 16/16 FR and 6/6 SC map to 12 tasks.
+- 2026-12-26 — agent decision Q16 (F6, LOW): only words that the runtime accepts as caller speech place the timeline — one stray position would shift every later wait
