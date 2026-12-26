@@ -3,6 +3,7 @@
 
 A pull request has one notice comment with a section for each open item:
 questions, an approval, escalated threads, a merge conflict, or a finished draft.
+A hint about outdated review automation joins them, but never comes alone.
 GitHub notifies people only about new comments, so something new replaces the
 comment, and every other change edits it. When nothing is open, the comment is
 deleted.
@@ -11,8 +12,8 @@ Commands:
   waiting --number N --label LABEL [--requester LOGIN] [--issue N] [--phase LABEL]
           [--awaiting-human --round KEY] [--threads ID,ID] [--needs-info]
       The questions, approval, or escalated review threads that wait on the
-      requester and the maintainers, or an intake's request for more
-      information. A new comment comes for a new question round (KEY identifies
+      requester and the maintainers, a review that only a person can request
+      now (REVIEW_STEP), or an intake's request for more information. A new comment comes for a new question round (KEY identifies
       it, for example the phase and the ledger's round counters) and when
       threads wait and none of them is in the notice yet, unless one of these
       people commented since the last push.
@@ -43,10 +44,10 @@ Commands:
       For open, mergeable pull requests from this repository into the default
       branch, drafts excluded, whose merge commit lacks a latest change
       to a workflow that pull request events run from it (HARNESS_WORKFLOWS:
-      review triage, the spec-conformance review, the triage sweep): mention
-      the requester and the maintainers once per such change and ask them to
-      update the branch (sdd-conflicts.yml, on pushes to the default branch).
-      A running Copilot session merges the default branch itself.
+      review triage, the spec-conformance review, the triage sweep): say in the
+      notice, if there is one, to update the branch (sdd-conflicts.yml, on
+      pushes to the default branch). That mentions nobody. The next SDD gates
+      run after the update removes it.
   held --number N --sha SHA [--agent-token true|false]
       After review triage pushed SHA: while it's still the head of the open
       pull request and GitHub holds pull request runs for it (approval
@@ -112,7 +113,7 @@ NOT_PEOPLE = {"copilot", "copilot-swe-agent", "github-actions", "ghost"}
 LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 MARKER_RE = re.compile(r"<!-- sdd-notify:(?P<kind>\S+)(?P<attrs>(?: [a-z]+=\S*)*) -->")
 # A section of the notice comment: its text up to its marker.
-SECTION_RE = re.compile(r"(.*?<!-- sdd-notify:(waiting|done|conflict)\b[^>]*-->)\s*", re.S)
+SECTION_RE = re.compile(r"(.*?<!-- sdd-notify:(waiting|done|conflict|harness)\b[^>]*-->)\s*", re.S)
 SAFE_VALUE_RE = re.compile(r"[^A-Za-z0-9:._|,=+-]")
 CLOSES_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\s*:)?\s+#(\d+)\b", re.I)
 
@@ -408,11 +409,14 @@ def post(repo: str, number: str, body: str, *, timeout: float | None = None) -> 
 def publish(repo: str, number: str, updates: dict[str, str | None], new: bool = False,
             timeout: Callable[[], float | None] = lambda: None) -> None:
     """Set or remove (None) sections of the one notice comment. Something `new` gets a new comment, which
-    notifies people, in place of every older one."""
+    notifies people, in place of every older one. An edit that another job makes between the read and the delete
+    is lost until the next SDD gates run or scan writes its section again."""
     path = f"repos/{repo}/issues/{number}/comments?per_page=100"
     ids, before = read_notice(gh_list(path, timeout=timeout()))
     after = {**updates, **before, **updates} if new else {**before, **updates}
     after = {kind: text for kind, text in after.items() if text}
+    if after.keys() == {"harness"}:
+        after = {}
     # Conflict scans of different branches can overlap and announce the same conflict. The first notice stays.
     scan = bool(updates.get("conflict"))
     if scan and "conflict" in before or after == before and len(ids) < 2 and not new:
@@ -547,19 +551,23 @@ def cmd_waiting(repo: str, args: argparse.Namespace) -> int:
     escalated = len(threads) or args.escalated
     reasons = waiting_reasons(args.phase or "", args.awaiting_human, escalated, args.needs_info,
                               docs_base(repo), args.assign)
+    if review := os.environ.get("REVIEW_STEP"):  # From code_review.py, only while no review thread is open.
+        reasons.insert(0, review)
     on_issue = args.needs_info or bool(args.assign)  # An intake runs once per round.
     pr = {} if on_issue else gh_json(f"repos/{repo}/pulls/{args.number}")
+    comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
+    sections = read_notice(comments)[1]
+    updated = harness_updated(repo, pr, sections.get("harness", ""))
     if not reasons:
-        publish(repo, args.number, {"waiting": None, **conflict_resolved(pr)})
+        publish(repo, args.number, {"waiting": None, **updated, **conflict_resolved(pr)})
         print("Nothing is waiting on a person.")
         return 0
-    comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
-    notice = MARKER_RE.search(read_notice(comments)[1].get("waiting", ""))
+    notice = MARKER_RE.search(sections.get("waiting", ""))
     prior = dict(pair.split("=", 1) for pair in notice["attrs"].split()) if notice else {}
     waiting, known = {clean(t) for t in threads}, set(filter(None, prior.get("threads", "").split(",")))
     asked = clean(args.round) == prior.get("round", "")
     if notice and not on_issue and asked and waiting == known:
-        publish(repo, args.number, conflict_resolved(pr))
+        publish(repo, args.number, {**updated, **conflict_resolved(pr)})
         print("The notice already says so.")
         return 0
     people = unique_people([requester_of(repo, args), *load_maintainers()])
@@ -589,7 +597,7 @@ def cmd_waiting(repo: str, args: argparse.Namespace) -> int:
         except REVIEW_READ_ERRORS:
             print("::warning::Review details unavailable; sending inline guidance.")
         pr = gh_json(f"repos/{repo}/pulls/{args.number}")  # A conflict can have appeared during these reads.
-    publish(repo, args.number, {"waiting": body, **conflict_resolved(pr)}, new)
+    publish(repo, args.number, {"waiting": body, **updated, **conflict_resolved(pr)}, new)
     print(f"Notified {', '.join(people)}." if new else "Updated the notice.")
     return 0
 
@@ -929,15 +937,25 @@ HARNESS_WORKFLOWS = (
 )
 
 
-def harness_body(people: list[str], base: str, changes: list[str]) -> str:
+def harness_text(base: str, changes: list[str]) -> str:
     commits = ", ".join(f"`{sha[:7]}`" for sha in changes)
     return "\n".join([
-        f"🔔 {mention_line(people)}: this pull request still runs an older copy of the review automation. "
-        "GitHub runs review triage, the spec-conformance review, and the triage sweep's review waiter from the "
-        f"pull request's merge commit, which does not include {commits} from `{base}`, so they can follow outdated "
-        "rules until the branch is updated.",
-        f"Select **Update branch** on the pull request, or merge `{base}` into the branch.",
-        "", *(marker("harness", sha=sha) for sha in changes)])
+        f"ℹ️ This pull request still runs an older copy of the review automation, without {commits} from `{base}`. "
+        f"Select **Update branch**, or merge `{base}` into the branch.",
+        "", marker("harness", sha=",".join(changes))])
+
+
+def harness_updated(repo: str, pr: dict, section: str) -> dict[str, None]:
+    """Removes the hint once the branch contains every change it names. A failed read keeps it."""
+    if not (named := MARKER_RE.search(section)):
+        return {}
+    changes = named["attrs"].partition("sha=")[2].split(",")
+    try:
+        current = all(compare_status(repo, sha, pr["head"]["sha"]) in ("ahead", "identical") for sha in changes)
+    except REVIEW_READ_ERRORS:
+        print("::warning::Review automation comparison unavailable; keeping the existing hint.")
+        return {}
+    return {"harness": None} if current else {}
 
 
 def compare_status(repo: str, base: str, head: str) -> str:
@@ -974,7 +992,7 @@ def missing_harness_changes(repo: str, number: str, changes: list[str]) -> list[
 
 
 def cmd_harness(repo: str, args: argparse.Namespace) -> int:
-    """Ask once per harness change to update pull requests that still run an older copy of it."""
+    """Say in the notice of each pull request that still runs an older copy of the automation to update it."""
     base = gh_json(f"repos/{repo}").get("default_branch") or "main"
     changes = latest_harness_changes(repo, base)
     if not changes:
@@ -998,30 +1016,22 @@ def cmd_harness(repo: str, args: argparse.Namespace) -> int:
                 # A conflict gets its own notice (conflict), and an unknown state is checked on the next push.
                 print(f"#{number}: mergeability is {pr.get('mergeable_state') or 'unknown'}; skipped.")
                 continue
-            comments = gh_list(f"repos/{repo}/issues/{number}/comments?per_page=100")
-            announced = {p.get("sha") for p in earlier(comments, "harness")}
-            unannounced = [sha for sha in changes if clean(sha) not in announced]
-            if not unannounced:
-                print(f"#{number}: already asked to update for the latest changes.")
+            ids, sections = read_notice(gh_list(f"repos/{repo}/issues/{number}/comments?per_page=100"))
+            if not sections.keys() - {"harness"}:
+                if ids:  # Up to 2.1.0, the hint was a comment of its own.
+                    publish(repo, number, {"harness": None})
+                print(f"#{number}: has no notice that the hint could join.")
                 continue
-            missing = missing_harness_changes(repo, number, unannounced)
+            missing = missing_harness_changes(repo, number, changes)
             if missing is None:
                 print(f"#{number}: has no merge commit.")
                 continue
-            if not missing:
-                print(f"#{number}: no new review automation changes to notify about.")
-                continue
-            if copilot_running(repo, head["ref"]):
-                print(f"#{number}: Copilot is working on the branch and merges `{base}` itself; skipped.")
-                continue
-            if not (people := recipients(repo, pr)):
-                return 0
-            post(repo, number, harness_body(people, base, missing))
+            publish(repo, number, {"harness": harness_text(base, missing) if missing else None})
         except subprocess.CalledProcessError as err:
             print(f"::warning::Couldn't check or comment on #{number}: {(err.stderr or '').strip()}")
             failed.append(number)
             continue
-        print(f"#{number}: asked {', '.join(people)} to update the branch for {', '.join(sha[:7] for sha in missing)}.")
+        print(f"#{number}: lacks {', '.join(sha[:7] for sha in missing) or 'no change to the review automation'}.")
     return 1 if failed else 0
 
 

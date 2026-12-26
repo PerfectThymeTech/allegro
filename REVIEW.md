@@ -90,7 +90,7 @@ then success. An unrelated failure doesn't count.
 | --- | --- |
 | Lightweight | Only an internal repair restoring one requirement from a verified approved spec, with unchanged intent and no other impact, may omit research, data model, quickstart, contracts and diagrams. |
 | Standard | Otherwise require substantive research, data model and quickstart. Add every applicable row below. |
-| Interaction | Human visual decision, flow, layout, reading order and accessible use. A diagram and its diagram index entry are required unless the spec's human `Diagram decision:` says `not required`; a missing, duplicate or unknown decision keeps them. Group them in the same task and commit. Don't demand a diagram for nonvisual work. |
+| Interaction | Visual decision (the agent's own pick counts once the approval confirms it), flow, layout, reading order and accessible use. A diagram and its diagram index entry are required unless the spec's `Diagram decision:` says `not required`; a missing, duplicate or unknown decision keeps them. Group them in the same task and commit. Don't demand a diagram for nonvisual work. |
 | Interface | Populated contract and caller compatibility, even for a backward-compatible addition. |
 | Data | Model covering integrity and transition. |
 | Changed intent | Revised requirements and acceptance scenarios. |
@@ -128,8 +128,8 @@ The **SDD review triage** Automation processes every unresolved review thread
 - **Escalated**: the comment would change requirements, scope, the plan, or
   the constitution; is ambiguous; or a person wrote it and triage disagrees.
   The thread stays open, and the PR gets `sdd:needs-input`. Answer in the
-  thread with `triage: apply` or `triage: reject <reason>`, or resolve it if
-  nothing is left to do.
+  thread with `triage: apply`, or resolve it and reply
+  `triage: reject <reason>`. If nothing is left to do, only resolve it.
 
 To be handled well, put each finding in an inline comment on the affected
 line, describe the concrete failure, and suggest a fix.

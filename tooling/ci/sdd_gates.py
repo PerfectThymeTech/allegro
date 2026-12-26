@@ -354,19 +354,20 @@ def review_required(reviews_file: str, events_file: str, base_branch: str, head:
     try:
         if not base_branch:
             return True, REVIEWS_NOT_LOADED
-        reviews = _json_lines(reviews_file)
-        result = code_review.coverage(reviews, code_review.base_ref(base_branch), head)
+        reviews, events, base = _json_lines(reviews_file), _json_lines(events_file), code_review.base_ref(base_branch)
+        result = code_review.coverage(reviews, base, head)
         if result.covered:
-            return False, ""
-        if not code_review.changes_requested(reviews) and code_review.requirement_ended(
-                reviews, _json_lines(events_file)):
+            ended = code_review.spec_follow_up(reviews, events, base, head) == "ended"
+            return False, f"{code_review.SPEC_ENDED}." if ended else ""
+        if not code_review.changes_requested(reviews) and code_review.requirement_ended(reviews, events):
             return False, (f"No further Copilot code review is required: {code_review.LIMIT} completed since the pull "
                            f"request became ready. Before merging, check what no review saw: {result.reason}. "
                            "To have it reviewed, re-request a review from Copilot.")
     except (OSError, ValueError):
         return True, REVIEWS_NOT_LOADED
-    return True, (f"Copilot code review required: {result.reason}. Re-request a review from Copilot unless one is "
-                  "already running; this check refreshes when it finishes.")
+    return True, (f"Copilot code review required: {result.reason}. One is requested automatically once every finding "
+                  "is closed and Copilot isn't working. If that doesn't happen, re-request a review from Copilot; this "
+                  "check refreshes when it finishes.")
 
 
 def evaluate(paths: list[str], draft: bool, exempt: bool,

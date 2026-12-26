@@ -71,14 +71,15 @@ title looks like `feat(photo-albums): Share an album`.
 The status block in the description shows where the feature stands: the
 **Stage**, the **Tasks** done, what comes **Next** and who does it, and which
 **Evidence** is missing at this stage. Automation keeps it current, so put
-your own notes outside the block.
+your own notes outside the block. The summary above it describes the finished
+feature, so it doesn't need an update at each stage.
 
 ## 4. Clarify loop (human)
 
 The agent looks for gaps in the spec and asks about them, each with a
 recommended answer. It repeats this until a fresh scan finds nothing to ask.
-For diagrams, UI, and other visual output it always asks at least one question
-about the layout.
+For diagrams, UI, and other visual output it picks the layout that it
+recommends and names it. It asks only when no option is clearly better.
 
 Answer in the chat if you have a live session. Otherwise, answer with one pull
 request comment:
@@ -114,7 +115,7 @@ you when:
 - the choice changes the agreed scope or outcome, contradicts one of your
   answers, or weakens security or privacy;
 - it has no recommendation it can defend, or you haven't answered yet;
-- the choice is about the structure of visual output;
+- no layout for visual output is clearly better;
 - a finding is CRITICAL, HIGH, or `SIZE`, or comes back after its fix; or
 - the way forward is to defer a question or accept a risk.
 
@@ -158,9 +159,10 @@ one phase leads to one `SIZE` question. The numbers are advice, not a limit:
 ## 7. Implement and converge
 
 The agent works through the tasks, tests first, and pushes after each one. A
-session takes one phase of at most 10 tasks and then
-[pauses](setup.md#session-time-limit-and-budget): the status block shows ⏸️
-**Paused**. Comment `@copilot continue` to start the next session, or turn on
+session goes on, also with converge, until its
+[time](setup.md#session-time-limit-and-budget) is nearly up. Then it pauses,
+and the status block shows ⏸️ **Paused**. Comment `@copilot continue` to start
+the next session, or turn on
 [automatic continuation](setup.md#automatic-continuation).
 
 When every task is done, the agent compares the code with the whole spec
@@ -184,9 +186,33 @@ Marking the pull request ready starts two reviews and the final checks:
   every review thread is resolved, and that review is there. `Harness checks`,
   `Project checks`, and `Dependency review` run too.
 
+### The next review after fixes
+
+When every finding is closed, `SDD gates` removes
+`sdd:spec-changes-requested` and starts what is missing by itself:
+
+| Since the last review | Next |
+| --- | --- |
+| Code changed after the spec-conformance review requested changes | One new spec-conformance review |
+| Code changed and no Copilot review covers it | One new Copilot review |
+| No code changed | No new review |
+| The pull request became ready during a conflict | Its first review, once the conflict is resolved |
+
+A new review waits until Copilot's session has ended. A session on your own
+computer can't be seen, so finish pushing there before you close the last
+finding.
+
+**After two automatic reviews of a kind, you decide.** The count starts again
+when the pull request becomes ready again. If code changed after the second
+one, a 🔔 says so. Add `sdd:re-review`, or re-request Copilot under
+**Reviewers**, whenever you want another review.
+
 > **Allegro:** Constitution XIV requires an independent recheck of material
-> changes. When `SDD gates` only lists the files changed since the last
-> Copilot review, request another review if one of those changes is material.
+> changes. The limit of two includes the first review, so only one review
+> after fixes starts by itself. Not every later change sends a 🔔: when Copilot
+> has reviewed twice, only the `SDD gates` summary lists the changed files, and
+> an approved spec-conformance review isn't repeated. If a change that no
+> review saw is material, request another review before you merge.
 
 ### Automated review triage
 
@@ -207,6 +233,10 @@ It never submits reviews and never rejects a person's comment by itself. A
 round answers at most 30 threads. If more are left, the next one starts by
 itself.
 
+You can reply and push while a round runs. A thread that changed is left out
+until the next round. If that thread's answer was a fix, no fix of the round is
+pushed. If the branch moved, the whole round starts again on the new commit.
+
 **Answer an escalation** in its own thread. A comment on the pull request
 decides nothing. If nothing is left to do, for example because the finding is
 fixed, resolve the thread instead and rerun `SDD gates`.
@@ -214,12 +244,13 @@ fixed, resolve the thread instead and rerun `SDD gates`.
 | Reply | Meaning |
 | --- | --- |
 | `triage: apply` | Make the recommended change, or check the fix that you pushed |
-| `triage: reject <reason>` | Don't change anything. This is final |
+| `triage: reject <reason>` | Don't change anything. This is final. Resolve the thread before you reply, and it's done without a triage round |
 | `triage: <instructions>` | Do this instead |
 | `triage: explain <question>` | Not a decision: triage answers in the thread, and it stays open |
 
 [Who decided](../REVIEW.md#who-decided) says whose replies count, also when an
-agent posts your decision for you.
+agent posts your decisions for you. The agent first resolves every thread that
+you rejected, then posts all replies in one review.
 
 If triage can't push a fix, for example in `.github/workflows/`, it says what
 to change. Push the change to the same branch and wait until the pull request's
@@ -283,8 +314,8 @@ size of the diff:
 | **High-risk** | Changes to access, security, or privacy boundaries, breaking contracts, destructive writes, or anything irreversible | The standard ones, plus impact, rollout, success and failure checks, and recovery |
 
 - If an impact is unknown, its evidence is required until someone clarifies it.
-- A diagram for visual output is required unless a person decided otherwise and
-  the spec records `Diagram decision: not required`.
+- A diagram for visual output is required unless the spec records
+  `Diagram decision: not required`. The approval confirms that choice.
 - No track skips a human decision, a check, or a review.
 
 > **Allegro:** these tracks decide which files a feature needs. The tracks in
@@ -463,8 +494,8 @@ The first two run the individual stages (`/speckit-specify`,
 
 | Symptom | Fix |
 | --- | --- |
-| `SDD gates` counts a thread that is already resolved | Rerun the check first, because resolving a thread doesn't start it. If it still counts the thread, [a change is open there](#how-a-decision-reaches-its-finding): expand the thread and answer it |
+| `SDD gates` counts a thread that is already resolved | Rerun the check first: a reply starts it, but resolving a thread doesn't. If it still counts the thread, [a change is open there](#how-a-decision-reaches-its-finding): expand the thread and answer it |
 | *Copilot code review required* | Select 🔄 next to Copilot under **Reviewers**. If the review took longer than 10 minutes, or you dismissed one, rerun `SDD gates` afterwards |
-| An old failed or cancelled `SDD gates` run blocks the merge box | Open that run from the merge box and rerun it, one at a time |
+| A failed or cancelled `SDD gates` run blocks the merge box | Rerun the newest `pull_request` run, then the newest `pull_request_review` run. Older ones don't count |
 | *Changes requested* stays although every finding is resolved | Wait for the reviewer's approval, or dismiss the review as a maintainer |
 | The merge queue rejects a branch that conflicts or whose approval it can't verify | Merge `main` into the branch and queue it again |

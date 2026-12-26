@@ -513,6 +513,19 @@ class EvidenceTest(unittest.TestCase):
                 data["candidates"][0]["evidence"] = [binding_rule(source)]
                 self.assert_open(data)
 
+    def test_labeled_rule_revision_requires_the_full_commit_in_its_source_link(self):
+        data = analysis()
+        revision = "def5678" + "a" * 33
+        for pinned in (revision, revision[:7], revision[:-1] + "b"):
+            with self.subTest(pinned=pinned):
+                rule = binding_rule(f"https://github.com/example/project/blob/{pinned}/docs/format.md#csv")
+                rule["revision"] = rule["verification"]["revision"] = f"commit:{revision}"
+                data["candidates"][0]["evidence"] = [rule]
+                if pinned == revision:
+                    self.assertEqual(len(decisions.reconcile(data)["settled"]), 1)
+                else:
+                    self.assert_open(data)
+
     def test_verified_rule_cannot_be_transferred_to_another_choice_or_approval(self):
         for fields in ({"author": "other"}, {"approval": SOURCE + "3"}, {"source": "docs/other.md#csv"},
                        {"answer": "UTF-16"}, {"scope": "TSV"}, {"premises": ["Different importer"]}):
@@ -914,9 +927,22 @@ class LoopContractTest(unittest.TestCase):
         header = text.split("## Ready", 1)[0]
         self.assertIn("### Analysis scan", header)
         scan = json.loads(header.split("### Analysis scan", 1)[1].split("```json", 1)[1].split("```", 1)[0])
+        self.assertRegex(scan["revision"], r"\Acommit:[0-9a-f]{40}\Z")
         data = analysis()
+        data["revision"] = scan["revision"]
+        for finding in data["candidates"][0]["findings"]:
+            finding["revision"] = data["revision"]
         data["scan"] = scan
         self.assertEqual(set(decisions.reconcile(data)["dispositions"]), {"F1", "F2"})
+        present(data)
+        stale = data["revision"][:-1] + ("b" if data["revision"].endswith("a") else "a")
+        data["replies"] = [reply({"Q1": "A"}, gate="analyze", revision=stale)]
+        view = decisions.reconcile(data)
+        self.assertEqual(view["reply_issues"][0]["reason"], "stale or ambiguous presentation")
+        data["replies"][0]["revision"] = data["revision"]
+        self.assertEqual(len(decisions.reconcile(data)["settled"]), 1)
+        with self.assertRaisesRegex(ValueError, "stale scan revision"):
+            decisions.reconcile(dict(data, scan=dict(scan, revision=stale)))
         data["candidates"][0]["findings"].pop()
         with self.assertRaisesRegex(ValueError, "missing .*F2"):
             decisions.reconcile(data)
@@ -933,6 +959,10 @@ class LoopContractTest(unittest.TestCase):
                      "no recommendation you can defend", "accept a risk", "hasn't answered", "visual question",
                      "comes back after its fix"):
             self.assertIn(term, still_asked)
+        # A clear visual is picked, not asked, and the approval lists it.
+        visual = self.wrapper("clarify").split("**Visual output.**", 1)[1].split("### Interaction mode", 1)[0]
+        self.assertIn("Ask only when no option is clearly better", " ".join(visual.split()))
+        self.assertIn('gates.py log "agent decision (visual): ', visual)
         # A spec change from settled choices must not count as the first human round.
         settled = self.wrapper("clarify").split("2. **Run one round", 1)[1].split("**Live**: present", 1)[0]
         self.assertIn("rescan (step 4) before asking", settled)

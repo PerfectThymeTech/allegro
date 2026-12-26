@@ -16,11 +16,13 @@
 > [2.0.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.0.0)
 > on 2026-12-25 (diffed from `v1.6.0`), to
 > [2.0.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.0.1)
-> on 2026-12-26 (diffed from `v2.0.0`), and to
+> on 2026-12-26 (diffed from `v2.0.0`), to
 > [2.1.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.1.0)
-> on 2026-12-26 (diffed from `v2.0.1`).
-> `tooling/TEMPLATE_VERSION` is `2.1.0`, so the next upgrade diffs from the
-> `v2.1.0` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-26 (diffed from `v2.0.1`), and to
+> [2.2.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.2.0)
+> on 2026-12-26 (diffed from `v2.1.0`).
+> `tooling/TEMPLATE_VERSION` is `2.2.0`, so the next upgrade diffs from the
+> `v2.2.0` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
 > `SDD_INTAKE_ASSIGN` and `SDD_AUTO_CONTINUE` are the repository variables
 > that `tooling/repo/setup-repo.sh` sets. Allegro's own
@@ -132,6 +134,18 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.1.0 to the next release
+
+**Only if you customized these files:**
+
+- **`REVIEW.md` or your constitution.** Clarify now picks the recommended
+  visual itself. In your *Interaction* row, accept a `Visual decision:` or
+  `Diagram decision:` line that the approval confirmed, not only a person's
+  own answer. Otherwise the spec-conformance review reports each one.
+- **`ci.yml` with a `Project checks` that only collects other jobs.** If you
+  gave it the skip condition for 2.1.0, replace it with the
+  [corrected example](setup.md#skip-your-expensive-jobs-when-only-specs-changed).
 
 ### 2.0.1 to 2.1.0
 
