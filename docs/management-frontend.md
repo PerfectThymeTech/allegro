@@ -585,12 +585,12 @@ card positions and their limit of 400 entries. Only the editor's own changes are
 values, or a position that shows no item any more, are ignored and everything fits; without storage
 the page works like a first visit. A restored view is not announced.
 
-The minimap at the bottom right shows the communities and the visible part. A dashed outline marks an
-unreachable community, a dotted one an invalid community and a thick one the selected community. A
-click centers the canvas there and a drag moves it; both keep the zoom. It is hidden from assistive
-technology and takes no focus, because the outline and the cards do the same with the keyboard. On a
-canvas below 600 × 420 px it is hidden. The legend scrolls in the height that the toolbar and the
-minimap leave, so none of the three covers another.
+The minimap at the bottom right shows the communities and the visible part. A dashed outline marks
+an unreachable community, a dotted one an invalid community and a thick one the selected community
+or the community of the selected agent. A click centers the canvas there and a drag moves it; both
+keep the zoom. It is hidden from assistive technology and takes no focus, because the outline and
+the cards do the same with the keyboard. On a canvas below 600 × 420 px it is hidden. The legend
+scrolls in the height that the toolbar and the minimap leave, so none of the three covers another.
 
 #### Layout and focus
 

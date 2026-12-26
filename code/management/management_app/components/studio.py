@@ -9,7 +9,7 @@ shows as text, icon or line style, and each item's accessible name repeats it.
 selection or on request, takes the focus and gives it back when it closes.
 """
 
-from typing import Any
+from typing import Any, cast
 
 import reflex as rx
 from reflex.utils.imports import ImportDict, ImportVar
@@ -232,7 +232,9 @@ function StudioView({
                 source !== target) onLink(source, target);
         }
     }, createElement(Background, {gap: 24, size: 1, color: "var(--grid-dot)"}),
-       createElement(StudioMinimap, {flow, onMoved: () => { moved.current = true; }})),
+       createElement(StudioMinimap, {
+           flow, nodes: named, onMoved: () => { moved.current = true; }
+       })),
        createElement(StudioLegend),
        createElement(StudioLensAnnouncer, {lens, nodes, actor, known}));
 }
@@ -387,10 +389,10 @@ class StudioCanvas(ConfigurationGraph):
         flow = next(name for name in imports if name.startswith("@xyflow/react@"))
         return imports | {
             flow: [
-                *imports[flow],
+                *cast(list[ImportVar], imports[flow]),
                 *(ImportVar(tag=tag) for tag in ("MiniMap", "ReactFlowProvider", "useStore")),
             ],
-            "react": [*imports["react"], ImportVar(tag="useRef")],
+            "react": [*cast(list[ImportVar], imports["react"]), ImportVar(tag="useRef")],
         }
 
     def add_custom_code(self) -> list[str]:

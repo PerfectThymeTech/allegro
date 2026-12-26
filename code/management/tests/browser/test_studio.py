@@ -787,12 +787,12 @@ def test_the_minimap_marks_communities_by_line_and_is_only_an_extra(crowded: Pag
     expect(node(crowded, "c-community-alpha")).to_have_attribute(
         "aria-label", re.compile("selected$")
     )
-    assert map_marks(crowded) == {
-        "none 1px": groups - 3,
-        "none 3px": 1,
-        "7px, 4px 1px": 1,
-        "2px, 3px 1px": 1,
-    }
+    marks = {"none 1px": groups - 3, "none 3px": 1, "7px, 4px 1px": 1, "2px, 3px 1px": 1}
+    assert map_marks(crowded) == marks
+    # The minimap shows no agents, so it marks the community of a selected agent.
+    outline(crowded, "Alpha entry (Custom, Entry)").click()
+    expect(node(crowded, "a-agent-alpha")).to_have_attribute("aria-label", re.compile("selected$"))
+    assert map_marks(crowded) == marks
     expect(crowded.get_by_role("img", name=re.compile("mini ?map", re.I))).to_have_count(0)
     hidden = crowded.locator(".studio-minimap")
     expect(hidden).to_have_attribute("aria-hidden", "true")
@@ -994,3 +994,53 @@ def test_a_position_without_any_item_fits_instead(lenses: Page):
     lenses.reload(wait_until="networkidle")
     expect(view(lenses, "Text")).to_have_attribute("aria-pressed", "true")
     assert everything_fits(lenses)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_finding_the_way_with_the_keyboard_only(lenses: Page, theme: str):
+    lenses.emulate_media(reduced_motion="reduce")
+    if theme == "dark":
+        lenses.get_by_test_id("theme-toggle").click()
+    keys = lenses.keyboard
+    everyone = faded(lenses)
+    tab_to(lenses, view(lenses, "Voice"))
+    keys.press("Space")
+    expect(view(lenses, "Voice")).to_have_attribute("aria-pressed", "true")
+    expect(lenses.get_by_test_id("studio-view-announcer")).to_have_text(re.compile("^Voice view: "))
+    assert not everyone and faded(lenses)
+
+    zoom_in = tool(lenses, "Zoom in")
+    tab_to(lenses, zoom_in)
+    for _step in range(18):
+        keys.press("Enter")
+    expect(lenses.get_by_test_id("studio-zoom-level")).to_have_text("200%")
+    expect(zoom_in).to_be_disabled()
+    expect(zoom_in).to_be_focused()
+    fit = tool(lenses, "Fit to screen")
+    tab_to(lenses, fit)
+    lenses.locator(".react-flow__viewport").evaluate(
+        """item => { window.moves = 0;
+            new MutationObserver(() => { window.moves += 1; })
+                .observe(item, {attributes: true, attributeFilter: ["style"]}); }"""
+    )
+    keys.press("Enter")
+    expect(lenses.get_by_test_id("studio-zoom-level")).not_to_have_text("200%")
+    lenses.wait_for_timeout(300)
+    assert everything_fits(lenses)
+    # With reduced motion the canvas goes there in one step.
+    assert lenses.evaluate("window.moves") == 1
+
+    button = tool(lenses, "Show outline")
+    tab_to(lenses, button, "Shift+Tab")
+    keys.press("Enter")
+    entry = outline(lenses, "Routing (Default)")
+    tab_to(lenses, entry, "Shift+Tab")
+    keys.press("Escape")
+    expect(lenses.locator(".studio-outline")).to_have_count(0)
+    expect(button).to_be_focused()
+
+    card = node(lenses, "a-agent-alpha")
+    tab_to(lenses, card)
+    keys.press("Enter")
+    expect(inspector(lenses)).to_be_visible()
+    expect(card).to_have_attribute("aria-label", re.compile("selected$"))

@@ -6,7 +6,7 @@ browser: no view setting reaches the server, a draft or a log. `studio.py` holds
 `pages/studio.py` places the view control in the studio bar.
 """
 
-from typing import Any, cast
+from typing import Any
 
 import reflex as rx
 
@@ -157,11 +157,14 @@ const studioMapClass = node => {
         : states.includes("unreachable") ? "studio-map-unreachable" : "";
 };
 // The outline and the cards are the accessible way, so the minimap is hidden from screen readers.
-function StudioMinimap({flow, onMoved}) {
+function StudioMinimap({flow, nodes, onMoved}) {
+    // A selected agent marks its community, because the minimap shows no agents.
+    const around = nodes.find(node => node.selected && node.parentId)?.parentId;
     return createElement("div", {
         className: "studio-minimap", "aria-hidden": true, onPointerDownCapture: onMoved
     }, createElement(MiniMap, {
-        pannable: true, style: studioMapSize, nodeClassName: studioMapClass,
+        pannable: true, style: studioMapSize,
+        nodeClassName: node => studioMapClass(node) + (node.id === around ? " selected" : ""),
         onClick: (_event, {x, y}) => flow?.setCenter(x, y, {zoom: flow.getZoom()})
     }));
 }
@@ -196,8 +199,9 @@ VIEW_CSS = f"""
 .studio-toolbar span {{ min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }}
 .studio-canvas {{ container: studio-canvas / size; }}
 .studio-minimap {{ display: none; }}
-.studio-minimap .react-flow__minimap {{ overflow: hidden; border: 1px solid {var("line-strong")};
-  border-radius: {var("r-10")}; background: {var("surface")};
+.studio-minimap .react-flow__minimap {{ margin-bottom: 22px; overflow: hidden;
+  border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
+  background: {var("surface")};
   --xy-minimap-mask-background-color: color-mix(in srgb, {var("fg-muted")} 25%, transparent); }}
 .studio-minimap svg {{ display: block; cursor: pointer; }}
 .studio-minimap .react-flow__minimap-node {{ vector-effect: non-scaling-stroke; stroke-width: 1px;
@@ -213,7 +217,7 @@ VIEW_CSS = f"""
 }}
 @container studio-canvas (min-width: 600px) and (min-height: 420px) {{
   .studio-minimap {{ display: block; }}
-  .studio-canvas > .studio-legend {{ max-height: calc(100% - 164px); }}
+  .studio-canvas > .studio-legend {{ max-height: calc(100% - 171px); }}
 }}
 @media (forced-colors: active) {{ {_faded(" strong")} {{ color: GrayText; }} }}
 """
@@ -234,4 +238,4 @@ def view_control(lens: Any) -> rx.Component:
             for key, button in zip(LENSES, group.children[1:], strict=True)
         ),
     ]
-    return cast(rx.Component, group)
+    return group
