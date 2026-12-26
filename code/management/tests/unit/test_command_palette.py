@@ -176,7 +176,7 @@ def sources(monkeypatch, **reads) -> None:
 
 
 async def rows_of(names: list[str]) -> list[dict[str, str]]:
-    return [{"kind": "Synthetic", "name": name, "href": "/status"} for name in names]
+    return [{"kind": "Synthetic", "name": name, "href": "/"} for name in names]
 
 
 @pytest.mark.parametrize("problem", ["failure", "timeout"])
@@ -194,7 +194,7 @@ def test_a_failed_source_is_named_and_the_others_stay(monkeypatch, tab, problem)
     editor = tab()
     editor.load()
     assert editor.palette.status == "failed" and editor.palette.failed == ["Broken"]
-    assert editor.rows("Synthetic") == [("Works", "/status")]
+    assert editor.rows("Synthetic") == [("Works", "/")]
 
 
 def test_a_slow_earlier_load_cannot_replace_a_later_one(monkeypatch, tab) -> None:
@@ -219,7 +219,7 @@ def test_a_slow_earlier_load_cannot_replace_a_later_one(monkeypatch, tab) -> Non
         await earlier
 
     asyncio.run(scenario())
-    assert editor.rows("Synthetic") == [("Later", "/status")]
+    assert editor.rows("Synthetic") == [("Later", "/")]
     assert (editor.palette.status, editor.palette.answered) == ("ready", "later")
 
 
@@ -229,13 +229,14 @@ def test_a_later_page_adds_a_source_without_a_dialog_change(monkeypatch, tab) ->
     async def read(_state):
         return ["Synthetic release"]
 
-    releases = Source("Releases", "status", read, lambda _state, data: rows_of(data))
+    releases = Source("Releases", "overview", read, lambda _state, data: rows_of(data))
     monkeypatch.setattr(command_palette, "SOURCES", (*command_palette.SOURCES, releases))
     tester = tab(TESTER)
     tester.load()
     assert tester.palette.results == [
-        {"kind": "Synthetic", "name": "Synthetic release", "href": "/status"}
+        {"kind": "Synthetic", "name": "Synthetic release", "href": "/"}
     ]
     assert tester.palette.status == "ready"
     rendered = str(dialog(V2))
-    assert '"studio"' in rendered and '"status"' in rendered
+    assert '["page"] : "studio"' in rendered
+    assert '["name"] : "Releases", ["page"] : "overview"' in rendered
