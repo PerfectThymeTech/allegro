@@ -1,7 +1,7 @@
 ---
 feature: 226-ci-delivery-latency
 issue: 226
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 5
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 12
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 3
@@ -39,9 +39,12 @@ on the human's behalf.
 
 ## Proposed review deferrals
 
-**Enhanced, Constitution v8.0.0 X/XI: renewal pending.** The reopened gates
-need @marvinbuss to approve the design and these four deferrals again. The
-earlier approvals below were recorded under v6 and stay as history.
+**Enhanced, Constitution v8.0.0 X/XI: renewed on 2026-12-26** for `63c33d53` in
+[Q13:A](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-8080896572).
+The Copilot app posted it from @marvinbuss's account under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+it renews his own Q8, Q10 and Q12 decisions and is not a new personal review.
+The earlier approvals below were recorded under v6 and stay as history.
 
 @marvinbuss
 approved these four deferrals for the prior design in
@@ -319,3 +322,4 @@ completing offline qualification satisfies either activation proof.
 - 2026-12-26 — clarify passed after 5 round(s); plan rechecked with full high-risk evidence
 - 2026-12-26 — Analyze pass 12 on 63c33d53: no findings. All 20 requirements and 7 success criteria map to tasks, task phases are within the size limits, and spec, plan, data model, contract and tasks agree with constitution 8.0.0.
 - 2026-12-26 — analyze passed after 12 pass(es); waiting for approval
+- 2026-12-26 — approved for implementation by @marvinbuss: Q13:A at 63c33d53d8d59e65464920767fd2c2c0457a7ede in PR comment 8080896572. Decided by the Copilot app under his standing instruction (issue 176, comment 8077649685) and posted from his account, not a new personal review. Renews his own Q8, Q10 and Q12 deferrals for the reworded text. Both #232 proofs stay required before first activation.
