@@ -379,7 +379,7 @@ def test_overview_reads_run_in_the_allowed_content_mount_effect():
         definition for definition in MEMOS.values() if definition.fn is overview_content.__wrapped__
     )
     ((_, content),) = modules
-    for event in ("overview_state.load", "status_state.load"):
+    for event in ("overview_state.load", "status_state.load", "overview_kpi_state.load"):
         assert event not in route
         assert re.search(r"useEffect\(\(\) => \{\s*\(\(\.\.\.args\).*" + re.escape(event), content)
 

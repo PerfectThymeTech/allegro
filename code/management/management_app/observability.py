@@ -109,7 +109,7 @@ RECORDING_FAILURES = {
     "corrupt",
 }
 EVENTS = (
-    frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration"})
+    frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration", "live.read"})
     | TEST_OPERATIONS
     | frozenset(RECORDING_ACTIONS)
 )
@@ -145,6 +145,11 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
         "outcome": frozenset({"success", "failure"}),
         "text": REACHABILITY,
         "voice": REACHABILITY,
+    },
+    "overview.kpis": {
+        "range": frozenset({"1h", "24h", "7d"}),
+        "outcome": frozenset({"success", "failure"}),
+        "duration": frozenset({"under_1s", "1s_to_5s", "over_5s"}),
     },
 }
 VALUES = {
@@ -207,6 +212,15 @@ def _recording_fields(name: str, outcome: str, fields: Mapping[str, str | int]) 
             raise ValueError("unsafe_recording_field")
         safe[field] = str(item)
     return safe
+
+
+def _live_fields(outcome: str, fields: Mapping[str, str | int]) -> dict[str, str]:
+    counts = {"total", "voice", "text"} if outcome == "success" else set()
+    if set(fields) != {"duration_ms"} | counts or any(
+        type(item) is not int or not 0 <= item < 2**31 for item in fields.values()
+    ):
+        raise ValueError("unsafe_live_field")
+    return {field: str(item) for field, item in fields.items()}
 
 
 def sanitize_correlation_id(value: str | None) -> str:
@@ -402,12 +416,14 @@ class Telemetry:
             raise ValueError("unsafe_event_name")
         if outcome not in {"success", "failure"}:
             raise ValueError("unsafe_event_outcome")
-        recording_fields = {}
+        safe_fields = {}
         if name in RECORDING_ACTIONS:
             reasons = RECORDING_ACTIONS[name] if outcome == "success" else RECORDING_FAILURES
             if mode is not None or reason not in reasons:
                 raise ValueError("unsafe_recording_metadata")
-            recording_fields = _recording_fields(name, outcome, fields or {})
+            safe_fields = _recording_fields(name, outcome, fields or {})
+        elif name == "live.read" and mode is None and reason is None:
+            safe_fields = _live_fields(outcome, fields or {})
         elif fields is not None:
             raise ValueError("unsafe_recording_field")
         elif name in TEST_OPERATIONS:
@@ -449,7 +465,7 @@ class Telemetry:
             event["mode"] = mode
         if reason is not None:
             event["reason_code"] = reason
-        event.update(recording_fields)
+        event.update(safe_fields)
         if measurement is not None:
             event["measurement"], event["value"] = measurement, str(value)
         with self._event_lock:

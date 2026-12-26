@@ -85,11 +85,13 @@ from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
+from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 
@@ -634,6 +636,17 @@ async def compose_management(
                     guard=editor.guard,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
+                )
+                api.state.overview_kpis = OverviewKpis(
+                    authorize=api.state.overview_services.authorize,
+                    aggregates=record_client.aggregates if record_client is not None else None,
+                    telemetry=telemetry,
+                )
+                api.state.live_now_services = LiveNowServices(
+                    authorize=api.state.overview_services.authorize,
+                    live=record_client.live if record_client is not None else None,
+                    read_active=repository.read_active,
+                    telemetry=telemetry,
                 )
             if request.tests is not None and signer is not None and startup.test_relay is not None:
                 from management_app.api.test_sessions import create_router as test_router

@@ -170,7 +170,7 @@ def test_refresh_failure_and_retry_by_keyboard(browser: Browser, host, theme):
         expect(refresh(page)).to_be_focused()
 
         fixture_call(host, "/_test/fault", path="/v1/status")
-        tab_to(page, page.get_by_role("button", name="Retry", exact=True))
+        tab_to(page, health(page).get_by_role("button", name="Retry", exact=True))
         page.keyboard.press("Enter")
         expect_states(page, ["Healthy", "Healthy", "Unreachable"])
         expect(health(page)).to_be_focused()

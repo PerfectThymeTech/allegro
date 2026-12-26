@@ -160,12 +160,23 @@ def card_grid(*cards: rx.Component, columns: Literal[2, 3, 4] = 4) -> rx.Compone
 
 @dataclass(frozen=True)
 class KpiDelta:
-    """A change and its meaning, supplied separately by the metric owner."""
+    """A change and its meaning, supplied separately by the metric owner.
 
-    direction: Literal["up", "down"]
+    Without a direction the amount is plain text, such as "No change". It can be empty when
+    the comparison alone says why there is nothing to compare.
+    """
+
+    direction: Literal["up", "down", ""] | rx.Var[str]
     amount: Text
-    judgement: Literal["better", "worse"]
+    judgement: Literal["better", "worse", "neutral"] | rx.Var[str]
     comparison: Text
+
+
+def _pick(value: Text, options: dict[str, str], default: str) -> Text:
+    """Choose now for a literal, and in the browser for a value that is known only there."""
+    if isinstance(value, rx.Var):
+        return cast(rx.Var[str], rx.match(value, *options.items(), default))
+    return options.get(value, default)
 
 
 def _spoken(text: Text) -> rx.Component:
@@ -184,18 +195,21 @@ def _spoken(text: Text) -> rx.Component:
 
 
 def _delta_row(delta: KpiDelta) -> rx.Component:
-    arrow = "▲" if delta.direction == "up" else "▼"
-    ink = "ok-ink" if delta.judgement == "better" else "danger-ink"
+    arrow = _pick(delta.direction, {"up": "▲ ", "down": "▼ "}, "")
+    direction = _pick(delta.direction, {"up": "up ", "down": "down "}, "")
+    judgement = _pick(delta.judgement, {"better": ", better", "worse": ", worse"}, "")
+    inks = {"better": var("ok-ink"), "worse": var("danger-ink")}
     return cast(
         rx.Component,
         rx.el.div(
             rx.el.span(
-                f"{arrow} {delta.amount}, {delta.judgement}",
+                f"{arrow}{delta.amount}{judgement}",
                 aria_hidden="true",
                 font_weight=var("fw-700"),
-                color=var(ink),
+                color=_pick(delta.judgement, inks, var("fg-muted")),
+                style={"&:empty": {"display": "none"}},
             ),
-            _spoken(f"{delta.direction} {delta.amount}, {delta.judgement}"),
+            _spoken(f"{direction}{delta.amount}{judgement}"),
             rx.el.span(delta.comparison, color=var("fg-subtle")),
             display="flex",
             flex_wrap="wrap",
@@ -226,8 +240,12 @@ def kpi_card(
     *,
     delta: KpiDelta | None = None,
     sparkline: rx.Component | None = None,
+    line: rx.Component | None = None,
 ) -> rx.Component:
-    """Display a metric without inferring its trend or drawing a chart."""
+    """Display a metric without inferring its trend or drawing a chart.
+
+    A `sparkline` sits beside the value; a `line` spans the card below the change.
+    """
     return cast(
         rx.Component,
         rx.el.div(
@@ -250,6 +268,7 @@ def kpi_card(
                 margin="6px 0",
             ),
             _delta_row(delta) if delta is not None else None,
+            rx.el.div(line, margin_top=var("sp-10")) if line is not None else None,
             padding=var("sp-16"),
             style=_CARD_STYLE,
         ),

@@ -64,7 +64,9 @@ changing managed resources.
    | `record_test_ttl` | `CALLER_RECORD_TEST_TTL_SECONDS` | `2592000` (30 days) |
 
    TTLs must be whole seconds from 1 to 2147483647. They apply on writes, not retroactively.
-   Check any shorter retention requirement against existing items before rollout.
+   Check any shorter retention requirement against existing items before rollout. Keep both
+   lifetimes at 14 days or more: the console's Overview compares the last 7 days with the 7
+   days before, and shorter ones would lower the earlier figures without any sign.
 3. Enable recording on the runtime replicas. With approved synthetic traffic, start text and
    voice Test Lab conversations. From the management workload verify committed live positions,
    list/detail and aggregate agreement for `console_test`, and one ended record per closed

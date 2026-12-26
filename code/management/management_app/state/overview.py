@@ -28,7 +28,7 @@ class OverviewServices:
     test_role: str | None
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
 
-    def _authorize(self, sid: str, token: str) -> None:
+    def authorize(self, sid: str, token: str) -> None:
         identity = self.guard.identity
         headers = self.guard.request_headers(sid, token, mutation=False)
         request = Request(
@@ -47,7 +47,7 @@ class OverviewServices:
             raise HTTPException(403, "permission_denied")
 
     async def live_revision(self, sid: str, token: str) -> LiveRevision:
-        self._authorize(sid, token)
+        self.authorize(sid, token)
         async with asyncio.timeout(READ_SECONDS):
             publication = await self.read_active()
         if publication is None:

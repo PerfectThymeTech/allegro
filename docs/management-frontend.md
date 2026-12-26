@@ -153,8 +153,55 @@ page as one row each for the conversation service, the text model and the voice 
 | Unreachable | It did not answer |
 | Not checked | The conversation service is unreachable, so the model was not asked |
 
-The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
-and offers **Retry**. The header and the card load separately, so one can fail without the other.
+The header and this card never refresh by themselves. **Refresh** runs one new check; a failure
+clears the rows and offers **Retry**. The header and the cards load separately, so one can fail
+without the others.
+
+The **Live now** card (`components/live_now.py`) shows how many conversations are running, how
+many are voice and text, and the three that have run longest. Tests count too. It refreshes
+every 5 seconds while the browser tab is visible and once when the tab becomes visible again;
+the elapsed times keep counting in the browser. All browsers share one result per management
+process (`LiveNowServices` in `state/live_now.py`), which reads the conversation service at most
+once every 5 seconds. See [what the browser receives](security.md#threats-and-controls).
+
+| State | What the card shows |
+|---|---|
+| Loading | **Loading**, for at most 10 seconds |
+| Running | The counts and rows, with the time of the last update. They stay for up to 30 seconds while refreshes fail |
+| Nothing running | 0 and **No conversations right now.** |
+| Unavailable | **Live data unavailable** with **Retry**: the first read failed, or the last values are older than 30 seconds |
+
+While conversations are running, the **Overview** link in the sidebar shows the same number on
+every page, for example "3 live", also in its accessible name ("Overview, 3 live"). On other
+pages it refreshes every 30 seconds and keeps its last value for up to 40 seconds. It
+takes the place of any other badge on that link, and disappears when nothing is running or the
+number isn't available.
+
+A row says **Unknown agent** or **Unknown community** when the published configuration no longer
+has it, and **Default** when the conversation has no community. If the names can't be read, the
+refresh counts as failed.
+
+The **Conversations** and **Resolved by agents** cards (`components/overview_kpis.py`) follow the
+time range in the header. `OverviewKpiState.range` holds the choice for the browser tab, and later
+cards read it there. All times are UTC:
+
+| Range | Period | Compared with | One point of the line |
+|---|---|---|---|
+| 1 h | The last 60 minutes | The 60 minutes before | 5 minutes |
+| 24 h | Today since 00:00 | Yesterday up to the same time | 1 hour |
+| 7 days | Today and the six days before | The same stretch one week earlier | 1 day |
+
+- **Resolved by agents** is the share of ended conversations whose recorded outcome is Resolved.
+  Running conversations don't count. The outcome isn't proof that the caller's goal was met.
+- Every console test counts, because all conversations are console tests today.
+- `services/overview_kpis.py` checks the editor or tester role on each read, then keeps a result for
+  60 seconds and shares it between users. Only counts, shares and the line reach the browser. Just
+  after midnight, **Conversations today** can therefore show the day before for up to a minute.
+- An open, visible page refreshes the cards every 60 seconds. A hidden page waits until it is
+  visible again.
+- A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero.
+- The 7-day comparison needs conversation records that are kept for at least 14 days. A shorter
+  retention understates the earlier figures without a warning.
 
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
@@ -200,7 +247,9 @@ inputs and feedback, see [Actions and form controls](#actions-and-form-controls)
   every layout has one column.
 - `kpi_card` accepts a sparkline child. In `KpiDelta` specify direction and judgement separately:
   decreasing latency can mean “down 0.2 s, better”. The card shows the judgement as text, so
-  it stays readable without colour. Use `large_number`, `section_label` and `separator` for
+  it stays readable without colour. A `neutral` judgement adds no such text, and without a
+  direction the amount is plain text, such as “No change”. All four values can be state
+  variables. A `line` spans the card below the change. Use `large_number`, `section_label` and `separator` for
   standalone values, labels and rules.
 - `tile_group` wraps persona, estimate, key-value and metric tiles. Pair a `meter` with its
   visible value or missing-data text. Its segments and optional target are decorative.
@@ -272,7 +321,7 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 
 | Factory | What the owner supplies and what the user reads |
 | --- | --- |
-| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. |
+| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. A state variable instead of values holds points that the server scaled to 0–100, and that line fills the width of its container. |
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
 | `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. |
 | `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |
@@ -640,8 +689,9 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
-(`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), its Live now card and
+badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
+page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
