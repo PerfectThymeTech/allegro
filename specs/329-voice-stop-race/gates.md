@@ -1,13 +1,13 @@
 ---
 feature: 329-voice-stop-race
 issue: 329
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -47,3 +47,5 @@ on the human's behalf.
 - 2026-12-26 — plan created: a cleanly finished reader (a handled stop) decides the result before the goodbye and any failure; every other order is unchanged. Scratch copy: the planned regression failed on the current code and passed with the change.
 - 2026-12-26 — tasks created: T001 failing regression, T002 fix, T003 documentation, T004-T005 verification.
 - 2026-12-26 — agent decision Q1 (F1, MEDIUM): add Ruff and mypy to the checks of T001 and T002 — each push then passes the static checks on its own. Analyze pass 1 at 74ea1395: no other findings.
+- 2026-12-26 — analyze passed after 2 pass(es) at 3ea1b240: FR-001 to FR-003 and SC-001 to SC-003 covered by T001-T005, no unresolved findings; waiting for approval
+- 2026-12-26 — planning evidence from a scratch copy, not the branch: with the trial fix the issue's test passed 50 of 50 runs with all 4 processors busy. T001, T002 and T004 must repeat this on the branch.
