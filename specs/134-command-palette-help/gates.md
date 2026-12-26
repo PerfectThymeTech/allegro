@@ -82,3 +82,5 @@ on the human's behalf.
 - 2026-12-26 — scope compared before T002: issue 134, the approval and the design at b8824810 match the current artifacts and the T001 diff; main has not moved since db883a50; no new impact
 - 2026-12-26 — implement session: T002-T004 (Phase 2: US2, jump to an agent or setting)
 - 2026-12-26 — T002 done: tests/unit/test_studio_address.py failed first for the missing selection, message and address cleanup, then passed; its check (address, frame and studio browser tests) passed with 103 cases. The page removes the parameter only after a successful read, so refreshing after a failed read tries again.
+- 2026-12-26 — scope compared before T003: issue #134, the approved design and the diff since the approval agree; T002 added only the approved address parameter and no new impact
+- 2026-12-26 — T003: the two new cases in test_settings_state.py failed first (section parameter not read or removed; setting names missing), then the named check passed with 31 cases; the page's wording is unchanged. #361 is not in main, so Service has no health to load yet
