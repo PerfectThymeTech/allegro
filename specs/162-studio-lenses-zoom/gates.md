@@ -54,3 +54,4 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q4 (F1, LOW): T004 also checks that a restored zoom and position stay when the canvas changes its size — US4 scenario 4 requires it and no task checked it
 - 2026-12-26 — agent decision Q5 (F2, LOW): T003 checks overlaps with and without the minimap — FR-009 applies at every size, not only on a small canvas
 - 2026-12-26 — analyze passed after 2 pass(es) at 12220348 (design 947d0cdb): no findings; waiting for approval (P162-A1 Q6). Merged main (#390, backend test only)
+- 2026-12-26 — approval prompt Q6: presentation ID removed, because the questions template reserves it for decision lists; question and design unchanged

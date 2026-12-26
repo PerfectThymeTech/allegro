@@ -3,18 +3,17 @@ feature: 162-studio-lenses-zoom
 gate: analyze
 round: 2
 status: open
-presentation_id: P162-A1
 ---
 
 # Implementation approval: #162
 
-Presentation ID: **P162-A1**. Review the [specification](spec.md), [plan](plan.md)
+Review the [specification](spec.md), [plan](plan.md)
 and [five tasks](tasks.md) at
 [947d0cdb](https://github.com/PerfectThymeTech/allegro/commit/947d0cdb).
 The [clarify answers](spec.md#clarifications) did not grant approval.
 
 To approve, comment `@copilot approve` on the pull request. To request changes,
-comment `@copilot P162-A1 Q6: B` and describe them.
+comment `@copilot Q6: B` and describe them.
 
 ## Q6: Implementation approval
 
