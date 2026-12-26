@@ -96,6 +96,10 @@ def card(page: Page) -> Locator:
     return page.get_by_role("group", name="Live now", exact=True)
 
 
+def open_conversations(page: Page) -> Locator:
+    return page.get_by_role("link", name="Open conversations", exact=True)
+
+
 def overview_link(page: Page) -> Locator:
     return page.get_by_test_id("nav-overview")
 
@@ -155,6 +159,12 @@ def test_nothing_running_and_a_new_conversation(live):
     page.reload()
     expect(card(page)).to_contain_text(re.compile(r"0\s*No conversations right now\."))
     expect(rows(page)).to_have_count(0)
+    tab_to(page, open_conversations(page))
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(re.compile(r"/conversations/?$"))
+    expect(page.get_by_role("heading", name="Conversations", exact=True)).to_be_visible()
+    overview_link(page).click()
+    expect(card(page)).to_contain_text("No conversations right now.")
     live.runtime(running=1)
     page.clock.fast_forward(5100)
     expect(card(page)).to_contain_text(re.compile(r"1\s*conversation in progress"))
@@ -286,6 +296,7 @@ def test_failure_expiry_and_retry_by_keyboard(live, theme, width):
     expect(page.get_by_role("group", name="Service health", exact=True)).to_contain_text("Healthy")
 
     live.runtime(fail="false")
+    tab_to(page, open_conversations(page))
     tab_to(page, card(page).get_by_role("button", name="Retry", exact=True))
     page.keyboard.press("Enter")
     expect(rows(page)).to_have_count(3)

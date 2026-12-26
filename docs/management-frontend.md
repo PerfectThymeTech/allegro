@@ -215,6 +215,7 @@ every 5 seconds while the browser tab is visible and once when the tab becomes v
 the elapsed times keep counting in the browser. All browsers share one result per management
 process (`LiveNowServices` in `state/live_now.py`), which reads the conversation service at most
 once every 5 seconds. See [what the browser receives](security.md#threats-and-controls).
+**Open conversations** opens the Conversations page, whatever state the card is in.
 
 | State | What the card shows |
 |---|---|

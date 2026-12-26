@@ -294,5 +294,6 @@ def live_now() -> rx.Component:
                 rx.fragment(" · updated ", time_display(updated_at, mode="second")),
             ),
         ),
+        right=button("Open conversations", href="/conversations", size="sm"),
         span=2,
     )
