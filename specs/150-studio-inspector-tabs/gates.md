@@ -4,7 +4,7 @@ issue: 150
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,4 @@ on the human's behalf.
 - 2026-12-26 — clarify round 1: 3 answered, 0 deferred; P150-C1 Q1 A, Q2 A, Q3 A in PR 354 comment 8085370562, posted by the maintainer's Copilot project under his standing instruction (issue 176 comment 8077649685)
 - 2026-12-26 — agent decision Q4 (changed label): the item's own settings only, compared with the loaded revision or marked by the saved draft — matches History and needs no API change
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
