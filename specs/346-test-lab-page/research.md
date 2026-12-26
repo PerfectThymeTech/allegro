@@ -16,8 +16,10 @@
   `test_lab_denies_tester_only_including_availability` proves the test host,
   not the product. The answer is one yes or no; it gives no page, permit,
   session or content, and no checked-in environment has recording set up. The
-  plan keeps the product's rule and corrects that test, if a human agrees.
-  The alternative is to tighten the endpoint, which also changes today's console.
+  plan keeps the product's rule and corrects that test
+  ([Q4](spec.md#clarifications)). Rejected here: tightening the endpoint, which
+  also changes today's console. #299 [asks for that](https://github.com/PerfectThymeTech/allegro/issues/299#issuecomment-7907602708)
+  separately before activation.
 - **Tests that expect the old page in v2** are updated, not removed. They
   still prove the menu, roles, bookmark and leaving notice.
 - **Overlap.** [#320](https://github.com/PerfectThymeTech/allegro/pull/320)

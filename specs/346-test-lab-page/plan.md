@@ -39,14 +39,14 @@ cover only who gets which page: v2 against today's console, the roles, and an
 absent or invalid console selection. Lint, types and tests run through `ci.py`;
 see [validation](quickstart.md).
 
-## Open point: is recording available?
+## Who may ask if recording is available
 
-The page asks the server whether recording is available. In the product, any
-signed-in tester gets that yes or no, even one who may not open Test Lab. #132
-FR-001 asks for the page's roles on every data call, but only the test setup
-enforced that here. This plan keeps the product's rule, because #346 asks for
-the same rules as today. The two conflict, so a human decides it in the analyze
-round, before approval.
+Any signed-in tester gets that yes or no, even one who may not open Test Lab, as
+today ([Q4](spec.md#clarifications)). Only the test setup enforced the stricter
+rule of #132 FR-001, so T001 corrects that one test and `api/test_sessions.py`
+stays unchanged. #299 [still asks for the stricter check](https://github.com/PerfectThymeTech/allegro/issues/299#issuecomment-7907602708)
+in its own reviewed change before activation; this plan neither makes nor
+waives it.
 
 ## Constitution Check
 
@@ -72,6 +72,12 @@ Both reviews must then be recorded in #299 against the resulting revision before
 v2 is first switched on ([#297](https://github.com/PerfectThymeTech/allegro/issues/297))
 or any affected live work, whichever comes first. Pull request reviews are never
 deferred.
+
+**Threats and failures.** The page can show nothing the server withholds: a
+person without the roles gets no page, permit or session. The main risk is the
+ended conversation, which stays readable until a new session, leaving the page
+or losing access. Failed starts, lost connections and unconfirmed cleanup keep
+#132's handling, and its tests cover them on the product page.
 
 **After design.** No other exception. The server checks roles for the page,
 permits and sockets as today (II), docs change with the code (III), tests come

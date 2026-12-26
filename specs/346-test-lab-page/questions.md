@@ -2,7 +2,7 @@
 feature: 346-test-lab-page
 gate: analyze
 round: 3
-status: open
+status: answered
 presentation_id: P346-2
 ---
 

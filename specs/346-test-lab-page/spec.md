@@ -54,6 +54,13 @@ instruction.
 - Q3: Does this change need a new diagram? → A: No. Only the text around the
   existing one is corrected.
 
+[Reply to P346-2](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8083949397),
+posted the same way.
+
+- Q4: Should the server keep telling any tester whether recording is available,
+  even one who may not open Test Lab? → A: Yes, as today. This is an exception
+  to #132 FR-001 (F1).
+
 Visual decision: Q1 A, one conversation card with the side panel to its right, or below it at 1180 px or less. Reading order: header with **New session**, session bar, thread, composer, **Behind the scenes**.
 
 Diagram decision: not required
@@ -115,9 +122,11 @@ combination and compare the result with today's.
   approved in #132. Today's console MUST keep its test page unchanged.
 - **FR-002 - Behavior**: The page MUST meet #132 FR-001 to FR-009, including
   the idle start, the limits, the privacy rules, keyboard use, reduced motion,
-  both themes and the narrow layout.
+  both themes and the narrow layout. FR-003 names the one exception.
 - **FR-003 - Access**: The server MUST apply the same roles as today to the
-  page and to test sessions in both consoles, including the tester-only policy.
+  page, permits and test sessions in both consoles, including the tester-only
+  policy. **Exception to #132 FR-001:** whether recording is available stays a
+  yes or no answer for any tester, as today.
 - **FR-004 - Agent name**: The page MUST show the current agent as "Agent" to
   everyone, and never by an ID. Names for editors come with #142.
 - **FR-005 - Later parts**: Until later issues add their contents, the Trace
@@ -135,13 +144,17 @@ combination and compare the result with today's.
 - **SC-002**: For every role combination, both consoles allow and refuse Test
   Lab exactly as they do today.
 - **SC-003**: All existing checks of the #132 conversation pass against the
-  product page, and only one copy of the page exists.
+  product page, with only the recording check corrected (Q4), and only one copy
+  of the page exists.
 - **SC-004**: Today's test page passes its existing checks unchanged.
 
 ## Assumptions
 
 - The privacy and security review and the page owner review that #132 deferred
   are tracked in #299 and come before Console v2 is switched on anywhere (#297).
+- Q4 settles the recording answer for this change only. #299 still
+  [asks for the stricter check](https://github.com/PerfectThymeTech/allegro/issues/299#issuecomment-7907602708)
+  in its own reviewed change before Test Lab is activated.
 - Documentation that calls the page a test-only fixture is corrected with this
   change, wherever it appears.
 - Revision choice (#347), agent names for editors, voice choice and the

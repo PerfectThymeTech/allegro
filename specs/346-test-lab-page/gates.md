@@ -1,12 +1,12 @@
 ---
 feature: 346-test-lab-page
 issue: 346
-awaiting: human
-clarify: passed
+awaiting: agent
+clarify: in-progress
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: in-progress
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
 approval: pending
@@ -56,3 +56,5 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 2 at d5657e33: F1 (HIGH) still needs a human; F3 (MEDIUM) settled
 - 2026-12-26 — agent decision Q6 (F3, MEDIUM): require ci.py check after every task — ci.py test does not run types, lint or code/tools/tests
 - 2026-12-26 — analyze pass 3 at 0c80ee6a: 1 finding(s) posted as questions (F1, HIGH, as Q4 in P346-2)
+- 2026-12-26 — scope recheck: issue #346 unchanged; #299 comment 7907602708 asks for a stricter recording check before activation, now named in the spec; standard track kept
+- 2026-12-26 — analyze round 3: Q4 A by @marvinbuss (P346-2, comment 8083949397): keep today's recording rule; spec changed, so clarify and later gates reopened
