@@ -9,7 +9,7 @@ presentation_id: P163-C1
 # Open questions: clarify round 1
 
 Presentation ID: **P163-C1**. These questions are about the
-[specification](spec.md) at `SPEC_REVISION`. Answer in one comment on the pull
+[specification](spec.md) at `44e464c`. Answer in one comment on the pull
 request, for example `@copilot P163-C1 Q1: A, Q2: A, Q3: A`, or in a live agent
 session. `yes` accepts a recommendation, for example `Q1: yes`. Questions you
 leave out stay open.
