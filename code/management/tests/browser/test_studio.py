@@ -3,8 +3,9 @@
 import re
 
 import pytest
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, BrowserContext, Locator, Page, expect
 
+from tests.browser.test_channels_page import PAINTED
 from tests.browser.test_configuration_editor import (
     api_client,
     draw_link,
@@ -17,6 +18,7 @@ from tests.browser.test_configuration_editor import (
     status,
 )
 from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_theme import contrast
 from tests.conftest import capability_graph_document
 
 pytestmark = pytest.mark.browser
@@ -74,12 +76,17 @@ def studio_host(editor_host_factory):
         yield host
 
 
+def open_studio(browser: Browser, host: dict) -> tuple[BrowserContext, Page]:
+    context, page = signed_in(browser, host, user=EDITOR, target="/studio")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    return context, page
+
+
 @pytest.fixture
 def studio(browser: Browser, studio_host):
     publish_graph(studio_host, studio_graph(), EDITOR)
-    context, page = signed_in(browser, studio_host, user=EDITOR, target="/studio")
-    page.set_viewport_size({"width": 1440, "height": 900})
-    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    context, page = open_studio(browser, studio_host)
     yield page
     context.close()
 
@@ -446,3 +453,131 @@ def test_the_card_keeps_the_focus_when_closing_brings_new_nodes(studio: Page, wi
     expect(card).not_to_have_attribute("aria-label", re.compile("selected$"))
     expect(card).to_be_visible()
     expect(card).to_be_focused()
+
+
+def view_graph() -> dict:
+    """The Studio graph with every combination of additions, one of them on a disabled agent."""
+    graph = studio_graph()
+    additions = {"agent-beta": ("", "Keep it short"), "agent-peer": ("Speak slowly", "Use lists")}
+    for agent in graph["agents"]:
+        if agent["agentId"] in additions:
+            agent["voiceAddition"], agent["textAddition"] = additions[agent["agentId"]]
+    return graph
+
+
+@pytest.fixture
+def lenses(browser: Browser, studio_host):
+    publish_graph(studio_host, view_graph(), EDITOR)
+    context, page = open_studio(browser, studio_host)
+    yield page
+    context.close()
+
+
+def sent_events(page: Page) -> list[str]:
+    """Everything the page sends from the next reload on, except the heartbeat of the socket."""
+    sent: list[str] = []
+
+    def frame(data: str | bytes) -> None:
+        if isinstance(data, str) and data.startswith("42"):
+            sent.append(data)
+
+    page.on("websocket", lambda socket: socket.on("framesent", frame))
+    page.on("request", lambda request: sent.append(request.url))
+    page.reload(wait_until="networkidle")
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    assert sent
+    return sent
+
+
+def view(page: Page, name: str) -> Locator:
+    return page.get_by_role("group", name="View", exact=True).get_by_role(
+        "button", name=name, exact=True
+    )
+
+
+def faded(page: Page) -> set[str]:
+    """The agents whose name lost its weight, as drawn and not as marked."""
+    return set(
+        page.locator(".react-flow__node").evaluate_all(
+            """nodes => nodes.filter(node => node.querySelector(".studio-card") &&
+                getComputedStyle(node.querySelector("strong")).fontWeight < 600)
+                .map(node => node.dataset.id)"""
+        )
+    )
+
+
+UNCHANGED = """() => [...document.querySelectorAll(".studio-group, .react-flow__edge-path")].map(
+    item => { const style = getComputedStyle(item);
+        return [style.backgroundColor, style.border, style.boxShadow, style.stroke,
+            style.strokeWidth, style.strokeDasharray, style.opacity].join(); })"""
+
+
+def test_a_view_fades_exactly_the_agents_without_that_addition(lenses: Page):
+    fixed = {f"a-agent-{name}" for name in ("welcome", "routing", "goodbye", "gamma")}
+    expect(view(lenses, "Structure")).to_have_attribute("aria-pressed", "true")
+    assert faded(lenses) == set()
+    before = lenses.evaluate(UNCHANGED)
+    ring = "0px 0px 0px 2px"
+    node(lenses, "a-agent-beta").click()
+    beta = node(lenses, "a-agent-beta").locator(".studio-card")
+    expect(beta).to_have_css("box-shadow", re.compile(ring))
+    lenses.get_by_role("button", name="Close inspector", exact=True).click()
+    expect(beta).not_to_have_css("box-shadow", re.compile(ring))
+
+    sent = sent_events(lenses)
+    assert faded(lenses) == set()
+    sent.clear()
+    view(lenses, "Voice").click()
+    expect(view(lenses, "Voice")).to_have_attribute("aria-pressed", "true")
+    assert faded(lenses) == fixed | {"a-agent-beta"}
+    assert lenses.evaluate(UNCHANGED) == before
+    view(lenses, "Text").click()
+    expect(view(lenses, "Text")).to_have_attribute("aria-pressed", "true")
+    assert faded(lenses) == fixed | {"a-agent-alpha"}
+    assert sent == []
+    expect(status(lenses)).to_have_text("")
+
+    card = node(lenses, "a-agent-alpha").locator(".studio-card")
+    card.click()
+    expect(card).to_have_css("box-shadow", re.compile(ring))
+    addition = inspector(lenses).get_by_label("Text addition", exact=False)
+    addition.fill("Use short sentences")
+    addition.press("Tab")
+    expect(card).to_have_attribute("data-text", "true")
+    assert faded(lenses) == fixed
+    view(lenses, "Structure").click()
+    expect(view(lenses, "Structure")).to_have_attribute("aria-pressed", "true")
+    assert faded(lenses) == set()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_names_of_faded_agents_stay_readable(lenses: Page, theme: str):
+    if theme == "dark":
+        lenses.get_by_test_id("theme-toggle").click()
+        expect(lenses.locator("html")).to_have_class(re.compile("dark"))
+    view(lenses, "Voice").click()
+    expect(view(lenses, "Voice")).to_have_attribute("aria-pressed", "true")
+    names = faded(lenses)
+    assert len(names) == 5
+    for name in names:
+        assert contrast(*node(lenses, name).locator("strong").evaluate(PAINTED, "color")) >= 4.5
+
+
+def test_each_change_of_the_view_is_announced_once_with_all_agents(lenses: Page):
+    announcer = lenses.get_by_test_id("studio-view-announcer")
+    expect(announcer).to_have_text("")
+    node(lenses, "c-community-alpha").get_by_role("button", name="Collapse alpha").click()
+    expect(node(lenses, "a-agent-alpha")).to_have_count(0)
+    announcer.evaluate("""element => {
+        window.spoken = [];
+        new MutationObserver(() => window.spoken.push(element.textContent)).observe(
+            element, {childList: true, characterData: true, subtree: true});
+    }""")
+    for name in ("Voice", "Voice", "Text", "Structure"):
+        view(lenses, name).click()
+        expect(view(lenses, name)).to_have_attribute("aria-pressed", "true")
+    assert lenses.evaluate("window.spoken") == [
+        "Voice view: 2 of 7 agents have a voice addition.",
+        "Text view: 2 of 7 agents have a text addition.",
+        "Structure view",
+    ]

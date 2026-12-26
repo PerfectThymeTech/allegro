@@ -15,6 +15,7 @@ import reflex as rx
 from reflex.utils.imports import ImportDict, ImportVar
 
 from management_app.components.configuration_graph import ConfigurationGraph
+from management_app.components.studio_view import VIEW_CODE, VIEW_CSS
 from management_app.theme import var
 
 STUDIO_CODE = """
@@ -90,6 +91,8 @@ function StudioNode({id, data, selected}) {
     return createElement("div", {
         className: community ? "studio-group" : "studio-card",
         "data-variant": data.variant, "data-selected": !!selected, "data-dim": card.dim,
+        "data-voice": community ? undefined : !!card.voice,
+        "data-text": community ? undefined : !!card.text,
         "data-alert": card.states.includes("invalid") ? "invalid"
             : card.states.includes("unreachable") ? "unreachable" : undefined
     },
@@ -165,11 +168,16 @@ function StudioLegend() {
                         strokeLinecap: key === "goodbye" ? "round" : "butt"})),
                 line.name))));
 }
-function CallerStudioCanvas({nodes, edges, actor, onLink, onPick}) {
+function CallerStudioCanvas({nodes, edges, actor, lens, onLink, onPick}) {
     const {resolvedColorMode} = useContext(ColorModeContext);
     const [localNodes, shownEdges, changed] = useCallerGraphView(nodes, edges, actor, "studio");
-    const named = localNodes.map(node => ({...node, ariaLabel: studioName(node)}));
-    const byId = new Map(named.map(node => [node.id, node]));
+    // A change of the view draws no node or line again.
+    const named = useMemo(() =>
+        localNodes.map(node => ({...node, ariaLabel: studioName(node)})), [localNodes]);
+    const lines = useMemo(() => {
+        const byId = new Map(named.map(node => [node.id, node]));
+        return shownEdges.map(edge => studioEdge(edge, byId));
+    }, [named, shownEdges]);
     const [area, setArea] = useState(null);
     const [flow, setFlow] = useState(null);
     useEffect(() => {
@@ -181,7 +189,7 @@ function CallerStudioCanvas({nodes, edges, actor, onLink, onPick}) {
     const pick = id => { if (onPick && callerNodeId.test(id || "")) onPick(id); };
     return createElement("div", {
         role: "region", "aria-label": "Community and agent canvas", className: "studio-canvas",
-        "data-testid": "studio-canvas", tabIndex: -1, ref: setArea,
+        "data-testid": "studio-canvas", "data-lens": lens, tabIndex: -1, ref: setArea,
         onKeyDown: event => {
             if (!["Enter", " "].includes(event.key) ||
                 !event.target.classList.contains("react-flow__node")) return;
@@ -189,7 +197,7 @@ function CallerStudioCanvas({nodes, edges, actor, onLink, onPick}) {
             pick(event.target.dataset.id);
         }
     }, createElement(ReactFlow, {
-        nodes: named, edges: shownEdges.map(edge => studioEdge(edge, byId)),
+        nodes: named, edges: lines,
         onNodesChange: changed, nodeTypes: studioNodeTypes,
         onInit: setFlow, fitView: true, fitViewOptions: studioFit, minZoom: 0.2, maxZoom: 2,
         colorMode: resolvedColorMode === "dark" ? "dark" : "light",
@@ -206,7 +214,7 @@ function CallerStudioCanvas({nodes, edges, actor, onLink, onPick}) {
         }
     }, createElement(Background, {gap: 24, size: 1, color: "var(--grid-dot)"}),
        createElement(Controls, {showInteractive: false})),
-       createElement(StudioLegend));
+       createElement(StudioLegend), createElement(StudioLensAnnouncer, {lens, nodes}));
 }
 """
 
@@ -338,6 +346,7 @@ CANVAS_CSS = (
     + _tone("tool", "tool")
     + _tone("warn", "warn")
     + _tone("danger", "danger")
+    + VIEW_CSS
 )
 
 
@@ -345,9 +354,14 @@ class StudioCanvas(ConfigurationGraph):
     """The v2 canvas; it takes the paths of `studio_paths` instead of styled edges."""
 
     tag = "CallerStudioCanvas"
+    lens: rx.Var[str]
+
+    def add_imports(self) -> ImportDict:
+        imports = super().add_imports()
+        return imports | {"react": [*imports["react"], ImportVar(tag="useRef")]}
 
     def add_custom_code(self) -> list[str]:
-        return [STUDIO_CODE]
+        return [STUDIO_CODE + VIEW_CODE]
 
 
 class StudioInspector(rx.Component):

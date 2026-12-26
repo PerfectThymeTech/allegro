@@ -15,6 +15,7 @@ from management_app.components.configuration_graph import ConfigurationLeaveGuar
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
 from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu, test_agent
+from management_app.components.studio_view import view_control
 from management_app.components.studio_warnings import (
     WARNINGS_CSS,
     warnings_announcer,
@@ -129,11 +130,12 @@ class StudioState(Editor):
 CLOSE_INSPECTOR = [StudioState.close_drawer, Editor.close_community]
 
 
-def _bar(*, personal: bool = False) -> rx.Component:
+def _bar(lens: Any, *, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
             rx.heading("Agent Studio", size="5"),
+            rx.cond(Editor.authorized, view_control(lens)),
             draft_status(),
             rx.button(
                 rx.icon("list-tree", size=16),
@@ -187,6 +189,7 @@ def _inspector() -> rx.Component:
 
 
 def studio_content(*, personal: bool = False) -> rx.Component:
+    lens = rx.client_state("structure")
     return cast(
         rx.Component,
         rx.el.div(
@@ -195,7 +198,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
             None
             if personal
             else Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
-            _bar(personal=personal),
+            _bar(lens, personal=personal),
             warnings_announcer(),
             page_content(
                 loading=cast(rx.Var[bool], Editor.loading),
@@ -224,6 +227,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                                         nodes=StudioState.studio_nodes,
                                         edges=StudioState.studio_paths,
                                         actor=Editor.actor_ref,
+                                        lens=lens.value,
                                         on_link=Editor.link,
                                         on_pick=Editor.pick,
                                     ),

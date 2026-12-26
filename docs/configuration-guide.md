@@ -346,6 +346,9 @@ the draft. The browser first warns about unsaved changes. Without the tester rol
 unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
+**View** next to the title changes only what you see. **Voice** and **Text** highlight the agents
+with a voice or text addition and fade the others. A faded agent still works in both channels.
+
 ## Settings Page
 
 Open **Settings** (`/settings`); it needs the editor role. It groups the service settings by topic:
