@@ -1,0 +1,109 @@
+"""The console passes on a valid turn timing unchanged and drops any other without its values."""
+
+import json
+from copy import deepcopy
+
+import pytest
+
+from tests.unit.test_backend_connection import run_text_session, sse
+
+PLANTED = "Planted caller words"
+
+
+def timing(mode="text"):
+    """One valid event of a turn with an agent, a tool call and a handover."""
+    text = mode == "text"
+    phase = {"id": None, "ok": None}
+    return {
+        "mode": mode,
+        "messageId": "message-1" if text else None,
+        "delegated": True,
+        "interrupted": False,
+        "estimated": False,
+        "truncated": False,
+        "totalMs": 900,
+        "phases": [
+            phase | {"kind": "received" if text else "end_of_turn", "startMs": 0, "durationMs": 9},
+            phase | {"kind": "agent", "id": "billing", "startMs": 9, "durationMs": 700},
+            {"kind": "tool", "id": "lookup", "startMs": 20, "durationMs": 400, "ok": True},
+        ],
+        "handovers": [{"from": "billing", "to": "peer", "result": "refused_graph"}],
+        "limits": {"usedMs": 700, "allowedMs": 30000, "usedSteps": 2, "allowedSteps": 8},
+    }
+
+
+def changed(**changes):
+    return timing() | changes
+
+
+def phases(**changes):
+    value = deepcopy(timing())
+    value["phases"][2] |= changes
+    return value
+
+
+INVALID = {
+    "words": changed(transcript=PLANTED),
+    "words as an id": phases(id=PLANTED),
+    "words in a phase": phases(arguments=PLANTED),
+    "words as a result": changed(handovers=[{"from": "a", "to": "b", "result": PLANTED}]),
+    "python name": phases(start_ms=1),
+    "unnamed tool": phases(id=None),
+    "negative": phases(startMs=-1),
+    "fraction": phases(durationMs=1.5),
+    "other mode": timing("speech"),
+    "no reply": changed(messageId=None),
+    "total of an interrupted turn": changed(interrupted=True),
+    "too many phases": changed(phases=timing()["phases"][1:2] * 33),
+    "too large": changed(phases=[timing()["phases"][2] | {"id": "a" * 128}] * 25),
+    "missing": {"mode": "text"},
+    "not an object": PLANTED,
+}
+
+
+def answer(value):
+    return sse(
+        ("conversation", {"conversationId": "conversation-1"}),
+        ("text.delta", {"messageId": "message-1", "text": "Synthetic reply"}),
+        ("turn.timing", value),
+        ("text.completed", {"messageId": "message-1", "text": ""}),
+    )
+
+
+def run(value, texts, **options):
+    from management_app.observability import Telemetry
+
+    async def handler(_request):
+        return answer(value)
+
+    telemetry = Telemetry("management", "local")
+    browser, _requests, _tokens = run_text_session(handler, texts, telemetry=telemetry, **options)
+    return browser, telemetry.events
+
+
+def test_a_valid_text_timing_reaches_the_browser_unchanged_before_the_completed_reply():
+    browser, events = run({"timing": timing()}, ["Question"], turn_timing=True)
+
+    kinds = [message["type"] for message in browser.displayed]
+    assert kinds[-4:] == ["text.delta", "turn.timing", "text.completed", "ended"]
+    assert browser.displayed[-3]["timing"] == timing()
+    assert not [event for event in events if event["event"] == "test.turn_timing.dropped"]
+
+
+@pytest.mark.parametrize("value", INVALID.values(), ids=INVALID)
+def test_an_invalid_text_timing_is_dropped_and_logged_and_the_conversation_goes_on(value):
+    browser, events = run({"timing": value}, ["First", "Second"], turn_timing=True)
+
+    kinds = [message["type"] for message in browser.displayed]
+    assert kinds == ["ready"] + ["text.delta", "text.completed"] * 3 + ["ended"]
+    assert browser.closed == (1000, "stopped")
+    dropped = [event for event in events if event["event"] == "test.turn_timing.dropped"]
+    assert [event["mode"] for event in dropped] == ["text", "text"]
+    assert PLANTED not in json.dumps(events)
+
+
+def test_a_timing_nobody_asked_for_is_refused_as_an_unknown_event():
+    browser, _events = run({"timing": timing()}, ["Question"])
+
+    assert "turn.timing" not in [message["type"] for message in browser.displayed]
+    assert browser.closed[0] == 1008

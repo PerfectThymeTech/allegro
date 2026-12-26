@@ -81,6 +81,7 @@ class TestSessionClient:
         permits: TurnPermits | None = None,
         active_revision: Callable[[], Awaitable[ActiveRevision]] | None = None,
         http_transport: httpx.AsyncBaseTransport | None = None,
+        turn_timing: bool = False,
     ) -> None:
         try:
             parts = urlsplit(endpoint)
@@ -117,6 +118,7 @@ class TestSessionClient:
                 skew=max_clock_skew_seconds,
                 transport=http_transport,
                 telemetry=telemetry,
+                turn_timing=turn_timing,
             )
             if permits is not None and active_revision is not None
             else None

@@ -32,7 +32,7 @@ from management_app.adapters.backend_connection import (
     correlation_for,
 )
 from management_app.adapters.relay_frames import RelayLimit, parse_control
-from management_app.models.test_session import StartPermit, utc
+from management_app.models.test_session import StartPermit, utc, valid_turn_timing
 from management_app.observability import Telemetry
 from management_app.security import ServerSession
 from management_app.services.formatted_text import to_tree
@@ -153,11 +153,13 @@ class TextRelay:
         skew: float,
         transport: httpx.AsyncBaseTransport | None = None,
         telemetry: Telemetry | None = None,
+        turn_timing: bool = False,
     ) -> None:
         self._origin, self._audience, self._credential = origin, audience, credential
         self._permits, self._active_revision = permits, active_revision
         self._utc_now, self._skew = utc_now, skew
         self._transport, self._telemetry = transport, telemetry
+        self._settings = {"turnTiming": True} if turn_timing else None
 
     async def run(
         self,
@@ -243,6 +245,7 @@ class TextRelay:
                 request_id=claims.request_id,
                 text=text,
                 conversation_id=conversation_id,
+                settings=self._settings,
                 correlation_id=correlation,
             )
             del token, signed
@@ -303,6 +306,19 @@ class TextRelay:
                             }:
                                 raise PermissionError("invalid_test_control")
                             await send(kind, **data)
+                        elif kind == "turn.timing" and self._settings is not None:
+                            if (
+                                isinstance(data, dict)
+                                and set(data) == {"timing"}
+                                and valid_turn_timing(data["timing"], "text")
+                            ):
+                                await send(kind, **data)
+                            elif self._telemetry is not None:
+                                self._telemetry.diagnostic(
+                                    "test.turn_timing.dropped",
+                                    mode="text",
+                                    correlation_id=correlation,
+                                )
                         elif kind == "history.condensed":
                             # Older parts were condensed before this answer (feature 007).
                             if data != {}:
