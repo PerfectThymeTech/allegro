@@ -806,6 +806,10 @@ def frame(
     current = next((entry for entry in registry.pages if entry.id == page), None)
     if current is None:
         raise ValueError("unknown_page")
+    if registry.v2:
+        from management_app.components.command_palette import command_palette, keyboard_help
+
+        slots = replace(slots, search=command_palette(registry), help=keyboard_help(page))
     review: tuple[rx.Component, ...] = ()
     revision = None
     if personal and registry.v2:

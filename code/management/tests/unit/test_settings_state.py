@@ -4,10 +4,21 @@ import asyncio
 
 import httpx
 import pytest
+from reflex.istate.data import RouterData
 
 from management_app.page_registry import LEGACY, V2
 from management_app.services.default_prompts import SHIPPED
-from management_app.state.settings import SettingsState, check, chosen, voice_groups, voice_label
+from management_app.state.settings import (
+    SECTION_FIELDS,
+    SECTION_LABELS,
+    SETTING_LABELS,
+    SettingsState,
+    check,
+    chosen,
+    voice_groups,
+    voice_label,
+)
+from management_app.state.status import StatusState
 
 VOICES = [
     {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
@@ -258,6 +269,42 @@ def test_only_v2_channels_route_entry_resets_the_section_and_keeps_the_draft(mon
         assert state.max_tokens == "512" and state.dirty
 
     asyncio.run(scenario())
+
+
+def test_channels_opens_at_the_section_of_its_address_and_keeps_the_draft(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {})
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def enter(query: str) -> list:
+        state.router = RouterData.from_router_data(
+            {"pathname": "/channels", "asPath": "/channels" + query}
+        )
+        return [event async for event in SettingsState.enter_channels.fn(state) if event]
+
+    async def scenario() -> None:
+        await enter("")
+        SettingsState.set_max_tokens.fn(state, "512")
+        for section in SECTION_FIELDS:
+            *health, cleanup = await enter("?section=" + section)
+            assert health == ([StatusState.load] if section == "service" else [])
+            assert state.section == section
+            assert "history.replaceState" in str(cleanup.args)
+            assert section in str(cleanup.args)
+        assert len(await enter("?section=telephony")) == 1
+        assert state.section == "voice"
+        await enter("?section=text")
+        assert await enter("?section=") == []
+        assert state.section == "voice"
+        assert state.max_tokens == "512" and state.dirty
+
+    asyncio.run(scenario())
+
+
+def test_every_section_and_editable_setting_has_a_name() -> None:
+    assert list(SECTION_LABELS) == list(SECTION_FIELDS)
+    fields = [field for section in SECTION_FIELDS.values() for field in section]
+    assert list(SETTING_LABELS) == fields
+    assert all(name.strip() for name in (*SECTION_LABELS.values(), *SETTING_LABELS.values()))
 
 
 @pytest.mark.parametrize(

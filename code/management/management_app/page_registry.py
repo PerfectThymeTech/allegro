@@ -158,7 +158,7 @@ def _studio(registry: Registry) -> Binding:
     if registry.v2:
         from management_app.pages.studio import studio_content
 
-        return studio_content, ConfigurationEditorState.enter_view
+        return studio_content, ConfigurationEditorState.enter_studio
     return community_agent_content, ConfigurationEditorState.enter_view
 
 
