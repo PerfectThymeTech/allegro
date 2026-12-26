@@ -93,6 +93,7 @@ from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
+from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
@@ -663,6 +664,11 @@ async def compose_management(
                     read_active=repository.read_active,
                     read_revision=repository.read_revision,
                     fetch_status=status_client.fetch if status_client is not None else None,
+                )
+                api.state.overview_kpis = OverviewKpis(
+                    authorize=api.state.overview_services.authorize,
+                    aggregates=record_client.aggregates if record_client is not None else None,
+                    telemetry=telemetry,
                 )
                 api.state.live_now_services = LiveNowServices(
                     authorize=api.state.overview_services.authorize,

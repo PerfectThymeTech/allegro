@@ -154,6 +154,36 @@ Before turning it on, deploy a runtime version that accepts the `origin` field i
   together. Stored items stay unchanged and can be read again after turning it back on. Items that
   were running then fail, and waiting ones continue.
 
+### Read and change datasets (console v2)
+
+A dataset is a named set of made-up test cases for comparing versions of Allegro. **Datasets**
+(`/datasets`) needs both the [console v2 shell](management-frontend.md#console-v2-candidate) and
+the setting above. Every environment leaves both off, and the setting stays off until the privacy
+and security reviews in #273 are recorded. The page shows who saved each version. Without the
+setting, the page says that datasets aren't set up here.
+
+Testers and editors can read:
+
+- The table lists every dataset, and the source filter narrows it. Select a dataset to see its
+  cases, and open a case to see every caller turn. Copy the address to share the dataset; the link
+  always opens its latest version.
+- **Versions** lists who saved each version and when. An older version opens read-only, also for
+  editors. **Back to latest** returns to the current one.
+- If a case names an agent that is no longer live, the page marks that stored name. Testers get
+  this note, not the live agent list. No note is shown if the live revision cannot be read.
+
+Only editors can change datasets. Use made-up text only, never data of real people:
+
+- **New dataset** creates an empty dataset. **Add case** adds a case, and **Remove case**, inside
+  an opened case, removes it after a confirmation. To correct a case, remove it and add a new one.
+- Each change saves a new version, and a message names it. Earlier versions never change, so a
+  removed case can still be read there.
+- If someone else saved first, nothing is saved, and the page shows their version. When you add a
+  case, a message names that version and its number of cases, and your text is kept; **Save** again
+  adds it to that version. A removal has to be started again.
+- If it's unclear whether a change was saved, **Save** or **Remove** again. The page never saves
+  the same change twice.
+
 ## Explicit Browser-Test Runtime
 
 The non-default runtime entry is [composition.py](../code/backend/src/caller_runtime/composition.py)

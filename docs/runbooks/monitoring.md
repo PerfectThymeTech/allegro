@@ -174,6 +174,7 @@ Failures are logged at `WARNING` (management) or `ERROR` (runtime), except where
 | `auth.session_extend` | Management | `outcome` | "Stay signed in" fails: the session or the sign-in token ended |
 | `configuration.rule_refused` | Management | `outcome` (`refused`), `rule`, `item_kind` | Editors hit a graph rule repeatedly: the rule name shows which one |
 | `status.check` | Management | `outcome`, `text`, `voice` (`reachable`, `unreachable`, `unknown`) | The Status page shows the runtime or a model unreachable |
+| `overview.kpis` | Management | `range` (`1h`, `24h`, `7d`), `outcome`, `duration` (`under_1s`, `1s_to_5s`, `over_5s`) | The Overview says "Metrics unavailable": failures point at the runtime's [conversation records](conversation-records.md). One event per read of a range; kept results and refused users write none, and no count is logged |
 | `status.probe` | Runtime | `outcome`, `measurement` (`text_probe_seconds` or `voice_probe_seconds`), `value` | A model is unreachable: a failure means the token or the TLS connection to the model host did not succeed within 2 seconds |
 | `live.read` | Management | `outcome`, `duration_ms` and, on success, the counts `total`, `voice`, `text` | The Overview says "Live data unavailable". It is logged only when the outcome changes, a failure at `ERROR`: the last entry shows whether the runtime's live read or the published names can be read now |
 
