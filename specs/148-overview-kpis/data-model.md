@@ -38,13 +38,16 @@ Percentages are calculated from the exact counts and rounded once, halves away f
 
 The line has one point per interval, placed by its position in the period. Resolved by
 agents leaves out intervals without an ended conversation and connects the others. One
-point draws as a dot.
+point draws as a dot. Its text names the interval length with the lowest and highest
+point, for example "Per hour: 0 to 14" or "Per hour: 50% to 90%".
 
 ## Page state
 
-`range` is one of the three keys, `24h` at first. Each card holds value, change (direction,
-amount, judgement), explanation and the line's coordinates, already scaled to the card.
-Labels and comparison texts follow from `range`.
+`OverviewKpiState.range` is one of the three keys, `24h` at first. Each card holds value,
+change (direction, amount, judgement), explanation, the line's text and its coordinates,
+already scaled to the card. Labels and comparison texts follow from the range. The time
+to the next refresh is 1 to 60 seconds: what is left of the kept result, rounded up, or
+60 after a failure.
 
 | State | Shown | Leaves it by |
 | --- | --- | --- |
@@ -52,7 +55,8 @@ Labels and comparison texts follow from `range`.
 | Ready | The figures; they stay while an automatic refresh runs | Range change, or a failed refresh |
 | Unavailable | "Metrics unavailable" and **Retry**, no figures | **Retry**, range change or the next refresh |
 
-A result or failure for a range that is no longer selected changes nothing.
+A result or failure for a range that is no longer selected changes nothing. A refused
+user sees the same as after a failure, without any figure.
 
 ## Log event
 

@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,12 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1 at 0352699, with an independent review: 4 MEDIUM (F1-F4) and 3 LOW (F5-F7) findings, settled as agent decisions Q5-Q11; the plan changes, so tasks and analyze reopen
+- 2026-12-26 — agent decision Q5 (F1, MEDIUM; the independent review rated it HIGH): read one range after the other, so the cards use at most two of the runtime's four record reads — three ranges at once would need six and healthy cards would say unavailable
+- 2026-12-26 — agent decision Q6 (F2, MEDIUM): refresh at once when the page is visible again and its figures are old, and build and test the timer in T003 — the spec's edge case needs it and T002 had no test for it
+- 2026-12-26 — agent decision Q7 (F3, MEDIUM): time the next refresh by the age of the kept result — a fixed timer can just miss its end and exceed the two minutes of SC-002
+- 2026-12-26 — agent decision Q8 (F4, MEDIUM): give the line a short text with its lowest and highest interval for screen readers, after label, value and change — the change compares two periods and doesn't describe the course of this one
+- 2026-12-26 — agent decision Q9 (F5, LOW): look for the Retry of Service health inside its section in the existing browser test — the cards add their own Retry
+- 2026-12-26 — agent decision Q10 (F6, LOW): name the existing tests that prove v2 is off by default — constitution X asks for that proof before merge
+- 2026-12-26 — agent decision Q11 (F7, LOW): a refused user sees the cards as unavailable without figures, and T003 cites the page state — the design did not say it
+- 2026-12-26 — analyze pass 1, review findings not taken: figures of the day before for about a minute after midnight UTC follow from the issue ("Keep each result for 60 seconds") and are named in the approval question; the one-second period at exactly 00:00:00 returns the same counts as the empty one

@@ -10,8 +10,8 @@ reader checks the role on every call, reads each range at most once per 60 secon
 for all users, and hands only finished texts and a line to the browser.
 
 Rationale: the aggregates already hold every number the cards need, so nothing new
-is stored or exposed as an endpoint. Calculating on the server keeps the counts per
-interval, communities and channels away from the browser; [rejected alternatives](research.md).
+is stored or exposed as an endpoint. Calculating on the server keeps the raw answer
+with its communities and channels away from the browser; [rejected alternatives](research.md).
 
 ## Technical Context
 
@@ -20,15 +20,17 @@ dependency, setting, endpoint, storage or Terraform. The runtime and its contrac
 stay as they are.
 
 Flow: open `/` → the cards load the selected range, apart from the live revision and
-Service health → every 60 seconds a visible page reads again → choosing another
-range clears the cards and reads it → on failure **Retry** reads again.
+Service health → a visible page refreshes when the kept result is 60 seconds old, and at
+once when it becomes visible with older figures → choosing another range clears the
+cards and reads it → on failure **Retry** reads again.
 
 Layout: the range sits in the page header's actions, on the right. The two cards
 take one column each in the four-column grid, before Service health. Live now (#147)
 goes to their left once it exists. The grid's own breakpoints apply on narrow screens.
 
 Reading order: header, range, then for each card label, value and change; then
-Service health. The line is decorative, because the change says the same in words.
+Service health. The line is an image after the change, with its lowest and highest
+interval as text, because the change doesn't say how the period itself went.
 
 Accessible use: the range is a group of native buttons with a pressed state. After a
 range change or **Retry** a polite status says both results; the automatic refresh
@@ -48,6 +50,13 @@ late result and an unknown range; one keyboard browser journey in both themes. S
   means something is wrong, and a lower number would look like a real one.
 - **At most one read.** Pages that ask at the same moment wait for the same read. Only
   a success is kept. After a failure the next request reads again, so **Retry** works.
+  Different ranges are read one after the other, because the runtime serves four record
+  reads at once for everyone and refuses the rest. The cards use at most two of them.
+- **Refresh by age.** The reader returns how long a result stays valid, and the page
+  refreshes then. A fixed timer could just miss the end of the 60 seconds and wait
+  another 60, which breaks SC-002.
+- **Just after midnight UTC** the cards can show the day before for up to about a
+  minute, because the issue keeps each result for 60 seconds.
 - **One range.** `OverviewKpiState.range` is the only place that holds the selection.
   #149 and #161 read it and add their own figures.
 - **Small layout details** follow the issue's second image and the v2 components.
@@ -78,7 +87,7 @@ Evidence: {"track": "high-risk", "reason": "interaction, access", "required": ["
 | A user without a role gets a kept result | The role check runs before the kept result is looked up, on every call |
 | The browser sends another range | Only the three keys are accepted; the server sets the period, never the browser |
 | Figures reveal more than intended | Only the texts and the line in [data-model.md](data-model.md) enter the page state |
-| Many pages overload the runtime | One shared read per range; at most six runtime requests per minute while reads succeed |
+| Many pages overload the runtime | One shared read per range and one range at a time; at most two requests at once, and six per minute while reads succeed |
 | The runtime is slow or down | Each request ends after 5 seconds; both cards offer **Retry** and nothing else waits |
 | Logs reveal usage | The event has a fixed range, outcome and duration band; counts are never logged |
 
@@ -94,7 +103,7 @@ Passes before and after design, with one deferral that needs approval:
   on or any affected live operation, whichever comes first. The increment stays
   inactive because the cards and the reader exist only when `registry.v2` is true.
   Undo it by reverting the commit. Proof before merge: the legacy shell composes no
-  reader, and the existing tests that keep v2 off by default pass unchanged.
+  reader, and the [existing tests](quickstart.md) that keep v2 off by default pass unchanged.
 - The role is checked on the server for every read, and least data leaves it (II).
   Docs change with the code (III). The log event uses the shared schema (VII). Tests
   come first (IX), approval precedes code (XI), nothing new is stored or served
@@ -115,7 +124,7 @@ All paths are under `code/management/` unless they start with `docs/`.
 - `management_app/components/charts.py`: `sparkline` also draws a line that the server
   calculated, at full width.
 - `management_app/components/configuration_graph.py`: `Interval` gets an option to
-  tick only while the page is visible.
+  tick only while the page is visible, and at once when an overdue page becomes visible.
 - `management_app/state/overview.py`: the role check becomes callable by the new reader.
 - `management_app/pages/overview.py`: place the range and the cards, a few lines.
 - `management_app/composition.py` and `tests/editor_app.py`: build the reader for v2.

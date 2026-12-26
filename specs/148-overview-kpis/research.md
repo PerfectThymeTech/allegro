@@ -12,11 +12,22 @@
 - **Shared read in memory.** Management runs as one replica, so one process serves all
   users. A kept result is looked up only after the role check. Rejected: a shared
   store, which adds infrastructure for a result that lives 60 seconds.
-- **The 60 seconds run from the start of a read.** With a page that asks every 60
-  seconds, a figure is at most about two minutes old, as SC-002 allows.
-- **Just after midnight UTC** a kept result can still be the day before, for at most
-  60 seconds. Accepted, because dropping it early would break the limit of one read
-  per 60 seconds.
+- **The 60 seconds run from the start of a read**, and the page refreshes when they are
+  over. A new conversation then shows after about 60 seconds plus the read, and even
+  behind both other ranges (three reads of at most 5 seconds) well within the two
+  minutes of SC-002. Rejected: a fixed 60-second timer, which can arrive just before the
+  result expires, or start with a result that is already 60 seconds old.
+- **One range at a time.** The runtime refuses a fifth simultaneous record read
+  (`caller_runtime/api/records.py`). Three ranges with two reads each would need six,
+  and #147, #149 and #161 share the limit. Rejected: a higher limit, which changes the
+  runtime.
+- **Just after midnight UTC** a kept result can still be the day before, for about a
+  minute. This follows from the issue ("Keep each result for 60 seconds") and the
+  limit of one read per 60 seconds in
+  [the planning guidance](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495).
+- **A text for the line.** Its lowest and highest interval say in words what the line
+  shows. Rejected: hiding the line from screen readers, because the change compares two
+  periods and doesn't describe the course of this one.
 - **The range is a normal state value.** Reflex ties state to the tab and keeps it
   while the user moves between pages. After a server restart or a long absence the
   state is gone and 24 h is selected again. Rejected: the browser's own storage, a
