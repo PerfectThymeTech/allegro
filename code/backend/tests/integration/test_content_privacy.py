@@ -349,17 +349,26 @@ async def test_voice_history_holds_no_instructions_updates_or_configuration(
 PLANTED = {
     "question": "planted-question",
     "argument": "planted-argument",
+    "input": "planted-tool-input",
     "result": "planted-result",
     "reply": "planted-reply",
 }
 
 
 def plant(controls, monkeypatch, *handovers):
-    """Plant words in a handover and a tool call, the tool's result and the answer."""
+    """Plant words in a handover and a tool call, the tool's result and the answer.
+
+    Returns the inputs that the tool receives.
+    """
     from caller_runtime.adapters.capability_client import ConversationCapabilityClient
     from tests.integration.test_turn_timing import LOOKUP
 
+    received = []
+
     async def execute(self, **request):
+        # The double keeps the real check of the inputs, so the planted ones are valid.
+        self._select(**{key: value for key, value in request.items() if key != "work"})
+        received.append(request["inputs"])
         return {"name": PLANTED["result"]}
 
     monkeypatch.setattr(ConversationCapabilityClient, "execute", execute)
@@ -368,15 +377,17 @@ def plant(controls, monkeypatch, *handovers):
     controls["wire_actions"] = [
         ("handover_1", {"other": PLANTED["argument"]}),
         *handovers,
-        (LOOKUP, {"inputs": {}}),
+        (LOOKUP, {"inputs": {"query": PLANTED["input"]}}),
     ]
+    return received
 
 
-def assert_timing_holds_no_content(timing, telemetry, requests, prompts):
+def assert_timing_holds_no_content(timing, telemetry, requests, prompts, received):
     # The turn did run with the planted words: they reached the model.
     sent = json.dumps([request for request in requests if request.get("stream")])
     for word in ("question", "argument", "result"):
         assert PLANTED[word] in sent, word
+    assert received == [{"query": PLANTED["input"]}]
     assert any(prompt in sent for prompt in prompts)
     assert {"tool", "agent"} <= {phase["kind"] for phase in timing["phases"]}
     assert timing["handovers"]
@@ -396,7 +407,7 @@ async def test_the_timing_of_a_text_turn_holds_no_content(
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     controller = await setup()
     telemetry = controller._telemetry = Telemetry("caller-runtime", "local")
-    plant(controls, monkeypatch)
+    received = plant(controls, monkeypatch)
     controller.capability_client = object.__new__(ConversationCapabilityClient)
     controller.timing.asked = True
     controller.timing.text_received(asyncio.get_running_loop().time())
@@ -406,7 +417,7 @@ async def test_the_timing_of_a_text_turn_holds_no_content(
     assert PLANTED["reply"] in "".join(message.get("text", "") for message in messages)
     (event,) = [message for message in messages if message["type"] == "turn.timing"]
     prompts = [agent["prompt"] for agent in controller.policy.snapshot.for_runtime()["agents"]]
-    assert_timing_holds_no_content(event["timing"], telemetry, requests, prompts)
+    assert_timing_holds_no_content(event["timing"], telemetry, requests, prompts, received)
     await controller.close()
     telemetry.close()
 
@@ -417,7 +428,7 @@ def test_the_timing_of_a_voice_turn_holds_no_content(voice_endpoint, monkeypatch
 
     endpoint = voice_endpoint
     # From Routing to b-entry, which has the tool; the text conversation starts there.
-    plant(endpoint.controls, monkeypatch, ("handover_1", {}))
+    received = plant(endpoint.controls, monkeypatch, ("handover_1", {}))
 
     def scenario(browser, provider):
         spoken = {"delta": PLANTED["question"], "start_ms": 0, "end_ms": 1000}
@@ -432,7 +443,7 @@ def test_the_timing_of_a_voice_turn_holds_no_content(voice_endpoint, monkeypatch
     (timing,) = timings(events)
     telemetry = endpoint.client.app.state.telemetry
     prompts = ["Synthetic routing prompt", "Synthetic b-entry prompt"]
-    assert_timing_holds_no_content(timing, telemetry, endpoint.requests, prompts)
+    assert_timing_holds_no_content(timing, telemetry, endpoint.requests, prompts, received)
 
 
 # --- live mode: no token, key or input value in an error, a log event or a health body ---
