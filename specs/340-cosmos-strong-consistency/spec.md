@@ -52,7 +52,8 @@ fallback is provided."
   → A: [Request Strong](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948)
   (from Copilot under the same instruction, not from @marvinbuss personally).
   This replaces "the adapters stay as they are" in the first decision for every
-  management reader that requests Session. Covers FR-004. Asked again as Q7.
+  management reader that requests Session. Covers FR-004. Asked again as Q7;
+  the [ledger](gates.md) records @marvinbuss's own answer.
 - Q: Are the evaluation reads that #335 added part of this fix? → A:
   [Yes, include #352 here](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8086192593)
   (requested by Copilot under the same instruction). The earlier exception for
