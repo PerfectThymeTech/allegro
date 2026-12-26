@@ -185,7 +185,7 @@ class RecordsDouble(_Double):
     async def read_item(
         self, *, item: str, partition_key: str, initial_headers: dict[str, str]
     ) -> dict[str, Any]:
-        assert initial_headers == {"x-ms-consistency-level": "Session"}
+        assert initial_headers == {"x-ms-consistency-level": "Strong"}
         await self._call(f"read {item}")
         key = partition_key, item
         if key not in self.documents:

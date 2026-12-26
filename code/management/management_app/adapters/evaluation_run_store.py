@@ -138,7 +138,7 @@ class EvaluationRunStore:
             return await self._records.read_item(
                 item=identifier,
                 partition_key=BUCKET,
-                initial_headers={"x-ms-consistency-level": "Session"},
+                initial_headers={"x-ms-consistency-level": "Strong"},
             )
         except CosmosHttpResponseError as error:
             if error.status_code == 404:
@@ -291,7 +291,7 @@ class EvaluationRunStore:
                 stored = await self._audit.read_item(
                     item=body["id"],
                     partition_key=body["dayBucket"],
-                    initial_headers={"x-ms-consistency-level": "Session"},
+                    initial_headers={"x-ms-consistency-level": "Strong"},
                 )
                 clean = {key: value for key, value in stored.items() if key not in COSMOS_METADATA}
                 if encoded(clean) != encoded(body):

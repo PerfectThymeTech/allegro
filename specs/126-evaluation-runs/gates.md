@@ -93,3 +93,5 @@ on the human's behalf.
 - 2026-12-26 — review fix 5: removed the two remarks in the checklist that still called Q1 to Q5 open
 - 2026-12-26 — review fixes checked on 485588f: backend full suite (1942) and management full suite passed, partly side by side; ci.py check passed; CodeQL found nothing. CI has not run on it: its jobs were cancelled in the queue. main has nothing new
 - 2026-12-26 — review round 1: 1 applied, 15 rejected, 0 escalated
+- 2026-12-26 — review fix 6: the run store asks for Strong when it reads a run and when it reads an audit record after a 409, like the evaluation storage since #345. The test double checks both
+- 2026-12-26 — review fix 7: docs/architecture.md keeps the setting unset until both the privacy and the security review in #273 are recorded. The review triage made this change in 7308d76, and nothing was missing
