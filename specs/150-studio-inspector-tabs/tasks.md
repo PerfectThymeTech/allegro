@@ -36,7 +36,7 @@ Independent test: select a custom, an unreachable and a default community.
 
 ## Phase 5: Journey and documentation
 
-- [ ] T006 Prove keyboard and theme use (FR-009, SC-004). Add one keyboard-only journey to the new browser tests: header switch, tabs, an edit, History with **Show older**, and a community, in both themes and the narrow drawer, with the existing contrast and axe checks. Fix what it finds in `code/management/management_app/pages/studio_inspector/`.
+- [X] T006 Prove keyboard and theme use (FR-009, SC-004). Add one keyboard-only journey to the new browser tests: header switch, tabs, an edit, History with **Show older**, and a community, in both themes and the narrow drawer, with the existing contrast and axe checks. Fix what it finds in `code/management/management_app/pages/studio_inspector/`.
   Check: the quickstart browser tests pass; look at the inspector in both themes next to the issue's images.
 - [ ] T007 Describe the inspector, its tabs and the history in `docs/configuration-guide.md`, and its modules and the endpoint in `docs/management-frontend.md`.
   Check: `ci.py check` passes, including the documentation check; both guides say that this needs the v2 shell.

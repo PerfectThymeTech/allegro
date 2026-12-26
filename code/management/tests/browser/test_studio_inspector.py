@@ -5,9 +5,18 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
-from tests.browser.test_configuration_editor import api_client, node, publish, publish_graph
+from tests.browser.test_configuration_editor import (
+    api_client,
+    keyboard_reach,
+    node,
+    publish,
+    publish_graph,
+)
+from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_releases import check_axe
 from tests.browser.test_studio import inspector, studio_graph
+from tests.browser.test_theme import expect_theme
 
 pytestmark = pytest.mark.browser
 
@@ -341,3 +350,78 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         expect(last_published(studio)).to_contain_text(shown[0].split()[0])
     finally:
         set_history_fault(inspector_host, "agent-peer")
+
+
+@pytest.mark.parametrize("width", [1440, 360])
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_keyboard_journey_through_header_tabs_and_history(
+    browser: Browser, inspector_host, theme: str, width: int
+):
+    graph = inspector_graph()
+    peer = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-peer")
+    for number in range(11):
+        peer["prompt"] = f"Prompt {number} {theme} {width}"
+        publish_graph(inspector_host, graph, EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    try:
+        if theme == "dark":
+            page.get_by_test_id("theme-toggle").click()
+        expect_theme(page, theme)
+        page.set_viewport_size({"width": width, "height": 900})
+        panel, keys = inspector(page), page.keyboard
+
+        def check() -> None:
+            _check_visual_contrast(panel)
+            check_axe(page)
+
+        def next_tab(name: str) -> Locator:
+            keys.press("ArrowRight")
+            expect(tab(page, name)).to_be_focused()
+            opened = panel.get_by_role("tabpanel", name=name, exact=True)
+            expect(opened).to_be_visible()
+            return opened
+
+        card = node(page, "a-agent-peer")
+        keyboard_reach(page, card)
+        keys.press("Enter")
+        toggle = panel.get_by_role("switch", name="Enabled", exact=True)
+        keyboard_reach(page, toggle)
+        keys.press("Space")
+        expect(toggle).to_be_checked()
+        expect(panel.get_by_text("Changed in draft", exact=True)).to_be_visible()
+
+        keyboard_reach(page, tab(page, "Instructions"))
+        prompt = panel.get_by_label("Prompt", exact=True)
+        keyboard_reach(page, prompt)
+        keys.type("Typed by keyboard. ")
+        check()
+        keyboard_reach(page, tab(page, "Instructions"))
+        next_tab("Handovers")
+        check()
+        next_tab("Tools")
+        check()
+        history = next_tab("History")
+        rows = history.get_by_role("listitem")
+        expect(rows).to_have_count(10)
+        check()
+        keyboard_reach(page, history.get_by_role("button", name="Show older", exact=True))
+        keys.press("Enter")
+        expect(rows.nth(10)).to_be_focused()
+        keyboard_reach(page, tab(page, "History"))
+        keys.press("Home")
+        expect(prompt).to_have_value(re.compile("Typed by keyboard. "))
+
+        if width < 960:
+            keys.press("Escape")
+            expect(panel).to_be_hidden()
+            expect(card).to_be_focused()
+        keyboard_reach(page, node(page, "c-community-alpha"))
+        keys.press("Enter")
+        expect(panel.get_by_role("heading", name="alpha", exact=True)).to_be_visible()
+        keyboard_reach(page, tab(page, "Settings"))
+        check()
+        next_tab("Connections")
+        check()
+        keyboard_reach(page, panel.get_by_role("button", name="Delete connection alpha to gamma"))
+    finally:
+        context.close()
