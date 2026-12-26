@@ -1,9 +1,9 @@
 ---
 feature: 165-studio-tools-tab
 issue: 165
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -43,3 +43,9 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-26 — clarify round 1: 5 question(s) posted (P165-C1)
+- 2026-12-26 — clarify round 1 answered: Q1-Q5 all A, decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personally by @marvinbuss; posted from his account (https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272). It doesn't approve the implementation
+- 2026-12-26 — scope reassessed on resume: issue #165, the answer and its plan constraints match the spec's scope; the branch holds feature artifacts only; no new impact
+- 2026-12-26 — agent decision Q6 (clarify): constraints that aren't a valid schema show Not reviewed and are refused at the field - calls are refused, so Reviewed would be wrong
+- 2026-12-26 — agent decision Q7 (clarify): an unreadable permission record shows Unknown for every tool - Blocked would come first, so no other state is certain
+- 2026-12-26 — agent decision Q8 (clarify): a disabled agent or community doesn't change a tool's state - the header already says it
+- 2026-12-26 — clarify passed after round 1: a fresh scan found nothing left to ask; check --through clarify passes

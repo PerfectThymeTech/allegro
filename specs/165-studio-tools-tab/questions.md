@@ -2,7 +2,7 @@
 feature: 165-studio-tools-tab
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P165-C1
 ---
 
@@ -16,6 +16,10 @@ Answer in one comment on the pull request, for example:
 `Q2: yes` accepts the recommendation. Questions you leave out stay open. To
 postpone one, write `defer Qn: <reason>`. You can also answer in a live agent
 session. These answers don't approve the implementation.
+
+All five are answered under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and recorded in the [spec](spec.md#clarifications).
 
 ## Ready
 
@@ -37,6 +41,9 @@ Scope: Tools tab layout and reading order in the v2 inspector, wide and narrow.
 Premises: The issue's picture shows closed rows and the note about reviewed tools only; The inspector's header, tabs and last published line come from #150.
 Consequences: Sets the visual decision that the plan and the implementation follow.
 
+**Answer:** A, as in the picture. A row opens in place, and the two controls are below the list. Decided by Copilot under the standing
+instruction, not personally by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
+
 ## Q2: Diagram
 
 **Question:** Does this feature need its own diagram in the guides? (FR-010)
@@ -54,6 +61,9 @@ Depends on: none. Covers: [FR-010](spec.md#functional-requirements).
 Scope: Documentation of the Tools tab.
 Premises: The change adds a tab, a dialog and one server read; The issue names two guides to update.
 Consequences: A required diagram is reviewed and maintained with the guides.
+
+**Answer:** A, no diagram. A short table of the four states in the guide. Decided by Copilot under the standing
+instruction, not personally by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
 
 ## Q3: Adding a tool that isn't configured yet
 
@@ -73,6 +83,9 @@ Scope: Adding a reviewed tool to an agent when the configuration doesn't contain
 Premises: Today's add rule adds the tool turned off; Publishing a turned-off tool blocks it permanently until #338 is done; No other agent can use a tool that isn't in the configuration.
 Consequences: Decides whether Add gives a working tool or needs a second step in the dialog.
 
+**Answer:** A, turn it on in the same step, in the draft. What is configured but off stays off and shows Off. Decided by Copilot under the standing
+instruction, not personally by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
+
 ## Q4: Partly blocked tools
 
 **Question:** Should a tool show Blocked when only some of its permitted actions are blocked? (FR-002)
@@ -91,6 +104,9 @@ Scope: State of a row whose permitted actions are only partly blocked.
 Premises: The permission record lists blocked assignments per agent, tool and action; The issue defines one state per row.
 Consequences: Decides whether a partly working tool looks blocked or reviewed.
 
+**Answer:** A, Blocked as soon as one permitted action is blocked, and the open row names it. Decided by Copilot under the standing
+instruction, not personally by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
+
 ## Q5: Inspector with nothing selected
 
 **Question:** Should the dialog also be reachable when no agent is selected? (FR-010)
@@ -108,6 +124,9 @@ Depends on: none. Covers: [FR-010](spec.md#functional-requirements).
 Scope: Inspector and narrow-window Tools button when nothing is selected in the v2 Studio.
 Premises: The Tools section leaves the v2 Studio; Today tools can be managed without selecting an agent.
 Consequences: Decides what fills the empty inspector and whether the narrow-window button stays.
+
+**Answer:** A, also reachable without a selection and on narrow windows. Decided by Copilot under the standing
+instruction, not personally by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
 
 ## Blocked
 

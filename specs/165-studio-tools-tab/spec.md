@@ -38,6 +38,26 @@ the selected agent with its state. Tools and connections are managed in a dialog
 
 Acceptance scenarios: each state and its order; unreadable permission record; add with one or several actions; missing connection; last action; invalid constraints; removal and focus; limit; pre-defined agent; dialog; denied user.
 
+## Clarifications
+
+### Session 2026-12-26
+
+@marvinbuss's Copilot project decided and posted these answers (P165-C1) from his
+account under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+
+- Q: Should the tab be laid out like the picture? → A: Yes. A row opens in place, and the two controls are below the list ([Q1](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
+- Q: Does this feature need its own diagram? → A: No. The guide gets a short table of the four states ([Q2](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
+- Q: Should adding a reviewed tool that isn't configured yet also turn it on? → A: Yes, in the same step and only in the draft. What is configured but off stays off and shows Off ([Q3](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
+- Q: Is a tool Blocked when only some of its permitted actions are blocked? → A: Yes, and the open row names them ([Q4](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
+- Q: Is the dialog reachable when nothing is selected? → A: Yes, also on narrow windows ([Q5](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
+- Q: What does a row show for input constraints that aren't a valid schema? → A: Not reviewed, because every call is refused although saving and publishing accept them today. The field refuses new ones (agent decision Q6).
+- Q: What does a row show when the permission record can't be read? → A: Unknown for every tool, also one that is off, because Blocked would come first. The tab says why and offers Retry (agent decision Q7).
+- Q: Does a disabled agent or community change the state of its tools? → A: No. The header already says it, and the state describes the tool (agent decision Q8).
+
+Visual decision: As pictured: each row shows icon, name, "read only" and connection with its state at the right, and opens in place; the two controls are below the list (P165-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)). Reading order: rows, each with its open content; Add a reviewed tool; the note; Manage tools and connections.
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See an agent's tools and whether they work (Priority: P1)
@@ -48,14 +68,16 @@ An editor selects an agent, opens Tools and sees each tool with its state.
 several problems at once.
 
 1. **Given** an ordinary agent, **When** Tools opens, **Then** each of its tools
-   has a row with its name, "read only", its connection if it has one, and
+   has a closed row with its name, "read only", its connection if it has one, and
    Reviewed, Off, Not reviewed or Blocked.
 2. **Given** several problems apply, **Then** Blocked comes first, then Not
    reviewed, then Off.
 3. **Given** the permission record can't be read, **Then** the tab says that the
-   state is unknown and never shows Reviewed.
+   state is unknown, never shows Reviewed and offers Retry.
 4. **Given** a pre-defined agent, **Then** the tab says that pre-defined agents
    can't use tools.
+5. **Given** one of several permitted actions is blocked, **Then** the row shows
+   Blocked and, when opened, names the action.
 
 ### User Story 2 - Add a reviewed tool (Priority: P1)
 
@@ -75,6 +97,8 @@ whose connection is missing.
    action is chosen.
 5. **Given** the agent reached the limit of 128, **Then** adding is disabled and
    says why.
+6. **Given** a tool that isn't in the configuration yet, **When** it is added,
+   **Then** it is also turned on. A configured tool that is off stays off.
 
 ### User Story 3 - Limit or remove a tool (Priority: P1)
 
@@ -107,6 +131,8 @@ dialog, with the keyboard only.
 2. **Given** a change in the dialog, **Then** the open tab shows its result.
 3. **Given** a user without the editor role, **Then** no tool data is returned
    and no change is accepted.
+4. **Given** nothing is selected, **Then** the inspector shows a hint and
+   **Manage tools and connections**. On narrow windows **Tools** opens the dialog.
 
 ### Edge Cases
 
@@ -125,20 +151,22 @@ dialog, with the keyboard only.
 - **FR-001 Rows**: List only the selected agent's own tools, each with name,
   "read only", connection if any, and state as text.
 - **FR-002 States**: Blocked: the permission record refuses the tool, its
-  connection or the agent's assignment. Not reviewed: the tool, its connection or
-  a permitted action no longer matches the reviewed catalog. Off: the tool or its
-  connection is turned off. Otherwise Reviewed. The first that applies wins, in
-  this order.
+  connection or at least one permitted action. Not reviewed: the tool, its
+  connection or a permitted action no longer matches the reviewed catalog, or the
+  input constraints aren't a valid schema. Off: the tool or its connection is
+  turned off. Otherwise Reviewed. The first that applies wins, in this order. The
+  rules are those that decide a call, and a test compares both.
 - **FR-003 Unknown state**: When the permission record can't be read, say that
-  the state is unknown. Editing keeps working.
+  every state is unknown and offer Retry. Editing keeps working.
 - **FR-004 Open row**: Show permitted actions and input constraints with today's
-  rules. Refuse to turn off the last action and say to remove the tool instead.
-  Today's page keeps its behavior.
+  rules, and name blocked actions. Refuse to turn off the last action and say to
+  remove the tool instead. Today's page keeps its behavior.
 - **FR-005 Constraints**: Show a refusal at the field and keep the previous
-  constraints.
+  constraints. Refuse constraints with which every call would be refused.
 - **FR-006 Add**: Offer the reviewed tools the agent doesn't have, with a filter.
   Name the missing connection for a tool that can't be added, and never add that
-  connection automatically. Open the new row and preselect a single action.
+  connection automatically. Open the new row and preselect a single action. Turn
+  on a tool that wasn't configured yet, in the draft only.
 - **FR-007 Remove**: Remove the tool from this agent only, and move the focus to
   the next row.
 - **FR-008 Limit**: Disable adding when the agent reached the limit of 128 that
@@ -146,7 +174,8 @@ dialog, with the keyboard only.
 - **FR-009 Warning**: For published tools, say in one sentence that publishing
   the change blocks the tool for good. Leave it out once #338 is merged.
 - **FR-010 Manage dialog**: Offer everything that today's Tools section offers,
-  and remove that section from the v2 Studio only.
+  and remove that section from the v2 Studio only. It opens from the Tools tab,
+  the empty inspector and, on narrow windows, the **Tools** button.
 - **FR-011 Access**: Check the editor role on the server for every read and
   change. Return only identifiers from the permission record. The browser never
   defines a tool, destination or credential reference, and logs never hold
