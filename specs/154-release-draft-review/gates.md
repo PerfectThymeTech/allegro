@@ -1,8 +1,8 @@
 ---
 feature: 154-release-draft-review
 issue: 154
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — specified from issue #154; compared with specs 129 and 138: high-risk track, because reading colleagues' drafts conflicts with 129 FR-003
+- 2026-12-26 — clarify round 1: 7 question(s) posted (P154-C1)
