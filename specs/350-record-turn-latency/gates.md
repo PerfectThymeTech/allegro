@@ -4,7 +4,7 @@ issue: 350
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-26 — agent decision Q4 (FR-010): in a text conversation from before this change, only the turns after it count — the issue leaves out older times, and those turns were never stored
 - 2026-12-26 — agent decision Q5 (FR-005): the summary takes at most 1 KiB of the room for single events — the fixed part of a record can already fill its own reserve, and the 32 KiB limit must hold
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created. High-risk track (records keep waiting times; an older runtime can't read a record with timing). The deferral of the privacy design review to #287 is only proposed; it needs an explicit decision at approval
