@@ -321,12 +321,12 @@ class SettingsState(rx.State):
 
     @rx.var
     def changed(self) -> dict[str, bool]:
-        """Which settings differ from the live revision."""
+        """Which displayed settings differ from the live revision."""
         return changed_fields(
             {
-                "voice": self.voice,
-                "maxOutputTokens": self.max_tokens,
-                "idleTimeoutSeconds": self.idle,
+                "voice": self._channel_value("voice", self.voice),
+                "maxOutputTokens": self._channel_value("maxOutputTokens", self.max_tokens),
+                "idleTimeoutSeconds": self._channel_value("idleTimeoutSeconds", self.idle),
             },
             self._overrides,
             self._quiet,
