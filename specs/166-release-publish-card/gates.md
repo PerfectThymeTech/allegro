@@ -11,8 +11,8 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-26
@@ -102,3 +102,5 @@ decided by Copilot under the standing instruction. It follows
 - 2026-12-26 — implement session: T006–T006 (Phase 3: US3)
 - 2026-12-26 — T006 done: the keyboard journey passes in both themes. It found one defect: opening the draft from the top bar put the focus on a status line without text, so the focus was not visible. The focus now goes to the draft card; the changed assertion failed before the fix and passes after it. The note and the card texts also use the small text size of the other cards. Browser tests of the quickstart: 14 passed. Unit tests: 400 passed. Full project check: exit 0. The page was compared with the images of the issue in both themes. The image also shows an icon in the publish button and a sentence below it; the spec asks for that sentence after the publish, where it is shown, so both stay as they are
 - 2026-12-26 — cause of the failing live composition test in test_audit_privacy.py: like the other seven it needs the built Reflex frontend, which this sandbox does not have. Contract and integration tests of the quickstart: 336 passed and only this one failed. CI builds the frontend before these tests
+- 2026-12-26 — scope compared after T006: issue 166, the standing instruction, the design approved at b2bde48 and the full diff against main. T006 also fixed the focus after opening the draft, which FR-014 and the plan already ask for, so scope and evidence are unchanged
+- 2026-12-26 — implementation complete
