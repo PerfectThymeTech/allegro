@@ -215,6 +215,8 @@ and compare the event with the configured limits.
   measured in the same way.
 - The caller's end of sentence comes from the transcript, so it is as exact as
   the voice service reports it.
+- Caller speech that gets neither an answer nor a delegation isn't a turn of its
+  own. What the caller says next continues the same turn.
 - The plan picks how a client asks for timing on each endpoint.
 
 ## Out of Scope
