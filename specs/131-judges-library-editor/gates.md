@@ -86,3 +86,6 @@ on the human's behalf.
 - 2026-12-26 — checks for pass 1, all local and full: judges state and browser tests 38 pass; frame and live composition tests 55 pass; ci.py check exit 0; unit and contract tests pass in ci.py's own workspace. The ten that failed in the checkout only lacked the generated .web/postcss.config.js that this workspace creates. CodeQL: no alerts
 - 2026-12-26 — T004 reopened for F1: first a failing state test (stop the starter set after two, type into the open judge, add the missing ones; expect five judges and the typed text kept), then the fix in state/judges.py; afterwards a fresh full converge pass
 - 2026-12-26 — paused in converge after pass 1: the repair of T004 waits for a fresh session, because this one already implemented tasks
+- 2026-12-26 — resumed: T004; scope compared with issue 131, comment 8089560076, the approved design at 8d0ed95 and the full diff to main at 38435e8, unchanged; main has nothing new to merge
+- 2026-12-26 — implement session: T004 (Phase 2, reopened for F1)
+- 2026-12-26 — T004 done again (F1): the regression test failed first, because the three missing judges weren't added; after the fix add_starters also works with unsaved text and leaves the address on the open judge. Local checks: judges state 35 and browser 4 tests pass, ci.py check exit 0

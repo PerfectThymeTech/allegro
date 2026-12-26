@@ -485,7 +485,7 @@ class JudgesState(rx.State):
     @rx.event
     async def add_starters(self) -> AsyncIterator[Any]:
         """Add the starter set to an empty list, or the part of it that is still missing."""
-        if self.saving or self.dirty:
+        if self.saving:
             return
         self.saving, self.trouble = True, ""
         yield
@@ -516,7 +516,8 @@ class JudgesState(rx.State):
                 self._say("The starter set is added.", pending)
             except Exception as error:
                 self.trouble = _refusal(error, "added")
-            yield self._go("")
+            # Unsaved text stays with its judge, so the address has to stay too.
+            yield self._go(self._link() if self.dirty else "")
         except Exception as error:
             self.trouble = _refusal(error, "added")
         finally:

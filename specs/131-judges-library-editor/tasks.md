@@ -35,7 +35,7 @@ Merge `main` before T001 and before the last push, because #358 changes
 
 ## Phase 2: US4 — add and archive judges
 
-- [ ] T004 [US4] Add and archive judges (FR-006, FR-012 to FR-014, SC-005).
+- [X] T004 [US4] Add and archive judges (FR-006, FR-012 to FR-014, SC-005).
   - Tests first, in `code/management/tests/unit/test_judges_state.py`: a new judge is advisory and a retry doesn't add a second one; the starter set adds five; when it stops after two, those stay and the next try adds the other three; without a model name neither the starter set nor a judge that asks a model is added; **New judge** asks first when there is unsaved text; an archived judge leaves the list and the count.
   - Add **New judge**, **Add starter set** with `Page.missing`, and **Archive** with its question to `code/management/management_app/state/judges.py` and `code/management/management_app/pages/judges.py`. New judges get the values in [data-model.md](data-model.md#values-for-a-new-judge), including `Judge.name`, `Judge.model` and `Judge.unsureToPeople`.
   - Describe adding, the starter set and archiving in `docs/management-frontend.md` (FR-018).

@@ -387,7 +387,7 @@ def test_the_starter_set_adds_five_advisory_judges(empty):
     assert len(empty.judges()) == 5
 
 
-def test_a_starter_set_that_stops_halfway_continues_with_the_missing_ones(empty, monkeypatch):
+def starter_set_that_stops_after_two(empty, monkeypatch) -> JudgesState:
     page = empty.page(EDITOR)
     commit, answers = empty.service._store.commit, []
 
@@ -399,10 +399,29 @@ def test_a_starter_set_that_stops_halfway_continues_with_the_missing_ones(empty,
 
     monkeypatch.setattr(empty.service._store, "commit", stops_after_two)
     empty.follow(page, page.add_starters())
+    return page
+
+
+def test_a_starter_set_that_stops_halfway_continues_with_the_missing_ones(empty, monkeypatch):
+    page = starter_set_that_stops_after_two(empty, monkeypatch)
     assert [judge["name"] for judge in empty.judges()] == STARTERS[:2] and len(page.rows) == 2
     assert page.missing_names == ", ".join(STARTERS[2:]) and page.trouble
     empty.follow(page, page.add_starters())
     assert [judge["name"] for judge in empty.judges()] == STARTERS and page.missing == []
+
+
+def test_adding_the_missing_ones_keeps_the_typed_text_of_the_open_judge(empty, monkeypatch):
+    page = starter_set_that_stops_after_two(empty, monkeypatch)
+    opened = next(row["id"] for row in page.rows if row["name"] == "Task success")
+    empty.visit(page, opened)
+    typed(page)
+    events = run(page.add_starters())
+    assert [judge["name"] for judge in empty.judges()] == STARTERS and page.missing == []
+    # The address stays, so it still names the judge that is open.
+    assert "redirect" not in str(events)
+    empty.visit(page, opened)
+    assert len(page.rows) == 5 and page.question == ""
+    assert (page.selected, page.draft["rubric"], page.dirty) == (opened, TEXT, True)
 
 
 def test_the_starter_set_is_not_added_to_judges_that_someone_else_added(empty):
