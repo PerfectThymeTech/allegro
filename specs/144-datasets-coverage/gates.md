@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,7 @@ as a person's answer or approval.
 - 2026-12-26 — tasks checked against the changed plan and updated with it
 - 2026-12-26 — analyze pass 2 on 15e314e: F1 to F4 are fixed; F5 (LOW, the card had no state for a failed dataset list and would say that there are no cases); every requirement has a task, no size limit exceeded
 - 2026-12-26 — agent decision Q12 (F5, LOW): show no card when the dataset list fails — the page's own message is enough, as in the spec's edge case for a missing list
+- 2026-12-26 — analyze pass 3 on 3583f75, with an independent read-only review: F5 is fixed; F6 (MEDIUM, a typed scenario with spaces around it would miss the known spelling), F7 (MEDIUM, no planned test for which spelling is shown), F8 (MEDIUM, no planned test for the wide layout)
+- 2026-12-26 — agent decision Q13 (F6, MEDIUM): remove surrounding spaces before looking up the known spelling — otherwise a stray space brings back the second spelling
+- 2026-12-26 — agent decision Q14 (F7, MEDIUM): add unit cases for the most common spelling and for a tie — taking the first spelling found would pass otherwise
+- 2026-12-26 — agent decision Q15 (F8, MEDIUM): check the wide layout by widening the window in the same browser test — it proves the answer to Q1 without a second browser test

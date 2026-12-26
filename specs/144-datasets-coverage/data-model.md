@@ -52,6 +52,7 @@ skipped if the shown numbers already belong to the listed versions.
 
 - **Suggestions**: up to 50 known names that contain the typed text, without regard to
   case, alphabetically.
+- Spaces around the typed text are removed first, as saving already does.
 - **Saved name**: the shown spelling if the typed name is known, otherwise the typed name.
   Trying an unclear save again sends the same content as before.
 - During a reload after a change, the names from before stay in use. Until the first read is
