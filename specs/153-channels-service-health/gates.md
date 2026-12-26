@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 4
 converge_gap_passes: 3
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-26
 ---
 
@@ -77,3 +77,4 @@ on the human's behalf.
 - 2026-12-26 — converged after 4 pass(es); tests green
 - 2026-12-26 — personal approval by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8088332817)): he approves the spec, plan and tasks at 9015ade2 himself, after Copilot's earlier approval and after the feature was built. He knows that Service no longer shows the four fixed deployment values and that testers see only the states and last calls in Overview. This doesn't cover merging without the normal checks or switching v2 on. The comment was posted by the Copilot app; it says he chose the answers himself and the wording is Copilot's
 - 2026-12-26 — clarify answers Q1 to Q3 confirmed personally by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8088332817)): one health card with a row per service, no new diagram, details only in Channels. Q4 and Q5 stay decided by Copilot. This supersedes the spec.md sentence that the answers aren't his personal decisions; that sentence stays because the gate check treats a change to it as a design change that needs a new approval
+- 2026-12-26 — review round 1: 0 applied, 0 rejected, 4 escalated
