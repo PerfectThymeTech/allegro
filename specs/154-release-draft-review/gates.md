@@ -1,13 +1,13 @@
 ---
 feature: 154-release-draft-review
 issue: 154
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -83,3 +83,6 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 2 at e17f256: 2 findings (C2, C3 LOW), none CRITICAL or HIGH
 - 2026-12-26 — agent decision Q15 (C2, LOW): test in T004 that a colleague's version can't discard or load — SC-003 covers every attempt
 - 2026-12-26 — agent decision Q16 (C3, LOW): check the logs of the read endpoints in T002 — they return prompts and names
+- 2026-12-26 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-26 — clarify round 1 answers (P154-C1) stay in spec.md Clarifications and in questions.md at 664f8a4
+- 2026-12-26 — approval requested (Q17) for the design at 7675677; awaiting a person
