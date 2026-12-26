@@ -77,3 +77,4 @@ on the human's behalf.
 - 2026-12-26 — scope compared before T001: issue 134, the approval and the design at b8824810 match the current artifacts; main has not moved; no new impact
 - 2026-12-26 — implement session: T001-T001 (Phase 1: US1, jump to a page)
 - 2026-12-26 — T001 observed: its 6 browser cases failed first because the button and dialog did not exist, then passed; with test_frame.py and test_frame_components.py 127 passed. The v2 keyboard journey in test_frame.py gained one Tab stop for the new button; the legacy cases are unchanged. Compared with the images in #134 in both themes
+- 2026-12-26 — paused after T001: Phase 1: US1, jump to a page done
