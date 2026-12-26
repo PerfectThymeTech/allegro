@@ -123,3 +123,4 @@ on the human's behalf.
 - 2026-12-26 — 7909506: palette tests no longer expect a separate Status page, which #361 removed from the v2 pages
 - 2026-12-26 — 684f2fa: #351's Studio keyboard test leaves the page through Releases, because #361 removed the Status link it used
 - 2026-12-26 — a657b38: the Help shortcut test waits until the Studio cards can be focused again; the focus loss itself predates this branch (useCallerGraphView) and is reported, not fixed
+- 2026-12-26 — d29bdf7: undid the merge of #351 (8171612) and with it 684f2fa, because #351 failed in the merge queue and lands later under another commit; the connection with #361 stays
