@@ -14,7 +14,7 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
@@ -31,5 +31,4 @@
 
 ## Notes
 
-- FR-007 stays ambiguous until clarify settles whether a conversation id ignores the
-  other filters.
+- Clarify round 1 settled how a conversation id and the other filters work together (FR-007).

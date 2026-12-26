@@ -2,11 +2,14 @@
 feature: 133-conversations-list
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P133-C1
 ---
 
-# Open questions: clarify round 1
+# Questions: clarify round 1
+
+All four were answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/366#issuecomment-8089094322),
+see [Settled](#settled). The list below is what was asked.
 
 Presentation ID: **P133-C1**. Please answer in one comment on
 [the pull request](https://github.com/PerfectThymeTech/allegro/pull/366), for example:
@@ -90,7 +93,19 @@ None.
 
 ## Settled
 
-None.
+[Answered](https://github.com/PerfectThymeTech/allegro/pull/366#issuecomment-8089094322) from @marvinbuss's
+account, for the specification at 22b47c8. Copilot decided these under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+They aren't his personal decisions.
+
+- **Q1:** A. Follow the images. Full width until #143 adds the detail panel.
+- **Q2:** A. No diagram.
+- **Q3:** A. A complete id looks through the last 30 days. The other filters stay set and are shown as not applied.
+- **Q4:** A. The independent security review waits until #297, before v2 is switched on.
+
+Agent decision after the round, for confirmation with the approval:
+
+- **Q5:** "No conversations yet" appears only when the last 30 days hold none. **Clear filters** removes every choice and shows the last 30 days.
 
 ## Presentation record
 
