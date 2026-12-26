@@ -42,6 +42,17 @@ REPOSITORY = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
 LOCAL_BACKEND_OVERRIDE = "state_create_override.tf"
 # A model change renames the text deployment, which Azure can only replace (FR-003, FR-010).
 REPLACEABLE = frozenset({"module.model_access.azurerm_cognitive_deployment.text"})
+# Removing app_environment.synthetic_evaluation deletes exactly these addresses (#310, FR-025).
+REMOVABLE = frozenset(
+    {
+        "terraform_data.synthetic_evidence[0]",
+        'azurerm_cognitive_account.synthetic["model"]',
+        'azurerm_cognitive_account.synthetic["language"]',
+        "azurerm_cognitive_deployment.synthetic[0]",
+        'module.synthetic_endpoint["model"].azurerm_private_endpoint.this',
+        'module.synthetic_endpoint["language"].azurerm_private_endpoint.this',
+    }
+)
 
 
 def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -305,12 +316,15 @@ def verify_plan(
 def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int:
     """Count resource/output changes; deletion is allowed only for a reviewed destroy plan.
 
-    The one exception is replacing a resource in `REPLACEABLE`.
+    The exceptions are replacing a resource in `REPLACEABLE`, and a plan that deletes exactly
+    the `REMOVABLE` addresses and changes no other resource.
     """
     changes = document.get("resource_changes", [])
     if not isinstance(changes, list):
         raise ValueError("terraform_plan_invalid")
     count = 0
+    removed: list[Any] = []
+    changed = False
     for item in changes:
         actions = item.get("change", {}).get("actions")
         if not isinstance(actions, list) or not actions:
@@ -319,15 +333,23 @@ def plan_changes(document: dict[str, Any], *, allow_delete: bool = False) -> int
             item.get("address") in REPLACEABLE
         ):
             count += 1
+            changed = True
+            continue
+        if actions == ["delete"] and item.get("address") in REMOVABLE and not allow_delete:
+            removed.append(item.get("address"))
+            count += 1
             continue
         if "delete" in actions and not allow_delete:
             raise ValueError("terraform_destructive_plan_blocked")
+        changed = changed or actions in (["create"], ["update"])
         if allow_delete and actions == ["delete"]:
             count += 1
             continue
         if actions not in (["no-op"], ["read"], ["create"], ["update"]):
             raise ValueError("terraform_plan_invalid")
         count += actions in (["create"], ["update"])
+    if removed and (changed or sorted(removed) != sorted(REMOVABLE)):
+        raise ValueError("terraform_destructive_plan_blocked")
     outputs = document.get("output_changes", {})
     if not isinstance(outputs, dict):
         raise ValueError("terraform_plan_invalid")
