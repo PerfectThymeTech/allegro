@@ -1,7 +1,7 @@
 ---
 feature: 148-overview-kpis
 issue: 148
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -71,3 +71,7 @@ on the human's behalf.
 - 2026-12-26 — design updated for Q12-Q14 in the plan, research and tasks; tasks rechecked
 - 2026-12-26 — analyze passed after 4 pass(es); pass 4 at 6a5a7ce, with an independent review, has no findings; waiting for approval
 - 2026-12-26 — approval question posted as Q15 for the design at 6a5a7ce; it includes agent decisions Q5-Q7 and Q9-Q14 and the deferred security review
+- 2026-12-26 — approved for implementation: Q15 option A at 6a5a7ce, given in https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8089862132; spec, plan and T001-T003, including agent decisions Q5-Q7 and Q9-Q14; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision of the maintainer; no merge and no activation
+- 2026-12-26 — constitution X exception approved with it: the independent security review of the new access for editors and testers is deferred to 297, where it is listed, and must be finished before v2 is first switched on or used live; decided by Copilot under the same standing instruction, not a personal decision of the maintainer
+- 2026-12-26 — scope compared before implementation: issue 148, the approved design and the diff are unchanged, main has no new commits; the reply asks that other uses of Interval keep refreshing or a test shows it, which fits T003
+- 2026-12-26 — implement session: T001-T003 (Phase 1)
