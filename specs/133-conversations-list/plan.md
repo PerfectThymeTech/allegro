@@ -21,7 +21,8 @@ The [display data](data-model.md) lives only in the page's server state.
 Flow: open the page → the filter options and the rows of the last 24 hours load →
 the number follows → a filter or a picked search result starts again at the first 50
 rows → **Show 50 more** adds the next 50 for the same period → on failure **Retry**
-runs the failed read again.
+starts again at the first 50 rows with a new period. If only **Show 50 more** fails, the
+same button tries again for the same period.
 
 Layout: page header, then one wrapping row with the search field, the filters and the
 number at its end, then one full-width card with the privacy line and the table. Below
@@ -51,8 +52,9 @@ label or size. See [validation](quickstart.md).
   **Show 50 more** reads only the list.
 - An empty result costs one more list read with one row for the last 30 days, to tell
   the two empty texts apart.
-- A row never starts a read. Each starting revision is read once, and only its agent
-  names are kept.
+- A row never starts a read. Each starting revision is read once. Only its agents' names
+  and roles are kept on the server; the role tells Welcome and Goodbye apart, because both
+  can be renamed.
 - Each tab runs one load at a time. If a filter changes during a read, that load drops
   the answer and reads again with the latest choice, instead of a second load starting
   beside it. A late answer therefore never replaces a newer one.
@@ -69,7 +71,7 @@ endpoint or contract changes. Editors can already read these names.
 | Someone without the role reads conversations | The service checks the session and role before every read and returns 403 without data |
 | The browser learns more than the table needs | The service returns only names, times and labels. Options are sent as positions, and the server refuses a position it didn't offer |
 | Search text or ids reach the logs | The page's log event accepts only fixed values and counts, and request addresses aren't logged; a test proves both |
-| Records or names can't be read | "Conversations unavailable" with **Retry**; the rows stay if only the number fails; a missing name reads "Unknown agent" |
+| Records or names can't be read | "Conversations unavailable" with **Retry**; the rows stay if only the number fails; a missing name reads "Unknown agent"; options that can't be read stay out until the next load |
 | Many users read at once | One read per tab at a time, 50 rows per read and at most 1,000 rows |
 
 Cost: no new resource. Opening the page adds two record reads (three if it is empty)

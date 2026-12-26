@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,10 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1: 1 CRITICAL, 5 MEDIUM and 2 LOW findings. A1 (CRITICAL, constitution XI): Copilot decided the first-round answers Q1-Q4, but a person must; the approval question asks a person to confirm them, as XI allows in one reply. Independent review rated B1 HIGH; it is MEDIUM here, because it only affects the state between two pushes while v2 is off
+- 2026-12-26 — agent decision Q7 (B1, MEDIUM): Clear filters arrives with the empty states in T001 and T002 - otherwise the text appears for two pushes without its button
+- 2026-12-26 — agent decision Q8 (C1, MEDIUM): show the recorded length from #118, without the breaks of a reopened text conversation - end minus start would count hours of silence
+- 2026-12-26 — agent decision Q9 (C2 and C3, MEDIUM): the record's current agent comes last, and Welcome and Goodbye are known by role - an incomplete record can lack the last handovers, and both agents can be renamed
+- 2026-12-26 — agent decision Q10 (F1, MEDIUM): Retry loads again with a new period, and a failed Show 50 more keeps its period - spec and plan disagreed
+- 2026-12-26 — agent decision Q11 (E1 and U1, LOW): name the missing edge cases in the tasks, offer Retry when only the number fails, and leave out options that can't be read - wording and small gaps only
+- 2026-12-26 — plan and tasks updated after analyze pass 1; spec unchanged

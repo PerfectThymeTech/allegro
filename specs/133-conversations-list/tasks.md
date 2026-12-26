@@ -12,23 +12,25 @@ recovers from a failed read.
 
 - [ ] T001 [US1] Add the service and page state in `management_app/state/conversations.py`:
   role check, rows and number for one fixed period, names per starting revision, paging to
-  1,000 rows and one load at a time, per [Reads](plan.md#reads) and `data-model.md`
+  1,000 rows, one load at a time, **Retry**, and **Clear filters** to the last 30 days, per [Reads](plan.md#reads) and `data-model.md`
   `Row.Start`, `Row.Channel`, `Row.Length`, `Row.Agents`, `Row.Agents incomplete` and
   `Row.Outcome` (FR-002 to FR-005, FR-008, FR-010, FR-012). Reuse the role check from
   `management_app/state/overview.py`, connect the service in
   `management_app/composition.py` for v2 only, and add the `conversations.read` event of
   `data-model.md` to `management_app/observability.py` (FR-013). Cover in
-  `tests/unit/test_conversations_state.py`: 1,050 conversations without repeats or gaps,
+  `tests/unit/test_conversations_state.py`: 1,050 conversations without repeats or gaps
+  while new ones start,
   the same period for rows and number, a failed read of each, a failed **Show 50 more**,
-  an older revision read only once, an unknown agent, a refused handover, Welcome and
-  Goodbye, running and incomplete results, both empty states, a missing record client,
-  editor, tester and no role, no service in the legacy composition, and no id or content
+  an older revision read only once, an unknown agent, a refused handover, a renamed Welcome
+  agent, a reopened conversation, an incomplete record that returned to an earlier agent,
+  running and incomplete results, both empty states, a missing record client, editor,
+  tester, no role and a role lost between two reads, no service in the legacy composition, and no id or content
   in the browser state or the logs.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py
   tests/unit/test_overview_state.py tests/unit/test_observability.py` passes; the new
   cases fail before the change.
 - [ ] T002 [US1] Add `management_app/pages/conversations.py` with the privacy line, table,
-  number, **Show 50 more**, the limit text and the states of `data-model.md` *Page state*,
+  number, **Show 50 more**, **Clear filters**, **Retry**, the limit text and the states of `data-model.md` *Page state*,
   and bind it for editors and testers before Releases in
   `management_app/page_registry.py` (FR-001 to FR-004, FR-008, FR-010, FR-011, FR-014).
   Connect synthetic records in `tests/editor_app.py`, start
@@ -51,13 +53,13 @@ number.
   `Filter.Search` (FR-006 to FR-010, FR-012, FR-013). Extend
   `tests/unit/test_conversations_state.py` with combined filters, the same filters for rows
   and number, a filter change during a read, an id beside other filters and after its
-  removal, text that matches nothing, a refused option position, a chosen option that a
-  newer revision lacks, **Clear filters**, and no search text, id or filter value in the
+  removal, an id that isn't found, text that matches nothing, a refused option position, a chosen option that a
+  newer revision lacks, **Clear filters** for every choice, and no search text, id or filter value in the
   logs.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py`
   passes; the new cases fail before the change.
 - [ ] T004 [US2] Add the row with the search field and filters, the note that filters aren't
-  applied while an id is searched, and **Clear filters** to
+  applied while an id is searched to
   `management_app/pages/conversations.py` (FR-006, FR-007, FR-009, FR-010, FR-014). Extend
   `tests/browser/test_conversations.py` to one keyboard journey in both themes with axe:
   search, filters, another page and back, **Show 50 more**, an empty result, **Clear
