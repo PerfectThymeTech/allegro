@@ -294,6 +294,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_console_formatting.py` | [Synthetic Test Lab](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
+| `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |

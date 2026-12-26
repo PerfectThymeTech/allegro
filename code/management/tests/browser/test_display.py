@@ -780,7 +780,13 @@ def test_layout_gallery_and_inclusive_grid_breakpoint(browser: Browser, gallery_
         _check_cards(section)
         _check_kpis(kpis)
         layouts = section.get_by_role("group", name="Card layouts")
-        for width, four, multi in ((1181, 4, 3), (1180, 2, 1), (320, 2, 1)):
+        for width, four, multi in (
+            (1181, 4, 3),
+            (1180, 2, 1),
+            (769, 2, 1),
+            (768, 1, 1),
+            (320, 1, 1),
+        ):
             page.set_viewport_size({"width": width, "height": 900})
             for group, count in ((kpis, four), (layouts, multi)):
                 grid = group.locator(":scope > div")
@@ -1415,7 +1421,9 @@ def test_browser_local_time_modes_and_hydration(
         expect(page.locator("html")).to_contain_class(theme)
         examples = page.get_by_role("group", name="Browser time")
         fields = examples.locator("dd")
-        expect(fields).to_have_text([clock[:5], clock, date, name, f"{date}, {clock} {name}"])
+        expect(fields).to_have_text(
+            [clock[:5], clock, date, name, clock[:5], f"{date}, {clock} {name}"]
+        )
         assert page.evaluate("window.initialTime") == "–"
         instant = examples.get_by_label("ISO instant")
         expect(instant).to_have_value("2026-12-31T23:00:07Z")
@@ -1446,6 +1454,13 @@ def test_browser_time_reacts_to_dst_offsets_and_invalid_instants(browser: Browse
         ):
             instant.fill(value)
             expect(fields.last).to_have_text(stamp)
+        for value, recent in (
+            ("2026-11-10T23:00:00Z", "00:00"),
+            ("2026-11-10T22:59:59Z", "10 Nov"),
+            ("2025-11-11T10:00:00Z", "11 Nov 2025"),
+        ):
+            instant.fill(value)
+            expect(fields.nth(4)).to_have_text(recent)
         for invalid in (
             "2026-02-29T10:00:00Z",
             "2026-04-31T23:59:59Z",
@@ -1457,6 +1472,6 @@ def test_browser_time_reacts_to_dst_offsets_and_invalid_instants(browser: Browse
             "",
         ):
             instant.fill(invalid)
-            expect(fields).to_have_text(["–"] * 5)
+            expect(fields).to_have_text(["–"] * 6)
         instant.fill("2026-11-11T10:00:00Z")
         expect(fields.last).to_have_text("11 Nov, 11:00:00 CET")
