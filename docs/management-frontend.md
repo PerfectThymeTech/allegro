@@ -96,7 +96,7 @@ composes another registry.
 |---|---|---|---|
 | Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | — |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
-| BUILD | Channels `/channels` | Settings | `/settings` |
+| BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
 | OPERATE | Releases `/releases` | None; editors only | — |
 | OPERATE | Status `/status` | Status | — |
@@ -580,6 +580,16 @@ limit; the reply length applies to text replies and delegated work, not to spoke
 has its own draft and publishes only `conversationSettings` on top of the active revision. When
 the runtime cannot be reached the settings are read-only with an explanation.
 
+### Channels Page
+
+In the v2 shell `/channels` shows the same settings by section (`pages/channels.py`). It shares
+`SettingsState` with the Settings page, so the draft, the checks and the publication are the same;
+one publication covers the changes of every section. Opening Channels starts at Voice without
+discarding unpublished edits. **Changed** marks a setting whose value
+differs from the live revision, and the section that holds it. A refused publication opens the
+first section with an error. Voice shows the catalog as cards with a language filter, which never
+changes the chosen voice, and explains what each model receives in a voice turn.
+
 ## Test Page Endings
 
 In the shipped console, **Stop test** clears the conversation. A voice call the service ended after a goodbye
@@ -639,7 +649,7 @@ test keeps its recovery notice, not a reusable conversation. See the
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
 the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
-(`test_settings_page.py`),
+(`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

@@ -17,9 +17,12 @@ from management_app.state.editor_draft import (
 
 
 def draft_page(content: Callable[[], rx.Component]) -> Callable[[], rx.Component]:
+    from management_app.pages.channels import channels_content
     from management_app.pages.community_agent import community_agent_content
     from management_app.pages.settings import settings_content
 
+    if content is channels_content:
+        return partial(channels_content, personal=True)
     if content is community_agent_content:
         return partial(community_agent_content, personal=True)
     if content is settings_content:
