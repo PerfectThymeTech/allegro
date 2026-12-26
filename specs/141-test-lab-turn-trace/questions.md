@@ -2,7 +2,7 @@
 feature: 141-test-lab-turn-trace
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P141-C1
 ---
 

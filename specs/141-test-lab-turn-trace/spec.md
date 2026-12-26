@@ -37,7 +37,32 @@ page shows nothing yet.
 }
 ```
 
-Acceptance scenarios: US1 1-8, US2 1-6 and US3 1-5 below are new cases.
+## Clarifications
+
+### Session 2026-12-26
+
+Source: [reply to P141-C1](https://github.com/PerfectThymeTech/allegro/pull/409#issuecomment-8105377682), decided by Copilot under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from his account. These aren't his
+personal decisions.
+
+- Q1: Is the layout of round 1 the right reading of the images? → A: Yes. One turn
+  at a time, in the order below. The voice part appears only for a voice turn.
+  (FR-001, FR-004, FR-005, FR-006)
+- Q2: Can this feature go without a new diagram in the docs? → A: Yes. Describe the
+  trace in text and link to the existing diagrams. (FR-010)
+- Q3: While the newest turn has no timing yet, should the tab keep showing the turn
+  before it? → A: Yes, until the timing of the newest one arrives. (FR-007, FR-008)
+- Q4: Should every turn get a small **Show trace** button that selects it? → A: Yes,
+  on every ended turn, also without timing. It opens the Trace tab. (FR-007, FR-012)
+
+The same reply also decided: if the numbers of an event don't fit together, the
+turn is shown as one without timing. (FR-008)
+
+Visual decision: Q1 A, one turn at a time, read from top to bottom: heading with **Show last turn**, agents as a path, one bar per phase, total, time and model steps used, and for voice the split of the time to first audio. The longest bar shows where the time went.
+
+Diagram decision: not required
+
+Acceptance scenarios: US1 1-8, US2 1-7 and US3 1-5 below are new cases.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -97,6 +122,9 @@ turn and a voice turn the voice model answered itself.
    "Timing isn't available for this turn."
 6. **Given** no turn yet, **when** the tab is open, **then** it says what it will
    show.
+7. **Given** a newest turn whose timing hasn't arrived, **when** the tab follows the
+   last turn, **then** it keeps showing the turn before it. If the newest turn ends
+   without timing, the tab shows it as in 5.
 
 ### User Story 3 - Look at an earlier turn safely (Priority: P1)
 
@@ -108,8 +136,9 @@ not widen access to the configuration.
 **Independent Test**: Select an earlier turn while a new one arrives, once as an
 editor and once as a tester without that role.
 
-1. **Given** several turns, **when** the tester selects an earlier one with the
-   mouse or the keyboard, **then** the tab shows it and the conversation marks it.
+1. **Given** several ended turns, **when** the tester uses **Show trace** on an
+   earlier one with the mouse or the keyboard, **then** the Trace tab opens and shows
+   it, the conversation marks it, and the focus stays on the button.
 2. **Given** a selected earlier turn, **when** a new turn arrives, **then** the
    selection stays, and **Show last turn** goes back.
 3. **Given** a tester without the editor role, or a missing name, **when** chips
@@ -128,6 +157,9 @@ editor and once as a tester without that role.
   place, not at the end of the conversation.
 - The runtime shortened a long list of steps: the tab says that some steps aren't
   shown.
+- The numbers of an event don't fit together, for example a step that ends after the
+  total: the turn is shown as one without timing.
+- An event of an earlier session changes nothing.
 - A used value above its limit fills the bar and still shows the real numbers.
 - A phase of 0 ms is listed with "0 ms".
 - A revision published during a session doesn't change the names shown.
@@ -137,7 +169,7 @@ editor and once as a tester without that role.
 ### Functional Requirements
 
 - **FR-001 - Chips**: Each turn with timing MUST show chips between the caller's
-  message and the reply: handovers, then tool calls with their duration, then the
+  message and the reply, aligned with the reply: handovers, then tool calls with their duration, then the
   time until the answer. Refused handovers and failed tool calls MUST say so in
   words. Chips MUST NOT contain values from tool calls.
 - **FR-002 - Time until the answer**: Voice MUST read "Audible" and count from the
@@ -146,19 +178,25 @@ editor and once as a tester without that role.
   no time.
 - **FR-003 - Target**: A voice time above 2.0 s MUST be marked by color and in
   words. The target MUST be one value that #149 can reuse. Text has no target.
-- **FR-004 - Trace tab**: The tab MUST show one turn: voice or text, the agents in
-  order, every phase with start and duration as a bar, and the total.
+- **FR-004 - Trace tab**: The tab MUST show one turn at a time, from top to bottom:
+  voice or text, the agents in order, every phase with start and duration as a bar
+  with tools indented under their agent, the total, the limits (FR-005) and the
+  split (FR-006).
 - **FR-005 - Limits**: For a turn handed to the agents, the tab MUST show used and
   allowed time and model steps, both taken from the event.
 - **FR-006 - Split**: For a voice turn, the tab MUST split the time to first audio
   into "End of turn", "Agents" and "Speech starts", or say that the voice model
   answered itself.
-- **FR-007 - Selecting a turn**: The tab MUST show the last turn until the tester
-  selects another with the mouse or the keyboard. The conversation MUST mark the
+- **FR-007 - Selecting a turn**: Every ended turn MUST have a **Show trace**
+  button, also without timing. It selects the turn and opens the Trace tab. Until
+  the tester selects one, the tab MUST show the last turn whose timing arrived or
+  that ended without timing. The conversation MUST mark the
   selected turn. New turns MUST NOT change the selection. **Show last turn** MUST
   return to following the last turn.
 - **FR-008 - No timing**: A turn without timing MUST have no chips, and the tab
-  MUST say "Timing isn't available for this turn." With no turn yet, the tab MUST
+  MUST say "Timing isn't available for this turn." A turn ends without timing when it
+  fails, when the next turn starts or when the test ends. An event whose numbers
+  don't fit together MUST count as no timing. With no turn yet, the tab MUST
   say what it will show.
 - **FR-009 - Names**: Editors MUST see agent and tool names from the revision the
   session runs on. Testers without the editor role MUST NOT receive them. They,
@@ -190,7 +228,7 @@ editor and once as a tester without that role.
   tab equal those in the timing event.
 - **SC-002**: Every tested voice turn above 2.0 s is marked in words, and none at
   or below 2.0 s is.
-- **SC-003**: A tester can select any shown turn that can be selected, and go back
+- **SC-003**: A tester can select any ended turn, and go back
   to the last one, with the keyboard alone.
 - **SC-004**: A tester without the editor role receives no agent or tool name.
 - **SC-005**: After clearing or starting a new session, the page holds no timing.
