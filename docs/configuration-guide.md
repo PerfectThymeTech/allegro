@@ -652,6 +652,10 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
 3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
    If another tab saved first, reload the saved version and reapply only the
    edits still needed. Do not retry an old confirmation.
+4. To read the whole draft against live, open **Releases** and select **My
+   draft** above the revisions. Select a change to see its lines. **Discard
+   this change** and **Discard whole draft** ask first and never change live.
+   See [Draft review](management-frontend.md#draft-review).
 
 ```mermaid
 flowchart TD

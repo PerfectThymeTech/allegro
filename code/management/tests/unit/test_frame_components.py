@@ -309,6 +309,16 @@ def test_editor_pages_gain_no_empty_child_without_personal_drafts():
         assert "{'contents': 'null'}" not in str(content().render())
 
 
+def test_releases_shows_drafts_only_with_personal_drafts():
+    from management_app.pages.releases import releases_content
+    from management_app.state.drafts import draft_page
+
+    today = str(releases_content().render())
+    assert "draft" not in today.lower()
+    review = str(draft_page(releases_content)().render())
+    assert "Draft details" in review and "Drafts" in review
+
+
 def test_unknown_page_is_refused():
     import reflex as rx
 

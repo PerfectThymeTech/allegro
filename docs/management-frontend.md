@@ -196,6 +196,25 @@ or `gone`. Reading never writes, so an expired draft is left for its author's ne
 request or for storage expiry to remove. Neither answer contains a version:
 only `GET /draft/v1` gives an author what they need to change their own draft.
 
+On **Releases**, **My draft** sits above the revisions and the live revision stays
+selected until you choose the draft. Its card replaces the revision card and shows:
+
+- Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
+  result for the middle three and says so. Publishing stays in **Review and publish**.
+- The changes, the lines of the selected change, and what was done to the draft and when.
+- A notice when live moved on, when a colleague's draft changes the same items, or
+  when that check failed.
+
+Discarding asks for confirmation and uses the version that was read before the
+changes on screen. If the draft or live changed since then, nothing is discarded
+and the card shows the draft as it is now. Save or reload unsaved edits on the
+editing pages first. When the draft was published or discarded elsewhere, the card
+says which and offers the live revision. **Refresh** reads the draft again; the page
+doesn't poll. If drafts can't be read, the revision list still works.
+
+`releases_content(personal=True)` adds all of this, and only `draft_page()` in
+`state/drafts.py` sets it. Other hosts render the page without drafts.
+
 ## Components
 
 Import display factories from `management_app.components`. The page owns the data, permissions,
