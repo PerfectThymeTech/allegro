@@ -11,10 +11,10 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -94,3 +94,6 @@ on the human's behalf.
 - 2026-12-26 — scope compared before closing implementation: issue #134, the design approved at b8824810 and the full diff against main agree; every changed file is named in the plan or is its test or documentation; no new permission, stored data, dependency or sign-in change
 - 2026-12-26 — implementation complete
 - 2026-12-26 — correction to the scope comparison before closing implementation: the plan does not name state/editor_draft.py; it gained forget_parameter, the helper with which Agent Studio and Channels remove a used address parameter as the plan's Links decision asks. Existing tests/browser/test_studio.py and test_frame.py also gained cases or a Tab stop. No scope change
+- 2026-12-26 — converge pass 1 (initial, full): head 4e82f6ec, tree 004d8c18, base 38435e83, approval 2786a438; all 47 keys checked (FR-001 to FR-009, US1/AC1-5, US2/AC1-4, US3/AC1-2, SC-001 to SC-004, 5 plan decisions, T001 to T005, 7 constitution principles, 6 test groups); one gap, FR-006 and US2/AC4, HIGH, partial: with the server connection lost while the dialog loads, it lists the pages but never says that agents and settings are missing and offers no Retry (measured in Chromium with every socket closed; after 12 s still "Loading results" for "bill"; the agents appeared within 9 s of reconnecting); next=repair as T006. Checks: ci.py check passed; the full management suite was still running when this was recorded, so it is not proof
+- 2026-12-26 — scope compared before appending T006: issue #134 (criterion "If agents or settings fail to load, pages still work and the dialog offers Retry"), the design approved at b8824810 and the full diff agree; T006 is in-scope work for FR-006 with no new impact; no design text changed, so the approval stays
+- 2026-12-26 — paused in converge after pass 1: T006 waits for a fresh session because this one already implemented T005

@@ -28,3 +28,7 @@ and #361 touch the same files).
 
 T001 → T002 → T003 → T004 → T005. T004 links to the addresses from T002 and
 T003. No parallel work: every task changes `docs/management-frontend.md`.
+
+## Phase 4: Convergence
+
+- [ ] T006 [US2] Offer **Retry** when the server doesn't answer because its connection is lost, per FR-006 and US2/AC4 (partial). Today the dialog then shows the pages without saying that agents and settings are missing, and a search for an agent stays on "Loading results". First extend `code/management/tests/browser/test_command_palette.py`: with the server connection lost, an editor opens the dialog and still opens a page from it; after the wait, the dialog says that agents and settings didn't load and offers **Retry**; once the connection is back, the agents appear and the message goes away. Then limit the wait in `code/management/management_app/components/command_palette.py` to a little longer than `READ_SECONDS` in `code/management/management_app/state/command_palette.py`, so that the server's own answer comes first, and describe it in `docs/management-frontend.md`. Expected: the new case fails before the change and passes after it, and `test_command_palette.py` and `ci.py check` pass. Record the results in the ledger history.
