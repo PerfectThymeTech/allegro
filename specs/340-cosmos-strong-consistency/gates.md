@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-26
 ---
 
@@ -93,3 +93,5 @@ on the human's behalf.
 - 2026-12-26 — converge pass 1: full, 32 of 32 keys, 8 of 8 checks passed locally on 77071f84, 0 gaps, 0 open tasks, next=eligible
 - 2026-12-26 — converged after 1 pass(es); tests green
 - 2026-12-26 — merged main (#335) after convergence, without conflicts; the data-store module tests (11) and the recording and evaluation tests (231) passed; the full suite was not rerun locally on the merged code. evaluation_store.py asks for Session in two reads and stays out of this PR: #335 was not on main when T004 started (FR-004, Q5 approval), and #352 tracks it
+- 2026-12-26 — review round 1: 0 applied, 0 rejected, 2 escalated
+- 2026-12-26 — spec-conformance triage at d95a68ba800e: the cited Q1 and Q6 replies disclose that Copilot made the decisions; the recorded pass and approval do not establish human decisions under Constitution XI. The final head also retains two Session reads from #335 and the evaluation research statement that the account uses Session, so SC-002 and SC-003 are not met despite the FR-004 timing exception. Await personal decisions on Q1, scope and approval of the reconciled revision. No behavior, design, or gate status was changed by triage.
