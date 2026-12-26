@@ -1,0 +1,197 @@
+# Feature Specification: Conversation records: latency of turns
+
+**Feature Branch**: `copilot/feature-conversation-records-latency`
+
+**Created**: 2026-12-26
+
+**Status**: Draft
+
+**Issue**: #350
+
+**Input**: "[Feature]: Conversation records: latency of turns"
+
+```sdd-scope
+{
+  "repair": false,
+  "expected": "Each conversation record and each total over many conversations says how long callers waited for the first word and for a text reply, computed over turns.",
+  "source": null,
+  "impact": {
+    "internalOnly": {"value": "no", "fact": "Management reads of conversation records return new values."},
+    "intentChanged": {"value": "yes", "fact": "Issue 350 asks for waiting times that the records of issue 118 do not hold."},
+    "interaction": {"value": "no", "fact": "Issue 350 has no UI; issues 149, 143 and 172 build the screens."},
+    "interface": {"value": "yes", "fact": "The versioned contract for record reads gains optional fields in the record, the list and the totals."},
+    "data": {"value": "yes", "fact": "Each stored record gains one fixed-size summary of waiting times for each kind of turn."},
+    "access": {"value": "no", "fact": "The same management workload reads the same endpoints; no role or permission changes."},
+    "security": {"value": "no", "fact": "No new endpoint, input, secret or trust boundary."},
+    "privacy": {"value": "yes", "fact": "Records newly keep how long callers waited, as durations and counts without content, under the existing expiry."},
+    "breaking": {"value": "yes", "fact": "The console's record client refuses unknown fields today, so an older console could not read records from a newer runtime."},
+    "destructive": {"value": "no", "fact": "Nothing stored is deleted or rewritten; older records stay as they are."},
+    "irreversible": {"value": "no", "fact": "Recording is off in every environment, and records expire."}
+  }
+}
+```
+
+Acceptance scenarios: the numbered cases under the three user stories cover single records, totals over many conversations and records without timing.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - See how long callers waited over a period (Priority: P1)
+
+As an operator, I see how long callers waited for the first word this week, and
+whether it got worse.
+
+**Why this priority**: The Overview and Quality screens can't show latency
+without these totals.
+
+**Independent Test**: Store several conversations with known waiting times and
+compare the totals with percentiles computed directly over all their turns.
+
+**Acceptance Scenarios**:
+
+1. **Given** a conversation with many quick turns and one with a few slow turns,
+   **When** the totals for the period are read, **Then** p50, p95 and p99 match
+   those of all turns taken together, within the stated accuracy, and are not an
+   average of the two conversations.
+2. **Given** conversations in several time buckets, **When** the totals are read,
+   **Then** each bucket and the whole period hold their own p50, p95 and p99 for
+   audible latency and for reply time.
+3. **Given** a bucket without timed voice turns, **When** the totals are read,
+   **Then** its audible values are empty, not zero. The same holds for text.
+
+---
+
+### User Story 2 - Find the conversations with the longest waits (Priority: P1)
+
+As an operator, I find the conversations in which callers waited longest.
+
+**Why this priority**: A bad percentile is only useful if someone can open the
+conversations behind it.
+
+**Independent Test**: Run a voice and a text conversation with known waiting
+times and read both from the list and by id.
+
+**Acceptance Scenarios**:
+
+1. **Given** a conversation with voice turns, **When** its record is read,
+   **Then** it holds the number of timed turns and the p50 and p95 of the time
+   from "caller stops" to "first audio".
+2. **Given** a conversation with text turns, **When** its record is read,
+   **Then** it holds the same for the reply time.
+3. **Given** a conversation without voice turns, **When** its record is read,
+   **Then** its audible values are empty, not zero. The same holds for text.
+4. **Given** interrupted and estimated turns, **When** the record is read,
+   **Then** interrupted turns aren't counted, estimated turns are, and the record
+   says how many turns were estimated.
+
+---
+
+### User Story 3 - Keep using older records (Priority: P2)
+
+As an operator, I still read conversations recorded before this change.
+
+**Why this priority**: Adding a value must not hide existing conversations.
+
+**Independent Test**: Read a record stored in the earlier form, alone, in the
+list and in the totals.
+
+**Acceptance Scenarios**:
+
+1. **Given** a record written before this change, **When** it is read, **Then**
+   all its earlier values are unchanged and it has no timing.
+2. **Given** a period with older and newer records, **When** the totals are read,
+   **Then** the older ones count as conversations and add nothing to the
+   percentiles.
+
+### Edge Cases
+
+- The last voice turn is only reported when the conversation ends: it still counts.
+- A write is repeated, or a text conversation continues later: no turn counts twice.
+- A conversation switches between voice and text: each turn counts for its own kind.
+- A record has reached its size limit and is marked truncated: later turns still count.
+- A turn takes much longer than 10 seconds: see open question Q3.
+- A conversation is still going on: it counts with the turns last saved.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Which turns count**
+
+- **FR-001**: Every completed turn MUST be counted once, for voice with the time
+  from "caller stops" to "first audio" and for text with the reply time, both as
+  defined by #125, whether or not a client asked for timing.
+- **FR-002**: Interrupted turns and turns that failed before an answer MUST NOT
+  count. Estimated turns MUST count and also be counted separately.
+
+**Each record**
+
+- **FR-003**: For each kind of turn, a record MUST give the number of timed
+  turns, the number of estimated ones, and p50 and p95, both in the list and when
+  read by id. Without timed turns of a kind, its values MUST be empty.
+- **FR-004**: A record MUST store a summary of fixed size for each kind of turn,
+  never single turns, and hold only durations and counts.
+- **FR-005**: The summary MUST fit within the size limit of #118 (FR-008), cost
+  no event rows and stay correct after the record is truncated.
+- **FR-006**: The values MUST travel with the writes #118 already makes. No
+  extra write is allowed.
+
+**Totals**
+
+- **FR-007**: Each time bucket and the whole period MUST hold p50, p95 and p99 of
+  audible latency and of reply time, computed over all counted turns of the
+  matching conversations. Values of single conversations or buckets MUST NOT be
+  averaged. Without timed turns the values MUST be empty.
+- **FR-008**: Filters, buckets and limits of #118 MUST apply unchanged. A turn
+  belongs to the bucket in which its conversation started.
+
+**Accuracy and compatibility**
+
+- **FR-009**: A percentile between 0.1 and 10 seconds MUST be at most 10 percent
+  off the exact value, and the contract MUST say so.
+- **FR-010**: The additions MUST be optional fields in the existing contract,
+  without a new endpoint. Records without them MUST stay readable and count as
+  "no timing".
+- **FR-011**: The console's record client MUST read the new values and MUST also
+  accept answers without them, so that the console can be updated first.
+- **FR-012**: The records contract and `docs/conversation-endpoints.md` MUST
+  describe the values, which turns count, the accuracy and the update order.
+
+### Key Entities
+
+- **Latency summary**: For one kind of turn in one conversation, how many turns
+  fell into each fixed step of waiting time, and how many were estimated.
+  Summaries can be added up.
+- **Latency values**: What a reader gets from one or many summaries: counts and
+  percentiles, or empty values.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: For test periods with several conversations of different length,
+  every p50, p95 and p99 between 0.1 and 10 seconds is within 10 percent of the
+  value computed from all single turns.
+- **SC-002**: The largest possible record stays within 32 KiB with timing added.
+- **SC-003**: A conversation causes the same number of record writes as before.
+- **SC-004**: All records in the earlier form stay readable with unchanged values.
+- **SC-005**: Totals for 7 days by the hour still meet #118's target of p95 under
+  2 seconds, and a list page its target of under 1 second.
+
+## Assumptions
+
+- "Interrupted" has the meaning of #125: the caller spoke before the answer
+  began. A caller who cuts in after the first word still waited for it, so that
+  turn counts.
+- A failed turn has no first word or reply, so it has no waiting time.
+- Readers get counts and percentiles. The steps themselves stay in the store;
+  they can be added to the contract later if a screen needs them.
+- Recording stays off in every environment (#118, FR-036). This feature doesn't
+  switch it on.
+- Depends on #118 and #125, which are both merged.
+
+## Out of Scope
+
+- Every screen (#149, #143, #172).
+- Measuring turns (#125) and a latency target (#149).
+- Times for conversations recorded before this change.
+- Sorting the list by waiting time.
