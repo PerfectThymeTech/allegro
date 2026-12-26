@@ -168,6 +168,12 @@ once every 5 seconds. See [what the browser receives](security.md#threats-and-co
 | Nothing running | 0 and **No conversations right now.** |
 | Unavailable | **Live data unavailable** with **Retry**: the first read failed, or the last values are older than 30 seconds |
 
+While conversations are running, the **Overview** link in the sidebar shows the same number on
+every page, for example "3 live", also in its accessible name ("Overview, 3 live"). On other
+pages it refreshes every 30 seconds and keeps its last value for up to 40 seconds. It
+takes the place of any other badge on that link, and disappears when nothing is running or the
+number isn't available.
+
 A row says **Unknown agent** or **Unknown community** when the published configuration no longer
 has it, and **Default** when the conversation has no community. If the names can't be read, the
 refresh counts as failed.
@@ -638,7 +644,7 @@ test keeps its recovery notice, not a reusable conversation. See the
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
 the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`) and its Live now
-card (`test_live_now.py`), the Settings page
+card and badge (`test_live_now.py`), the Settings page
 (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run

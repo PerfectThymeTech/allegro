@@ -66,3 +66,5 @@ on the human's behalf.
 - 2026-12-26 — implement session: T001–T003 (Phase 1: US1 and US2 — See what is running)
 - 2026-12-26 — T001 done: the new unit tests failed first because the service did not exist, then passed. ci.py check and ci.py quick pass (management 1941 passed and 9 skipped, backend 1541 passed)
 - 2026-12-26 — T002 done: the new browser tests failed first because there was no card, then passed. The full management suite of ci.py test passes on this change, legacy page tests and test_live_tester_access included. ci.py check passes together with the T003 code
+- 2026-12-26 — T003 code and tests are written and stay unticked: the new badge tests failed first, then passed, and ci.py check passes. The full management suite of ci.py test was still running on this code when the session ended
+- 2026-12-26 — paused after T002: session time budget. Next: confirm the full management suite for T003, tick it, then converge

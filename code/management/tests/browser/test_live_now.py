@@ -1,4 +1,4 @@
-"""The Live now card in a real browser: what it shows, when it asks and how it fails."""
+"""The Live now card and badge in a real browser: what they show, when they ask, how they fail."""
 
 import re
 
@@ -92,6 +92,10 @@ def card(page: Page) -> Locator:
     return page.get_by_role("group", name="Live now", exact=True)
 
 
+def overview_link(page: Page) -> Locator:
+    return page.get_by_test_id("nav-overview")
+
+
 def rows(page: Page) -> Locator:
     return card(page).get_by_role("list", name="Longest running").get_by_role("listitem")
 
@@ -169,6 +173,56 @@ def test_answers_that_never_arrive_expire_in_the_browser(live):
     page.clock.fast_forward(11_000)
     expect(card(page)).to_contain_text(UNAVAILABLE)
     expect(rows(page)).to_have_count(0)
+    # The badge agrees with the card here, although it lasts longer on other pages.
+    expect(overview_link(page)).not_to_have_accessible_name(re.compile("live"), timeout=2000)
+
+
+def test_the_sidebar_shows_the_live_count_on_other_pages(browser: Browser, live_host):
+    live = Live(browser, live_host, target="/status")
+    page, link = live.page, overview_link(live.page)
+    try:
+        live.runtime(running=3, later=30, fail="false")
+        page.reload()
+        expect(link).to_have_accessible_name("Overview, 3 live")
+        expect(card(page)).to_have_count(0)
+
+        asked = live.asked()
+        live.runtime(running=1)
+        page.clock.fast_forward(20_000)
+        page.wait_for_timeout(300)
+        assert live.asked() == asked
+        page.clock.fast_forward(10_200)
+        live.expect_asked(asked + 1)
+        expect(link).to_have_accessible_name("Overview, 1 live")
+
+        live.runtime(running=0)
+        page.clock.fast_forward(30_200)
+        expect(link).not_to_have_accessible_name(re.compile("live"))
+
+        live.runtime(running=3)
+        page.clock.fast_forward(30_200)
+        expect(link).to_have_accessible_name("Overview, 3 live")
+        live.runtime(fail="true", later=30)
+        page.clock.fast_forward(30_200)
+        expect(link).not_to_have_accessible_name(re.compile("live"))
+    finally:
+        live.context.close()
+
+
+def test_the_badge_expires_in_the_browser_after_40_seconds(browser: Browser, live_host):
+    live = Live(browser, live_host, target="/status")
+    page, link = live.page, overview_link(live.page)
+    try:
+        live.runtime(running=3, later=30, fail="false")
+        page.reload()
+        expect(link).to_have_accessible_name("Overview, 3 live")
+        live.silent = True
+        page.clock.fast_forward(35_000)
+        expect(link).to_have_accessible_name("Overview, 3 live")
+        page.clock.fast_forward(6_000)
+        expect(link).not_to_have_accessible_name(re.compile("live"))
+    finally:
+        live.context.close()
 
 
 @pytest.mark.parametrize(("theme", "width"), [("dark", 1440), ("light", 320)])
@@ -217,6 +271,7 @@ def test_the_legacy_shell_has_no_card_and_does_not_ask(browser: Browser, editor_
             live.page.wait_for_timeout(500)
             assert live.sent and live.asked() == 0
             expect(card(live.page)).to_have_count(0)
+            expect(live.page.get_by_role("navigation")).not_to_contain_text("live")
             assert live.runtime() == 0
         finally:
             live.context.close()
