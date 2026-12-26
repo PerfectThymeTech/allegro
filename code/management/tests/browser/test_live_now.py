@@ -177,6 +177,22 @@ def test_answers_that_never_arrive_expire_in_the_browser(live):
     expect(overview_link(page)).not_to_have_accessible_name(re.compile("live"), timeout=2000)
 
 
+def test_values_that_expire_between_two_requests_are_unavailable(live):
+    page = live.page
+    live.runtime(running=2)
+    page.reload()
+    expect(rows(page)).to_have_count(2)
+    asked = live.asked()
+    live.runtime(fail="true", later=26)
+    page.clock.fast_forward(5100)
+    live.expect_asked(asked + 1)
+    expect(rows(page)).to_have_count(2)
+    page.clock.pause_at(page.evaluate("Date.now() / 1000 + 1"))
+    page.clock.run_for(3500)
+    assert live.asked() == asked + 1
+    expect(card(page)).to_contain_text(UNAVAILABLE)
+
+
 def test_the_sidebar_shows_the_live_count_on_other_pages(browser: Browser, live_host):
     live = Live(browser, live_host, target="/status")
     page, link = live.page, overview_link(live.page)

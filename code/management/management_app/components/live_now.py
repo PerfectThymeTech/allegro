@@ -76,7 +76,8 @@ function useCallerLive(live, limit) {
     const age = live.age + Math.max(0, now - live.asked) / 1000;
     if (live.asked && !live.updated_at) return {phase: "unavailable", age};
     if (!live.asked || age >= limit) {
-        const late = callerLive.since && now - callerLive.since >= callerLiveWait;
+        // Old values are only "loading" while a request is on its way.
+        const late = callerLive.since ? now - callerLive.since >= callerLiveWait : live.asked;
         return {phase: late ? "unavailable" : "loading", age};
     }
     return {phase: live.total ? "running" : "nothing", age};
