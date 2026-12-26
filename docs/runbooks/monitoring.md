@@ -135,10 +135,10 @@ capabilities (compare `test.work.failure`).
 
 ## Frontend and Status Events
 
-The management frontend and the status checks add these events (feature 005). Every field and value comes
-from a closed set in the services' `observability.py`; a value outside it is refused, so no name, account,
-prompt, setting value, host or token can reach the log. Failures are logged at `WARNING` (management) or
-`ERROR` (runtime).
+The management frontend and the status checks add these events (feature 005). Apart from the numbers in
+`live.read`, every field and value comes from a closed set in the services' `observability.py`; a value
+outside it is refused, so no name, account, prompt, setting value, host or token can reach the log.
+Failures are logged at `WARNING` (management) or `ERROR` (runtime), except where the table says otherwise.
 
 | Event | Service | Fields | Read it when |
 |-------|---------|--------|--------------|
@@ -148,6 +148,7 @@ prompt, setting value, host or token can reach the log. Failures are logged at `
 | `configuration.rule_refused` | Management | `outcome` (`refused`), `rule`, `item_kind` | Editors hit a graph rule repeatedly: the rule name shows which one |
 | `status.check` | Management | `outcome`, `text`, `voice` (`reachable`, `unreachable`, `unknown`) | The Status page shows the runtime or a model unreachable |
 | `status.probe` | Runtime | `outcome`, `measurement` (`text_probe_seconds` or `voice_probe_seconds`), `value` | A model is unreachable: a failure means the token or the TLS connection to the model host did not succeed within 2 seconds |
+| `live.read` | Management | `outcome`, `duration_ms` and, on success, the counts `total`, `voice`, `text` | The Overview says "Live data unavailable". It is logged only when the outcome changes, a failure at `ERROR`: the last entry shows whether the runtime's live read or the published names can be read now |
 
 ### Interpreting page views
 
