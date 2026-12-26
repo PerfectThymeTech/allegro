@@ -2,10 +2,10 @@
 feature: 163-studio-prompt-stack
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
-# Open questions: implementation approval
+# Questions: implementation approval
 
 The analysis of the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at
 `cf36610` found no open findings. Answer in one pull request comment,
@@ -28,3 +28,9 @@ and the Test agent button accepts its own label. The bar's module is in
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
 Earlier decisions: [clarify answers P163-C1](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412), recorded in the [spec](spec.md#clarifications).
+
+**Answer:** A, approved for the design at `cf36610`, including Q4, Q5 and the
+three small edits outside the tab. It doesn't cover merging or switching v2 on.
+Decided by Copilot under the standing instruction, posted from @marvinbuss's
+account ([comment](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104374278)),
+not his personal decision.

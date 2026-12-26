@@ -1,7 +1,7 @@
 ---
 feature: 163-studio-prompt-stack
 issue: 163
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -56,3 +56,7 @@ as a person's answer or approval.
 - 2026-12-26 — analyze pass 1 at cf36610: no findings, no size limit exceeded
 - 2026-12-26 — analyze passed after 1 pass(es); waiting for approval
 - 2026-12-26 — approval requested as Q6 for the design at cf36610
+- 2026-12-26 — approved for implementation: Q6 A for the design at cf36610 with Q4, Q5 and the three small edits outside the tab; posted from the account of marvinbuss (PR 407 comment 8104374278) and decided by Copilot under the standing instruction in issue 176 (comment 8077649685), not his personal decision; merging and switching v2 on are not covered
+- 2026-12-26 — scope compared before implementation: issue 163, approved design at cf36610 and the full diff; unchanged, standard track kept, no product code yet
+- 2026-12-26 — direction in the approval comment: work through as many tasks as the session allows instead of one phase; after each task run ci.py quick, the changed test files and the Studio browser tests, and leave the whole ci.py test to CI
+- 2026-12-26 — implement session: T001 to T006 as far as the time allows
