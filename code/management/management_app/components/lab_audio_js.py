@@ -469,6 +469,7 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
             control: encoded => callbacks.current.onControl?.(encoded)
         });
         const listeners = new AbortController(), options = {signal: listeners.signal};
+        const opened = callerLoadSession();
         const input = engine.element("text");
         const action = engine.element("send-action");
         const choose = engine.element("new-action").querySelector("button");
@@ -565,9 +566,8 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
             }
         }, options);
         window.addEventListener("focus", async () => {
-            const owner = callerSessionStore.value?.actor_ref;
-            const session = await callerLoadSession();
-            if (!engine.detached && (session?.actor_ref !== owner ||
+            const [owner, session] = await Promise.all([opened, callerLoadSession()]);
+            if (!engine.detached && (session?.actor_ref !== owner?.actor_ref ||
                 callerSessionStatus(session, "test") !== "allowed")) {
                 engine.leave();
                 window.location.reload();

@@ -68,7 +68,7 @@ both. No task runs in parallel. T001 is the smallest useful delivery.
 
 ## Phase 4: Convergence
 
-- [ ] T005 Keep the page, its thread and a running test when the window regains
+- [X] T005 Keep the page, its thread and a running test when the window regains
   focus and the sign-in and roles are unchanged, per FR-002 (partial). In
   `management_app/components/lab_audio_js.py` compare with the user the page was
   opened for, not with the script's own empty copy of `callerSessionStore`. First add

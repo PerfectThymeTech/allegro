@@ -33,6 +33,9 @@ def lab_host(editor_host_factory):
             "lab-missing",
             "lab-display",
             "lab-private",
+            "lab-focus-text",
+            "lab-focus-voice",
+            "lab-focus-other",
             *(
                 f"lab-race-{code}-{cleanup}"
                 for code in ("inactivity", "time_limit", "ended_by_server")
@@ -674,6 +677,62 @@ def test_lab_server_end_after_replacement_stop_starts_once_after_cleanup(voice_p
     ]
     assert page.evaluate("media.tickets") == [["text", False, 0]] * sessions
     assert page.evaluate("media.requests") == 0
+
+
+@pytest.mark.parametrize(
+    ("voice_page", "voice"),
+    [("lab-focus-text", False), ("lab-focus-voice", True)],
+    indirect=["voice_page"],
+)
+def test_lab_window_focus_reloads_only_for_another_user(voice_page, lab_host, voice):
+    page = voice_page
+    install_synthetic_microphone(page)
+    navigations = []
+    page.on(
+        "request",
+        lambda req: navigations.append(req.url) if req.is_navigation_request() else None,
+    )
+
+    def refocus():
+        with page.expect_response("**/auth/session"):
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+
+    status, thread = page.locator("#test-status"), page.locator("#test-messages")
+    message = page.get_by_label("Message", exact=True)
+    refocus()
+    if voice:
+        tab_to(page, page.get_by_role("button", name="Start voice"))
+    else:
+        tab_to(page, message)
+        page.keyboard.type("Synthetic review")
+    page.keyboard.press("Enter")
+    expect(status).to_have_text("Live")
+    if voice:
+        page.wait_for_function("media.frames > 0")
+        mute = page.locator("#test-mute")
+        tab_to(page, mute)
+        page.keyboard.press("Space")
+        expect(mute).to_have_attribute("aria-pressed", "true")
+    else:
+        expect(thread).to_contain_text("Synthetic shared reply")
+    refocus()
+    tab_to(page, page.get_by_role("button", name="End", exact=True))
+    expect(status).to_have_text("Live")
+    page.keyboard.press("Enter")
+    expect(status).to_have_text("Ended")
+    refocus()
+    if not voice:
+        expect(thread).to_contain_text("Synthetic review")
+    assert page.evaluate("media.tickets.length") == 1
+    assert not navigations
+
+    login = lab_host["management"] + "/_test/login/lab-focus-other?roles=editor%2Btester"
+    assert page.context.request.get(login).ok
+    with page.expect_navigation():
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(page.get_by_text("Unavailable", exact=True)).to_be_visible()
+    expect(message).to_have_count(0)
+    expect(page.locator("body")).not_to_contain_text("Synthetic review")
 
 
 @pytest.mark.parametrize("voice_page", ["lab-device"], indirect=True)
