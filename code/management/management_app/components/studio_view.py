@@ -180,7 +180,7 @@ def _faded(part: str = "") -> str:
 
 VIEW_CSS = f"""
 {_faded()} {{ background: none; box-shadow: none; border-color: {var("line-strong")}; }}
-{_faded(" strong")} {{ color: {var("fg-muted")}; font-weight: 400; }}
+{_faded(" strong")} {{ color: {var("fg-muted")}; font-weight: {var("fw-400")}; }}
 {_faded(" .studio-chip:not([data-tone='warn'], [data-tone='danger'])")} {{
   background: none; color: {var("fg-muted")}; border-color: {var("line-strong")}; }}
 .studio-canvas[data-lens] .studio-card[data-selected="true"] {{
