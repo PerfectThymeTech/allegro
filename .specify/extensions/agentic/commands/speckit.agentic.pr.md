@@ -74,11 +74,10 @@ questions from any device.
 
 5. **Readiness.** Run
    `python3 .specify/extensions/agentic/scripts/python/gates.py check --feature-dir <FEATURE_DIR> --require merge`.
-   - If the check passes, move the pull request out of draft. Use
-     `gh pr ready` on a workstation. In a cloud agent session, finish the
-     session and tell the human to select **Ready for review** if the pull
-     request is still a draft. Moving out of draft triggers Copilot code
-     review and the spec-conformance reviewer.
+   - If the check passes, use `gh pr ready` on a workstation. In a cloud
+     agent session, finish the session and tell the maintainer to select
+     **Ready for review**. Readiness is not approval; only a human decides
+     to merge.
    - If the check fails, keep the pull request in draft and report the
      failing items. Metadata previews and warnings are not merge gates.
 

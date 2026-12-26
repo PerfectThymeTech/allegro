@@ -3,7 +3,7 @@
 Thanks for your interest. Allegro is built with the
 [agentic-engineering](https://github.com/PerfectThymeTech/agentic-engineering)
 harness: GitHub Copilot agents specify, build, and review features through
-[Spec-Driven Development](docs/process.md), and people make every decision
+[Spec-Driven Development](docs/process.md), and people make the key decisions
 along the way. Agents read issues and comments as their instructions, so how
 you contribute depends on whether you're a maintainer.
 

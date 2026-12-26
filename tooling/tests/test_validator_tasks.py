@@ -1,8 +1,10 @@
 """Contract checks for validator-aware prompts and their task examples."""
 
 import re
+import subprocess
 import tempfile
 import unittest
+from contextlib import chdir
 from pathlib import Path
 
 from tooling.tests.test_agent_rules import IMPLEMENTATION_EVIDENCE
@@ -23,6 +25,17 @@ def wrapper(command):
 
 
 class TaskGenerationTest(unittest.TestCase):
+    def test_initial_and_appended_tasks_respect_due_evidence_and_companions(self):
+        for command in ("tasks", "converge"):
+            before, _ = wrapper(command)
+            rules = " ".join(before.split())
+            for rule in ("evidence.required", "evidence.omitted", "diagram and its index entry",
+                         "same push", "first failing", "linked fix", "ledger history"):
+                with self.subTest(command=command, rule=rule):
+                    self.assertIn(rule, rules)
+        _, after = wrapper("tasks")
+        self.assertLess(after.index("check --through tasks"), after.index("tasks=done"))
+
     def test_each_generator_names_evidence_destinations_before_writing_tasks(self):
         for command in ("tasks", "converge"):
             with self.subTest(command=command):
@@ -57,10 +70,13 @@ class TaskGenerationTest(unittest.TestCase):
         legacy = "## Story\n- [X] T011 [US1] Prepare docs\n"
         later = "\n## Polish\n- [ ] T013 Proofread docs\n"
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "tasks.md"
-            path.write_text(legacy + example + later, encoding="utf-8")
-            progress = gates.task_progress(path.parent)
-            self.assertEqual((progress["total"], progress["done"], progress["scope"]), (3, 1, ["T012"]))
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True, capture_output=True)
+            with chdir(root):
+                path = root / "tasks.md"
+                path.write_text(legacy + example + later, encoding="utf-8")
+                progress = gates.task_progress(path.parent)
+                self.assertEqual((progress["total"], progress["done"], progress["scope"]), (3, 1, ["T012"]))
 
         def approved_lines(text):
             return sdd_gates._task_blocks(text)[0]["T012"]
@@ -86,6 +102,11 @@ class PushAnalysisTest(unittest.TestCase):
         report = before.index("Increment `analyze_passes`", run)
         self.assertLess(report, before.index("3. **Ask about each remaining finding."))
         self.rules = " ".join(before[run:report].split())
+
+    def test_each_pass_checks_design_before_approval_without_demanding_future_results(self):
+        for rule in ("check --through tasks", "evidence.required", "evidence.omitted",
+                     "first failing", "linked fix", "not yet due"):
+            self.assertIn(rule, self.rules)
 
     def test_each_pass_flags_task_list_evidence_not_planned_checks(self):
         self.assertIn("Flag instructions to record", self.rules)

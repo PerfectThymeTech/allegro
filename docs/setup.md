@@ -5,9 +5,8 @@
 > template (see [versioning](versioning.md) for the adopted commit). Where it
 > says "this repository" and lists dates or applied settings, it describes the
 > template. In Allegro, keep `SDD_INTAKE_ASSIGN=manual` (select the agent,
-> **Claude Opus 5.5** and **High**) and `SDD_AUTO_CONTINUE=on`. Leave
-> `SDD_AUTO_FIX_CI` unset or `off`. No settings change or setup script run is
-> needed for [the 1.6.0 upgrade](versioning.md#upgrade-notes).
+> **Claude Opus 5.6** and **High**) and `SDD_AUTO_CONTINUE=on`. The setup
+> script keeps both values.
 > The workflow called `CI` below is **Foundation CI** in Allegro; its
 > `Project checks` job aggregates other jobs, so review their commands
 > manually when the doctor reports `UNKNOWN`.
@@ -66,12 +65,10 @@ necessarily for using the committed skills.
   drift, [recompile separately](#upgrade-gh-aw) and review **all** locks.
 - **`--github`:** uses your authenticated `gh` for GitHub.com GET requests
   only. Checks the two required Actions secret **names**, including shared
-  organization secrets, default-branch lock names, Actions enablement and
-  repository switches. An unreadable scope is not proof a secret is missing.
-  An `off` switch can be intentional. For `SDD_AUTO_CONTINUE` only, the
-  doctor accepts `on`, `true`, `1`, `yes` and `off`, ignoring case and
-  surrounding whitespace like the runtime. Use `on` or `off` with
-  `setup-repo.sh`. No secret values are requested and
+  organization secrets, default-branch lock names, Actions enablement,
+  repository switches and [required ruleset checks](#compare-required-ruleset-checks).
+  An unreadable scope is not proof a secret is missing.
+  An `off` switch can be intentional. No secret values are requested and
   no settings, permissions, Automations or workflows are changed.
 
 Even a clean report cannot confirm token validity, organizational access,
@@ -79,6 +76,47 @@ model availability, actual effort, hook execution or package downloads.
 Check [both model catalogs](#models-per-agent) under the relevant accounts,
 review the [manual steps](#manual-steps) and verify a controlled live run
 after activation. The doctor never activates workflows or installs tools.
+
+### Compare required ruleset checks
+
+Run `python3 -I tooling/repo/doctor.py --github --repo OWNER/REPO` from the
+checkout whose policy you want to verify. Only `--github` enables this
+comparison, including when combined with `--compile`. The doctor compares
+the working copy of [`tooling/repo/rulesets/main.json`](../tooling/repo/rulesets/main.json)
+with all active rulesets applying to the target's **actual default branch**,
+including inherited rules. A successful job does not prove its check is required.
+The local ruleset must be active and target just `~DEFAULT_BRANCH` or the
+matching `refs/heads/<branch>`, with no exclusions.
+
+Read each line separately. For example, if `Dependency review` is missing
+but the organization also requires `Legal review`, the report shows both:
+
+```text
+FAILED   main: missing required checks: "Dependency review" (any provider) - verify default-branch rules in Settings > Rules > Rulesets
+VERIFIED main: additional or stricter requirements: "Legal review" (provider 42) - confirm inherited policy with the organization owner
+```
+
+- **`VERIFIED` — required checks match exactly:** check names and provider
+  restrictions agree. An omitted `integration_id` allows any provider.
+- **`FAILED` — missing check or provider restriction:** GitHub does not
+  require an expected check or one of its required app IDs. A confirmed
+  empty target leaves every expected check missing.
+- **`VERIFIED` — additional or stricter requirements:** GitHub requires
+  extra checks or specific provider IDs beyond the checkout's requirements.
+  These may be intentional. A replacement provider appears as both a missing
+  restriction and an addition.
+- **`UNKNOWN` — insufficient evidence:** verify the target's default branch,
+  the checkout file and its targeting, or access to the complete branch
+  rules as indicated. An absent or empty local check list, ambiguous provider
+  ID or failed page is not evidence of an empty target.
+
+Only missing coverage fails this comparison. The command exits `1` for
+**any** failure (including unrelated checks), `0` otherwise, or `2` for
+invalid arguments. To verify a difference, inspect **Settings → Rules →
+Rulesets** for the reported branch and check each required source with the
+organization owner. Rerun after policy or branch changes. This snapshot
+doesn't evaluate classic branch protection, bypass rights, other ruleset
+settings or whether a pull request can merge.
 
 ## What is configured
 
@@ -90,7 +128,7 @@ the `gh` context or the `owner/repo` argument.
 | Area | Setting | Applied by |
 | --- | --- | --- |
 | Repository | Marked as a template repository (**Use this template**) | `gh repo edit --template` |
-| Labels | 20 `sdd:*` labels (including `sdd:ci-tracked` to guard CI recovery history), 11 `assess:*` labels, `constitution`, and `dependencies` ([list](../tooling/repo/labels.txt)) | `tooling/repo/setup-repo.sh` |
+| Labels | 19 `sdd:*` labels, 11 `assess:*` labels, `constitution`, and `dependencies` ([list](../tooling/repo/labels.txt)) | `tooling/repo/setup-repo.sh` |
 | Merging | Squash only; the commit title is the PR title and the message is the PR body; merged branches are deleted; *Update branch* and auto-merge are allowed. The default branch requires a merge queue ([ruleset](#default-branch-ruleset-and-merge-queue)); maintainers merge with **Merge when ready** ([stage 9](process.md#9-merge)) | `setup-repo.sh` |
 | Discussions | On, with the *Ideas* (with a form, `.github/DISCUSSION_TEMPLATE/ideas.yml`) and *Q&A* categories for outside ideas and questions. Agents never act on Discussions; maintainers re-file accepted ideas as issues ([contributing](../CONTRIBUTING.md)) | `setup-repo.sh` |
 | Actions | Read-only default `GITHUB_TOKEN`; workflows may open pull requests (used by **Spec Kit sync**). All actions are allowed, but every action must be **pinned to a full-length commit SHA** (`sha_pinning_required`); GitHub fails any run that uses a tag or branch ref ([details](#actions-pinned-to-commit-shas)) | `setup-repo.sh` |
@@ -98,7 +136,7 @@ the `gh` context or the `owner/repo` argument.
 | Tags and releases | Only repository admins create, move, or delete tags ([tag ruleset](#tag-ruleset-and-immutable-releases)). Releases are **immutable** once published: their tag and assets can't change | `setup-repo.sh` |
 | Code scanning | CodeQL default setup with the **extended** query suite (actions and Python) | `setup-repo.sh` |
 | Automations → agentic workflows | The five Copilot Automations are replaced by GitHub Agentic Workflows in `.github/workflows/*.md` (compiled to `*.lock.yml`): **SDD intake**, **Assess intake**, **SDD spec-conformance review**, **SDD review triage**, **SDD daily dashboard**. They stay off until `tooling/repo/enable-agentic-workflows.sh` sets `AGENTIC_WORKFLOWS=on` and disables the Automations ([cutover](#turn-on-the-agentic-workflows)) | gh-aw v1.4.8 (`gh aw compile`) |
-| Triage sweep | **SDD triage sweep** checks for requested Copilot reviews, responds to pull request activity and has a best-effort 15-minute fallback ([why](#copilot-code-reviews-and-the-triage-sweep)). No AI; off unless `AGENTIC_WORKFLOWS=on` | `.github/workflows/sdd-triage-sweep.yml`, `tooling/ci/triage_sweep.py` |
+| Triage sweep | **SDD triage sweep** starts review triage after Copilot reviews and continues paused Copilot sessions ([why](#copilot-code-reviews-and-the-triage-sweep)). No AI; off unless `AGENTIC_WORKFLOWS=on` | `.github/workflows/sdd-triage-sweep.yml`, `tooling/ci/triage_sweep.py` |
 | Spec Kit | 1.4.7 with the Copilot integration (skills), the `git`, `github`, and `assess` extensions, the `agentic` extension, and the `agentic-sdd` preset | **Spec Kit sync** workflow |
 | Idea assessment | The *Idea assessment* issue form, the `idea-assessor` agent, `.github/instructions/assessments.instructions.md`, and the **Assessment outcome** workflow ([guide](assessment.md)) | Files |
 | Custom agents | `sdd-developer` (implements), `spec-reviewer` (reviews, read-only), `review-triager` (applies, rejects, or escalates review comments). The review workflows import the last two. The `sdd-developer` and `idea-assessor` profiles point to their rules in `.github/copilot-instructions.md` ([one source](#one-source-for-the-agents-rules)) | `.github/agents/` |
@@ -107,7 +145,7 @@ the `gh` context or the `owner/repo` argument.
 | Session context and budget | `.github/hooks/speckit.json` runs `speckit.agentic.context` at session start and `speckit.agentic.budget` after every tool call ([time budget](#session-time-limit-and-budget); cloud agent: default branch only) | Spec Kit runtime events |
 | Checks | `SDD gates`, `Harness checks`, `Dependency review`, `Project checks` | `.github/workflows/` |
 | Dependency review | The required `Dependency review` job in `ci.yml` runs GitHub's dependency review action on pull requests and fails when they add or update a dependency with a known high or critical vulnerability; the log and job summary name the package and the advisory. On merge-queue commits the job reports success without re-running the review, so the queue doesn't wait for it. It needs the dependency graph, which is on for public repositories. To resolve a finding, update to a fixed version or replace the dependency. If a maintainer confirms an advisory doesn't apply, document the exception by adding its GHSA ID to the action's `allow-ghsas` input; dismissing a pull-request review does not suppress this check | `.github/workflows/ci.yml` |
-| Dependencies | Weekly grouped GitHub Actions updates, labeled `sdd:exempt`, at least 3 days after a release (`cooldown`). Dependabot bumps the pinned SHAs and their `# vX.Y.Z` comments | `.github/dependabot.yml` |
+| Dependencies | Weekly grouped GitHub Actions updates, labeled `sdd:exempt`, at least 3 days after a release (`cooldown`). Dependabot bumps the pinned SHAs and their `# vX.Y.Z` comments, except [gh-aw's](#upgrade-gh-aw) | `.github/dependabot.yml` |
 | PowerShell lint | `Harness checks` runs PSScriptAnalyzer over the PowerShell scripts under `tooling/` and prints each finding with its rule name, file, and line. Errors fail the check, warnings are only reported. The generated copies under `.specify/` aren't linted: fix findings in their sources under `tooling/speckit/` or upstream. To silence a false positive, add `[Diagnostics.CodeAnalysis.SuppressMessageAttribute()]` with a reason to the script | `.github/workflows/ci.yml` |
 | Pinned actions | Every `uses:` points to a full commit SHA, including the compiled `*.lock.yml` files and the steps in agentic workflow sources. `Harness checks` runs `tooling/ci/check_action_pins.py` and rejects tags or branches; actionlint runs at a pinned commit. `Harness checks` also fails when a lock file doesn't match `gh aw compile --validate` | `.github/workflows/`, `.github/instructions/workflows.instructions.md` |
 | Code owners | `.github/`, `tooling/`, `.specify/`, and the constitution request the owner's review | `.github/CODEOWNERS` |
@@ -116,13 +154,15 @@ the `gh` context or the `owner/repo` argument.
 
 ### Default-branch ruleset and merge queue
 
-The ruleset `main: SDD protection`
-([`tooling/repo/rulesets/main.json`](../tooling/repo/rulesets/main.json)) is
-applied since the repository became public (2026-12-07). It:
+The `main: SDD protection` ruleset was applied when the repository became
+public (2026-12-07). [Check what GitHub currently requires](#compare-required-ruleset-checks).
+The [checked-in ruleset](../tooling/repo/rulesets/main.json) describes the
+intended policy. It:
 
 - requires a pull request with resolved review threads and squash merges;
 - requires the `SDD gates`, `Harness checks`, `Dependency review`, and `Project checks` checks;
-- turns on automatic Copilot code review on every push;
+- turns on automatic Copilot code review when a pull request becomes ready,
+  [not on later pushes](#copilot-review-only-at-checkpoints);
 - requires a **merge queue**: squash, up to 5 entries built and merged
   together, at least 1, a 1-minute wait for more, and a 60-minute timeout
   for the checks (the template uses 30; Allegro's native checks allow
@@ -176,8 +216,9 @@ triage's `finish` job dispatches `SDD gates` and `CI` on the pull request's
 head branch (`workflow_dispatch` is the one event `GITHUB_TOKEN` may start).
 The checks attach to the head commit. No extra token is needed. The triage's
 `lock` job also runs `SDD gates` right after adding the `sdd:review-triage`
-label and waits for it, so the gate shows the round as in progress before the
-agent starts. A pull request branch created before this change lacks the
+label. It verifies the run returned by GitHub and waits for that run before
+starting the agent. A dispatch receipt doesn't prove that a previous green
+check was withdrawn. A pull request branch created before this change lacks the
 `workflow_dispatch` triggers; update the branch, or rerun the checks from the
 pull request.
 
@@ -188,6 +229,38 @@ commit, and the person who started the first run. gh-aw checks out the pull
 request for a dispatched run only on behalf of a person with write access. If
 no person can be named, the workflow comments instead and asks you to add
 `sdd:re-triage` or `sdd:re-review`.
+
+#### Copilot review only at checkpoints
+
+The ruleset requests a Copilot review when a pull request becomes ready, not
+after later pushes (*Review new pushes*, `review_on_push`, is off). `SDD gates`
+needs a completed review of the content, so review triage requests one after
+a repair. Once two reviews completed since the pull request became ready,
+neither happens anymore: the check lists the files that changed since the
+last review, and a person decides whether to request another.
+
+To review every push, turn *Review new pushes* on in the live ruleset
+(**Settings → Rules → Rulesets**) and in your copy of the checked-in one, or
+the next `setup-repo.sh` run turns it off again. The gate accepts any
+completed review.
+
+Review triage's `request_review` job requests the review. It runs the default branch's requester, never the pull request's copy.
+
+Where parts of the automation are missing:
+
+- **`AGENTIC_WORKFLOWS` isn't `on`:** nothing requests a review after a repair
+  or refreshes `SDD gates` after a review. Turn *Review new pushes* on, or
+  re-request Copilot after the last material push. Then rerun `SDD gates` if
+  it failed before the review finished.
+- **Pull requests from forks:** nothing refreshes `SDD gates` after a Copilot
+  review, so rerun the check yourself. Forks never get review triage or a
+  review request.
+- **No ruleset:** request Copilot yourself when a pull request becomes ready,
+  unless the spec-conformance review does it.
+- **No Copilot code review:** ready feature pull requests can't pass
+  `SDD gates`. Turn it on before you upgrade, or remove the `uncovered()`
+  check from `evaluate` in your copy of `tooling/ci/sdd_gates.py` and accept
+  that nothing enforces a code review.
 
 ### Tag ruleset and immutable releases
 
@@ -250,197 +323,98 @@ completes.
 
 ### Copilot code reviews and the triage sweep
 
-GitHub holds the workflow runs
-that Copilot code review's events trigger (`pull_request_review`,
-`pull_request_review_comment`) for approval. They end as *action_required*
-with no jobs, the approval API refuses them, and turning off *Require approval
-for workflow runs* (manual step 1) doesn't change this; it was verified on a
-test pull request. So a Copilot review can't start `SDD review triage` or
-`SDD gates` itself. The **SDD triage sweep** (`sdd-triage-sweep.yml`, logic in
-`tooling/ci/triage_sweep.py`) fills the gap without AI and without another
-secret:
+GitHub holds the workflow runs that Copilot code review's events trigger
+(`pull_request_review`, `pull_request_review_comment`) for approval. They end
+as *action_required* with no jobs, the approval API refuses them, and turning
+off *Require approval for workflow runs* (manual step 1) doesn't change this.
+So a Copilot review can't start `SDD review triage` or `SDD gates` itself.
+The **SDD triage sweep** (`sdd-triage-sweep.yml`, logic in
+`tooling/ci/triage_sweep.py`) does it instead, for one pull request at a
+time, without AI or another secret. It runs when `AGENTIC_WORKFLOWS` is `on`.
 
-- It runs when `AGENTIC_WORKFLOWS` is `on`, on pull request activity and on a
-  schedule.
-- When a Copilot review is requested (by a person, or by the ruleset when a
-  pull request becomes ready or receives a push), a `wait` job polls the pull
-  request for up to 10 minutes. Under normal service it starts checks at
-  most 20 seconds apart, counting read time. It ends early on a visible
-  review or a closed or draft PR. A timeout still leads to a fresh sweep
-  (a failed or superseded wait does not). Runner queue time is separate. This
-  `review_requested` run isn't held: GitHub attributes the request to the
-  person who requested it, or for the ruleset's requests to the pull request's
-  author, not to Copilot. Verified live in #56 for a pull request becoming
-  ready, a push by a person, and a push by review triage (`GITHUB_TOKEN`). Like
-  every `pull_request` run, it uses the workflow file from the pull request's
-  merge commit (its branch merged into `main`). Fork and draft pull requests
-  are skipped; Dependabot's runs get the permissions each job declares.
-- Some review requests start no run: GitHub doesn't run pull request
-  workflows while a pull request still counts as conflicted, for example
-  right after a push that resolves the conflict. The next activity or
-  scheduled sweep catches that: when Copilot's review was requested more than
-  a minute ago, hasn't landed, and no waiting run exists for it, the sweep
-  dispatches one. Native waits are named `SDD triage sweep: wait for PR #N`.
-  Recovery waits append `requested <UTC time>` and use a separate group for
-  that PR and request. A delayed recovery can't cancel a newer native wait.
-  If a review landed before the recovery run was created, the waiter can
-  finish immediately only when the latest request matches, Copilot reviewed
-  it, and the live PR shows no outstanding Copilot request. Otherwise the
-  run creation time remains the cutoff. Waiting and dispatched sweeps never
-  start new waits, so a review that never lands can't loop.
-- The other activity triggers are a person's comment on a pull request, and a
-  check or a `Foundation CI`, `SDD gates`, or `SDD review triage` run completing on its
-  head commit. These run the workflow from the default branch, and the
-  completions cover pushes, `ready_for_review`, reopening, and `triage:`
-  replies (a reply's review event runs `SDD gates` and `SDD review triage`).
-  Runs that the sweep dispatches with the `GITHUB_TOKEN` start no sweep. `pull_request_target` is not used:
-  GitHub's [default policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target)
-  blocks it on public repositories (since 2026-12-02), and its runs end as
-  *startup_failure*. `Running Copilot Code Review` completions aren't used
-  either: their runs are held like Copilot's review events. Review and label
-  events are not triggers.
-- **Before allocation:** equivalent completion signals share a group by
-  commit, open-PR comments by PR, and scheduled scans their own group.
-  A newer pending check replaces an interchangeable one, not a running
-  publication. The surviving check reads current threads and decisions;
-  comments needn't match a command. Manual runs, review waits and continuation
-  handoffs don't compete for those pending slots.
-- **Routing:** a numbered dispatch (plain positive decimal), open-PR
-  comment or successful review wait goes straight to the PR job. A scan,
-  legacy spelling such as `#14`, or commit completion uses read-only
-  `resolve` first. Even a single suggested PR isn't proof that no other PR
-  shares the revision. Discovery checks every page for matching open heads.
-  Failed checks and incomplete PR lists still count: the event may be the
-  only signal after a missed review request or a pause.
-- **Publication:** both routes use the same per-PR lock. The writer checks
-  current eligibility, revision and active triage before acting. Distinct
-  writers use [the larger Actions queue](https://github.blog/changelog/2026-05-07-github-actions-concurrency-groups-now-allow-larger-queues/)
-  (`queue: max`, up to 100 pending jobs per group). Don't rely on arrival
-  order. If GitHub cancels excess jobs, recheck affected PRs manually.
-  A job that dispatched triage keeps its
-  slot until GitHub lists a run for that pull request with an ID not seen
-  before dispatch (up to 30 seconds). This prevents a recent failed run from
-  counting as its own retry.
-  Deduplication stays best-effort if GitHub lists the run later than that.
-  Fork PRs cannot start triage or continuation. Privileged helpers are
-  checked out from the default branch, never from the PR head.
-- The schedule (every 15 minutes) is the fallback; it checks every open pull
-  request. You can also run it from the **Actions** tab, optionally for one pull
-  request.
-- It picks open, non-draft pull requests from this repository's branches that
-  have an unresolved Copilot thread without a triage reply. It skips a pull
-  request while `sdd:review-triage` or `sdd:re-triage` is set, after a triage
-  round already started since the latest Copilot review, and after it already
-  dispatched triage since then (the triage's run name carries the pull request
-  number). A dispatch that failed before its round started is retried, up to
-  3 times per review.
-- It also dispatches triage, acting for the person, when a person with write
-  access (not in `GH_AW_GITHUB_BLOCKED_USERS`) replied `triage: ...` in a
-  thread and no triage reply followed: the same rule as the triage's
-  pre-check and thread snapshot (`awaited_decision` in
-  `tooling/ci/triage_sweep.py`), including the round that wrote the thread's
-  last triage reply and answered `triage: explain` questions. A reply counts
-  also before triage's first reply in the thread, and in a resolved thread
-  unless it's `triage: reject` (resolving already did that). The reply's own run usually
-  handles it, but it uses the triage workflow from the pull request's merge
-  commit, and on a pull request behind `main` an older copy can skip it
-  (seen on #63). The sweep waits while a triage run for the pull request is
-  still going (that run's completion starts a sweep), and skips after a
-  round started or a dispatch is visible since the reply.
-- `SDD gates` counts review threads with the same rules
-  (`triage_sweep.py --count-review-threads`). An escalated thread waits on a
-  person until somebody with write access (and not blocked) replies with a
-  `triage:` decision since the round that wrote the latest escalation started
-  (as in the triage's pre-check); a newer `triage: explain` waits again, even
-  after triage answers it. An escalation resolved without such a decision
-  (Copilot code review resolves its own threads once a push makes them
-  outdated, and a person's **Resolve** doesn't decide either) still counts as
-  unresolved and escalated. The workflows' `GITHUB_TOKEN` can't unresolve a
-  thread that someone else resolved, so it's flagged instead of reopened. A
-  resolved thread with a decision that triage hasn't carried out yet (any
-  but `triage: reject`) also counts as unresolved, until a triage reply
-  follows it (#109). The step also logs count evidence: timeline page sizes
-  (a short page before the last one raises a warning, as lock events may be
-  missing), the latest triage lock times, and for each counted thread its
-  root, pending decision, last triage reply and waiting escalation comment
-  IDs and the decision cutoff. It never logs comment bodies or logins.
-- While a thread waits on a person but `sdd:needs-input` isn't set (no event
-  runs `SDD gates` when Copilot resolves a thread, or a dispatch was lost),
-  the sweep refreshes `SDD gates`, which sets the label and mentions the
-  people it waits on. The sweep defers if a gates run is active or it can't
-  confirm the PR head is unchanged. Otherwise, it reruns the oldest failed
-  or cancelled PR-triggered gates run, or dispatches one if none qualifies.
-  A failed refresh is retried on the next sweep while the label is missing.
-- It dispatches triage with `aw_context` naming the first person with write
-  access among: whoever requested the Copilot review, the author, an assignee,
-  and the people whose review was requested. If there's nobody, it comments
-  once and asks for `sdd:re-triage`.
-- The triage's own guards still apply: its roles check, pre-check, lock label,
-  and 3-round limit. Its lock job also reruns `SDD gates`, which replaces the
-  held gate run.
+**When it runs:**
 
-Public repositories don't pay for GitHub-hosted Actions minutes, so the sweep
-runs every 15 minutes, and the `wait` job can wait up to 10 minutes for each
-Copilot review. In a private repository that wait bills up to about 10 Actions
-minutes per review (usually 2 to 5, how long a review at the Balanced cap
-takes). At this cadence there are about 2,900 scheduled opportunities
-per month, before delays or dropped runs. Budget for discovery and a job
-per matching PR, not one minute per workflow. Consider changing the `cron`
-line to hourly (`23 * * * *`, about 720 opportunities per month) in private
-copies of this template. GitHub can take hours to start a new schedule,
-especially in a new private repository (in this repository, no scheduled run
-had started 2 hours after the merge). GitHub also runs schedules on a
-best-effort basis: after the move to the public organization the hourly
-sweep started about every 8 hours, and the 15-minute schedule hadn't started
-at all 2 hours after it was merged (2026-12-07). Until it does, and whenever you don't
-want to wait, run **SDD triage sweep** from the **Actions** tab (optionally
-for one pull request), or add `sdd:re-triage` to the pull request.
+- **A Copilot review is requested**, by a person or by the ruleset when a
+  pull request becomes ready. A `wait` job polls the pull request for up to
+  10 minutes, about every 20 seconds, and the sweep follows when the review
+  lands or the wait times out. GitHub attributes these runs to a person, so
+  it doesn't hold them. They use the workflow file from the pull request's
+  merge commit. Fork and draft pull requests are skipped.
+- **Review triage requested a review of its own push.** Requests made with
+  `GITHUB_TOKEN` start no run, so the triage's `request_review` job starts
+  the same wait with a dispatch.
+- **`SDD gates` finishes on a `copilot/**` branch**, for
+  [automatic continuation](#automatic-continuation).
+- **You run it** from the **Actions** tab with a pull request number. With
+  **wait** on, it waits for a requested review first.
 
-#### Reading sweep results
+There's no schedule. A review that lands after the 10 minutes, or whose
+request started no run (GitHub runs no pull request workflows while a pull
+request conflicts), waits until the next of these events. Add
+`sdd:re-triage` or run the sweep by hand to go on at once.
 
-| What you see | What it means |
-| --- | --- |
-| No new run for a `gh-readonly-queue/**` workflow completion | The subscription excludes synthetic merge-queue revisions, not the PR's own head. |
-| Skipped job or replaced pending activity | No runner for that job. Closed-PR comments, bot or issue comments, Actions checks, identified queue checks and completions without a head can't evict eligible work. A skipped `resolve` is normal on a direct route. |
-| PR summary says `skip` | A runner checked current state. It may have found no outstanding work, a changed head, an active round or an existing dispatch. Check that round before retrying. |
-| Review wait timed out | The final sweep still checks for a review. If the review arrives later, use normal activity, the schedule or a manual sweep. See [continuation recovery](#automatic-continuation) for a paused session. |
+**What it does:**
 
-For a manual recheck, use **Actions → SDD triage sweep → Run workflow** on
-the default branch. Enter the PR number, leave `handoff` and `requested_at`
-blank and `wait` off. An empty PR field scans all open PRs. Don't cancel
-an active writer to make room for another check.
+- **Starts review triage** when an open, ready pull request from this
+  repository's branches has an unresolved Copilot thread without a triage
+  reply. It skips a pull request while `sdd:review-triage` or
+  `sdd:re-triage` is set, after a round already started since the latest
+  Copilot review, and after it already dispatched triage since then. A
+  dispatch that failed before its round started is retried, up to 3 times
+  per review.
+- **Names a person for the round** in `aw_context`: the first with write
+  access among whoever requested the Copilot review, the author, an
+  assignee, and the people whose review was requested. If there's nobody,
+  it comments once and asks for `sdd:re-triage`.
+- **Refreshes `SDD gates`** when a Copilot review finishes without findings:
+  it reruns the oldest failed or cancelled PR-triggered gates run that last
+  started before that review. While a Copilot change request is
+  outstanding, it reruns the newest PR-triggered gates run once if that run
+  started before the change request, even if it passed. It never repeats a
+  run for the same review and dispatches nothing. Until that rerun
+  finishes, an earlier pass is stale, so look at Copilot's review as well
+  before you merge. After you dismiss a change request, rerun `SDD gates`
+  yourself.
+- **Continues paused work** ([automatic continuation](#automatic-continuation)).
 
-#### Offline sweep replay
+Sweeps for one pull request queue (`queue: max`) instead of replacing each
+other. A job that dispatched triage keeps its slot until GitHub lists the new
+run (up to 30 seconds), so the next one doesn't start it again. Privileged
+steps check out the default branch, never the pull request's head. The
+triage's own guards still apply: its roles check, pre-check, lock label and
+two-round limit.
 
-Run `python3 -m unittest discover -s tooling/tests -p 'test_sweep_replay.py' -v`
-from the repository root. This compares a frozen `c698dfee` model with the
-current workflow's routing rules and Python helpers using synthetic events,
-simulated time and local GitHub responses. The trace deliberately overlaps
-events while a writer is busy. It includes a shared head, unrelated checks,
-one queue completion, one closed-PR comment and two shutdown races.
+**A person's inline `triage:` reply doesn't need the sweep.** Its review event
+starts `SDD gates` and `SDD review triage` directly. That run uses the triage
+workflow from the pull request's merge commit, so on a pull request behind
+`main` an older copy can skip it (seen on #63). If nothing happens, add
+`sdd:re-triage`.
 
-| Measure | Baseline | Current |
-| --- | ---: | ---: |
-| Framework workflow runs created, including skipped and replaced runs | 48 | 47 |
-| Of those: sweep runs / separate continuation waits | 31 / 2 | 30 / 2 |
-| Sweep-family jobs allocated (discovery + PR checks + waits) | 55 (29 + 22 + 4) | 36 (11 + 21 + 4) |
-| Redundant executions with unchanged state and no new work | 9 | 1 |
-| Runner-held seconds (review + shutdown + dispatch visibility) | 920 (680 + 210 + 30) | 320 (80 + 210 + 30) |
-| Triage dispatches / notices / continuation requests | 6 / 1 / 2 | 6 / 1 / 2 |
+**What `SDD gates` counts.** It counts review threads with the same rules as
+triage (`triage_sweep.py --count-review-threads`, see
+[how a decision reaches its finding](process.md#how-a-decision-reaches-its-finding)):
 
-The replay counts the first negative lookup as necessary, not redundant.
-Eight fewer repeated executions (**88.9%**) beat the proposed 75% reduction.
-One fewer workflow creation (**2.1%**) misses the proposed 50% reduction:
-coalescing happens after creation, and the denominator also includes nine
-upstream runs and six downstream triage runs. The six dispatches cover two
-human decisions, a new review, a changed head, and early and delayed reviews.
-Both shutdown races still request the next session once (sessions 3 and 8).
+- An escalated thread waits on a person until somebody with write access
+  (and not in `GH_AW_GITHUB_BLOCKED_USERS`) replies with a `triage:`
+  decision after the latest escalation. A newer `triage: explain` waits
+  again, even after triage answers it.
+- A legacy decision that no triage reply links also waits on a person. The
+  step summary lists each such finding with a link and one action under
+  **Review findings that need a person**.
+- An escalation resolved without such a decision still counts, and the check
+  says that it's already resolved, because neither Copilot code review resolving its own
+  thread nor a person's **Resolve** decides it.
+- A resolved thread with a decision that triage hasn't carried out yet also
+  counts as unresolved, until a triage reply links it with its outcome
+  (#109, #283).
 
-The **65.2%** drop in held time comes from a single already-landed review
-that formerly waited 600 seconds. The trace assumes five seconds for each
-dispatch to appear. These figures are not production savings: neither
-runner setup nor queue latency, billing, agent execution or service outages
-are simulated. Faster allocation cannot be inferred from fewer jobs.
+`sdd:needs-input` follows the last `SDD gates` run. When Copilot resolves an
+escalated thread, no event runs the check, so the label can lag until the next
+push, reply or label change. The merge gate still counts the thread.
+
+Public repositories don't pay for GitHub-hosted Actions minutes. In a private
+repository the wait bills up to about 10 minutes per Copilot review, usually
+2 to 5.
 
 ## Secrets for the agentic workflows
 
@@ -590,27 +564,33 @@ You can always run it from the Actions tab.
 ## Models per agent
 
 Every agent names its model explicitly, so a review is always done by a
-different model family than the work it checks: everything that develops
-(the implementing agents, the intakes that start them, and the dashboard)
-runs on Anthropic's Claude Opus 5.5, and every agent that reviews their work
-runs on OpenAI's GPT-6.2 Sol (maintainer's choice, 2026-12-21; until then the
-implementing agents ran on GPT-6.3 Astra and the reviewers on Claude, #143).
-Every model that can take an effort runs at **high**, except review triage's
-cheap tier (**medium**). The IDs are exact catalog IDs: `gh aw models` (its
-*AWF Model Inventory* lists what the `COPILOT_GITHUB_TOKEN` account can use)
-lists `claude-opus-5.5` and `gpt-6.2-sol`; the cloud agent's
-`claude-opus-5.5` is in the assigning user's catalog (the Assign dialog's
-model picker, or `GET https://api.githubcopilot.com/models` with that user's
-token, which also lists each model's effort levels).
+different model family than the work it checks: the implementing agents run
+on Anthropic's Claude Opus 5.6, and every agent that reviews their work runs
+on OpenAI's GPT (maintainer's choice, 2026-12-25). The intakes and the
+dashboard run on Claude Opus too (they don't review the developer's work),
+and every model that can take an effort runs at **high**, except review
+triage's cheap tier (**medium**). The IDs are exact catalog IDs, verified on
+2026-12-25: `gh aw models` (its *AWF Model Inventory* lists what the
+`COPILOT_GITHUB_TOKEN` account can use) lists `claude-opus-5.6` and
+`gpt-6.2-sol`; for the cloud agent, `claude-opus-5.6`
+must be in the assigning user's catalog (the Assign dialog's model picker,
+or `GET https://api.githubcopilot.com/models` with that user's token, which
+also lists each model's effort levels).
+
+**Copilot Business and Enterprise:** without zero data retention, Claude Opus
+5.6 is off by default. An administrator must read the data retention notice
+(Anthropic keeps prompts and outputs for its safety classifiers) and enable
+the model's policy in the Copilot settings
+([announcement](https://github.blog/changelog/2026-12-21-claude-opus-5-6-and-claude-sonnet-5-6-in-github-copilot/#enabling-access)).
 
 | Agent | Runs in | Model | Why | Change it in |
 | --- | --- | --- | --- | --- |
-| `sdd-developer` | Copilot cloud agent | `claude-opus-5.5`, effort **high** (the Assign dialog and the comment model picker set it; an automated assignment runs the model's default, [see below](#cloud-agent-model-and-effort)) | Development: specify, plan, and implement on the strongest Claude model, a different family than the GPT-6.2 Sol reviewers (maintainer's choice, 2026-12-21) | `model:` in `.github/agents/sdd-developer.agent.md`, and `assign-to-agent.model` and `reasoning-effort` in `.github/workflows/sdd-intake.md` |
-| `idea-assessor` | Copilot cloud agent | `claude-opus-5.5`, effort **high** (as for `sdd-developer`) | Development: it writes the assessment artifacts for the go or kill decision; the same model as `sdd-developer` (maintainer's choice, 2026-12-21) | `model:` in `.github/agents/idea-assessor.agent.md`, and `assign-to-agent.model` and `reasoning-effort` in `.github/workflows/assess-intake.md` |
-| SDD spec-conformance review (`spec-reviewer`) | gh-aw | `gpt-6.2-sol?effort=high`, threat detection the same | Review: a different family (OpenAI) than the developer (Anthropic), so the review is independent, at high effort for a careful review (maintainer's choice, 2026-12-21) | `engine.model` in `.github/workflows/sdd-spec-review.md` (and `model:` in the agent file for IDE use) |
-| SDD review triage (`review-triager`) | gh-aw | Two tiers, chosen per round ([see below](#review-triage-model-tiers)): **strong** `gpt-6.2-sol?effort=high`, **cheap** `gpt-6.2-sol?effort=medium`; threat detection always strong | Review: judges review comments on the developer's work, so also the OpenAI family; the strong tier for decisions, security-relevant changes, and late rounds; the cheap tier for a few short Copilot findings | `TIERS` in the thread snapshot step of `.github/workflows/sdd-review-triage.md` (and the agent file's `model:` for IDE use); the fallback in `engine.model` and `safe-outputs.threat-detection` stay on the strong tier |
-| SDD intake, Assess intake | gh-aw | `claude-opus-5.5?effort=high`, threat detection the same | Development: a completeness check and the assignment that starts the developer, on the strongest Claude model at high effort (maintainer's choice, 2026-12-14, #143). It costs 20 to 40 times as much per token as the former Claude Haiku 5.5 at low (20× on cached input, 40× otherwise), and high effort uses more tokens: expect about 35–50 AIC per run instead of 0.8 | `engine.model` in `sdd-intake.md` and `assess-intake.md` |
-| SDD daily dashboard | gh-aw | `claude-opus-5.5?effort=high` | Development (it reports open work, reviews nobody's output): the same model as the intakes (maintainer's choice, 2026-12-14, #143): about 45–60 AIC per run instead of 1.1 (43 AIC measured on 2026-12-14), so about 1,300–1,800 AIC a month with `SDD_DASHBOARD=on` | `engine.model` in `sdd-dashboard.md` |
+| `sdd-developer` | Copilot cloud agent | `claude-opus-5.6`, effort **high** (the Assign dialog and the comment model picker set it; an automated assignment runs the model's default, [see below](#cloud-agent-model-and-effort)) | The strongest Claude model for specify, plan, and implement, a different family than the GPT reviewers (maintainer's choice, 2026-12-25) | `model:` in `.github/agents/sdd-developer.agent.md`, and `assign-to-agent.model` and `reasoning-effort` in `.github/workflows/sdd-intake.md` |
+| `idea-assessor` | Copilot cloud agent | `claude-opus-5.6`, effort **high** (as for `sdd-developer`) | Research and writing for the go or kill decision; the same model as `sdd-developer` (maintainer's choice, 2026-12-25) | `model:` in `.github/agents/idea-assessor.agent.md`, and `assign-to-agent.model` and `reasoning-effort` in `.github/workflows/assess-intake.md` |
+| SDD spec-conformance review (`spec-reviewer`) | gh-aw | `gpt-6.2-sol?effort=high`, threat detection the same | A different family (OpenAI) than the developer (Anthropic), so the review is independent; at high effort for a careful review (maintainer's choice, 2026-12-21). About 20–50 AIC per review, by the size of the diff ([measured](#reasoning-effort-measured) before #143) | `engine.model` in `.github/workflows/sdd-spec-review.md` (and `model:` in the agent file for IDE use) |
+| SDD review triage (`review-triager`) | gh-aw | Two tiers, chosen per round ([see below](#review-triage-model-tiers)): **strong** `gpt-6.2-sol?effort=high`, **cheap** `gpt-6.2-sol?effort=medium`; threat detection always strong | Judges review comments on the developer's work, so also the OpenAI family; both tiers use the same model, the strong tier at high effort for decisions, security-relevant changes, and late rounds, the cheap tier at medium effort for a few short Copilot findings | `TIERS` in the thread snapshot step of `.github/workflows/sdd-review-triage.md` (and the agent file's `model:` for IDE use); the fallback in `engine.model` and `safe-outputs.threat-detection` stay on the strong tier |
+| SDD intake, Assess intake | gh-aw | `claude-opus-5.6?effort=high`, threat detection the same | A completeness check and an assignment, on the strongest Claude model at high effort (maintainer's choice, 2026-12-25). It costs 20 to 40 times as much per token as the former Claude Haiku 5.5 at low (20× on cached input, 40× otherwise), and high effort uses more tokens. One run on Claude Opus 5.5, for an incomplete issue, cost 62 AIC (31 for the agent and 31 for threat detection; 2026-12-14). The former model cost about 0.8 for the agent alone | `engine.model` in `sdd-intake.md` and `assess-intake.md` |
+| SDD daily dashboard | gh-aw | `claude-opus-5.6?effort=high` | A summary of open work, on the same model as the intakes (maintainer's choice, 2026-12-25): about 75–95 AIC per run instead of 2, threat detection included, so about 2,200–2,800 AIC a month with `SDD_DASHBOARD=on`. Measured once each: 94 AIC on Claude Opus 5.6 (56 for the agent and 38 for threat detection; 2026-12-25) and 74 on Claude Opus 5.5 (43 and 31; 2026-12-14) | `engine.model` in `sdd-dashboard.md` |
 | Copilot code review | GitHub | GitHub's choice, effort **Adaptive** with a maximum of **Balanced** | The model isn't configurable; the effort is (Settings → Copilot → Code review, or `review_effort` in the API). The maximum is UI-only ([manual step 9](#manual-steps)) | `setup-repo.sh` |
 
 How the settings apply:
@@ -627,7 +607,7 @@ How the settings apply:
 - **IDE use of the custom agents:** a profile's `model:` picks the model
   when you choose the agent in an IDE (`spec-reviewer` and `review-triager`
   name `gpt-6.2-sol`, `sdd-developer` and `idea-assessor`
-  `claude-opus-5.5`), but a profile can't set the reasoning effort. Pick
+  `claude-opus-5.6`), but a profile can't set the reasoning effort. Pick
   **High** in the IDE's model or effort picker (exception approved by the
   maintainer on #144).
 - **Copilot cloud agent sessions:** see
@@ -643,16 +623,17 @@ How the settings apply:
 
 ### Review triage model tiers
 
-Review triage picks a model per round with fixed rules, so a few short
-Copilot findings don't pay for the strongest model. After the workflow takes
+Review triage picks a model setting per round with fixed rules, so a few
+short Copilot findings don't pay for high effort. Both tiers run the same
+model, `gpt-6.2-sol`; only the reasoning effort differs. After the workflow takes
 the lock, the `lock` job writes the round's thread snapshot (`threads.json`)
 and routes the round from it, before gh-aw's activation and agent jobs start.
 When no thread needs action any more, neither runs.
 
 | Tier | Model | When |
 | --- | --- | --- |
-| Cheap | `gpt-6.2-sol?effort=medium` | All of these: at most 3 threads need action; each is a Copilot code review thread without replies, with at most 1,000 characters of prose outside code blocks (4,000 in all, so a suggestion block fits); no thread is security-relevant; the round is round 1 or 2 |
-| Strong | `gpt-6.2-sol?effort=high` | Everything else, in particular: a person's `triage:` reply waits (a decision or `triage: explain`), in an unresolved or a resolved thread; round 3 (the last before the limit) and later; a thread that a person or the spec-conformance review started; a security-relevant thread |
+| Cheap | `gpt-6.2-sol?effort=medium` | All of these: at most 3 threads need action; each is a Copilot code review thread without replies, with at most 1,000 characters of prose outside code blocks (4,000 in all, so a suggestion block fits); no thread is security-relevant; the round is round 1 |
+| Strong | `gpt-6.2-sol?effort=high` | Everything else, in particular: a person's `triage:` reply waits (a decision or `triage: explain`), in an unresolved or a resolved thread; round 2 (past the limit) and later; a thread that a person or the spec-conformance review started; a security-relevant thread |
 
 A thread is **security-relevant** when its path, or a path or file name in
 its comments, is in `.github/`, `.specify/`, `.agents/`, `tooling/ci/`,
@@ -665,17 +646,16 @@ vulnerabilities, exploits, or a CVE. Threat detection always runs on the
 strong tier. The run's summary page and the round summary comment's last line
 name the tier and why.
 
-Why `gpt-6.2-sol` at medium effort for the cheap tier (maintainer's choice,
-2026-12-21): every review runs on GPT-6.2 Sol, in the OpenAI family,
-independent of the developer's Claude family, and the cheap tier keeps its
-medium effort. Medium effort saves only 15 to 37% on Sol (below), because
-input tokens, not reasoning, dominate a round's cost. From 2026-12-14 to
-2026-12-21 the tiers were `claude-opus-5.5` at high and `claude-sonnet-5.5`
-at medium (#143).
+Why `gpt-6.2-sol` at medium effort (maintainer's choice, 2026-12-21): every
+review runs on the same model, in the OpenAI family and independent of the
+developer's Claude family, and the cheap tier only lowers the effort. Expect
+modest savings: in the 2026-12-11 replays below, medium effort cost only 15
+to 37% less than high. From 2026-12-14 (#143) to 2026-12-21, while the
+developer ran on GPT-6.3 Astra, the tiers were `claude-opus-5.5` at high and
+`claude-sonnet-5.5` at medium.
 
-How the earlier tiers were chosen (2026-12-11, when the developer ran on
-Claude and the tiers were `gpt-6.2-sol` at high and `gpt-6.1-terra` at
-medium): in offline replays of four past rounds (local Copilot CLI with the
+Earlier tier measurements (2026-12-11, when the developer also ran on
+Claude; they informed the tiers then, not the current choice): in offline replays of four past rounds (local Copilot CLI with the
 workflow's prompt and profile), `gpt-6.1-terra` made the same or better
 decisions than `gpt-6.2-sol` at high effort for 5 to 10 AIC instead of 21 to
 38. `gpt-6-luna` and `gpt-5.6-luna` cost 1 to 4 AIC but applied suggestions
@@ -701,9 +681,11 @@ Review triage verifies a fix before it pushes it, with the repository's
 checks (procedure step 4 in `.github/agents/review-triager.agent.md`). Its
 agent runs unattended (`--no-ask-user`), so the Copilot CLI denies every
 shell command that isn't in `tools.bash`, and every URL, with
-`Denied, no one to approve …`. The template allows only its own stack:
-`git`, `python3`, and `python`. With checks in another language, triage
-can't verify its fixes and escalates them instead (#131).
+`Denied, no one to approve …`. The template allows its own stack, `git`,
+`python3`, and `python`, plus `mktemp` and `node`, which triage rounds
+were denied on this repository's pull requests (#247, #251). With checks
+in another language, triage can't verify its fixes and escalates them
+instead (#131).
 
 > **Allegro:** every Allegro check starts with `uv`, so triage also allows
 > `"uv:*"`, installs uv with the version and pinned action that CI uses (the
@@ -737,7 +719,7 @@ ecosystem identifier in `network.allowed` (`node`, `python`, `dotnet`,
 network:
   allowed: [defaults, node]
 tools:
-  bash: ["git:*", "python3:*", "python:*", "npm:*"]
+  bash: ["git:*", "python3:*", "python:*", "mktemp:*", "node:*", "npm:*"]
 ```
 
 **External sources.** When reviews should be checked against external
@@ -774,10 +756,10 @@ permissions the endpoint accepts, never the comment itself.
 
 ### Cloud agent model and effort
 
-The implementing agents run on `claude-opus-5.5` at **High** effort
-(maintainer's choice, 2026-12-21). From 2026-12-14 to 2026-12-21 they ran on
-GPT-6.3 Astra (#143); the evidence below was gathered on Claude Opus 5.5 and
-still describes how GitHub picks a session's model and effort.
+The implementing agents run on `claude-opus-5.6` at **High** effort
+(maintainer's choice, 2026-12-25; they ran on GPT-6.3 Astra from 2026-12-14,
+#143, to 2026-12-21, then on Claude Opus 5.5). The evidence below was gathered
+on Claude Opus 5.5 and describes how GitHub picks a session's model and effort.
 
 Verified live on 2026-12-08 (throwaway issue #64 and its pull requests,
 compared with the sessions of #37 to #40 and #61). Each cloud agent session
@@ -795,9 +777,9 @@ lists each session's `model` and `usage` (AI credits × 10⁹).
 
 | Entry point | Model | Effort |
 | --- | --- | --- |
-| SDD intake or Assess intake assigns the agent (gh-aw `assign-to-agent`, `SDD_INTAKE_ASSIGN=auto`) | `assign-to-agent.model`: `claude-opus-5.5`. It overrides the agent profile's `model:` | **The model's default** (medium for Claude Opus 5.5). gh-aw forwards `reasoning-effort: high` as `agent_assignment.reasoning_effort`, but GitHub ignores it (also as `reasoning_level`). It stays set so it applies once GitHub honors it. Workaround: the Assign dialog (below) |
-| `@copilot` comment on the pull request, including the automatic continuation's `@copilot continue` | The model of the task it joins (`claude-opus-5.5` from the intake or the dialog), but **without the custom agent**: every such session logs "Proceeding without custom agent." So the agents' rules live in `.github/copilot-instructions.md`, which every cloud agent session gets in its prompt, and the profiles only point there ([one source for the rules](#one-source-for-the-agents-rules)). A comment posted through the API can't choose a model, so a task started on GPT-6.3 Astra before 2026-12-21 continues on Astra until a person picks Claude Opus 5.5 and High in the comment box's model picker | The task's effort: **high** after a dialog start at High (#81), the model's default after an intake start |
-| `@copilot` comment that starts a new task (seen after someone reassigned Copilot in the UI without choosing a model or agent) | **Auto** (for example `gpt-6-luna`), without the custom agent | The default. Workaround: pick Claude Opus 5.5 and High in the comment box's model picker |
+| SDD intake or Assess intake assigns the agent (gh-aw `assign-to-agent`, `SDD_INTAKE_ASSIGN=auto`) | `assign-to-agent.model`: `claude-opus-5.6`. It overrides the agent profile's `model:` | **The model's default** (it was medium for Claude Opus 5.5). gh-aw forwards `reasoning-effort: high` as `agent_assignment.reasoning_effort`, but GitHub ignores it (also as `reasoning_level`). It stays set so it applies once GitHub honors it. Workaround: the Assign dialog (below) |
+| `@copilot` comment on the pull request | The model of the task it joins (`claude-opus-5.6` from the intake or the dialog), but **without the custom agent**: every such session logs "Proceeding without custom agent." So the agents' rules live in `.github/copilot-instructions.md`, which every cloud agent session gets in its prompt, and the profiles only point there ([one source for the rules](#one-source-for-the-agents-rules)) | The task's effort: **high** after a dialog start at High (#81), the model's default after an intake start |
+| `@copilot` comment that starts a new task (seen after someone reassigned Copilot in the UI without choosing a model or agent) | **Auto** (for example `gpt-6-luna`), without the custom agent | The default. Workaround: pick Claude Opus 5.6 and High in the comment box's model picker |
 | Assign to Copilot dialog, the model picker below the pull request comment box, the Agents tab, or GitHub Mobile | What you pick | What you pick |
 
 Verified on #81 (2026-12-08, on Claude Opus 5.5): a dialog assignment with
@@ -814,10 +796,10 @@ pickers. Two paths are verified (2026-12-08):
 - **Start a feature:** on the issue, choose **Assign** → **Copilot**. The
   dialog has pickers for the repository, the branch, the custom agent, the
   model, and the effort (up to **Extra High**). Pick `sdd-developer` (or
-  `idea-assessor` for an idea), **Claude Opus 5.5**, and **High**, instead of
+  `idea-assessor` for an idea), **Claude Opus 5.6**, and **High**, instead of
   adding `sdd:ready` (or `assess:ready`).
 - **Implementation:** answer the approval question on GitHub.com with
-  `@copilot approve`, and choose **Claude Opus 5.5** and **High** in the comment
+  `@copilot approve`, and choose **Claude Opus 5.6** and **High** in the comment
   box's model picker before you send it. The approval's 🔔 notification
   repeats this.
 
@@ -826,12 +808,13 @@ default effort, because GitHub ignores the effort an API assignment asks for.
 When you reassign Copilot in the UI, pick the model and agent again, or later
 `@copilot` comments run on Auto.
 
-**Cost.** Claude Opus 5.5 costs half as much per token as GPT-6.3 Astra
-($4 input, $20 output per million tokens, against $8 and $40): #81's first
-Opus session at High cost about 95 AIC, and a near-empty one 30–34 AIC.
-The one measured GPT-6.3 Astra session at High (throwaway #145,
-2026-12-14: specify up to the first clarify gate, about 3 minutes) cost
-109 AIC. Earlier, Claude Sonnet sessions cost 18–58 AIC (11 sessions in the
+**Cost.** Claude Opus 5.6 costs $4 input and $20 output per million tokens,
+the same as Claude Opus 5.5 and half of GPT-6.3 Astra's price ($8 and $40), the
+developer model from 2026-12-14 (#143) to 2026-12-21. Expect about 95 AIC for
+a working session at High (#81's first session, on Claude Opus 5.5) and 30–34
+AIC for a near-empty one. The
+one measured GPT-6.3 Astra session at High (throwaway #145, 2026-12-14:
+specify up to the first clarify gate, about 3 minutes) cost 109 AIC. Earlier, Claude Sonnet sessions cost 18–58 AIC (11 sessions in the
 first feature run). Check the agent tasks API before you plan a budget.
 
 ### One source for the agents' rules
@@ -966,7 +949,7 @@ implementation continues by itself, so a large feature runs session after
 session without a person:
 
 - **How.** The triage sweep (`tooling/ci/auto_continue.py`, from the
-  default branch, on pull request activity and a best-effort schedule) posts one
+  default branch, when `SDD gates` finishes on Copilot's branch) posts one
   `@copilot continue: run /speckit-agentic-start <issue> ...` comment with
   `GH_AW_AGENT_TOKEN`. It comes from the token's owner, so Copilot starts
   the next session as for any maintainer comment. That session keeps the
@@ -981,9 +964,9 @@ session without a person:
   clean pause. Each relay names the run it follows, so one session end gets
   one comment.
 - **When the sweep arrives early.** If the last ledger entry records a
-  pause with tasks or convergence left and Copilot is still running, an
-  activity or scheduled sweep can start **SDD continuation wait** for that
-  PR. It checks immediately and then every 30 seconds for up to five
+  pause with tasks or convergence left and Copilot is still running, the
+  sweep that `SDD gates` started can start **SDD continuation
+  wait** for that PR. It checks immediately and then every 30 seconds for up to 20
   minutes, outside the review queue. It reads session status after checking
   comments, so shutdown during verification doesn't cost another sleep.
   Ordinary progress pushes don't start waits. The job skips reruns and
@@ -1011,7 +994,7 @@ session without a person:
   branch with `actions: read`. When the sweep stops continuation while the
   block still shows 🔁, it reruns `SDD gates` to refresh it.
 - **Cost.** The wait uses Actions minutes, not AI credits or one of the
-  eight sessions. Allow for five minutes of polling plus job setup and the
+  eight sessions. Allow for up to 20 minutes of polling plus job setup and the
   return sweep in a private repository. Runner queue time can delay either
   job. Each Copilot session costs its own AI credits on the task's model:
   about 30–34 AIC for a near-idle Claude Opus 5.5 session, more for a
@@ -1025,163 +1008,12 @@ Actions → Variables. This repository uses `on`.
 **Recovery.** Check the **SDD triage sweep** summary and the **SDD
 continuation wait** log for the PR number. If no sweep saw the pause, the
 wait expired, a dispatch failed or the current state couldn't be verified,
-the waiter never posts a comment or starts another wait. Normal activity
-and scheduled sweeps can still recover the PR. To recheck immediately, run
-**SDD triage sweep** on the default branch with just the PR number; leave
-`handoff` and `requested_at` blank and review wait off. If no session starts after
-about 20 minutes, check for a pending session, relay or human gate before
-commenting `@copilot continue` once. Don't re-run the wait to extend it.
-
-**Upgrading an existing repository.** Bring `sdd-triage-sweep.yml` and
-`sdd-continuation-wait.yml` under `.github/workflows/` onto the default
-branch together with the matching `tooling/ci/` helpers via the
-[template upgrade](versioning.md#upgrade-a-repository-created-from-the-template).
-`triage_sweep.py` imports `auto_continue.py`, `continuation_wait.py` and
-`triage_decisions.py` at startup, even when no grouped decision is pending.
-Keep `notify.py` in sync for continuation stop notices.
-Include the sweep tests and `.github/actionlint.yaml` with the upgrade.
-The pinned actionlint v1.7.12 predates `queue: max`; the configuration
-ignores only that key's diagnostic for the sweep. The replay tests check its
-value and location. Confirm your Actions host supports larger queues; do not
-silently switch to replacing pending writers. Keep `AGENTIC_WORKFLOWS=on`
-and your existing continuation opt-in. No new secret or CI rename is needed.
-Update open branches that still run an older review waiter when prompted.
-
-### Automatic CI recovery
-
-> **Allegro:** not enabled. The policy below is an example, not a mapping
-> for Foundation CI. This upgrade does not add a recovery policy, change
-> the CI run name, or provision a label, environment or secrets on GitHub.
-
-**Off by default.** This is separate from `SDD_AUTO_CONTINUE`. It handles
-failed required project checks **after** implementation and convergence, even
-when there are no review threads. It only considers ready, same-repository
-`copilot/*` PRs with a verified implementing session and one approved, complete
-SDD feature. It yields to human gates, manual work, active sessions and
-review triage. It never makes a PR ready, merges or deploys it.
-
-After a successful sweep on the default branch, recovery checks the same
-PRs as discovery. When discovery was skipped, only a person's comment on
-an open PR or a numbered manual sweep can supply one direct target.
-Review waits, continuation handoffs and failed or empty lookups never use
-that fallback. Recovery remains a separate protected job.
-
-**Choose the checks first.** Review `.github/sdd-ci-recovery.json` on the
-default branch. This example is a policy, not a workflow to run:
-
-```json
-{
-  "workflows": [
-    {
-      "path": ".github/workflows/project.yml",
-      "target": "merge",
-      "required": {
-        "Required summary": {
-          "Integration (Windows)": ["Run integration tests"],
-          "Integration (Linux)": ["Run integration tests"]
-        },
-        "Build": {"Build": ["Compile"]}
-      }
-    }
-  ]
-}
-```
-
-Use literal workflow paths and exact job names as GitHub displays them,
-including matrix values. A direct required check maps to itself. A required
-summary maps to the jobs that feed it, not itself. Each list names only the
-build or test steps that can justify a repair, never setup or provisioning.
-Don't reuse a contributor in multiple mappings. No wildcards. Choose only
-workflows whose jobs **and their dependents** are safe to rerun, with no
-publishing, deployment or other external side effects. A workflow display
-name isn't an authorization rule.
-
-Only `pull_request` runs qualify. GitHub must confirm the check is required
-for this PR. The workflow file must match its reviewed default-branch
-version at the head **and the current test merge**, even for head checkout.
-Pick one target per file:
-
-- **`merge`** for the default PR checkout. Include the exact top-level line
-  `run-name: sdd-ci-merge-${{ github.sha }}` in that reviewed workflow.
-  Recovery checks the generated title on every attempt and verifies both
-  parents of the current test merge. A PR title or a linked PR entry is
-  not proof. A [rerun reuses the original SHA and ref](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs);
-  after base drift, get fresh PR CI instead of rerunning an old merge.
-- **`head`** only for a reviewed workflow that explicitly checks out and
-  tests `github.event.pull_request.head.sha`. A matching run head alone
-  does not establish the workflow source. With the same `run-name` line
-  above, the title must name the same original test merge as GitHub's
-  `head_commit`; a title alone is workflow-controlled, so a missing
-  `head_commit` or one that only names the PR head requires fresh CI.
-  Recovery checks the original merge's head parent
-  and workflow blob, even if the base has since restored the reviewed file.
-  A missing source, different blob or competing merge check blocks action.
-
-Before requesting reviews or verifying a repaired PR, recovery reads the
-base branch's active rulesets independently of the reported check list.
-Every expected context must report, with its required provider if specified.
-Only a matching current merge result supersedes a head result; a head-only
-check remains required. A check and a commit status are distinct. If the
-branch has only classic protection, uncovered classic requirements or
-uncertain coverage, verify manually. No Administration permission is needed
-or requested. Change requests on older commits still count until dismissed
-or superseded by the same reviewer's approval.
-
-**Opt in on GitHub.com only after reviewing the policy and cost:**
-
-1. Install the current sweep, helpers, agent rules and the `sdd:ci-tracked`
-   label ([upgrade notes](versioning.md#automatic-ci-recovery)). Run
-   `python3 -m unittest discover -s tooling/tests -p 'test_ci_recovery*.py' -v`
-   offline. These fixtures exercise the real command with a fake transport;
-   they don't establish that your repository permissions or live CI work.
-2. Under **Settings → Environments**, create `sdd-ci-recovery`, restrict
-   **deployment branches and tags** to the exact default branch (no tags
-   or PR refs), and add a private, independent signing secret named
-   `SDD_CI_STATE_KEY` there. Use at least 32 random bytes encoded as text
-   (the helper rejects values shorter than 32 bytes). Never put it in the
-   repository, organization secrets or logs, and don't reuse a token. Leave
-   recovery off if you cannot enforce the branch restriction. The job uses
-   `deployment: false`; it doesn't create a deployment.
-3. The recovery job uses `GITHUB_TOKEN` with Actions and Pull requests write,
-   Checks, Contents, Issues and Commit statuses read (`statuses: read` is
-   needed for status contexts). For live settings checks only, store a
-   **separate** `SDD_CI_VARIABLES_TOKEN` in the same restricted environment:
-   one repository, **Variables: read** and implicit Metadata read, no writes.
-   Do not grant the shared `GH_AW_AGENT_TOKEN` extra permissions. The relay
-   uses its [usual permissions](#secrets-for-the-agentic-workflows) for
-   identity, repair comments and review requests. Its owner must have
-   write access and not be blocked. Missing, reused or denied credentials
-   block recovery rather than falling back to stale settings. Keep
-   `SDD_MAINTAINERS` current (otherwise individual `CODEOWNERS` are used).
-4. Use **repository** Actions variables, not environment overrides. Keep
-   `AGENTIC_WORKFLOWS=on` and set `SDD_AUTO_FIX_CI=on` **last**. Use literal
-   lowercase `on`. Live values for the switches, limits, maintainers and
-   `GH_AW_GITHUB_BLOCKED_USERS` must match the queued job. Setup scripts
-   do not enable this feature.
-
-| Optional variable | Default | Meaning |
-| --- | --- | --- |
-| `SDD_CI_RETRIES` | `1` | One retry per workflow and tested revision; `0` requires manual handling, never direct repair. |
-| `SDD_CI_FIX_ROUNDS` | `3` | Maximum automatic repair requests per PR, `0` through `3`. `0` permits retry only. |
-
-**Costs and limits.** A separate five-minute maximum job runs per resolved
-PR after the sweep when enabled. Existing activity and the best-effort
-schedule wake it; add a custom CI display name to the sweep's
-`workflow_run.workflows` list for quicker observation. There is no extra
-polling loop or delivery-time guarantee. Each retry consumes runner time for
-the failed jobs and their dependents. The lifetime caps are **four automatic
-retry requests and three repair sessions per PR**, not four jobs. Manual
-equivalent retries count as evidence without consuming an automatic request.
-New pushes, reapproval and toggling settings don't reset the counts.
-Repairs and independent reviews consume their usual credits; review requests
-are limited to one per missing reviewer per repaired head. See
-[the recovery process](process.md#post-convergence-ci-recovery) for stops
-and manual handling.
-
-**Disable** by setting `SDD_AUTO_FIX_CI=off`. This prevents new recovery
-actions, not cancellation of work already accepted. Preserve the signing
-key, status and label while reconciling tracked PRs; see
-[rollback](versioning.md#automatic-ci-recovery).
+the waiter never posts a comment or starts another wait. To recheck, run
+**SDD triage sweep** on the default branch with just the PR number, or
+comment `@copilot continue`. If no session starts about 20 minutes after a
+relay, check for a pending session or human gate, then comment
+`@copilot continue` once. Nothing runs on a schedule, so a relay that Copilot
+ignored is noticed only at the next event on the pull request.
 
 ### Intake assignment
 
@@ -1196,8 +1028,8 @@ intakes accept `auto` and `manual` regardless of case. To change it later, run
 
 | Value | After its checks, the intake… |
 | --- | --- |
-| `auto` (the default; also when unset or any value other than `manual`, in any letter case) | Assigns Copilot with the `sdd-developer` (or `idea-assessor`) agent and Claude Opus 5.5, as the account behind `GH_AW_AGENT_TOKEN`: that account's Copilot catalog must have `claude-opus-5.5`, and the sessions bill it. Hands-off from any device, but the session runs at the model's default effort, not High. |
-| `manual` | Labels the issue (`sdd:specify` or `assess:running`) and comments as usual, but doesn't assign Copilot. Instead it posts a 🔔 mention: "Ready: assign Copilot from the issue (**Assign** → **Copilot**) with the `sdd-developer` agent, Claude Opus 5.5, and High". A maintainer then assigns Copilot from the issue's dialog, which sets the effort. |
+| `auto` (the default; also when unset or any value other than `manual`, in any letter case) | Assigns Copilot with the `sdd-developer` (or `idea-assessor`) agent and Claude Opus 5.6, as the account behind `GH_AW_AGENT_TOKEN`: that account's Copilot catalog must have `claude-opus-5.6`, and the sessions bill it. Hands-off from any device, but the session runs at the model's default effort, not High. |
+| `manual` | Labels the issue (`sdd:specify` or `assess:running`) and comments as usual, but doesn't assign Copilot. Instead it posts a 🔔 mention: "Ready: assign Copilot from the issue (**Assign** → **Copilot**) with the `sdd-developer` agent, Claude Opus 5.6, and High". A maintainer then assigns Copilot from the issue's dialog, which sets the effort. |
 
 Both values run the same checks first: the author gate and conversation lock,
 the completeness check, and the `needs-info` round. With `manual`, the
@@ -1217,14 +1049,15 @@ hands-off starts from any device.
 
 ### Reasoning effort, measured
 
-These measurements predate #143: they measured the models named in each row,
-not the current ones (Claude Opus 5.5 for development, GPT-6.2 Sol for
-reviews, since 2026-12-21). Measurements of the #143 models (2026-12-14, the
-pull request for #143): a GPT-6.3 Astra developer session 109 AIC, a Claude
-Opus spec review 168 AIC on a 29-file pull request, a Claude Opus strong-tier
-triage round 112 AIC for 2 threads, Sonnet cheap-tier replays 9 and 14 AIC, a
-dashboard run 43 AIC; all on high effort except the cheap tier. The expected
-costs are in
+These measurements predate #143 and name the model of each row. The
+current defaults (2026-12-25: Claude Opus 5.6 for development, `gpt-6.2-sol`
+for spec review and both triage tiers (high, and medium for the cheap tier),
+Claude Opus 5.6 for the intakes and the dashboard) match the rows' review
+models again. The measurements of the #143 models (2026-12-14, the pull
+request for #143): a GPT-6.3 Astra developer session 109 AIC, a spec review
+168 AIC on a 29-file pull request, a strong-tier triage round 112 AIC for 2
+threads, Sonnet cheap-tier replays 9 and 14 AIC, a dashboard run 43 AIC; all
+on high effort except the cheap tier. The expected costs are in
 [Models per agent](#models-per-agent) and
 [Cloud agent model and effort](#cloud-agent-model-and-effort).
 
@@ -1260,10 +1093,10 @@ GitHub Mobile like any mention.
 | Clarify or analyze questions, the approval question, assessment questions, or the verdict (the ledger says `awaiting: human`) | The pull request | `SDD gates` |
 | Escalated review threads | The pull request | `SDD gates` (the triage dispatches it after each round) |
 | Missing information in a new issue (`sdd:needs-info`, `assess:needs-info`) | The issue | The intake's `notify` job |
-| A pull request that's ready for review | The pull request | `SDD gates`: requests reviews from the maintainers other than the author. For Copilot's pull requests (`copilot/*` branches) it also mentions the requester and any maintainer it couldn't request (GitHub can't request the author, and Copilot's pull requests are authored by the person whose token assigned it). |
-| Copilot's draft pull request whose ledger passed every gate. A cloud agent session can't mark it ready itself | The pull request | `SDD gates`: mentions the requester and the maintainers to select **Ready for review**, once per draft round (until it's converted back to draft) |
-| A pull request that conflicts with its base branch. GitHub runs no pull request checks (CI, SDD gates) on it until the conflict is resolved, so nothing else would say why | The pull request | `SDD conflicts` (`.github/workflows/sdd-conflicts.yml`), on every push, which checks every open pull request that isn't a draft (Copilot's drafts merge the base branch when their session resumes). Once per head commit; for Copilot's pull requests it gives the one comment that asks Copilot to merge the base branch |
-| A pull request that still runs an older copy of the review automation. Pull request events run review triage, the spec-conformance review, and the triage sweep's review waiter from the pull request's merge commit. GitHub rebuilds it when the pull request's head changes, but not reliably when `main` moves: on #63 it stayed five hours old through two merges to `main`, while on #88 it once followed `main` within seconds | The pull request | `SDD conflicts`, on pushes to the default branch (`notify.py harness`): for open, mergeable pull requests that aren't drafts, whose merge commit lacks a latest change to one of those workflows. It checks commit ancestry rather than timestamps and asks once per change for **Update branch**, or, while a Copilot session works on the pull request, for `@copilot merge main into this branch` |
+| A pull request that's ready for review | The pull request | `SDD gates` requests reviews from maintainers other than the author. For Copilot PRs it also mentions the requester and maintainers it couldn't request. |
+| A completed cloud SDD feature (draft) | The pull request | `SDD gates`, once every gate passes: it asks the requester and the maintainers to select **Ready for review** |
+| A pull request that conflicts with its base branch. GitHub runs no pull request checks (CI, SDD gates) on it until the conflict is resolved, so nothing else would say why | The pull request | [SDD conflicts](#conflict-scans-and-recovery), once per pull request and head commit. For Copilot's pull requests it gives the comment that asks Copilot to merge the actual base branch |
+| A pull request that still runs an older copy of the review automation. Pull request events run review triage, the spec-conformance review, and the triage sweep's review waiter from the pull request's merge commit. GitHub rebuilds it when the pull request's head changes, but not reliably when `main` moves: on #63 it stayed five hours old through two merges to `main`, while on #88 it once followed `main` within seconds | The pull request | `SDD conflicts`, on default-branch pushes and manual runs (`notify.py harness`): for open, mergeable, non-draft pull requests from this repository into its default branch. It checks commit ancestry rather than timestamps and asks once per missing change for **Update branch**, or, while a Copilot session works on the pull request, for `@copilot merge main into this branch` |
 | A shell command or URL that review triage was denied, so it couldn't verify a fix ([details](#let-review-triage-run-your-checks-and-read-sources)) | The pull request | Review triage's `denied` job (`notify.py denied`), after the round's threat detection passed: one comment that names the fix for each new command or host, once per pull request |
 
 - **The requester** is the author of the issue the pull request implements
@@ -1287,6 +1120,76 @@ GitHub Mobile like any mention.
   `github-actions[bot]` comment produced an unread notification with reason
   `mention` for the mentioned maintainer, also on a pull request they
   authored. Team mentions from bots aren't relied on (teams are skipped).
+
+### Conflict scans and recovery
+
+**To recover a missed or incomplete scan**, choose
+**Actions → SDD conflicts → Run workflow** on the default branch.
+Check that both **SDD conflicts** and
+**SDD harness freshness** finish successfully. No pull request event is needed.
+Repeating the run checks prior bot comments before posting again.
+
+| Event | What runs |
+| --- | --- |
+| Push to the exact default branch, or manual dispatch from any ref | All open, non-draft pull requests from this repository, across all bases, plus the independent freshness check |
+| Other branch push | One conflict job looks up open pull requests **from or into** that exact branch. It checks each eligible local match once. No matches means two filtered lists, no individual PR reads and no full scan. A case variant such as `Main` on `main` can start a freshness runner, but it exits before calling the helper |
+| Branch deletion or Dependabot push | A workflow run can appear with both jobs skipped |
+| Tag or `gh-readonly-queue/**` push | No workflow starts |
+
+`SDD conflicts` (`sdd-conflicts.yml`) handles every supported branch push
+directly; there is no forwarding workflow or branch-name subset. Exact
+default-branch pushes and manual dispatch run full reconciliation. Other
+branches, including `copilot/...`, use exact head/base discovery. Missing or
+inconsistent push metadata fails visibly rather than widening the scan.
+
+The conflict job uses a non-replacing queue with up to 100 pending jobs and
+does not cancel active writers. The independent freshness job has its own
+non-replacing queue and runs only on exact default-branch pushes and manual
+dispatch. A branch with no matching PR still creates a conflict job and makes
+two filtered list requests; it does not read individual PRs or scan every PR.
+GitHub may create a workflow run even when its jobs are skipped. Pushes made
+with `GITHUB_TOKEN`, a missed push, a queue overflow, or a reopened PR without
+a push can leave a gap. If a scan fails, incomplete reads, unknown
+mergeability, an unconfirmed comment, or the eight-minute deadline are not a
+clean result: inspect the failed step, correct access or configuration, then
+run full recovery above.
+
+**Modeled job costs and burst regressions.** The deterministic replay compares
+the `d071f5d` baseline with the direct, non-replacing route under identical
+modeled runners. Counts below are simulations, not live runner-allocation
+measurements; job starts list conflict plus freshness jobs. See
+[the detailed traces](https://github.com/PerfectThymeTech/agentic-engineering/blob/v2.0.0/specs/202-scope-conflict-scans/research.md#t010-direct-route-replay).
+
+| Workload | Workflows before → after | Started jobs before → after | Reads before → after | Notices before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed fixture | 8 → 8 | 8+2 → 8+2 (10 → 10) | 52 → 42 | 2 → 2 |
+| Recorded `main` (0/105 s) | 2 → 2 | 2+2 → 2+2 | 21 → 23 | 2 → 2 |
+| Recorded `copilot/*` (0/98/160 s) | 3 → 3 | 3+0 → 3+0 | 9 → 15 | 3 → 3 |
+| Synthetic `main` burst (0/30/60 s) | 3 → 3 | 3+2 → 3+3 | 26 → 35 | 2 → 2 |
+| Synthetic `copilot/*` burst (0/1/2 s) | 3 → 3 | 2+0 → 3+0 | 6 → 13 | 1 → 1 |
+| Synthetic distinct-branch burst (0/16/17 s) | 3 → 3 | 2+0 → 3+0 | 8 → 12 | 2 → 2 |
+
+Thus modeled starts tie on the recorded `main` and `copilot/*` traces, while
+the synthetic `main`, `copilot/*`, and distinct-branch bursts add starts.
+Modeled notice delays are unchanged on the recorded traces (20/20 seconds
+for `main`, 20/20/20 for `copilot/*`); synthetic delays are 20/20 seconds
+for `main`, 18 seconds for `copilot/*`, and 20/24 seconds for distinct
+branches. The recorded `copilot/*` trace skips all three freshness jobs.
+Fewer API reads do not establish fewer starts or lower runner consumption.
+Live run records are not a matched before/after comparison and lack complete
+request counts and notice timestamps; do not claim live savings or that
+SC-005 was met. Pending-run replacement and the runner-allocation target are
+deferred to #220.
+
+**Upgrade or roll back together.** After review and merge, ship the single
+workflow, `tooling/ci/notify.py`, the matching `.github/actionlint.yaml`
+exception, replay tests, and these recovery guides together. Old branches may
+still run an older workflow copy. Let active jobs finish without cancelling
+writers, update active branches, then run full recovery from the default
+branch and confirm both conflict reconciliation and freshness succeed. To
+roll back, revert the same workflow/helper/configuration/tests/guides unit,
+refresh active branches, and repeat full recovery. No separate trial or
+replacement setting is part of #202.
 
 ## Public repositories
 
@@ -1604,22 +1507,16 @@ organization):
     reporting (which `SECURITY.md` links to), and approval for workflow runs
     from all external contributors. Do the web UI steps it prints for anything
     GitHub refused.
-12. **Triage Copilot reviews faster**: merge the draft pull request that runs
-    the [triage sweep](#copilot-code-reviews-and-the-triage-sweep) every
-    15 minutes instead of hourly. Public repositories don't pay for
-    GitHub-hosted Actions minutes; in a private repository that cadence would
-    exceed the 2,000 free minutes.
-13. **Check it works**:
+12. **Check it works**:
     - `CI` passes on the default branch.
     - **SDD triage sweep** runs from the Actions tab.
     - A maintainer-written test issue with `sdd:ready` gets Copilot assigned,
       which proves the new token.
-    - A scheduled sweep run appears within a day.
 
     GitHub disables scheduled workflows in public repositories after 60 days
     without activity; re-enable them on the workflow's page in the Actions
     tab.
-14. **Optional:**
+13. **Optional:**
     - Point `.github/CODEOWNERS` at an organization team.
     - Re-add issue assignees that the transfer cleared.
 
@@ -1711,14 +1608,15 @@ organization):
 The agentic workflows are compiled with gh-aw v1.4.8. The compiled
 `*.lock.yml` files pin every action, including gh-aw's own runtime actions,
 so Dependabot skips them (`exclude-paths` in `.github/dependabot.yml`).
-Dependabot still bumps the `github/gh-aw/actions/setup-cli` pin in
-`ci.yml`; treat that pull request as the signal to upgrade, and complete it
-with the steps below.
+It also ignores the `github/gh-aw/actions/setup-cli` pin in `ci.yml`, which
+must match `GH_AW_VERSION`: change both together with the steps below. To see
+the latest stable release, run
+`gh api repos/github/gh-aw/releases/latest --jq .tag_name`.
 
 1. Read the release notes from the current version up to the target, above
    all the *Breaking Changes* sections. gh-aw publishes most releases as
    prereleases (for example, v1.2.3 through v1.4.6 between the stable
-   v1.2.2 and v1.4.8), and Dependabot proposes them too.
+   v1.2.2 and v1.4.8); stay on stable releases.
 2. Install the version (`gh extension remove gh-aw`, then
    `gh extension install github/gh-aw --pin <tag>`), run
    `gh aw compile --validate`, and commit the regenerated `*.lock.yml` files

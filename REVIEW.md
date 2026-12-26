@@ -29,12 +29,53 @@ Copilot code review, and the spec-conformance reviewer agent.
 
 ## SDD pull requests
 
-- `gates.md` must be truthful. Flag a passed gate that has no matching human
-  answers (in `## Clarifications`, the accepted-risk list, or `approved_by`).
+- `gates.md` must be truthful. Flag a passed gate if any decision that
+  Constitution Principle XI reserves for a person lacks matching human
+  evidence (for example in `## Clarifications`, the accepted-risk list, or
+  the implementation approval recorded with `approved_by`). Logged agent
+  decisions are evidence only for choices the constitution allows an agent
+  to settle; they never substitute for required human evidence.
 - Every checked task in `tasks.md` has matching code or tests in the diff.
 - Choices in `plan.md` (stack, structure, contracts) are followed. If the code
   deviates, the plan must be updated in the same pull request with a reason.
+- Convergence is checked once, before the pull request becomes ready. Fixes
+  made afterwards in review don't make it stale: don't report that.
 - Constitution violations are always blocking.
+
+### Evidence by scope
+
+Compare the issue, `sdd-scope`, plan, ledger and full diff, including
+follow-ups. Check the status summary against what is due at this stage.
+Flag missing evidence or placeholders, not justified omissions. A bug
+label, small diff or green check doesn't establish scope.
+
+Every track needs the expected outcome, justified plan and checks, tasks,
+ledger and all human and quality gates. For repairs, verify the exact
+requirement at the cited revision and at HEAD: an approved spec or a
+versioned contract or manual. Only an approved spec may select
+lightweight; a manual or contract without independent binding proof
+selects at least standard. Check the first task's failed
+reproduction and linked fix against the passing regression in ledger
+history: same test and requirement, checked revisions, expected mismatch
+then success. An unrelated failure doesn't count.
+
+| Scope | Review evidence |
+| --- | --- |
+| Lightweight | Only an internal repair restoring one requirement from a verified approved spec, with unchanged intent and no other impact, may omit research, data model, quickstart, contracts and diagrams. |
+| Standard | Otherwise require substantive research, data model and quickstart. Add every applicable row below. |
+| Interaction | Human visual decision, flow, layout, reading order and accessible use. A diagram and its diagram index entry are required unless the spec's human `Diagram decision:` says `not required`; a missing, duplicate or unknown decision keeps them. Group them in the same task and commit. Don't demand a diagram for nonvisual work. |
+| Interface | Populated contract and caller compatibility, even for a backward-compatible addition. |
+| Data | Model covering integrity and transition. |
+| Changed intent | Revised requirements and acceptance scenarios. |
+| High-risk | Access, security or privacy changes, breaking contracts, destructive writes or irreversible changes require standard evidence plus impact, rollout, success and failure checks and rollback or recovery. |
+
+Never downgrade obligations from a prior approval. If it predates scope
+records, verify the original design and current reassessment and retain
+at least standard evidence. Unknown or conflicting scope retains all
+plausible obligations; refer unresolved intent to a human. Flag any
+material change without renewed human decisions at the affected gates,
+including required constitutional review.
+Check all validator-required companions together in one task and push.
 
 ## Tone
 
@@ -53,6 +94,9 @@ The **SDD review triage** Automation processes every unresolved review thread
 - **Rejected**: the comment is outdated, misreads the code, contradicts the
   references, or is a style preference. This applies to agent reviewers only.
   Triage replies with evidence and resolves the thread.
+- **Follow-up**: after triage's two batches of fixes, a minor finding from an
+  agent reviewer. Triage lists it in the round summary and resolves the
+  thread. Wrong results, security holes, and broken main flows are escalated.
 - **Escalated**: the comment would change requirements, scope, the plan, or
   the constitution; is ambiguous; or a person wrote it and triage disagrees.
   The thread stays open, and the PR gets `sdd:needs-input`. Answer in the

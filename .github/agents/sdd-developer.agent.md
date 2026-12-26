@@ -1,7 +1,7 @@
 ---
 name: sdd-developer
 description: Drives a GitHub issue through Spec-Driven Development with Spec Kit (specify, human-gated clarify and analyze loops, plan, tasks, implement, converge) and keeps the pull request status current. Use for SDD feature issues and for @copilot follow-ups on SDD pull requests.
-model: claude-opus-5.5
+model: claude-opus-5.6
 tools: ["*"]
 ---
 

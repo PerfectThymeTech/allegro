@@ -85,8 +85,8 @@ lock refresh after the revisit date.
 | --- | --- | --- | --- | --- | --- |
 | Python | CPython for `code/tools` | 3.14.10 | 3.15.2 | `cel-python` needs `google-re2`, which publishes no CPython 3.15 wheel (newest wheels are cp314). The applications run 3.15.2. | When `google-re2` ships cp315 wheels. |
 | Node.js | Node in CI and the management build image | 24.22.3 | 26.13.1 | Owner decision for feature 008: Node stays on the 24 line, latest patch (spec FR-004). | Next dependency review. |
-| npm | `minimatch` | 10.2.6 | 11.0.13 | GHSA-g3hv-75wg-m249 is fixed in 11.0.1, but even 11.0.13 lacks `makeRe`, imported by `@react-router/fs-routes` through 8.5.4. No 10.x fix exists. See [security](security.md#approved-mirror-gap-exceptions). | At expiry (2026-12-28) or earlier if a compatible fix appears. |
-| npm | `minimatch` | 10.2.6 | 11.0.13 | GHSA-c859-jr93-m5j4 is fixed in 11.0.8; the same `makeRe` incompatibility applies. See [security](security.md#approved-mirror-gap-exceptions). | At expiry (2026-12-28) or earlier if a compatible fix appears. |
+| npm | `minimatch` | 10.2.6 | 11.0.18 | GHSA-g3hv-75wg-m249 is fixed in 11.0.1, but even 11.0.18 lacks `makeRe`, imported by `@react-router/fs-routes` through 8.5.5. No 10.x fix exists. See [security](security.md#approved-mirror-gap-exceptions). | At expiry (2027-01-01) or earlier if a compatible fix appears. |
+| npm | `minimatch` | 10.2.6 | 11.0.18 | GHSA-c859-jr93-m5j4 is fixed in 11.0.8; the same `makeRe` incompatibility applies. See [security](security.md#approved-mirror-gap-exceptions). | At expiry (2027-01-01) or earlier if a compatible fix appears. |
 | PyPI | `httpx` | 0.28.1 | 0.29.0 | Published 2026-11-26; not yet on the approved mirror. All four projects. | 2026-12-04 |
 | PyPI | `httpx2`, `httpcore2` | 2.16.2 | 2.17.0 | Published 2026-11-30; not yet on the approved mirror. Backend, management, e2e. | 2026-12-08 |
 | PyPI | `openai` | 3.57.0 | 3.60.0 | Published 2026-11-26; not yet on the approved mirror. Backend, e2e. | 2026-12-04 |
@@ -116,3 +116,8 @@ automatic pong responses) for `ws` below 8.23.0. `engine.io-client` 6.6.8, the n
 framework override `ws: 8.23.0` (`PackageJson.OVERRIDES`; `ws` is not a direct dependency). The
 browser bundle uses the native `WebSocket`; `ws` serves only the Node side. Remove the override when
 `engine.io-client` accepts `ws` 8.23.0.
+
+On 2026-12-22 GHSA-67xj-gfww-g738 (Moderate, CPU exhaustion while parsing selectors) was published for
+`postcss-selector-parser` 7 below 7.1.8. `@tailwindcss/typography` 0.5.20 pins 6.0.10, which an earlier
+advisory already made us override to 7.1.6; `rxconfig.py` now sets that override to 7.1.8. Remove it when
+`@tailwindcss/typography` accepts a fixed release.

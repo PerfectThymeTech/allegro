@@ -1440,16 +1440,26 @@ def test_frontend_pins_react_router_past_the_high_advisories() -> None:
     assert Version(direct["react-router"]) >= Version("8.5.1")
 
 
-def test_frontend_lock_resolves_ws_past_the_high_advisory() -> None:
-    # GHSA-37g9-w4hg-h9qr (HIGH) affects ws 8 below 8.23.0; engine.io-client requires ~8.21.0.
+@pytest.mark.parametrize(
+    "package,fixed",
+    [
+        # GHSA-37g9-w4hg-h9qr (HIGH) affects ws 8 below 8.23.0; engine.io-client requires ~8.21.0.
+        ("ws", "8.23.0"),
+        # GHSA-67xj-gfww-g738 (Moderate) affects postcss-selector-parser 7 below 7.1.8.
+        ("postcss-selector-parser", "7.1.8"),
+    ],
+)
+def test_frontend_lock_resolves_overrides_past_the_advisories(package: str, fixed: str) -> None:
     lock = SCRIPTS.parents[1] / "management/reflex.lock"
     persisted = json.loads((lock / "package.json").read_text(encoding="utf-8"))
-    assert Version(persisted["overrides"]["ws"]) >= Version("8.23.0")
+    assert Version(persisted["overrides"][package]) >= Version(fixed)
     packages = json5.loads((lock / "bun.lock").read_text(encoding="utf-8"))["packages"]
     versions = [
-        entry[0].rpartition("@")[2] for entry in packages.values() if entry[0].startswith("ws@")
+        entry[0].rpartition("@")[2]
+        for entry in packages.values()
+        if entry[0].startswith(f"{package}@")
     ]
-    assert versions and all(Version(version) >= Version("8.23.0") for version in versions)
+    assert versions and all(Version(version) >= Version(fixed) for version in versions)
 
 
 def test_secret_rejected_without_value_disclosure(tmp_path: Path) -> None:
@@ -1510,6 +1520,198 @@ def test_only_compiled_workflow_secret_names_and_check_are_exempt(tmp_path: Path
         assert result.returncode == 1, name
         assert digest not in result.stdout + result.stderr
         assert key_id not in result.stdout + result.stderr
+
+
+def scope_evidence(text: str = "Adds an owner's draft to T001-T013 (/draft/v1); no data.") -> str:
+    """A `reassessment` line as `gates.py log` writes it."""
+    record = {
+        "approval": secrets.token_hex(20),
+        "changes": "Compared the plan approved at 8b45fce3 with the branch \u2014 unchanged.",
+        "scope": {
+            "repair": True,
+            "expected": "Count one ID once",
+            "source": {
+                "kind": "spec",
+                "revision": secrets.token_hex(20),
+                "reference": "specs/001-count/spec.md#fr-001",
+                "authority": "Approved count requirement",
+            },
+            "impact": {"data": {"value": "no", "fact": text}},
+        },
+        "snapshot": f"snapshot:{secrets.token_hex(32)}",
+    }
+    return f"- 2026-12-25 \u2014 reassessment {json.dumps(record, separators=(',', ':'))}"
+
+
+def observation_evidence(text: str = "Counted twice", separators: tuple = (", ", ": ")) -> str:
+    record = {
+        "requirement": "specs/001-count/spec.md#FR-001",
+        "test": "code/backend/tests/unit/test_count.py::TestCount.test_once",
+        "revision": secrets.token_hex(20),
+        "expected": "Count one ID once",
+        "actual": text,
+        "result": "fail",
+    }
+    return f"- 2026-12-25 \u2014 reproduction {json.dumps(record, separators=separators)}"
+
+
+def final_evidence(text: str = "python3 -m unittest", key: str = "inputs") -> str:
+    """The shape that tooling/tests/test_gates.py builds and `gates.py log` completes."""
+    snapshot = {
+        "feature": "129-per-user-drafts",
+        **{name: secrets.token_hex(20) for name in ("approval", "head", "base", "tree")},
+        key: {
+            **{name: secrets.token_hex(32) for name in ("spec", "plan", "tasks", "constitution")},
+            **{name: secrets.token_hex(20) for name in ("implementation", "tests", "config")},
+        },
+    }
+    run = "https://github.com/PerfectThymeTech/allegro/actions/runs/12345678901"
+    remote = {"environment": "pr_head", "run": 12345678901, "attempt": 1}
+    record = {
+        "type": "full",
+        "changes": f"Compared FR-001/FR-002 with the final diff, see {run}.",
+        "request": {
+            "operation": "assess",
+            "selection": {
+                "purpose": "final",
+                "snapshot": snapshot,
+                "sources": {"tasks": ["T001"], "tests": ["test:FR-001-keyboard-save"]},
+                "inventory": {"US1/AC1": {"inputs": ["code/app.py"], "checks": ["unit tests"]}},
+            },
+            "current": snapshot,
+            "checked": ["FR-001", "US1/AC1"],
+            "gaps": [],
+            "results": {"unit tests": {**remote, "snapshot": snapshot, "reference": text}},
+        },
+        "approval": secrets.token_hex(20),
+        "snapshot": f"snapshot:{secrets.token_hex(32)}",
+        "pass": 1,
+    }
+    return f"- 2026-12-25 \u2014 final-reassessment {json.dumps(record, separators=(',', ':'))}"
+
+
+@pytest.fixture
+def ledger_scan(tmp_path: Path) -> tuple[Path, Path]:
+    script = tmp_path / "code/tools/scripts/check_secrets.py"
+    script.parent.mkdir(parents=True)
+    shutil.copyfile(SCRIPTS / script.name, script)
+    ledger = tmp_path / "specs/001-count/gates.md"
+    ledger.parent.mkdir(parents=True)
+    return script, ledger
+
+
+def test_gate_evidence_lines_are_exempt_only_in_feature_ledger(
+    ledger_scan: tuple[Path, Path],
+) -> None:
+    script, ledger = ledger_scan
+    lines = (
+        scope_evidence(),
+        observation_evidence(),
+        observation_evidence(separators=(",", ":")).replace("test_once", "test_once[a-1]"),
+        final_evidence(),
+    )
+    ledger.write_text("## History\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    result = invoke(str(script), str(ledger))
+    assert result.returncode == 0, result.stderr
+
+    other = script.parents[2] / "specs/001-count/gates.md"
+    other.parent.mkdir(parents=True)
+    shutil.copyfile(ledger, other)
+    result = invoke(str(script), str(ledger), str(other))
+    assert result.returncode == 1
+    reported = {line.rsplit(":", 2)[0] for line in result.stderr.splitlines()}
+    assert reported == {str(other)}
+
+
+def test_scan_starts_from_another_directory(ledger_scan: tuple[Path, Path], monkeypatch) -> None:
+    script, ledger = ledger_scan
+    monkeypatch.chdir(script.parents[2])
+    name = os.path.relpath(ledger)
+    ledger.write_text(final_evidence() + "\n", encoding="utf-8")
+    result = invoke(str(script), name)
+    assert result.returncode == 0, result.stderr
+
+    ledger.write_text(f'signing_value = "{secrets.token_hex(32)}"\n', encoding="utf-8")
+    result = invoke(str(script), name)
+    assert result.returncode == 1
+    assert result.stderr.startswith(f"{name}:1: ")
+
+
+def test_final_evidence_exclusion_requires_exact_input_keys(monkeypatch) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from check_secrets import FINAL_EVIDENCE_LINE
+
+    keys = ("spec", "plan", "tasks", "constitution", "implementation", "tests", "config")
+
+    def excluded(names: tuple[str, ...], **overrides: int) -> bool:
+        widths = dict.fromkeys(keys[:4], 64) | dict.fromkeys(keys[4:], 40) | overrides
+        digests = ",".join(f'"{name}":"{"0" * widths[name]}"' for name in names)
+        line = f'- 2026-12-25 \u2014 final-reassessment {{"inputs":{{{digests}}}}}'
+        return re.fullmatch(FINAL_EVIDENCE_LINE, line) is not None
+
+    assert excluded(keys[::-1])
+    assert not excluded((*keys[:-1], keys[0]))
+    assert not excluded(keys[:-1])
+    assert not excluded((*keys, keys[0]))
+    assert not excluded(keys, spec=40)
+    assert excluded(keys, config=64)
+
+
+def test_final_evidence_exclusion_requires_snapshot_paths(monkeypatch) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from check_secrets import is_gate_evidence
+
+    ledger = str(SCRIPTS.parents[2] / "specs/001-count/gates.md")
+    line = final_evidence()
+    assert is_gate_evidence(ledger, line)
+
+    prefix, separator, payload = line.partition(" final-reassessment ")
+    record = json.loads(payload)
+    request = record["request"]
+    request["extra"] = {"snapshot": request["current"]}
+    shifted_line = prefix + separator + json.dumps(record, separators=(",", ":"))
+    assert not is_gate_evidence(ledger, shifted_line)
+
+
+def test_secrets_in_or_next_to_gate_evidence_are_reported(ledger_scan: tuple[Path, Path]) -> None:
+    script, ledger = ledger_scan
+    values = []
+
+    def value(kind: str = "digest") -> str:
+        # The scan reports a repeated value only once, so every line gets its own.
+        candidates = {
+            "digest": secrets.token_hex(32),
+            "token": "ghp" + "_" + secrets.token_hex(18),
+            "key_id": "AKIA"
+            + "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(16)),
+        }
+        values.append(candidates[kind])
+        return values[-1]
+
+    lines = []
+    for evidence in (scope_evidence, observation_evidence, final_evidence):
+        body = evidence()[:-1]
+        lines += [
+            evidence(value("key_id")),
+            evidence(f"Used {value('key_id')}."),
+            evidence(f"Used {value('token')}."),
+            evidence(value()),
+            f'{body}}} "{value()}"',
+            f'{body},"signing_value":"{value()}"}}',
+            f'{body},"pass' + f'word":"{value()}"}}',
+            f'{body},"approval":"{value()}"}}',
+            f'signing_value = "{value()}"',
+        ]
+    # Bare digests count only as the inputs of a finished pass, not elsewhere or in other entries.
+    lines.append(final_evidence(key="outputs"))
+    lines.append(final_evidence().replace("final-reassessment", "reassessment"))
+    # Every other line is valid evidence, which must not hide its neighbor.
+    ledger.write_text("".join(f"{line}\n{scope_evidence()}\n" for line in lines), encoding="utf-8")
+    result = invoke(str(script), str(ledger))
+    assert result.returncode == 1
+    reported = {int(line.rsplit(":", 2)[1]) for line in result.stderr.splitlines()}
+    assert reported == set(range(1, 2 * len(lines), 2))
+    assert not any(value in result.stdout + result.stderr for value in values)
 
 
 def test_workflow_has_unprivileged_native_jobs() -> None:
@@ -2390,6 +2592,59 @@ def test_renderer_selects_sandboxed_ci_chrome_and_records_version(
     else:
         assert (selected, version) == ("prepared-chromium", "prepared")
         assert commands == []
+
+
+@pytest.mark.parametrize(
+    ("diagnostic", "reason"),
+    [
+        (
+            "Failed to download bun install script. You can install or update bun manually \n"
+            "from https://bun.com \nClient error '429 Too Many Requests' for url \n'https://x/y'",
+            "http_429",
+        ),
+        (
+            "Failed to download bun install script. You can install or update bun manually \n"
+            "from https://bun.com \n[Errno 111] Connection refused",
+            "no_http_status",
+        ),
+        (
+            "failed with exit code 1\ncurl: (22) The requested URL returned error: 504\n\n"
+            'error: Failed to download bun from \n"https://x/bun-v1.4.4/bun-linux-x64.zip"',
+            "http_504",
+        ),
+        (
+            "curl: (60) SSL certificate problem\nerror: Failed to download bun from \n'https://x'",
+            "no_http_status",
+        ),
+    ],
+)
+def test_bun_download_failure_reports_only_its_http_status(
+    monkeypatch, tmp_path, diagnostic, reason
+):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    from ci import build_failure_category
+
+    log = tmp_path / "build.log"
+    log.write_text("Initializing the web directory.\n" + diagnostic, encoding="utf-8")
+    assert build_failure_category(log) == f"bun_download_failed:{reason}"
+
+
+def test_ci_and_the_management_image_provide_the_same_bun() -> None:
+    root = SCRIPTS.parents[2]
+    dockerfile = (root / "code/management/Dockerfile").read_text(encoding="utf-8")
+    image = re.search(r"^COPY --from=oven/bun:([\d.]+)-alpine@sha256:", dockerfile, re.MULTILINE)
+    assert image and image.start() < dockerfile.index("reflex init")
+    workflow = yaml.load(
+        (root / ".github/workflows/ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+    )
+    for name in ("native", "images"):
+        steps = workflow["jobs"][name]["steps"]
+        bun = next(i for i, s in enumerate(steps) if "/setup-bun@" in s.get("uses", ""))
+        frontend = next(
+            i for i, s in enumerate(steps) if s.get("run", "").endswith("ci.py frontend")
+        )
+        assert bun < frontend
+        assert steps[bun]["with"] == {"bun-version": image[1]}
 
 
 def test_build_failure_category_reads_bounded_log_tail(monkeypatch, tmp_path):
