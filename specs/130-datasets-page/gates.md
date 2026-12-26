@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -103,3 +103,4 @@ on the human's behalf.
 - 2026-12-26 — review round 1: 0 applied, 6 rejected, 0 escalated
 - 2026-12-26 — review round 2: 1 applied, 0 rejected, 0 escalated; FR-001 and FR-008/T001 retain the approved editor choices and tester missing-agent note through an authorized projection; 35 Datasets and Overview state tests passed, management mypy and touched-file Ruff checks passed; browser and aggregate CI were not run locally
 - 2026-12-26 — merged fd6d57d (#377 and #348) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8095952314: the Console v2 page lists and guides keep both Test Lab and Datasets; spec, plan and tasks are unchanged and no gate reopens
+- 2026-12-26 — review round 3: 0 applied, 0 rejected, 3 escalated; no maintainer decisions after the two-batch limit. Open: shared Overview authorization scope, draft recovery after a confirmed conflict and failed refresh, and attribution of identical concurrent saves. No product changes.
