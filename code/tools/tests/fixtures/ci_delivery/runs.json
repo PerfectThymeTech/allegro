@@ -1,0 +1,39 @@
+{
+  "total_count": 5,
+  "workflow_runs": [
+    {
+      "id": 105, "workflow_id": 10, "name": "Foundation CI", "path": ".github/workflows/ci.yml",
+      "event": "pull_request", "run_attempt": 1, "status": "completed", "conclusion": "cancelled",
+      "created_at": "2026-12-16T13:00:00Z", "updated_at": "2026-12-16T13:00:04Z",
+      "head_sha": "5555555555555555555555555555555555555555",
+      "pull_requests": [{"number": 8, "head": {"sha": "5555555555555555555555555555555555555555"}, "base": {"sha": "1111111111111111111111111111111111111111"}}]
+    },
+    {
+      "id": 104, "workflow_id": 10, "name": "Foundation CI", "path": ".github/workflows/ci.yml",
+      "event": "pull_request", "run_attempt": 1, "status": "completed", "conclusion": "success",
+      "created_at": "2026-12-16T12:10:00Z", "updated_at": "2026-12-16T12:12:00Z",
+      "head_sha": "3333333333333333333333333333333333333333",
+      "pull_requests": [{"number": 7, "head": {"sha": "3333333333333333333333333333333333333333"}, "base": {"sha": "1111111111111111111111111111111111111111"}}]
+    },
+    {
+      "id": 103, "workflow_id": 10, "name": "Foundation CI", "path": ".github/workflows/ci.yml",
+      "event": "pull_request", "run_attempt": 1, "status": "completed", "conclusion": "success",
+      "created_at": "2026-12-16T12:00:00Z", "updated_at": "2026-12-16T12:02:00Z",
+      "head_sha": "3333333333333333333333333333333333333333",
+      "pull_requests": [{"number": 7, "head": {"sha": "3333333333333333333333333333333333333333"}, "base": {"sha": "1111111111111111111111111111111111111111"}}]
+    },
+    {
+      "id": 102, "workflow_id": 10, "name": "Foundation CI", "path": ".github/workflows/ci.yml",
+      "event": "push", "run_attempt": 1, "status": "completed", "conclusion": "success",
+      "created_at": "2026-12-16T10:00:00Z", "updated_at": "2026-12-16T10:02:00Z",
+      "head_branch": "main", "head_sha": "1111111111111111111111111111111111111111", "pull_requests": []
+    },
+    {
+      "id": 101, "workflow_id": 10, "name": "Foundation CI", "path": ".github/workflows/ci.yml",
+      "event": "merge_group", "run_attempt": 2, "status": "completed", "conclusion": "failure",
+      "created_at": "2026-12-15T22:38:30Z", "updated_at": "2026-12-15T23:25:00Z",
+      "head_branch": "gh-readonly-queue/main/pr-6-1111111111111111111111111111111111111111",
+      "head_sha": "2222222222222222222222222222222222222222", "pull_requests": []
+    }
+  ]
+}
