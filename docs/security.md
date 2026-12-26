@@ -515,9 +515,22 @@ revokes access immediately without deleting work. Draft revocation is local to
 the environment whose authority denied the owner: it ends the owner's current
 sessions and sockets there, and a later regrant requires a fresh session, but
 it leaves the owner's sessions for other environments intact. Sign-out and
-actor-wide revocation stay global. Testers, peers and runtime
-cannot read draft content. Overlap checks return only intersections with the
-owner's changed targets, never peer identities, values or counts.
+actor-wide revocation stay global.
+
+Every editor of the host can read every open draft in its environment and
+tenant, including unpublished prompts, and sees the author's sign-in name
+([decision](../specs/154-release-draft-review/spec.md#replaced-rules)). Testers,
+the runtime and anyone without an editor session cannot. The name is stored
+with the draft and deleted with it; it never enters receipts, audit records or
+logs. Overlap checks return only intersections with the draft's changed
+targets, never who else changed them.
+
+The main threat is that reading turns into changing. The
+[read endpoints](management-frontend.md#draft-review) accept only `GET`, use a
+reader without a write method, and return no version, account ID or owner
+value. Every change still derives the draft from the caller's own session, so a
+colleague's draft ID gives no way to change it. After reading the store, the
+server checks the session and the draft's expiry again before it answers.
 
 Treat working copies, differences and overlap keys as sensitive. Retain the
 draft only until publication, discard, reversion of the last change or its

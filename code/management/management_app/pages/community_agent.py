@@ -282,7 +282,10 @@ def publish_actions(*, personal: bool = False) -> tuple[rx.Component, rx.Compone
                 ),
             ),
         ),
-        rx.button("Save draft", on_click=Editor.save, disabled=Editor.busy | ~Editor.dirty)
+        rx.fragment(
+            rx.text("Other editors can read your saved draft.", size="2", color=var("fg-muted")),
+            rx.button("Save draft", on_click=Editor.save, disabled=Editor.busy | ~Editor.dirty),
+        )
         if personal
         else rx.alert_dialog.root(
             rx.alert_dialog.trigger(

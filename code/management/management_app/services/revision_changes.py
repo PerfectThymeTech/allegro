@@ -8,7 +8,7 @@ stores one. Everything here is pure; callers decide who may see the result and m
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from difflib import SequenceMatcher
 from typing import Any, Final
 
@@ -70,8 +70,12 @@ def _title(number: int, agents: Iterable[Document], stamps: Document) -> str:
 
 
 def compare(before: Document, after: Document) -> list[Document]:
+    return [change for _key, changes in compare_items(before, after) for change in changes]
+
+
+def compare_items(before: Document, after: Document) -> Iterator[tuple[str, list[Document]]]:
+    """Yield each object or setting that differs, by the item key of a draft, with its changes."""
     old_names, new_names = _names(before), _names(after)
-    changes = []
     for kind, section, identifier in SECTIONS:
         defaults = DEFAULTS.get(section, {})
         old = {item[identifier]: defaults | item for item in before.get(section) or []}
@@ -80,22 +84,29 @@ def compare(before: Document, after: Document) -> list[Document]:
             if key not in new:
                 title = _object_title(old[key], old_names)
                 lines = _object_lines(old[key], identifier, old_names)
-                changes.append(_change(kind, title, "Removed", lines, []))
+                changes = [_change(kind, title, "Removed", lines, [])]
             elif key not in old:
                 title = _object_title(new[key], new_names)
                 lines = _object_lines(new[key], identifier, new_names)
-                changes.append(_change(kind, title, "Added", [], lines))
+                changes = [_change(kind, title, "Added", [], lines)]
             else:
                 title = _object_title(new[key], new_names)
-                changes += _fields(kind, title, old[key], new[key], old_names, new_names)
-    return changes + _fields(
-        "Channel",
-        "",
-        before.get("conversationSettings") or {},
-        after.get("conversationSettings") or {},
-        old_names,
-        new_names,
-    )
+                changes = _fields(kind, title, old[key], new[key], old_names, new_names)
+            if changes:
+                yield f"{kind}:{section}:{key}", changes
+    section = "conversationSettings"
+    was, now = before.get(section) or {}, after.get(section) or {}
+    for key in now | was:
+        changes = _fields(
+            "Channel",
+            "",
+            {key: was[key]} if key in was else {},
+            {key: now[key]} if key in now else {},
+            old_names,
+            new_names,
+        )
+        if changes:
+            yield f"Channel:{section}:{key}", changes
 
 
 def _fields(

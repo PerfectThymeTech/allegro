@@ -186,6 +186,60 @@ platform rules before **Publish draft**. Check the announced revision and
 audit status. Cancel or press Escape to leave without applying choices; focus
 returns to the trigger or the result when the controls disappear.
 
+### Draft review
+
+The same disposable host serves two read-only endpoints for the Releases page. No
+deployed composition mounts them. The
+[contract](../specs/154-release-draft-review/contracts/draft-review.md) has the full answers.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /draft/v1/drafts` | One row for each open draft of the host: your own first, then other editors', newest first |
+| `GET /draft/v1/drafts/{id}` | One draft: its changed items compared with live now, whether live moved on, overlaps, and its newest history entries (20 by default; `?history=N` requests 20–1000) |
+
+Each changed item is one change, even if several of its fields differ; a line
+names each field. If live moved on, the preview preserves fields changed only in
+live and shows the draft's value where both changed the same field. A draft that
+isn't open answers only `published`, `discarded` or `gone`. Reading never writes,
+so an expired draft is left for its author's next request or for storage expiry
+to remove. Neither answer contains a version:
+only `GET /draft/v1` gives an author what they need to change their own draft.
+
+On **Releases**, **My draft** sits above the revisions, followed by other editors'
+drafts, and the live revision stays selected until you choose a draft. The **Drafts**
+section says **Loading drafts** while it reads and **No drafts** if none are saved. A colleague's
+draft names its author and is read-only: the page offers no action for it and the
+server accepts none. The draft's card replaces the revision card and shows:
+
+- Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
+  result for the middle three and says so. Publishing stays in **Review and publish**.
+- The changes, the lines of the selected change, and what was done to the draft and when.
+  **Show more** reloads the newest entries, expanding the list by 20 up to 1000.
+  An item that another draft also changes says so in its row, without a name.
+- A notice when live moved on, or when the check for other drafts failed.
+  When these notices change after **Refresh**, screen readers announce them.
+
+Discarding asks for confirmation and uses the version that was read before the
+changes on screen. If the draft or live changed since then, nothing is discarded
+and the card shows the draft as it is now. Save or reload unsaved edits on the
+editing pages first. After you discard the whole draft or its last change, the live
+revision is selected and its card says that the draft was discarded. When the draft
+was published or discarded elsewhere, the card says which and offers the live
+revision. **Refresh** reads the draft again; the page doesn't poll. If drafts can't
+be read, including when a draft or history scan exceeds its limit, retry the
+failed read. The revision list still works.
+
+An earlier revision's card has **Load into my draft**. It puts that revision's content
+into your draft and opens the draft; live stays unchanged. If publishing refreshes the
+list while an earlier revision stays open, you can still load it from its card.
+If you have a draft, the page
+asks before replacing it, with the version read before the question, so a draft or live
+revision that changes meanwhile is never overwritten. When nothing was loaded, the
+revision's card says why.
+
+`releases_content(personal=True)` adds all of this, and only `draft_page()` in
+`state/drafts.py` sets it. Other hosts render the page without drafts.
+
 ## Components
 
 Import display factories from `management_app.components`. The page owns the data, permissions,

@@ -718,7 +718,8 @@ def channels_content(*, personal: bool = False) -> rx.Component:
             "Channels",
             subtitle="How Allegro sounds and writes. "
             + (
-                "Save settings to your personal draft. Live stays unchanged."
+                "Save settings to your personal draft. Other editors can read it. "
+                "Live stays unchanged."
                 if personal
                 else "Published changes apply to new conversations; running ones keep their values."
             ),

@@ -272,6 +272,43 @@ def test_editor_pages_gain_no_empty_child_without_personal_drafts():
         assert "{'contents': 'null'}" not in str(content().render())
 
 
+def test_save_draft_says_that_other_editors_can_read_it():
+    from management_app.pages.channels import channels_content
+    from management_app.pages.community_agent import community_agent_content
+    from management_app.pages.settings import settings_content
+    from management_app.pages.studio import studio_content
+
+    for content in (community_agent_content, studio_content, settings_content, channels_content):
+        assert "Other editors can read" in str(content(personal=True).render())
+        assert "Other editors can read" not in str(content().render())
+
+
+def test_releases_shows_drafts_only_with_personal_drafts():
+    from management_app.pages.releases import releases_content
+    from management_app.state.drafts import draft_page
+
+    today = str(releases_content().render())
+    assert "draft" not in today.lower()
+    review = str(draft_page(releases_content)().render())
+    assert "Draft details" in review and "Drafts" in review
+
+
+def test_open_draft_announces_warning_updates_in_one_status_region():
+    from management_app.components.draft_card import draft_card
+    from management_app.state.draft_review import DraftReviewState
+
+    (card,) = draft_card().render()["children"]
+    _, body = card["children"]
+    _, _, content = body["children"]
+    (condition,) = content["children"][-1]["children"]
+    open_draft = condition["true_value"]
+    region = open_draft["children"][0]
+    assert 'role:"status"' in region["props"]
+    moved, overlap = region["children"]
+    assert str(DraftReviewState.moved) in str(moved["children"][0]["true_value"])
+    assert str(DraftReviewState.overlap) in str(overlap["children"][0]["true_value"])
+
+
 def test_unknown_page_is_refused():
     import reflex as rx
 

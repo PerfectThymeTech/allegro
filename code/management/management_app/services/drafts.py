@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from management_app.adapters.audit_repository import AuditIdentityConflict, DraftAuditRepository
 from management_app.adapters.configuration_repository import Document, graph_document
 from management_app.adapters.draft_repository import DraftConflict, DraftRepository, DraftView
+from management_app.models.configuration import ConfigurationGraph
 from management_app.observability import draft_alert
 from management_app.security import DraftAccess, DraftScope
 from management_app.services.configuration_publication import ConfigurationRejected
@@ -212,6 +213,23 @@ class DraftService:
             result["liveEtag"] = etag
         return result, pending
 
+    async def _revision(self, identifier: str, live: Document) -> Document:
+        """An earlier revision's content, once it passes today's checks and differs from live."""
+        revision = await self.repository.writer.read_revision(identifier)
+        if revision is None:
+            raise ValueError("unknown_revision")
+        validator = self.repository.writer.validator
+        graph = graph_document(revision)
+        issues = validator.validate(graph, previous_revision=live)
+        if issues:
+            raise ConfigurationRejected(issues)
+        graph = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
+        if not compare(live, graph, actor="", now=datetime.now(UTC)):
+            raise ConfigurationRejected(
+                [validator.detector.issue("revision", "revision_matches_live", "revision")]
+            )
+        return graph
+
     async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
         if command is None:
             # Deliver committed receipts before load() can clean up an expired draft.
@@ -227,7 +245,7 @@ class DraftService:
             if command["liveEtag"] != view.live[1]:
                 raise DraftConflict
             view = replace(view, version=command["version"])
-            action: Literal["draft.save", "draft.discard", "draft.update"]
+            action: Literal["draft.save", "draft.discard", "draft.update", "draft.load"]
             if command["action"] == "save":
                 action = "draft.save"
                 graph = section(view, command)
@@ -249,6 +267,18 @@ class DraftService:
             ):
                 action = "draft.discard"
                 graph = restore(view, command["target"])
+            elif (
+                command["action"] == "load"
+                and command.keys() == COMMON | {"revision", "replace"}
+                and isinstance(command["revision"], str)
+                and isinstance(command["replace"], bool)
+            ):
+                action = "draft.load"
+                if command["replace"] != (view.created is not None):
+                    raise DraftConflict
+                graph = await self._revision(command["revision"], view.live[0])
+                # The whole revision replaces the draft, so every change dates from now.
+                view = replace(view, base=view.live[0], base_etag=view.live[1], stamps={})
             else:
                 raise ValueError("invalid_command")
             issues = self.repository.writer.validator.validate(graph, previous_revision=view.base)

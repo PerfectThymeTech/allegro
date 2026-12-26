@@ -39,6 +39,7 @@ from management_app.adapters.configuration_repository import (
     SyntheticBinding,
     SyntheticPartition,
 )
+from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
@@ -56,6 +57,7 @@ from management_app.adapters.test_session_client import TestSessionClient, Workl
 from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
+from management_app.api.draft_review import create_router as draft_review_router
 from management_app.api.drafts import create_router as draft_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
@@ -85,6 +87,7 @@ from management_app.services.bootstrap import bootstrap
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
@@ -191,6 +194,7 @@ def compose_synthetic_drafts(
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
     api.include_router(draft_router(DraftService(access, repository, audit)))
+    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository))))
     return SyntheticDrafts(DraftEventGuard(access=access), recovery)
 
 

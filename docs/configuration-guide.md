@@ -639,7 +639,9 @@ reads: nothing on the page publishes, restores or changes a revision.
 - **Compare revisions** shows the changes between any two revisions in the list, from **From** to
   **To**. **Close** returns to the selected revision.
 
-To go back to earlier values, enter them in the draft and publish a new revision.
+To go back to earlier values, enter them in the draft and publish a new revision. Only the
+disposable host can [load an earlier revision](#personal-drafts-in-the-disposable-host) into a
+draft for you.
 
 ## Personal drafts in the disposable host
 
@@ -650,19 +652,42 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
 1. In Agent Studio or Channels, choose **Save draft**. The first accepted save
    pins the live base. Later saves replace only the edited section. Sign in as
    the same editor in the same environment to resume from either page while
-   the fixture exists. Unsaved typing does not follow you.
+   the fixture exists. Unsaved typing does not follow you. Every editor of the
+   environment can read your saved draft, including its prompts, but only you
+   can change, discard, replace or publish it. Your sign-in name is stored with
+   the draft, shown to those editors and deleted with the draft.
 2. Check the changed items. Editing a target again updates its entry; saving
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing
-   live. Cancel to keep it. If a dependency prevents discard, correct the
-   dependent edit first.
+   live. Cancel to keep it. If validation prevents a discard on **Releases**,
+   the draft card names the affected paths and rules. Correct the dependent
+   edits before trying again.
 3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
    If another tab saved first, reload the saved version and reapply only the
    edits still needed. Do not retry an old confirmation.
+4. To read the whole draft against live, open **Releases** and select **My
+   draft** above the revisions. Select a change to see its lines. **Discard
+   this change** and **Discard whole draft** ask first and never change live.
+   After the whole draft is gone, the live revision is selected. An item that
+   another editor's draft also changes says so.
+   Other editors' drafts follow yours, read-only and with their author.
+   See [Draft review](management-frontend.md#draft-review).
+5. To go back to an earlier revision, select it on **Releases** and choose
+   **Load into my draft**. If you already have a draft, confirm that it is
+   replaced: it can't be brought back. Then review and publish the draft as
+   usual. Loading never changes live. A revision that doesn't pass today's
+   validation isn't loaded; the page says why and your draft stays as it is.
 
 ```mermaid
 flowchart TD
     Save[Save one section] --> Review[Review the combined draft]
+    Load[Load an earlier revision] --> Exists{Draft exists?}
+    Exists -->|No| Valid{Passes today's validation?}
+    Exists -->|Yes| Replace{Replace it?}
+    Replace -->|Confirm| Valid
+    Replace -->|Cancel| Kept[Nothing changes]
+    Valid -->|Yes| Review
+    Valid -->|No| Kept
     Review --> Stale{Live base changed?}
     Stale -->|Yes| Update[Choose mine or live for conflicts and update]
     Update -->|Changes remain| Review

@@ -62,7 +62,7 @@ class DraftReceipt(ConfigurationModel):
     operation_id: Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{32}$")]
     actor_ref: Guid
     expected_version: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
-    action: Literal["draft.save", "draft.discard", "draft.update", "draft.publish"]
+    action: Literal["draft.save", "draft.discard", "draft.update", "draft.load", "draft.publish"]
     timestamp: datetime
     outcome: Literal["success", "denied", "error"]
     correlation_id: Guid

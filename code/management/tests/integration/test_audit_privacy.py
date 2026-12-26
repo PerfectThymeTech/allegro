@@ -125,7 +125,9 @@ def draft_receipt(draft_environments):
     )
 
 
-@pytest.mark.parametrize("action", ["draft.save", "draft.discard", "draft.update", "draft.publish"])
+@pytest.mark.parametrize(
+    "action", ["draft.save", "draft.discard", "draft.update", "draft.load", "draft.publish"]
+)
 def test_draft_audit_replays_only_identical_metadata_until_original_deadline(
     draft_receipt, draft_environments, action
 ):
