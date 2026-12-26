@@ -1,77 +1,80 @@
 ---
 feature: 346-test-lab-page
 gate: analyze
-round: 3
-status: answered
-presentation_id: P346-2
+round: 4
+status: open
 ---
 
-# Open questions: analyze round 3
+# Implementation approval: #346
 
-Presentation **P346-2**. Answer on the pull request, for example:
-`@copilot P346-2 Q4: A`. `Q4: yes` accepts the recommendation.
+Two separate decisions. Answer both in one pull request comment, for example:
+`@copilot Q7: approve, Q8: A`. Implementation needs Q7 approved **and** the two
+reviews either deferred (Q8 A) or finished (Q8 B).
 
-Implementation approval is not asked here. It follows once Q4 is settled,
-together with a separate question on whether the two independent reviews of the
-product page may be deferred to #299.
+## Q7: Implementation approval
 
-### Analysis scan
+**Question:** Do you approve the spec, plan, and tasks for implementation, as
+they are at a6658be4? Approving also confirms these agent decisions: Q5: the
+visual check lists the parts that later issues add as expected differences from
+the images (they are out of scope here); Q6: the full project check must pass
+after every task (the test command alone skips types, lint and tool tests).
+Separate question Q8: does @marvinbuss himself defer the two independent reviews
+of the product page to #299? Approving Q7 does not answer Q8. Answer both, for
+example "Q7: approve, Q8: A".
 
-```json
-{"revision": "0c80ee6a", "pass": 3, "finding_ids": ["F1"]}
-```
-
-## Ready
-
-## Q4: Who may ask if recording is available
-
-**Question:** Should the server keep answering any tester who asks whether
-recording is available, even a tester who may not open Test Lab? (F1, HIGH;
-FR-002, FR-003)
-
-Why it matters: Two approved rules disagree. #132 asks for the page's roles on
-every data call, and #346 asks for the same roles as today. Today the server
-checks only the tester role for this answer. #132's test passes only because
-the test setup added the stricter check itself.
-
-**Recommended:** Option A: #346 asks for today's rules, and the answer is one
-yes or no. It gives no page, test session or content, and nobody gains access.
+Why it matters: implementation starts automatically once Q7 is approved and Q8
+is A. No product code has changed yet.
 
 | Option | Description |
 | --- | --- |
-| A | Keep today's rule. The spec names this exception to #132, and the test checks what the product really does |
-| B | Require the page's roles for this answer too. This changes a server rule that today's console shares, so the spec, plan and tasks grow |
-| Short | Your own resolution (10 words or fewer) |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-Depends on: none. Covers:
-[FR-002 and FR-003](spec.md#functional-requirements),
-[#132 FR-001](../132-test-lab-conversation/spec.md#functional-requirements), and
-F1 (HIGH) in the [plan](https://github.com/PerfectThymeTech/allegro/blob/0c80ee6a/specs/346-test-lab-page/plan.md#open-point-is-recording-available).
-Scope, premises and consequences: only this yes or no answer, in both consoles.
-It matters only while the tester-only policy is off, for a tester without the
-editor role. The page, permits and test sessions check the full roles with
-either option. The management app's
-[endpoint guide](../../docs/conversation-endpoints.md#test-recordings-v1)
-already says that testers get this answer.
+What you approve: the [spec, plan and tasks at a6658be4](https://github.com/PerfectThymeTech/allegro/tree/a6658be4/specs/346-test-lab-page).
+Four tasks move the tested page into the product, show it only in Console v2,
+add the missing tests for who gets which page, and correct the docs. Analyze
+pass 4 found nothing open.
 
-## Blocked
+### Q8: Review deferral
 
-None.
+**Decision:** Do you, @marvinbuss, defer the two independent reviews of the
+product page to [#299](https://github.com/PerfectThymeTech/allegro/issues/299)?
 
-## Settled
+**What the reviews look at:** The privacy and security review checks who can
+read the conversation that stays on screen after End, when it disappears, and
+that microphone and recording consent hold and nothing new is stored or logged.
+The page owner review checks the roles at every entry point, and that late
+events, failed cleanup and starting a new session are handled safely.
 
-The agent settled these two under the shared policy. The approval question will
-list them, and you can overturn either one.
+**What you accept by postponing them:** The page is merged and ships in the
+package, switched off everywhere, before either reviewer has checked it.
+Anything they find must be fixed before v2 is first switched on (#297) or any
+affected live work, whichever comes first, and may mean rework.
 
-- Q5: The visual check names the parts that later issues add as expected
-  differences from the images. Covers: F2 (LOW), pass 1.
-- Q6: `ci.py check` must pass after every task, because `ci.py test` runs no
-  types, lint or tools tests. Covers: F3 (MEDIUM), pass 2.
+| Option | Description |
+| --- | --- |
+| A | Defer both reviews to #299 for the product page |
+| B | Finish both reviews first; implementation waits for them |
 
-Q1 to Q3 were answered in [P346-1](spec.md#clarifications).
+There is no recommendation on purpose. Constitution X leaves this choice to a
+person, and the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+doesn't list review deferrals. The earlier deferral covers only the #132 test
+fixture.
 
-## Record
+Good to know:
 
-```json
-{"presentation": {"gate": "analyze", "revision": "0c80ee6a", "presentation_id": "P346-2", "ready_ids": ["Q4"], "prior_ids": ["P346-1"]}}
-```
+- Why the page stays off, and how to undo it:
+  [plan, Constitution Check](plan.md#constitution-check). T004 proves it before
+  merge.
+- Pull request reviews are never deferred.
+- [#299 also asks](https://github.com/PerfectThymeTech/allegro/issues/299#issuecomment-7907602708)
+  for a stricter rule on who may ask if recording is available, in its own
+  change before activation. Q4 kept today's rule for this issue only, so that
+  request stays open. Q4 did not mention it when it was asked.
+
+## Earlier decisions
+
+[Q1 to Q4](spec.md#clarifications) are answered. Q5 and Q6 are agent decisions,
+listed in Q7. The Q4 question is kept
+[as it was asked](https://github.com/PerfectThymeTech/allegro/blob/f9831d26/specs/346-test-lab-page/questions.md).

@@ -1,13 +1,13 @@
 ---
 feature: 346-test-lab-page
 issue: 346
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,5 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan after Q4 found no remaining questions
 - 2026-12-26 — plan updated: Q4 settled, #299 recording check and threats named
 - 2026-12-26 — tasks rechecked against the updated spec and plan; T001 to T004 unchanged
+- 2026-12-26 — analyze passed after 4 pass(es) at a6658be4; waiting for approval
+- 2026-12-26 — approval (Q7) and the separate review deferral to #299 (Q8) asked in round 4; nothing is deferred for the product page yet
