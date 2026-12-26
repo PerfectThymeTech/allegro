@@ -100,3 +100,5 @@ on the human's behalf.
 - 2026-12-26 — T012 inactivity: the environment files under code/infra/environments select no v2 shell
 - 2026-12-26 — T012 management tests: not reached by the failed test command; a separate run was stopped unfinished after about ten minutes at the time limit and gives no result
 - 2026-12-26 — paused after the first T012 run: session time budget; next session runs the full test command first and alone, it needs more than 14 minutes for the backend and then the management tests
+- 2026-12-26 — resumed: T012 management tests, then the converge pass
+- 2026-12-26 — scope comparison on resume: issue text and acceptance criteria unchanged; spec, plan, contracts, data model, research and constitution equal the design approved at 97bfc083; tasks.md differs in ticks only; main has nothing new and 371 is still open. No escalation
