@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -75,3 +75,4 @@ on the human's behalf.
 - 2026-12-26 — merge integration with #290 (personal drafts), no design change: the v2 page offers the same Save draft, publish and saved-changes behavior as the legacy page when drafts are on, and is unchanged when they are off. #290's top bar scrolled 2 px sideways with an open draft (Radix gives ghost buttons a -6 px margin, the bar had 4 px padding), so the Project decided that this pull request carries the padding fix in components/draft_review.py and its assertion in tests/browser/test_drafts.py
 - 2026-12-26 — review batch 2: the publish confirmation focuses Cancel, returns focus to Publish settings on Escape and Cancel, and publishes by keyboard; a browser test covers the order of the instruction layers in Voice and their absence in another section (both decided by Copilot under the standing instruction, https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). The re-entry browser test from review round 1 ran and passes. 29 settings-state and channels browser tests pass on this head; draft, settings page and frame tests passed on the merge before review round 2
 - 2026-12-26 — merge of main with #236 and #319 (Agent Studio): the one conflict, the page headings in tests/browser/test_frame.py, keeps both new pages; no design change. The shell test from #290 now uses the new idle timeout slider. tests/browser/test_drafts.py now also proves that Save draft on Channels leaves the live settings unchanged and that Review and publish applies them
+- 2026-12-26 — review round 3: 0 applied, 4 rejected, 0 escalated; recorded maintainer decisions on PR #320. Existing keyboard focus, Voice explainer, and personal draft changes were inspected at e0d8868d2483; browser tests were not rerun. The decision not to reopen the gates does not waive Principle XI or clear the constitutional merge blocker.
