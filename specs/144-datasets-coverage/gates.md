@@ -1,8 +1,8 @@
 ---
 feature: 144-datasets-coverage
 issue: 144
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-26 — specified from issue #144; no earlier feature directory or approved design
+- 2026-12-26 — clarify round 1: 5 question(s) posted
