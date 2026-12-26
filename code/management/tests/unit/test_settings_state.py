@@ -147,14 +147,14 @@ def test_quiet_handover_switch_is_on_by_default_and_stores_only_a_choice() -> No
     assert with_quiet({}, True) == {"quietHandover": True}
 
 
-def test_voice_cards_show_only_known_details_and_mark_the_default() -> None:
+def test_voice_cards_show_only_known_details_and_mark_the_default_and_the_samples() -> None:
     from management_app.state.settings import voice_cards
 
-    cards = voice_cards(VOICES, "marin")
-    assert [(card["id"], card["details"], card["default"]) for card in cards] == [
-        ("marin", "", True),
-        ("quartz", "Australian, Feminine", False),
-        ("nuri", "Feminine", False),
+    cards = voice_cards(VOICES, "marin", {"quartz", "retired"})
+    assert [(card["id"], card["details"], card["default"], card["sample"]) for card in cards] == [
+        ("marin", "", True, False),
+        ("quartz", "Australian, Feminine", False, True),
+        ("nuri", "Feminine", False, False),
     ]
 
 
@@ -258,6 +258,60 @@ def test_only_v2_channels_route_entry_resets_the_section_and_keeps_the_draft(mon
         assert state.max_tokens == "512" and state.dirty
 
     asyncio.run(scenario())
+
+
+def test_only_v2_channels_looks_for_voice_samples(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {})
+    lookups = []
+    monkeypatch.setattr(
+        "management_app.state.settings.clips", lambda: lookups.append("clips") or {"quartz": None}
+    )
+
+    async def lookups_after_each_load(registry, route) -> list[int]:
+        """Entry, Retry and the Reload button, on the state of one console."""
+        entry = next(page.bind(registry)[1] for page in registry.pages if page.route == route)
+        state, counts = SettingsState(_reflex_internal_init=True), []
+        lookups.clear()
+        for event in (entry, SettingsState.load, SettingsState.reload):
+            await drain(event.fn(state))
+            assert not state.error
+            shown = [card["id"] for card in state.voices if card["sample"]]
+            assert shown == (["quartz"] if registry is V2 else [])
+            counts.append(len(lookups))
+        return counts
+
+    assert asyncio.run(lookups_after_each_load(LEGACY, "/settings")) == [0, 0, 0]
+    assert asyncio.run(lookups_after_each_load(V2, "/channels")) == [1, 2, 3]
+
+
+def test_channels_stays_editable_when_the_sample_folder_cannot_be_listed(
+    monkeypatch, tmp_path
+) -> None:
+    from management_app.api.voice_samples import clips
+
+    mock_settings_load(monkeypatch, {})
+    folder = tmp_path / "voice_samples"
+
+    monkeypatch.setattr("management_app.state.settings.clips", lambda: clips(folder))
+    state = SettingsState(_reflex_internal_init=True)
+    channels_entry = next(page.bind(V2)[1] for page in V2.pages if page.route == "/channels")
+
+    folder.mkdir()
+    clip = folder / "quartz.wav"
+    clip.touch()
+    asyncio.run(drain(channels_entry.fn(state)))
+    assert [card["id"] for card in state.voices if card["sample"]] == ["quartz"]
+
+    clip.unlink()
+    folder.rmdir()
+    # A file in place of the directory causes a scan error regardless of permissions.
+    folder.touch()
+    asyncio.run(drain(channels_entry.fn(state)))
+    assert not state.error and not state.read_only
+    assert [card["id"] for card in state.voices] == [voice["id"] for voice in VOICES]
+    assert not any(card["sample"] for card in state.voices)
+    SettingsState.set_voice.fn(state, "quartz")
+    assert state.voice == "quartz" and state.dirty
 
 
 @pytest.mark.parametrize(
