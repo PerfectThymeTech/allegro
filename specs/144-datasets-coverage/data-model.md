@@ -42,6 +42,9 @@ versions. Otherwise the read counts as failed.
 | Error | The read failed or took too long | What failed, and **Retry** |
 | Ready | At least one row | Number of gaps, grid, sentence |
 
+There is no card while the list of datasets is loading, after it failed, or when it is empty. The
+page's own message is enough, and the card never claims that there are no cases.
+
 A newer read, a new page load or a lost role discards the answer of an older read. A read is
 skipped if the shown numbers already belong to the listed versions.
 

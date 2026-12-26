@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,5 @@ as a person's answer or approval.
 - 2026-12-26 — agent decision Q11 (F4, LOW): keep using the known names while the card reloads — otherwise a second spelling could be saved right after a change
 - 2026-12-26 — correction before pass 1 was recorded: T001 also names the CaseScenarios fields; they have no constraints in data-model.md, so this is a reference only
 - 2026-12-26 — tasks checked against the changed plan and updated with it
+- 2026-12-26 — analyze pass 2 on 15e314e: F1 to F4 are fixed; F5 (LOW, the card had no state for a failed dataset list and would say that there are no cases); every requirement has a task, no size limit exceeded
+- 2026-12-26 — agent decision Q12 (F5, LOW): show no card when the dataset list fails — the page's own message is enough, as in the spec's edge case for a missing list
