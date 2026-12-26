@@ -57,7 +57,9 @@ Checked before and after the design; no violations.
 - **X, XI, XIII, XIV**: human approval comes before any test or code. The change
   stays in this feature. Separate agents review it, and a person merges it.
 - **XVI**: one small change in one function, with no new abstraction.
-- Not affected: I, II, IV, VI, VII, VIII, XV, XVII, XVIII.
+- **XVII**: the keyboard journey is restored; keys, focus order, names and
+  contrast stay the same, and the existing accessibility tests still apply.
+- Not affected: I, II, IV, VI, VII, VIII, XV, XVIII.
 
 ## Project Structure
 
