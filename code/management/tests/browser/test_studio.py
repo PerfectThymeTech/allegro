@@ -79,8 +79,10 @@ def studio_host(editor_host_factory):
 
 def open_studio(browser: Browser, host: dict) -> tuple[BrowserContext, Page]:
     context, page = signed_in(browser, host, user=EDITOR, target="/studio")
-    page.set_viewport_size({"width": 1440, "height": 900})
     expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    fitted = moved_from(page, UNPLACED)
+    page.set_viewport_size({"width": 1440, "height": 900})
+    moved_from(page, fitted)
     return context, page
 
 
@@ -569,6 +571,7 @@ def sent_events(page: Page) -> list[str]:
     page.on("request", lambda request: sent.append(request.url))
     page.reload(wait_until="networkidle")
     expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    moved_from(page, UNPLACED)
     assert sent
     return sent
 
@@ -685,6 +688,30 @@ def placed(page: Page) -> list[float]:
     )
 
 
+def two_frames(page: Page) -> None:
+    """Give a change that must not happen the time to show itself."""
+    page.evaluate(
+        "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    )
+
+
+# Where the canvas starts before it fits everything or returns to the stored position.
+UNPLACED = [0.0, 0.0, 1.0]
+
+
+def moved_from(page: Page, before: list[float]) -> list[float]:
+    """Wait until the canvas leaves this position and zoom, and return the new ones."""
+    page.wait_for_function(
+        """([x, y, zoom]) => {
+            const m = new DOMMatrix(
+                getComputedStyle(document.querySelector(".react-flow__viewport")).transform);
+            return [m.e - x, m.f - y, m.a - zoom].some(change => Math.abs(change) >= 0.001); }""",
+        arg=before,
+    )
+    two_frames(page)
+    return placed(page)
+
+
 def everything_fits(page: Page) -> bool:
     return page.get_by_test_id("studio-canvas").evaluate(
         """canvas => { const area = canvas.getBoundingClientRect();
@@ -713,6 +740,7 @@ def test_zoom_moves_in_steps_and_stops_at_its_limits(studio: Page):
         expect(other).to_be_enabled()
         kept = placed(studio)
         studio.keyboard.press("Enter")
+        two_frames(studio)
         assert placed(studio) == kept
         assert kept[2] == limit / 100
     tool(studio, "Fit to screen").click()
@@ -744,10 +772,23 @@ def test_keys_work_on_the_canvas_and_nowhere_else(studio: Page):
     inspector(studio).get_by_role("button", name="Close inspector", exact=True).focus()
     for key in "+-0f":
         studio.keyboard.press(key)
+    two_frames(studio)
     assert placed(studio) == kept
 
 
 STUDIO_KEYS = "Object.keys(localStorage).filter(key => key.startsWith('caller-studio-view:'))"
+
+
+def remembered(page: Page) -> None:
+    """Wait until the browser has stored the position and the zoom that it draws."""
+    page.wait_for_function(
+        f"""() => {{
+            const view = JSON.parse(localStorage.getItem({STUDIO_KEYS}[0])) || {{}};
+            const m = new DOMMatrix(
+                getComputedStyle(document.querySelector(".react-flow__viewport")).transform);
+            return [m.e - view.x, m.f - view.y, m.a - view.zoom].every(
+                difference => Math.abs(difference) < 0.01); }}"""
+    )
 
 
 def return_to(page: Page, place: dict[str, float]) -> None:
@@ -764,16 +805,17 @@ def return_to(page: Page, place: dict[str, float]) -> None:
     )
     page.reload(wait_until="networkidle")
     expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    remembered(page)
 
 
 def test_the_reset_reaches_100_percent_from_a_zoom_that_only_rounds_to_it(studio: Page):
     return_to(studio, {"zoom": 0.997})
     expect(studio.get_by_test_id("studio-zoom-level")).to_have_text("100%")
-    assert placed(studio)[2] == 0.997
+    before = placed(studio)
+    assert before[2] == 0.997
     node(studio, "a-agent-alpha").focus()
     studio.keyboard.press("0")
-    studio.wait_for_timeout(200)
-    assert placed(studio)[2] == 1
+    assert moved_from(studio, before)[2] == 1
     expect(studio.get_by_test_id("studio-zoom-level")).to_have_text("100%")
 
 
@@ -811,25 +853,25 @@ def test_a_covered_card_becomes_visible_with_the_keyboard_focus(studio: Page, co
         node(studio, "c-community-alpha").get_by_role("button", name="Collapse alpha").focus()
         studio.keyboard.press("Tab")
         expect(card).to_be_focused()
-        studio.wait_for_timeout(200)
         return before
 
     leave_card_at(0.5)
     assert not in_front(card)
     before = reach_card()
+    assert moved_from(studio, before)[2] == before[2] == 0.2
     assert in_front(card)
-    assert placed(studio) != before
-    assert placed(studio)[2] == before[2] == 0.2
 
     # A card that shows a part of itself stays where the editor left it.
     leave_card_at(1)
     before = reach_card()
+    two_frames(studio)
     assert before[2] == 0.2
     assert placed(studio) == before
     box = card.bounding_box()
     assert box is not None
     studio.mouse.click(box["x"] + box["width"] - 3, box["y"] + box["height"] / 2)
     expect(card).to_have_attribute("aria-label", re.compile("selected$"))
+    two_frames(studio)
     assert placed(studio) == before
 
 
@@ -858,13 +900,11 @@ def test_a_new_canvas_size_fits_only_until_the_editor_moves(studio: Page, change
     fitted = placed(studio)
     tool(studio, "Show outline").click()
     expect(studio.locator(".studio-outline")).to_be_visible()
-    studio.wait_for_timeout(200)
-    assert placed(studio) != fitted
+    fitted = moved_from(studio, fitted)
     assert everything_fits(studio)
     box = canvas.bounding_box()
     assert box is not None
     x, y = box["x"] + 6, box["y"] + box["height"] / 2
-    fitted = placed(studio)
     if change == "wheel":
         studio.mouse.move(x, y)
         studio.mouse.wheel(0, -200)
@@ -875,16 +915,14 @@ def test_a_new_canvas_size_fits_only_until_the_editor_moves(studio: Page, change
         studio.mouse.up()
     else:
         tool(studio, change).click()
-    studio.wait_for_timeout(200)
-    moved = placed(studio)
-    assert moved != fitted
+    moved = moved_from(studio, fitted)
     width = box["width"]
     tool(studio, "Show outline").click()
     expect(studio.locator(".studio-outline")).to_have_count(0)
     studio.wait_for_function(
         "width => document.querySelector('.studio-canvas').clientWidth > width", arg=width
     )
-    studio.wait_for_timeout(200)
+    two_frames(studio)
     assert placed(studio) == moved
 
 
@@ -977,31 +1015,37 @@ def test_a_click_and_a_drag_on_the_minimap_move_only_the_position(crowded: Page)
     def at(across: float, down: float) -> tuple[float, float]:
         return box["x"] + box["width"] * across, box["y"] + box["height"] * down
 
+    viewport = crowded.locator(".react-flow__viewport")
+    first, fitted = viewport.get_attribute("style"), placed(crowded)
+    assert first
     tool(crowded, "Zoom in").click()
-    zoom = placed(crowded)[2]
+    zoomed = moved_from(crowded, fitted)
+    zoom = zoomed[2]
     crowded.mouse.click(*at(0.25, 0.25))
-    left, top, kept = placed(crowded)
+    left, top, kept = moved_from(crowded, zoomed)
     crowded.mouse.click(*at(0.75, 0.75))
-    right, bottom, still = placed(crowded)
+    right, bottom, still = moved_from(crowded, [left, top, kept])
     assert right < left and bottom < top
     assert kept == still == zoom
     crowded.mouse.move(*at(0.75, 0.75))
     crowded.mouse.down()
     crowded.mouse.move(*at(0.5, 0.5), steps=5)
     crowded.mouse.up()
-    crowded.wait_for_timeout(100)
-    dragged = placed(crowded)
+    dragged = moved_from(crowded, [right, bottom, still])
     assert right < dragged[0] and bottom < dragged[1]
     assert dragged[2] == zoom
     assert minimap(crowded).evaluate("item => !item.contains(document.activeElement)")
 
     # Moving with the minimap alone counts as the editor's own position.
+    remembered(crowded)
+    crowded.evaluate(f"{STUDIO_KEYS}.forEach(key => localStorage.removeItem(key))")
     crowded.reload()
-    expect(minimap(crowded)).to_be_visible()
+    expect(viewport).to_have_attribute("style", first)
     crowded.mouse.click(*at(0.25, 0.25))
-    moved = placed(crowded)
+    moved = moved_from(crowded, fitted)
     show_outline(crowded)
-    crowded.wait_for_timeout(200)
+    expect(crowded.locator(".studio-outline")).to_be_visible()
+    two_frames(crowded)
     assert placed(crowded) == moved
 
 
@@ -1024,8 +1068,11 @@ def test_a_full_canvas_shows_each_change_within_200_ms(crowded: Page):
     expect(minimap(crowded)).to_be_visible()
     canvas = crowded.get_by_test_id("studio-canvas")
     viewport = crowded.locator(".react-flow__viewport")
+    fitted = placed(crowded)
+    tool(crowded, "Zoom in").click()
+    away = moved_from(crowded, fitted)
     tool(crowded, "Fit to screen").click()
-    crowded.wait_for_timeout(200)
+    moved_from(crowded, away)
     start = viewport.get_attribute("style")
     assert start
     group = '[role="group"][aria-label="View"] button:nth-of-type({})'
@@ -1092,8 +1139,9 @@ def test_toolbar_legend_and_minimap_never_cover_each_other(
 def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_host):
     canvas = lenses.get_by_test_id("studio-canvas")
     # An automatic fit is not a choice of the editor.
+    fitted = placed(lenses)
     show_outline(lenses)
-    lenses.wait_for_timeout(200)
+    moved_from(lenses, fitted)
     assert lenses.evaluate(STUDIO_KEYS) == []
     show_outline(lenses)
     expect(lenses.locator(".studio-outline")).to_have_count(0)
@@ -1101,7 +1149,10 @@ def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_
     sent = sent_events(lenses)
     sent.clear()
     view(lenses, "Voice").click()
+    expect(view(lenses, "Voice")).to_have_attribute("aria-pressed", "true")
+    fitted = placed(lenses)
     tool(lenses, "Zoom in").click()
+    zoomed = moved_from(lenses, fitted)
     area = canvas.bounding_box()
     assert area is not None
     x, y = area["x"] + 6, area["y"] + area["height"] / 2
@@ -1109,8 +1160,8 @@ def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_
     lenses.mouse.down()
     lenses.mouse.move(x + 90, y - 70, steps=5)
     lenses.mouse.up()
-    lenses.wait_for_timeout(200)
-    left, shown = placed(lenses), level(lenses)
+    left, shown = moved_from(lenses, zoomed), level(lenses)
+    remembered(lenses)
     fading = faded(lenses)
     assert sent == []
     expect(status(lenses)).to_have_text("")
@@ -1136,7 +1187,7 @@ def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_
     assert faded(lenses) == fading
     show_outline(lenses)
     expect(lenses.locator(".studio-outline")).to_be_visible()
-    lenses.wait_for_timeout(200)
+    two_frames(lenses)
     returned(lenses)
 
     # The same browser with another user is a first visit, and it changes nothing for the first.
@@ -1152,14 +1203,16 @@ def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_
 
     other = signed_in_tab(OTHER)
     expect(view(other, "Structure")).to_have_attribute("aria-pressed", "true")
+    moved_from(other, UNPLACED)
     assert everything_fits(other)
     returned(signed_in_tab(EDITOR))
 
 
 def test_a_position_without_any_item_fits_instead(lenses: Page):
     view(lenses, "Text").click()
+    expect(view(lenses, "Text")).to_have_attribute("aria-pressed", "true")
     tool(lenses, "Zoom in").click()
-    lenses.wait_for_timeout(200)
+    remembered(lenses)
     lenses.evaluate("""() => {
         const key = Object.keys(localStorage).find(k => k.startsWith("caller-studio-view:"));
         const view = JSON.parse(localStorage.getItem(key));
@@ -1167,6 +1220,7 @@ def test_a_position_without_any_item_fits_instead(lenses: Page):
     }""")
     lenses.reload(wait_until="networkidle")
     expect(view(lenses, "Text")).to_have_attribute("aria-pressed", "true")
+    moved_from(lenses, UNPLACED)
     assert everything_fits(lenses)
 
 
@@ -1199,7 +1253,7 @@ def test_finding_the_way_with_the_keyboard_only(lenses: Page, theme: str):
     )
     keys.press("Enter")
     expect(lenses.get_by_test_id("studio-zoom-level")).not_to_have_text("200%")
-    lenses.wait_for_timeout(300)
+    two_frames(lenses)
     assert everything_fits(lenses)
     # With reduced motion the canvas goes there in one step.
     assert lenses.evaluate("window.moves") == 1
