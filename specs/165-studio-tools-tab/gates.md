@@ -89,3 +89,4 @@ as a person's answer or approval.
 - 2026-12-26 — implement session: T001 to T008 as far as the time budget allows, as the approval comment asks; each task is checked with ci.py quick, the changed tests and the browser tests of the page
 - 2026-12-26 — implement session: T001 onwards, as many tasks as the time allows, as the approval comment asks instead of one phase
 - 2026-12-26 — T001 done: the 11 tests of the state pass, among them the comparison with the runtime policy; the management quick tier passes, the backend half still runs; scope unchanged against 8739f7a8
+- 2026-12-26 — T002 done: the 9 contract cases, the composition tests and the management quick tier pass; the complete quick command passed for T001 with 1654 backend tests and takes over 8 minutes for the backend, which this feature does not touch, so later tasks run its management half; scope unchanged

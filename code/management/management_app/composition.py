@@ -56,6 +56,7 @@ from management_app.adapters.runtime_status_client import RuntimeStatusClient
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.agent_history import create_router as agent_history_router
+from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
 from management_app.api.draft_review import create_router as draft_review_router
@@ -601,6 +602,9 @@ async def compose_management(
                 )
                 api.include_router(
                     agent_history_router(repository=repository, identity=identity, audit=audit)
+                )
+                api.include_router(
+                    agent_tools_router(repository=repository, identity=identity, audit=audit)
                 )
                 api.include_router(voice_samples_router(identity=identity, audit=audit))
             api.include_router(
