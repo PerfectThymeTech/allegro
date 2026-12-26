@@ -2,21 +2,22 @@
 
 ## Stored in the record
 
-One optional field, `latency`, on the record document of #118.
+One optional field on `RecordSummary`, the part of the record document of #118
+that the list and the totals read.
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `latency` | object, optional | Left out until a turn is counted |
-| `latency.steps` | `1` | Version of the steps. No other value is accepted |
-| `latency.audible` | histogram, optional | Voice: caller stops to first audio |
-| `latency.reply` | histogram, optional | Text: request to completed reply |
+| `RecordSummary.latency` | `Latency`, optional | Left out until a turn is counted |
+| `Latency.steps` | `1` | Version of the steps. No other value is accepted |
+| `Latency.audible` | `Histogram`, optional | Voice: caller stops to first audio |
+| `Latency.reply` | `Histogram`, optional | Text: request to completed reply |
 
-At least one of the two is present. A histogram has:
+At least one of `Latency.audible` and `Latency.reply` is present. A histogram has:
 
 | Field | Type | Rule |
 | --- | --- | --- |
-| `counts` | 38 whole numbers | Each 0 to 999,999,999; at least one above 0 |
-| `estimated` | whole number | 0 to the sum of `counts` |
+| `Histogram.counts` | 38 whole numbers | Each 0 to 999,999,999; at least one above 0 |
+| `Histogram.estimated` | whole number | 0 to the sum of `counts` |
 
 The number of timed turns is the sum of `counts`. It isn't stored twice.
 

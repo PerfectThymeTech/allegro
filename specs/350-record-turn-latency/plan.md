@@ -91,6 +91,16 @@ If recording is already on somewhere when this is released, the review must be
 finished first. #287 doesn't mention this review yet; the approver decides
 whether it is the right place.
 
+### Threats, failures and cost
+
+| Topic | Assessment |
+| --- | --- |
+| Threat: waiting times reveal something about a caller | Only counts for each step are kept, without content or the time of a turn. The same workload identity reads them, and they expire with the record. |
+| Threat: a harmful header | It is only compared with one fixed word. Everything else is ignored and never stored or logged. |
+| Failure: a stored value is invalid | The read answers `503`, as for any other invalid record. |
+| Failure: counting fails | The observer catches its own errors as today. The conversation goes on. |
+| Cost | At most 949 bytes for each record and no extra request. Nothing while recording is off. |
+
 ## Design
 
 ### Runtime

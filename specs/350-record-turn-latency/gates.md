@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -52,3 +52,4 @@ as a person's answer or approval.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created. High-risk track (records keep waiting times; an older runtime can't read a record with timing). The deferral of the privacy design review to #287 is only proposed; it needs an explicit decision at approval
 - 2026-12-26 — tasks created: 8 tasks in 4 phases
+- 2026-12-26 — plan and tasks completed before analysis: threat, failure and cost table (Principle X), exact data model fields cited in the tasks, edge cases of mixed conversations, truncated records and side-by-side replicas
