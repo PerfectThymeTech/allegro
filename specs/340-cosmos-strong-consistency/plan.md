@@ -5,11 +5,12 @@
 ## Summary
 
 Set the Cosmos DB account to Strong, guard the level with one Terraform test, and
-make the recording-audit reader ask for Strong. Correct the texts that name the
-level. See [research](research.md) for sources and rejected alternatives.
+make the recording-audit reader and both evaluation-storage reads (#352) ask for
+Strong. Correct the texts that name the level. See [research](research.md) for
+sources and rejected alternatives.
 
 Rationale: One fixed setting makes the account match the approved design. The existing language (Python 3), infrastructure tool (Terraform), storage (serverless Cosmos DB) and hosting stay; the rejected alternatives are weaker readers, a module input for the level, and a Python test that parses Terraform.
-Checks: `terraform test`, `terraform validate`, `terraform fmt` and the security scan through `verify_terraform.py check`; pytest for the recording tests; Ruff and the type and lock checks through `ci.py check`; `verify_docs.py` for links; then the full `CI` workflow on the pull request.
+Checks: `terraform test`, `terraform validate`, `terraform fmt` and the security scan through `verify_terraform.py check`; pytest for the recording and evaluation tests; Ruff and the type and lock checks through `ci.py check`; `verify_docs.py` for links; then the full `CI` workflow on the pull request.
 Evidence: {"track": "standard", "reason": "Previously approved full design", "required": ["spec", "ledger", "scope", "expected outcome", "requirement link", "plan", "rationale", "checks", "research", "data model", "quickstart", "tasks", "reproducer and linked fix", "failed reproduction", "passing regression", "current scope"]}
 
 ## Technical Context
@@ -25,9 +26,10 @@ Evidence: {"track": "standard", "reason": "Previously approved full design", "re
 - **II, XV**: identity-only access, private networking and dependencies stay as they are.
 - **III**: the module README and the recordings runbook change in the same pull request.
 - **VIII**: the change is Terraform only, with no plan against a real environment and no apply.
-- **IX**: the Terraform test and the recording-audit test fail before their fixes.
-- **X, XI, XIV**: a person approves before implementation; separate agents review.
-- **XVI**: a fixed value and one header; no new abstraction.
+- **IX**: the Terraform, recording-audit and evaluation tests fail before their fixes.
+- **X, XI, XIV**: separate agents review. Copilot gave the approvals behind T001 to T004
+  under a standing instruction, so Q8 asks @marvinbuss himself for the whole design, before T005 starts.
+- **XVI**: a fixed value and three headers; no new abstraction.
 
 ## Changes
 
@@ -38,11 +40,12 @@ Evidence: {"track": "standard", "reason": "Previously approved full design", "re
 | `code/infra/terraform/modules/data-store/README.md` | Level, reason, read cost, and what to do with an existing account |
 | `code/management/tests/integration/test_recording_audit.py` | The test double accepts only Strong reads |
 | `code/management/management_app/adapters/recording_audit.py` | `_read` asks for Strong |
+| `code/management/tests/evaluation_double.py` | Both test doubles accept only Strong reads (lines 110 and 181) |
+| `code/management/management_app/adapters/evaluation_store.py` | `_read` and the audit comparison ask for Strong (lines 160 and 275) |
 | `docs/runbooks/recordings.md` | "Session consistency" becomes "Strong consistency" |
 
-If #335 is on `main` when implementation starts, the two headers in
-`evaluation_store.py` and its test double change the same way. If not, that change
-is tracked separately. `docs/acceptance/us2.md` is already right and stays as it is.
+T005 changes the two evaluation files; T001 to T004 cover the others. `docs/acceptance/us2.md` is already right and stays as it is, and
+so does `specs/119-evaluation-foundation/`, which records that feature's decision.
 
 ## Rollout and rollback
 

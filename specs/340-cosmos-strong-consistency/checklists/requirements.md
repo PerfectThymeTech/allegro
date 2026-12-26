@@ -32,4 +32,4 @@
 ## Notes
 
 - The consistency level is the subject of the bug, so the spec names it.
-- FR-004 was settled by Q1 in [questions.md](../questions.md).
+- FR-004 rests on Q7 and Q8, which need @marvinbuss's own answers, in [questions.md](../questions.md).

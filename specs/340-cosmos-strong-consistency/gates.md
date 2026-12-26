@@ -2,17 +2,17 @@
 feature: 340-cosmos-strong-consistency
 issue: 340
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: passed
+plan: pending
+tasks: pending
+analyze: pending
 analyze_passes: 3
 accepted_risks: 0
-approval: approved
-approved_by: marvinbuss
-implement: done
-converge: converged
+approval: pending
+approved_by:
+implement: pending
+converge: pending
 converge_passes: 1
 converge_gap_passes: 0
 review_rounds: 2
@@ -97,3 +97,7 @@ on the human's behalf.
 - 2026-12-26 — spec-conformance triage at d95a68ba800e: the cited Q1 and Q6 replies disclose that Copilot made the decisions; the recorded pass and approval do not establish human decisions under Constitution XI. The final head also retains two Session reads from #335 and the evaluation research statement that the account uses Session, so SC-002 and SC-003 are not met despite the FR-004 timing exception. Await personal decisions on Q1, scope and approval of the reconciled revision. No behavior, design, or gate status was changed by triage.
 - 2026-12-26 — review round 2: 0 applied, 0 rejected, 1 escalated
 - 2026-12-26 — At f0545a272427, E5059033512 remains open: two evaluation reads still request Session, so SC-003 is unmet. FR-004, the plan and T004 expressly leave #335 out because it landed after implementation started. The inline request to bring #352 into this PR discloses that Copilot chose the response under a standing instruction; it cannot supply a personal scope decision or cure the missing human Q1 and intent approval under Constitution XI. Keep SC-002 and SC-003 unreconciled until a maintainer decides the delivery scope and reapproves the exact revised design. No implementation, design, task, or approval state changed.
+- 2026-12-26 — resumed: reopen the design as asked in https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8086192593 (posted by Copilot under the standing instruction; a request to prepare a decision, not an approval)
+- 2026-12-26 — scope reassessed after merging main (#320, #193): the issue and the cited requirement are unchanged; the approved design at df71fe6 changes because the two evaluation-storage reads of #352 (evaluation_store.py lines 160 and 275) join this pull request. No new impact: internal readers of a store that no environment turns on. All earlier obligations stay. No code change in this step
+- 2026-12-26 — who answered so far: the answers to Q1, Q5 and Q6 and the issue #340 decision to use Strong were given by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss personally. The earlier clarify pass, approvals and converge pass stay in this history as what happened, but they are not his own decisions. Q7 and Q8 ask him
+- 2026-12-26 — gates reopened from clarify: FR-004, the plan and T004 change and T005 is new. T001 to T004 stay ticked because their code is on this branch; T004 only loses its #335 exception. The earlier implementation, regressions and converge pass 1 remain above; T005 and a new converge pass follow a new approval

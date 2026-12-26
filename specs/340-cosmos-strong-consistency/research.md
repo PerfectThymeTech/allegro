@@ -19,8 +19,9 @@ Sources: this repository, `azure-cosmos` 4.17.1, the `azurerm` provider 5.15.0
   [twice the request units](https://learn.microsoft.com/azure/cosmos-db/consistency-levels#consistency-levels-and-throughput)
   of session reads. Writes cost the same.
 - The readers that already ask for Strong expect this cost. Newly affected are
-  the recording-audit reads and the reads that name no level: text history and
-  the stalled-deletion check.
+  the recording-audit reads, the evaluation-storage reads and the reads that name
+  no level, such as text history, the stalled-deletion check and the configuration
+  and evaluation lists. Evaluation storage is off, so its reads cost nothing yet.
 
 ## R3: Changing an existing account
 
@@ -31,15 +32,20 @@ Sources: this repository, `azure-cosmos` 4.17.1, the `azurerm` provider 5.15.0
   [restart](https://learn.microsoft.com/azure/cosmos-db/consistency-levels#configure-the-default-consistency-level),
   because the client reads the account's level at startup.
 
-## R4: The recording-audit reader
+## R4: The recording-audit and evaluation readers
 
-- **Decision**: Ask for Strong in `_read`
-  ([Q1](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948)).
+- **Decision**: Ask for Strong in the recording-audit `_read`
+  ([Q1](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948), asked again as Q7)
+  and in both evaluation-storage reads (#352).
 - **Rationale**: `azure-cosmos` keeps session tokens only when the client's level is
   Session. On a Strong account, a session read could miss the application's own
   last write.
 - **Rejected**: Keeping Session and documenting the lost guarantee. Omitting the
   header, because the test double could then no longer check the level.
+- **Evaluation storage**: #119 chose session reads while the account used Session.
+  Its audit comparison runs only after a duplicate write, so a read that misses the
+  existing record would turn a harmless repeat into an error. Its research stays
+  as that feature's record.
 
 ## R5: The Terraform test
 

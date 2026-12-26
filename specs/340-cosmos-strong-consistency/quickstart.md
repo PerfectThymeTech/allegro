@@ -22,13 +22,14 @@ Run from the repository root after the usual
 
    Expected: with `Session` in `main.tf`, only that run fails.
 
-2. **Recording-audit reader** (SC-003):
+2. **Recording-audit and evaluation readers** (SC-003):
 
    ```bash
    uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
    ```
 
-   Expected: all pass. With the original reader, recording tests fail and are named.
+   Expected: all pass. With an original reader, its recording or evaluation tests
+   fail and are named. `git grep -n '"Session"' code/management/management_app` finds nothing.
    This runs every suite in a disposable project. Don't run management pytest in
    the tracked one ([testing](../../docs/testing.md#running-management-tests)).
 

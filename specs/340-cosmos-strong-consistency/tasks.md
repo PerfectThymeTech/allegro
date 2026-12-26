@@ -25,14 +25,23 @@ No task uses Azure, plans against a real environment, or applies anything.
 **Independent test**: Quickstart step 2.
 
 - [X] T004 [US3] In `code/management/tests/integration/test_recording_audit.py`, make the test double accept only Strong reads and see the read tests fail; then ask for Strong in `code/management/management_app/adapters/recording_audit.py` (FR-004) and change "Session consistency" to "Strong consistency" in `docs/runbooks/recordings.md` (FR-003).
-  If #335 is on `main` when implementation starts, change both headers in `evaluation_store.py` and its test double the same way; otherwise leave it out. Check: quickstart step 2 passes, `ci.py check` and `verify_docs.py` (CI) pass, and no reader in `code/management/management_app` asks for Session.
+  Check: quickstart step 2 passes, `ci.py check` and `verify_docs.py` (CI) pass, and this reader no longer asks for Session.
+
+## Phase 3: Evaluation-storage reads (User Story 4, P3)
+
+**Goal**: Evaluation storage reads what it wrote last, before anyone switches it on.
+
+**Independent test**: Quickstart step 2.
+
+- [ ] T005 [US4] In `code/management/tests/evaluation_double.py`, make both `read_item` doubles (lines 110 and 181) accept only Strong reads and see the evaluation tests fail; then ask for Strong in both `read_item` calls of `code/management/management_app/adapters/evaluation_store.py` (lines 160 and 275) (FR-004, #352).
+  Change no other line, and nothing in `specs/119-evaluation-foundation/`. Check: quickstart step 2 passes, `ci.py check` (CI) passes, and no reader in `code/management/management_app` asks for Session (SC-003).
 
 ## Dependencies
 
-T001 → T002 → T003 and T004. T003 and T004 touch different files. On a real
-environment, the account changes before the application that contains T004.
+T001 → T002 → T003, T004 and T005. The last three touch different files. On a real
+environment, the account changes before the application that contains T004 and T005.
 
 ## Implementation strategy
 
-Phase 1 alone fixes the reported bug. Phase 2 keeps the recording-audit guarantee,
-so both ship in this pull request.
+Phase 1 alone fixes the reported bug. Phases 2 and 3 keep the guarantee that the
+recording-audit and evaluation readers rely on, so all three ship in this pull request.
