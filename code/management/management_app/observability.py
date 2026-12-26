@@ -15,7 +15,7 @@ import math
 import re
 import time
 from collections import deque
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from threading import Lock, RLock
@@ -147,6 +147,9 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
         "voice": REACHABILITY,
     },
 }
+CONVERSATION_FILTERS = frozenset(
+    {"channel", "outcome", "community", "revision", "agent", "tool", "id", "time"}
+)
 VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "DELETE", "WEBSOCKET"}),
     "http.route": RECORDING_ROUTES
@@ -488,6 +491,42 @@ class Telemetry:
             self._events.append(event)
         self._logger.log(
             logging.WARNING if fields["outcome"] == "failure" else logging.INFO, json.dumps(event)
+        )
+
+    def conversations_read(
+        self, *, outcome: str, seconds: float, rows: int | None, filters: Collection[str]
+    ) -> None:
+        """One read for the Conversations page: how it went, never which conversations."""
+        if (
+            outcome not in {"success", "failure"}
+            or not math.isfinite(seconds)
+            or not 0 <= seconds <= 600
+            or (rows is not None and (type(rows) is not int or not 0 <= rows <= 100))
+            or not CONVERSATION_FILTERS.issuperset(filters)
+        ):
+            raise ValueError("unsafe_conversations_read")
+        if self._closed:
+            return
+        context = trace.get_current_span().get_span_context()
+        event = {
+            "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+            "severity": "WARNING" if outcome == "failure" else "INFO",
+            "service": self.service,
+            "environment": self.mode,
+            "event": "conversations.read",
+            "outcome": outcome,
+            "duration_ms": str(round(seconds * 1000)),
+            "filters": ",".join(sorted(filters)),
+            "correlation_id": sanitize_correlation_id(None),
+            "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
+            "span_id": format(context.span_id, "016x") if context.is_valid else "",
+        }
+        if rows is not None:
+            event["rows"] = str(rows)
+        with self._event_lock:
+            self._events.append(event)
+        self._logger.log(
+            logging.WARNING if outcome == "failure" else logging.INFO, json.dumps(event)
         )
 
     def diagnostic(

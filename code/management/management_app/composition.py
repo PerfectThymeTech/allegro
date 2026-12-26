@@ -89,6 +89,7 @@ from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.settings import Display, Settings
+from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
@@ -634,6 +635,13 @@ async def compose_management(
                     guard=editor.guard,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
+                )
+                api.state.conversations_services = ConversationsServices(
+                    guard=editor.guard,
+                    test_role=request.tests.test_role if request.tests is not None else None,
+                    records=api.state.record_client,
+                    read_revision=repository.read_revision,
+                    telemetry=telemetry,
                 )
             if request.tests is not None and signer is not None and startup.test_relay is not None:
                 from management_app.api.test_sessions import create_router as test_router

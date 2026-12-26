@@ -20,6 +20,24 @@ class LiveRevision(NamedTuple):
     live: bool
 
 
+def authorize_reader(guard: ReflexEventGuard, test_role: str | None, sid: str, token: str) -> None:
+    """Refuse everyone but editors and testers."""
+    identity = guard.identity
+    headers = guard.request_headers(sid, token, mutation=False)
+    request = Request(
+        {
+            "type": "http",
+            "headers": [
+                (name.lower().encode("ascii"), value.encode("ascii"))
+                for name, value in headers.items()
+            ],
+        }
+    )
+    roles = identity.browser_session(request, mutation=False).principal.roles
+    if identity.policy.manager_role not in roles and (test_role is None or test_role not in roles):
+        raise HTTPException(403, "permission_denied")
+
+
 @dataclass(frozen=True, slots=True)
 class OverviewServices:
     """Testers may not read the configuration, so nothing else from it leaves this class."""
@@ -28,26 +46,8 @@ class OverviewServices:
     test_role: str | None
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
 
-    def _authorize(self, sid: str, token: str) -> None:
-        identity = self.guard.identity
-        headers = self.guard.request_headers(sid, token, mutation=False)
-        request = Request(
-            {
-                "type": "http",
-                "headers": [
-                    (name.lower().encode("ascii"), value.encode("ascii"))
-                    for name, value in headers.items()
-                ],
-            }
-        )
-        roles = identity.browser_session(request, mutation=False).principal.roles
-        if identity.policy.manager_role not in roles and (
-            self.test_role is None or self.test_role not in roles
-        ):
-            raise HTTPException(403, "permission_denied")
-
     async def live_revision(self, sid: str, token: str) -> LiveRevision:
-        self._authorize(sid, token)
+        authorize_reader(self.guard, self.test_role, sid, token)
         async with asyncio.timeout(READ_SECONDS):
             publication = await self.read_active()
         if publication is None:
