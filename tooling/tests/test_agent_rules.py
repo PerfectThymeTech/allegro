@@ -109,6 +109,30 @@ class AgentRulesTest(unittest.TestCase):
             with self.subTest(rule=rule):
                 self.assertIn(rule, text)
 
+    def test_everyone_who_checks_approvals_uses_one_rule(self):
+        self.assertEqual(read("REVIEW.md").count("\n## Who decided\n"), 1)
+        checkers = {name: read(f".github/{name}") for name in (
+            "agents/spec-reviewer.agent.md", "agents/review-triager.agent.md", "workflows/sdd-spec-review.md",
+            "workflows/sdd-review-triage.md")}
+        checkers["SDD agents' rules"] = block()
+        for name, text in checkers.items():
+            with self.subTest(checker=name):
+                self.assertIn("*Who decided* in `REVIEW.md`", flat(text))
+                self.assertNotIn("standing instruction", flat(text))
+
+    def test_ledger_guidance_uses_the_canonical_approval_rule(self):
+        for path in (
+            ".github/instructions/assessments.instructions.md",
+            ".github/instructions/specs.instructions.md",
+            "tooling/speckit/extensions/agentic/templates/gates-template.md",
+            "tooling/speckit/extensions/agentic/templates/assess-gates-template.md",
+        ):
+            with self.subTest(path=path):
+                text = flat(read(path))
+                self.assertIn("*Who decided* in `REVIEW.md`", text)
+                self.assertNotIn("standing instruction", text)
+                self.assertNotIn("on the human's behalf", text)
+
     def test_post_convergence_ci_repair_keeps_its_guardrails(self):
         title = "Post-convergence CI repair"
         repair = flat(heading_block(heading_block(section(), "###", PARTS["sdd-developer"]), "####", title))
