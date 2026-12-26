@@ -21,8 +21,8 @@ from management_app.pages.community_agent import (
     message_lines,
     outline,
     publish_actions,
-    settings_panel,
 )
+from management_app.pages.studio_inspector import INSPECTOR_CSS, selected_item
 from management_app.pages.tools import tools
 from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
@@ -169,7 +169,7 @@ def _inspector() -> rx.Component:
             ),
             rx.cond(
                 Editor.selection_kind != "",
-                settings_panel(),
+                selected_item(),
                 rx.vstack(add_community_form(), tools(), width="100%", spacing="5"),
             ),
             open=StudioState.drawer_open | (Editor.selection_kind != ""),
@@ -183,7 +183,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            rx.el.style(CANVAS_CSS + PAGE_CSS + OUTLINE_CSS),
+            rx.el.style(CANVAS_CSS + PAGE_CSS + INSPECTOR_CSS + OUTLINE_CSS),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
             None
             if personal

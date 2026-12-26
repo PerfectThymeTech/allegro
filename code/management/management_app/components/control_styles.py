@@ -243,6 +243,7 @@ CONTROL_CSS = f"""
   box-shadow: inset 0 0 0 1px {var("control-line")}, {var("seg-shadow")};
 }}
 .allegro-tabs {{ width: 100%; min-width: 0; }}
+.allegro-tabs > [role="tabpanel"][data-state="inactive"] {{ display: none; }}
 .allegro-tabs .allegro-tab-list {{
   overflow: visible;
   border-bottom: 1px solid {var("line")};

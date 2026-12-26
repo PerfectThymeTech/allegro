@@ -171,7 +171,9 @@ def test_the_page_fills_the_window_without_scrolling(studio: Page, size: tuple[i
     extra = studio.evaluate("""() => {
         const root = document.scrollingElement;
         const main = document.querySelector("#caller-content");
-        return [root.scrollHeight - window.innerHeight, root.scrollWidth - window.innerWidth,
+        const inspector = document.querySelector(".studio-inspector");
+        return [inspector.scrollHeight - inspector.clientHeight,
+            root.scrollHeight - window.innerHeight, root.scrollWidth - window.innerWidth,
             main.scrollHeight - main.clientHeight, main.scrollWidth - main.clientWidth];
     }""")
     assert max(extra) <= 0, extra

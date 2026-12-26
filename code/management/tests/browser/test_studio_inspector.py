@@ -1,0 +1,137 @@
+"""The Studio inspector: header, tabs and the settings they hold, against an owned test host."""
+
+import pytest
+from playwright.sync_api import Browser, Locator, Page, expect
+
+from tests.browser.test_configuration_editor import node, publish_graph
+from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_studio import inspector, studio_graph
+
+pytestmark = pytest.mark.browser
+
+EDITOR = "inspector-one"
+
+
+def inspector_graph() -> dict:
+    """The Studio graph with one more agent that alpha and Peer can hand over to."""
+    graph = studio_graph()
+    peer = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-peer")
+    graph["agents"].append({**peer, "agentId": "agent-third", "name": "Third"})
+    return graph
+
+
+@pytest.fixture(scope="module")
+def inspector_host(editor_host_factory):
+    with editor_host_factory(
+        graph=inspector_graph(), identities=(EDITOR,), mode="local", shell_v2=DISPLAY
+    ) as host:
+        yield host
+
+
+@pytest.fixture
+def studio(browser: Browser, inspector_host):
+    publish_graph(inspector_host, inspector_graph(), EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    yield page
+    context.close()
+
+
+def tab(page: Page, name: str) -> Locator:
+    return inspector(page).get_by_role("tab", name=name, exact=True)
+
+
+def open_tab(page: Page, name: str) -> Locator:
+    tab(page, name).click()
+    panel = inspector(page).get_by_role("tabpanel", name=name, exact=True)
+    expect(panel).to_be_visible()
+    return panel
+
+
+def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    panel = inspector(studio)
+    expect(panel.get_by_role("heading", name="Alpha entry", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Specialist · Entry agent of alpha", exact=True)).to_be_visible()
+    expect(panel.get_by_role("switch", name="Enabled", exact=True)).to_be_checked()
+    expect(panel.get_by_role("button", name="Delete agent", exact=True)).to_be_visible()
+
+    instructions = open_tab(studio, "Instructions")
+    fields = instructions.locator("input, select, textarea")
+    assert fields.evaluate_all("fields => fields.map(field => field.labels[0].textContent)") == [
+        "Name",
+        "Community",
+        "Prompt",
+        "Voice addition",
+        "Text addition",
+        "Description (used to choose handover destinations)",
+    ]
+    handovers = open_tab(studio, "Handovers")
+    expect(handovers.get_by_role("button", name="Remove relationship")).to_have_count(1)
+    expect(handovers.get_by_label("Handover target", exact=True)).to_be_visible()
+    expect(handovers.get_by_role("button", name="Add handover", exact=True)).to_be_visible()
+    tools = open_tab(studio, "Tools")
+    expect(tools.get_by_role("checkbox").first).to_be_visible()
+    expect(tools.get_by_role("button", name="Apply constraints", exact=True)).to_be_visible()
+
+    node(studio, "a-agent-welcome").click()
+    expect(panel.get_by_text("Pre-defined · Entry agent of Welcome", exact=True)).to_be_visible()
+    expect(panel.get_by_role("switch", name="Enabled", exact=True)).to_be_disabled()
+    expect(panel.get_by_role("button", name="Delete agent", exact=True)).to_have_count(0)
+    restore = open_tab(studio, "Instructions").get_by_role("button", name="Restore default")
+    expect(restore).to_be_visible()
+
+
+def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):
+    node(studio, "a-agent-peer").click()
+    delete = inspector(studio).get_by_role("button", name="Delete agent", exact=True)
+    delete.click()
+    dialog = studio.get_by_role("alertdialog", name="Delete agent?", exact=True)
+    expect(dialog).to_contain_text("Alpha entry to Peer")
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
+    expect(node(studio, "a-agent-peer")).to_be_visible()
+    delete.click()
+    dialog.get_by_role("button", name="Delete agent", exact=True).click()
+    expect(node(studio, "a-agent-peer")).to_have_count(0)
+    expect(inspector(studio).get_by_text("Add a community", exact=True)).to_be_visible()
+
+    node(studio, "a-agent-alpha").click()
+    delete.click()
+    dialog.get_by_role("button", name="Delete agent", exact=True).click()
+    expect(studio.get_by_test_id("editor-error")).to_be_visible()
+    expect(inspector(studio).get_by_test_id("agent-settings")).to_be_visible()
+
+
+def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    prompt = inspector(studio).get_by_label("Prompt", exact=True)
+    target = inspector(studio).get_by_label("Handover target", exact=True)
+    constraints = inspector(studio).get_by_label("Input constraints", exact=True)
+    prompt.click()
+    studio.keyboard.press("ControlOrMeta+A")
+    studio.keyboard.type("Typed just before the change")
+    open_tab(studio, "Handovers")
+    expect(prompt).to_be_hidden()
+    target.select_option(label="Third")
+    open_tab(studio, "Tools")
+    applied = constraints.input_value()
+    constraints.fill('{"unapplied": true}')
+    open_tab(studio, "Instructions")
+    expect(prompt).to_have_value("Typed just before the change")
+    open_tab(studio, "Tools")
+    expect(constraints).to_have_value('{"unapplied": true}')
+    open_tab(studio, "Handovers")
+    expect(target.locator("option:checked")).to_have_text("Third")
+
+    node(studio, "a-agent-peer").click()
+    expect(inspector(studio).get_by_role("heading", name="Peer", exact=True)).to_be_visible()
+    expect(tab(studio, "Handovers")).to_have_attribute("aria-selected", "true")
+    expect(target.locator("option", has_text="Third")).to_have_count(1)
+    expect(target).to_have_value("")
+    open_tab(studio, "Instructions")
+    expect(prompt).not_to_have_value("Typed just before the change")
+    node(studio, "a-agent-alpha").click()
+    expect(prompt).to_have_value("Typed just before the change")
+    open_tab(studio, "Tools")
+    expect(constraints).to_have_value(applied)

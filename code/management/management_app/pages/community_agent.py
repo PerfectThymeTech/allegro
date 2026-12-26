@@ -140,7 +140,7 @@ def _connection_form() -> rx.Component:
     )
 
 
-def _handover_form() -> rx.Component:
+def handover_form() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.form(
@@ -184,7 +184,7 @@ def settings_panel() -> rx.Component:
                         ~agent["protected"].to(bool),
                         rx.vstack(
                             rx.foreach(Editor.selected_handovers, relationship_row),
-                            _handover_form(),
+                            handover_form(),
                             align="stretch",
                             width="100%",
                         ),
