@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -73,3 +73,4 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q10 (clarify): refuse to load while an editor page has unsaved edits — discarding already does this
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions (agent decisions Q8-Q10)
 - 2026-12-26 — plan created or updated
+- 2026-12-26 — tasks created or updated

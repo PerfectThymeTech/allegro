@@ -42,7 +42,7 @@ It writes only the caller's own draft and answers like the other draft actions.
 | Status | When |
 | --- | --- |
 | 409 | The version or live revision moved on, or `replace` doesn't match whether a draft exists |
-| 422 | Unknown revision; content equal to live (`revision_matches_live`); or content that fails today's validation, with the existing issue list |
+| 422 | Unknown revision; content equal to live (issue `revision_matches_live`); or content that fails today's validation, with its issues |
 | 503 | The store is unavailable or its limit is reached |
 
 Every refusal leaves the draft and live unchanged. Problems and logs never
