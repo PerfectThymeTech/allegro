@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+implement: in-progress
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -81,3 +81,8 @@ on the human's behalf.
 - 2026-12-26 — T005 done: the keyboard journey passes in light at 1280 px and in dark at 320 px with the axe and contrast checks; it needed no change to the page. All 4 browser tests and ci.py check pass; unit and contract run: 2857 pass, the same 10 fail for the missing .web/postcss.config.js in this sandbox
 - 2026-12-26 — off everywhere (constitution X): CALLER_EVALUATION_STORAGE is in no file under code/infra or .github, and test_application_settings_contract.py passes with that rule; the diff to main in code/infra is empty; the released legacy console has no judges page. int.tfvars.json names an evaluation storage account, already on main, but nothing passes it to the application
 - 2026-12-26 — implementation complete
+- 2026-12-26 — scope before converge pass 1: issue 131, comments 8088026680 and 8088823039, the approved design at 8d0ed95 and the full diff to main at 38435e8 compared; unchanged
+- 2026-12-26 — converge pass 1 (full, initial; code 3335ea0, base 38435e8, tree 128cfd8, approval 045c513): 66 of 66 keys checked, all requirements, scenarios, plan decisions, tasks and principles. One gap, F1 (MEDIUM, partial, FR-013): with unsaved text in the open judge, Add the missing ones adds nothing and says nothing, because add_starters returns early on dirty; reproduced with a state test that wasn't committed: 2 judges stay 2. Same outcome as T004, so T004 is reopened; next=repair
+- 2026-12-26 — checks for pass 1, all local and full: judges state and browser tests 38 pass; frame and live composition tests 55 pass; ci.py check exit 0; unit and contract tests pass in ci.py's own workspace. The ten that failed in the checkout only lacked the generated .web/postcss.config.js that this workspace creates. CodeQL: no alerts
+- 2026-12-26 — T004 reopened for F1: first a failing state test (stop the starter set after two, type into the open judge, add the missing ones; expect five judges and the typed text kept), then the fix in state/judges.py; afterwards a fresh full converge pass
+- 2026-12-26 — paused in converge after pass 1: the repair of T004 waits for a fresh session, because this one already implemented tasks
