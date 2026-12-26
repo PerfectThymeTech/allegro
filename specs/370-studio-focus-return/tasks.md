@@ -16,7 +16,7 @@ ledger, not here.
   Check: `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_studio.py -k brings_new_nodes -q` must fail in both cases for the stated reason, not in setup. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
 - [ ] T002 [US1] Fix `FR-007` in `code/management/management_app/components/configuration_graph.py`; rerun `code/management/tests/browser/test_studio.py::test_the_card_keeps_the_focus_when_closing_brings_new_nodes`
   In `useCallerGraphView`, copy `measured` from the current node with the same ID when new nodes replace the old ones (FR-001, FR-002). Leave the inspector unchanged and add no delay, retry or second focus call.
-  Check: the T001 command passes in both cases. Then `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_studio.py code/management/tests/browser/test_configuration_editor.py -q` passes with no existing test changed (SC-003). `uv run --locked mypy` in `code/management` and the `ci.py check` command of T001 pass.
+  Check: the T001 command passes in both cases. Then `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_studio.py code/management/tests/browser/test_configuration_editor.py -q` passes with no existing test changed (SC-003), and the `ci.py check` command of T001 passes.
 
 ## Phase 2: Verification
 

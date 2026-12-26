@@ -7,7 +7,7 @@ clarify_rounds: 0
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,4 @@ on the human's behalf.
 - 2026-12-26 — tasks created: T001 failing regression, T002 fix, T003 verification under load.
 - 2026-12-26 — agent decision Q1 (F1, LOW): name the restored keyboard journey under Principle XVII in the plan — the plan called that principle unaffected, but focus is part of it
 - 2026-12-26 — agent decision Q2 (F2, LOW): add mypy to the checks of T002 — each push then passes the static checks on its own
+- 2026-12-26 — agent decision Q2 superseded before approval: finding F2 was wrong, ci.py check already runs mypy and Ruff on the management application (code/.pre-commit-config.yaml), so T002 names only that command
