@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 6
+review_rounds: 7
 updated: 2026-12-26
 ---
 
@@ -140,3 +140,4 @@ on the human's behalf.
 - 2026-12-26 — after review round 6: the maintainer handed the two escalated threads back as one fix (https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8098519336). FR-003, SC-003: both draft read endpoints check the session again after the last read (5bd536c6). The two new contract cases failed without the fix; 367 draft contract, integration and unit tests, 6 draft browser tests and ci.py check (1935 passed, 9 skipped) passed on main 2d3ae5f8. Spec, plan and tasks unchanged; the threads stay with the maintainer
 - 2026-12-26 — after review round 6: read() reads the draft, its changes, overlaps and history first, then takes the outcome if the draft has expired or ended meanwhile, and rechecks the session before every answer (01b31042; FR-001 to FR-003, SC-003; maintainer request https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8099278431). Beyond the two threads: a draft published or discarded during the read, and recorded actions whose retention ends during the lookup. Five new contract cases failed without the fix. Spec, plan and tasks unchanged; the threads stay with the maintainer
 - 2026-12-26 — after review round 6: list() leaves out drafts that expired during the scan, then rechecks the session (01b31042; same request); its new contract case failed without the fix. Checks for both changes: 418 draft contract, integration and unit tests, 11 browser tests selected by 'draft' (one passed on a rerun after a Bun download returned 503) and ci.py check (1935 passed, 9 skipped)
+- 2026-12-26 — review round 7: 0 applied, 1 rejected, 3 escalated; triage round limit reached. Recorded the maintainer decision (discussion_r5061847629) without re-resolving the thread. The ended-draft session check and final retention checks are present in 01b3104, but the snapshot has no passing exact-head project check. The Releases page can still select a stale revision after whole-draft discard if the revision refresh fails (US1/AC4, FR-008, FR-011, T003). Source inspection at b5aa0aee9c98 only; no application changes or tests run.
