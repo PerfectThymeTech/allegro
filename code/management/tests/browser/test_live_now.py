@@ -194,7 +194,7 @@ def test_values_that_expire_between_two_requests_are_unavailable(live):
 
 
 def test_the_sidebar_shows_the_live_count_on_other_pages(browser: Browser, live_host):
-    live = Live(browser, live_host, target="/status")
+    live = Live(browser, live_host, target="/releases")
     page, link = live.page, overview_link(live.page)
     try:
         live.runtime(running=3, later=30, fail="false")
@@ -226,7 +226,7 @@ def test_the_sidebar_shows_the_live_count_on_other_pages(browser: Browser, live_
 
 
 def test_the_badge_expires_in_the_browser_after_40_seconds(browser: Browser, live_host):
-    live = Live(browser, live_host, target="/status")
+    live = Live(browser, live_host, target="/releases")
     page, link = live.page, overview_link(live.page)
     try:
         live.runtime(running=3, later=30, fail="false")
