@@ -222,6 +222,7 @@ class DatasetsState(rx.State):
             self.available = False
             return
         found = await service.items(actor, "dataset")
+        self.error = ""
         self._items = [
             {
                 "id": item.id,
@@ -250,6 +251,8 @@ class DatasetsState(rx.State):
     def _keep_or_move_selection(self) -> None:
         if not self._listed(self.selected):
             self.selected = self.rows[0]["id"] if self.rows else ""
+        if self.selected:
+            self.unknown_link = False
 
     @rx.event
     def choose_source(self, source: str) -> Any:
@@ -274,14 +277,18 @@ class DatasetsState(rx.State):
         self.versions = []
         if self.dialog == "versions":
             self._close()
-        self.details, self.detail_loading = {}, self.selected != ""
+        self._expect_details()
         return DatasetsState.load_details
+
+    def _expect_details(self) -> None:
+        """Hide the earlier answer, or its error, while the next one is read."""
+        self.details, self.detail_error = {}, ""
+        self.detail_loading = self.selected != ""
 
     # One client's events run in order, and this reads the current selection when it starts.
     @rx.event
     async def load_details(self) -> AsyncIterator[None]:
-        self.details, self.detail_error = {}, ""
-        self.detail_loading = self.selected != ""
+        self._expect_details()
         yield
         await self._read_details()
 
@@ -383,7 +390,7 @@ class DatasetsState(rx.State):
         self._version = int(version)
         # Known before the read, so that the way back is there even if it fails.
         self.older = self._version if self._version != listed[0] else 0
-        self.details, self.detail_loading = {}, True
+        self._expect_details()
         yield
         await self._read_details()
         # Closed last, because the focus moves to a button that needs the answer.
@@ -395,7 +402,7 @@ class DatasetsState(rx.State):
         if not self.older:
             return
         self._want_latest()
-        self.details, self.detail_loading = {}, True
+        self._expect_details()
         yield
         await self._read_details()
         if self.details:
@@ -559,7 +566,7 @@ class DatasetsState(rx.State):
                 if not self._listed(dataset_id):
                     self.source = ALL
                     self._show_rows()
-                self.selected, self.unknown_link = dataset_id, False
+                self.selected = dataset_id
             self._keep_or_move_selection()
         except Exception as error:
             if self._refused(error):

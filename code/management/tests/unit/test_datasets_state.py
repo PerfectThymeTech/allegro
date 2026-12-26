@@ -240,6 +240,22 @@ def test_the_first_dataset_replaces_the_warning_about_an_unknown_link(page):
     asyncio.run(scenario())
 
 
+def test_a_dataset_shown_after_an_unclear_save_replaces_the_warning_about_an_unknown_link(page):
+    async def scenario():
+        known = await page.store("Known")
+        state = await page.open(EDITOR, linked=new_item_id("dataset"))
+        await page.run(state.open_dataset_form())
+        page.fill(name="New set")
+        page.lose_answers(arrives=False)
+        await page.run(state.save())
+        page.control.failing = False
+        await page.run(state.close_dialog())
+        assert state.selected == known and state.details["name"] == "Known"
+        assert not state.unknown_link
+
+    asyncio.run(scenario())
+
+
 def test_the_last_selection_wins_over_an_earlier_one(page):
     async def scenario():
         first, last = await page.store("First"), await page.store("Last")
@@ -270,6 +286,30 @@ def test_a_failed_list_and_failed_details_can_be_retried(page):
         page.control.failing = False
         await page.run(state.load_details())
         assert not state.detail_error and state.details["name"] == "Saved"
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("action", ["select", "show_latest"])
+def test_an_earlier_details_error_is_gone_while_the_next_read_runs(page, action):
+    async def scenario():
+        other = await page.store("Other")
+        dataset = await page.store("Saved")
+        await page.colleague_saves(dataset)
+        state = await page.open(TESTER)
+        await page.run(state.open_versions())
+        page.control.failing = True
+        await page.run(state.open_version("1"))
+        assert state.detail_error and state.older == 1
+        page.control.failing = False
+        if action == "select":
+            reading = state.select(other)
+        else:
+            reading = state.show_latest()
+            await anext(reading)
+        assert state.detail_loading and not state.detail_error
+        await page.run(reading)
+        assert state.details["name"] == ("Other" if action == "select" else "Saved")
 
     asyncio.run(scenario())
 
@@ -387,18 +427,27 @@ def test_a_tester_cannot_change_anything(page):
     asyncio.run(scenario())
 
 
-def test_a_conflict_keeps_the_text_and_the_next_save_works(page):
+@pytest.mark.parametrize("list_fails", [False, True])
+def test_a_conflict_keeps_the_text_and_the_next_save_works(page, monkeypatch, list_fails):
+    async def unreadable(*arguments):
+        raise EvaluationRefused("unavailable")
+
     async def scenario():
         dataset = await page.store("Shared")
         state = await page.open(EDITOR)
         await page.fill_case()
         await page.colleague_saves(dataset)
-        await page.run(state.save())
+        with monkeypatch.context() as patch:
+            if list_fails:
+                patch.setattr(page.service, "items", unreadable)
+            await page.run(state.save())
+        assert bool(state.error) is list_fails
         assert state.dialog == "case" and state.form["name"] == "Typed case"
         assert "Version 2 now has 2 cases. Your text is kept." in state.notice
         assert state.details["version"] == 2 and await page.versions(dataset) == 2
         await page.run(state.save())
         assert state.dialog == "" and "Version 3" in state.result
+        assert not state.error and state.rows[0]["version"] == state.details["version"] == 3
         assert await page.saved(dataset) == ["Colleague's case", "Lost card", "Typed case"]
 
     asyncio.run(scenario())
