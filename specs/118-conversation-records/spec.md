@@ -29,6 +29,26 @@ model's last call durable. There is no user interface in this feature; the
 Console v2 screens (#133, #135, #143, #147, #148, #149, #161, #173, #174)
 consume it later, and #125 adds per-turn timing to the record.
 
+## Scope record
+
+```sdd-scope
+{"repair": false,
+ "expected": "With recording enabled, management can list, open and count content-free conversation records and status shows the last model call. With recording off, the default, callers and stored data behave as before.",
+ "source": null,
+ "impact": {
+   "internalOnly": {"value": "no", "fact": "Management gets new authenticated read endpoints, and status gains last-call fields."},
+   "intentChanged": {"value": "yes", "fact": "This is new behavior. Later decisions added the off-by-default increment, the 3 ms turn budget and eventual last-call freshness."},
+   "interaction": {"value": "no", "fact": "The feature adds no screens, and caller messages, events and errors stay the same."},
+   "interface": {"value": "yes", "fact": "It adds the management read contract, the last-call status fields and the internal text order contract."},
+   "data": {"value": "yes", "fact": "It adds a record container with its own expiry, two model summaries, and order fields in history and admission documents."},
+   "access": {"value": "yes", "fact": "When enabled, the runtime identity gets access to the new container, and only the management workload may read records."},
+   "security": {"value": "yes", "fact": "New workload-authenticated reads accept filters and page tokens that must be validated."},
+   "privacy": {"value": "yes", "fact": "It stores operational metadata about conversations, without words, caller identity or secrets."},
+   "breaking": {"value": "yes", "fact": "Once recording is enabled, older runtime revisions cannot read the extended history and admission documents. Public contracts stay compatible."},
+   "destructive": {"value": "no", "fact": "Existing history, admission and audio data keep their content and expiry, and unsafe infrastructure transitions stop."},
+   "irreversible": {"value": "no", "fact": "Recording can be switched off again on a compatible runtime while keeping stored data, grants and resources."}}}
+```
+
 ## Clarifications
 
 ### Session 2026-12-14
