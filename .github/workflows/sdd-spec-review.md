@@ -338,9 +338,10 @@ its reviews, comments, and labels.
    in the finding instead. If a maintainer already answered a finding with
    `triage: reject` in its thread, open or resolved, and the code it concerns
    hasn't changed since, the decision stands: don't report the finding again or
-   count it in the verdict. Then call `submit_pull_request_review` with `COMMENT`,
-   also when a finding is BLOCKING: the verdict line in the body and the label
-   below say whether changes are needed. (GitHub refuses `REQUEST_CHANGES`
+   count it in the verdict. The same goes for every decision that is settled
+   under *Who decided* in `REVIEW.md`. Then call
+   `submit_pull_request_review` with `COMMENT`, also when a finding is
+   BLOCKING: the verdict line in the body and the label below say whether changes are needed. (GitHub refuses `REQUEST_CHANGES`
    from this workflow when the repository limits code reviews.) The inline
    comments are submitted with that review.
 4. Labels: add exactly one of `sdd:spec-conformant` or

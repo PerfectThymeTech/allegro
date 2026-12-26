@@ -1,6 +1,7 @@
 """Releases page at `/releases` (v2 shell, editors): the published revisions, live first.
 
-It only reads: nothing here publishes a revision or changes which one is live.
+It never publishes a revision or changes which one is live. The disposable editor host adds the
+user's draft, which its author can discard from or replace with an earlier revision.
 """
 
 from typing import Any, cast
@@ -65,8 +66,9 @@ def _row(revision: Any) -> rx.Component:
     )
 
 
-def _history() -> rx.Component:
+def _history(*drafts: rx.Component) -> rx.Component:
     return card(
+        *drafts,
         row_group("Revisions", rx.foreach(ReleasesState.revisions, _row)),
         rx.cond(
             ReleasesState.more_error != "",
@@ -227,12 +229,13 @@ def _comparison() -> rx.Component:
     )
 
 
-def _detail() -> rx.Component:
+def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Component:
     revision = ReleasesState.revision
     return cast(
         rx.Component,
         rx.el.section(
             card(
+                *result,
                 _loaded_changes(),
                 title=_label(revision),
                 subtext=rx.el.span(
@@ -241,6 +244,7 @@ def _detail() -> rx.Component:
                     " · ",
                     _author(revision),
                 ),
+                right=action,
             ),
             aria_label="Revision details",
             min_width="0",
@@ -248,7 +252,19 @@ def _detail() -> rx.Component:
     )
 
 
-def releases_content() -> rx.Component:
+def releases_content(*, personal: bool = False) -> rx.Component:
+    drafts: tuple[rx.Component, ...] = ()
+    details = rx.cond(ReleasesState.comparing, _comparison(), _detail())
+    if personal:
+        # Only the disposable editor host has drafts; other hosts must not load their state.
+        from management_app.components.draft_card import draft_card, load_button, revision_result
+        from management_app.components.draft_rows import draft_open, draft_rows
+
+        drafts = (draft_rows(),)
+        revision = _detail(revision_result(), action=load_button())
+        details = rx.cond(
+            draft_open(), draft_card(), rx.cond(ReleasesState.comparing, _comparison(), revision)
+        )
     return cast(
         rx.Component,
         rx.el.div(
@@ -274,8 +290,8 @@ def releases_content() -> rx.Component:
                 content=rx.cond(
                     cast(Any, ReleasesState.revisions).length() > 0,
                     rx.el.div(
-                        _history(),
-                        rx.cond(ReleasesState.comparing, _comparison(), _detail()),
+                        _history(*drafts),
+                        details,
                         display="grid",
                         align_items="start",
                         gap=var("sp-14"),

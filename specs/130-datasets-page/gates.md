@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 5
 updated: 2026-12-26
+review_rounds: 5
 ---
 
 # Gate ledger: 130-datasets-page
@@ -112,3 +112,4 @@ on the human's behalf.
 - 2026-12-26 — review fix (thread 5061915948) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8099281136: a successful read of the dataset list clears an earlier error of the list, for every caller; a failure that happens now still shows; the conflict state test covers a list that fails once. Compared with the issue and the approved spec, plan and tasks: scope unchanged; no gate reopens
 - 2026-12-26 — review fix (other error fields, same mistake) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8099281136: an earlier error of the details is hidden while the next read runs, also for Show latest and a new selection, and the unknown-link warning goes as soon as a dataset is selected; two state tests cover them, seen failing first; no gate reopens
 - 2026-12-26 — review fix (thread 5061915953) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8099281136: the existing keyboard journey chooses an agent of the live revision for the new case, keeps it through the conflict and finds its name in the saved case; tests only; no gate reopens
+- 2026-12-26 — merged 6508642 (#351, #390, #362, #367, #393 and #353, with the framework 2.1.0 of #392) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8101561709: the browser fixtures keep Datasets and Live now, and the frontend guide keeps Datasets and the voice samples; state/overview.py has the shared access check once. Compared with the issue and the approved spec, plan and tasks: scope unchanged; no gate reopens

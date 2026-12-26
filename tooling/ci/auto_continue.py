@@ -5,8 +5,9 @@ A Copilot cloud agent session on GitHub Actions ends at 59 minutes, and one impl
 at most one tasks.md phase (the agentic-sdd preset's implement wrap). When a session ends with agent
 work left, the triage sweep (triage_sweep.py, trusted code from the default branch) posts one
 `@copilot continue` comment with GH_AW_AGENT_TOKEN, so it comes from the maintainer and Copilot starts
-the next session. That session keeps the task's model and effort, not its custom agent; the
-repository instructions carry the agent's rules.
+the next session. The comment names the model that a person last named (`@copilot+<model>`), or else the
+session keeps the task's model and effort. It never keeps the custom agent; the repository instructions
+carry the agent's rules.
 
 It relays only on an open, same-repository pull request on a `copilot/*` branch whose ledger (read
 through the API at the head commit, never executed) has `implement` or `converge` `in-progress`,
@@ -17,11 +18,12 @@ session end gets one relay.
 
 Guards: at most CAP relays per approval (approvals are counted in the ledger history); the ticked
 tasks or the converge passes must rise between relays; a relay that Copilot doesn't pick up within
-NO_START_MINUTES stops. A stop posts one 🔔 (notify.py continue-stopped) and relays nothing more
+NO_START stops (without the time this run waited for a runner). A stop posts one 🔔 (notify.py continue-stopped) and relays nothing more
 until a person acts.
 
 `status_note` renders the status block's line (status_block.py) from the same `decide` result and
 the same trust rule (`write_checker`, `comment_trust`), so the block says when continuation stopped.
+SDD gates starts the sweep only when `assess` finds something to do (continuation_wait.py --from-gates).
 When the sweep stops while the block still shows CONTINUES_MARK, it reruns SDD gates to refresh it.
 """
 
@@ -56,7 +58,8 @@ LINE_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$")
 TASK_RE = re.compile(r"^\s*- \[([ xX])\] T\d+\b", re.M)
 HISTORY_ENTRY_RE = re.compile(r"^- \d{4}-\d{2}-\d{2} — (.+)$", re.M)
 RELAY_RE = re.compile(r"<!-- sdd-auto-continue:relay((?: [a-z]+=\S*)*) -->")
-MANUAL_RE = re.compile(r"^ {0,3}@copilot\s+continue\b", re.I)
+MANUAL_RE = re.compile(r"^ {0,3}@copilot(?:\+\S+)?\s+continue\b", re.I)
+MODEL_RE = re.compile(r"^ {0,3}@copilot(\+[\w.:/-]*\w)", re.I)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 LEDGER_PATH_RE = re.compile(r"^specs/[^/]+/gates\.md$")
 # gates.py's pause hint, which the status block replaces while continuation is on.
@@ -192,9 +195,9 @@ def handoff_key(pr: dict, session: dict) -> str:
     return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
 
 
-def manual_command(body: str) -> bool:
-    """Whether any unquoted line outside a code block starts with `@copilot continue`."""
-    fence = ""
+def commands(body: str, pattern: re.Pattern) -> list[re.Match]:
+    """The unquoted lines outside code blocks that start with a command."""
+    found, fence = [], ""
     for line in body.splitlines():
         if match := FENCE_RE.match(line):
             marker = match.group(1)
@@ -203,14 +206,23 @@ def manual_command(body: str) -> bool:
             elif marker[0] == fence[0] and len(marker) >= len(fence):
                 fence = ""
             continue
-        if not fence and MANUAL_RE.match(line):
-            return True
-    return False
+        if not fence and (match := pattern.match(line)):
+            found.append(match)
+    return found
 
 
 def manual_resume(comments: list[dict], trusted: Callable[[dict], bool], session: dict) -> bool:
-    return any(manual_command(c.get("body") or "") and not RELAY_RE.search(c["body"])
+    return any(commands(c.get("body") or "", MANUAL_RE) and not RELAY_RE.search(c["body"])
                and c["created_at"] > session["created_at"] and trusted(c) for c in comments)
+
+
+def named_model(comments: list[dict], trusted: Callable[[dict], bool]) -> str:
+    """The `+<model>` that a person last named in a `@copilot+<model>` command, or ''."""
+    for comment in sorted(comments, key=lambda c: c["created_at"], reverse=True):
+        body = comment.get("body") or ""
+        if (found := commands(body, MODEL_RE)) and not RELAY_RE.search(body) and trusted(comment):
+            return found[-1][1]
+    return ""
 
 
 def decide(ledger: dict, runs: list[dict], earlier: list[dict], now: datetime, cap: int = CAP) -> dict:
@@ -254,14 +266,14 @@ def after_session(ledger: dict, latest: dict, earlier: list[dict], now: datetime
                       f"{len(approved) + 1} of up to {cap}"}
 
 
-def relay_body(ledger: dict, decision: dict, cap: int = CAP) -> str:
+def relay_body(ledger: dict, decision: dict, cap: int = CAP, model: str = "") -> str:
     issue = ledger["data"].get("issue", "")
     target = f" {issue}" if issue.isdigit() else ""
     done, total = ledger["tasks_done"], ledger["tasks_total"]
     marker = (f"<!-- sdd-auto-continue:relay after={decision['after']} approval={ledger['approval_round']} "
               f"session={decision['session']} tasks={done} passes={ledger['converge_passes']} -->")
     return "\n".join([
-        f"@copilot continue: run `/speckit-agentic-start{target}` and resume from the gate ledger and the "
+        f"@copilot{model} continue: run `/speckit-agentic-start{target}` and resume from the gate ledger and the "
         "ticked tasks. Take the next session scope, push after every task, and pause cleanly as the "
         "implement and converge commands describe. Follow the *Implementing an SDD feature* rules in "
         "`.github/copilot-instructions.md`: this session runs without the custom agent.",
@@ -315,6 +327,19 @@ def gh_pages(path: str, *, deadline: float | None = None) -> list:
     if not isinstance(pages, list) or not pages:
         raise ValueError("missing GitHub response pages")
     return pages
+
+
+def run_started(repo: str) -> datetime:
+    """When this workflow run was triggered, so that its wait for a runner doesn't count toward NO_START."""
+    run_id = os.environ.get("GITHUB_RUN_ID")
+    if not run_id:
+        return datetime.now(timezone.utc)
+    # GitHub sets this when the attempt is triggered, before a runner takes it. `created_at` stays at the first attempt.
+    return _stamp(gh_text(["api", f"repos/{repo}/actions/runs/{run_id}", "--jq", ".run_started_at"]).strip())
+
+
+def pr_comments(repo: str, number: int) -> list[dict]:
+    return [c for page in gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100") for c in page]
 
 
 def ledger_dir(repo: str, number: int) -> str:
@@ -371,46 +396,47 @@ def paused_work(ledger: dict) -> bool:
                 and (ledger["tasks_done"] < ledger["tasks_total"] or ledger["data"].get("converge") == "in-progress"))
 
 
-def check_pr(repo: str, pr: dict, has_write: Callable[[str], bool], relay_token: str, dry_run: bool,
-             now: datetime | None = None, *, handoff: str = "",
-             start_wait: Callable[[dict, dict], tuple[str, str]] | None = None) -> tuple[str, str]:
-    """Decide one pull request and carry it out. Returns (action, reason) for the sweep's summary."""
+def assess(repo: str, pr: dict, trusted: Callable[[dict], bool], now: datetime) -> tuple[dict, dict, list[dict]]:
+    """What the pull request needs now, with its ledger and Copilot's sessions: a `decide` result, or `wait`
+    when a paused session still runs."""
+    def skip(reason: str) -> tuple[dict, dict, list[dict]]:
+        return {"action": "skip", "reason": reason}, {}, []
+
     if reason := pr_skip_reason(repo, pr):
-        return "skip", reason
+        return skip(reason)
     number = int(pr["number"])
-    head = pr["head"]
     directory = ledger_dir(repo, number)
     if not directory:
-        return "skip", "no single feature ledger in the pull request"
-    ledger = read_ledger(repo, directory, head["sha"])
+        return skip("no single feature ledger in the pull request")
+    ledger = read_ledger(repo, directory, pr["head"]["sha"])
     if reason := waiting_reason(ledger):
-        return "skip", reason
-
-    def comments_for_pr() -> list[dict]:
-        return [c for page in gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100") for c in page]
-
-    trusted = comment_trust(has_write)
-    sessions = agent_sessions(branch_runs(repo, head["ref"]))
-    if handoff and (not sessions or handoff_key(pr, sessions[-1]) != handoff or not paused_work(ledger)):
-        return "skip", "the paused handoff changed or could not be verified"
-    comments = comments_for_pr()
-    earlier = relays(comments, trusted)
-    now = now or datetime.now(timezone.utc)
-    decision = decide(ledger, sessions, earlier, now)
+        return skip(reason)
+    sessions = agent_sessions(branch_runs(repo, pr["head"]["ref"]))
+    comments = pr_comments(repo, number)
     if sessions and manual_resume(comments, trusted, sessions[-1]):
-        return "skip", "a maintainer already requested continuation"
-    if (decision.get("running") and start_wait and not handoff and relay_token and paused_work(ledger)
-            and sessions[-1]["status"] in ("in_progress", "completed")
+        return skip("a maintainer already requested continuation")
+    earlier = relays(comments, trusted)
+    decision = decide(ledger, sessions, earlier, now)
+    if (decision.get("running") and paused_work(ledger) and sessions[-1]["status"] in ("in_progress", "completed")
             and any(s.get("status") == "in_progress" for s in sessions)
             and after_session(ledger, sessions[-1], earlier, now)["action"] == "relay"):
-        return start_wait(pr, sessions[-1])
+        decision = {"action": "wait", "reason": "the paused Copilot session is still running"}
+    return decision, ledger, sessions
+
+
+def check_pr(repo: str, pr: dict, has_write: Callable[[str], bool], relay_token: str, dry_run: bool,
+             now: datetime | None = None) -> tuple[str, str]:
+    """Decide one pull request and carry it out. Returns (action, reason) for the sweep's summary."""
+    trusted = comment_trust(has_write)
+    now = now or run_started(repo)
+    decision, ledger, sessions = assess(repo, pr, trusted, now)
+    number, head = int(pr["number"]), pr["head"]
     if decision["action"] == "relay":
         if not relay_token:
             return "skip", "GH_AW_AGENT_TOKEN isn't available, so the sweep can't post `@copilot continue`"
-        args = ["api", "--method", "POST", f"repos/{repo}/issues/{number}/comments",
-                "-f", f"body={relay_body(ledger, decision)}"]
+        args = ["api", "--method", "POST", f"repos/{repo}/issues/{number}/comments"]
         if dry_run:
-            print("DRY RUN: gh " + " ".join(args[:4]))
+            print("DRY RUN: gh " + " ".join(args))
         else:
             # The relay's marker counts only when its sender passes the same trust rule; otherwise every
             # sweep would post "automatic session 1" again.
@@ -430,11 +456,12 @@ def check_pr(repo: str, pr: dict, has_write: Callable[[str], bool], relay_token:
                 return "skip", reason
             # A manual request can be visible before GitHub lists the replacement session.
             current = branch_runs(repo, head["ref"])
-            comments = comments_for_pr()
+            comments = pr_comments(repo, number)
             if (manual_resume(comments, trusted, sessions[-1])
                     or decide(ledger, current, relays(comments, trusted), now) != decision):
                 return "skip", "sessions or continuation requests changed before posting"
-            gh_text(args, token=relay_token)
+            body = relay_body(ledger, decision, model=named_model(comments, trusted))
+            gh_text([*args, "-f", f"body={body}"], token=relay_token)
     elif decision["action"] == "stop":
         args = [sys.executable, str(Path(__file__).with_name("notify.py")), "continue-stopped", "--number", str(number),
                 "--key", decision["key"], "--reason", decision["reason"]]

@@ -382,6 +382,7 @@ def test_audio_interruption_and_stop_release_the_slot_only_after_closure_is_conf
         ready = socket.receive_json()
         assert ready["type"] == "ready" and ready["revisionNumber"] == 1
         assert ready["audioFormat"] == {"codec": "pcm16le", "sampleRate": 24000, "channels": 1}
+        wait_for_failed_greeting(endpoint)
         credit = next_event(socket, "audio.credit")
         assert 0 < credit["availableSamples"] <= 6000
         provider = endpoint.provider_sockets[0]
@@ -431,6 +432,7 @@ def test_saturated_slots_refuse_the_next_session_without_disturbing_active_ones(
             ready = socket.receive_json()
             assert ready["type"] == "ready"
             sessions.append((socket, ready))
+        wait_for_failed_greeting(endpoint, sessions=5)
         assert len(authority_slots(endpoint)) == 5
         sixth = stack.enter_context(endpoint.connect())
         sixth.send_json(endpoint.message(6))
@@ -527,6 +529,7 @@ def test_a_greeting_burst_waits_for_played_acknowledgements_instead_of_ending(en
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
         provider_greeting(endpoint, 10)
         received, command = 0, 0
         while received < 50:
@@ -701,6 +704,11 @@ def test_user_speech_renews_idle_although_capture_forwarded_less_audio_than_live
         endpoint.client.portal.call(speech)
         assert next_event(socket, "transcript.delta")["speaker"] == "user"
         assert authority_slots(endpoint)[0].last_user_at is not None
+        # The end of a slow greeting renews idle too, so wait for its request only after the speech.
+        adapter = endpoint.runtime._sessions[ready["sessionId"]].text_adapter
+        wait_for(
+            lambda: endpoint.controls.get("greeting_requests") and not adapter._active_operations
+        )
         socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
         assert next_event(socket, "ended")["cleanupStatus"] == "complete"
 
@@ -710,6 +718,7 @@ def test_a_second_session_for_the_same_manager_is_capacity_unavailable(endpoint)
         first.send_json(endpoint.message(1, actor="manager-same"))
         ready = first.receive_json()
         assert ready["type"] == "ready"
+        wait_for_failed_greeting(endpoint)
         with endpoint.connect() as second:
             second.send_json(endpoint.message(2, actor="manager-same"))
             errors, code = refusal(second)
@@ -785,6 +794,16 @@ def greeting_events(endpoint):
     ]
 
 
+def wait_for_failed_greeting(endpoint, sessions=1):
+    """Wait until the greeting request of each session has failed and freed its model slot.
+
+    Without a greeting text the request fails at once. While it still runs, the runtime
+    truthfully refuses a delegation (`work_busy`) and reports cleanup `pending` at a stop.
+    """
+    wait_for(lambda: len(greeting_events(endpoint)) == sessions)
+    assert {event["outcome"] for event in greeting_events(endpoint)} == {"failure"}
+
+
 def provider_event(endpoint, event):
     provider = endpoint.provider_sockets[0]
 
@@ -799,6 +818,25 @@ def release_model(endpoint):
         endpoint.release.set()
 
     endpoint.client.portal.call(release)
+
+
+def hold_greeting(endpoint, text):
+    """Hold the greeting request; once released it still runs for a moment.
+
+    The delay makes a stop that does not wait for the request fail every time.
+    """
+    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = text, True
+    endpoint.controls["greeting_release_delay"] = 0.3
+
+
+def finish_greeting(endpoint, ready):
+    """Release the held greeting request and wait until it no longer holds the slot.
+
+    A stop before that truthfully reports cleanup `pending`, also for a skipped greeting.
+    """
+    adapter = endpoint.runtime._sessions[ready["sessionId"]].text_adapter
+    release_model(endpoint)
+    wait_for(lambda: not adapter._active_operations)
 
 
 def stop(socket, ready, sequence=1):
@@ -865,7 +903,7 @@ def test_a_greeting_without_text_by_the_deadline_is_cancelled_and_never_spoken(
     from caller_runtime.api import voice
 
     monkeypatch.setattr(voice, "VOICE_GREETING_SECONDS", 0.3)
-    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Too late", True
+    hold_greeting(endpoint, "Too late")
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
@@ -875,8 +913,7 @@ def test_a_greeting_without_text_by_the_deadline_is_cancelled_and_never_spoken(
         assert [(e["outcome"], e["reason_code"], e["value"]) for e in events] == [
             ("failure", "deadline", "0.3")
         ]
-        release_model(endpoint)
-        time.sleep(0.2)
+        finish_greeting(endpoint, ready)
         assert not general_commentary(provider)
         socket.send_json(
             {"type": "ping", "sequence": 1, "sessionId": ready["sessionId"], "nonce": "alive"}
@@ -921,11 +958,12 @@ def test_live_gets_voice_instructions_with_the_static_block_when_updates_are_off
     from caller_runtime.services.modality_defaults import VOICE_INSTRUCTIONS
 
     revision = runtime_revision_v2()
-    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Unused", True
+    hold_greeting(endpoint, "Unused")
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
         provider = endpoint.provider_sockets[0]
+        wait_for(lambda: endpoint.controls.get("greeting_requests"))
         instructions = provider.start["session"]["instructions"]
         assert instructions.startswith(VOICE_INSTRUCTIONS + "\nDelegate reasoning")
         assert len(instructions.encode("utf-8")) <= 16 * 1024
@@ -934,8 +972,7 @@ def test_live_gets_voice_instructions_with_the_static_block_when_updates_are_off
         assert FITS in block
         prompts = [agent["prompt"] for agent in revision["agents"]]
         assert not any(prompt in instructions for prompt in prompts)
-        release_model(endpoint)
-        time.sleep(0.1)
+        finish_greeting(endpoint, ready)
         assert not [
             event
             for event in provider.sent
@@ -984,11 +1021,12 @@ def test_live_gets_a_delegation_update_after_start_when_updates_are_on(
 def test_a_delegation_gets_a_quiet_handover(endpoint):
     from caller_runtime.services.speech_parts import QUIET_HANDOVER
 
-    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Unused", True
+    hold_greeting(endpoint, "Unused")
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
         provider = endpoint.provider_sockets[0]
+        wait_for(lambda: endpoint.controls.get("greeting_requests"))
         provider_event(
             endpoint,
             {
@@ -1008,12 +1046,11 @@ def test_a_delegation_gets_a_quiet_handover(endpoint):
 
         wait_for(quiet)
         assert [event["content"] for event in quiet()] == [QUIET_HANDOVER]
-        release_model(endpoint)
+        finish_greeting(endpoint, ready)
         stop(socket, ready)
 
 
 def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint):
-    # Without a greeting text the greeting request fails at once and holds no model slot.
     endpoint.controls["clarity"] = True
     endpoint.controls["wire_actions"] = [
         ("report_progress", {"state": "still_working", "message": "Checking that for you."})
@@ -1021,6 +1058,7 @@ def test_progress_is_spoken_with_the_delegation_and_sent_to_the_browser(endpoint
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
         # Readiness is done; later non-streamed requests are the clarity check.
         endpoint.controls["prepare"] = False
         provider = endpoint.provider_sockets[0]
@@ -1074,6 +1112,7 @@ def test_a_delegation_takes_the_callers_words_after_the_transcription_wait(endpo
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
         endpoint.controls["prepare"] = False
         provider = endpoint.provider_sockets[0]
         socket.send_bytes(struct.pack(">BII", 1, ready["generation"], 1) + b"\x05\0" * 480)
@@ -1104,7 +1143,8 @@ def test_a_delegation_takes_the_callers_words_after_the_transcription_wait(endpo
 
         wait_for(spoken)
         assert "Please clarify your request." not in spoken()
-        clarity = [r for r in endpoint.requests if not r.get("stream")]
+        # The readiness request is not streamed either, but only the clarity check has a schema.
+        clarity = [r for r in endpoint.requests if not r.get("stream") and r.get("text")]
         assert clarity[-1]["input"][-1]["content"].endswith("\nSynthetic caller request")
 
         def delegations():
@@ -1134,7 +1174,7 @@ def next_event_of(socket, kind):
 
 @pytest.mark.parametrize("first", ["speech", "delegation"])
 def test_caller_speech_or_a_delegation_first_skips_the_greeting(endpoint, first):
-    endpoint.controls["greeting"], endpoint.controls["greeting_block"] = "Skipped", True
+    hold_greeting(endpoint, "Skipped")
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))
         ready = socket.receive_json()
@@ -1173,8 +1213,7 @@ def test_caller_speech_or_a_delegation_first_skips_the_greeting(endpoint, first)
             ("success", "skipped")
         ]
         assert "measurement" not in greeting_events(endpoint)[0]
-        release_model(endpoint)
-        time.sleep(0.2)
+        finish_greeting(endpoint, ready)
         assert not general_commentary(provider)
         stop(socket, ready)
     assert len(greeting_events(endpoint)) == 1
