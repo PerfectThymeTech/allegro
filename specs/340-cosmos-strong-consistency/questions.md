@@ -2,16 +2,16 @@
 feature: 340-cosmos-strong-consistency
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Open question: approval to implement, again
+# Answered question: approval to implement, again
 
 The design you approved in Q5 is unchanged, but the approval no longer counts.
 Once it was recorded, the gate check reported `missing evidence: plan`, the known
 [agentic-engineering#323](https://github.com/PerfectThymeTech/agentic-engineering/issues/323)
 bug. The fix is one phrase in the plan's `Evidence:` line, and any plan change
-needs a new approval. Nothing is implemented yet.
+needed a new approval.
 
 This covers the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at revision
 [df71fe6](https://github.com/PerfectThymeTech/allegro/commit/df71fe6). Since 1338459
@@ -33,6 +33,8 @@ Why it matters: implementation can't start without it.
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, [comment from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083811976), for the design at df71fe6 including Q2, Q3 and Q4. Decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply recommended options; not a personal review by him. It authorizes no merge and no Azure access.
 
 ## Earlier approval
 

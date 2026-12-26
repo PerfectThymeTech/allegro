@@ -1,7 +1,7 @@
 ---
 feature: 340-cosmos-strong-consistency
 issue: 340
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -63,3 +63,5 @@ on the human's behalf.
 - 2026-12-26 — tasks rechecked against the corrected plan: no task changes needed
 - 2026-12-26 — analyze pass 3 at df71fe6: 0 findings; every requirement has a task and every cited location holds after merging main; #335 still open
 - 2026-12-26 — approval question Q6 posted (round 3) for design revision df71fe6
+- 2026-12-26 — approved for implementation by @marvinbuss's account (https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083811976), Q6: A, for design revision df71fe6 with agent decisions Q2 to Q4. Decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal review by him. No merge and no Azure access authorized.
+- 2026-12-26 — scope reassessed before implementation: issue, decision, linked authority and design at df71fe6 unchanged; the diff holds feature artifacts only; main has not moved; #335 not on main
