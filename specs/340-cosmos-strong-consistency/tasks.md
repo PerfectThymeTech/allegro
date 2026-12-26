@@ -24,7 +24,7 @@ No task uses Azure, plans against a real environment, or applies anything.
 
 **Independent test**: Quickstart step 2.
 
-- [ ] T004 [US3] In `code/management/tests/integration/test_recording_audit.py`, make the test double accept only Strong reads and see the read tests fail; then ask for Strong in `code/management/management_app/adapters/recording_audit.py` (FR-004) and change "Session consistency" to "Strong consistency" in `docs/runbooks/recordings.md` (FR-003).
+- [X] T004 [US3] In `code/management/tests/integration/test_recording_audit.py`, make the test double accept only Strong reads and see the read tests fail; then ask for Strong in `code/management/management_app/adapters/recording_audit.py` (FR-004) and change "Session consistency" to "Strong consistency" in `docs/runbooks/recordings.md` (FR-003).
   If #335 is on `main` when implementation starts, change both headers in `evaluation_store.py` and its test double the same way; otherwise leave it out. Check: quickstart step 2 passes, `ci.py check` and `verify_docs.py` (CI) pass, and no reader in `code/management/management_app` asks for Session.
 
 ## Dependencies
