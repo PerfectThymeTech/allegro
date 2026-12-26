@@ -23,6 +23,10 @@ RECORD_RETRY = """() => {
         window.__retryShown ||= Boolean(document.querySelector(".caller-palette-retry"));
     }).observe(document.body, {childList: true, subtree: true});
 }"""
+SAY_MAC = """
+    Object.defineProperty(Navigator.prototype, "platform", {get: () => "MacIntel"});
+    window.addEventListener("keydown", event => { window.__keyTaken = event.defaultPrevented; });
+"""
 DIALOG_KEYS = ["Ctrl K", "↑", "↓", "Enter", "Esc"]
 
 
@@ -519,6 +523,31 @@ def test_every_shortcut_in_help_works(browser: Browser, palette_host, theme):
             # New nodes hide the cards until they are measured, and a hidden card can't be focused.
             expect(card).not_to_have_attribute("aria-label", re.compile("selected$"))
             expect(card).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_a_mac_uses_the_command_key(browser: Browser, palette_host):
+    context, page = signed_in(browser, palette_host, user=USERS[0])
+    try:
+        page.add_init_script(SAY_MAC)
+        page.reload(wait_until="networkidle")
+        help_button(page).click()
+        expect(help_panel(page).locator("kbd")).to_have_text(["⌘ K", *DIALOG_KEYS[1:]])
+        page.keyboard.press("Escape")
+        expect(help_panel(page)).to_have_count(0)
+
+        # On a Mac, Ctrl K deletes the rest of a line of text, so the app leaves it alone.
+        page.keyboard.press("Control+k")
+        page.wait_for_timeout(300)
+        expect(jump_dialog(page)).to_have_count(0)
+        assert page.evaluate("window.__keyTaken") is False
+
+        page.keyboard.press("Meta+k")
+        field = jump_dialog(page).get_by_role("combobox")
+        expect(field).to_be_focused()
+        expect(field).to_have_value("")
+        assert page.evaluate("window.__keyTaken") is True
     finally:
         context.close()
 
