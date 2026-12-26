@@ -30,6 +30,15 @@ REVISION = {
         {"agentId": "a-bye", "name": "Goodbye", "role": "goodbye"},
     ],
 }
+PUBLISHED = REVISION | {
+    "id": "r13",
+    "revisionNumber": 13,
+    "communities": [
+        {"communityId": "c-money", "name": "Money"},
+        {"communityId": "c-shop", "name": "Shop"},
+    ],
+    "tools": [{"toolId": "t-invoice", "name": "lookup_billing"}],
+}
 
 
 class Telemetry:
@@ -46,6 +55,8 @@ class Tab:
     def __init__(self, app):
         self.app, self.records, self.telemetry = app, Records(), Telemetry()
         self.revisions, self.read = {"r13": REVISION}, []
+        self.published = PUBLISHED
+        self.numbers = [("r13", 13), ("r12", 12)]
         self.serve(self.records)
         self.sign_in(EDITOR)
         self.state = rx.State(_reflex_internal_init=True).get_substate(
@@ -58,6 +69,8 @@ class Tab:
             test_role=TESTER,
             records=records,
             read_revision=self.read_revision,
+            read_active=self.read_active,
+            list_revisions=self.list_revisions,
             telemetry=self.telemetry,
         )
 
@@ -69,11 +82,42 @@ class Tab:
         await asyncio.sleep(0)
         return self.revisions.get(revision_id)
 
+    async def read_active(self):
+        if self.published is None:
+            raise RuntimeError("configuration_store_unavailable")
+        return self.published, "etag"
+
+    async def list_revisions(self, *, before, limit, exclude=""):
+        rows = [{"id": key, "revisionNumber": n} for key, n in self.numbers if n < before]
+        return rows[:limit]
+
     async def run(self, *events):
         for event in events:
-            result = event.fn(self.state)
+            event, *values = event if isinstance(event, tuple) else (event,)
+            result = event.fn(self.state, *values)
             if asyncio.iscoroutine(result):
                 await result
+            elif result is not None and LOAD in (result if isinstance(result, list) else [result]):
+                await self.run(LOAD)
+
+    def choice(self, kind, label):
+        (key,) = [o.key for o in self.state.options[kind] if o.label == label]
+        return ConversationsState.choose, kind, key
+
+    def find(self, text, label):
+        """Type a text and pick one of the offered agents and tools."""
+        self.go((SEARCH, text))
+        (key,) = [match.key for match in self.state.matches if match.label == label]
+        self.go((ConversationsState.pick, key))
+
+    def last_filters(self):
+        """The filters of the latest list and number reads, which must be the same."""
+        shared = [
+            {k: v for k, v in self.records.of(kind)[-1].items() if k not in {"pageSize", "bucket"}}
+            for kind in ("list", "number")
+        ]
+        assert shared[0] == shared[1]
+        return {k: v for k, v in shared[0].items() if k not in {"from", "to"}}
 
     def go(self, *events):
         asyncio.run(self.run(*events))
@@ -98,6 +142,8 @@ def tab(monkeypatch):
 
 
 LOAD, MORE = ConversationsState.load, ConversationsState.load_more
+OPTIONS, SEARCH = ConversationsState.load_options, ConversationsState.search_for
+CLEAR = ConversationsState.clear_filters
 
 
 def test_paging_reaches_1000_rows_without_repeats_or_gaps_while_new_ones_start(tab):
@@ -327,3 +373,195 @@ def test_no_id_or_content_reaches_the_browser_or_the_logs(tab, caplog):
     assert (first["outcome"], first["rows"], first["filters"]) == ("success", 50, ())
     assert number["rows"] is None and more["rows"] == 10
     assert all(event["seconds"] >= 0 for event in tab.telemetry.events)
+
+
+def test_filters_apply_together_to_the_rows_and_the_number(tab):
+    match = {"channels": ["text"], "outcome": "tool_timeout", "firstCommunityId": "c-money"}
+    tab.records.items = [
+        record(1, **match),
+        record(2, **match | {"channels": ["voice"]}),
+        record(3, **match | {"outcome": "resolved"}),
+        record(4, **match | {"firstCommunityId": "c-shop"}),
+        record(5, **match | {"revision": {"id": "r12", "number": 12}}),
+        record(6, **match | {"toolCalls": []}),
+        record(7, minutes=90, **match),
+    ]
+    tab.go(OPTIONS, LOAD)
+    tab.go(
+        tab.choice("channel", "Text"),
+        tab.choice("outcome", "Tool timeout"),
+        tab.choice("community", "Money"),
+        tab.choice("revision", "R13"),
+        (ConversationsState.choose_time, "Last hour"),
+    )
+    tab.find("BILL", "lookup_billing")
+    assert tab.last_filters() == {
+        "channel": "text",
+        "outcome": "tool_timeout",
+        "communityId": "c-money",
+        "revisionId": "r13",
+        "toolId": "t-invoice",
+    }
+    assert len(tab.state.rows) == 1 and tab.state.count == "1 conversation"
+    assert tab.state.chosen["community"].label == "Money" and tab.state.search == "lookup_billing"
+    tab.go((ConversationsState.choose, "channel", "all"))
+    assert "channel" not in tab.last_filters() and len(tab.state.rows) == 2
+
+
+def test_the_search_offers_agents_and_tools_and_editing_it_drops_the_applied_one(tab):
+    tab.records.items = [record(1), record(2, currentAgentId="a-orders")]
+    tab.go(OPTIONS, LOAD, (SEARCH, " bill "))
+    assert [(m.kind, m.label) for m in tab.state.matches] == [
+        ("Agent", "Billing Desk"),
+        ("Tool", "lookup_billing"),
+    ]
+    reads = len(tab.records.calls)
+    tab.go((SEARCH, "nobody"))
+    assert tab.state.matches == [] and tab.state.no_match
+    assert len(tab.records.calls) == reads and len(tab.state.rows) == 2
+    tab.find("order", "Order Status")
+    assert tab.last_filters() == {"agentId": "a-orders"} and len(tab.state.rows) == 1
+    assert tab.state.matches == [] and not tab.state.no_match
+    tab.go((SEARCH, "Order"))
+    assert tab.last_filters() == {} and len(tab.state.rows) == 2
+
+
+@pytest.mark.parametrize("prefix", ["", "test-"])
+def test_a_complete_id_ignores_the_other_filters_until_it_is_removed(tab, prefix):
+    old = record(1, minutes=10 * 24 * 60)
+    old["id"] = wanted = prefix + old["id"]
+    tab.records.items = [old, record(2, outcome="error"), record(3)]
+    tab.go(tab.choice("outcome", "Error"))
+    tab.go((SEARCH, f" {wanted.upper()} "))
+    assert tab.last_filters() == {"recordId": wanted}
+    assert tab.records.of("list")[-1]["from"] == "2026-11-26T12:00:00.000000Z"
+    assert len(tab.state.rows) == 1 and tab.state.by_id
+    assert tab.state.chosen["outcome"].label == "Error" and tab.state.period == "Last 24 hours"
+    tab.go((SEARCH, wanted[:-1]))
+    assert not tab.state.by_id and tab.last_filters() == {"outcome": "error"}
+    assert tab.records.of("list")[-1]["from"] == "2026-12-25T12:00:00.000000Z"
+
+
+def test_an_id_that_is_not_found_leads_to_the_no_match_text(tab):
+    tab.records.items = [record(1), record(2, minutes=31 * 24 * 60)]
+    for number in (2, 99):
+        tab.go((SEARCH, f"{number:032x}"))
+        assert tab.state.rows == [] and tab.state.empty == "no_match"
+
+
+def test_a_filter_change_during_a_read_drops_the_late_answer(tab):
+    tab.records.items = [record(1), record(2, outcome="error")]
+    tab.go(OPTIONS)
+    error = tab.choice("outcome", "Error")
+
+    async def change(kind):
+        tab.records.during = None
+        await tab.run(error)
+        assert tab.state.rows == []
+
+    tab.records.during = change
+    tab.go(LOAD)
+    assert len(tab.records.of("list")) == 2 and len(tab.records.of("number")) == 1
+    assert [row.outcome for row in tab.state.rows] == ["Error"] and tab.state.count.startswith("1 ")
+
+
+def test_a_choice_that_was_not_offered_is_refused(tab):
+    tab.records.items = [record(1)]
+    tab.go(OPTIONS, LOAD)
+    reads = len(tab.records.calls)
+    choose = ConversationsState.choose
+    tab.go(
+        (choose, "community", "2"),
+        (choose, "community", "c-money"),
+        (choose, "agentId", "0"),
+        (ConversationsState.choose_time, "Last 90 days"),
+        (ConversationsState.pick, "-1"),
+        (ConversationsState.pick, "99"),
+    )
+    assert len(tab.records.calls) == reads and tab.state.period == "Last 24 hours"
+    assert {option.label for option in tab.state.chosen.values()} == {"All"}
+
+
+def test_choices_stay_when_a_newer_revision_lacks_them_or_options_cannot_be_read(tab):
+    tab.records.items = [record(1, firstCommunityId="c-shop", revision={"id": "r12", "number": 12})]
+    tab.go(OPTIONS)
+    tab.go(tab.choice("community", "Shop"), tab.choice("revision", "R12"))
+    tab.find("billing d", "Billing Desk")
+    tab.published = PUBLISHED | {
+        "id": "r14",
+        "revisionNumber": 14,
+        "agents": REVISION["agents"][:2],
+        "communities": [{"communityId": "c-new", "name": "New"}, PUBLISHED["communities"][0]],
+    }
+    tab.numbers = [("r14", 14), ("r13", 13)]
+    before = tab.last_filters()
+    for published in (tab.published, None):
+        tab.published = published
+        tab.go(OPTIONS, LOAD)
+        assert tab.last_filters() == before
+        assert [o.label for o in tab.state.options["community"]] == ["New", "Money", "Shop"]
+        assert tab.state.chosen["community"].label == "Shop"
+        assert tab.state.chosen["revision"].label == "R12"
+
+
+def test_matches_follow_options_that_arrive_after_the_text(tab):
+    tab.records.items = [record(1, currentAgentId="a-orders")]
+    tab.go((SEARCH, "order"))
+    assert tab.state.no_match
+    tab.go(OPTIONS)
+    assert [match.label for match in tab.state.matches] == ["Order Status"]
+    tab.published = PUBLISHED | {"agents": REVISION["agents"][3:]}
+    tab.go(OPTIONS, (ConversationsState.pick, "0"))
+    assert not tab.state.no_match and tab.last_filters() == {"agentId": "a-orders"}
+    tab.go(OPTIONS)
+    assert tab.state.matches == []
+
+
+def test_options_need_the_role_and_stay_out_when_they_cannot_be_read(tab):
+    tab.sign_in()
+    tab.go(OPTIONS)
+    assert tab.state.options["community"] == tab.state.options["revision"] == []
+    tab.sign_in(TESTER)
+    tab.published = None
+    tab.go(OPTIONS)
+    assert tab.state.options["community"] == [] and len(tab.state.options["outcome"]) == 6
+
+
+def test_clear_filters_removes_every_choice(tab):
+    tab.records.items = [record(1, minutes=20 * 24 * 60)]
+    tab.go(OPTIONS)
+    for kind in ("channel", "outcome", "community", "revision"):
+        tab.go((ConversationsState.choose, kind, "0"))
+    tab.find("billing d", "Billing Desk")
+    tab.go(CLEAR)
+    assert tab.last_filters() == {} and len(tab.state.rows) == 1
+    assert {option.label for option in tab.state.chosen.values()} == {"All"}
+    tab.go((SEARCH, f"{9:032x}"), CLEAR)
+    assert tab.last_filters() == {} and tab.state.search == "" and not tab.state.by_id
+    assert tab.state.period == "Last 30 days"
+
+
+def test_no_search_text_or_filter_value_reaches_the_logs(tab, caplog):
+    caplog.set_level(logging.DEBUG)
+    tab.records.items = [record(1)]
+    tab.go(OPTIONS)
+    tab.go(tab.choice("community", "Shop"), (ConversationsState.choose_time, "Last hour"))
+    tab.find("billing d", "Billing Desk")
+    wanted = f"{77:032x}"
+    tab.go((SEARCH, wanted))
+    logs = caplog.text + json.dumps(tab.telemetry.events, default=str)
+    for private in (
+        "billing d",
+        "Billing Desk",
+        "a-billing",
+        "Shop",
+        "c-shop",
+        "Last hour",
+        wanted,
+    ):
+        assert private not in logs
+    names = [set(event["filters"]) for event in tab.telemetry.events]
+    assert {"community", "time", "agent"} in names and names[-1] == {"id"}
+    browser = json.dumps(tab.state.dict(), default=str)
+    for private in ("a-billing", "c-shop", "t-invoice", "r12", "SECRET"):
+        assert private not in browser

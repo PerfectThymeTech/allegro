@@ -641,6 +641,8 @@ async def compose_management(
                     test_role=request.tests.test_role if request.tests is not None else None,
                     records=api.state.record_client,
                     read_revision=repository.read_revision,
+                    read_active=repository.read_active,
+                    list_revisions=repository.list_revisions,
                     telemetry=telemetry,
                 )
             if request.tests is not None and signer is not None and startup.test_relay is not None:

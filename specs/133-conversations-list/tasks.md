@@ -47,7 +47,7 @@ recovers from a failed read.
 Independent test: combined filters and each kind of search give the expected rows and
 number.
 
-- [ ] T003 [US2] Add filters, search and their options to
+- [X] T003 [US2] Add filters, search and their options to
   `management_app/state/conversations.py` per `data-model.md` `Filter.Channel`,
   `Filter.Outcome`, `Filter.Community`, `Filter.Revision`, `Filter.Time` and `Filter.Search`
   (FR-006 to FR-010, FR-012, FR-013). Extend `tests/unit/test_conversations_state.py` with

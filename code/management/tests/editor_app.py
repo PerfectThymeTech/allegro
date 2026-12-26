@@ -406,6 +406,8 @@ if registry.v2:
         test_role=test_role,
         records=conversations,
         read_revision=repository.read_revision,
+        read_active=repository.read_active,
+        list_revisions=repository.list_revisions,
         telemetry=test_telemetry,
     )
 

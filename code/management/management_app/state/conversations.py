@@ -1,6 +1,7 @@
 """Conversations state: running and past conversations, read on the server without content."""
 
 import asyncio
+import re
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -39,7 +40,7 @@ OUTCOMES = {
     "resolved": "Resolved",
     "unresolved": "Unresolved",
 }
-TABLE, MORE = "conversations-table", "conversations-more"
+TABLE, MORE, SEARCH = "conversations-table", "conversations-more", "conversations-search"
 CHANNELS = {"text": "Text", "voice": "Voice"}
 UNKNOWN_AGENT = "Unknown agent"
 # The runtime's parameters, and the names that the logs use for them.
@@ -52,6 +53,11 @@ FILTER_NAMES = {
     "toolId": "tool",
     "recordId": "id",
 }
+PARAMETERS = {name: parameter for parameter, name in FILTER_NAMES.items()}
+MENUS = ("channel", "outcome", "community", "revision")
+SEARCHED = {"agent": "Agent", "tool": "Tool"}
+RECENT_REVISIONS = 100
+RECORD_ID = re.compile(r"(?:test-)?[0-9a-f]{32}")
 
 
 def _now() -> datetime:
@@ -81,6 +87,26 @@ class Query:
             dict(filters),
             tuple(names),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class Option:
+    """One offered choice: its position instead of the id behind it."""
+
+    key: str
+    label: str
+    kind: str = ""
+
+
+ALL = Option("all", "All")
+
+
+@dataclass(frozen=True, slots=True)
+class Offer:
+    """The ids and names that the user can filter by; None could not be read."""
+
+    published: Mapping[str, list[tuple[str, str]]] = field(repr=False)
+    revisions: list[tuple[str, str]] | None = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +175,10 @@ def _row(record: Document, names: Names, key: str) -> Row:
     )
 
 
+def _numbered(labels: Iterable[str]) -> list[Option]:
+    return [Option(str(index), label) for index, label in enumerate(labels)]
+
+
 @dataclass(frozen=True, slots=True)
 class ConversationsServices:
     """Checks the role on every read and returns names, never ids or content."""
@@ -157,6 +187,8 @@ class ConversationsServices:
     test_role: str | None
     records: RecordClient | None = field(repr=False)
     read_revision: Callable[[str], Awaitable[Document | None]] = field(repr=False)
+    read_active: Callable[[], Awaitable[tuple[Document, str] | None]] = field(repr=False)
+    list_revisions: Callable[..., Awaitable[list[Document]]] = field(repr=False)
     telemetry: Telemetry = field(repr=False)
     _names: OrderedDict[str, Names] = field(default_factory=OrderedDict, init=False, repr=False)
 
@@ -240,9 +272,47 @@ class ConversationsServices:
 
         return await self._measured(query, read, lambda number: None)
 
+    async def offer(self, sid: str, token: str) -> Offer:
+        """The published revision's names, and the newest revisions by number."""
+        authorize_reader(self.guard, self.test_role, sid, token)
+        async with asyncio.timeout(READ_SECONDS):
+            active = await self.read_active()
+        if active is None:
+            return Offer({}, [])
+        document = active[0]
+        published = {
+            name: [(item[key], item["name"]) for item in document.get(group, [])]
+            for name, group, key in (
+                ("community", "communities", "communityId"),
+                ("agent", "agents", "agentId"),
+                ("tool", "tools", "toolId"),
+            )
+        }
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                listed = await self.list_revisions(
+                    before=document["revisionNumber"] + 1, limit=RECENT_REVISIONS
+                )
+        except Exception:
+            return Offer(published, None)
+        return Offer(published, [(row["id"], f"R{row['revisionNumber']}") for row in listed])
+
 
 class ConversationsState(rx.State):
     period: str = DEFAULT_PERIOD
+    options: dict[str, list[Option]] = {
+        "channel": _numbered(CHANNELS.values()),
+        "outcome": _numbered(OUTCOMES.values()),
+        "community": [],
+        "revision": [],
+    }
+    chosen: dict[str, Option] = dict.fromkeys(MENUS, ALL)
+    search: str = ""
+    # Counts the texts that the server put into the search field.
+    search_reset: int = 0
+    matches: list[Option] = []
+    no_match: bool = False
+    by_id: bool = False
     rows: list[Row] = []
     loading: bool = True
     failed: bool = False
@@ -255,6 +325,17 @@ class ConversationsState(rx.State):
     more_loading: bool = False
     more_failed: bool = False
     limited: bool = False
+    # What the positions stand for, and the picked (id, name) per filter.
+    _offered: dict[str, list[tuple[str, str]]] = {
+        "channel": list(CHANNELS.items()),
+        "outcome": list(OUTCOMES.items()),
+        "community": [],
+        "revision": [],
+        "agent": [],
+        "tool": [],
+    }
+    _picked: dict[str, tuple[str, str]] = {}
+    _record_id: str = ""
     _query: Query | None = None
     _cursor: str | None = None
     _total: int | None = None
@@ -271,7 +352,27 @@ class ConversationsState(rx.State):
         return services, session.session_id, session.client_token
 
     def _current_query(self) -> Query:
-        return Query.of(self.period, {})
+        if self._record_id:
+            return Query.of(LONGEST_PERIOD, {"recordId": self._record_id})
+        return Query.of(self.period, {PARAMETERS[kind]: i for kind, (i, _) in self._picked.items()})
+
+    def _show_choices(self) -> None:
+        """Offer every picked choice too, even if a newer revision no longer has it."""
+        offered, chosen = dict(self._offered), dict.fromkeys(MENUS, ALL)
+        for kind, picked in self._picked.items():
+            if picked[0] not in [identifier for identifier, _ in offered[kind]]:
+                offered[kind] = [*offered[kind], picked]
+        options = {kind: _numbered(name for _, name in offered[kind]) for kind in MENUS}
+        for kind in chosen.keys() & self._picked.keys():
+            position = [identifier for identifier, _ in offered[kind]].index(self._picked[kind][0])
+            chosen[kind] = options[kind][position]
+        self._offered, self.options, self.chosen = offered, options, chosen
+
+    def _searchable(self) -> list[tuple[str, tuple[str, str]]]:
+        return [(kind, item) for kind in SEARCHED for item in self._offered[kind]]
+
+    def _drop(self, *kinds: str) -> dict[str, tuple[str, str]]:
+        return {kind: picked for kind, picked in self._picked.items() if kind not in kinds}
 
     def _show_count(self) -> None:
         if self._total is None:
@@ -296,9 +397,83 @@ class ConversationsState(rx.State):
         self._show_count()
 
     @rx.event
+    def choose(self, kind: str, key: str) -> Any:
+        """Set one menu by position; a position that wasn't offered changes nothing."""
+        if kind not in MENUS:
+            return None
+        offered = {str(index): item for index, item in enumerate(self._offered[kind])}
+        if key != ALL.key and key not in offered:
+            return None
+        self._picked = self._drop(kind) | ({kind: offered[key]} if key in offered else {})
+        self._show_choices()
+        return None if self.by_id else ConversationsState.load
+
+    @rx.event
+    def choose_time(self, period: str) -> Any:
+        if period not in PERIODS:
+            return None
+        self.period = period
+        return None if self.by_id else ConversationsState.load
+
+    def _show_matches(self) -> None:
+        wanted = self.search.strip().lower()
+        if self.by_id or self._picked.keys() & SEARCHED.keys():
+            wanted = ""
+        self.matches = [
+            Option(str(index), name, SEARCHED[kind])
+            for index, (kind, (_, name)) in enumerate(self._searchable())
+            if wanted and wanted in name.lower()
+        ]
+        self.no_match = wanted != "" and not self.matches
+
+    @rx.event
+    def search_for(self, text: str) -> Any:
+        """Offer matches; a complete id is searched at once, and an edit drops what was applied."""
+        before = self._record_id, self._picked
+        self.search, wanted = text, text.strip().lower()
+        self._record_id = wanted if RECORD_ID.fullmatch(wanted) else ""
+        self.by_id = self._record_id != ""
+        self._picked = self._drop(*SEARCHED)
+        self._show_matches()
+        return None if (self._record_id, self._picked) == before else ConversationsState.load
+
+    @rx.event
+    def pick(self, key: str) -> Any:
+        """Filter by one agent or tool that the search offered."""
+        offered = {str(index): item for index, item in enumerate(self._searchable())}
+        if key not in offered:
+            return None
+        kind, picked = offered[key]
+        self._picked = self._drop(*SEARCHED) | {kind: picked}
+        self._show_search(picked[1])
+        return [rx.set_focus(SEARCH), ConversationsState.load]
+
+    def _show_search(self, text: str) -> None:
+        self.search, self.matches, self.no_match = text, [], False
+        self._record_id, self.by_id = "", False
+        self.search_reset += 1
+
+    @rx.event
     def clear_filters(self) -> Any:
-        self.period = LONGEST_PERIOD
+        self._picked, self.period = {}, LONGEST_PERIOD
+        self._show_choices()
+        self._show_search("")
         return ConversationsState.load
+
+    @rx.event(background=True)
+    async def load_options(self) -> None:
+        """Options that can't be read keep what was offered before."""
+        try:
+            async with self:
+                services, sid, token = self._connection()
+            offer = await services.offer(sid, token)
+        except Exception:
+            return
+        async with self:
+            revisions = {} if offer.revisions is None else {"revision": offer.revisions}
+            self._offered = {**self._offered, **offer.published, **revisions}
+            self._show_choices()
+            self._show_matches()
 
     @rx.event(background=True)
     async def load(self) -> None:
