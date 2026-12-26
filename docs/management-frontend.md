@@ -119,6 +119,12 @@ previous revision is missing, it answers 503 instead of comparing with an older 
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
+Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
+also needs editor access and exists only in v2. The clips are the files
+`management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an
+unknown voice, and the app works without any clip. See the
+[contract](../specs/152-channels-voice-samples/contracts/voice-samples.md).
+
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.

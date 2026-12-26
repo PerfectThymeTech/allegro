@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -67,3 +67,4 @@ on the human's behalf.
 - 2026-12-26 — @marvinbuss confirmed Q1, Q2, Q4 and Q5 as his own decisions in the same comment; Q3 and Q6-Q11 stay decided by Copilot
 - 2026-12-26 — resumed: T001; scope compared with issue 152, the approved design at a99f2b5, main at 38435e8 and the branch diff (feature artifacts only): unchanged, standard evidence
 - 2026-12-26 — implement session: T001–T002 (Phase 1: US1 and US2)
+- 2026-12-26 — T001 done: 13 of 14 new or extended checks failed first (no module, no route; the v2-off case already passed), then all 47 API and composition tests and ci.py check passed
