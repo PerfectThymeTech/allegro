@@ -255,10 +255,11 @@ def test_foundation_retains_independent_gates_and_full_ubuntu_work():
     assert not {"harness", "dependency-review", "delivery"}.intersection(jobs["project"]["needs"])
     sdd = yaml.load((WORKFLOWS / "sdd-gates.yml").read_text(), Loader=yaml.BaseLoader)
     assert "SDD gates" in {job.get("name") for job in sdd["jobs"].values()}
-    native = jobs["native"]
-    assert "ubuntu-24.04" in str(native)
-    assert str(native).count("ci.py test") == 1
-    assert "upload-artifact" not in str(native) and "ci.py diagnostics" not in str(native)
+    for name, suite in (("native", "management"), ("runtime", "backend")):
+        job = str(jobs[name])
+        assert "ubuntu-24.04" in job
+        assert job.count("ci.py test") == job.count(f"ci.py test --only {suite}") == 1
+        assert "upload-artifact" not in job and "ci.py diagnostics" not in job
     for job in jobs.values():
         for step in job["steps"]:
             if "ci_observe.py" in step.get("run", ""):
@@ -284,7 +285,7 @@ def test_normal_producers_have_no_delivery_wiring():
 @pytest.mark.parametrize(
     ("workflow", "required"),
     [
-        ("ci.yml", {"native", "images", "terraform", "e2e", "candidate-history"}),
+        ("ci.yml", {"native", "runtime", "images", "terraform", "e2e", "candidate-history"}),
         ("windows-validation.yml", {"windows"}),
     ],
 )
