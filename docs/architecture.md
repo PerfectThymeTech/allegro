@@ -106,7 +106,7 @@ sequenceDiagram
         Console->>Builder: fresh single-use permit, conversationId, text
         Builder->>Backend: POST /v1/conversations/text
         Backend-->>Console: server-sent events
-        Console-->>Browser: text.delta, text.completed
+        Console-->>Browser: conversation.started (once), text.delta, text.completed
     else voice
         Console->>Builder: ticket permit
         Builder->>Backend: upgrade /v1/conversations/voice, authenticate
@@ -115,8 +115,10 @@ sequenceDiagram
     end
 ```
 
-For text the console keeps only the `conversationId` of the open test, mints a new permit on the
-server for every turn and never shows it to the browser; the backend stores the history and the
+For text the console keeps only the `conversationId` of the open test and mints a new permit on the
+server for every turn. The browser never sees these permits. It gets the `conversationId` once, in
+`conversation.started`, so that a tester can name the conversation in a bug report. The id alone
+gives no access: only the owner can continue the conversation. The backend stores the history and the
 console never reads it. Backend errors surface with their public code and reason unchanged.
 
 ## Test voice recording

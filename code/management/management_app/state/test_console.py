@@ -80,7 +80,14 @@ class ConsoleControl:
         }
         if incoming.mode != previous.mode or incoming.status not in allowed[previous.status]:
             raise PermissionError("console_transition_unavailable")
-        pinned = ("session_id", "revision_id", "revision_number", "expires_at")
+        pinned = (
+            "session_id",
+            "revision_id",
+            "revision_number",
+            "expires_at",
+            "voice",
+            "conversation_id",
+        )
         for name in pinned:
             current, replacement = getattr(previous, name), getattr(incoming, name)
             if current is not None and replacement is not None and current != replacement:

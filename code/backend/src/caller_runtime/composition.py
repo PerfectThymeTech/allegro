@@ -640,7 +640,7 @@ class ConversationRuntime:
                         credential=credential,
                         admission=admission,
                         utc_now=self._utc_now,
-                        voice=str(chosen.get("voice", self.options.voice)),
+                        voice=permit.voice or str(chosen.get("voice", self.options.voice)),
                         socket_factory=self._live_socket_factory,
                         settlement_observer=observations,
                         telemetry=telemetry,

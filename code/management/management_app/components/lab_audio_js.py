@@ -459,15 +459,17 @@ const createLabEngine = (events, authorized = null) =>
     }
 }(events);
 
-function CallerLabAudio({authorized, onBegin, onControl}) {
-    const callbacks = useRef({onBegin, onControl});
-    callbacks.current = {onBegin, onControl};
+function CallerLabAudio({authorized, voice, restarts, onBegin, onControl}) {
+    const callbacks = useRef(), running = useRef(null);
+    callbacks.current = {onBegin, onControl, voice};
     useEffect(() => {
         if (!authorized) return;
         const engine = createLabEngine({
             begin: mode => callbacks.current.onBegin?.(mode),
-            control: encoded => callbacks.current.onControl?.(encoded)
+            control: encoded => callbacks.current.onControl?.(encoded),
+            voice: () => callbacks.current.voice
         });
+        running.current = engine;
         const listeners = new AbortController(), options = {signal: listeners.signal};
         const opened = callerLoadSession();
         const input = engine.element("text");
@@ -583,8 +585,17 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
             if (!engine.terminal) window.__callerTestLeft = true;
             engine.leave();
             engine.dispose();
+            running.current = null;
         };
     }, [authorized]);
+    // Each confirmed voice change ends the running voice session once; the tester starts the next.
+    useEffect(() => {
+        const engine = running.current;
+        if (!restarts || !engine || engine.terminal || engine.mode !== "speech") return;
+        engine.replacement = "speech";
+        engine.stop();
+        engine.element("messages").focus();
+    }, [restarts]);
     return null;
 }
 """

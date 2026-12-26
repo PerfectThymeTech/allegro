@@ -1,0 +1,72 @@
+---
+feature: 142-test-lab-voice-session
+issue: 142
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 2
+accepted_risks: 0
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
+converge: pending
+converge_passes: 0
+converge_gap_passes: 0
+review_rounds: 0
+updated: 2026-12-26
+---
+
+# Gate ledger: 142-test-lab-voice-session
+
+This file records the human-gated loops for this feature. Agents update the
+front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
+the `SDD gates` CI check reads it before merge. Don't mark a gate as passed
+on the human's behalf.
+
+| Key | Meaning |
+| --- | --- |
+| `awaiting` | Who must act next: `human` (open questions), `agent`, or `none` |
+| `clarify` | `passed` only when a fresh clarify scan finds **no** remaining questions |
+| `analyze` | `passed` only when a fresh analyze pass reports **no** unresolved findings |
+| `accepted_risks` | LOW/MEDIUM analyze findings that the human explicitly accepted (listed below) |
+| `approval` | The human approved the plan and tasks for implementation |
+| `converge` | `/speckit-converge` reported `Converged` |
+| `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
+| `review_rounds` | Rounds of automated review triage on the pull request (decisions are in the PR's triage summary comments) |
+
+## Accepted risks
+
+<!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
+
+## History
+
+- 2026-12-26 — clarify round 1: 5 question(s) posted (presentation P142-1)
+- 2026-12-26 — resumed: clarify round 1 answers. Scope compared with issue #142, the reply and the branch diff (feature artifacts only): unchanged
+- 2026-12-26 — clarify round 1: 5 answered, 0 deferred. P142-1 Q1-Q5: A, decided by Copilot under @marvinbuss's standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from his account (https://github.com/PerfectThymeTech/allegro/pull/389#issuecomment-8097499863); not a personal decision by him
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
+- 2026-12-26 — tasks generated: 7 tasks
+- 2026-12-26 — analyze pass 1: 5 findings (F1 MEDIUM, F2 MEDIUM, F3-F5 LOW), 0 accepted; size within limits
+- 2026-12-26 — agent decision Q6 (F1, MEDIUM): a tester without the editor role who picks the revision's own voice keeps it as a picked voice — removing the choice, or not asking to restart, would tell them which voice is published
+- 2026-12-26 — agent decision Q7 (F2, MEDIUM): only a picked voice is sent; without one the ticket has no voice — otherwise every test would read the catalog and be marked test only
+- 2026-12-26 — agent decision Q8 (F3, LOW): T003 and T004 also cover nothing published, and T003 a pick during a text session — both edge cases had no task
+- 2026-12-26 — agent decision Q9 (F4, LOW): T004 also updates docs/testing.md and docs/architecture.md — they call the Session tab empty and say that only the console keeps the conversation id
+- 2026-12-26 — agent decision Q10 (F5, LOW): the visual check covers the narrow layout too — FR-011 asks for it and no step checked it
+- 2026-12-26 — reset from clarify: FR-002 and one edge case changed for Q6
+- 2026-12-26 — clarify passed: fresh scan after Q6 found no remaining questions
+- 2026-12-26 — plan and tasks rechecked against the changed spec: already updated with Q6 to Q10
+- 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-26 — merged main with #359 (evaluation runs) and compared it with the design: unchanged. Its optional permit field origin follows the same pattern as voice
+- 2026-12-26 — approval requested at 85c6a497 (Q11), with the review deferral as a separate decision (Q12)
+- 2026-12-26 — approved for implementation from the account of marvinbuss, Q11: approve, at 85c6a497: spec, plan and T001 to T007, with agent decisions Q6 to Q10 (https://github.com/PerfectThymeTech/allegro/pull/389#issuecomment-8097781915). Decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision by him. Does not cover merging or switching v2 on
+- 2026-12-26 — Q12: A, same comment and same provenance: the security and privacy review and the management page owner review are deferred to issue 299. Both must be finished before v2 is first switched on or used live. If a review objects that a person must decide, its thread is left to marvinbuss
+- 2026-12-26 — scope compared before T001 with issue 142, the approval comment, the approved design at 85c6a497 and the branch diff: unchanged. main has nothing new to merge
+- 2026-12-26 — implement session: T001 to T007 as far as the time allows, across phases, as asked in the approval comment
+- 2026-12-26 — T001 done: tests failed first, then passed. ci.py check passed on the T001 and T002 code. Backend suite run in three shards instead of ci.py test, which takes most of a session: unit 934 and integration 360 passed; the contract and load shard was at 86 percent without a failure at this commit. adapters/identity.py needed no change, the permit model checks the catalog
+- 2026-12-26 — T002 done: the two permit vector cases failed first because the model refused the voice; the router cases failed on the missing parameter, not on their own assertions. Then unit and contract tests of management: 2845 passed; 10 failed only because the checkout has no generated web folder, and their four files pass in the prepared workspace (146 passed)
+- 2026-12-26 — T003 done: scope unchanged against the issue and the approved design. The unit and browser tests were written together with the code, so they were not seen failing first. Passed: management unit, contract and test page suites (2910, test page file unchanged) and the Test Lab browser suite. The full product test run was not run. Backend shards after T002: 1957 passed.
+- 2026-12-26 — T004 done: scope unchanged against the issue and the approved design. The relay test failed first because the id was missing; a wrong filter skipped the new state tests, so those were not seen failing first. Five existing relay tests and the page test expected no conversation message and the old empty tab; the approved contract changes both, so they were updated. Passed: ci.py check, the management unit, contract and test page files, and the Test Lab browser suite alone (41). One run beside ci.py check had a fourth failure, in the browser, whose name was not kept and which did not come back. The full product test run was not run.
+- 2026-12-26 — paused after T004: session time budget

@@ -95,6 +95,7 @@ from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
+from management_app.state.test_session import LabServices
 
 if TYPE_CHECKING:
     from management_app.services.draft_recovery import (
@@ -644,6 +645,13 @@ async def compose_management(
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
                 )
+                api.state.lab_services = LabServices(
+                    guard=editor.guard,
+                    test_role=request.tests.test_role if request.tests is not None else None,
+                    read_active=repository.read_active,
+                    read_revision=repository.read_revision,
+                    fetch_status=status_client.fetch if status_client is not None else None,
+                )
             if request.tests is not None and signer is not None and startup.test_relay is not None:
                 from management_app.api.test_sessions import create_router as test_router
 
@@ -671,6 +679,7 @@ async def compose_management(
                             if resolved.recordings is not None and status_client is not None
                             else None
                         ),
+                        fetch_voices=status_client.fetch if status_client is not None else None,
                     )
                 )
             api.state.management_identity = identity

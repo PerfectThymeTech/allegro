@@ -223,6 +223,9 @@ CONTROL_CODE = r"""
             this.snapshot = Object.fromEntries(["sessionId", "revisionId", "revisionNumber",
                 "agentId", "expiresAt", "idleExpiresAt", "generation"]
                 .map(key => [key, value[key]]));
+            if (this.voice) this.snapshot.voice = this.voice;
+            // A voice session is its conversation. Text gets the id with its first turn.
+            if (this.mode === "speech") this.snapshot.conversationId = value.sessionId;
             this.budget.reset(value.generation); this.report("ready", null, "active");
             this.write("revision", "R" + value.revisionNumber + " / " + value.revisionId);
             this.write("agent", value.agentId); this.write("community", "Global");
@@ -238,7 +241,7 @@ CONTROL_CODE = r"""
             "progress": this.mode === "text" ? ["messageId", "state", "text"] : ["state", "text"],
             "transcript.delta": ["speaker", "fragment", "start_ms", "end_ms"],
             "agent.changed": ["agentId", "communityId"], "generation.changed": ["reason"],
-            "history.condensed": [],
+            "history.condensed": [], "conversation.started": ["conversationId"],
             "audio.credit": ["availableSamples", "acceptedAudioSequence"],
             "command.ack": ["acceptedSequence"], "ping": ["nonce"], "pong": ["nonce"],
             "error": ["code", "cleanupStatus", "correlationId"],
@@ -344,6 +347,12 @@ CONTROL_CODE = r"""
         } else if (value.type === "history.condensed") {
             // A status row only; it is never spoken (feature 007, FR-016).
             this.status("Older parts of this conversation were condensed.", "");
+        } else if (value.type === "conversation.started") {
+            const known = this.snapshot.conversationId;
+            if (this.mode !== "text" || !identifier(value.conversationId) ||
+                (known && known !== value.conversationId)) throw Error("invalid_conversation");
+            this.snapshot.conversationId = value.conversationId;
+            this.report("ready", null, "active");
         } else if (value.type === "agent.changed") {
             if (!identifier(value.agentId) ||
                 (value.communityId !== null && !identifier(value.communityId)))
@@ -782,10 +791,13 @@ class CallerTestEngine {
         this.probe?.abort();
         this.record = mode === "speech" && this.available &&
             this.element("record")?.ariaChecked === "true";
+        // Only Test Lab offers a voice; without one the published voice speaks.
+        this.voice = mode === "speech" && this.events.voice?.() || null;
         this.terminal = false; const epoch = ++this.epoch;
         // A kept conversation of a call the service ended goes with the next test.
         this.purge();
-        this.mode = mode; this.snapshot = {}; this.authenticated = false;
+        this.mode = mode; this.authenticated = false;
+        this.snapshot = this.voice ? {voice: this.voice} : {};
         this.playbackUnavailable = false; this.outputMuted = false;
         this.clientSequence = this.serverSequence = 0;
         this.events.begin(mode); this.report(mode === "speech" ? "permission" : "starting");
@@ -810,7 +822,8 @@ class CallerTestEngine {
             let ticket = await this.readJSON(await fetch("/v1/console/tickets", {
                 method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
                 headers: {"Content-Type": "application/json", "X-CSRF-Token": identity.csrf},
-                body: JSON.stringify({mode, requestId, ...(this.record ? {record: true} : {})}),
+                body: JSON.stringify({mode, requestId, ...(this.record ? {record: true} : {}),
+                    ...(this.voice ? {voice: this.voice} : {})}),
                 signal: this.abort.signal
             }));
             identity = null;

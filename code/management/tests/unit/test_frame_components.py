@@ -24,12 +24,15 @@ def test_test_route_shows_the_lab_only_in_v2(name):
     from management_app.pages.test_console import test_console_content
     from management_app.pages.test_lab import lab_content
     from management_app.state.test_console import TestConsoleState
+    from management_app.state.test_session import TestSessionState
 
     registry = getattr(page_registry, name)
     page = next(page for page in registry.pages if page.id == "test")
     assert (page.route, page.access, page.aliases) == ("/test", "test", ("/configuration/test",))
     content = lab_content if registry.v2 else test_console_content
-    assert page.bind(registry) == (content, TestConsoleState.enter_view)
+    enter = TestConsoleState.enter_view
+    on_load = [enter, TestSessionState.enter] if registry.v2 else enter
+    assert page.bind(registry) == (content, on_load)
     assert registry.return_path("/test?lab=true") is None
     assert registry.return_path("/test#lab") is None
 
@@ -42,7 +45,7 @@ def test_test_route_shows_the_lab_only_in_v2(name):
         export_app(registry=registry),
     ):
         pages = application._unevaluated_pages
-        assert pages["test"].on_load == TestConsoleState.enter_view
+        assert pages["test"].on_load == on_load
         assert 'to:"/test"' in str(pages["configuration/test"].component().render())
         rendered = str(pages["test"].component().render())
         for marker in ("CallerLeaveNotice", "Role required", 'when:"allowed"', *shown):
@@ -59,7 +62,7 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert guard["cond_state"] == str(TestConsoleState.authorized)
     denied = str(guard["false_value"])
     assert "Unavailable" in denied and "New session" not in denied and "test-text" not in denied
-    header, grid = guard["true_value"]["children"]
+    header, _, _, grid = guard["true_value"]["children"]
     assert '"Test Lab"' in str(header) and '"aria-label":"New session"' in str(header)
     conversation, panel = map(str, grid["children"])
     order = [
@@ -79,7 +82,7 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert 'autoComplete:"off"' in conversation and "onChange:" not in conversation
     assert '"aria-label":"Behind the scenes"' in panel and 'activationMode:"automatic"' in panel
     assert panel.index('"Trace"') < panel.index('"Session"')
-    assert "No trace yet" in panel and "No session yet" in panel
+    assert "No trace yet" in panel and "Starts with the first message" in panel
     css = str(grid["props"])
     assert '["gridTemplateColumns"] : "minmax(0, 1fr) minmax(' in css
     assert '["@media (max-width: 1180px)"] : ({ ["gridTemplateColumns"] : "minmax(0, 1fr)"' in css
