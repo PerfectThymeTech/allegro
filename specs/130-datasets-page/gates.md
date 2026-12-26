@@ -66,3 +66,6 @@ on the human's behalf.
 - 2026-12-26 — disabled increment (constitution X) approved by @marvinbuss personally in the same comment: the independent privacy review of the shown author names is deferred to #273. Nobody may switch the evaluation setting on before it; he names a reviewer other than himself later. Merging and activation aren't covered
 - 2026-12-26 — scope compared before T001: issue #130 (unchanged since the approval), the approval comment, the design at abd90d6 and the diff with main at 38435e8 (#182, conversation records): unchanged
 - 2026-12-26 — implement session: T001–T002 (Phase 1: US1)
+- 2026-12-26 — T001 scope check: the diff adds only state/datasets.py and its unit test; unchanged against the issue and the design approved at abd90d6
+- 2026-12-26 — T001 observed: 12 unit tests pass; the state and its tests were written together, so instead of a first red run 8 behaviors were broken on purpose and 7 made their test fail; without the state's own role check the service still refuses, so no data leaks
+- 2026-12-26 — T001 check: ci.py quick passes in its own workspace (backend 1541 tests; management suite exit 0)
