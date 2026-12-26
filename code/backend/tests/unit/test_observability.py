@@ -967,3 +967,59 @@ def test_wait_events_carry_the_count_and_the_times_without_content(caplog):
         assert "still working" not in caplog.text
     finally:
         telemetry.close()
+
+
+def test_turn_events_hold_only_closed_words_flags_and_durations():
+    """`test.turn` (feature 125, FR-014): one entry per turn, without ids or content."""
+    telemetry = Telemetry("caller-runtime", "local")
+    fields = {
+        "delegated": True,
+        "estimated": False,
+        "start_seconds": 0.7,
+        "agents_seconds": 1.3,
+        "answer_seconds": 0.35,
+    }
+
+    def turn(outcome="success", reason="completed", **changes):
+        telemetry.event(
+            "test.turn",
+            outcome,
+            mode="speech",
+            reason=reason,
+            measurement="turn_seconds",
+            value=2.35,
+            fields=fields | changes,
+        )
+
+    try:
+        turn()
+        turn(reason="interrupted")
+        turn("failure", "failed")
+        assert [event["reason_code"] for event in telemetry.events] == [
+            "completed",
+            "interrupted",
+            "failed",
+        ]
+        assert (
+            telemetry.events[0].items()
+            >= {
+                "event": "test.turn",
+                "kind": "voice",
+                "measurement": "turn_seconds",
+                "value": "2.35",
+                "delegated": "true",
+                "agents_seconds": "1.3",
+            }.items()
+        )
+        for changes in (
+            {"agent": "billing"},
+            {"messageId": "text-1"},
+            {"delegated": "yes"},
+            {"start_seconds": 601.0},
+            {"answer_seconds": "0.35"},
+        ):
+            with pytest.raises(ValueError, match="unsafe_test_field"):
+                turn(**changes)
+        assert len(telemetry.events) == 3
+    finally:
+        telemetry.close()
