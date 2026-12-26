@@ -82,6 +82,7 @@ def test_the_cosmos_client_uses_the_credential_and_never_a_key(clients: AzureCli
         "call-audit",
         "evaluation-control",
         "evaluation-audit",
+        "evaluation-records",
     ],
 )
 def test_the_management_containers_are_served(clients: AzureClients, name: str) -> None:
@@ -89,7 +90,7 @@ def test_the_management_containers_are_served(clients: AzureClients, name: str) 
     assert clients._cosmos.requested == [("caller", name)]
 
 
-@pytest.mark.parametrize("name", ["call-sessions", "evaluation-records", "", "other"])
+@pytest.mark.parametrize("name", ["call-sessions", "", "other"])
 def test_no_other_container_is_served(clients: AzureClients, name: str) -> None:
     with pytest.raises(ValueError, match="container_not_allowed"):
         clients.container(name)
