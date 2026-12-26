@@ -141,7 +141,7 @@ words, yes/no values and durations only.
 
 | Event | Service | Outcome and reason | Fields | Meaning |
 |-------|---------|--------------------|--------|---------|
-| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; `turn_seconds`, `start_seconds`, `agents_seconds`, `answer_seconds` | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
+| `test.turn` | Runtime | `success` for `completed` and `interrupted`; `failure` for `failed` | `kind`; `delegated`, `estimated`; the whole time in `value` with `measurement` `turn_seconds`; `start_seconds`, `agents_seconds`, `answer_seconds` as fields of their own | Where the time went: before the agents, in them and after them. A failed or interrupted turn has the time so far. Seconds stop at 600 |
 | `test.turn_timing.dropped` | Management | none | the mode | The console received a timing event it couldn't validate and dropped it. The conversation went on |
 
 ```kusto
@@ -149,7 +149,8 @@ ContainerAppConsoleLogs_CL
 | where Log_s has "test.turn"
 | extend entry = parse_json(Log_s)
 | where tostring(entry["event"]) == "test.turn"
-| summarize n = count(), p90_turn = percentile(todouble(entry["turn_seconds"]), 90),
+| where tostring(entry["measurement"]) == "turn_seconds"
+| summarize n = count(), p90_turn = percentile(todouble(entry["value"]), 90),
     p90_start = percentile(todouble(entry["start_seconds"]), 90),
     p90_agents = percentile(todouble(entry["agents_seconds"]), 90),
     p90_answer = percentile(todouble(entry["answer_seconds"]), 90)

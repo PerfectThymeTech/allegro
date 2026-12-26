@@ -79,7 +79,8 @@ server-sent event. Every key below is always present.
 | Outcome | `success` or `failure` |
 | Mode | `text` or `speech` |
 | Reason | `completed`, `interrupted` or `failed` |
-| `turn_seconds` | The total, or the time so far |
+| `measurement` | Always `turn_seconds` |
+| `value` | The total in seconds, or the time so far |
 | `delegated`, `estimated` | Yes or no |
 | `start_seconds` | Text: `received` + `delegated`. Voice: `end_of_turn`. |
 | `agents_seconds` | All agents together |
