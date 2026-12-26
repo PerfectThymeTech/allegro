@@ -39,6 +39,25 @@ build on it.
 
 Acceptance scenarios: US1 1-4 and US2 1-3 below are new cases.
 
+## Clarifications
+
+### Session 2026-12-26
+
+[Reply to P346-1](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8083566006),
+posted by the Copilot app from @marvinbuss's account under his standing
+instruction.
+
+- Q1: Is this the right reading of the images? → A: Yes, the layout from #132,
+  moved as it is.
+- Q2: May the page show "Agent" to everyone for now? → A: Yes. Names for
+  editors come with #142, which reads the session's revision.
+- Q3: Does this change need a new diagram? → A: No. Only the text around the
+  existing one is corrected.
+
+Visual decision: Q1 A, one conversation card with the side panel to its right, or below it at 1180 px or less. Reading order: header with **New session**, session bar, thread, composer, **Behind the scenes**.
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 The conversation itself behaves as approved in
@@ -63,7 +82,7 @@ one text and one voice test, end each and start a new one.
 3. **Given** the page, **when** the tester starts, mutes, replaces or ends a
    text or voice test, **then** it behaves as #132 FR-002 to FR-007 describe.
 4. **Given** a handover, **when** another agent takes over, **then** the page
-   shows a name the tester may already see, otherwise a neutral label.
+   shows the neutral label "Agent" for whoever is speaking.
 
 ### User Story 2 - Keep today's console and its access rules (Priority: P1)
 
@@ -99,8 +118,8 @@ combination and compare the result with today's.
   both themes and the narrow layout.
 - **FR-003 - Access**: The server MUST apply the same roles as today to the
   page and to test sessions in both consoles, including the tester-only policy.
-- **FR-004 - Agent name**: The page MUST show the current agent by a name the
-  tester may already see, otherwise by a neutral label, and never by an ID.
+- **FR-004 - Agent name**: The page MUST show the current agent as "Agent" to
+  everyone, and never by an ID. Names for editors come with #142.
 - **FR-005 - Later parts**: Until later issues add their contents, the Trace
   and Session tabs MUST show empty states, and the header MUST offer only
   **New session**.
@@ -125,6 +144,7 @@ combination and compare the result with today's.
   are tracked in #299 and come before Console v2 is switched on anywhere (#297).
 - Documentation that calls the page a test-only fixture is corrected with this
   change, wherever it appears.
-- Revision choice (#347), voice choice and the Session tab (#142), turn details
-  (#141), datasets (#158), judges and replay (#159), simulated callers (#160)
-  and one conversation across channels (#121) are out of scope.
+- Revision choice (#347), agent names for editors, voice choice and the
+  Session tab (#142), turn details (#141), datasets (#158), judges and replay
+  (#159), simulated callers (#160) and one conversation across channels (#121)
+  are out of scope.

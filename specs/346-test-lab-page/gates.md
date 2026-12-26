@@ -1,9 +1,9 @@
 ---
 feature: 346-test-lab-page
 issue: 346
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-26 — scope: compared issue #346, #132 FR-001 to FR-009 and the current code; standard track (interaction and intent change), no access, data or interface change
 - 2026-12-26 — clarify round 1: 3 question(s) posted (P346-1, spec at 39936cd0)
+- 2026-12-26 — clarify round 1: 3 answered, 0 deferred (P346-1, comment 8083566006)

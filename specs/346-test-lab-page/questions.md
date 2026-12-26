@@ -2,7 +2,7 @@
 feature: 346-test-lab-page
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P346-1
 ---
 
@@ -31,6 +31,8 @@ the page only moves.
 | B | Conversation only; add the side panel with its contents later |
 | Short | Provide a different short answer (5 words) |
 
+**Answer:** A, the layout from #132, moved as it is ([reply](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8083566006), 2026-12-26).
+
 Depends on: none. Covers: [FR-001 and FR-005](spec.md#functional-requirements).
 Scope, premises and consequences: the v2 page only. The images also show parts
 that this version leaves out: the other header buttons, turn details, trace
@@ -54,6 +56,8 @@ reach the page, which can be its own change.
 | B | Names for editors now; "Agent" for testers without the editor role |
 | Short | Provide a different short answer (5 words) |
 
+**Answer:** A, names for editors come with #142 ([reply](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8083566006), 2026-12-26).
+
 Depends on: none. Covers: [FR-004](spec.md#functional-requirements).
 Scope, premises and consequences: the v2 page only. With A, a handover is not
 visible by name. B adds a read of the published agents for editors, with its
@@ -73,6 +77,8 @@ conversation's flow. It stays correct; only the text around it changes.
 | A | Not required; keep the existing diagram |
 | B | Required: add a page diagram to the management guide |
 | Short | Provide a different short answer (5 words) |
+
+**Answer:** A, only correct the text around the existing diagram ([reply](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8083566006), 2026-12-26).
 
 Depends on: none. Covers: [FR-001](spec.md#functional-requirements).
 Scope, premises and consequences: documentation of this page only.
