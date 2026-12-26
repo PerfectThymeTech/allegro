@@ -32,6 +32,7 @@ from management_app.adapters.configuration_repository import (
     LocalConfigurationRepository,
     verified_revision,
 )
+from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
@@ -62,12 +63,15 @@ from management_app.security import (
 from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.overview_kpis import OverviewKpis
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
+from tests.evaluation_double import DATASET, DATASET_ID, AuditDouble, ControlDouble
 from tests.gallery import gallery
 
 get_config().app_module_import = "tests.editor_app"
@@ -98,7 +102,11 @@ if fixture.get("shell_v2") is not None:
         "channels": unavailable_badge,
     }
     registry = replace(
-        V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
+        V2,
+        pages=tuple(
+            page if page.id == "datasets" else replace(page, badge_provider=providers.get(page.id))
+            for page in V2.pages
+        ),
     )
 
 origin = fixture["origin"]
@@ -338,7 +346,7 @@ async def fixture_fault(
     nothing: bool = False,
     unrouted: bool = False,
 ):
-    known = {"/v2/configuration", "/v1/status", "live-revision"}
+    known = {"/v2/configuration", "/v1/status", "live-revision", "overview-kpis"}
     # Past the ten seconds after which the pages give up.
     if (
         not (path in known or path.startswith(("/v2/revisions", "/v2/agents/", "/v2/voices/")))
@@ -419,6 +427,10 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+def made_up_evaluation():
+    return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
+
+
 async def live_conversations():
     live_now["reads"] += 1
     if live_now["fail"]:
@@ -447,6 +459,7 @@ if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
     )
+    api.state.evaluation = made_up_evaluation()
     api.state.live_now_services = LiveNowServices(
         authorize=api.state.overview_services.authorize,
         live=live_conversations,
@@ -454,6 +467,89 @@ if registry.v2:
         telemetry=test_telemetry,
         clock=lambda: live_now["later"],
     )
+
+    from tests.unit.test_overview_kpis import NOON, answer
+
+    # Started, ended and resolved per interval, for the period and for the one before it.
+    # Only the first interval of the earlier period has any.
+    kpi_rows = {
+        "5m": ([(1, 1, 1), (), (2, 2, 1), (), (3, 1, 1)], (6, 4, 2)),
+        "hour": (
+            [
+                (2, 2, 1),
+                *[()] * 5,
+                (1, 1, 1),
+                (),
+                (),
+                (3, 3, 2),
+                (5, 4, 3),
+                (9, 8, 6),
+                (14, 13, 11),
+            ],
+            (31, 30, 25),
+        ),
+        "day": (
+            [(8, 8, 7), (6, 6, 5), (), (9, 9, 8), (7, 6, 5), (10, 8, 7), (5, 3, 2)],
+            (50, 40, 32),
+        ),
+    }
+    # `running` conversations of the last hour started after the rows above.
+    kpi_clock = {"passed": 0.0, "reads": 0, "running": 0}
+
+    async def overview_counts(params):
+        kpi_clock["reads"] += 1
+        fault = faults.get("overview-kpis", {})
+        await asyncio.sleep(fault.get("delay", 0))
+        if fault.get("fail"):
+            raise RuntimeError("fixture_failure")
+        current, earlier = kpi_rows[params["bucket"]]
+        if fault.get("nothing"):
+            current = []
+        elif params["bucket"] == "5m":
+            current = [*current, (kpi_clock["running"],)]
+        # Only the current period of a range reaches up to now.
+        ends_now = datetime.fromisoformat(params["to"]) == NOON
+        return answer(params, *(current if ends_now else [earlier]))
+
+    api.state.overview_kpis = OverviewKpis(
+        authorize=api.state.overview_services.authorize,
+        aggregates=overview_counts,
+        telemetry=test_telemetry,
+        utc_now=lambda: NOON,
+        monotonic=lambda: time.monotonic() + kpi_clock["passed"],
+    )
+
+    @api.get("/_test/overview-kpis")
+    async def fixture_overview_kpis(passed: float = 0, running: int | None = None):
+        kpi_clock["passed"] += passed
+        if running is not None:
+            kpi_clock["running"] = running
+        return {"reads": kpi_clock["reads"]}
+
+
+@api.get("/_test/datasets")
+async def fixture_datasets(empty: bool = False):
+    """Start again with two made-up datasets, or none; `DATASET_ID` isn't listed first."""
+    api.state.evaluation = made_up_evaluation()
+    if empty:
+        return {"datasets": 0}
+    editor = Actor("fixture-editor", "Fixture editor", editor=True, tester=False)
+    other = DATASET | {"name": "Made-up small talk", "source": "chats", "cases": []}
+    for item_id, content in ((DATASET_ID, DATASET), (f"dataset-{2:032x}", other)):
+        await api.state.evaluation.save(editor, "dataset", item_id, content, 0)
+    return {"datasets": 2}
+
+
+@api.get("/_test/datasets/colleague")
+async def fixture_colleague():
+    """Save the next version of `DATASET_ID` as someone else, with one more case."""
+    colleague = Actor("fixture-colleague", "Fixture colleague", editor=True, tester=False)
+    evaluation = api.state.evaluation
+    found = await evaluation.read(colleague, "dataset", DATASET_ID)
+    case = DATASET["cases"][0] | {"name": "Colleague's case"}
+    content = found.content | {"cases": [*found.content["cases"], case]}
+    await evaluation.save(colleague, "dataset", DATASET_ID, content, found.item.version)
+    return {"version": found.item.version + 1}
 
 
 class FixtureWorkload:

@@ -93,6 +93,7 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
         ("studio", "/studio", "BUILD", "Agent Studio"),
         ("channels", "/channels", "BUILD", "Channels"),
         ("test", "/test", "TEST", "Test Lab"),
+        ("datasets", "/datasets", "TEST", "Datasets"),
         ("releases", "/releases", "OPERATE", "Releases"),
     ]
     assert V2.redirects == {
@@ -105,8 +106,9 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
     }
     for page in V2.pages:
         assert page.breadcrumb == page.title == page.label
-        assert page.icon == ("i-release" if page.id == "releases" else f"i-{page.id}")
-        assert page.badge_provider is None
+        icons = {"datasets": "i-dataset", "releases": "i-release"}
+        assert page.icon == icons.get(page.id, f"i-{page.id}")
+        assert (page.badge_provider is None) == (page.id != "datasets")
         assert V2.return_path(page.route) == page.route
     for path in [*V2.redirects, "/login", "//host", "/test/", "/studio?x", "/test#x", None]:
         assert V2.return_path(path) is None
@@ -151,12 +153,12 @@ def test_one_new_entry_extends_only_its_registry():
 @pytest.mark.parametrize(
     "editor,tester,switch,expected",
     [
-        (True, True, False, ["overview", "studio", "channels", "test", "releases"]),
-        (True, True, True, ["overview", "studio", "channels", "test", "releases"]),
-        (True, False, False, ["overview", "studio", "channels", "releases"]),
-        (True, False, True, ["overview", "studio", "channels", "releases"]),
-        (False, True, False, ["overview"]),
-        (False, True, True, ["overview", "test"]),
+        (True, True, False, ["overview", "studio", "channels", "test", "datasets", "releases"]),
+        (True, True, True, ["overview", "studio", "channels", "test", "datasets", "releases"]),
+        (True, False, False, ["overview", "studio", "channels", "datasets", "releases"]),
+        (True, False, True, ["overview", "studio", "channels", "datasets", "releases"]),
+        (False, True, False, ["overview", "datasets"]),
+        (False, True, True, ["overview", "test", "datasets"]),
         (False, False, False, []),
         (False, False, True, []),
     ],
@@ -416,7 +418,7 @@ def test_overview_reads_run_in_the_allowed_content_mount_effect():
         definition for definition in MEMOS.values() if definition.fn is overview_content.__wrapped__
     )
     ((_, content),) = modules
-    for event in ("overview_state.load", "status_state.load"):
+    for event in ("overview_state.load", "status_state.load", "overview_kpi_state.load"):
         assert event not in route
         assert re.search(r"useEffect\(\(\) => \{\s*\(\(\.\.\.args\).*" + re.escape(event), content)
 
@@ -436,7 +438,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
         < rendered.index("TEST")
         < rendered.index("OPERATE")
     )
-    assert rendered.count("CallerNavLink") == 5 and rendered.count("current:true") == 1
+    assert rendered.count("CallerNavLink") == 6 and rendered.count("current:true") == 1
     for page in V2.pages:
         assert f'page:"{page.id}"' in rendered and f'route:"{page.route}"' in rendered
         if page.route != "/":
@@ -446,7 +448,9 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
     assert "accessibleText" in code and "aria-current" in code
 
 
-@pytest.mark.parametrize("page_id", ["overview", "studio", "channels", "test", "releases"])
+@pytest.mark.parametrize(
+    "page_id", ["overview", "studio", "channels", "test", "datasets", "releases"]
+)
 def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     import reflex as rx
 
