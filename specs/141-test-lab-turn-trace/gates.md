@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -48,3 +48,12 @@ as a person's answer or approval.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created
 - 2026-12-26 — tasks generated: 5 tasks
+- 2026-12-26 — analyze pass 1: 4 findings (F1-F2 MEDIUM, F3-F4 LOW), 0 accepted; size within limits
+- 2026-12-26 — agent decision Q5 (F1, MEDIUM): a text turn ends without timing when its reply is complete, and later timing is still shown — two text messages can wait at once, so the next message can't end the first turn
+- 2026-12-26 — agent decision Q6 (F2, MEDIUM): words that interrupt start a new message, and an event without a waiting turn is ignored — otherwise one message would get two events, or a turn the wrong timing
+- 2026-12-26 — agent decision Q7 (F3, LOW): T004 corrects both docs that call the Trace tab empty — one had no task and the other was a push late
+- 2026-12-26 — agent decision Q8 (F4, LOW): docs/conversation-endpoints.md stays as it is — no line in it becomes wrong
+- 2026-12-26 — reset from clarify: FR-008 and two edge cases changed for Q5 and Q6
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan of the changed FR-008 found no remaining questions
+- 2026-12-26 — plan done again: its voice and text rules already match FR-008; only the docs list changed (Q7, Q8)
+- 2026-12-26 — tasks done again: T001 and T002 already cover Q5 and Q6; T004 and T005 changed for Q7 and Q8

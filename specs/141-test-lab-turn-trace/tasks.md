@@ -68,7 +68,7 @@ without.
   after clearing. Then add `management_app/components/lab_trace.py` and
   `lab_trace_js.py`, and change `lab_audio_js.py` and `pages/test_lab.py`. Describe the
   tab in `docs/management-frontend.md` with links to the existing diagrams, and correct
-  the lines in `docs/conversation-endpoints.md` that say the page shows nothing.
+  the lines in `docs/configuration-guide.md` and `docs/testing.md` that call it empty.
   Check: `ci.py test` passes.
 
 ## Phase 4: US3 - Look at an earlier turn (P1)
@@ -82,7 +82,7 @@ without.
   turn without timing can be selected; and a new session drops the selection. Check
   both themes, 320 px and reduced motion there too. Then change `lab_turns.py`,
   `lab_turns_js.py`, `lab_trace.py`, `lab_trace_js.py`, `lab_audio_js.py` and
-  `pages/test_lab.py` in `management_app/`. Update `docs/management-frontend.md` and
-  the Test Lab row in `docs/testing.md`.
+  `pages/test_lab.py` in `management_app/`. Describe the selection in
+  `docs/management-frontend.md` and `docs/configuration-guide.md`.
   Check: `ci.py test` passes, and quickstart steps 9 and 10 give the described result;
   put the screenshots in the pull request and the observations in ledger history.

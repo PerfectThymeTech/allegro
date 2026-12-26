@@ -170,5 +170,5 @@ Small shared edits:
 - `pages/test_lab.py`: place the samples and the tab, open the tab.
 
 Docs: the Test Lab part of `docs/management-frontend.md`, in text with links to the
-existing diagrams, and the lines in `docs/conversation-endpoints.md` and
-`docs/testing.md` that this change makes wrong.
+existing diagrams, and the lines in `docs/configuration-guide.md` and
+`docs/testing.md` that call the Trace tab empty.

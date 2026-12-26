@@ -15,7 +15,7 @@ One row in the conversation after the caller's message or messages.
 
 | State | Shown | Changes when |
 | --- | --- | --- |
-| waiting | Nothing | An event is accepted, or the turn ends without one |
+| waiting | Nothing | An event is accepted, or the turn ends without one (FR-008) |
 | with timing | Chips and **Show trace** | Never |
 | without timing | **Show trace** only | A late text event with its reply id is accepted |
 

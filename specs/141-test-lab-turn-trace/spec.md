@@ -58,6 +58,13 @@ personal decisions.
 The same reply also decided: if the numbers of an event don't fit together, the
 turn is shown as one without timing. (FR-008)
 
+- Q5: When does a text turn count as ended without timing? → A: When its reply is
+  complete, because two messages can wait at once. Timing that still arrives later
+  is shown. (FR-008) (agent decision Q5)
+- Q6: What happens when the caller interrupts, or when an event has no turn? → A: The
+  interrupting words start a new message, so both turns keep their own chips. A
+  voice event without a waiting turn is ignored. (FR-008) (agent decision Q6)
+
 Visual decision: Q1 A, one turn at a time, read from top to bottom: heading with **Show last turn**, agents as a path, one bar per phase, total, time and model steps used, and for voice the split of the time to first audio. The longest bar shows where the time went.
 
 Diagram decision: not required
@@ -160,6 +167,9 @@ editor and once as a tester without that role.
 - The numbers of an event don't fit together, for example a step that ends after the
   total: the turn is shown as one without timing.
 - An event of an earlier session changes nothing.
+- The caller interrupts and goes on speaking at once: the new words are a new
+  message below the interrupted turn's chips.
+- Two text messages wait at once: each gets its own timing.
 - A used value above its limit fills the bar and still shows the real numbers.
 - A phase of 0 ms is listed with "0 ms".
 - A revision published during a session doesn't change the names shown.
@@ -195,9 +205,11 @@ editor and once as a tester without that role.
   return to following the last turn.
 - **FR-008 - No timing**: A turn without timing MUST have no chips, and the tab
   MUST say "Timing isn't available for this turn." A turn ends without timing when it
-  fails, when the next turn starts or when the test ends. An event whose numbers
-  don't fit together MUST count as no timing. With no turn yet, the tab MUST
-  say what it will show.
+  fails, when a text reply is complete, when the next voice turn starts or when the
+  test ends. Timing that arrives later for a text turn MUST still be shown. Any other
+  event without a waiting turn MUST be ignored. An event whose numbers don't fit
+  together MUST count as no timing. With no turn yet, the tab MUST say what it will
+  show.
 - **FR-009 - Names**: Editors MUST see agent and tool names from the revision the
   session runs on. Testers without the editor role MUST NOT receive them. They,
   and anyone when a name is missing, MUST see "Agent" and "Tool".
