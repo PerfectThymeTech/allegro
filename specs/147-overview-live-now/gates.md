@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,7 @@ on the human's behalf.
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
 - 2026-12-26 — tasks and plan corrected before analyze pass 1: tasks.md lacked the exact field citations of data-model.md that /speckit-tasks requires (a HIGH finding if left to analyze); plan.md said that ci.py quick runs Ruff and the type checks, which ci.py check does; the proof that the legacy shell has no service, timer, card or badge is now in the plan and tasks; a stale checklist note was removed. No scope, outcome or limit changed
+- 2026-12-26 — analyze pass 1 at 23c7ff6a: 1 finding, I1 (LOW, consistency): FR-007 limits what the browser receives and doesn't name its own request time, which the design returns
+- 2026-12-26 — agent decision Q6 (I1, LOW): name the browser's own request time in FR-007 — the browser needs it to work out the age of the values and it holds no live data
+- 2026-12-26 — spec changed by Q6: clarify, plan, tasks and analyze reopened
+- 2026-12-26 — fresh clarify scan after Q6 found no question; plan and tasks checked against the changed FR-007 and need no edit

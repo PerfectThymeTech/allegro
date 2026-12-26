@@ -47,9 +47,11 @@ from @marvinbuss's account, decided by Copilot under the
 - Q3: What does a row show as community while the conversation isn't in one? → A: "Default".
 - Q4: May the independent security review wait until v2 is activated? → A: Yes. It is
   deferred to #297 and done before v2 is switched on.
-- Q5 (agent decision): How old may the badge be on another page? → A: It keeps its
-  value until its next refresh, at most 40 seconds after the last update. A strict
-  30-second limit would hide it before each 30-second refresh.
+- Q5: How old may the badge be on another page? → A: It keeps its value until its
+  next refresh, at most 40 seconds after the last update. A strict 30-second limit
+  would hide it before each 30-second refresh (agent decision Q5).
+- Q6: May the browser also get the time of its own request back? → A: Yes. It needs it
+  to work out how old the values are, and it is not live data (agent decision Q6).
 
 Visual decision: heading and refresh note, then total, split bar and legend on the left and up to three rows on the right; on narrow screens the rows follow the counts (Q1). Reading order: heading, refresh note, total, voice and text counts, rows.
 
@@ -134,8 +136,9 @@ Scenarios for the badge:
   is unavailable, and 40 seconds after the last update.
 - **FR-007**: The server MUST check the editor or tester role on every read and
   return nothing to anyone else. The browser MUST receive only the counts, the
-  time and age of the last update and at most three rows with channel, agent name,
-  community name and start time, never an identifier or content of a conversation.
+  time and age of the last update, the time of its own request and at most three
+  rows with channel, agent name, community name and start time, never an identifier
+  or content of a conversation.
 - **FR-008**: Logs MUST hold only outcome, duration and counts.
 - **FR-009**: Counts and rows MUST be readable as text by a screen reader, and
   automatic refreshes MUST NOT be announced. The card and badge MUST work with
