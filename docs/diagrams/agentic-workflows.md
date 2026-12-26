@@ -19,7 +19,7 @@ flowchart TD
     D --> SO["Safe outputs<br/>GITHUB_TOKEN writes"]
     SO --> W["Comments, labels,<br/>reviews, replies, push"]
     SO --> AS["Assign Copilot<br/>GH_AW_AGENT_TOKEN"]
-    SO --> J["Follow-up job:<br/>dispatch SDD gates, CI,<br/>triage, or spec review"]
+    SO --> J["Follow-up job:<br/>dispatch SDD gates, CI,<br/>or triage"]
 ```
 
 | Workflow | Starts on | Pre-activation | Writes (safe outputs) | Follow-up |

@@ -204,15 +204,15 @@ finding.
 
 **After two automatic reviews of a kind, you decide.** The count starts again
 when the pull request becomes ready again. If code changed after the second
-one, a 🔔 says so. Add `sdd:re-review`, or re-request Copilot under
-**Reviewers**, whenever you want another review.
+spec-conformance review requested changes, a 🔔 says so. For Copilot, the
+`SDD gates` summary lists the files that changed since. Add `sdd:re-review`, or
+re-request Copilot under **Reviewers**, whenever you want another review.
 
 > **Allegro:** Constitution XIV requires an independent recheck of material
 > changes. The limit of two includes the first review, so only one review
-> after fixes starts by itself. Not every later change sends a 🔔: when Copilot
-> has reviewed twice, only the `SDD gates` summary lists the changed files, and
-> an approved spec-conformance review isn't repeated. If a change that no
-> review saw is material, request another review before you merge.
+> after fixes starts by itself, and an approved spec-conformance review isn't
+> repeated. If a change that no review saw is material, request another review
+> before you merge.
 
 ### Automated review triage
 
@@ -404,9 +404,10 @@ you what to do: comment
 them yourself. If no 🔔 comes,
 [run the scan by hand](setup.md#conflict-scans-and-recovery).
 
-After the review automation itself changes on `main`, a 🔔 asks you to select
-**Update branch** on open pull requests, because reviews and triage run from
-the pull request's own copy. `SDD gates` always uses the scripts on `main`.
+After an upgrade or another change to the review automation on `main`, merge
+`main` into open pull requests yourself, for example with **Update branch**.
+Reviews and triage run from the pull request's own copy, and only a 🔔 that is
+already open reminds you. `SDD gates` always uses the scripts on `main`.
 
 ### Labels
 

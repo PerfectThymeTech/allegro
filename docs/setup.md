@@ -218,10 +218,11 @@ Change it with `gh variable set SDD_INTAKE_ASSIGN --body manual`.
 
 ## Automatic continuation
 
-A long implementation [pauses after each phase](#session-time-limit-and-budget)
-until someone comments `@copilot continue`. With `SDD_AUTO_CONTINUE=on`, the
-triage sweep posts that comment as the owner of `GH_AW_AGENT_TOKEN`, who
-needs write access. It's off by default:
+A long implementation pauses when its
+[session time](#session-time-limit-and-budget) is nearly up, until someone
+comments `@copilot continue`. With `SDD_AUTO_CONTINUE=on`, the triage sweep
+posts that comment as the owner of `GH_AW_AGENT_TOKEN`, who needs write access.
+It's off by default:
 
 ```bash
 gh variable set SDD_AUTO_CONTINUE --body on
@@ -270,6 +271,7 @@ open:
 | Questions, approval, or an escalated review thread | Pull request |
 | Missing information, or an issue ready to [assign](#intake-assignment) | Issue |
 | A finished draft to mark ready | Pull request |
+| A review that only a person can start now | Pull request |
 | A merge conflict | Pull request ([conflict scans](#conflict-scans-and-recovery)) |
 
 GitHub notifies you only about new comments. So a new question, approval
