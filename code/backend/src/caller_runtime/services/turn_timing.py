@@ -404,7 +404,7 @@ class TurnTiming:
         accepted = end if turn.accepted is None else turn.accepted
         done = reason == "completed"
         if self.mode == "text":
-            answered = (end if turn.reply is None else turn.reply) if done else end
+            answered = end if turn.reply is None else turn.reply
             phases.append(phase("received", turn.started, accepted))
             if turn.accepted is not None:
                 first = turn.runs[0].started if turn.runs else answered
@@ -431,7 +431,7 @@ class TurnTiming:
         if done:
             phases.append(answer)
         total, used = at(end), max(0, at(answered if self.mode == "speech" else end) - at(accepted))
-        answer_ms = answer["durationMs"] if done else 0
+        answer_ms = answer["durationMs"] if done or self.mode == "text" else 0
         waited_ms = answer["durationMs"] if self.mode == "speech" else answer_ms
         agents_ms = max(0, total - start_ms - waited_ms) if turn.delegated else 0
 

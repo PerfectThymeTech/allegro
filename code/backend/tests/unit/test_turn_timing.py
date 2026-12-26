@@ -111,6 +111,29 @@ def test_text_turn_adds_up_and_nests_tools_in_their_agent(clock):
     ]
 
 
+@pytest.mark.parametrize("reply_started", [False, True], ids=["before-delta", "after-delta"])
+def test_failed_text_turn_logs_only_the_phases_that_started(clock, reply_started):
+    timing, logged = collector(clock, "text")
+    timing.text_received(clock())
+    clock.at(0.1)
+    timing.accepted("text-1")
+    clock.at(0.2)
+    timing.step("text-1", "routing")
+    if reply_started:
+        clock.at(0.8)
+        timing.reply("text-1")  # The first text.delta.
+    clock.at(1.2)
+    timing.failed("text-1")
+
+    assert timing.take() == []
+    ((outcome, reason, values),) = logged
+    assert (outcome, reason) == ("failure", "failed")
+    assert values["turn_seconds"] == 1.2
+    assert values["start_seconds"] == 0.2
+    assert values["agents_seconds"] == (0.6 if reply_started else 1.0)
+    assert values["answer_seconds"] == (0.4 if reply_started else 0.0)
+
+
 def test_delegated_voice_turn_counts_from_the_voice_timeline(clock):
     timing, _ = collector(clock)
     # The words arrive 2 s late; the delegation has the least delay and places the timeline.
