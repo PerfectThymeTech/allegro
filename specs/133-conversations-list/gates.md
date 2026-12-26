@@ -1,13 +1,13 @@
 ---
 feature: 133-conversations-list
 issue: 133
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -62,3 +62,5 @@ on the human's behalf.
 - 2026-12-26 — plan and tasks updated after analyze pass 1; spec unchanged
 - 2026-12-26 — analyze pass 2: all findings of pass 1 resolved in the design (A1 waits for the approval answer); 1 new MEDIUM finding
 - 2026-12-26 — agent decision Q12 (F2, MEDIUM): T002 also adds the page to the testers' navigation that test_live_tester_access.py expects - it can't pass unchanged; its refusals of the configuration stay as they are
+- 2026-12-26 — analyze passed after 3 pass(es) at af9d035; waiting for approval
+- 2026-12-26 — approval question Q13 posted; it asks a person to confirm Q1-Q4, the constitution X deferral and agent decisions Q5-Q12
