@@ -195,7 +195,7 @@ def sounding(page: Page, *voices: str) -> None:
 
 @pytest.mark.parametrize("theme", ["dark", "light"])
 def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -> None:
-    """One sample at a time, stopped on purpose or by leaving, and the chosen voice stays."""
+    """One sample at a time, stopped on purpose or by leaving; voice and unpublished edit stay."""
     page = channels
     samples(page, service)
     use_theme(page, theme)
@@ -207,7 +207,20 @@ def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -
     assert contrast(*missing.evaluate(PAINTED, "color")) >= 4.5
     assert contrast(*sample(page, "Play", "Marin").evaluate(PAINTED, "color")) >= 3
 
-    tab_to(page, sample(page, "Play", "Marin"))
+    live = active(service)["revisionNumber"]
+    timeout = page.get_by_role("slider", name="Idle timeout")
+    tab_to(page, timeout)
+    page.keyboard.press("End")
+    page.keyboard.press("ArrowLeft")
+
+    def edit_is_kept() -> None:
+        expect(timeout).to_have_attribute("aria-valuetext", "119 seconds")
+        expect(changes(group(page, "Idle timeout"))).to_be_visible()
+        expect(page.get_by_role("button", name="Publish settings", exact=True)).to_be_enabled()
+        assert active(service)["revisionNumber"] == live
+
+    edit_is_kept()
+    tab_to(page, sample(page, "Play", "Marin"), "Shift+Tab")
     page.keyboard.press("Enter")
     expect(sample(page, "Stop", "Marin")).to_be_focused()
     sounding(page, "marin")
@@ -218,6 +231,7 @@ def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -
     page.keyboard.press("Enter")
     expect(sample(page, "Play", "Quartz")).to_be_focused()
     sounding(page)
+    edit_is_kept()
 
     # The first clip still loads when the second one starts, and must stay silent.
     fault(service, "marin", delay="1")
@@ -248,7 +262,8 @@ def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -
     section(page, "Voice").press("Enter")
     expect(page.get_by_text("Sample unavailable", exact=True)).to_have_count(1)
     expect(page.get_by_role("radio", name="Marin")).to_be_checked()
-    expect(changes(page)).to_have_count(0)
+    expect(changes(group(page, "Voice"))).to_have_count(0)
+    edit_is_kept()
     sample(page, "Play", "Quartz").press("Enter")
     sounding(page, "quartz")
     page.get_by_test_id("nav-overview").press("Enter")
