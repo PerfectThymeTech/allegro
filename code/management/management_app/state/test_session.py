@@ -193,7 +193,7 @@ class LabServices:
                 own_voice = stored or status["defaults"].get("voice") or ""
                 if own_voice not in {voice["id"] for voice in catalog}:
                     own_voice = ""
-            voices = voice_groups(voice_cards(catalog, own_voice))
+            voices = voice_groups(voice_cards(catalog, own_voice, ()))
         return LabView(
             editor,
             active is not None,
