@@ -1,0 +1,228 @@
+"""The v2 top bar's "Search or jump to" button and its "Jump to" dialog.
+
+The dialog lists the pages of the page registry that the session may open and filters them as the
+user types. The search text, the active result and whether the dialog is open exist only in this
+browser component: Reflex sends state values and event arguments to the server, so none of them
+may become one. The search field keeps the focus while the arrow keys move the active result.
+"""
+
+from typing import cast
+
+import reflex as rx
+from reflex_base.constants import MemoizationDisposition, MemoizationMode
+from reflex_base.utils.imports import ImportDict, ImportVar
+
+from management_app.components.frame import _FrameComponent
+from management_app.components.icons import icon
+from management_app.page_registry import Registry
+from management_app.theme import NARROW_BREAKPOINT_PX, var
+
+PALETTE_CODE = """
+function CallerCommandPalette({pages, children}) {
+    const session = useCallerSession();
+    const navigate = usePaletteNavigate();
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState("");
+    const [active, setActive] = useState(0);
+    const [announced, setAnnounced] = useState("");
+    const [mac, setMac] = useState(false);
+    const button = useRef(null);
+    const list = useRef(null);
+    const origin = useRef(null);
+    const jumped = useRef(false);
+
+    const text = query.trim().toLowerCase();
+    const results = pages.filter(item => session?.pages.includes(item.id))
+        .map(item => ({name: item.name, kind: "Page", href: item.href}))
+        .filter(item => item.name.toLowerCase().includes(text));
+    const selected = Math.min(active, results.length - 1);
+    const count = results.length === 0 ? "No results"
+        : results.length + (results.length === 1 ? " result" : " results");
+
+    const show = () => {
+        origin.current = document.activeElement;
+        jumped.current = false;
+        setQuery("");
+        setActive(0);
+        setOpen(true);
+    };
+    const jump = item => {
+        jumped.current = true;
+        const target = new URL(item.href, window.location.origin).pathname;
+        // The page that opens takes the focus itself; see CallerShellMenu.
+        if (target !== window.location.pathname.replace(/(.)\\/$/, "$1"))
+            window.__callerFocusContent = true;
+        setOpen(false);
+        navigate(item.href);
+    };
+
+    useEffect(() => { setMac(/Mac|iPhone|iPad/.test(navigator.platform)); }, []);
+    useEffect(() => {
+        const press = event => {
+            if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey ||
+                !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey))
+                return;
+            // Without this the browser would move to its own address bar.
+            event.preventDefault();
+            if (!document.querySelector("[role=dialog], [role=alertdialog]")) show();
+        };
+        document.addEventListener("keydown", press);
+        return () => document.removeEventListener("keydown", press);
+    }, [mac]);
+    useEffect(() => {
+        if (!open) { setAnnounced(""); return; }
+        // A live region must exist before its text changes, and typing should not interrupt it.
+        const timer = setTimeout(() => setAnnounced(count), 200);
+        return () => clearTimeout(timer);
+    }, [open, count, text]);
+    useEffect(() => {
+        if (open) list.current?.querySelector("[aria-selected=true]")
+            ?.scrollIntoView({block: "nearest"});
+    }, [open, selected, text]);
+
+    const keys = event => {
+        if (event.nativeEvent.isComposing) return;
+        const step = {ArrowDown: 1, ArrowUp: -1}[event.key];
+        if (step && results.length) {
+            event.preventDefault();
+            setActive((selected + step + results.length) % results.length);
+        } else if (event.key === "Enter") {
+            event.preventDefault();
+            if (results.length) jump(results[selected]);
+        }
+    };
+    const refocus = event => {
+        event.preventDefault();
+        if (!jumped.current) {
+            const back = origin.current;
+            (back?.isConnected && back !== document.body ? back : button.current)?.focus();
+        } else if (!window.__callerFocusContent) {
+            // On the current page the skip link closes the sidebar drawer and focuses the content.
+            document.querySelector(".caller-skip")?.click();
+        }
+    };
+    const key = label => createElement("kbd", {className: "caller-palette-key"}, label);
+    return createElement(Fragment, null,
+        createElement("button", {
+            ref: button, type: "button", className: "caller-search", onClick: show,
+            "aria-label": "Search or jump to", "aria-haspopup": "dialog",
+            "aria-keyshortcuts": mac ? "Meta+K" : "Control+K"
+        }, children,
+            createElement("span", {className: "caller-search-text"}, "Search or jump to"),
+            key(mac ? "\\u2318 K" : "Ctrl K")),
+        createElement(PaletteDialog.Root, {open, onOpenChange: setOpen},
+            createElement(PaletteDialog.Content, {
+                className: "caller-palette", align: "start", maxWidth: "560px",
+                "aria-describedby": undefined, onCloseAutoFocus: refocus
+            },
+                createElement(PaletteDialog.Title, {className: "allegro-sr-only"}, "Jump to"),
+                createElement("div", {className: "caller-palette-search"}, children,
+                    createElement("input", {
+                        type: "text", role: "combobox", value: query, onKeyDown: keys,
+                        onChange: event => { setQuery(event.target.value); setActive(0); },
+                        placeholder: "Jump to a page", "aria-label": "Search",
+                        "aria-expanded": results.length > 0, "aria-autocomplete": "list",
+                        "aria-controls": "caller-palette-results",
+                        "aria-activedescendant": results.length
+                            ? "caller-palette-result-" + selected : undefined,
+                        autoComplete: "off", spellCheck: false
+                    })),
+                createElement("div", {
+                    ref: list, id: "caller-palette-results", role: "listbox",
+                    "aria-label": "Results", className: "caller-palette-results"
+                }, results.map((item, index) => createElement("div", {
+                    key: item.href, id: "caller-palette-result-" + index, role: "option",
+                    "aria-selected": index === selected, className: "caller-palette-result",
+                    onMouseMove: () => setActive(index),
+                    // The search field keeps the focus.
+                    onMouseDown: event => event.preventDefault(),
+                    onClick: () => jump(item)
+                },
+                    createElement("span", {className: "caller-palette-name"}, item.name),
+                    createElement("span", {className: "caller-palette-kind"}, item.kind)))),
+                results.length === 0 && createElement("p", {className: "caller-palette-empty"},
+                    `No results for \\u201c${query.trim()}\\u201d`),
+                createElement("p", {role: "status", className: "allegro-sr-only"}, announced),
+                createElement("p", {className: "caller-palette-keys"},
+                    key("\\u2191"), key("\\u2193"), "move ", key("Enter"), "open ",
+                    key("Esc"), "close"))));
+}
+"""
+
+PALETTE_CSS = f"""
+.caller-search {{ display: flex; align-items: center; gap: 10px; flex: 0 1 300px;
+  min-width: 212px; height: 34px; padding: 0 10px; border: 1px solid {var("control-line")};
+  border-radius: {var("r-9")}; background: {var("surface")}; color: {var("fg-subtle")};
+  font: inherit; font-size: {var("fs-13")}; text-align: start; cursor: pointer; }}
+.caller-search:hover {{ background: {var("surface-2")}; }}
+.caller-search svg, .caller-palette-search svg {{ flex: none; }}
+.caller-search-text {{ flex: 1; min-width: 0; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; }}
+.caller-palette-key {{ flex: none; min-width: 20px; padding: 2px 6px; text-align: center;
+  border: 1px solid {var("line")}; border-radius: {var("r-5")}; background: {var("surface-2")};
+  color: {var("fg-muted")}; font-family: inherit; font-size: {var("fs-11")}; }}
+.rt-DialogContent.caller-palette {{ display: flex; flex-direction: column; padding: 0;
+  margin-top: 60px; max-height: min(560px, calc(100dvh - 90px)); overflow: hidden;
+  border: 1px solid {var("line-strong")}; border-radius: {var("r-14")};
+  background: {var("surface")}; color: {var("fg")}; box-shadow: {var("dialog-shadow")}; }}
+.caller-palette-search {{ display: flex; align-items: center; gap: 4px; flex: none;
+  padding: 0 12px 0 16px; border-bottom: 1px solid {var("line")}; color: {var("fg-muted")}; }}
+.caller-palette-search input {{ flex: 1; min-width: 0; height: 48px; padding: 0 12px; border: 0;
+  background: none; color: {var("fg")}; font: inherit; font-size: {var("fs-15")}; }}
+.caller-palette-search input::placeholder {{ color: {var("fg-subtle")}; opacity: 1; }}
+.caller-palette-search input:focus-visible {{ outline-offset: -4px; }}
+.caller-palette-results {{ flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 6px; }}
+.caller-palette-results:empty {{ padding: 0; }}
+.caller-palette-result {{ position: relative; display: flex; align-items: center; gap: 12px;
+  min-height: 38px; padding: 6px 10px; border-radius: {var("r-8")}; cursor: pointer;
+  font-size: {var("fs-14")}; }}
+.caller-palette-result[aria-selected=true] {{ background: {var("active-bg")}; }}
+.caller-palette-result[aria-selected=true]::before {{ content: ""; position: absolute;
+  inset: 8px auto 8px 0; width: 3px; background: {var("tempo")}; }}
+.caller-palette-name {{ flex: 1; min-width: 0; overflow-wrap: anywhere; }}
+.caller-palette-kind {{ flex: none; color: {var("fg-muted")}; font-size: {var("fs-11-5")}; }}
+.caller-palette-empty {{ margin: 0; padding: 18px 16px; color: {var("fg-muted")};
+  font-size: {var("fs-14")}; overflow-wrap: anywhere; }}
+.caller-palette-keys {{ display: flex; align-items: center; gap: 8px; flex: none; margin: 0;
+  padding: 10px 14px; border-top: 1px solid {var("line")}; color: {var("fg-muted")};
+  font-size: {var("fs-12")}; }}
+@media (width < {NARROW_BREAKPOINT_PX}px) {{
+  .caller-search {{ flex: none; justify-content: center; width: 34px; min-width: 0;
+    padding: 0; }}
+  .caller-search-text, .caller-search kbd {{ display: none; }}
+}}
+@media (forced-colors: active) {{
+  .caller-palette-result[aria-selected=true] {{ outline: 2px solid Highlight;
+    outline-offset: -2px; }}
+}}
+"""
+
+
+class CommandPalette(_FrameComponent):
+    # A stateful prop must not move the dialog away from the page's callerSessionStore.
+    _memoization_mode = MemoizationMode(disposition=MemoizationDisposition.NEVER)
+    tag = "CallerCommandPalette"
+    pages: rx.Var[list[dict[str, str]]]
+
+    def add_imports(self) -> ImportDict:
+        return {
+            "react": [ImportVar(tag="useRef")],
+            "react-router": [
+                ImportVar(tag="useNavigate", alias="usePaletteNavigate", install=False)
+            ],
+            "@radix-ui/themes": [ImportVar(tag="Dialog", alias="PaletteDialog", install=False)],
+        }
+
+    def add_custom_code(self) -> list[str]:
+        return [PALETTE_CODE]
+
+
+def command_palette(registry: Registry) -> rx.Component:
+    pages = [{"id": page.id, "name": page.label, "href": page.route} for page in registry.pages]
+    return cast(
+        rx.Component,
+        rx.fragment(
+            rx.el.style(PALETTE_CSS),
+            CommandPalette.create(icon("i-search", size=14), pages=pages),
+        ),
+    )

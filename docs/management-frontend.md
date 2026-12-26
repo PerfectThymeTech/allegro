@@ -125,6 +125,21 @@ clear the context. The existing theme, session warning and test-ended notice sti
 Header slots for search, draft and publish precede the theme switch; help and notifications
 follow it. Empty slots add no controls.
 
+### Search or jump to
+
+**Search or jump to** in the header, or Ctrl K (⌘ K on a Mac), opens the **Jump to** dialog.
+It lists the pages the user may open and keeps those whose name contains the typed text, in
+any case. The arrow keys move the selection, Enter opens it and Escape closes the dialog and
+returns the focus. A page that opens takes the focus. The shortcut also works while typing in
+a field, but does nothing while another dialog or the session warning is open. Below 768 px
+the button is an icon with the same name.
+
+`components/command_palette.py` holds the button and the dialog. The search text and the
+selected result stay in that browser component. Never move them into a Reflex state or event:
+Reflex sends both to the server.
+
+### Header, sidebar and account menu
+
 Use **Skip to content** to bypass navigation. Above 1180 px the sidebar shows permitted
 groups and links. From 768 to 1180 px, focus or hover over a rail icon for its name. Below
 768 px open **Menu**; selecting a page focuses content and Escape returns to the opener.
