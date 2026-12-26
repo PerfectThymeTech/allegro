@@ -97,6 +97,7 @@ class LiveSettings:
     signing_key_pem: str = field(repr=False)
     recording_account: str | None = None
     recording_environment: str | None = None
+    evaluation_storage: str | None = None
     display: Display | None = field(default=None, repr=False)
 
     @property
@@ -178,6 +179,7 @@ class Settings(BaseSettings):
     signing_key_pem: SecretStr | None = Field(default=None, repr=False)
     recording_account: str | None = None
     recording_environment: str | None = None
+    evaluation_storage: str | None = Field(default=None, repr=False)
     management_shell: str = Field(default="legacy", repr=False)
     environment_code: str | None = Field(default=None, repr=False)
     environment_name: str | None = Field(default=None, repr=False)
@@ -199,6 +201,10 @@ class Settings(BaseSettings):
         if self._display().code != "INT":
             raise StartupError("settings_invalid")
         return V2
+
+    def _check_evaluation_storage(self) -> None:
+        if self.evaluation_storage not in {None, "enabled"}:
+            raise StartupError("settings_invalid")
 
     def _display(self) -> Display:
         return Display(
@@ -242,6 +248,7 @@ class Settings(BaseSettings):
                 r"[a-z0-9]{3,24}", account
             ):
                 raise StartupError("settings_invalid")
+        self._check_evaluation_storage()
         selected = registry if registry is not None else self.release_registry()
         return LiveSettings(
             azure_client_id=client,
@@ -269,6 +276,7 @@ class Settings(BaseSettings):
             signing_key_pem=pem,
             recording_account=account,
             recording_environment=environment,
+            evaluation_storage=self.evaluation_storage,
             display=self._display() if selected.v2 else None,
         )
 
@@ -282,6 +290,7 @@ class Settings(BaseSettings):
         if self.mode == "live":
             self.live()
         else:
+            self._check_evaluation_storage()
             self.release_registry()
 
     def composition_fingerprint(self, manifest: Mapping[str, Any]) -> str:
