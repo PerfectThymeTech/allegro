@@ -70,12 +70,13 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
         for marker in (
             '"Not started"',
             'id:"test-messages"',
+            '"aria-label":"Start voice"',
             '"aria-label":"Message"',
             '"aria-label":"Send text"',
-            '"aria-label":"Start voice"',
         )
     ]
     assert order == sorted(order)
+    assert 'placeholder:"Type a message, or press Space to talk"' in conversation
     assert "rule_notices" in conversation and TEXT_RETENTION_NOTICE in conversation
     assert 'id:"test-error"' in conversation and 'id:"test-error-hint"' in conversation
     assert '"aria-live":"off"' in conversation and '"aria-label":"Conversation"' in conversation

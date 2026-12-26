@@ -295,7 +295,7 @@ def test_lab_attributes_only_an_authorized_name_for_the_pinned_revision(
     reply = lab_thread.locator('article[data-turn="assistant"]')
     assert page.locator("#test-agent-label").inner_text() == label
     assert reply.locator("header strong").inner_text() == label
-    assert reply.locator(":scope > span").inner_text() == label[0]
+    assert reply.locator(":scope > span").inner_text() == "A"
     assert reply.get_by_text("· Agent", exact=True).count() == (label != "Agent")
     assert page.evaluate("spoken") == ["You: Question", f"{label}: Answer"]
     shown = page.locator("#test-session").inner_text() + lab_thread.inner_text()

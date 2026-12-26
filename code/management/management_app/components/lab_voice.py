@@ -59,7 +59,6 @@ def voice_picker() -> rx.Component:
         rx.el.div(
             rx.select.root(
                 rx.select.trigger(
-                    icon("i-speaker", size=18),
                     rx.el.span("Voice", color=var("fg-muted")),
                     rx.el.span(Session.voice_name),
                     icon("i-chev-d", size=14),
@@ -67,6 +66,14 @@ def voice_picker() -> rx.Component:
                     aria_label="Voice: " + Session.voice_name,
                     aria_describedby="test-voice-reason",
                     class_name="allegro-control allegro-select",
+                    # Radix puts the label in one inner span.
+                    style={
+                        "& .rt-SelectTriggerInner > span": {
+                            "display": "flex",
+                            "align_items": "center",
+                            "gap": var("sp-8"),
+                        }
+                    },
                 ),
                 rx.select.content(
                     rx.cond(

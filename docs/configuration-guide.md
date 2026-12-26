@@ -704,8 +704,11 @@ only in the local test host with synthetic content.
 The server requires both editor and tester roles,
 or tester alone when `TESTER_ONLY_TESTS` permits it.
 
-- **Text:** Type in Message and press Enter. Shift+Enter adds a line; Space
-  inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
+- **Composer:** The round mic button comes first, then the message field and the send
+  button. The keyboard hints are below. Voice and text messages have different
+  tints: yours are on the right (**You**), the agent's on the left (**A**).
+- **Text:** Type in the message field and press Enter. Shift+Enter adds a line; in the
+  field, Space inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
   Text and sends once the session is live.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
   before pressing the mic. The recording choice starts off each time. Permission
@@ -729,9 +732,10 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   or a closed socket does not prove the slot is free.
 
 The bar shows elapsed time since admission and the current agent. Editors see the
-agent's name there and above each reply; other testers see **Agent**. Trace is an empty tab. **Session** shows the revision, conversation,
-entry agent, voice, idle timeout and retention of the test, before it starts what
-the next one will use. Copy the revision and conversation ids for a bug report.
+agent's name there and above each reply; other testers see **Agent**. Trace is an
+empty tab. **Session** shows the revision, conversation, entry agent, voice,
+idle timeout and retention of the test. Before a test starts, it shows what the
+next one will use. Copy the revision and conversation ids for a bug report.
 If copying is refused, select the id and copy it. The facts stay after the test
 ends. A voice picked for the test is marked **test only**. Testers without the
 editor role see “Agent”, “Published voice” and no idle timeout.

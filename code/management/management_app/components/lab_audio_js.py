@@ -160,6 +160,7 @@ const createLabEngine = (events, authorized = null) =>
     write(name, value) {
         // The snapshot has identifiers but no display names.
         if (name === "agent") this.attribute();
+        if (name === "capture" && value === "Active") value = "Listening… speak now";
         if (!["status", "agent", "revision", "community"].includes(name)) super.write(name, value);
     }
 
@@ -194,7 +195,6 @@ const createLabEngine = (events, authorized = null) =>
 
     title(turn, label) {
         turn.label = label;
-        turn.firstElementChild.textContent = [...label][0].toLocaleUpperCase();
         const meta = turn.querySelector("header");
         meta.firstElementChild.textContent = label;
         meta.querySelector("[data-role]")?.remove();
@@ -283,6 +283,7 @@ const createLabEngine = (events, authorized = null) =>
         avatar.ariaHidden = "true";
         const bubble = node("div"), meta = node("header");
         const voice = this.mode === "speech";
+        turn.dataset.channel = voice ? "voice" : "text";
         const channel = node("span", voice ? "Voice" : "Text");
         channel.className = "allegro-chip allegro-chip-sm allegro-family-" +
             (voice ? "voice" : "text");

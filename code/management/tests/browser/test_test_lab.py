@@ -45,7 +45,8 @@ def lab_host(editor_host_factory):
             "lab-focus-text",
             "lab-focus-voice",
             "lab-focus-other",
-            "lab-choice",
+            "lab-choice-light",
+            "lab-choice-dark",
             "lab-choice-text",
             "lab-facts",
             *(
@@ -358,7 +359,9 @@ def test_lab_end_keeps_only_read_only_thread_until_departure(browser, lab_host, 
 
 @pytest.fixture
 def voice_page(browser, lab_host, request):
-    context = browser.new_context(ignore_https_errors=True)
+    context = new_context(
+        browser, lab_host, stored="dark" if request.param.endswith("-dark") else "light"
+    )
     context.add_cookies(lab_host["sessions"][request.param])
     page = context.new_page()
     page.route(
@@ -534,7 +537,7 @@ def pick_voice(page, name):
     page.get_by_role("option", name=name).press("Enter")
 
 
-@pytest.mark.parametrize("voice_page", ["lab-choice"], indirect=True)
+@pytest.mark.parametrize("voice_page", ["lab-choice-light", "lab-choice-dark"], indirect=True)
 def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice_page):
     page = voice_page
     install_synthetic_microphone(page)
@@ -542,11 +545,19 @@ def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice
     status = page.locator("#test-status")
     dialog = page.get_by_role("alertdialog")
     mic = page.locator("#test-voice-action")
+    message = page.get_by_label("Message", exact=True)
     expect(choice).to_contain_text("Marin")
-    choice.press("Enter")
+    tab_to(page, choice)
+    page.keyboard.press("Enter")
     expect(page.get_by_role("option", name="Marin")).to_contain_text("Published voice")
     page.keyboard.press("Escape")
-    mic.click()
+    # Space types in the field and talks on the microphone, which comes first.
+    tab_to(page, mic)
+    tab_to(page, message)
+    page.keyboard.press("Space")
+    expect(message).to_have_value(" ")
+    expect(status).to_have_text("Not started")
+    mic.press("Space")
     expect(status).to_have_text("Live")
     assert page.evaluate("media.voices") == [None]
     for key in ("Escape", "Enter"):
@@ -560,7 +571,10 @@ def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice
         expect(status).to_have_text("Live")
     assert page.evaluate("media.stopped") == 0
     pick_voice(page, "Quartz")
-    dialog.get_by_role("button", name="Restart").click()
+    expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(dialog.get_by_role("button", name="Restart")).to_be_focused()
+    page.keyboard.press("Enter")
     expect(choice).to_contain_text("Quartz")
     expect(mic).to_be_focused()
     expect(status).to_have_text("Press the mic to start Voice.")
@@ -574,7 +588,17 @@ def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice
     # The voice in use asks nothing.
     pick_voice(page, "Quartz")
     expect(dialog).to_be_hidden()
-    page.get_by_role("button", name="End", exact=True).click()
+    # The list returns focus as it closes, which would swallow the next key.
+    expect(choice).to_be_focused()
+    page.evaluate("navigator.clipboard.writeText = async text => { window.copied = text; }")
+    page.get_by_role("tab", name="Trace").focus()
+    page.keyboard.press("ArrowRight")
+    copy = page.get_by_role("button", name="Copy revision id")
+    tab_to(page, copy)
+    page.keyboard.press("Enter")
+    expect(page.locator(".allegro-toast-region")).to_have_text("Revision id copied")
+    assert page.evaluate("copied") == page.locator("#test-session-revision").inner_text()
+    page.get_by_role("button", name="End", exact=True).press("Enter")
     expect(status).to_have_text("Ended")
 
 
