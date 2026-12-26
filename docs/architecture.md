@@ -69,6 +69,8 @@ flowchart LR
   60 minutes, the run stops. An item that breaks after it started, or takes more than 10 minutes,
   fails and isn't repeated.
 - After a restart, items that never started continue and started ones fail.
+- After a storage outage, a start that was refused can still appear in the list, where an editor
+  can cancel it.
 - After a cancel, waiting items end at once and running ones after their current turn.
 - A run belongs to the live revision it was started with. When another revision goes live, it
   stops.

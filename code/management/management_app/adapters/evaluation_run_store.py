@@ -190,7 +190,14 @@ class EvaluationRunStore:
                 if etag is None
                 else ("replace", (COUNTER, counter), {"if_match_etag": etag})
             )
-            if await self._write(change, ("create", (_document(run, BUCKET),))):
+            try:
+                if await self._write(change, ("create", (_document(run, BUCKET),))):
+                    return run
+            except EvaluationRefused:
+                # The run can be stored although the reply was lost.
+                found = await self.run(run.number)
+                if found is None or found[0] != run:
+                    raise
                 return run
         raise EvaluationRefused("unavailable")
 

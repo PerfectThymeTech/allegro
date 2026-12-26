@@ -120,6 +120,33 @@ def test_a_failed_start_leaves_nothing_and_uses_no_number():
     asyncio.run(scenario())
 
 
+def test_a_start_whose_reply_is_lost_counts_as_started():
+    async def scenario():
+        records = RecordsDouble()
+        store = EvaluationRunStore(records, AuditDouble())
+        write = records.execute_item_batch
+
+        async def lost(**call):
+            await write(**call)
+            raise TimeoutError
+
+        records.execute_item_batch = lost
+        run = await store.start(made_up_run)
+        assert run.number == 1 and (await store.run(1))[0] == run
+        assert await store.open_runs() == [1]
+
+        async def lost_to_another(**call):
+            await write(**call)
+            records.documents["runs", "run-2"]["startedBy"] = "made-up-other-id"
+            raise TimeoutError
+
+        records.execute_item_batch = lost_to_another
+        with pytest.raises(EvaluationRefused, match="^unavailable$"):
+            await store.start(made_up_run)
+
+    asyncio.run(scenario())
+
+
 def test_a_change_from_an_older_state_is_read_again():
     async def scenario():
         records = RecordsDouble()
