@@ -1,8 +1,8 @@
 ---
 feature: 340-cosmos-strong-consistency
 issue: 340
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -104,3 +104,4 @@ on the human's behalf.
 - 2026-12-26 — read-only analysis of c5b7d9d, not counted as a pass because clarify is open: every requirement has a task, links and cited lines hold, 5 tasks in 3 story phases and no size limit exceeded. One gap fixed: the spec now points to this ledger for the Q7 answer, because a later spec.md edit would make the approval stale
 - 2026-12-26 — tried T005 in a scratch copy, not in this branch: with only the ControlDouble read changed 24 of 82 evaluation tests failed, with only the AuditDouble read changed 12 failed, and all 82 passed once both reads asked for Strong
 - 2026-12-26 — for the next session: record the Q7 answer in this ledger and questions.md only. Leave spec.md, plan.md and tasks.md unchanged, so that the approved revision is the one that gets built. If Q7 is B, the design changes and Q8 must be asked again
+- 2026-12-26 — clarify round 2: 2 question(s) posted (P340C2): Q7 asks Q1 again, Q8 asks for approval of the spec, plan and tasks at 300184c. Both need @marvinbuss's own answer; an answer from Copilot under the standing instruction doesn't count. If Q7 is A, record it, finish the clarify and analyze checks without changing the design, then apply Q8. Q8 is an approval, not a reusable decision

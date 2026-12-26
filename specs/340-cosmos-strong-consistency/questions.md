@@ -1,43 +1,82 @@
 ---
 feature: 340-cosmos-strong-consistency
-gate: analyze
-round: 3
-status: answered
+gate: clarify
+round: 2
+status: open
+presentation_id: P340C2
 ---
 
-# Answered question: approval to implement, again
+# Two decisions for @marvinbuss
 
-The design you approved in Q5 is unchanged, but the approval no longer counts.
-Once it was recorded, the gate check reported `missing evidence: plan`, the known
-[agentic-engineering#323](https://github.com/PerfectThymeTech/agentic-engineering/issues/323)
-bug. The fix is one phrase in the plan's `Evidence:` line, and any plan change
-needed a new approval.
+Both need @marvinbuss's own answer. Copilot gave the earlier answers under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+and the review asks for a personal decision, so another answer from Copilot
+doesn't settle them.
 
-This covers the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at revision
-[df71fe6](https://github.com/PerfectThymeTech/allegro/commit/df71fe6). Since 1338459
-only the reason in that line changed, to `Previously approved full design`.
-A third analysis pass found nothing.
+Answer both in one pull request comment, in your own words or like this:
 
-To answer, add a pull request comment: `@copilot approve`. To ask for changes,
-write `@copilot Q6: B, <what to change>`.
+`@copilot P340C2 Q7: A, Q8: A. This is my own decision.`
 
-## Q6: Implementation approval
+If you choose Q7: B, leave Q8 out. The design then changes, and the approval is
+asked again.
 
-**Question:** Do you approve the spec, plan, and tasks for implementation? Only the reason in the plan's `Evidence:` line changed since Q5. Approving also confirms these agent decisions again: Q2: run the recording tests with `ci.py test`; Q3: show the first failing test with `terraform test` in the module; Q4: the Terraform failure message says that the applications request Strong reads.
+## Ready
 
-Why it matters: implementation can't start without it.
+## Q7: Recording audit reads
 
-**Recommended:** Option A: The scope, requirements and tasks are the ones approved in Q5.
+**Question:** Should the reads of the recording audit ask Cosmos DB for `Strong` too? This asks Q1 again.
+
+Why it matters: on a `Strong` account the client keeps no session tokens. With
+`Session`, a repeated recording deletion could briefly miss its own last step.
+
+**Recommended:** Option A: These reads are rare, so the higher read cost hardly matters, and the change is one header.
 
 | Option | Description |
 | --- | --- |
-| A | Approve: start implementation |
-| B | Request changes (describe them, or name an agent decision to overturn) |
+| A | Ask for `Strong`. This is already on the branch (T004). |
+| B | Keep `Session` and accept that a repeated deletion can briefly miss its own last step. T004 is then undone. |
 
-**Answer:** A, [comment from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083811976), for the design at df71fe6 including Q2, Q3 and Q4. Decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply recommended options; not a personal review by him. It authorizes no merge and no Azure access.
+## Q8: Approval of the revised design
 
-## Earlier approval
+**Question:** Do you approve the spec, plan and tasks at revision 300184c for implementation, with the evaluation reads from #352 included in this pull request?
 
-**Q5: A**, for 1338459, by [comment from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083565556).
-Decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
-not a personal review by him. It authorized no merge and no Azure access.
+Why it matters: the remaining change (T005) can't start without it.
+
+**Recommended:** Option A: Two headers and their test double change, and every management reader then matches the account.
+
+| Option | Description |
+| --- | --- |
+| A | Approve the design at 300184c and start T005. |
+| B | Request changes: say what to change, for example "leave #352 out". |
+
+Read the [spec](https://github.com/PerfectThymeTech/allegro/blob/300184c/specs/340-cosmos-strong-consistency/spec.md),
+[plan](https://github.com/PerfectThymeTech/allegro/blob/300184c/specs/340-cosmos-strong-consistency/plan.md) and
+[tasks](https://github.com/PerfectThymeTech/allegro/blob/300184c/specs/340-cosmos-strong-consistency/tasks.md)
+at that revision. Approving confirms:
+
+- **The account uses `Strong`.** Copilot also made this decision, in
+  [issue #340](https://github.com/PerfectThymeTech/allegro/issues/340#issuecomment-8081960359).
+  Strong reads cost twice the request units.
+- **#352 is included.** This is new since the last approval. T005 changes two
+  reads in `evaluation_store.py` and what `evaluation_double.py` expects. The
+  [review triage](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8086108927)
+  recommended a separate pull request instead. SC-003 would then stay unmet here
+  until that one is merged.
+- **Three agent decisions:** run the recording tests with `ci.py test` (Q2), show
+  the first failing test with `terraform test` in the module (Q3), and let the
+  Terraform failure message say that the applications request Strong reads (Q4).
+
+T001 to T004 are already on the branch, built under the earlier approval.
+Approving doesn't authorize a merge or any access to Azure.
+
+## Settled
+
+Earlier answers, all given by Copilot under the standing instruction and not by
+@marvinbuss personally:
+
+- **Q1: A**, request `Strong` in the recording audit reader
+  ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948)). Asked again as Q7.
+- **Q5: A**, approval at 1338459
+  ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083565556)). Replaced by Q6.
+- **Q6: A**, approval at df71fe6
+  ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083811976)). Asked again as Q8.
