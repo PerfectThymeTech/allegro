@@ -28,7 +28,7 @@ name and lands on that page, agent or section. Help shows the shortcuts that exi
     "interface": {"value": "yes", "fact": "The Agent Studio and Channels page addresses gain an agent and a section parameter."},
     "data": {"value": "no", "fact": "Reads agent names and settings that editors can already read; nothing new is stored."},
     "access": {"value": "no", "fact": "Existing roles apply unchanged and the server still decides what each user receives."},
-    "security": {"value": "unknown", "fact": "Q4 decides whether an agent or section address must survive sign-in, which would widen the accepted return addresses."},
+    "security": {"value": "no", "fact": "Sign-in and its accepted return addresses stay as they are (Q4), and existing role checks decide what the server returns."},
     "privacy": {"value": "no", "fact": "The search text stays in the browser and is never sent or logged."},
     "breaking": {"value": "no", "fact": "Page addresses without parameters work as before and the legacy shell is unchanged."},
     "destructive": {"value": "no", "fact": "The feature only navigates and never changes a configuration."},
@@ -38,6 +38,29 @@ name and lands on that page, agent or section. Help shows the shortcuts that exi
 ```
 
 Acceptance scenarios: US1 1-5, US2 1-4 and US3 1-2 below are new cases.
+
+## Clarifications
+
+### Session 2026-12-26
+
+[Reply to C134-1](https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8086192108), decided by Copilot under
+@marvinbuss's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+to apply recommended options. He did not answer these questions personally.
+
+- Q1: Should the dialog and top bar follow the images? → A: yes, one flat list
+  with pages first, then agents, then settings, and the type on the right. Help is
+  a small popover.
+- Q2: Does this change need a new diagram? → A: not required; a few sentences in
+  the documentation are enough.
+- Q3: Which Channels settings can an editor find? → A: the four available sections
+  and each editable setting by the name the Channels page uses. A setting opens its
+  section.
+- Q4: Does a link keep its agent or section through sign-in? → A: no, sign-in stays
+  as it is. Such links work for people who are signed in.
+
+Visual decision: Q1 A, search field on top, then one flat list with pages, agents and settings in that order, name on the left and type on the right, then the key hints; Help is a small popover at its top bar button.
+
+Diagram decision: not required
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -98,6 +121,8 @@ A new user opens **Help** to see which keyboard shortcuts they can use.
   nothing while another dialog is open.
 - An agent that no longer exists: Agent Studio opens with nothing selected and
   says the item is unavailable. An unknown section opens Voice.
+- Someone who signs in from a link with an agent or section lands on the page
+  without the selection, as sign-in works today.
 - Unpublished edits stay when the user jumps to another page, as with the sidebar.
 - A role removed while the dialog is open: the next load returns no agents or
   settings, and the pages keep their own access checks.
@@ -112,9 +137,13 @@ A new user opens **Help** to see which keyboard shortcuts they can use.
   The legacy shell stays unchanged.
 - **FR-002**: The dialog MUST list only the pages the user may open and filter all
   results by a case-insensitive "contains" match on the name as the user types.
+  Results MUST form one list with pages first, then agents, then settings, each with
+  its type.
 - **FR-003**: For editors the dialog MUST also find the agents that Agent Studio
-  shows and the main Channels settings. Opening one MUST open its page with that
-  agent or section selected, through an agent or section parameter in the address.
+  shows, the four available Channels sections and each editable Channels setting,
+  under the names those pages use. Opening one MUST open its page with that agent,
+  or the section that holds the setting, selected through an agent or section
+  parameter in the address. Sign-in MUST stay unchanged.
 - **FR-004**: The server MUST return no agents or settings to a user without the
   editor role. The search text MUST NOT be sent to a server or logged.
 - **FR-005**: Arrow keys, Enter and Esc MUST work. Focus MUST stay in the dialog and

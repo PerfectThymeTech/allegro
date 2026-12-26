@@ -2,14 +2,20 @@
 feature: 134-command-palette-help
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: C134-1
 ---
 
-# Open questions: clarify round 1
+# Clarify round 1: answered
+
+**Answers: Q1 A, Q2 A, Q3 A, Q4 A** ([reply](https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8086192108)).
+Decided by Copilot under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+to apply recommended options, not answered by him personally. The
+[spec](spec.md#clarifications) holds the results. This is not an implementation approval.
 
 Presentation ID: **C134-1**, for the [specification](spec.md) at
-[728e6097](https://github.com/PerfectThymeTech/allegro/blob/728e609703e752d3adb136ae060bf27d36ad2fc6/specs/134-command-palette-help/spec.md).
+[728e6097](https://github.com/PerfectThymeTech/allegro/blob/728e6097/specs/134-command-palette-help/spec.md).
 
 Answer in one pull request comment that starts with `@copilot`. To accept every
 recommendation:
