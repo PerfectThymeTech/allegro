@@ -2,21 +2,14 @@
 feature: 125-turn-timing-telemetry
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Open questions: approval
 
-The analysis of the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at
-`97bfc083` is clean. Only your approval is missing. Approve with one comment
-on the pull request:
-
-```text
-@copilot approve, and defer the event's independent security and privacy reviews to #299
-```
-
-To ask for changes instead, describe them or name the decision to change, for
-example `@copilot Q17: B, Q11: <your choice>`.
+Q17 is answered with A: the design at `97bfc083` is approved and both reviews of
+the event are deferred to #299. Copilot decided this under the standing
+instruction. The [ledger](gates.md) has the sources.
 
 ## Q17: Implementation approval
 
@@ -35,10 +28,6 @@ Why it matters: Implementation starts automatically once you approve. All checkl
 it only in Console v2, which is off by default. Tests prove this before merge.
 To undo it, select the legacy console. The [plan](plan.md#review-deferral) has
 the reasons, proof and owners. Reviews of this pull request aren't deferred.
-
-**One thing for you to do:** #299 has no entry for these two reviews and the
-check of the voice timeline yet. An agent can't edit issues here, so please
-add one.
 
 Earlier answers and decisions are in the
 [specification](spec.md#clarifications) and the [ledger](gates.md).

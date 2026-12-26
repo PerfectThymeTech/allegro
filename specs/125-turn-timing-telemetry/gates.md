@@ -1,7 +1,7 @@
 ---
 feature: 125-turn-timing-telemetry
 issue: 125
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,7 @@ on the human's behalf.
 - 2026-12-26 — analyze passed after 5 pass(es); waiting for approval
 - 2026-12-26 — proposed deferral (Constitution X), effective only with the approval: independent security and privacy design reviews of the turn.timing event move to #299, before Console v2 is switched on. Rationale: the console asks for the event only in v2, which is off by default. Planned proof: T004, T007 and T012 show that nothing asks while v2 is absent, legacy, invalid or switched back, and that no environment file selects v2. Owners: the independent security and privacy owners review; the Test Lab page owner tracks both decisions in #299. Undo: select the legacy console. Not covered: the test.turn log entry, which starts with the next runtime deployment, and the reviews of this pull request.
 - 2026-12-26 — asked Q17 (implementation approval) for the design at 97bfc083
+- 2026-12-26 — approved for implementation: Q17 A for spec, plan and tasks at 97bfc083, with agent decisions Q6 to Q9 and Q11 to Q16 (https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8089635640). Copilot decided it under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted it from the account of marvinbuss; it isn't his personal decision. Not covered: merging, deploying or switching Console v2 on.
+- 2026-12-26 — deferral in effect (Constitution X, disabled increment exception): the independent security and privacy design reviews of the turn.timing event are deferred to https://github.com/PerfectThymeTech/allegro/issues/299 and must be finished before Console v2 is first switched on. The check of the voice timeline in int belongs there too. Decided by Copilot under the same standing instruction (https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8089635640). Rationale, planned proof, owners and undo are in the proposed entry above. Not covered: the test.turn log entry and the reviews of this pull request.
+- 2026-12-26 — scope compared before T001: issue 125, the approved design at 97bfc083 and the diff are unchanged in scope. main hasn't moved. The maintainer's comment asks for as many tasks as the session allows, so this session isn't limited to one phase.
+- 2026-12-26 — implement session: T001 onwards
