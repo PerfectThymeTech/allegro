@@ -1,13 +1,13 @@
 ---
 feature: 130-datasets-page
 issue: 130
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,6 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 3 on 1e59089: F3 resolved; F4 (LOW, the plan's reading order put the older-version notice after the facts, its layout above the details)
 - 2026-12-26 — agent decision Q8 (F4, LOW): read the notice before the details — it matches the layout, and people learn first that the version is old
 - 2026-12-26 — plan updated for Q8; tasks compared with it: no change needed
+- 2026-12-26 — analyze passed after 4 pass(es) on abd90d6; waiting for approval; checklists have no unchecked items
+- 2026-12-26 — planned disabled increment (constitution X), not yet approved: the page needs the v2 shell (#297) and the evaluation setting (#273), both off everywhere. Proof: the stays-off tests in quickstart.md. Undo: leave either unselected or revert. Deferred: independent privacy review of the shown author names, owner @marvinbuss, due under #273 before activation
+- 2026-12-26 — implementation approval posted as Q9 for abd90d6
