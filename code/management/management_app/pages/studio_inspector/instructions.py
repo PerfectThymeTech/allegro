@@ -10,13 +10,16 @@ from typing import Any, Final, TypedDict, cast
 
 import reflex as rx
 from reflex.event import EventHandler, EventSpec
+from reflex.vars.function import FunctionVar
 from reflex.vars.object import ObjectVar
 from reflex.vars.sequence import ArrayVar
 
-from management_app.components import Choice, chip, icon, segmented
+from management_app.components import Choice, button, chip, icon, inline_notice, segmented
 from management_app.pages.agents import EDIT_AGENT, RESTORE_PROMPT, agent_fields
 from management_app.services.default_prompts import (
     ADDITION_LIMIT,
+    COMPOSED_LIMIT,
+    compose,
     layers,
     resolve_settings,
 )
@@ -32,6 +35,11 @@ MODE_CHOICES: Final = (
     Choice("text", "Text", icon="i-chat"),
 )
 ADDITION, ADD = "prompt-stack-addition", "prompt-stack-add"
+PREVIEW: Final = "prompt-stack-preview"
+COPY: Final = rx.Var(
+    "(async (text) => { try { await navigator.clipboard.writeText(text); return true; } "
+    "catch { return false; } })"
+).to(FunctionVar)
 
 STACK_CSS = f"""
 .prompt-stack-head {{ display: flex; flex-wrap: wrap; align-items: center;
@@ -51,11 +59,15 @@ button.prompt-layer-row:focus-visible {{ outline: 2px solid {var("focus")}; outl
 .prompt-layer-note {{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
   margin: 0; font-size: {var("fs-12")}; color: {var("fg-muted")}; }}
 .prompt-layer-note[data-over="true"] {{ color: {var("warn-ink")}; }}
-.prompt-layer textarea {{ box-sizing: border-box; width: 100%; padding: 10px; resize: vertical;
+.prompt-stack-total {{ display: flex; flex-wrap: wrap; justify-content: space-between;
+  gap: 4px 12px; margin: 0; font-size: {var("fs-13")}; }}
+.prompt-stack-actions, .prompt-layer-actions {{ display: flex; flex-wrap: wrap; gap: 8px; }}
+.prompt-preview textarea {{ margin: 16px 0; }}
+.prompt-layer textarea, .prompt-preview textarea {{ box-sizing: border-box; width: 100%;
+  padding: 10px; resize: vertical;
   font-family: {var("mono")}; font-size: {var("fs-12")}; line-height: 1.5; color: {var("fg-2")};
   background: {var("code-bg")}; border: 1px solid {var("control-line")};
   border-radius: {var("r-8")}; }}
-.prompt-layer-actions {{ display: flex; flex-wrap: wrap; gap: 8px; }}
 """
 
 
@@ -97,6 +109,8 @@ class PromptStackState(Editor):
 
     stack_mode: str = "voice"
     open_layer: str = ""
+    preview_open: bool = False
+    copy_result: str = ""
     _stack_agent: str = ""
 
     @rx.event
@@ -108,9 +122,10 @@ class PromptStackState(Editor):
 
     @rx.event
     def enter_stack(self, agent_id: str) -> None:
-        """Close the layer of the agent shown before; the mode stays."""
+        """Close the layer and preview of the agent shown before; the mode stays."""
         if agent_id != self._stack_agent:
             self._stack_agent, self.open_layer = agent_id, ""
+            self.preview_open = False
 
     @rx.event
     def toggle_layer(self, key: str) -> None:
@@ -130,6 +145,14 @@ class PromptStackState(Editor):
             return None
         self.open_layer = ""
         return _focus(ADD)
+
+    @rx.event
+    def set_preview(self, opened: bool) -> None:
+        self.preview_open, self.copy_result = opened, ""
+
+    @rx.event
+    def show_copy_result(self, copied: bool) -> None:
+        self.copy_result = "Copied." if copied else "Copying failed. Select the text and copy it."
 
     def _stack_source(self) -> Document | None:
         """The selected agent with its unsaved edits, only for an editor."""
@@ -205,6 +228,35 @@ class PromptStackState(Editor):
             else self._own_layer(agent, key, own[key], text)
             for key, text in layers(self._settings, agent, MODES[self.stack_mode]).items()
         ]
+
+    @rx.var(cache=False)
+    def stack_total(self) -> str:
+        """The size of the full text of the selected mode, as publishing counts it."""
+        agent = self._stack_source()
+        if agent is None:
+            return ""
+        text = compose(self._settings, agent, MODES[self.stack_mode])
+        return f"{_bytes(text):,} of {COMPOSED_LIMIT:,} bytes"
+
+    @rx.var(cache=False)
+    def over_limit(self) -> str:
+        """Every mode whose full text publishing refuses, also the one that isn't selected."""
+        agent = self._stack_source()
+        if agent is None:
+            return ""
+        sizes = {mode: _bytes(compose(self._settings, agent, name)) for mode, name in MODES.items()}
+        over = [
+            f"{mode.capitalize()} has {size:,} of {COMPOSED_LIMIT:,} bytes."
+            for mode, size in sizes.items()
+            if size > COMPOSED_LIMIT
+        ]
+        return " ".join([*over, "Publishing will be refused."]) if over else ""
+
+    @rx.var(cache=False)
+    def preview_text(self) -> str:
+        """The full text of the selected mode, only while the preview is open."""
+        agent = self._stack_source() if self.preview_open else None
+        return compose(self._settings, agent, MODES[self.stack_mode]) if agent else ""
 
 
 STATE = cast(Any, PromptStackState)
@@ -354,6 +406,71 @@ def _frontend(layer: ObjectVar[Layer]) -> rx.Component:
     )
 
 
+def _preview() -> rx.Component:
+    voice = STATE.stack_mode == "voice"
+    title = rx.cond(voice, "Full prompt for voice", "Full prompt for text")
+    copy = rx.run_script(cast(Any, COPY).call(STATE.preview_text), callback=STATE.show_copy_result)
+    return cast(
+        rx.Component,
+        rx.dialog.root(
+            rx.dialog.content(
+                rx.dialog.title(title),
+                rx.dialog.description(
+                    Editor.selected_agent_row["name"].to(str)
+                    + " receives exactly this text, unsaved changes included. "
+                    + STATE.stack_total,
+                    size="2",
+                ),
+                rx.el.textarea(value=STATE.preview_text, read_only=True, rows=16, aria_label=title),
+                rx.el.div(
+                    rx.button(icon("i-copy", size=14), "Copy", type="button", on_click=copy),
+                    rx.dialog.close(rx.button("Close", type="button", variant="soft")),
+                    rx.el.span(STATE.copy_result, role="status"),
+                    class_name="prompt-stack-actions",
+                    align_items="center",
+                ),
+                class_name="prompt-preview",
+                max_width="760px",
+                overflow_wrap="anywhere",
+                on_close_auto_focus=rx.set_focus(PREVIEW),
+            ),
+            open=STATE.preview_open,
+            on_open_change=STATE.set_preview,
+        ),
+    )
+
+
+def _total() -> rx.Component:
+    voice = STATE.stack_mode == "voice"
+    return cast(
+        rx.Component,
+        rx.fragment(
+            rx.el.p(
+                rx.el.span("Agent receives in ", rx.cond(voice, "voice", "text")),
+                " ",
+                rx.el.strong(STATE.stack_total),
+                class_name="prompt-stack-total",
+                data_testid="prompt-stack-total",
+            ),
+            rx.el.div(
+                rx.cond(STATE.over_limit != "", inline_notice("warning", STATE.over_limit)),
+                aria_live="polite",
+            ),
+            rx.el.div(
+                button(
+                    "Preview full prompt",
+                    icon="i-eye",
+                    variant="default",
+                    element_id=PREVIEW,
+                    on_click=STATE.set_preview(True),
+                ),
+                class_name="prompt-stack-actions",
+            ),
+            _preview(),
+        ),
+    )
+
+
 def prompt_stack() -> rx.Component:
     frontend = cast("ArrayVar[list[Layer]]", STATE.voice_frontend)
     stack = cast("ArrayVar[list[Layer]]", STATE.stack)
@@ -383,6 +500,7 @@ def prompt_stack() -> rx.Component:
                 ),
                 class_name="prompt-stack",
             ),
+            _total(),
             on_mount=STATE.enter_stack(Editor.selected_agent_id),
             aria_label="Prompt stack",
             display="grid",

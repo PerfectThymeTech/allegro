@@ -395,6 +395,10 @@ open it.
 - **New** and **Changed** compare an addition with the loaded version.
 - A text over its own limit says so. It stays in the draft, but publishing refuses it.
 - Shared layers show the version the Studio has loaded, not unsaved changes in Channels.
+- The total below the stack is the full text with your unsaved changes and the blank lines between
+  the layers. The voice frontend doesn't count. If voice or text is over 36 KiB, a warning names it,
+  also when the other mode is selected.
+- **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
 
 The [limits and the order](#voice-and-text-behavior-schema-220) are the same as on the legacy page.
 

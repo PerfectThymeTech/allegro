@@ -690,7 +690,9 @@ joins for publishing and which a contract test compares with the runtime. The pa
 text together itself. Shared layers come from the settings of the loaded revision, or of the saved
 draft where personal drafts are on. A closed layer sends only its size to the browser, and typed
 text is sent after 500 ms without typing or when the field loses the focus. The selected mode and the
-open layer (`PromptStackState`) aren't stored.
+open layer (`PromptStackState`) aren't stored. The total, the warning and the preview come from
+`compose`, so they count what publishing checks. The preview text reaches the browser only while the
+dialog is open.
 
 `GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
 it. It follows `publication.agentStamps`, which record an agent's own settings and tools but not its

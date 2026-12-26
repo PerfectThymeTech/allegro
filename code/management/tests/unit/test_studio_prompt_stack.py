@@ -1,13 +1,21 @@
 """The prompt stack of the Instructions tab: what it shows, counts, marks and refuses."""
 
+import copy
+
 import pytest
 
-from management_app.pages.studio_inspector.instructions import PromptStackState
+from management_app.pages.studio_inspector.instructions import (
+    MODES,
+    PROMPT_LIMIT,
+    PromptStackState,
+)
 from management_app.services.default_prompts import (
     ADDITION_LIMIT,
     ANNOUNCE_RULE,
+    COMPOSED_LIMIT,
     TEXT_PLATFORM_RULES,
     VOICE_INSTRUCTIONS,
+    compose,
 )
 from management_app.state.configuration_editor import ConfigurationEditorState
 from tests.browser.test_studio import studio_graph
@@ -153,3 +161,63 @@ def test_nothing_is_returned_without_the_editor_role(stack):
     assert layer(state, "prompt")["text"]
     state.parent_state.authorized = False
     assert state.stack == [] and state.voice_frontend == []
+
+
+def composed(state, mode: str) -> str:
+    agents = state.parent_state._draft.graph["agents"]
+    agent = next(a for a in agents if a["agentId"] == state.parent_state.selected_agent_id)
+    return compose(state.parent_state._settings, agent, MODES[mode])
+
+
+@pytest.mark.parametrize("mode", ["voice", "text"])
+def test_total_and_preview_are_the_composed_text_with_unsaved_edits(stack, mode):
+    graph = with_settings(voiceGlobalPrompt="Grüße 😀", announceAgentChanges=True)
+    state = stack(mode=mode, graph=graph)
+    edit(state, "edit_agent", "agent-alpha", "prompt", "Unsaved — not published")
+    text = composed(state, mode)
+    assert "Unsaved — not published" in text
+    assert state.stack_total == f"{len(text.encode()):,} of 36,864 bytes"
+    assert state.preview_text == ""
+    EVENTS.set_preview.fn(state, True)
+    assert state.preview_text == text
+    EVENTS.set_preview.fn(state, False)
+    assert state.preview_text == ""
+
+
+@pytest.mark.parametrize("mode", ["voice", "text"])
+def test_the_warning_starts_one_byte_over_the_limit_like_publishing(stack, validator, mode):
+    # Only full shared texts reach the limit while every text is within its own.
+    shared = {mode + key: "g" * 8192 for key in ("PlatformRules", "GlobalPrompt")}
+    graph = with_settings(**shared)
+    state = stack("agent-peer", "text" if mode == "voice" else "voice", graph=graph)
+    edit(state, "edit_agent", "agent-peer", "prompt", "p" * PROMPT_LIMIT)
+    rest = COMPOSED_LIMIT - 2 * 8192 - PROMPT_LIMIT - 3 * len("\n\n")
+    for extra in (0, 1):
+        edit(state, "edit_agent", "agent-peer", mode + "Addition", "a" * (rest + extra))
+        assert len(composed(state, mode).encode()) == COMPOSED_LIMIT + extra
+        draft = {**copy.deepcopy(state.parent_state._draft.graph), "conversationSettings": shared}
+        assert [issue["rule_id"] for issue in validator.validate(draft)] == (
+            ["composed_limit"] if extra else []
+        )
+        # The warning names this mode although the other one is selected.
+        assert state.over_limit == (
+            f"{mode.capitalize()} has 36,865 of 36,864 bytes. Publishing will be refused."
+            if extra
+            else ""
+        )
+
+
+def test_the_warning_names_both_modes(stack):
+    state = stack("agent-peer")
+    edit(state, "edit_agent", "agent-peer", "prompt", "x" * (COMPOSED_LIMIT + 1))
+    assert "Voice has " in state.over_limit and "Text has " in state.over_limit
+
+
+def test_the_preview_closes_for_another_agent_and_without_the_editor_role(stack):
+    state = stack()
+    EVENTS.set_preview.fn(state, True)
+    select(state, "agent-peer")
+    assert state.preview_text == "" and not state.preview_open
+    EVENTS.set_preview.fn(state, True)
+    state.parent_state.authorized = False
+    assert state.preview_text == state.stack_total == state.over_limit == ""
