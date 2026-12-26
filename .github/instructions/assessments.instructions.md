@@ -17,8 +17,9 @@ writes them, and `/speckit-agentic-assess` drives the run.
 - `decision.md`'s `**Verdict**:` line must match `verdict:` in `gates.md`. A
   `go` needs adequate evidence and a recommended concept.
 - `gates.md` is the assessment ledger. Change it only through
-  `python3 .specify/extensions/agentic/scripts/python/gates.py`. Never set
-  `approval: approved` without a person's answer.
+  `python3 .specify/extensions/agentic/scripts/python/gates.py`. Set
+  `approval: approved` only after a person explicitly accepts the verdict.
+  *Who decided* in `REVIEW.md` says what counts as that acceptance.
 - An assessment pull request changes only its own assessment directory and
   references its issue with `Refs #N`. When reviewing, flag source changes,
   feature specs, or edits to another assessment.

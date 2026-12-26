@@ -19,6 +19,7 @@ issue (`NNN` is the zero-padded issue number).
   the clarify, analyze, implement, and converge commands describe. Never set
   `clarify: passed`, `analyze: passed`, or `approval: approved` without the
   human answers and agent decisions recorded in the spec or ledger.
+  *Who decided* in `REVIEW.md` says what counts as a person's answer or approval.
 - `questions.md` holds open questions for asynchronous answers. Keep the
   front matter (`gate`, `round`, `status`) accurate.
 - When reviewing, flag any change to a feature directory other than the one

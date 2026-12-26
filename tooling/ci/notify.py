@@ -1,36 +1,37 @@
 #!/usr/bin/env python3
 """Tell people when SDD work starts waiting on them (sdd-gates.yml and the intake workflows).
 
+A pull request has one notice comment with a section for each open item:
+questions, an approval, escalated threads, a merge conflict, or a finished draft.
+GitHub notifies people only about new comments, so something new replaces the
+comment, and every other change edits it. When nothing is open, the comment is
+deleted.
+
 Commands:
   waiting --number N --label LABEL [--requester LOGIN] [--issue N] [--phase LABEL]
           [--awaiting-human --round KEY] [--threads ID,ID] [--needs-info]
-          [--round-label LABEL]
-      Post one comment that @mentions the requester and the maintainers when
-      something new waits on them: a new question round (KEY identifies it,
-      for example the phase and the ledger's round counters), a newly
-      escalated review thread, or an intake's request for more information.
-      LABEL is the waiting label (`sdd:needs-input`, `sdd:needs-info`,
-      `assess:needs-info`). Removing LABEL starts over, and so does adding
-      --round-label (the intake's ready label) again.
+      The questions, approval, or escalated review threads that wait on the
+      requester and the maintainers, or an intake's request for more
+      information. A new comment comes for a new question round (KEY identifies
+      it, for example the phase and the ledger's round counters) and when
+      threads wait and none of them is in the notice yet, unless one of these
+      people commented since the last push.
   ready --number N [--requester LOGIN] [--issue N]
       For a pull request that isn't a draft: request reviews from the
       maintainers other than its author who haven't been asked or reviewed
-      since it became ready. For Copilot's pull requests (`copilot/*`
-      branches), also mention the requester and the maintainers it couldn't
-      request (GitHub can't request the author), once per ready round. Runs on
-      every SDD gates run, so a cancelled run never loses the notification.
+      since it became ready. Runs on every SDD gates run, so a cancelled run
+      never loses a request.
       For Copilot's draft whose ledger is ready to merge (PHASE is
       `sdd:review` and `gates.py check --require merge` passes for
-      LEDGER_DIR): ask them once per draft round to select **Ready for
-      review**, if the evaluated head is still live.
-      PHASE and LEDGER_DIR come from the environment, so an older
-      checked-out notify.py ignores them.
+      LEDGER_DIR): ask the requester and the maintainers to select **Ready for
+      review**, if the evaluated head is still live. PHASE and LEDGER_DIR come from the environment.
   conflict [--number N | --branch=REF]
       For open pull requests from this repository, drafts excluded, that
       conflict with their base branch (the one numbered N, those from or
       into the exact branch REF, or all when neither selector is given):
-      mention the requester and the maintainers once per head
-      commit, and say how to resolve it. GitHub doesn't run pull_request
+      mention the requester and the maintainers once per conflict, and say how
+      to resolve it. The next scan or SDD gates run after it's resolved
+      removes that section. GitHub doesn't run pull_request
       workflows on a conflicted pull request, so CI and SDD gates stay silent
       until then (sdd-conflicts.yml). Incomplete scans fail with instructions
       for running a full check manually. If GitHub still hasn't computed a
@@ -44,9 +45,8 @@ Commands:
       to a workflow that pull request events run from it (HARNESS_WORKFLOWS:
       review triage, the spec-conformance review, the triage sweep): mention
       the requester and the maintainers once per such change and ask them to
-      update the branch, or, while a Copilot session works on the pull
-      request, to ask Copilot to merge the default branch
-      (sdd-conflicts.yml, on pushes to the default branch).
+      update the branch (sdd-conflicts.yml, on pushes to the default branch).
+      A running Copilot session merges the default branch itself.
   held --number N --sha SHA [--agent-token true|false]
       After review triage pushed SHA: while it's still the head of the open
       pull request and GitHub holds pull request runs for it (approval
@@ -80,9 +80,9 @@ Commands:
 
 Maintainers come from the SDD_MAINTAINERS variable (logins separated by
 spaces or commas), or else from the people in .github/CODEOWNERS. Only
-comments by github-actions[bot] that carry a marker count as earlier
-notifications. Environment: GH_TOKEN, GITHUB_REPOSITORY, SDD_MAINTAINERS,
-and for `ready` the optional PHASE and LEDGER_DIR.
+comments by github-actions[bot] that carry a marker count as notices.
+Environment: GH_TOKEN, GITHUB_REPOSITORY, SDD_MAINTAINERS, and for `ready` the
+optional PHASE and LEDGER_DIR.
 """
 
 from __future__ import annotations
@@ -103,13 +103,16 @@ from urllib.parse import quote
 CODEOWNERS = Path(".github/CODEOWNERS")
 GATES = Path(".specify/extensions/agentic/scripts/python/gates.py")
 NOTIFIER = "github-actions[bot]"
-COMMENT_LIMIT = 65536
+COMMENT_LIMIT = 60000  # GitHub allows 65536; the rest is for the notice's other sections.
 # SDD gates' job has five minutes; review enrichment must leave time for the waiting post itself.
 ENRICH_SECONDS = 60
 REVIEW_READ_ERRORS = (subprocess.SubprocessError, OSError, ValueError, LookupError, TypeError, AttributeError)
+AGENT_PATH = "dynamic/copilot-swe-agent/copilot"  # Copilot cloud agent's Actions runs, as in auto_continue.py
 NOT_PEOPLE = {"copilot", "copilot-swe-agent", "github-actions", "ghost"}
 LOGIN_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
 MARKER_RE = re.compile(r"<!-- sdd-notify:(?P<kind>\S+)(?P<attrs>(?: [a-z]+=\S*)*) -->")
+# A section of the notice comment: its text up to its marker.
+SECTION_RE = re.compile(r"(.*?<!-- sdd-notify:(waiting|done|conflict)\b[^>]*-->)\s*", re.S)
 SAFE_VALUE_RE = re.compile(r"[^A-Za-z0-9:._|,=+-]")
 CLOSES_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)(?:\s*:)?\s+#(\d+)\b", re.I)
 
@@ -196,11 +199,11 @@ def marker(kind: str, **attrs: str) -> str:
     return f"<!-- sdd-notify:{kind}{extra} -->"
 
 
-def earlier(comments: list[dict], kind: str, since: str) -> list[dict]:
-    """The attributes of every `kind` marker that github-actions[bot] posted after `since`."""
+def earlier(comments: list[dict], kind: str) -> list[dict]:
+    """The attributes of every `kind` marker that github-actions[bot] posted."""
     found = []
     for c in comments:
-        if (c.get("user") or {}).get("login") != NOTIFIER or (c.get("created_at") or "") <= since:
+        if (c.get("user") or {}).get("login") != NOTIFIER:
             continue
         for m in MARKER_RE.finditer(c.get("body") or ""):
             if m.group("kind") == kind:
@@ -212,24 +215,14 @@ def latest(events: list[dict], match: Callable[[dict], bool]) -> str:
     return max((e.get("created_at") or "" for e in events if match(e)), default="")
 
 
-def label_removed(label: str, round_label: str = "") -> Callable[[dict], bool]:
-    """A waiting round ends when `label` is removed, or when `round_label` (the
-    intake's ready label) is added again, which starts a new intake round."""
-    def reset(e: dict) -> bool:
-        name = (e.get("label") or {}).get("name")
-        return ((e.get("event") == "unlabeled" and name == label)
-                or (bool(round_label) and e.get("event") == "labeled" and name == round_label))
-    return reset
-
-
-def something_new(prior: list[dict], awaiting_human: bool, round_key: str, threads: list[str]) -> bool:
-    """Whether anything waits that the earlier notifications of this round didn't announce."""
-    if not prior:
-        return True
-    if awaiting_human and clean(round_key) not in {p.get("round", "") for p in prior}:
-        return True
-    announced = {t for p in prior for t in p.get("threads", "").split(",") if t}
-    return bool({clean(t) for t in threads} - announced - {""})
+def read_notice(comments: list[dict]) -> tuple[list[int], dict[str, str]]:
+    """The notice comment's IDs (several after a race or from older versions) and its sections, latest text first."""
+    ids, sections = [], {}
+    for c in comments:
+        if (c.get("user") or {}).get("login") == NOTIFIER and (found := SECTION_RE.findall(c.get("body") or "")):
+            ids.append(c["id"])
+            sections.update({kind: text for text, kind in found})
+    return ids, sections
 
 
 def ready_since(pr: dict, events: list[dict]) -> str:
@@ -369,28 +362,19 @@ def waiting_body(people: list[str], reasons: list[str], label: str, round_key: s
     return "\n".join(lines)
 
 
-def ready_body(people: list[str]) -> str:
-    return "\n".join([f"🔔 {mention_line(people)}: Copilot marked this pull request ready for review.",
-                      "Review it, answer any escalated threads, and select **Merge when ready** "
-                      "when you're satisfied.", "", marker("ready")])
-
-
 def done_body(people: list[str]) -> str:
     return "\n".join([f"🔔 {mention_line(people)}: Copilot finished, and every gate in the ledger passed.",
                       "Select **Ready for review** (one tap in GitHub Mobile) to start Copilot code review "
                       "and the spec-conformance review.", "", marker("done")])
 
 
-def conflict_body(people: list[str], base: str, head_ref: str, head_sha: str) -> str:
-    lines = [f"🔔 {mention_line(people)}: this pull request conflicts with `{base}`, so GitHub doesn't "
-             "run its checks (CI and SDD gates) until the conflict is resolved."]
-    if head_ref.startswith("copilot/"):
-        lines += [f"Ask Copilot with one comment: `@copilot merge {base} into this branch and resolve the "
-                  "conflicts`. If Copilot is waiting on your answers, add that request to the same comment."]
-    else:
-        lines += [f"Merge `{base}` into the branch and resolve the conflicts, or select **Resolve conflicts** "
-                  "on the pull request."]
-    return "\n".join([*lines, "", marker("conflict", head=head_sha)])
+def conflict_body(people: list[str], base: str, head_sha: str) -> str:
+    return "\n".join([
+        f"🔔 {mention_line(people)}: this pull request conflicts with `{base}`, so GitHub doesn't "
+        "run its checks (CI and SDD gates) until the conflict is resolved.",
+        f"Ask Copilot with one comment: `@copilot merge {base} into this branch and resolve the conflicts`. "
+        "If Copilot is waiting on your answers, add that request to the same comment. Or resolve them yourself.",
+        "", marker("conflict", head=head_sha)])
 
 
 def closing_issue(body: str) -> str:
@@ -410,8 +394,8 @@ def gh_json(path: str, *, timeout: float | None = None) -> dict:
     return json.loads(gh("api", path, timeout=timeout))
 
 
-def gh_list(path: str) -> list[dict]:
-    out = gh("api", "--paginate", "--slurp", path)
+def gh_list(path: str, *, timeout: float | None = None) -> list[dict]:
+    out = gh("api", "--paginate", "--slurp", path, timeout=timeout)
     return [item for page in json.loads(out or "[]") for item in page]
 
 
@@ -419,6 +403,62 @@ def post(repo: str, number: str, body: str, *, timeout: float | None = None) -> 
     # --include keeps the response's status and headers for api_failure().
     return gh("api", "--method", "POST", f"repos/{repo}/issues/{number}/comments", "-F", "body=@-", "--include",
               input_text=body, timeout=timeout)
+
+
+def publish(repo: str, number: str, updates: dict[str, str | None], new: bool = False,
+            timeout: Callable[[], float | None] = lambda: None) -> None:
+    """Set or remove (None) sections of the one notice comment. Something `new` gets a new comment, which
+    notifies people, in place of every older one."""
+    path = f"repos/{repo}/issues/{number}/comments?per_page=100"
+    ids, before = read_notice(gh_list(path, timeout=timeout()))
+    after = {**updates, **before, **updates} if new else {**before, **updates}
+    after = {kind: text for kind, text in after.items() if text}
+    # Conflict scans of different branches can overlap and announce the same conflict. The first notice stays.
+    scan = bool(updates.get("conflict"))
+    if scan and "conflict" in before or after == before and len(ids) < 2 and not new:
+        return
+    body, stale = "\n\n".join(after.values()), ids
+    if after and (new or not ids):
+        reply = post(repo, number, body, timeout=timeout())
+        posted = json.loads(reply.replace("\r\n", "\n").partition("\n\n")[2])["id"]
+        if not valid_comment_id(posted):
+            raise ValueError("no comment ID")
+    elif after:
+        gh("api", "--method", "PATCH", f"repos/{repo}/issues/comments/{ids[-1]}", "-F", "body=@-",
+           input_text=body, timeout=timeout())
+        stale = ids[:-1]
+    try:
+        if scan and any(c["id"] < posted and c["id"] not in ids and "conflict" in read_notice([c])[1]
+                        for c in gh_list(path, timeout=timeout())):
+            stale = [posted]
+            print(f"#{number}: another scan was first; removing the duplicate notice.")
+        for comment in stale:
+            gh("api", "--method", "DELETE", f"repos/{repo}/issues/comments/{comment}", timeout=timeout())
+    except (subprocess.SubprocessError, OSError, ValueError, LookupError, TypeError):
+        print(f"::warning::Couldn't remove an outdated notice on #{number}.")
+
+
+def copilot_running(repo: str, branch: str, timeout: float | None = None) -> bool:
+    """Whether a Copilot session works on the branch. Its Actions run tells; the timeline's start events don't,
+    because code reviews also write them and never a finish. A failed read never holds back a notice."""
+    try:
+        runs = gh_json(f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}&event=dynamic&per_page=100",
+                       timeout=timeout)["workflow_runs"]
+        return any(run["path"] == AGENT_PATH and run["status"] != "completed" for run in runs)
+    except (subprocess.CalledProcessError, ValueError, LookupError, TypeError) as err:
+        print(f"::warning::Couldn't check for a running Copilot session on {branch}: {err}")
+        return False
+
+
+def answered(repo: str, pr: dict, people: list[str]) -> bool:
+    """Whether one of `people` had the last word: a comment after the head commit and every other comment."""
+    comments = [c for c in gh_list(f"repos/{repo}/issues/{pr['number']}/comments?per_page=100")
+                if not MARKER_RE.search(c.get("body") or "")]
+    last = max(comments, key=lambda c: c["created_at"], default=None)
+    # gh-aw can post with a maintainer's token.
+    return (last is not None and last["user"]["login"].lower() in {p.lower() for p in people}
+            and "<!-- gh-aw-" not in last["body"]
+            and last["created_at"] > gh_json(f"repos/{repo}/commits/{pr['head']['sha']}")["commit"]["committer"]["date"])
 
 
 TOKEN_RE = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})|(?i:bearer|token)\s+[A-Za-z0-9_.-]{20,}")
@@ -488,27 +528,50 @@ def requester_of(repo: str, args: argparse.Namespace | ConflictState, *, timeout
     return args.requester
 
 
+def recipients(repo: str, pr: dict) -> list[str]:
+    who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""), requester=(pr.get("user") or {}).get("login", ""))
+    people = unique_people([requester_of(repo, who), *load_maintainers()])
+    if not people:
+        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+    return people
+
+
 # --- Commands -----------------------------------------------------------------
+
+def conflict_resolved(pr: dict) -> dict[str, None]:
+    return {"conflict": None} if pr.get("mergeable") is True else {}
+
 
 def cmd_waiting(repo: str, args: argparse.Namespace) -> int:
     threads = [t for t in (args.threads or "").split(",") if t]
     escalated = len(threads) or args.escalated
     reasons = waiting_reasons(args.phase or "", args.awaiting_human, escalated, args.needs_info,
                               docs_base(repo), args.assign)
+    on_issue = args.needs_info or bool(args.assign)  # An intake runs once per round.
+    pr = {} if on_issue else gh_json(f"repos/{repo}/pulls/{args.number}")
     if not reasons:
+        publish(repo, args.number, {"waiting": None, **conflict_resolved(pr)})
         print("Nothing is waiting on a person.")
         return 0
-    events = gh_list(f"repos/{repo}/issues/{args.number}/events?per_page=100")
     comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
-    since = latest(events, label_removed(args.label, args.round_label))
-    if not something_new(earlier(comments, f"waiting:{args.label}", since), args.awaiting_human,
-                         args.round, threads):
-        print(f"Already notified for this `{args.label}` round.")
+    notice = MARKER_RE.search(read_notice(comments)[1].get("waiting", ""))
+    prior = dict(pair.split("=", 1) for pair in notice["attrs"].split()) if notice else {}
+    waiting, known = {clean(t) for t in threads}, set(filter(None, prior.get("threads", "").split(",")))
+    asked = clean(args.round) == prior.get("round", "")
+    if notice and not on_issue and asked and waiting == known:
+        publish(repo, args.number, conflict_resolved(pr))
+        print("The notice already says so.")
         return 0
     people = unique_people([requester_of(repo, args), *load_maintainers()])
     if not people:
         print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
         return 0
+    new = not notice or on_issue or (args.awaiting_human and not asked) or bool(waiting) and not waiting & known
+    if new and not on_issue and answered(repo, pr, people):
+        if not notice:
+            print("No new notice: a person already answered.")
+            return 0
+        new = False
     body = waiting_body(people, reasons, args.label, args.round, threads)
     if threads:
         import triage_sweep as sweep
@@ -525,31 +588,9 @@ def cmd_waiting(repo: str, args: argparse.Namespace) -> int:
                 body = enriched
         except REVIEW_READ_ERRORS:
             print("::warning::Review details unavailable; sending inline guidance.")
-    post(repo, args.number, body)
-    print(f"Notified {', '.join(people)}.")
-    return 0
-
-
-def cmd_done(repo: str, args: argparse.Namespace, pr: dict) -> int:
-    events = gh_list(f"repos/{repo}/issues/{args.number}/events?per_page=100")
-    since = latest(events, lambda e: e.get("event") == "convert_to_draft") or pr.get("created_at") or ""
-    if earlier(gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100"), "done", since):
-        print("Already asked to mark this draft ready.")
-        return 0
-    args.requester = args.requester or (pr.get("user") or {}).get("login", "")
-    people = unique_people([requester_of(repo, args), *load_maintainers()])
-    if people:
-        head_sha = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"],
-                                           text=True, encoding="utf-8").strip()
-        live_pr = gh_json(f"repos/{repo}/pulls/{args.number}")
-        if (live_pr.get("head") or {}).get("sha") != head_sha:
-            print(f"Skipping draft-ready notice for #{args.number}: the pull request head changed.")
-            return 0
-        if live_pr.get("state") != "open" or not live_pr.get("draft"):
-            print(f"Skipping draft-ready notice for #{args.number}: it is no longer an open draft.")
-            return 0
-        post(repo, args.number, done_body(people))
-        print(f"Asked {', '.join(people)} to mark the draft ready.")
+        pr = gh_json(f"repos/{repo}/pulls/{args.number}")  # A conflict can have appeared during these reads.
+    publish(repo, args.number, {"waiting": body, **conflict_resolved(pr)}, new)
+    print(f"Notified {', '.join(people)}." if new else "Updated the notice.")
     return 0
 
 
@@ -563,37 +604,37 @@ def merge_ready(ledger_dir: str) -> bool:
 
 
 def cmd_ready(repo: str, args: argparse.Namespace) -> int:
-    pr = gh_json(f"repos/{repo}/pulls/{args.number}")
-    copilot = ((pr.get("head") or {}).get("ref") or "").startswith("copilot/")
-    if (pr.get("state") == "open" and pr.get("draft") and copilot
-            and os.environ.get("PHASE") == "sdd:review" and merge_ready(os.environ.get("LEDGER_DIR", ""))):
-        return cmd_done(repo, args, pr)
-    if pr.get("draft") or pr.get("state") != "open":
-        print("The pull request isn't open and ready.")
+    pr = known_mergeability(repo, args.number)
+    if pr.get("state") != "open":
+        print("The pull request isn't open.")
         return 0
-    author = (pr.get("user") or {}).get("login", "")
-    events = gh_list(f"repos/{repo}/issues/{args.number}/events?per_page=100")
-    since = ready_since(pr, events)
-    team = load_maintainers()
-    handled = handled_reviewers(events, gh_list(f"repos/{repo}/pulls/{args.number}/reviews?per_page=100"), since)
-    reviewers = [m for m in team if m.lower() != author.lower() and m.lower() not in handled]
-    if reviewers:
-        try:
-            gh("pr", "edit", args.number, "--repo", repo, "--add-reviewer", ",".join(reviewers))
-            print(f"Requested reviews from {', '.join(reviewers)}.")
-            handled |= {r.lower() for r in reviewers}
-        except subprocess.CalledProcessError as err:
-            print(f"::warning::Couldn't request reviews from {', '.join(reviewers)}: {err.stderr.strip()}")
-    if not copilot:
-        return 0
-    if earlier(gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100"), "ready", since):
-        print("Already notified for this ready round.")
-        return 0
-    args.requester = args.requester or author
-    people = [p for p in unique_people([requester_of(repo, args), *team]) if p.lower() not in handled]
-    if people:
-        post(repo, args.number, ready_body(people))
-        print(f"Notified {', '.join(people)}.")
+    author, team, text, new = (pr.get("user") or {}).get("login", ""), load_maintainers(), "", False
+    if not pr.get("draft"):
+        events = gh_list(f"repos/{repo}/issues/{args.number}/events?per_page=100")
+        handled = handled_reviewers(events, gh_list(f"repos/{repo}/pulls/{args.number}/reviews?per_page=100"),
+                                    ready_since(pr, events))
+        reviewers = [m for m in team if m.lower() != author.lower() and m.lower() not in handled]
+        if reviewers:
+            try:
+                gh("pr", "edit", args.number, "--repo", repo, "--add-reviewer", ",".join(reviewers))
+                print(f"Requested reviews from {', '.join(reviewers)}.")
+            except subprocess.CalledProcessError as err:
+                print(f"::warning::Couldn't request reviews from {', '.join(reviewers)}: {err.stderr.strip()}")
+    elif (((pr.get("head") or {}).get("ref") or "").startswith("copilot/") and os.environ.get("PHASE") == "sdd:review"
+            and merge_ready(os.environ.get("LEDGER_DIR", ""))):
+        args.requester = args.requester or author
+        people = unique_people([requester_of(repo, args), *team])
+        text = read_notice(gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100"))[1].get("done", "")
+        if people and not text:
+            head = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], text=True, encoding="utf-8").strip()
+            live = gh_json(f"repos/{repo}/pulls/{args.number}")
+            new = (live.get("state") == "open" and bool(live.get("draft")) and live["head"]["sha"] == head
+                   and not answered(repo, pr, people))
+            if new:
+                text = done_body(people)
+            print(f"Asked {', '.join(people)} to mark the draft ready." if new
+                  else "No new notice: the pull request changed or a person answered.")
+    publish(repo, args.number, {"done": text, **conflict_resolved(pr)}, new)
     return 0
 
 
@@ -729,8 +770,8 @@ class ConflictScan:
                 return
         self.incomplete(stage)
 
-    def current(self, number: str) -> ConflictState | None:
-        """None means definitively excluded or clean. Inconclusive reads must not resolve a poll."""
+    def current(self, number: str) -> ConflictState | bool | None:
+        """None means definitively excluded, False clean. Inconclusive reads must not resolve a poll."""
         self.unknown.discard(number)
         pr = gh_json(f"repos/{self.repo}/pulls/{number}", timeout=self.remaining())
         if not isinstance(pr, dict) or type(pr.get("number")) is not int or str(pr["number"]) != number:
@@ -742,7 +783,7 @@ class ConflictScan:
             raise ValueError
         state = pr.get("mergeable_state")
         if pr.get("mergeable") is True and state in ("clean", "blocked", "behind", "unstable", "has_hooks"):
-            return None
+            return False
         if "mergeable" in pr and pr["mergeable"] is None and state == "unknown":
             self.unknown.add(number)
             raise ValueError
@@ -767,7 +808,13 @@ class ConflictScan:
             conflict = self.current(number)
         except (subprocess.CalledProcessError, OSError, ValueError, TypeError, AttributeError):
             return False
-        if conflict is None:
+        if conflict is False:
+            # A leftover section would hide the next conflict: a push to the base starts no SDD gates here.
+            try:
+                publish(self.repo, number, {"conflict": None}, timeout=self.remaining)
+            except (subprocess.CalledProcessError, OSError, ValueError, TypeError, AttributeError):
+                self.incomplete("outdated notice", number)
+        if not conflict:
             return True
         self.pending[number] += 1
         stage = "notice history"
@@ -775,8 +822,11 @@ class ConflictScan:
             comments, complete = self.pages(f"repos/{self.repo}/issues/{number}/comments?per_page=100")
             if not complete or not all(map(readable_comment, comments)):
                 raise ValueError
-            if any(p.get("head") == conflict.head_sha for p in earlier(comments, "conflict", "")):
+            if "conflict" in read_notice(comments)[1]:
                 print(f"#{number}: already notified about this conflict.")
+                return True
+            if copilot_running(self.repo, conflict.head_ref, self.remaining()):
+                print(f"#{number}: Copilot is working on the branch and merges `{conflict.base_ref}` itself.")
                 return True
             stage = "recipients"
             if self.team is None:
@@ -784,14 +834,14 @@ class ConflictScan:
             people = unique_people([requester_of(self.repo, conflict, timeout=self.remaining()), *self.team])
             if not people:
                 raise ValueError
-            body = conflict_body(people, conflict.base_ref, conflict.head_ref, conflict.head_sha)
+            body = conflict_body(people, conflict.base_ref, conflict.head_sha)
         except (subprocess.CalledProcessError, OSError, ValueError, TypeError, AttributeError):
             self.incomplete(stage, number)
             return True
 
         try:
             latest = self.current(number)
-            if latest is None:
+            if not latest:
                 return True
             if latest != conflict:
                 raise ValueError
@@ -802,12 +852,9 @@ class ConflictScan:
             return True
 
         try:
-            reply = post(self.repo, number, body, timeout=self.remaining())
-            headers, _, response = reply.replace("\r\n", "\n").partition("\n\n")
-            if not re.match(r"HTTP/\S+ 201\b", headers) or not valid_comment_id(json.loads(response).get("id")):
-                raise ValueError
+            publish(self.repo, number, {"conflict": body}, new=True, timeout=self.remaining)
             print(f"#{number}: posted conflict notice.")
-        except (subprocess.CalledProcessError, OSError, ValueError, TypeError, AttributeError):
+        except (subprocess.CalledProcessError, OSError, ValueError, LookupError, TypeError, AttributeError):
             self.incomplete("publication", number)
         return True
 
@@ -882,25 +929,15 @@ HARNESS_WORKFLOWS = (
 )
 
 
-def copilot_working(events: list[dict]) -> bool:
-    """Whether a Copilot cloud agent session on the pull request is still running."""
-    started = latest(events, lambda e: e.get("event") == "copilot_work_started")
-    finished = latest(events, lambda e: (e.get("event") or "").startswith("copilot_work_finished"))
-    return bool(started) and started > finished
-
-
-def harness_body(people: list[str], base: str, changes: list[str], working: bool) -> str:
+def harness_body(people: list[str], base: str, changes: list[str]) -> str:
     commits = ", ".join(f"`{sha[:7]}`" for sha in changes)
-    lines = [f"🔔 {mention_line(people)}: this pull request still runs an older copy of the review automation. "
-             "GitHub runs review triage, the spec-conformance review, and the triage sweep's review waiter from the "
-             f"pull request's merge commit, which does not include {commits} from `{base}`, so they can follow outdated "
-             "rules until the branch is updated."]
-    if working:
-        lines += [f"Copilot is still working on this pull request, so don't push to its branch now. Comment "
-                  f"`@copilot merge {base} into this branch` instead, or add it to your next answer."]
-    else:
-        lines += [f"Select **Update branch** on the pull request, or merge `{base}` into the branch."]
-    return "\n".join([*lines, "", *(marker("harness", sha=sha) for sha in changes)])
+    return "\n".join([
+        f"🔔 {mention_line(people)}: this pull request still runs an older copy of the review automation. "
+        "GitHub runs review triage, the spec-conformance review, and the triage sweep's review waiter from the "
+        f"pull request's merge commit, which does not include {commits} from `{base}`, so they can follow outdated "
+        "rules until the branch is updated.",
+        f"Select **Update branch** on the pull request, or merge `{base}` into the branch.",
+        "", *(marker("harness", sha=sha) for sha in changes)])
 
 
 def compare_status(repo: str, base: str, head: str) -> str:
@@ -948,7 +985,7 @@ def cmd_harness(repo: str, args: argparse.Namespace) -> int:
     else:
         numbers = [str(p["number"]) for p in gh_list(f"repos/{repo}/pulls?state=open&base={base}&per_page=100")
                    if ((p.get("head") or {}).get("repo") or {}).get("full_name") == repo and not p.get("draft")]
-    team, failed = None, []
+    failed = []
     for number in numbers:
         try:
             pr = known_mergeability(repo, number)
@@ -962,7 +999,7 @@ def cmd_harness(repo: str, args: argparse.Namespace) -> int:
                 print(f"#{number}: mergeability is {pr.get('mergeable_state') or 'unknown'}; skipped.")
                 continue
             comments = gh_list(f"repos/{repo}/issues/{number}/comments?per_page=100")
-            announced = {p.get("sha") for p in earlier(comments, "harness", "")}
+            announced = {p.get("sha") for p in earlier(comments, "harness")}
             unannounced = [sha for sha in changes if clean(sha) not in announced]
             if not unannounced:
                 print(f"#{number}: already asked to update for the latest changes.")
@@ -974,16 +1011,12 @@ def cmd_harness(repo: str, args: argparse.Namespace) -> int:
             if not missing:
                 print(f"#{number}: no new review automation changes to notify about.")
                 continue
-            working = (head.get("ref") or "").startswith("copilot/") and copilot_working(
-                gh_list(f"repos/{repo}/issues/{number}/timeline?per_page=100"))
-            team = load_maintainers() if team is None else team
-            who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""),
-                                     requester=(pr.get("user") or {}).get("login", ""))
-            people = unique_people([requester_of(repo, who), *team])
-            if not people:
-                print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+            if copilot_running(repo, head["ref"]):
+                print(f"#{number}: Copilot is working on the branch and merges `{base}` itself; skipped.")
+                continue
+            if not (people := recipients(repo, pr)):
                 return 0
-            post(repo, number, harness_body(people, base, missing, working))
+            post(repo, number, harness_body(people, base, missing))
         except subprocess.CalledProcessError as err:
             print(f"::warning::Couldn't check or comment on #{number}: {(err.stderr or '').strip()}")
             failed.append(number)
@@ -1034,13 +1067,10 @@ def cmd_held(repo: str, args: argparse.Namespace) -> int:
         print(f"No pull request run for {args.sha[:7]} waits for approval.")
         return 0
     comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
-    if clean(args.sha) in {p.get("head") for p in earlier(comments, "held", "")}:
+    if clean(args.sha) in {p.get("head") for p in earlier(comments, "held")}:
         print(f"Already asked to approve the runs for {args.sha[:7]}.")
         return 0
-    who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""), requester=(pr.get("user") or {}).get("login", ""))
-    people = unique_people([requester_of(repo, who), *load_maintainers()])
-    if not people:
-        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+    if not (people := recipients(repo, pr)):
         return 0
     post(repo, args.number, unstarted_body(people, args.sha, docs_base(repo)) if unstarted
          else held_body(people, args.sha, runs))
@@ -1065,13 +1095,10 @@ def cmd_continue_stopped(repo: str, args: argparse.Namespace) -> int:
         print(f"#{args.number} isn't open; nothing to report.")
         return 0
     comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
-    if clean(args.key) in {p.get("key") for p in earlier(comments, "continue-stopped", "")}:
+    if clean(args.key) in {p.get("key") for p in earlier(comments, "continue-stopped")}:
         print(f"Already reported this stop ({args.key}).")
         return 0
-    who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""), requester=(pr.get("user") or {}).get("login", ""))
-    people = unique_people([requester_of(repo, who), *load_maintainers()])
-    if not people:
-        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+    if not (people := recipients(repo, pr)):
         return 0
     post(repo, args.number, continue_stopped_body(people, args.reason, args.key))
     print(f"Told {', '.join(people)} that automatic continuation stopped ({args.key}).")
@@ -1103,15 +1130,12 @@ def cmd_diverted(repo: str, args: argparse.Namespace) -> int:
                if (p.get("title") or "").startswith("[review] ")
                and any(label.get("name") == REVIEW_LABEL for label in p.get("labels") or [])]
     comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100") if reviews else []
-    announced = {p.get("review") for p in earlier(comments, "diverted", "")}
+    announced = {p.get("review") for p in earlier(comments, "diverted")}
     new = [r for r in reviews if clean(str(r["number"])) not in announced]
     if not new:
         print("No new review pull request into this branch.")
         return 0
-    who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""), requester=(pr.get("user") or {}).get("login", ""))
-    people = unique_people([requester_of(repo, who), *load_maintainers()])
-    if not people:
-        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+    if not (people := recipients(repo, pr)):
         return 0
     post(repo, args.number, diverted_body(people, new))
     print(f"Told {', '.join(people)} about " + ", ".join(f"#{r['number']}" for r in new) + ".")
@@ -1191,16 +1215,13 @@ def cmd_denied(repo: str, args: argparse.Namespace) -> int:
         print(f"#{args.number} isn't open; nothing to report.")
         return 0
     comments = gh_list(f"repos/{repo}/issues/{args.number}/comments?per_page=100")
-    prior = earlier(comments, "denied", "")
+    prior = earlier(comments, "denied")
     commands = [c for c in commands if clean(c) not in {p.get("command") for p in prior}]
     hosts = [h for h in hosts if clean(h) not in {p.get("host") for p in prior}]
     if not commands and not hosts:
         print("Already reported every command and host triage was denied.")
         return 0
-    who = argparse.Namespace(issue=closing_issue(pr.get("body") or ""), requester=(pr.get("user") or {}).get("login", ""))
-    people = unique_people([requester_of(repo, who), *load_maintainers()])
-    if not people:
-        print("::warning::No one to notify: set the SDD_MAINTAINERS variable or list people in .github/CODEOWNERS.")
+    if not (people := recipients(repo, pr)):
         return 0
     try:
         post(repo, args.number, denied_body(people, commands, hosts, docs_base(repo)))
@@ -1227,8 +1248,6 @@ def main(argv: list[str] | None = None) -> int:
     waiting.add_argument("--needs-info", action="store_true")
     waiting.add_argument("--assign", default="", choices=["", *AGENT_MODELS],
                          help="the intake found the issue ready: ask for Copilot with this custom agent")
-    waiting.add_argument("--round-label", default="",
-                         help="adding this label (the intake's ready label) also starts a new round")
     ready = sub.add_parser("ready")
     ready.add_argument("--number", required=True)
     ready.add_argument("--requester", default="")

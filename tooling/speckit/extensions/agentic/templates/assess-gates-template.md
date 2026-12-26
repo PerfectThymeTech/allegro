@@ -12,7 +12,6 @@ verdict: pending
 clarify_rounds: 0
 approval: pending
 approved_by:
-review_rounds: 0
 updated:
 ---
 
@@ -22,7 +21,8 @@ This file records the idea assessment for one issue. `/speckit-agentic-assess`
 updates the front matter with
 `.specify/extensions/agentic/scripts/python/gates.py`. The `SDD gates` check
 reads it before merge, and the `Assessment outcome` workflow reads it after
-merge. Don't set `approval` on the human's behalf.
+merge. Set `approval: approved` only after a person explicitly accepts the
+verdict. *Who decided* in `REVIEW.md` says what counts as that acceptance.
 
 | Key | Meaning |
 | --- | --- |

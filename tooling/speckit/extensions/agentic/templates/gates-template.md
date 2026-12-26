@@ -15,7 +15,6 @@ implement: pending
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-review_rounds: 0
 updated:
 ---
 
@@ -23,8 +22,9 @@ updated:
 
 This file records the human-gated loops for this feature. Agents update the
 front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
-the `SDD gates` CI check reads it before merge. Don't mark a gate as passed
-on the human's behalf.
+the `SDD gates` CI check reads it before merge. Mark a gate as passed only
+after its requirements are met. *Who decided* in `REVIEW.md` says what counts
+as a person's answer or approval.
 
 | Key | Meaning |
 | --- | --- |
@@ -35,7 +35,6 @@ on the human's behalf.
 | `approval` | The human approved the plan and tasks for implementation |
 | `converge` | `/speckit-converge` reported `Converged` |
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
-| `review_rounds` | Rounds of automated review triage on the pull request (decisions are in the PR's triage summary comments) |
 
 ## Accepted risks
 
