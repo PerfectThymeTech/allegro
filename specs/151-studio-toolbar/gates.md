@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -57,3 +57,5 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 2 at 59ac40b8: no findings; FR-001 to FR-012, SC-001 to SC-004 and all edge cases covered
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval (presentation P151-A1)
 - 2026-12-26 — approved for implementation (P151-A1 Q8: A, https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8084159756, design revision 59ac40b8, including agent decisions Q6 and Q7); decided by Copilot under the standing instruction in #176 and posted from @marvinbuss's account; not covered: merge and switching v2 on
+- 2026-12-26 — scope reassessed: issue #151, the design at 59ac40b8 and origin/main are unchanged; the approval adds two working instructions (merge main before T004, count read stays in the background), both inside the plan
+- 2026-12-26 — implement session: T001–T001 (Phase 1: US1 — add from one menu)
