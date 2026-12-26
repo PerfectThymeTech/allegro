@@ -345,6 +345,28 @@ run "reject_other_environment" {
   expect_failures = [var.app_environment]
 }
 
+run "reject_other_location" {
+  command = plan
+  variables {
+    environment     = merge(var.environment, { location = "westeurope" })
+    app_environment = merge(var.app_environment, { synthetic_evaluation = var.evaluation })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_uppercase_name" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, { names = merge(var.evaluation.names, { model = "AIF-Evaluation" }) }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_dotted_name" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, { names = merge(var.evaluation.names, { model = "aif.evaluation" }) }) })
+  }
+  expect_failures = [var.app_environment]
+}
 run "reject_other_tier" {
   command = plan
   variables {
@@ -562,6 +584,70 @@ run "reject_text_capacity" {
   command = plan
   variables {
     app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, { capacity = "2" }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_missing_evaluation_field" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = { for key, value in var.evaluation : key => value if key != "language_tier" } })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_unknown_name" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, { names = merge(var.evaluation.names, { speech = "speech-test" }) }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_missing_name" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, { names = { model = var.evaluation.names.model } }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_numeric_name" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, { names = merge(var.evaluation.names, { language = 12345 }) }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_unknown_evidence_item" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = merge(var.evaluation.evidence, { netwrok = var.evaluation.evidence.network })
+    }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_missing_evidence_item" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = { for key, value in var.evaluation.evidence : key => value if key != "handling" }
+    }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_text_evidence_item" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = merge(var.evaluation.evidence, { network = "reviewed" })
+    }) })
+  }
+  expect_failures = [var.app_environment]
+}
+run "reject_text_evidence_quota" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, { synthetic_evaluation = merge(var.evaluation, {
+      evidence = merge(var.evaluation.evidence, { model = merge(var.evaluation.evidence.model, { quota_tpm = tostring(var.evaluation.evidence.model.quota_tpm) }) })
+    }) })
   }
   expect_failures = [var.app_environment]
 }
