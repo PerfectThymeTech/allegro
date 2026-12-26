@@ -454,7 +454,7 @@ def test_only_the_agent_studio_link_of_the_candidate_has_the_count():
     from management_app.components.frame import _shell_sidebar, _sidebar
     from management_app.page_registry import V2
 
-    for current in ("studio", "status"):
+    for current in ("studio", "releases"):
         rendered = str(_shell_sidebar(V2, current).render())
         (link,) = [part for part in rendered.split("CallerNavLink") if "warningCount" in part]
         assert 'page:"studio"' in link and "affected_count" in link

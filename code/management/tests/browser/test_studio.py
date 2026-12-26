@@ -243,9 +243,9 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
     if theme == "dark":
         studio.get_by_test_id("theme-toggle").click()
     keys, count = studio.keyboard, studio.get_by_test_id("nav-studio")
-    tab_to(studio, studio.get_by_test_id("nav-status"), "Shift+Tab")
+    tab_to(studio, studio.get_by_test_id("nav-releases"), "Shift+Tab")
     keys.press("Enter")
-    studio.wait_for_url(re.compile("/status/?$"))
+    studio.wait_for_url(re.compile("/releases/?$"))
     expect(count).to_have_accessible_name("Agent Studio, 1 community with warnings")
     tab_to(studio, count)
     keys.press("Enter")
@@ -304,9 +304,9 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
     assert "aria-live" in announcer.evaluate("element => element.outerHTML")
     assert announcer.evaluate("element => element.checkVisibility()")
     expect(count).to_have_accessible_name("Agent Studio")
-    tab_to(studio, studio.get_by_test_id("nav-status"), "Shift+Tab")
+    tab_to(studio, studio.get_by_test_id("nav-releases"), "Shift+Tab")
     keys.press("Enter")
-    studio.wait_for_url(re.compile("/status/?$"))
+    studio.wait_for_url(re.compile("/releases/?$"))
     expect(count).to_have_accessible_name("Agent Studio")
 
 
