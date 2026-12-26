@@ -1,59 +1,30 @@
 ---
 feature: 340-cosmos-strong-consistency
-gate: clarify
-round: 1
-status: answered
-presentation_id: P340C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open question: approval to implement
 
-Presentation ID: **P340C1**. Answered; nothing is open.
+Analysis is clean after two passes. Implementation starts only after a person approves.
 
-- **Q1: A**, by @marvinbuss in
-  [this comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948).
-  The answer also widens FR-004 to every management reader that requests Session.
+This covers the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at revision
+[1338459](https://github.com/PerfectThymeTech/allegro/commit/1338459).
+The answer to Q1 is linked in the [ledger](gates.md).
 
-The question is about the [specification](spec.md) at
-[e0b7477](https://github.com/PerfectThymeTech/allegro/commit/e0b7477c09dc613c707e5fd664073c4910078d32).
+To answer, add a pull request comment: `@copilot approve`. To ask for changes,
+write `@copilot Q5: B, <what to change>`.
 
-```json
-{"presentation": {"gate": "clarify", "revision": "e0b7477", "presentation_id": "P340C1", "ready_ids": ["Q1"], "prior_ids": []}}
-```
+## Q5: Implementation approval
 
-## Ready
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Q2: run the recording tests with `ci.py test` (the testing guide forbids running management pytest in the tracked project); Q3: show the first failing test with `terraform test` in the module (`verify_terraform.py` doesn't name the failing run); Q4: the Terraform failure message says that the applications request Strong reads (the acceptance scenario asks for it).
 
-## Q1: Recording-audit reads
+Why it matters: implementation starts automatically once you approve.
 
-**Question:** On a Strong account, should the recording-audit reader request Strong too, or keep requesting Session and lose its read-your-own-writes guarantee? (FR-004)
-
-Why it matters: Without the guarantee, an owner who repeats a run deletion may briefly get an error or "not found".
-
-**Recommended:** Option A: It keeps the guarantee the reader has today, for one small change and a small cost on rare reads.
+**Recommended:** Option A: The design follows your two decisions, and both tests failed before and passed after the change in a scratch copy.
 
 | Option | Description |
 | --- | --- |
-| A | Request Strong in the recording-audit reader. One adapter header, its test and the recordings runbook change. These rare reads cost about twice as much. |
-| B | Keep requesting Session, as the issue decision says. No application change; document the lost guarantee. |
-| Short | Provide a different short answer (5 words) |
-
-Depends on: none. Covers: [FR-004](spec.md#functional-requirements).
-
-Scope, premises and consequences:
-
-- The [issue decision](https://github.com/PerfectThymeTech/allegro/issues/340#issuecomment-8081960359)
-  keeps every adapter as it is, because a request may relax the account's level.
-  That is true: the read is still accepted. Option A departs from that decision.
-- The decision doesn't mention session tokens. The locked Cosmos client
-  (`azure-cosmos` 4.17.1) keeps them only when its default level is Session. On a
-  Strong account,
-  [this read](https://github.com/PerfectThymeTech/allegro/blob/e0b7477c09dc613c707e5fd664073c4910078d32/code/management/management_app/adapters/recording_audit.py#L104-L121)
-  sends no token, so it
-  [behaves like an eventual read](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels#session-consistency)
-  and can miss the application's own last write.
-- Neither option risks a wrong deletion. Every checkpoint write is conditional on
-  the ETag, and a stale read ends in a refusal that can be retried.
-- This comes from reading the client's code and the documentation. It hasn't been
-  observed on Azure.
-- `evaluation_store.py` in PR #335 also requests Session. This pull request can't
-  change it, so that pull request needs the same decision.
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |

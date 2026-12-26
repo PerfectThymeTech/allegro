@@ -1,13 +1,13 @@
 ---
 feature: 340-cosmos-strong-consistency
 issue: 340
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 0
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,10 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1 at a0cc1122: 3 findings (F1, F2 MEDIUM; F3 LOW); no constitution conflict; size within limits
+- 2026-12-26 — agent decision Q2 (F1, MEDIUM): run the recording tests with ci.py test — docs/testing.md forbids management pytest in the tracked project
+- 2026-12-26 — agent decision Q3 (F2, MEDIUM): observe the T001 failure with terraform test in the module — verify_terraform.py does not name the failing run
+- 2026-12-26 — agent decision Q4 (F3, LOW): T001 states that the failure message names the Strong reads the applications request — US1/AC2 asks for it
+- 2026-12-26 — analyze pass 2 at 1338459: 0 findings; every requirement has a task; #335 still open, so evaluation_store.py is not included
+- 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-26 — approval question Q5 posted (round 2) for design revision 1338459
