@@ -296,17 +296,28 @@ class SettingsState(rx.State):
             f"{languages} {'language' if languages == 1 else 'languages'}"
         )
 
+    def _channel_value(self, field: str, draft: str) -> str:
+        if not self.read_only:
+            return draft
+        return str((self._revision.get("conversationSettings") or {}).get(field, ""))
+
     @rx.var
     def voice_name(self) -> str:
         """The chosen voice, named by its ID when the catalog does not hold it."""
+        voice = self._channel_value("voice", self.voice)
         names = {voice["id"]: voice["name"] for voice in self.voices}
-        return str(names.get(self.voice, self.voice)) or "unknown"
+        return str(names.get(voice, voice)) or "unknown"
 
     @rx.var
     def idle_seconds(self) -> int:
         """The idle timeout for the slider; 0 while it is unknown."""
-        value = whole_number(self.idle)
+        value = whole_number(self._channel_value("idleTimeoutSeconds", self.idle))
         return value if value is not None and IDLE_RANGE[0] <= value <= IDLE_RANGE[1] else 0
+
+    @rx.var
+    def reply_limit(self) -> str:
+        value = self._channel_value("maxOutputTokens", self.max_tokens)
+        return "unknown" if self.read_only and not value else value
 
     @rx.var
     def changed(self) -> dict[str, bool]:

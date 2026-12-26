@@ -3,6 +3,7 @@
 import asyncio
 
 import httpx
+import pytest
 
 from management_app.page_registry import LEGACY, V2
 from management_app.services.default_prompts import SHIPPED
@@ -60,19 +61,18 @@ def test_out_of_range_values_name_the_allowed_range() -> None:
 
 def test_digits_that_are_no_number_are_refused_without_breaking_the_shared_state() -> None:
     """Both Settings pages compute the slider value from what is typed."""
-    from types import SimpleNamespace
-
-    from management_app.state.settings import SettingsState
-
     for text in ("\u00b2", "9" * 5000):
         typed = {"voice": "quartz", "maxOutputTokens": text, "idleTimeoutSeconds": text}
         assert set(check(typed, {"quartz"}, 1024)) == {"maxOutputTokens", "idleTimeoutSeconds"}
         assert changes({}, maxOutputTokens=text) == {"maxOutputTokens"}
-    seconds = SettingsState.computed_vars["idle_seconds"].fget
-    assert seconds(SimpleNamespace(idle="60")) == 60
-    assert seconds(SimpleNamespace(idle="00030")) == 30
+    state = SettingsState(_reflex_internal_init=True, read_only=False)
+    state.idle = "60"
+    assert state.idle_seconds == 60
+    state.idle = "00030"
+    assert state.idle_seconds == 30
     for text in ("", "\u00b2", "1.5", "121", "9" * 5000):
-        assert seconds(SimpleNamespace(idle=text)) == 0
+        state.idle = text
+        assert state.idle_seconds == 0
 
 
 def test_only_values_that_differ_from_the_defaults_are_published() -> None:
@@ -254,5 +254,46 @@ def test_only_v2_channels_route_entry_resets_the_section_and_keeps_the_draft(mon
         await drain(channels_entry.fn(state))
         assert state.section == "voice"
         assert state.max_tokens == "512" and state.dirty
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("stored", "outage"),
+    [
+        ({}, ("unknown", 0, "unknown")),
+        (
+            {"voice": "quartz", "idleTimeoutSeconds": 60, "maxOutputTokens": 512},
+            ("quartz", 60, "512"),
+        ),
+    ],
+)
+def test_read_only_channels_show_only_stored_service_values_without_losing_draft(
+    monkeypatch, stored, outage
+) -> None:
+    status = mock_settings_load(monkeypatch, stored)
+    runtime = status["status"]
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.enter_channels.fn(state))
+        SettingsState.set_text.fn(state, "voiceGlobalPrompt", "Unpublished prompt")
+        if stored:
+            SettingsState.set_idle.fn(state, "75")
+            SettingsState.set_max_tokens.fn(state, "700")
+        status["status"] = None
+        await drain(SettingsState.enter_channels.fn(state))
+        assert state.read_only
+        assert (state.voice_name, state.idle_seconds) == outage[:2]
+        assert state.reply_limit == outage[2]
+        assert state.texts["voiceGlobalPrompt"] == "Unpublished prompt"
+        assert state.dirty
+
+        status["status"] = runtime
+        await drain(SettingsState.enter_channels.fn(state))
+        assert not state.read_only
+        assert state.idle_seconds == (75 if stored else 120)
+        assert state.reply_limit == ("700" if stored else "1024")
+        assert state.texts["voiceGlobalPrompt"] == "Unpublished prompt"
 
     asyncio.run(scenario())

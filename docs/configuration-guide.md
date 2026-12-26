@@ -339,7 +339,9 @@ In the v2 console the same settings are on the **Channels** page (`/channels`), 
 time: **Voice**, **Text**, **Handovers** and **Service**. **Telephony** is listed too, but is planned
 and not available yet. A menu marks the sections with unpublished changes, the voices are cards, the
 idle timeout is a slider, and **Publish settings** covers the changes of all sections. A refused
-value opens its section.
+value opens its section. During a conversation service outage, Channels shows stored values for the
+voice, idle timeout and reply length limit, or **unknown** if they were not stored. Unpublished edits
+remain in the draft.
 
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
 values outside the limits (rule `conversation_limit`); until the runtime status has been read, only

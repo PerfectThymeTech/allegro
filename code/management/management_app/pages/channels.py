@@ -424,9 +424,7 @@ def _reply_limit() -> rx.Component:
                 f"channels-{name}",
                 "Reply length limit (tokens)",
                 text_input(
-                    rx.cond(
-                        STATE.read_only & (STATE.max_tokens == ""), "unknown", STATE.max_tokens
-                    ).to(str),
+                    SettingsState.reply_limit,
                     on_change=lambda value, _edit, _reset: STATE.set_max_tokens(value),
                     reset_id=STATE.reset_id,
                     read_only=STATE.read_only,
