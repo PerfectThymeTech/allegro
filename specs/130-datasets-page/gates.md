@@ -86,3 +86,7 @@ on the human's behalf.
 - 2026-12-26 — T005 evidence: the tests came first. 6 unit tests failed on the missing open_versions, and the browser journey failed in both themes on the missing Versions button. The journey then showed a fault the unit tests missed: the row number reached the handler as a number, so choosing a version did nothing; fixed. Final code: 30 unit and 3 browser tests, ci.py quick, ci.py check and the secret scans pass
 - 2026-12-26 — T005 layout: looked at in both themes and at 320 px next to the issue's images. Versions stands after the facts, as the plan's reading order says, not in the card heading as in the images. The contrast check covers the dialog and the details; the helper can't measure the gradient of New dataset, which this task doesn't change
 - 2026-12-26 — paused after T005: Phase 3 done
+- 2026-12-26 — resumed: T006, started by the automatic continuation (https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8089948414); main had nothing new
+- 2026-12-26 — implement session: T006 (Phase 4: Documentation)
+- 2026-12-26 — scope reassessed before T006: issue #130, the approval at abd90d6 and the design are unchanged, main has nothing new, and T006 changes only the two guides; no gate reopens
+- 2026-12-26 — T006 done: configuration guide describes reading, changing and versions of datasets, the v2 shell, the setting and #273; testing guide lists the browser suite; stays-off tests pass (management 154, tools 2); ci.py check passes including the documentation checks (tools 1941 passed, 9 skipped)

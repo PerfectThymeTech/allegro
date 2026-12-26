@@ -31,7 +31,7 @@ Independent test: save three versions and open the first.
 
 ## Phase 4: Documentation
 
-- [ ] T006 Describe reading, changing and versions of datasets in `docs/configuration-guide.md`, including that the page needs the v2 shell and the setting, and that the setting stays off until the privacy review (#273). Add the browser suite to the table in `docs/testing.md`.
+- [X] T006 Describe reading, changing and versions of datasets in `docs/configuration-guide.md`, including that the page needs the v2 shell and the setting, and that the setting stays off until the privacy review (#273). Add the browser suite to the table in `docs/testing.md`.
   Check: `ci.py check` passes, including the documentation checks, and so do the [stays-off](quickstart.md#stays-off) tests; log their results with `gates.py log`.
 
 ## Dependencies and implementation strategy
