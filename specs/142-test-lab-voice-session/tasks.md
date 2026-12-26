@@ -92,7 +92,7 @@ tester without that role, and compare what each one receives.
 
 ## Phase 4: Look and proof
 
-- [ ] T006 Match the composer and the thread to the images (FR-010, FR-011): round
+- [X] T006 Match the composer and the thread to the images (FR-010, FR-011): round
   microphone first, then the field with its placeholder, then send, the keyboard
   hints below, and no thread frame, in `management_app/pages/test_lab.py`. Extend
   one browser journey in `tests/browser/test_test_lab.py`: with the keyboard only,
