@@ -71,7 +71,9 @@ def tabs(
     *,
     panels: Mapping[str, rx.Component],
     on_change: EventType[str],
+    keep_mounted: bool = False,
 ) -> rx.Component:
+    """With `keep_mounted`, a closed tab is only hidden, so input typed there survives."""
     _validate_choices(name, choices, value)
     if panels.keys() != {choice.key for choice in choices}:
         raise ValueError("Each tab needs exactly one matching panel")
@@ -84,9 +86,10 @@ def tabs(
         )
         for choice in choices
     ]
+    mounted = {"force_mount": True} if keep_mounted else {}
     root = rx.tabs.root(
         rx.tabs.list(*triggers, loop=True, aria_label=name, class_name="allegro-tab-list"),
-        *(rx.tabs.content(panels[choice.key], value=choice.key) for choice in choices),
+        *(rx.tabs.content(panels[choice.key], value=choice.key, **mounted) for choice in choices),
         value=value,
         on_change=on_change,
         activation_mode="automatic",
@@ -323,6 +326,7 @@ def switch(
     on_change: EventType[bool],
     show_state: bool = False,
     disabled: Flag = False,
+    described_by: str = "",
 ) -> rx.Component:
     _require_text(name)
     if not isinstance(checked, (bool, rx.Var)):
@@ -333,6 +337,7 @@ def switch(
         on_change=on_change,
         disabled=disabled,
         class_name="allegro-control allegro-switch",
+        **({"aria_describedby": described_by} if described_by else {}),
     )
     state = [rx.el.span(rx.cond(checked, "On", "Off"), aria_hidden="true")] if show_state else []
     return cast(rx.Component, rx.el.label(control, name, *state, class_name="allegro-switch-label"))

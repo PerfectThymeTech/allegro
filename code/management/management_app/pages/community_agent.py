@@ -86,7 +86,7 @@ def outline() -> rx.Component:
     )
 
 
-def _add_agent_form() -> rx.Component:
+def add_agent_form() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.form(
@@ -115,7 +115,7 @@ def _add_agent_form() -> rx.Component:
     )
 
 
-def _connection_form() -> rx.Component:
+def connection_form() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.form(
@@ -140,7 +140,7 @@ def _connection_form() -> rx.Component:
     )
 
 
-def _handover_form() -> rx.Component:
+def handover_form() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.form(
@@ -184,7 +184,7 @@ def settings_panel() -> rx.Component:
                         ~agent["protected"].to(bool),
                         rx.vstack(
                             rx.foreach(Editor.selected_handovers, relationship_row),
-                            _handover_form(),
+                            handover_form(),
                             align="stretch",
                             width="100%",
                         ),
@@ -216,9 +216,9 @@ def settings_panel() -> rx.Component:
                         margin="0",
                         list_style_type="none",
                     ),
-                    _connection_form(),
+                    connection_form(),
                     rx.heading("Add an agent", size="4"),
-                    _add_agent_form(),
+                    add_agent_form(),
                     data_testid="community-settings",
                     aria_label="Community settings",
                     display="flex",

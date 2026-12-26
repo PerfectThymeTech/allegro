@@ -54,6 +54,7 @@ from management_app.adapters.record_client import RecordClient
 from management_app.adapters.runtime_status_client import RuntimeStatusClient
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
+from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
 from management_app.api.drafts import create_router as draft_router
@@ -589,6 +590,9 @@ async def compose_management(
             if registry.v2:
                 api.include_router(
                     releases_router(repository=repository, identity=identity, audit=audit)
+                )
+                api.include_router(
+                    agent_history_router(repository=repository, identity=identity, audit=audit)
                 )
             api.include_router(
                 runtime_router(

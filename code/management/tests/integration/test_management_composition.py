@@ -796,7 +796,11 @@ def test_only_the_v2_shell_serves_the_revision_history(composition_case, name, m
         )
     )
     paths = set(application.api.openapi()["paths"])
-    served = {"/v2/revisions", "/v2/revisions/{revision_id}/changes"}
+    served = {
+        "/v2/revisions",
+        "/v2/revisions/{revision_id}/changes",
+        "/v2/agents/{agent_id}/revisions",
+    }
     assert served & paths == (served if mounted else set())
 
 

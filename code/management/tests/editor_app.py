@@ -32,6 +32,7 @@ from management_app.adapters.configuration_repository import (
 )
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
+from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.configuration import create_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
@@ -262,6 +263,13 @@ if registry.v2:
             audit=AuditService(repository=LocalAuditRepository()),
         )
     )
+    api.include_router(
+        agent_history_router(
+            repository=repository,
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
 
@@ -276,19 +284,39 @@ async def fixture_faults(request, call_next):
         await asyncio.sleep(fault.get("delay", 0))
         if fault.get("fail"):
             return JSONResponse({"code": "fixture_failure"}, status_code=503)
+        if fault.get("unrouted"):
+            # No publication can remove a pre-defined agent, so only the response loses it.
+            response = await call_next(request)
+            graph = json.loads(b"".join([part async for part in response.body_iterator]))
+            graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
+            return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
     return await call_next(request)
 
 
 @api.get("/_test/fault")
-async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
+async def fixture_fault(
+    path: str,
+    delay: float = 0,
+    fail: bool = False,
+    nothing: bool = False,
+    unrouted: bool = False,
+):
     known = {"/v2/configuration", "/v1/status", "live-revision"}
     # Past the ten seconds after which the pages give up.
-    if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
+    if (
+        not (path in known or path.startswith(("/v2/revisions", "/v2/agents/")))
+        or not 0 <= delay <= 12
+    ):
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not fail and not nothing:
+    if delay == 0 and not any((fail, nothing, unrouted)):
         faults.pop(path, None)
     else:
-        faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
+        faults[path] = {
+            "delay": delay,
+            "fail": float(fail),
+            "nothing": float(nothing),
+            "unrouted": float(unrouted),
+        }
     return {"faults": faults}
 
 

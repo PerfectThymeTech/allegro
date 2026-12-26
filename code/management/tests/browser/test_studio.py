@@ -134,7 +134,6 @@ def test_items_and_paths_are_told_apart_by_text_icon_or_line(studio: Page):
 
 def test_selecting_editing_and_publishing_beside_the_canvas(studio: Page, studio_host):
     panel = inspector(studio)
-    expect(panel.get_by_text("Add a community", exact=True)).to_be_visible()
     expect(panel.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
     node(studio, "a-agent-alpha").click()
     expect(node(studio, "a-agent-alpha")).to_have_attribute("aria-label", re.compile("selected$"))
@@ -151,7 +150,7 @@ def test_selecting_editing_and_publishing_beside_the_canvas(studio: Page, studio
         agents = client.get("/v2/configuration").json()["agents"]
     assert "Edited beside the canvas" in {agent["prompt"] for agent in agents}
     panel.get_by_role("button", name="Close inspector", exact=True).click()
-    expect(panel.get_by_text("Add a community", exact=True)).to_be_visible()
+    expect(panel.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
 
 
 def test_links_follow_the_same_rules_as_the_legacy_canvas(studio: Page):
@@ -171,7 +170,9 @@ def test_the_page_fills_the_window_without_scrolling(studio: Page, size: tuple[i
     extra = studio.evaluate("""() => {
         const root = document.scrollingElement;
         const main = document.querySelector("#caller-content");
-        return [root.scrollHeight - window.innerHeight, root.scrollWidth - window.innerWidth,
+        const inspector = document.querySelector(".studio-inspector");
+        return [inspector.scrollHeight - inspector.clientHeight,
+            root.scrollHeight - window.innerHeight, root.scrollWidth - window.innerWidth,
             main.scrollHeight - main.clientHeight, main.scrollWidth - main.clientWidth];
     }""")
     assert max(extra) <= 0, extra
@@ -239,14 +240,188 @@ def test_editing_with_the_keyboard_only(studio: Page, width: int, theme: str):
     expect(prompt).to_have_value(re.compile("Edited by keyboard. "))
 
 
-def test_the_drawer_offers_adding_and_tools_without_a_selection(studio: Page):
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page, theme: str):
+    if theme == "dark":
+        studio.get_by_test_id("theme-toggle").click()
+    keys, count = studio.keyboard, studio.get_by_test_id("nav-studio")
+    tab_to(studio, studio.get_by_test_id("nav-releases"), "Shift+Tab")
+    keys.press("Enter")
+    studio.wait_for_url(re.compile("/releases/?$"))
+    expect(count).to_have_accessible_name("Agent Studio, 1 community with warnings")
+    tab_to(studio, count)
+    keys.press("Enter")
+    expect(studio.get_by_test_id("studio-canvas")).to_be_visible()
+
+    add = studio.get_by_role("button", name="Add", exact=True)
+    dialog = studio.get_by_role("dialog", name="Add community", exact=True)
+    for attempt in ("closed", "saved"):
+        tab_to(studio, add)
+        keys.press("Enter")
+        expect(studio.get_by_role("menuitem", name="Community", exact=True)).to_be_focused()
+        keys.press("Enter")
+        name = dialog.get_by_label("Community name", exact=True)
+        expect(name).to_be_focused()
+        keys.type("Welcome")
+        if attempt == "closed":
+            keys.press("Escape")
+            expect(dialog).to_be_hidden()
+            expect(add).to_be_focused()
+            expect(status(studio)).to_have_text("")
+            keys.press("Enter")
+            blocked = studio.get_by_role("menuitem", name="Agent Select a custom community first.")
+            keys.press("ArrowDown")
+            expect(blocked).to_be_focused()
+            for key in ("Enter", "Space"):
+                keys.press(key)
+                # A round trip to the server would close the menu or open a dialog by now.
+                studio.wait_for_timeout(300)
+                expect(blocked).to_be_focused()
+                expect(blocked.get_by_text("Select a custom community first.")).to_be_visible()
+                expect(studio.get_by_role("dialog")).to_have_count(0)
+            keys.press("Escape")
+            expect(add).to_be_focused()
+    for text in ("Invoices", "Desk", "Help"):
+        keys.press("Tab")
+        keys.type(text)
+    keys.press("Enter")
+    expect(dialog.get_by_role("alert")).to_contain_text("Welcome is the name of a default")
+    tab_to(studio, name, "Shift+Tab")
+    keys.press("ControlOrMeta+a")
+    keys.type("Billing")
+    keys.press("Enter")
+    expect(dialog).to_be_hidden()
+    expect(status(studio)).to_have_text("Unsaved")
+    expect(inspector(studio).get_by_label("Name", exact=True)).to_have_value("Billing")
+
+    bar = studio.get_by_test_id("studio-warnings")
+    announcer = studio.get_by_test_id("studio-warnings-announcer")
+    expect(announcer).to_have_text("1 community can't be reached. No handover leads to beta.")
+    tab_to(studio, bar.get_by_role("button", name="Add handover from Routing to beta", exact=True))
+    keys.press("Enter")
+    expect(bar).to_be_hidden()
+    expect(studio.locator(".studio-canvas")).to_be_focused()
+    # The bar is hidden while it is empty; the live region must stay to announce the next warning.
+    expect(announcer).to_have_text("")
+    assert "aria-live" in announcer.evaluate("element => element.outerHTML")
+    assert announcer.evaluate("element => element.checkVisibility()")
+    expect(count).to_have_accessible_name("Agent Studio")
+    tab_to(studio, studio.get_by_test_id("nav-releases"), "Shift+Tab")
+    keys.press("Enter")
+    studio.wait_for_url(re.compile("/releases/?$"))
+    expect(count).to_have_accessible_name("Agent Studio")
+
+
+@pytest.mark.parametrize(
+    "source,entry,field,target,line",
+    [
+        (
+            "a-agent-peer",
+            "Handover",
+            "Handover target",
+            "Alpha entry",
+            "Handover: Peer to Alpha entry",
+        ),
+        (
+            "c-community-beta",
+            "Community connection",
+            "Destination community",
+            "alpha",
+            "Connection: beta to alpha",
+        ),
+        # Beta can't connect to itself, so only the list of the Routing link offers it.
+        ("c-community-beta", "Routing link", "Community", "beta", "Routing: Routing to beta"),
+    ],
+)
+def test_the_add_menu_links_the_chosen_ends(
+    studio: Page, source: str, entry: str, field: str, target: str, line: str
+):
+    added = studio.locator(f'.react-flow__edge[aria-label="{line}"]')
+    expect(node(studio, "a-agent-peer")).to_be_visible()
+    expect(added).to_have_count(0)
+    node(studio, source).locator("strong").click()
+    expect(node(studio, source)).to_have_attribute("aria-label", re.compile("selected$"))
+    studio.get_by_role("button", name="Add", exact=True).click()
+    studio.get_by_role("menuitem", name=entry, exact=True).click()
+    dialog = studio.get_by_role("dialog")
+    dialog.get_by_role("combobox", name=field, exact=True).select_option(label=target)
+    dialog.get_by_role("button", name="Add", exact=True).click()
+    expect(dialog).to_be_hidden()
+    # A straight line has no height or no width, so Playwright calls it hidden.
+    expect(added).to_have_count(1)
+    expect(status(studio)).to_have_text("Unsaved")
+
+
+def test_the_count_follows_the_live_revision_after_publishing(studio: Page):
+    count = studio.get_by_test_id("nav-studio")
+    expect(count).to_have_accessible_name("Agent Studio, 1 community with warnings")
+    show_outline(studio)
+    outline(studio, "gamma (Custom)").click()
+    settings = inspector(studio).get_by_test_id("community-settings")
+    enabled = settings.get_by_label("Enabled", exact=True)
+    enabled.click()
+    expect(count).to_have_accessible_name("Agent Studio, 2 communities with warnings")
+    enabled.click()
+    studio.get_by_role("button", name="Add handover from Routing to beta", exact=True).click()
+    expect(count).to_have_accessible_name("Agent Studio")
+    publish(studio)
+    expect(count).to_have_accessible_name("Agent Studio")
+
+
+def test_warnings_disable_or_open_the_named_community_and_a_missing_agent_has_no_action(
+    browser: Browser, studio_host
+):
+    publish_graph(studio_host, studio_graph(), EDITOR)
+    path = {"path": "/v2/configuration"}
+    with api_client(studio_host, EDITOR) as client:
+        client.get("/_test/fault", params=path | {"unrouted": True}).raise_for_status()
+    context, page = signed_in(browser, studio_host, user=EDITOR, target="/studio")
+    try:
+        page.set_viewport_size({"width": 1440, "height": 900})
+        bar = page.get_by_test_id("studio-warnings")
+        missing = bar.locator(
+            ".studio-warning", has_text="The pre-defined Routing agent is missing"
+        )
+        expect(missing).to_contain_text("This blocks publishing.")
+        expect(missing.get_by_role("button")).to_have_count(0)
+        settings = inspector(page).get_by_test_id("community-settings")
+        name = settings.get_by_label("Name", exact=True)
+        show_outline(page)
+        # Disable must reach the named community, not the selected one.
+        outline(page, "alpha (Custom)").click()
+        expect(name).to_have_value("alpha")
+        expect(status(page)).to_have_text("")
+        bar.get_by_role("button", name="Disable: beta", exact=True).click()
+        expect(status(page)).to_have_text("Unsaved")
+        expect(bar.get_by_text("can't be reached")).to_have_count(0)
+        expect(page.get_by_role("alertdialog").or_(page.get_by_role("dialog"))).to_have_count(0)
+        expect(outline(page, "alpha (Custom)")).to_be_visible()
+        outline(page, "beta (Custom)").click()
+        expect(
+            inspector(page).get_by_role("switch", name="Enabled", exact=True)
+        ).not_to_be_checked()
+        settings.get_by_label("Description (required)", exact=True).fill("")
+        outline(page, "gamma (Custom)").click()
+        expect(name).to_have_value("gamma")
+        settings.get_by_label("Enabled", exact=True).click()
+        for community in ("beta", "gamma"):
+            bar.get_by_role("button", name=f"Open {community}", exact=True).click()
+            expect(name).to_have_value(community)
+    finally:
+        with api_client(studio_host, EDITOR) as client:
+            client.get("/_test/fault", params=path).raise_for_status()
+        context.close()
+
+
+def test_the_drawer_offers_only_tools_without_a_selection(studio: Page):
     studio.set_viewport_size({"width": 800, "height": 900})
     panel = inspector(studio)
     expect(panel).to_be_hidden()
-    opener = studio.get_by_role("button", name="Add and tools", exact=True)
+    opener = studio.get_by_role("button", name="Tools", exact=True)
     opener.click()
     expect(panel).to_be_focused()
-    expect(panel.get_by_text("Add a community", exact=True)).to_be_visible()
+    expect(panel.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Add a community", exact=True)).to_have_count(0)
     panel.get_by_role("button", name="Close inspector", exact=True).click()
     expect(panel).to_be_hidden()
     expect(opener).to_be_focused()
@@ -274,6 +449,26 @@ def test_phone_drawer_keeps_keyboard_focus_out_of_the_covered_canvas_and_outline
     expect(panel).to_be_hidden()
     expect(opener).to_be_focused()
     keyboard_reach(studio, opener)
+
+
+def test_test_agent_warns_before_it_leaves_unsaved_changes(browser: Browser, studio_host):
+    context, page = signed_in(
+        browser, studio_host, user=EDITOR, roles="editor+tester", target="/studio"
+    )
+    try:
+        draw_link(page, "c-default-routing", "c-community-beta")
+        expect(status(page)).to_have_text("Unsaved")
+        link = page.get_by_role("link", name="Test agent", exact=True)
+        with page.expect_event("dialog") as warning:
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            link.click(no_wait_after=True)
+        assert warning.value.type == "beforeunload"
+        expect(link).to_be_visible()
+        page.once("dialog", lambda dialog: dialog.accept())
+        link.click(no_wait_after=True)
+        page.wait_for_url(re.compile("/test/?$"))
+    finally:
+        context.close()
 
 
 HOLD_MEASUREMENTS = """
