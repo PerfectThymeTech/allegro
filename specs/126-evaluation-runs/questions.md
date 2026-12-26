@@ -2,7 +2,7 @@
 feature: 126-evaluation-runs
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P126-2
 ---
 
@@ -10,9 +10,7 @@ presentation_id: P126-2
 
 **Presentation ID: P126-2**
 
-Answer with one pull request comment that starts with `@copilot`, for example
-`@copilot P126-2 Q12: A`, or in a live session. Only @marvinbuss's own answer counts, because it
-defers two independent reviews.
+Answered on 2026-12-26. Nothing is open.
 
 ## Q12: Implementation approval
 
@@ -27,5 +25,19 @@ Why it matters: runs store the name and ID of the person who started them and th
 | A | Approve the spec, plan and tasks, and defer both reviews to #273 |
 | B | Reviews first: implementation waits for independent reviewers |
 | C | Request changes (describe them, or name a decision to overturn) |
+
+**Answer:** A, by @marvinbuss personally on 2026-12-26 ([comment](https://github.com/PerfectThymeTech/allegro/pull/359#issuecomment-8088028832)).
+
+- He approves the spec, plan and tasks at `c5a2f7a` for implementation. This covers neither merging
+  nor switching anything on.
+- He defers two independent reviews to #273. **Privacy**: runs store the starter's name and ID and
+  the assistant's answers, with no expiry yet. **Security**: the management app signs start permits
+  for automated callers. He names reviewers other than himself later.
+- Until both are recorded there, nobody may set `CALLER_EVALUATION_STORAGE`, grant access to
+  `evaluation-records` or store data there.
+- He confirms the answers to Q1 to Q5 as his own.
+
+Q6 to Q11 stay decisions by Copilot. He approved the design that contains them, but they weren't
+listed for him one by one. Copilot read them and has no objections.
 
 Settled before: [clarify round 1 and the decisions Q6 to Q11](https://github.com/PerfectThymeTech/allegro/blob/c5a2f7a/specs/126-evaluation-runs/questions.md#settled).

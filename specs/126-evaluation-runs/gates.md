@@ -1,7 +1,7 @@
 ---
 feature: 126-evaluation-runs
 issue: 126
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -57,3 +57,8 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q11 (F7-F9, MEDIUM): check before every attempt, send nothing while the run can't be stored, and try again only on a 503 of the gateway — no turn starts after a cancel or twice; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
 - 2026-12-26 — analyze passed after 2 pass(es) at c5a2f7a, no findings left; waiting for approval
 - 2026-12-26 — approval question Q12 posted as P126-2
+- 2026-12-26 — approved for implementation: spec, plan and tasks at c5a2f7a, by @marvinbuss personally in answer to Q12: A (https://github.com/PerfectThymeTech/allegro/pull/359#issuecomment-8088028832); it covers neither merging nor switching anything on
+- 2026-12-26 — deferred to #273 by @marvinbuss personally (https://github.com/PerfectThymeTech/allegro/pull/359#issuecomment-8088028832): the independent privacy review (starter's name and ID and the assistant's answers, no expiry yet) and the independent security review (start permits signed for automated callers); he names other reviewers later. Rationale: runs are off and store nothing in every environment, and the change can be undone. Planned proof: T006 tests that without the setting no container is opened, no task starts and the fingerprint is unchanged. Owner: @marvinbuss, activation in #273. Until both are recorded there, nobody sets CALLER_EVALUATION_STORAGE, grants access to evaluation-records or stores data there
+- 2026-12-26 — Q1-Q5 confirmed by @marvinbuss as his own answers (https://github.com/PerfectThymeTech/allegro/pull/359#issuecomment-8088028832); Q6-Q11 stay decided by Copilot: he approved the design that contains them, but they weren't listed for him one by one
+- 2026-12-26 — resumed: T001; main with #182 (38435e8) merged, so T005 and T006 no longer wait. Scope compared: issue #126 and the approved design at c5a2f7a are unchanged and the branch has no code yet; every evidence item stays
+- 2026-12-26 — implement session: T001–T002 (Phase 1: User Story 1 — Start and read runs)
