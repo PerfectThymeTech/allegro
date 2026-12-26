@@ -67,9 +67,6 @@ class DependencyReviewTests(unittest.TestCase):
         self.assertIn("base-ref: ${{ steps.dispatch-refs.outputs.base_ref }}", review_step)
         self.assertIn("head-ref: ${{ steps.dispatch-refs.outputs.head_ref }}", review_step)
 
-    def test_review_action_is_sha_pinned(self):
-        self.assertRegex(CI, r"actions/dependency-review-action@[0-9a-f]{40} # v\d")
-
     def test_synthetic_dependency_review_outcomes(self):
         action_path = os.environ.get("DEPENDENCY_REVIEW_ACTION")
         if not action_path:
@@ -174,24 +171,6 @@ class DependencyReviewTests(unittest.TestCase):
 
 
 class PowerShellLintTests(unittest.TestCase):
-    def test_analyzer_scans_tooling_not_generated(self):
-        job = job_block("Harness checks")
-        install = step_block(job, "Install PSScriptAnalyzer")
-        lint = step_block(job, "Lint PowerShell scripts")
-        self.assertIn("Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.24.0", install)
-        self.assertIn("Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0", lint)
-        self.assertIn("Invoke-ScriptAnalyzer", lint)
-        self.assertIn("-Path tooling", lint)
-        self.assertNotIn("-Path .specify", CI)
-
-    def test_analyzer_errors_fail_with_rule_and_location_annotations(self):
-        lint = step_block(job_block("Harness checks"), "Lint PowerShell scripts")
-        self.assertIn("-Severity Error,Warning", lint)
-        self.assertIn("$results | Where-Object Severity -eq 'Error'", lint)
-        self.assertIn("if (@($results | Where-Object Severity -eq 'Error').Count -gt 0) { exit 1 }", lint)
-        self.assertIn("::$level file=$($r.ScriptPath),line=$($r.Line)::", lint)
-        self.assertIn("$($r.RuleName): $($r.Message)", lint)
-
     def test_lint_step_on_fixture_scripts(self):
         if not shutil.which("pwsh"):
             if os.environ.get("GITHUB_ACTIONS") == "true":

@@ -124,7 +124,7 @@ def _copilot(review: dict) -> bool:
 def completed_reviews(reviews: list[dict]) -> list[dict]:
     """The reviews that Copilot completed and nobody dismissed, oldest first."""
     return sorted((r for r in reviews
-                   if _copilot(r) and r.get("state") in ("COMMENTED", "APPROVED")
+                   if _copilot(r) and r.get("state") in ("COMMENTED", "APPROVED", "CHANGES_REQUESTED")
                    and not REVIEW_ERROR.search(r.get("body") or "")
                    and SHA.fullmatch(r.get("commit_id") or "")), key=lambda r: r["submitted_at"])
 
@@ -206,8 +206,8 @@ def _material_changes(reviewed: str, base: str, head: str) -> list[str]:
 
 
 def coverage(reviews: list[dict], base: str, head: str) -> Coverage:
-    """Whether the latest completed review covers `head`; `base` is the fetched tip of the base branch."""
-    review = next(reversed(completed_reviews(reviews)), None)
+    """Whether the latest completed comment or approval covers `head`; `base` is the fetched base tip."""
+    review = next((r for r in reversed(completed_reviews(reviews)) if r["state"] != "CHANGES_REQUESTED"), None)
     if changes_requested(reviews):
         return Coverage(review["commit_id"] if review else "", CHANGES_REQUESTED)
     if review is None:

@@ -147,8 +147,8 @@ def test_messages_keep_the_log_role_and_polite_announcements(page: Page):
 
 @pytest.fixture
 def lab_thread(page: Page):
+    from management_app.components.lab_audio_js import LAB_CODE
     from management_app.components.live_audio_js import BUDGET_CODE, ENGINE_CODE
-    from tests.lab_audio_js import LAB_CODE
 
     page.set_content(
         '<div id="test-session" hidden><span id="test-elapsed"></span>'
