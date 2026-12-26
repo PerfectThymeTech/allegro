@@ -13,7 +13,7 @@ No task uses Azure, plans against a real environment, or applies anything.
 
 - [X] T001 [US1] Reproduce the weaker account against `docs/acceptance/us2.md#L91-L92` with `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl::account_supports_the_strong_reads_applications_request`; expected failure: the planned level is `Session`, not `Strong`; fix T002.
   Add this run only (FR-002); its error message says that the applications request Strong reads. Check: `terraform test` in the module (quickstart step 1) fails in this run and in no other. T002 restores green.
-- [ ] T002 [US1] Fix `docs/acceptance/us2.md#L91-L92`: set `consistency_level = "Strong"` in `code/infra/terraform/modules/data-store/main.tf`, then rerun `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl::account_supports_the_strong_reads_applications_request`.
+- [X] T002 [US1] Fix `docs/acceptance/us2.md#L91-L92`: set `consistency_level = "Strong"` in `code/infra/terraform/modules/data-store/main.tf`, then rerun `code/infra/terraform/modules/data-store/tests/data_store.tftest.hcl::account_supports_the_strong_reads_applications_request`.
   Add a one-line comment with the reason and no input for the level (FR-001). Check: `verify_terraform.py check` (CI) passes.
 - [ ] T003 [US2] Document the level in `code/infra/terraform/modules/data-store/README.md` (FR-003): Strong and why, reads at twice the request units and writes unchanged, and for an existing account: change it in place before the applications, never apply a plan that replaces it, then restart the applications.
   Check: `verify_docs.py` (CI) passes and the text matches research R1 to R3.

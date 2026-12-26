@@ -40,8 +40,9 @@ resource "azurerm_cosmosdb_account" "this" {
     name = "EnableServerless"
   }
 
+  # The applications request Strong reads, and a request can only relax the account's level.
   consistency_policy {
-    consistency_level = "Session"
+    consistency_level = "Strong"
   }
 
   geo_location {
