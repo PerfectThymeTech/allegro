@@ -36,6 +36,20 @@ cases in any version. Editors create datasets and add or remove text cases.
 
 Acceptance scenarios: list and filter; read a dataset and a case; create, add and remove; conflicting saves; older versions; denied, missing setting, empty and failed cases.
 
+## Clarifications
+
+### Session 2026-12-26
+
+All answers: @marvinbuss, [comment](https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8085819018) on `P130-C1`.
+
+- Q1: How should the page be laid out and read? → A: Table on the left, details on the right, below the table on a narrow screen. **Versions** opens a dialog. An older version replaces the details, with a read-only notice.
+- Q2: Is a new diagram needed? → A: No. The existing Evaluation Module diagram names the Datasets page.
+- Q3: How current must the navigation count be? → A: The last number the app read; absent until then.
+- Q4: Must a dataset link survive signing in? → A: Yes. The browser tab remembers only the dataset's ID during sign-in.
+
+Visual decision: table on the left, details on the right, an older version in place of the details; read the table first, then the details (Q1, option A)
+Diagram decision: not required
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Find a dataset and read its cases (Priority: P1)
@@ -93,7 +107,7 @@ A tester opens an older version to understand a past result.
    author and number of cases, newest first.
 2. **Given** an older version is opened, **then** its cases are shown, the page
    says that it isn't the latest one, offers the way back and allows no changes,
-   also for editors.
+   also for editors. It takes the place of the details.
 
 ### Edge Cases
 
@@ -120,14 +134,15 @@ A tester opens an older version to understand a past result.
 - **FR-002 Setting**: Without the evaluation setting, open no stored data and say
   that datasets aren't set up here. This feature sets it in no environment.
 - **FR-003 Navigation**: Add a *Datasets* entry under *Test* that shows the number
-  of datasets. [NEEDS CLARIFICATION: how current must the number be, given that the shell reads its counts without network calls?]
+  of datasets the app last read. It has no number until the app has read one, and
+  opening or changing datasets updates it.
 - **FR-004 List**: List all datasets that aren't archived, newest change first,
   with the columns of story 1 and a total of datasets and cases.
 - **FR-005 Filter**: Offer *All*, *Synthetic*, *Simulated callers* and *Chats*. If
   the selected dataset is filtered out, select the first one that is left.
 - **FR-006 Details**: Show the selected dataset as in story 1. Its address contains
-  only the dataset's ID, never its name.
-  [NEEDS CLARIFICATION: must the link still work when the user has to sign in first?]
+  only the dataset's ID, never its name. If the user has to sign in first, the
+  browser tab remembers only that ID, and the page then opens the dataset.
 - **FR-007 Create**: Editors create a dataset with a name, source and use. It
   starts without cases and is always marked as made-up.
 - **FR-008 Add a case**: Editors add a text case with a name, scenario, channel,
@@ -170,10 +185,10 @@ Fields and limits are those of [#119](../119-evaluation-foundation/spec.md#key-e
 
 ## Assumptions
 
-- Out of scope, with owners: audio cases and playback (#318), import and generated
-  variants (#145), coverage (#144), ratings by people (#157), last result and "Run
-  this case" (#169). The parts of the images that show them are left out, and so is
-  the "Illustrative data" chip (#176).
+- Out of scope, with owners: audio cases and playback (#318), import (#145),
+  generated variants (#356), coverage (#144), ratings by people (#157), last result
+  and "Run this case" (#169). The parts of the images that show them are left out,
+  without empty places for them, and so is the "Illustrative data" chip (#176).
 - Renaming or archiving a dataset and editing a case in place are also left out,
   because the issue doesn't list them. An editor corrects a case by removing it and
   adding a new one.

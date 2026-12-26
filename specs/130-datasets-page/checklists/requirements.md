@@ -12,8 +12,8 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] No [NEEDS CLARIFICATION] markers remain
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
 - [x] Scope is bounded, with dependencies and assumptions identified
@@ -25,4 +25,4 @@
 
 ## Notes
 
-- Open until clarify round 1 is answered: FR-003 (Q3), FR-006 (Q4), the page layout (Q1) and the diagram (Q2).
+- Clarify round 1 settled the page layout (Q1), the diagram (Q2), FR-003 (Q3) and FR-006 (Q4).
