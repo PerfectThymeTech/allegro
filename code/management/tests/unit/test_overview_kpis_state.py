@@ -1,0 +1,175 @@
+"""The Overview cards' page state: which result may be shown for the selected range."""
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from management_app.components.configuration_graph import Interval
+from management_app.services.overview_kpis import KpisUnavailable, figures, periods
+from management_app.state import overview_kpis as module
+from management_app.state.overview_kpis import EMPTY, OverviewKpiState
+from tests.unit.test_overview_kpis import NOON, answer
+
+
+class Page:
+    """The state behind the lock that Reflex gives a background event."""
+
+    def __init__(self):
+        state = OverviewKpiState(_reflex_internal_init=True)
+        session = SimpleNamespace(session_id="sid", client_token="token")
+        self.__dict__.update(state=state, router=SimpleNamespace(session=session))
+
+    def __getattr__(self, name):
+        return getattr(self.state, name)
+
+    def __setattr__(self, name, value):
+        setattr(self.state, name, value)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return None
+
+    def shown(self):
+        return self.conversations["value"], self.resolved["value"], self.error, self.loading
+
+
+async def run(event, page):
+    """Finish a background event and return what it sent to the browser."""
+    return [sent async for sent in event.fn(page)]
+
+
+class Reader:
+    """Answers each range when the test says so."""
+
+    def __init__(self):
+        self.asked = []
+        self.answers = {}
+
+    def _answer(self, key):
+        return self.answers.setdefault(key, asyncio.get_running_loop().create_future())
+
+    async def read(self, sid, token, key):
+        assert (sid, token) == ("sid", "token")
+        self.asked.append(key)
+        result = await self._answer(key)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def answer(self, key, result):
+        self._answer(key).set_result(result)
+
+
+def result(key, total, seconds=60):
+    current, earlier = periods(key, NOON)
+    rows = (answer(current.params, (total, 4, 3)), answer(earlier.params, (10, 4, 2)))
+    return figures(key, NOON, *rows), seconds
+
+
+@pytest.fixture
+def reader(monkeypatch):
+    double = Reader()
+    monkeypatch.setattr(module, "_reader", lambda: double)
+    return double
+
+
+FAILED = ("", "", "Metrics unavailable", False)
+
+
+@pytest.mark.parametrize("late", [result("24h", 11), KpisUnavailable()], ids=["result", "failure"])
+def test_a_late_answer_of_the_earlier_range_changes_nothing(reader, late):
+    async def scenario():
+        page = Page()
+        first = asyncio.create_task(run(OverviewKpiState.load, page))
+        await asyncio.sleep(0)
+        assert OverviewKpiState.choose.fn(page.state, "1h") is not None
+        second = asyncio.create_task(run(OverviewKpiState.load, page))
+        await asyncio.sleep(0)
+        reader.answer("24h", late)
+        await first
+        assert page.shown() == ("", "", "", True)
+        reader.answer("1h", result("1h", 22, 17))
+        await second
+        assert (page.shown(), page.seconds) == (("22", "75%", "", False), 17)
+        assert page.announcement == (
+            "Conversations, last hour: 22, up 120% vs. previous hour. "
+            "Resolved by agents: 75%, up 25 pts, better vs. previous hour."
+        )
+
+    asyncio.run(scenario())
+
+
+def test_an_automatic_refresh_keeps_the_figures_and_announces_nothing(reader):
+    async def scenario():
+        page = Page()
+        reader.answer("24h", result("24h", 10))
+        await run(OverviewKpiState.load, page)
+        said = page.announcement
+        assert "Conversations today: 10, No change vs. yesterday." in said
+        reader.answers.clear()
+        refresh = asyncio.create_task(run(OverviewKpiState.refresh, page))
+        await asyncio.sleep(0)
+        assert page.shown() == ("10", "75%", "", False)
+        reader.answer("24h", result("24h", 12, 42))
+        await refresh
+        assert (page.shown(), page.seconds) == (("12", "75%", "", False), 42)
+        assert page.announcement == ""
+        reader.answers.clear()
+        reader.answer("24h", KpisUnavailable())
+        await run(OverviewKpiState.refresh, page)
+        assert (page.shown(), page.seconds, page.announcement) == (FAILED, 60, "")
+
+    asyncio.run(scenario())
+
+
+def test_only_a_refresh_that_ends_a_failure_moves_the_focus_from_retry(reader):
+    async def scenario():
+        page = Page()
+        sent = []
+        for answered in (
+            KpisUnavailable(),
+            KpisUnavailable(),
+            result("24h", 10),
+            result("24h", 11),
+        ):
+            reader.answers.clear()
+            reader.answer("24h", answered)
+            sent.append(len(await run(OverviewKpiState.refresh, page)))
+        assert sent == [0, 0, 1, 0]
+        assert page.shown() == ("11", "75%", "", False)
+
+    asyncio.run(scenario())
+
+
+def test_a_refused_user_sees_no_figures_and_a_refused_range_starts_no_read(reader):
+    async def scenario():
+        page = Page()
+        reader.answer("24h", HTTPException(403, "permission_denied"))
+        await run(OverviewKpiState.load, page)
+        assert page.shown() == FAILED
+        assert page.conversations == page.resolved == EMPTY
+        for key in ("30d", "", "24h"):
+            assert OverviewKpiState.choose.fn(page.state, key) is None
+        assert (page.range, reader.asked) == ("24h", ["24h"])
+
+    asyncio.run(scenario())
+
+
+def test_a_host_without_the_reader_shows_unavailable(monkeypatch):
+    app = SimpleNamespace(api_transformer=SimpleNamespace(state=SimpleNamespace()))
+    context = SimpleNamespace(ensure_context=lambda: SimpleNamespace(app=app))
+    monkeypatch.setattr(module, "RegistrationContext", context)
+    page = Page()
+    asyncio.run(run(OverviewKpiState.load, page))
+    assert page.shown() == FAILED
+
+
+def test_only_a_page_that_asks_for_it_stops_ticking_while_hidden():
+    """The Studio, Channels and Settings notices keep their plain timer."""
+    tick = {"seconds": 60, "on_tick": OverviewKpiState.refresh}
+    assert "visibleOnly" not in str(Interval.create(**tick).render())
+    assert "visibleOnly:true" in str(Interval.create(**tick, visible_only=True).render())
