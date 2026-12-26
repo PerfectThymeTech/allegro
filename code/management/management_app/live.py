@@ -30,6 +30,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from management_app.adapters.azure_clients import AzureClients
 from management_app.adapters.entra_oidc import BoundedEntraHttp, EntraSigningKeys, MsalCodeFlow
+from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.recording_audit import RecordingAudit
 from management_app.adapters.recording_store import RecordingStore
 from management_app.composition import (
@@ -198,6 +199,12 @@ def build_resources(
         store = RecordingStore(live.recording_endpoint, clients.credential, environment)
         recordings = Recordings(store, audit, environment, clock)
 
+    evaluation = None
+    if live.evaluation_storage:
+        evaluation = EvaluationStore(
+            clients.container("evaluation-control"), clients.container("evaluation-audit")
+        )
+
     async def close() -> None:
         try:
             if recordings is not None:
@@ -227,6 +234,7 @@ def build_resources(
             configuration_container=clients.container("configuration"),
             audit_container=clients.container("configuration-audit"),
             recordings=recordings,
+            evaluation=evaluation,
             signing_keys=EntraSigningKeys(policy=request.policy, client=http),
             oidc=MsalCodeFlow(policy=request.policy, application_factory=application),
             reviewed=ApprovedCapabilities(),
