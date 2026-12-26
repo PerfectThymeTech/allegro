@@ -235,7 +235,7 @@ def create_router(
                 if len(issued) >= 100:
                     raise HTTPException(503, "test_ticket_capacity")
                 expiry = datetime.fromtimestamp(min(session.expires_at, principal.expires_at), UTC)
-                extension = (
+                extension: dict[str, Any] = (
                     {"recording": RecordingRequest(v=1, requested=True, source="test_lab")}
                     if control.record
                     else {}

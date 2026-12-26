@@ -17,7 +17,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from management_app.models.test_session import StartPermit
 from management_app.security import TestPermitSigner
 
-VECTOR = runpy.run_path(str(Path(__file__).parents[3] / "contracts" / "permit_vector.py"))["VECTOR"]
+CONTRACT = runpy.run_path(str(Path(__file__).parents[3] / "contracts" / "permit_vector.py"))
+VECTOR = CONTRACT["VECTOR"]
 NOW = datetime(2026, 11, 5, 12, 0, 0, tzinfo=UTC)
 PERMITS = runpy.run_path(str(Path(__file__).parents[3] / "contracts/recording_vectors.py"))[
     "PERMITS"
@@ -33,12 +34,12 @@ def test_the_vector_decodes_under_the_management_permit_model() -> None:
         assert permit.issuer == VECTOR["issuer"] and permit.audience == VECTOR["audience"]
 
 
-@pytest.mark.parametrize("source", PERMITS)
-def test_a_fresh_signature_has_the_vectors_header_and_claim_names(source: str) -> None:
+@pytest.mark.parametrize("extension", [*PERMITS.values(), *CONTRACT["ORIGINS"].values()])
+def test_a_fresh_signature_has_the_vectors_header_and_claim_names(extension: dict) -> None:
     key_id = "vector-key-new"
     vector_token = VECTOR["keys"][key_id]["token"]
     vector_claims = jwt.decode(vector_token, options={"verify_signature": False})
-    vector_claims.update(PERMITS[source])
+    vector_claims.update(extension)
     permit = StartPermit.model_validate_json(json.dumps(vector_claims))
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     signer = TestPermitSigner(
@@ -53,6 +54,19 @@ def test_a_fresh_signature_has_the_vectors_header_and_claim_names(source: str) -
     token = signer.sign(permit)
     assert jwt.get_unverified_header(token) == jwt.get_unverified_header(vector_token)
     assert jwt.decode(token, options={"verify_signature": False}) == vector_claims
+    if not extension:
+        assert token.split(".")[1] == vector_token.split(".")[1], (
+            "today's payload has the same bytes"
+        )
+
+
+@pytest.mark.parametrize("change", CONTRACT["REFUSED_ORIGINS"])
+def test_signer_model_rejects_any_other_origin(change):
+    claims = jwt.decode(
+        VECTOR["keys"]["vector-key-new"]["token"], options={"verify_signature": False}
+    )
+    with pytest.raises(ValueError):
+        StartPermit.model_validate_json(json.dumps(claims | change))
 
 
 @pytest.mark.parametrize(

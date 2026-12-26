@@ -207,6 +207,9 @@ a repair.
     `tasks.md` requires the same reset.
   - Removing or rewording a task sets `analyze` and `approval` to `pending`
     and clears `approved_by`.
+  - Code that only lives elsewhere or has another name than planned reopens
+    nothing: leave the plan and tasks as they are and log the reason. The
+    limits are in `REVIEW.md`, *SDD pull requests*.
   - After implementation started, also set
     `implement=pending converge=pending`.
   - Check every transition and the working design. Keep the strongest
