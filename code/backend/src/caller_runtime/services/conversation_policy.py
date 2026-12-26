@@ -10,12 +10,18 @@ test, which an agent change never replaces.
 """
 
 import asyncio
+from time import monotonic_ns
 from typing import Any
+from uuid import uuid4
 
-from caller_runtime.adapters.capability_client import ConversationCapabilityClient
+from caller_runtime.adapters.capability_client import (
+    CapabilityTimeout,
+    ConversationCapabilityClient,
+)
 from caller_runtime.adapters.gpt_live import GptLiveSession
 from caller_runtime.domain.configuration import RevisionSnapshot
 from caller_runtime.domain.conversation import TestSlot, WorkBudget
+from caller_runtime.domain.records import ToolOutcome
 from caller_runtime.domain.shared_history import Handover, HandoverReason
 from caller_runtime.domain.visibility import CommunityVisibility
 from caller_runtime.services.admission import AdmissionError, TestAdmissionService
@@ -25,6 +31,7 @@ from caller_runtime.services.handover_rules import (
     destinations,
     enabled,
 )
+from caller_runtime.services.record_writer import Observer, RecordWriter
 
 # Policy and admission codes a handover refusal reports to the model (FR-008).
 REFUSALS: dict[str, HandoverReason] = {
@@ -50,12 +57,42 @@ class ConversationPolicy:
         ):
             raise ValueError("conversation_revision_mismatch")
         self.slot, self.snapshot, self.admission = slot, snapshot, admission
-        self.visibility = CommunityVisibility(snapshot.for_runtime())
+        graph = snapshot.for_runtime()
+        self.visibility = CommunityVisibility(graph)
         self._agents: dict[str, dict[str, Any]] = {
-            agent["agentId"]: agent for agent in snapshot.for_runtime()["agents"]
+            agent["agentId"]: agent for agent in graph["agents"]
         }
         self._lock = asyncio.Lock()
         self._pending_destination: str | None = None
+        self.observer: Observer | None = None
+        self.correlation_id = uuid4().hex
+
+    def observe(
+        self, writer: RecordWriter | None, identifier: str, *, new: bool
+    ) -> Observer | None:
+        if writer is not None:
+            self.observer = writer.admit(
+                identifier,
+                "text" if self.slot.mode == "text" else "voice",
+                new=new,
+                restoring=not new,
+                source=self.admission.record_source,
+                agent=self.active_agent_id,
+                revision_id=self.slot.revision_id,
+                number=self.snapshot.revision_number,
+                idle=self.slot.idle_seconds,
+                correlation_id=self.correlation_id,
+                order=self.slot.text_order,
+            )
+        return self.observer
+
+    def answered(self, agent_id: str) -> None:
+        if self.observer:
+            self.observer.answered(community=self._agents[agent_id]["role"] == "ordinary")
+
+    @property
+    def at_goodbye(self) -> bool:
+        return self.active_agent_id == self.visibility.lifecycle_target("goodbye")
 
     @property
     def active_agent_id(self) -> str:
@@ -242,16 +279,47 @@ class ConversationPolicy:
         source_agent_id: str | None = None,
         source_agent_epoch: int | None = None,
     ) -> dict[str, Any]:
-        async with self._lock:
-            self._source(source_agent_id, source_agent_epoch)
-            return await client.execute(
-                snapshot=self.snapshot,
-                slot=self.slot,
-                tool_id=tool_id,
-                action_id=action_id,
-                inputs=inputs,
-                work=work,
-            )
+        observer = self.observer
+        started = monotonic_ns() if observer else 0
+        outcome: ToolOutcome = "error"
+        try:
+            async with self._lock:
+                self._source(source_agent_id, source_agent_epoch)
+                result = await client.execute(
+                    snapshot=self.snapshot,
+                    slot=self.slot,
+                    tool_id=tool_id,
+                    action_id=action_id,
+                    inputs=inputs,
+                    work=work,
+                )
+                outcome = "ok"
+                return result
+        except CapabilityTimeout, TimeoutError:
+            outcome = "timeout"
+            raise
+        except PermissionError as error:
+            if error.args[:1] == ("work_deadline_exceeded",):
+                outcome = "timeout"
+            elif error.args[:1] in (
+                ("capability_not_allowed",),
+                ("invalid_capability_input",),
+                ("stale_agent_epoch",),
+            ):
+                outcome = "denied"
+            raise
+        except asyncio.CancelledError:
+            if observer and observer.writer.utc_now() >= work.work_deadline_utc:
+                outcome = "timeout"
+            raise
+        finally:
+            # The gateway can reject arbitrary ids. Only a pinned grant names a recordable action.
+            if observer and any(
+                grant["toolId"] == tool_id and action_id in grant["permittedActionNames"]
+                for agent in self._agents.values()
+                for grant in agent["capabilityAssignments"]
+            ):
+                observer.tool(tool_id, action_id, started, outcome)
 
 
 class SpeechSegments:

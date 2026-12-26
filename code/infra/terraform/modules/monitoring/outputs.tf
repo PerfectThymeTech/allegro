@@ -23,5 +23,6 @@ output "alert_names" {
   value = concat(
     [for a in azurerm_monitor_metric_alert.this : a.name],
     [for a in azurerm_monitor_scheduled_query_rules_alert_v2.this : a.name],
+    azurerm_monitor_scheduled_query_rules_alert_v2.records[*].name,
   )
 }
