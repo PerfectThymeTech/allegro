@@ -36,7 +36,10 @@ The first that applies is the `state`:
 
 A disabled agent or community doesn't change the state. The state combines the draft
 with today's permission record. What publishing would block isn't part of it: the
-warning says that.
+warning says that. The state also doesn't say whether a given input meets the
+constraints or the reviewed input schemas, because each call checks that. Constraints
+that no input can meet, also because an internal reference leads nowhere, can
+therefore show Reviewed.
 
 ## Tab
 

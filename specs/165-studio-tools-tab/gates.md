@@ -1,7 +1,7 @@
 ---
 feature: 165-studio-tools-tab
 issue: 165
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -64,3 +64,8 @@ as a person's answer or approval.
 - 2026-12-26 — analyze pass 2 on the revised design, also read by an independent critic: F1 still open, F9 and F10 MEDIUM new
 - 2026-12-26 — agent decision Q17 (F9, F10, MEDIUM): T003 also hands the destinations to the browser test host, and T006 names the tests that really change - otherwise both tasks end red
 - 2026-12-26 — analyze pass 3 at 046691e1: complete rescan, only F1 HIGH left; asked as Q9 in P165-A1
+- 2026-12-26 — Q9 answered A in P165-A1 at 046691e1: decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personally by @marvinbuss; posted from his account (https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8105054562)
+- 2026-12-26 — scope reassessed on resume: issue #165 and main are unchanged, the branch holds feature artifacts only; Q9 clarifies FR-002, FR-005 and SC-001 without a new impact; clarify, plan and tasks reopened for the spec change
+- 2026-12-26 — Q9 applied to FR-002, FR-005, SC-001, US3, plan, research, data, quickstart, T001 and T004
+- 2026-12-26 — agent decision Q18 (F11, LOW): constraints with an internal reference that leads nowhere are treated as in Q9 - today's check accepts them and Q9 asks for no new rule
+- 2026-12-26 — clarify scan after the spec change: no new question; plan and tasks rechecked against the changed spec

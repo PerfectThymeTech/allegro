@@ -14,13 +14,15 @@ uv run --no-sync python -m pytest -q tests/browser/test_studio_inspector.py test
 ```
 
 - State: for every combination of problems, a row says Reviewed exactly when the
-  runtime allows all permitted actions, and the order of the states holds.
+  runtime allows all permitted actions for an input that meets the constraints and the
+  reviewed input schemas, and the order of the states holds.
 - [Blocked tools](contracts/blocked-tools.md): only this agent's identifiers; anonymous
   and tester calls get nothing; the legacy composition has no route.
 - Unknown: with an unreadable record no row says Reviewed, **Retry** works and an
   edit still succeeds.
 - Add: a tool with one action, one with several, and one whose connection is missing.
-- Change: the last action and invalid constraints are refused and keep the old value.
+- Change: the last action and constraints that aren't a schema are refused and keep the
+  old value. The field says that each call checks its input.
 - Dialog: today's tools and connections controls, from the tab, the empty inspector
   and the narrow window. The section is gone in v2 and stays on today's page.
 - One keyboard journey through add, limit, remove and manage, in both themes and the

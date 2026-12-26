@@ -2,7 +2,7 @@
 feature: 165-studio-tools-tab
 gate: analyze
 round: 3
-status: open
+status: answered
 presentation_id: P165-A1
 ---
 
@@ -42,6 +42,9 @@ Depends on: none. Covers: [FR-002, FR-005, SC-001](spec.md#functional-requiremen
 Scope: Meaning of Reviewed and the check of input constraints in the Tools tab.
 Premises: The runtime checks the constraints against the input of each call; The issue asks for no new rules; The design already refuses constraints that aren't a valid schema.
 Consequences: Decides the wording of FR-002, FR-005 and SC-001, the sentence at the field and the cases of T001 and T004.
+
+**Answer:** A. No new rule. Decided by Copilot under the standing instruction, not
+personally by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8105054562)).
 
 ## Blocked
 

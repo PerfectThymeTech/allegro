@@ -42,8 +42,8 @@ Acceptance scenarios: each state and its order; unreadable permission record; ad
 
 ### Session 2026-12-26
 
-@marvinbuss's Copilot project decided and posted these answers (P165-C1) from his
-account under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+@marvinbuss's Copilot project decided and posted the answers to Q1 to Q5 (P165-C1) and Q9 (P165-A1)
+from his account under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
 
 - Q: Should the tab be laid out like the picture? → A: Yes. A row opens in place, and the two controls are below the list ([Q1](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
 - Q: Does this feature need its own diagram? → A: No. The guide gets a short table of the four states ([Q2](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
@@ -57,6 +57,8 @@ account under his [standing instruction](https://github.com/PerfectThymeTech/all
 - Q: When does a tool count as published while a saved personal draft already changes its agent? → A: Always, so the warning is never missing (agent decision Q11).
 - Q: What exactly does the warning say is blocked for good? → A: In the tab, the tool's published actions for this agent. In the dialog, a tool or connection that is off or was removed, for every agent (agent decision Q12).
 - Q: What does a row show when the reviews leave no output, a reviewed input schema is invalid, or the server doesn't know the destination? → A: Not reviewed, because calls are refused (agent decisions Q14 and Q15).
+- Q: What does the tab do with constraints that are a valid schema but that no input can meet? → A: It accepts them, and the row can show Reviewed. The state covers everything except whether an input meets the constraints, which each call checks. One short sentence at the field says so. Only constraints that aren't a valid schema are refused ([Q9](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8105054562)).
+- Q: And constraints with an internal reference that leads nowhere? → A: The same as in Q9. Today's check accepts them, no input can meet them, and a stricter check would be a new rule (agent decision Q18).
 
 Visual decision: As pictured: each row shows icon, name, "read only" and connection with its state at the right, and opens in place; the two controls are below the list (P165-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)). Reading order: rows, each with its open content; Add a reviewed tool; the note; Manage tools and connections.
 
@@ -112,11 +114,13 @@ An editor opens a row, changes actions or input constraints, or removes the tool
 last action, enter invalid constraints and remove the tool.
 
 1. **Given** an open row, **Then** it shows the permitted actions and the input
-   constraints.
+   constraints, with one short sentence that each call checks its input against
+   them.
 2. **Given** one permitted action is left, **When** the editor turns it off,
    **Then** it stays on and a message says to remove the tool instead.
-3. **Given** invalid constraints, **When** they are applied, **Then** the field
-   shows the server's message and the previous constraints stay.
+3. **Given** invalid constraints (no JSON object, too long or not a valid schema),
+   **When** they are applied, **Then** the field shows the server's message and the
+   previous constraints stay.
 4. **Given** a tool is removed, **Then** its row disappears and the focus moves
    to the next row.
 5. **Given** an already published tool, **Then** one sentence says, where the
@@ -159,16 +163,20 @@ dialog, with the keyboard only.
   connection or at least one permitted action. Not reviewed: the tool, its
   connection or a permitted action no longer matches the reviewed catalog, the
   server doesn't know its destination, an input schema or the constraints aren't
-  valid, or the reviews leave no output that a call may return. Off: the tool or its connection is
-  turned off. Otherwise Reviewed. The first that applies wins, in this order. The
-  rules are those that decide a call, and a test compares both.
+  valid, or the reviews leave no output that a call may return. Off: the tool or
+  its connection is turned off. Otherwise Reviewed. The first that applies wins,
+  in this order. The rules are those that decide a call, and a test compares both.
+  The state doesn't say whether a given input meets the constraints or the
+  reviewed input schemas: each call checks that.
 - **FR-003 Unknown state**: When the permission record can't be read, say that
   every state is unknown and offer Retry. Editing keeps working.
 - **FR-004 Open row**: Show permitted actions and input constraints with today's
   rules, and name blocked actions. Refuse to turn off the last action and say to
   remove the tool instead. Today's page keeps its behavior.
 - **FR-005 Constraints**: Show a refusal at the field and keep the previous
-  constraints. Refuse constraints with which every call would be refused.
+  constraints. Refuse only what today's rules refuse and constraints that aren't a
+  valid schema. One short sentence at the field says that each call checks its
+  input against the constraints.
 - **FR-006 Add**: Offer the reviewed tools the agent doesn't have, with a filter.
   Name the missing connection for a tool that can't be added, and never add that
   connection automatically. Open the new row and preselect a single action. Turn
@@ -205,7 +213,8 @@ dialog, with the keyboard only.
 ### Measurable Outcomes
 
 - **SC-001**: For every combination of problems, the row shows the state that
-  FR-002 requires, and no refused tool is shown as Reviewed.
+  FR-002 requires. A tool shows Reviewed only if the runtime allows its permitted
+  actions for an input that meets the constraints and the reviewed input schemas.
 - **SC-002**: Everything that today's Tools section offers can be done in the
   dialog.
 - **SC-003**: No request without the editor role returns tool data or changes it.

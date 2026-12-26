@@ -34,9 +34,9 @@ Layout: As pictured in the issue. A row shows icon, name, "read only" and connec
 with the state at the right, and opens in place. Below the rows: **Add a reviewed
 tool**, the note, **Manage tools and connections**. Text wraps in the narrow drawer.
 
-Reading order: Rows, each with its open content (state details, actions, constraints,
-warning, **Remove from agent**); **Add a reviewed tool**; the note; **Manage tools and
-connections**.
+Reading order: Rows, each with its open content (state details, actions, constraints
+with the sentence that each call checks its input, warning, **Remove from agent**);
+**Add a reviewed tool**; the note; **Manage tools and connections**.
 
 Accessible use: A row is a button that says whether it is open. States are words. A
 disabled choice has its reason as its description, and a refused constraint is tied
@@ -54,9 +54,9 @@ Rollout: Off in every environment, because v2 is. Before v2 is first switched on
 anywhere, the independent privacy and security review tracked in #297 must also
 cover this endpoint.
 
-Success and failure checks: No tool whose call is refused shows Reviewed. When the
-record can't be read, every row says "State unknown" with **Retry**, and editing
-keeps working. Other callers get no data; the legacy shell has no endpoint.
+Success and failure checks: No tool shows Reviewed if its calls are refused for another
+reason than their input. When the record can't be read, every row says "State
+unknown" with **Retry**, and editing keeps working. Other callers get no data; the legacy shell has no endpoint.
 
 Recovery: Leave v2 unselected or revert the change. No data needs restoring.
 
