@@ -1,13 +1,40 @@
 ---
 feature: 118-conversation-records
 gate: analyze
-round: 5
-status: answered
+round: 6
+status: open
 ---
 
 # Implementation approval: conversation records (#118)
 
-## Q1: Implement the inactive increment
+## Q9: Approve the implementation again
+
+**Question:** Do you approve the spec, plan and tasks at `78b19e4`, so that work
+on the last open task, T065, can continue?
+
+The [evidence upgrade](../../docs/versioning.md) reopened every gate and needs
+a new approval. No requirement or task changed since your approval of
+2026-12-22. New are the scope record, the evidence lines and
+[R10](research.md#r10-release-finished-model-runs), the planned fix for T065:
+the runtime releases each finished model run at once instead of leaving it to
+Python's garbage collector.
+
+**Recommended:** A. The fix is small, keeps the 3 ms budget, the test and the
+stored format, and shortened the pauses in local measurements. Whether hosted
+Linux and Windows then stay within 3 ms is only known after it is pushed. If
+they don't, the agent asks again with those measurements.
+
+Approval covers T065 and then one new full converge pass. It doesn't cover
+switching recording on, any live action or the merge.
+
+| Option | Decision |
+| --- | --- |
+| A | Approve the spec, plan and tasks. T065 continues with the R10 fix. |
+| B | Request changes and describe them. |
+
+**Answer:** open
+
+## Earlier approval (pass 5, Q1)
 
 **Question:** Do you approve implementing the revised spec, plan and tasks
 at bda1b07 for the inactive increment?
