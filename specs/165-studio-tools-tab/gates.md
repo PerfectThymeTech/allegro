@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 3
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -69,3 +69,7 @@ as a person's answer or approval.
 - 2026-12-26 — Q9 applied to FR-002, FR-005, SC-001, US3, plan, research, data, quickstart, T001 and T004
 - 2026-12-26 — agent decision Q18 (F11, LOW): constraints with an internal reference that leads nowhere are treated as in Q9 - today's check accepts them and Q9 asks for no new rule
 - 2026-12-26 — clarify scan after the spec change: no new question; plan and tasks rechecked against the changed spec
+- 2026-12-26 — analyze pass 4 at a006f089, also read by an independent critic: F12 CRITICAL (changes to today's page conflict with the proof that constitution X asks for) needs a person; F13 MEDIUM and F14 MEDIUM settled below
+- 2026-12-26 — F13: SC-001, quickstart and T001 still assumed an input that meets the constraints; wording corrected as Q9 decided, no new choice
+- 2026-12-26 — agent decision Q19 (F14, MEDIUM): T001 also uses the new module in the editor state - ci.py check refuses a module that only tests import
+- 2026-12-26 — clarify scan after the wording change: no new question; plan and tasks rechecked against the changed spec

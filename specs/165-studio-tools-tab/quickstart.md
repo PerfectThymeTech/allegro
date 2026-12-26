@@ -14,8 +14,8 @@ uv run --no-sync python -m pytest -q tests/browser/test_studio_inspector.py test
 ```
 
 - State: for every combination of problems, a row says Reviewed exactly when the
-  runtime allows all permitted actions for an input that meets the constraints and the
-  reviewed input schemas, and the order of the states holds.
+  runtime refuses no permitted action for another reason than its input, and the order
+  of the states holds.
 - [Blocked tools](contracts/blocked-tools.md): only this agent's identifiers; anonymous
   and tester calls get nothing; the legacy composition has no route.
 - Unknown: with an unreadable record no row says Reviewed, **Retry** works and an

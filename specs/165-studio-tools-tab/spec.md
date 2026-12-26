@@ -213,8 +213,8 @@ dialog, with the keyboard only.
 ### Measurable Outcomes
 
 - **SC-001**: For every combination of problems, the row shows the state that
-  FR-002 requires. A tool shows Reviewed only if the runtime allows its permitted
-  actions for an input that meets the constraints and the reviewed input schemas.
+  FR-002 requires. A tool shows Reviewed only if none of its calls is
+  refused for another reason than its input.
 - **SC-002**: Everything that today's Tools section offers can be done in the
   dialog.
 - **SC-003**: No request without the editor role returns tool data or changes it.
