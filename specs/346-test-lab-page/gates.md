@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-26
 ---
 
@@ -95,3 +95,4 @@ on the human's behalf.
 - 2026-12-26 — converged after 2 pass(es); tests green
 - 2026-12-26 — review round 1: 0 fully applied, 1 rejected by maintainer, 1 escalated; corrected the product validation link and made the existing FR-006/T004 artifact criteria explicit without changing the approved design
 - 2026-12-26 — FR-006/T004 review evidence, partial only: local uv build --wheel with Python 3.15.2 built main 38435e83329e, candidate 8760e3cc650b, and the trial reverse of that code/docs delta (matched main). Base and restored wheel SHA-256: 24ea84faa2fafe231b9288b743f9f5d445177bc8fca3f342bbca8b8d55509c3a; candidate: b8a8bbd313bb6d83d3a31ac8ca20ad2081b911c9f924fa54768aca671a2bf3ac. Image inputs, environment bindings, management startup/settings and API source are unchanged against main. ci.py frontend passed on the candidate only. Wheel member inspection and the compiled export/startup comparison were denied; the revision-bound matched legacy/v2 route and asset evidence remains a merge blocker. No deployment performed
+- 2026-12-26 — review round 2: 0 applied, 2 rejected, 0 escalated; maintainer cited the identical base/restored wheel hashes and candidate image CI for FR-006/T004 (decisions E5060104565 and E5060316568). No new artifact checks run; convergence unchanged and required CI and reviews still apply
