@@ -41,7 +41,7 @@ tests keep their expectations unless a task names the change.
 
 **Goal:** The document matches the code, and the change is proven to be inactive.
 
-- [ ] T007 Describe the values in `docs/conversation-endpoints.md`: the header, which turns count, the accuracy, empty values, the earlier truncation, the recommended release order, and what happens to records with timing after going back to an older runtime or while old and new replicas run side by side (FR-012).
+- [X] T007 Describe the values in `docs/conversation-endpoints.md`: the header, which turns count, the accuracy, empty values, the earlier truncation, the recommended release order, and what happens to records with timing after going back to an older runtime or while old and new replicas run side by side (FR-012).
   Check: `uv run --project code/tools --locked python code/tools/scripts/verify_docs.py` passes.
 - [ ] T008 Run the inactivity checks and the full checks of `specs/350-record-turn-latency/quickstart.md` and log the results with `gates.py log` in `specs/350-record-turn-latency/gates.md` (SC-001–SC-005).
   Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and `uv run --project code/tools --locked python code/tools/scripts/ci.py test` pass, and `code/infra/environments/int/int.tfvars.json` has `records_enabled: false`.
