@@ -1,7 +1,7 @@
 ---
 feature: 162-studio-lenses-zoom
 issue: 162
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — scope: compared issue #162, the constitution, specs 136 and 151 and the v2 studio code; new interaction in v2 only, no API, access or server data change
+- 2026-12-26 — clarify round 1: 3 question(s) posted
