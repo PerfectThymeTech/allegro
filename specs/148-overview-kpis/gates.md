@@ -1,13 +1,13 @@
 ---
 feature: 148-overview-kpis
 issue: 148
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -58,3 +58,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q10 (F6, LOW): name the existing tests that prove v2 is off by default — constitution X asks for that proof before merge
 - 2026-12-26 — agent decision Q11 (F7, LOW): a refused user sees the cards as unavailable without figures, and T003 cites the page state — the design did not say it
 - 2026-12-26 — analyze pass 1, review findings not taken: figures of the day before for about a minute after midnight UTC follow from the issue ("Keep each result for 60 seconds") and are named in the approval question; the one-second period at exactly 00:00:00 returns the same counts as the empty one
+- 2026-12-26 — analyze pass 2 at 6e2db9f, with an independent review: 1 finding (F8, MEDIUM) posted as Q8 in P148-2; F4 reappeared after agent decision Q8, so a person decides and that agent decision no longer applies
+- 2026-12-26 — analyze pass 2, review point not taken: at exactly 00:00:00 the one-second period can count a conversation that starts within that second; it did start today, so the figure is true. This corrects the reason logged in pass 1 ("the same counts as the empty one")
