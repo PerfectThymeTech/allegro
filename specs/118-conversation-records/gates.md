@@ -1,7 +1,7 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 8
 plan: done
@@ -11,7 +11,7 @@ analyze_passes: 8
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 7
 converge_gap_passes: 3
@@ -235,3 +235,5 @@ on the human's behalf.
 - 2026-12-26 — approved for implementation by @marvinbuss: Q9 A for spec, plan and tasks at 78b19e4; decided by Copilot under the standing instruction in #176 (issuecomment-8077649685), not a new personal review (https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-8080998926); excludes switching recording on, live actions and the merge
 - 2026-12-26 — Scope reassessed before T065: issue #118, spec, plan and tasks are unchanged since 78b19e4 and the diff has no source change yet. The R10 change stays inside T065. implement session: T065
 - 2026-12-26 — blocked on T065 after the fix (8e83901): it stays open until hosted Linux and Windows pass, and a person must start Windows validation for this branch. The full backend suite passes locally when run alone (highest turn median 1.55 ms; docs/capacity.md). The converge pass was not run because T065 is still open
+- 2026-12-26 — resumed: T065 closure, then converge pass 8. Scope reassessed after merging main (24ecca6, d929c74, 8208f61): issue #118, spec, plan and tasks are unchanged since the approval at 78b19e4. The merge changes nothing under code/backend, code/infra or code/e2e; docs/security.md keeps both sides
+- 2026-12-26 — T065 closed: hosted Linux (run 51880289492, job 160398132706) and Windows (run 51880977247, job 160400004739) each passed the backend suite at 1cc03bb with 1927 tests and none skipped, including test_paired_latency_and_caller_parity at 3 ms/turn and 0.1 ms/frame. The jobs do not print the 25 deltas; accepting them without the deltas is Copilot's decision under @marvinbuss's standing instruction (https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-8083018980), not a personal review by him. The Windows job is red only in its later dependency audit step (#344, also on main)

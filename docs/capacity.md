@@ -186,7 +186,25 @@ The methodology and stored format are unchanged. The results below are kept as r
 the dated results before 2026-12-21 were judged against the earlier 1 ms/turn limit. First
 activation also needs production-representative evidence against both budgets.
 
-**T065 after releasing completed model runs (local Linux, 2026-12-26): not yet qualified.**
+**T065 after releasing completed model runs (2026-12-26): qualified on hosted Linux and Windows.**
+Both hosted jobs ran the whole backend suite at `1cc03bb`, including the unchanged T065 test with
+its 3 ms/turn and 0.1 ms/frame limits, exact losses and caller parity in all five modes:
+
+| Platform | Backend suite | T065 |
+|---|---|---|
+| [Linux](https://github.com/PerfectThymeTech/allegro/actions/runs/51880289492/job/160398132706) | 1927 passed, none skipped | Passed |
+| [Windows](https://github.com/PerfectThymeTech/allegro/actions/runs/51880977247/job/160400004739) | 1927 passed, none skipped | Passed |
+
+The hosted jobs don't print the 25 paired differences of a passing run, so no hosted medians or
+spreads are given here. Copilot accepted these runs without them, under @marvinbuss's standing
+instruction ([decision](https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-8083018980)).
+The Windows job itself is red: its test step passed, but
+`test_owned_command_reaps_workers_before_disposal[failure]` failed later, in the dependency audit
+step. That failure also occurs on `main` ([#344](https://github.com/PerfectThymeTech/allegro/issues/344)).
+These runs use test doubles, so they don't replace the production-representative evidence
+needed before first activation.
+
+**Local Linux measurements.**
 Revision `8e83901` frees each completed model run at once instead of leaving it to the
 garbage collector, whose pauses landed inside measured turns
 ([cause and comparison](../specs/118-conversation-records/research.md#r10-release-finished-model-runs)).
@@ -201,9 +219,8 @@ Five local runs used a shared four-CPU Linux host with CPython 3.15.2:
 
 The failed run shared the host with a security scan and other commands, and its pairs ranged
 from -26.7 to 59.8 ms. The same suite passed once it ran alone, so run T065 on an otherwise
-idle host. This doesn't qualify T065: hosted Linux and Windows still have to pass. The table
-shows the full suite running alone. Values are enabled minus disabled p95 in seed order,
-with spread equal to maximum minus minimum.
+idle host. The table shows the full suite running alone. Values are enabled minus disabled
+p95 in seed order, with spread equal to maximum minus minimum.
 
 | Mode / path | Paired differences (ms) | Median (ms) | Spread (ms) |
 |---|---|---:|---:|
