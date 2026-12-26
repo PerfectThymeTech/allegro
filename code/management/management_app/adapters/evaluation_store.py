@@ -132,6 +132,8 @@ def _document(stored: Item | Version) -> Document:
 def _parse[Model: _Stored](model: type[Model], document: Document) -> Model:
     hidden = COSMOS_METADATA | {"organizationId"}
     clean = {key: value for key, value in document.items() if key not in hidden}
+    if "record_type" in model.model_fields and "recordType" not in clean:
+        raise ValueError("missing_record_type")
     return model.model_validate_json(encoded(clean))
 
 

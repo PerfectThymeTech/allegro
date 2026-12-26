@@ -38,6 +38,7 @@ from tests.unit.test_metrics import points
 
 NOW = datetime(2026, 12, 24, 23, 59, tzinfo=UTC)
 ITEM_IDS = {kind: f"{kind}-{7:032x}" for kind in ("caller", "dataset", "judge")}
+MISSING = object()
 
 
 def documents(kind, content, number=1, *, archived=False):
@@ -173,6 +174,7 @@ def test_storage_that_fails_or_does_not_answer_is_unavailable(monkeypatch, fault
     ("document", "changes"),
     [
         ("item", {"recordType": "evaluation-item-v2"}),
+        ("item", {"recordType": MISSING}),
         ("item", {"latestVersion": 0}),
         ("item", {"_etag": ""}),
         ("item", {"kind": "dataset"}),
@@ -181,6 +183,7 @@ def test_storage_that_fails_or_does_not_answer_is_unavailable(monkeypatch, fault
         ("version", {"content": DATASET}),
         ("version", {"content": JUDGE | {"gateThreshold": 1}}),
         ("version", {"unexpected": PRIVATE}),
+        ("version", {"recordType": MISSING}),
     ],
 )
 def test_an_invalid_stored_document_is_unavailable(document, changes):
@@ -190,7 +193,10 @@ def test_an_invalid_stored_document_is_unavailable(document, changes):
         item, version = documents("judge", JUDGE)
         await store.commit(item, version, None)
         identifier = item.id if document == "item" else version.id
-        control.documents[identifier] |= changes
+        changed = control.documents[identifier] | changes
+        control.documents[identifier] = {
+            key: value for key, value in changed.items() if value is not MISSING
+        }
         with pytest.raises(EvaluationRefused, match="^unavailable$"):
             await (store.item(item.id) if document == "item" else store.version(item.id, 1))
 
