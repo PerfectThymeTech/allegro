@@ -39,6 +39,31 @@ for a bug report, such as the conversation id, aren't shown.
 
 Acceptance scenarios: US1 1-7, US2 1-6 and US3 1-2 below are new cases.
 
+## Clarifications
+
+### Session 2026-12-26
+
+[Reply to P142-1](https://github.com/PerfectThymeTech/allegro/pull/389#issuecomment-8097499863),
+decided by Copilot under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted from his account. These aren't his personal decisions.
+
+- Q1: Is this the right reading of the images? → A: Yes, without the parts that
+  other issues own. Small layout details are left to the agent.
+- Q2: Is updating the existing diagram enough? → A: Yes. Update the one in the
+  Test Lab section; no second diagram.
+- Q3: What does a tester without the editor role see? → A: "Published voice", no
+  mark in the list and no Idle timeout. The server leaves these values out;
+  hiding them in the browser isn't enough.
+- Q4: Who starts the new session after a restart? → A: The tester presses the
+  microphone. The dialog says so.
+- Q5: How long does a chosen voice last? → A: Until it is changed, or the page is
+  left or reloaded.
+
+Visual decision: Q1 A, the layout in the images without the parts of #347, #141, #158, #160 and #121. Reading order: header with **Voice** and **New session**, session bar, frameless thread, composer with the microphone first, **Behind the scenes** with **Trace** and **Session**.
+
+Diagram decision: required
+
 ## User Scenarios & Testing *(mandatory)*
 
 The conversation page works as approved in
@@ -63,7 +88,7 @@ the configuration and a second tester's session are unchanged.
    configuration.
 3. **Given** a running voice session, **when** the tester picks another voice,
    **then** a dialog asks "Restart the session?" and says that the session ends
-   and a new one starts.
+   and a new one starts once they press the microphone.
 4. **Given** that dialog, **when** the tester cancels, **then** the session and
    the old voice stay.
 5. **Given** a session that is starting or stopping, **when** the tester looks at
@@ -134,15 +159,18 @@ tester without that role, and compare what each one sees and receives.
 
 - **FR-001 - Voice list**: The Test Lab header MUST have a **Voice** button that
   shows the voice the next voice session uses, and a list of all catalog voices
-  that marks the revision's own voice. Whether testers without the editor role
-  see which voice that is: [NEEDS CLARIFICATION: Q3].
+  that marks the revision's own voice. For a tester without the editor role, the
+  button MUST say "Published voice" until they pick one, and the list MUST have
+  no mark. A voice they picked is shown by name.
 - **FR-002 - Effect**: A chosen voice MUST apply only to the tester's own voice
-  sessions. It MUST NOT change the configuration, other sessions or callers. How
-  long the choice lasts: [NEEDS CLARIFICATION: Q5].
+  sessions. It MUST NOT change the configuration, other sessions or callers. It
+  MUST last until the tester changes it, or leaves or reloads the page. Picking
+  the revision's own voice removes it.
 - **FR-003 - Restart**: Choosing another voice in a running voice session MUST
   ask first. Cancel or Escape MUST keep the session and the voice. Confirming
-  MUST end the session, wait for cleanup and then use the new voice. How the new
-  session starts: [NEEDS CLARIFICATION: Q4].
+  MUST end the session and wait for cleanup. The new session MUST start with the
+  new voice only when the tester presses the microphone; the dialog MUST say so.
+  A recording choice MUST NOT carry over.
 - **FR-004 - Unavailable**: While a session starts or stops, or when the list
   can't be loaded, **Voice** MUST be disabled and say why.
 - **FR-005 - Server checks**: The voice MUST travel only in the signed,
@@ -154,6 +182,8 @@ tester without that role, and compare what each one sees and receives.
   Entry agent, Voice, Idle timeout and Retention for a running or ended session,
   from the revision it runs on. A voice chosen for the test MUST be marked "test
   only". Without a session, the tab MUST show what the next one will use.
+  For a tester without the editor role, the tab MUST leave out Idle timeout and
+  show "Published voice" unless they picked a voice.
 - **FR-007 - Copy**: Revision and Conversation MUST each have a copy button that
   copies the full id and confirms it, or explains how to copy by hand.
 - **FR-008 - Retention**: Retention MUST say what is kept for this channel, for
@@ -166,8 +196,9 @@ tester without that role, and compare what each one sees and receives.
   missing, MUST see "Agent".
 - **FR-010 - Look**: The composer MUST have a round microphone button at its
   left, a placeholder in the message field and the keyboard hints. The thread
-  MUST have no frame, and its avatars and bubbles MUST match the images. The
-  exact reading of the images: [NEEDS CLARIFICATION: Q1].
+  MUST have no frame. The tester's bubbles MUST be on the right with a "You"
+  avatar and the agent's on the left with an "A" avatar, and voice and text
+  bubbles MUST have different tints.
 - **FR-011 - Use**: All new controls MUST work with the keyboard and a screen
   reader, and in both themes and the narrow layout.
 - **FR-012 - Privacy**: Nothing new is stored. Logs MAY name the chosen voice and
@@ -194,7 +225,7 @@ tester without that role, and compare what each one sees and receives.
 - **SC-003**: Every unknown voice and every changed, reused or expired permit in
   the tests is refused before a voice connection opens.
 - **SC-004**: A tester without the editor role receives no agent name, and no
-  setting beyond what they receive today or what Q3 allows.
+  setting that they don't receive today.
 - **SC-005**: A tester can copy the full revision and conversation ids with the
   keyboard alone.
 - **SC-006**: Today's console and the public conversation endpoints behave as

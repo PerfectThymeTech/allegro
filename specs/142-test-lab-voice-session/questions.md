@@ -2,7 +2,7 @@
 feature: 142-test-lab-voice-session
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P142-1
 ---
 
@@ -134,5 +134,12 @@ None.
 
 ## Settled
 
-None. The issue itself decided the signed permit, the double catalog check, who
+Q1 to Q5: A, all as recommended, in the
+[reply to P142-1](https://github.com/PerfectThymeTech/allegro/pull/389#issuecomment-8097499863)
+on 2026-12-26, for the spec at `2208239`. Copilot decided this under
+@marvinbuss's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted it from his account. It isn't a personal decision by him.
+The [spec](spec.md#clarifications) holds the integrated answers.
+
+The issue itself decided the signed permit, the double catalog check, who
 may choose a voice and where the facts come from, so these aren't asked again.
