@@ -12,7 +12,7 @@
 ## Requirement Completeness
 
 - [x] No unresolved placeholder markers.
-- [x] Requirements are testable and unambiguous (waits for clarify Q3: rows without a community).
+- [x] Requirements are testable and unambiguous.
 - [x] Success criteria are measurable and technology-independent.
 - [x] Acceptance scenarios and edge cases cover success, failure and denial.
 - [x] Scope is bounded, with an owner for each later part.

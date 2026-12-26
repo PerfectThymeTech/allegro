@@ -37,11 +37,12 @@ Nothing is a live region, so refreshes stay silent. **Retry** is a native button
 and moves focus to the card, because it disappears. The badge is part of the link's
 name. Existing animations already stop with reduced motion.
 
-Checks: Ruff, the type checks and pytest through `ci.py quick`, and the browser
-tests through `ci.py test`, which CI runs too. They cover zero, two and five
-conversations, no community, a removed agent, failures before and after 30 seconds,
-a hidden tab, 50 callers with one read, a user without a role, no identifier in the
-browser, and one keyboard journey in both themes. See [validation](quickstart.md).
+Checks: `ci.py check` for Ruff, types, module and secret checks, `ci.py quick` for
+unit tests and `ci.py test` for browser tests. CI runs them all. They cover zero,
+two and five conversations, no community, a removed agent, failures before and after
+30 seconds, a hidden tab, 50 callers with one read, a user without a role, no
+identifier in the browser, and one keyboard journey in both themes. See
+[validation](quickstart.md).
 
 ## Access change
 
@@ -62,9 +63,11 @@ Rollout: the change ships with the v2 shell, which is off by default everywhere.
 Nothing here turns it on, and the legacy shell doesn't start the timer.
 
 Success and failure checks: an editor and a tester get exactly the listed fields; a
-session without a role is refused; the legacy shell has no timer, card or badge. If
-the read fails, times out or isn't set up, the card says so within 30 seconds of the
-last update and Service health keeps working.
+session without a role is refused. Proof that it stays off: in the legacy shell the
+service isn't created, so no tester can read names there, and no page has the timer,
+card or badge; the existing settings and Terraform tests show that v2 needs an
+explicit, valid selection. If the read fails, times out or isn't set up, the card
+says so within 30 seconds of the last update and Service health keeps working.
 
 Recovery: turn the v2 shell off, or revert the commit. Nothing is stored, so there
 is no data to restore.

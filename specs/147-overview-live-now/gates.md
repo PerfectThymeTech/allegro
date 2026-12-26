@@ -51,3 +51,4 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — tasks and plan corrected before analyze pass 1: tasks.md lacked the exact field citations of data-model.md that /speckit-tasks requires (a HIGH finding if left to analyze); plan.md said that ci.py quick runs Ruff and the type checks, which ci.py check does; the proof that the legacy shell has no service, timer, card or badge is now in the plan and tasks; a stale checklist note was removed. No scope, outcome or limit changed

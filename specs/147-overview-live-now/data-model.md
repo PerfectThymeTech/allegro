@@ -3,18 +3,23 @@
 Nothing is stored. The service keeps the last good result and the start of the last
 attempt in memory; a restart clears both.
 
-The browser receives:
+The browser receives one `LiveNow`:
 
-| Field | Content |
+| `LiveNow` field | Content |
 | --- | --- |
 | `total`, `voice`, `text` | Counts of all running conversations |
 | `updated_at`, `age` | Time of the last good read and its age in seconds when sent; empty when unavailable |
 | `asked` | The browser's own time from its request, returned unchanged |
-| `rows` | At most three, earliest start first: `channel`, `agent`, `community`, `started_at` |
+| `rows` | At most three `LiveRow`, earliest start first |
 
-`agent` and `community` are published names. An ID that isn't published becomes
-"Unknown agent" or "Unknown community"; no community becomes "Default". Conversation,
-agent and community IDs never leave the service.
+| `LiveRow` field | Content |
+| --- | --- |
+| `channel` | `voice` or `text` |
+| `agent`, `community` | Published names, never empty |
+| `started_at` | Start time |
+
+An ID that isn't published becomes "Unknown agent" or "Unknown community"; no community
+becomes "Default". Conversation, agent and community IDs never leave the service.
 
 Elapsed time is `updated_at` minus `started_at` plus the current age, never below
 zero, shown as `m:ss` and from one hour as `h:mm:ss`.

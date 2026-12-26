@@ -3,8 +3,9 @@
 Use the [prepared environments](../../docs/development-setup.md#frontend-and-browser-preparation)
 from the repository root.
 
-1. `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
-   passes, including `tests/unit/test_live_now.py`.
+1. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` and
+   `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick` pass,
+   including `tests/unit/test_live_now.py`.
 2. `uv run --project code/tools --no-sync python code/tools/scripts/ci.py test`
    passes in CI, including `tests/browser/test_live_now.py`.
 3. Open `/` in the v2 fixture with five conversations, in dark and light at 1440 px
