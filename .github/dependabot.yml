@@ -8,6 +8,10 @@ updates:
     # gh-aw and recompile instead (docs/setup.md#upgrade-gh-aw).
     exclude-paths:
       - ".github/workflows/*.lock.yml"
+    # This pin changes only together with GH_AW_VERSION, in a gh-aw upgrade.
+    # Dependabot can't tell gh-aw's prereleases from stable releases.
+    ignore:
+      - dependency-name: github/gh-aw/actions/setup-cli
     schedule:
       interval: weekly
     # Propose a new release only after it has been out for 3 days, so a

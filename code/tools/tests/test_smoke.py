@@ -778,6 +778,24 @@ def test_image_command_decodes_utf8_explicitly(images, monkeypatch: pytest.Monke
     assert images.docker("version") == "docker-result"
 
 
+def test_failed_image_build_names_the_step_and_category(images, monkeypatch) -> None:
+    stderr = (
+        "#20 ca-certificates installed\n" + "progress\n" * 1000 + "------\n"
+        " > [prepared 18/18] RUN uv run --locked --no-dev reflex init --no-agents:\n"
+        "1.203 Failed to download bun install script. private-detail\n"
+        "1.203 Server error '503 Service Unavailable' for url 'https://private.invalid'\n"
+        "------\nDockerfile:29\n--------------------\n"
+    )
+
+    def execute(arguments, **keywords):
+        raise images.subprocess.CalledProcessError(1, arguments, stderr=stderr)
+
+    monkeypatch.setattr(images.subprocess, "run", execute)
+    with pytest.raises(images.subprocess.CalledProcessError) as raised:
+        images.docker("build", "code/management")
+    assert raised.value.__notes__ == ["image_build_failed:bun_download_failed:http_503:line_29"]
+
+
 @pytest.mark.parametrize(
     ("failure", "message", "expected"),
     [

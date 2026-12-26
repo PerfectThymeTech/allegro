@@ -17,7 +17,7 @@ Usage:
   gates.py log      --feature-dir DIR MESSAGE
   gates.py phase    --feature-dir DIR
   gates.py status   --feature-dir DIR [--format markdown|json]
-  gates.py check    --feature-dir DIR [--require any|merge]
+  gates.py check    --feature-dir DIR [--require any|merge] [--through STAGE]
   gates.py progress --feature-dir DIR [--format text|json]
   gates.py converge-limit --feature-dir DIR
   gates.py budget   [--feature-dir DIR] [--reserve MIN] [--format text|json|hook]
@@ -49,14 +49,17 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+from functools import lru_cache
 import hashlib
 import json
 import math
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 if os.name == "nt":
@@ -152,15 +155,24 @@ SCHEMAS = {
     },
 }
 
-# Backwards-compatible aliases for the SDD schema.
-ALLOWED = SCHEMAS["sdd"]["allowed"]
-DEFAULTS = SCHEMAS["sdd"]["defaults"]
-PHASE_LABELS = SCHEMAS["sdd"]["labels"]
-
 FRONT_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n?", re.DOTALL)
 LINE_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$")
 VERDICT_RE = re.compile(r"^\s*[-*]\s*\*\*Verdict\*\*\s*:\s*`?([a-z-]+)`?\s*$", re.MULTILINE)
 TASK_RE = re.compile(r"^\s*- \[([ xX])\] (T\d+)\b")
+TASK_LABELS_RE = re.compile(r"^(?:\s*\[(?:P|US\d+)\])+")
+TEST_ID_RE = re.compile(
+    r"(?:^|[\s`(])"
+    r"((?!specs/)(?:[\w-]+/)*[\w.-]+\.\w+::"
+    r"\w[\w-]*(?:(?:\.|::)\w[\w-]*)*(?:\[[^\]\s`]+\])?)"
+    r"(?=[\s`,;)]|[.:](?:\s|$)|$)"
+)
+# The first repair task states its expected failure and names exactly one later fix task.
+EXPECTED_FAILURE_RE = re.compile(
+    r"\bexpect(?:s|ed(?:\s+(?:failure|mismatch|result))?)?\b\s*:?\s*([^;]*)", re.I)
+FIX_TASK_RE = re.compile(r"\bfix(?:\s+task)?\s+(T\d+)\b", re.I)
+# The linked task itself fixes or restores the behavior (not just a reference to a fix task) and reruns the test.
+FIX_ACTION_RE = re.compile(r"\b(?:fix(?:es)?|restores?)\b(?!\s+(?:task\s+)?T\d+\b)", re.I)
+RERUN_RE = re.compile(r"\bre-?runs?\b", re.I)
 SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 HISTORY_ENTRY_RE = re.compile(r"^- \d{4}-\d{2}-\d{2} — (.+)$", re.MULTILINE)
 
@@ -201,8 +213,14 @@ def _template_path(kind: str) -> Path:
     return Path(__file__).resolve().parents[2] / "templates" / SCHEMAS[kind]["template"]
 
 
-def _read(path: Path) -> tuple[dict[str, str], str]:
-    text = path.read_text(encoding="utf-8")
+def _read(path: Path, *, trusted: bool = False) -> tuple[dict[str, str], str]:
+    text = _regular_text(path, trusted=trusted)
+    if not text:
+        raise SystemExit(f"error: {path} must be a readable, nonempty regular file without symlinks")
+    return _parse_ledger(text, path)
+
+
+def _parse_ledger(text: str, path: Path) -> tuple[dict[str, str], str]:
     match = FRONT_RE.match(text)
     if not match:
         raise SystemExit(f"error: {path} has no front matter block")
@@ -244,6 +262,925 @@ def _validate(data: dict[str, str]) -> list[str]:
 
 def _ledger(feature_dir: str) -> Path:
     return Path(feature_dir) / LEDGER
+
+
+HIGH_RISK = ("access", "security", "privacy", "breaking", "destructive", "irreversible")
+IMPACTS = ("internalOnly", "intentChanged", "interaction", "interface", "data", *HIGH_RISK)
+DESIGNS = ("research", "data model", "quickstart", "contract", "diagram")
+
+
+def _unique_fields(pairs: list[tuple]) -> dict:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate scope field")
+    return fields
+
+
+def _scope_record(feature_dir: Path) -> dict:
+    return _parse_scope(_regular_text(feature_dir / "spec.md"))
+
+
+def _parse_scope(text: str) -> dict:
+    starts = list(re.finditer(r"(?m)^[ \t]*(?:`{3,}|~{3,})[ \t]*sdd-scope\b.*$", text))
+    if len(starts) != 1 or starts[0].group().strip() != "```sdd-scope":
+        raise ValueError("expected one sdd-scope fence")
+    body = text[starts[0].end():]
+    end = re.search(r"(?m)^ {0,3}```[ \t]*$", body)
+    if not end:
+        raise ValueError("unterminated sdd-scope")
+    return _validate_scope(json.loads(body[:end.start()], object_pairs_hook=_unique_fields))
+
+
+def _validate_scope(record: object) -> dict:
+    if not isinstance(record, dict) or set(record) != {"repair", "expected", "source", "impact"}:
+        raise ValueError("invalid scope fields")
+    return record
+
+
+def _substantive(value: object) -> bool:
+    return (isinstance(value, str) and value.isprintable() and any(c.isalnum() for c in value)
+            and not re.search(r"\[NEEDS CLARIFICATION|\b(?:TODO|TBD|TKTK)\b", value, re.I)
+            and value.strip().lower() not in {"unknown", "n/a", "none", "placeholder"})
+
+
+def _local_git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", "--no-replace-objects", *args], cwd=root, capture_output=True,
+                          check=True, encoding="utf-8", timeout=10,
+                          env={**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}).stdout
+
+
+def _pinned_document(root: Path, revision: str, name: str) -> str:
+    """Read a regular file from local history only, never through a working-tree symlink."""
+    path = root / name
+    if path.is_symlink() or path.resolve() != path or not path.is_file():
+        raise ValueError("unsafe source path")
+    return _historical_document(root, revision, name)
+
+
+def _historical_document(root: Path, revision: str, name: str, *, allow_absent: bool = False) -> str:
+    entry = _local_git(root, "ls-tree", revision, "--", name)
+    if allow_absent and not entry:
+        return ""
+    if not entry.startswith(("100644 blob ", "100755 blob ")):
+        raise ValueError("source is not a regular file")
+    return _local_git(root, "cat-file", "blob", f"{revision}:{name}")
+
+
+def _unquote(value: str) -> str:
+    """Match _parse_ledger, which accepts single- or double-quoted values."""
+    value = value.strip()
+    return value[1:-1] if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'" else value
+
+
+def _has_approval(text: str) -> bool:
+    front = FRONT_RE.match(text)
+    if not front or [_unquote(v) for v in re.findall(r"(?m)^approval:[ \t]*(.*)$", front[1])] != ["approved"]:
+        return False
+    approvers = [_unquote(v) for v in re.findall(r"(?m)^approved_by:[ \t]*(.*)$", front[1])]
+    return (len(approvers) == 1 and _substantive(approvers[0])
+            and re.fullmatch(r"@?[a-zA-Z0-9-]+", approvers[0]) is not None)
+
+
+def _anchored_statement(text: str, anchor: str, spec: bool) -> bool:
+    """Resolve a line range, numbered requirement or Markdown heading, not a whole spec."""
+    lines = text.splitlines()
+    line_range = re.fullmatch(r"L([1-9]\d{0,8})(?:-L([1-9]\d{0,8}))?", anchor)
+    if line_range:
+        start, end = int(line_range[1]), int(line_range[2] or line_range[1])
+        if not start <= end <= len(lines):
+            return False
+        lines = lines[start - 1:end]
+    elif not spec:
+        headings = [i for i, line in enumerate(lines) if re.match(r"^#{1,6} ", line)]
+        matches = [i for i in headings if re.sub(r"[^\w -]", "", lines[i].lower()).strip().replace(" ", "-")
+                   == anchor.lower()]
+        if len(matches) != 1:
+            return False
+        end = next((i for i in headings if i > matches[0]), len(lines))
+        lines = lines[matches[0] + 1:end]
+    if not spec:
+        return _filled("\n".join(lines))
+
+    marker = re.compile(r"^(?:#{1,6} |[-*] )\*{0,2}(FR-\d+)\b\*{0,2}:?\s*(.*)$")
+    matches = [(index, marker.match(line)) for index, line in enumerate(lines)
+               if marker.match(line) and (line_range or marker.match(line)[1].lower() == anchor.lower())]
+    if len(matches) != 1:
+        return False
+    index, match = matches[0]
+    if line_range:
+        end = len(lines)
+    else:
+        end = next((position for position in range(index + 1, len(lines))
+                    if re.match(r"^#{1,6} ", lines[position]) or marker.match(lines[position])), len(lines))
+    return _filled("\n".join([match[2], *lines[index + 1:end]]))
+
+
+def _source_verified(feature_dir: Path, source: object, at: str = "") -> bool:
+    """Check the pinned citation as of `at` (a grant revision) or the working tree.
+
+    Reviewers still verify intent and binding authority.
+    """
+    if not isinstance(source, dict) or set(source) != {"kind", "revision", "reference", "authority"}:
+        return False
+    if not all(_substantive(v) for v in source.values()):
+        return False
+    kind, revision = source["kind"], source["revision"]
+    if kind not in ("spec", "contract", "manual") or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        return False
+    name, _, anchor = source["reference"].partition("#")
+    if (not re.fullmatch(r"(?:[\w-]+/)*[\w.-]+\.md", name)
+            or not re.fullmatch(r"[\w-]+", anchor)
+            or name.startswith(f"specs/{feature_dir.name}/")):
+        return False
+    is_spec = kind == "spec"
+    if is_spec != bool(re.fullmatch(r"specs/\d{3,}-[a-z0-9-]+/spec\.md", name)):
+        return False
+    ledger = Path(name).with_name(LEDGER).as_posix()
+
+    def current(path: str) -> str:
+        return _historical_document(root, at, path) if at else _regular_text(root / path)
+
+    try:
+        root = _checkout_root(Path.cwd())
+        if root is None or not feature_dir.resolve().is_relative_to(root):
+            return False
+        _local_git(root, "merge-base", "--is-ancestor", revision, at or _history())
+        text = (_historical_document if at else _pinned_document)(root, revision, name)
+        if text != current(name) or not _anchored_statement(text, anchor, is_spec):
+            return False
+        if is_spec:
+            return (_has_approval(_historical_document(root, revision, ledger))
+                    and _has_approval(current(ledger)))
+        return True
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        return False
+
+
+def _impact_values(impact: object, problems: list[str]) -> dict[str, str]:
+    if not isinstance(impact, dict) or not impact or impact.keys() - set(IMPACTS):
+        problems.append("Missing or invalid impact record")
+        return dict.fromkeys(IMPACTS, "unknown")
+    values = {}
+    for key in IMPACTS:
+        item = impact.get(key)
+        if (isinstance(item, dict) and set(item) == {"value", "fact"} and _substantive(item["fact"])
+                and item["value"] in ("yes", "no", "unknown")):
+            values[key] = item["value"]
+        else:
+            values[key] = "unknown"
+        if values[key] == "unknown":
+            problems.append(f"Unresolved impact: {key}")
+    return values
+
+
+def classify_scope(feature_dir: Path) -> dict:
+    """Select cumulative evidence by stage without advancing gates or trusting a requested track."""
+    try:
+        scope = _scope_record(feature_dir)
+    except (OSError, ValueError, RecursionError):
+        scope = {}
+    return _classify(feature_dir, scope)
+
+
+def _diagram_waived(feature_dir: Path, at: str = "") -> bool:
+    """Only one human `Diagram decision: not required` line waives the diagram (Q12)."""
+    try:
+        if at:
+            text = _historical_document(feature_dir.parent.parent, at, f"specs/{feature_dir.name}/spec.md")
+            text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.S)
+        else:
+            text = _document(feature_dir / "spec.md")
+    except EVIDENCE_ERRORS:
+        return False
+    return _label(text, "Diagram decision").strip(" \t*`.").lower() == "not required"
+
+
+def _classify(feature_dir: Path, scope: dict, *, prior: bool = False,
+              approved_impacts: set[str] | None = None, approved_repair: bool = False, at: str = "",
+              approved_diagram: bool = False) -> dict:
+    problems = [] if scope else ["Missing, malformed or duplicate sdd-scope"]
+
+    repair = scope.get("repair")
+    if scope and (not isinstance(repair, bool) or not _substantive(scope["expected"])):
+        problems.append("Invalid repair flag or expected outcome")
+    source = scope.get("source")
+    proven = source is not None and _source_verified(feature_dir, source, at)
+    if source is not None and not proven:
+        problems.append("Unverified requirement source")
+    values = _impact_values(scope["impact"], problems) if scope else dict.fromkeys(IMPACTS, "unknown")
+
+    # Uncertainty can add evidence, never remove it. Breaking interfaces and
+    # destructive writes need their designs even if another flag denies them.
+    possible = {key for key in IMPACTS[1:] if values[key] != "no"}
+    if values["internalOnly"] == "yes" and any(values[key] == "yes" for key in possible):
+        problems.append("Internal-only claim conflicts with other impacts")
+    possible.update(approved_impacts or ())
+    for trigger, design in (("breaking", "interface"), ("destructive", "data")):
+        if trigger in possible:
+            possible.add(design)
+            if values[trigger] == "yes" and values[design] == "no":
+                problems.append(f"{trigger} conflicts with {design}=no")
+
+    # Only an approved spec is independently binding; a manual or contract
+    # citation is a valid requirement link but its authority is self-asserted.
+    binding = proven and source["kind"] == "spec"
+    if possible.intersection(HIGH_RISK) or "high-risk" in possible:
+        track = "high-risk"
+    elif not prior and repair is True and binding and values["internalOnly"] == "yes" and not possible and not problems:
+        track = "lightweight"
+    else:
+        track = "standard"
+    if not scope:
+        reason = problems[0]
+    elif possible:
+        reasons = [key + (" unknown" if values[key] == "unknown" else "")
+                   for key in IMPACTS if key in possible]
+        if "high-risk" in possible:
+            reasons.append("previously approved high-risk evidence")
+        reason = ", ".join(reasons)
+    elif track == "lightweight":
+        reason = "Internal repair of one documented requirement"
+    elif prior and repair is True and proven and values["internalOnly"] == "yes":
+        reason = "Previously approved full design"
+    elif repair is True and proven and not binding:
+        reason = f"No independent binding proof for the {source['kind']} source; only an approved spec selects lightweight"
+    else:
+        reason = problems[0] if problems else "No proven internal repair"
+
+    due = _obligations(track, possible, approved_repair or repair is not False)
+    # Missing, duplicate, unknown or unreadable decisions keep the diagram; an approved one stays.
+    if "interaction" in possible and (approved_diagram or not _diagram_waived(feature_dir, at)):
+        due["plan"].extend(["diagram", "diagram index"])
+    required = [item for stage in due.values() for item in stage]
+    return {"track": track, "reason": reason, "due": due, "required": required,
+            "omitted": [item for item in DESIGNS if item not in required], "problems": problems}
+
+
+def _obligations(track: str, possible: set[str], repair: bool) -> dict[str, list[str]]:
+    clarify = ["spec", "ledger", "scope", "expected outcome"]
+    plan = ["plan", "rationale", "checks"]
+    due = {"clarify": clarify, "plan": plan, "tasks": ["tasks"]}
+    if repair:
+        clarify.append("requirement link")
+        due["tasks"].append("reproducer and linked fix")
+        due["first task"] = ["failed reproduction"]
+    if track != "lightweight":
+        plan.extend(["research", "data model", "quickstart"])
+    if "interaction" in possible:
+        clarify.append("visual decision")
+        plan.extend(["flow", "layout", "reading order", "accessible use"])
+    if "interface" in possible:
+        plan.extend(["contract", "compatibility"])
+    if "data" in possible:
+        plan.extend(["integrity", "transition"])
+    if "intentChanged" in possible:
+        clarify.append("acceptance scenarios")
+    if track == "high-risk":
+        plan.extend(["impact", "rollout", "success and failure checks", "recovery"])
+    due["completion"] = ["passing regression", "current scope"] if repair else ["current scope"]
+    return due
+
+
+STAGES = ("clarify", "plan", "tasks", "first task", "implementation", "completion")
+EVIDENCE_ERRORS = (OSError, ValueError, RuntimeError, RecursionError, subprocess.SubprocessError)
+ARTIFACTS = {"spec": "spec.md", "plan": "plan.md", "tasks": "tasks.md", "ledger": LEDGER,
+             "research": "research.md", "data model": "data-model.md", "quickstart": "quickstart.md"}
+
+
+@lru_cache(maxsize=32)
+def _checkout_root(cwd: Path) -> Path | None:
+    try:
+        result = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=cwd, capture_output=True,
+                                check=True, encoding="utf-8", timeout=10,
+                                env={key: value for key, value in os.environ.items()
+                                     if not key.startswith("GIT_")})
+        return Path(result.stdout.strip()).resolve()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _regular_text(path: Path, *, trusted: bool = False) -> str:
+    try:
+        resolved = path.resolve()
+        root = _checkout_root(Path.cwd())
+        inside_checkout = root is not None and resolved.is_relative_to(root)
+        if path.absolute() == resolved and (trusted or inside_checkout) and resolved.is_file():
+            return resolved.read_text(encoding="utf-8")
+    except EVIDENCE_ERRORS:
+        pass
+    return ""
+
+
+def _document(path: Path) -> str:
+    return re.sub(r"<!--.*?(?:-->|\Z)", "", _regular_text(path), flags=re.S)
+
+
+def _entries(body: str, name: str) -> list[str]:
+    return [entry[len(name) + 1:] for entry in HISTORY_ENTRY_RE.findall(body.partition("## History")[2])
+            if entry.startswith(name + " ")]
+
+
+def _history() -> str:
+    ref = os.environ.get("APPROVAL_HISTORY") or "HEAD"
+    if ref != "HEAD" and not re.fullmatch("[0-9a-f]{40}", ref):
+        raise ValueError("Invalid PR history")
+    return ref
+
+
+def _snapshot(feature: Path, revision: str = "") -> str:
+    """Identify checked code before the task/ledger commit, excluding the feature's own evidence."""
+    root = feature.parent.parent
+    exclude = f":(exclude){feature.parent.name}/{feature.name}/"
+    if revision:
+        files = _local_git(root, "ls-tree", "-r", "--format=%(objectmode) %(objectname) %(path)", revision)
+    else:
+        _local_git(root, "diff", "--quiet", "--", ".", exclude)
+        if _local_git(root, "ls-files", "--others", "--exclude-standard", "--", ".", exclude):
+            raise ValueError("Unstaged files")
+        head = _history()
+        if head != "HEAD":
+            # CI independently verifies the exact union of disjoint member changes.
+            # Never use that exception for a different checkout or a changed index.
+            group = os.environ.get("SDD_QUEUE_HEAD")
+            if group:
+                if _local_git(root, "rev-parse", "HEAD").strip() != group:
+                    raise ValueError("stale queue checkout")
+                _local_git(root, "diff", "--cached", "--quiet", group, "--")
+            else:
+                _local_git(root, "diff", "--cached", "--quiet", head, "--", ".", ":(exclude)specs/")
+            return _snapshot(feature, head)
+        files = _local_git(root, "ls-files", "--format=%(objectmode) %(objectname) %(path)")
+    prefix = f"{feature.parent.name}/{feature.name}/"
+    records = [line for line in files.splitlines() if not line.split(" ", 2)[2].startswith(prefix)]
+    return "snapshot:" + hashlib.sha256("\n".join(records).encode()).hexdigest()
+
+
+def _approvals(feature: Path, data: dict) -> list[dict]:
+    """Collect actual grants, not later commits that merely carried the approved flag."""
+    root, name = feature.parent.parent, f"specs/{feature.name}"
+    ref = _history()
+    approved = data.get("approval") == "approved"
+    if not approved and ref == "HEAD":
+        if not (root / ".git").exists() or not _local_git(root, "rev-parse", "--revs-only", ref):
+            return []
+    history = _local_git(root, "log", "--reverse", "--format=%H", ref, "--", f"{name}/{LEDGER}")
+    if history and _local_git(root, "rev-parse", "--is-shallow-repository").strip() != "false":
+        raise ValueError("shallow approval history")
+    grants = []
+    records = {}
+    active = None
+    for commit in history.splitlines():
+        text = _pinned_document(root, commit, f"{name}/{LEDGER}")
+        try:
+            fields, body = _parse_ledger(text, feature / LEDGER)
+        except SystemExit as exc:
+            raise ValueError("invalid historical ledger") from exc
+        # A missing historical scope can be verified during a reset. Retain
+        # the first recording revision even if a later ledger drops the line.
+        for entry in _entries(body, "reassessment"):
+            records.setdefault(entry, commit)
+        if fields.get("approval") != "approved":
+            if grants:
+                grants[-1]["resets"].append((commit, fields))
+            active = None
+            continue
+        if not active:
+            active = {"revision": commit, "by": fields.get("approved_by"), "records": records, "resets": []}
+            grants.append(active)
+        if not active["by"] or active["by"] != fields.get("approved_by"):
+            raise ValueError("unverified approver")
+    if approved and (not active or data.get("approved_by") != active["by"]):
+        raise ValueError("missing grant")
+    return grants
+
+
+def _plan_matches(plan: str, decision: dict) -> bool:
+    try:
+        inputs = json.loads(_label(plan, "Evidence"), object_pairs_hook=_unique_fields)
+        return inputs == {key: decision[key] for key in ("track", "reason", "required")}
+    except EVIDENCE_ERRORS:
+        return False
+
+
+def _declared_floor(plan: str) -> set[str]:
+    """Recover recognizable obligations even if a declaration disagrees with the spec."""
+    items = set()
+    for line in re.findall(r"(?im)^Evidence:[ \t]*(.*)$", plan):
+        try:
+            claim = json.loads(line, object_pairs_hook=_unique_fields)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(claim, dict):
+            continue
+        if claim.get("track") in ("standard", "high-risk"):
+            items.add(claim["track"])
+        required = claim.get("required")
+        if isinstance(required, list):
+            items.update(item for item in required if isinstance(item, str))
+    return items
+
+
+def _design_lines(text: str) -> list[str]:
+    return [line.rstrip() for line in text.replace("\r\n", "\n").strip("\n").split("\n")]
+
+
+def _task_text(text: str) -> tuple[dict[str, list[str]], set[str]]:
+    """Match CI's task blocks and list-wide lines, ignoring checkbox state."""
+    tasks = {}
+    other = set()
+    current = None
+    for line in _design_lines(text):
+        line = re.sub(r"^(\s*[-*] )\[[ xX]\] ", r"\1", line)
+        if not line:
+            continue
+        match = re.match(r"^\s*[-*] (T\d+)\b", line)
+        if match:
+            current = tasks.setdefault(match[1], [])
+            current.append(line)
+        elif current is not None and line[0].isspace():
+            current.append(line)
+        else:
+            current = None
+            other.add(line)
+    return tasks, other
+
+
+RESET_STAGES = ("clarify", "plan", "tasks", "analyze", "approval", "implement", "converge")
+
+
+def _design_change(before: dict, after: dict) -> str:
+    if _design_lines(before["spec"]) != _design_lines(after["spec"]):
+        return "clarify"
+    approved, constraints = _task_text(before["tasks"])
+    current, remaining = _task_text(after["tasks"])
+    if _design_lines(before["plan"]) != _design_lines(after["plan"]) or not constraints <= remaining:
+        return "tasks"
+    if any(current.get(key) != block for key, block in approved.items()):
+        return "analyze"
+    return ""
+
+
+def _pending_from(stage: str, fields: dict) -> bool:
+    return bool(stage and not fields.get("approved_by")
+                and all(fields.get(key) == "pending" for key in RESET_STAGES[RESET_STAGES.index(stage):]))
+
+
+def _advance_reset(outstanding: str, before: dict, after: dict, fields: dict) -> str:
+    # Only a pending row on the edited design or a later revision can clear it.
+    change = _design_change(before, after)
+    required = min(filter(None, (outstanding, change)), key=RESET_STAGES.index, default="")
+    return "" if _pending_from(required, fields) else required
+
+
+def _prior_scopes(feature: Path, grant: dict, body: str, active: bool) -> tuple[list[dict], dict]:
+    """Only genuine pre-scope approvals can use reassessments instead of an approved fence."""
+    root, revision = feature.parent.parent, grant["revision"]
+    installed = ".specify/extensions/agentic/scripts/python/gates.py"
+    if ("sdd-scope" in _local_git(root, "cat-file", "blob", f"{revision}:{installed}")
+            or _local_git(root, "log", "-G", "sdd-scope", "--format=%H", _history() if active else revision,
+                          "--", f"specs/{feature.name}/spec.md")):
+        raise ValueError("missing approved scope")
+    scopes = []
+    verified = False
+    for entry, commit in grant["records"].items():
+        record = json.loads(entry, object_pairs_hook=_unique_fields)
+        if isinstance(record, dict) and record.get("approval") == revision:
+            # A pre-task comparison can share a commit with a later, changed
+            # snapshot. Retain every impact, but require a verified comparison.
+            if not verified and _substantive(record.get("changes")):
+                verified = record.get("snapshot") == _snapshot(feature, commit)
+            scopes.append(_validate_scope(record.get("scope")))
+    if not active:
+        return (scopes if verified else []), {}
+    entries = _entries(body, "reassessment")
+    record = json.loads(entries[-1], object_pairs_hook=_unique_fields) if entries else {}
+    if (not isinstance(record, dict) or record.get("approval") != revision
+            or not _substantive(record.get("changes")) or record.get("snapshot") != _snapshot(feature)):
+        raise ValueError("unverified reassessment")
+    scopes.append(_validate_scope(record.get("scope")))
+    return scopes, record
+
+
+def _approved_evidence(feature: Path, data: dict, body: str) -> tuple[dict, dict, dict, str]:
+    """Replay the cumulative minimum through resets, using the PR history even in a queue."""
+    root = feature.parent.parent
+    name = f"specs/{feature.name}"
+    grants = _approvals(feature, data)
+    impacts = set()
+    full = repair = diagram = False
+    prior = {}
+    unresolved = []
+    previous, resets = None, []
+    outstanding = ""
+    invalid_metadata = ""
+
+    def design_at(revision: str) -> dict:
+        # Only a successful tree lookup proving absence can enter plan recovery.
+        return {"spec": _local_git(root, "cat-file", "blob", f"{revision}:{name}/spec.md"),
+                "plan": _historical_document(root, revision, f"{name}/plan.md", allow_absent=True),
+                "tasks": _local_git(root, "cat-file", "blob", f"{revision}:{name}/tasks.md")}
+
+    def replay(before: dict, after: dict, fields: dict) -> str:
+        pending = outstanding
+        for commit, row in resets:
+            interim = design_at(commit)
+            pending = _advance_reset(pending, before, interim, row)
+            before = interim
+        return _advance_reset(pending, before, after, fields)
+
+    for grant in grants:
+        revision = grant["revision"]
+        design = design_at(revision)
+        if previous:
+            outstanding = replay(previous, design, {})
+            if not outstanding:
+                invalid_metadata = ""
+        previous, resets = design, grant["resets"]
+        has_scope = re.search(r"(?m)^[ \t]*(`{3,}|~{3,})[ \t]*sdd-scope\b", design["spec"])
+        original = None
+        if has_scope:
+            try:
+                original = _parse_scope(design["spec"])
+            except (ValueError, RecursionError):
+                pass
+        if has_scope and original is None:
+            # An invalid approved record keeps every plausible obligation and replay
+            # continues; only a complete reset and fresh valid approval clear it.
+            full = repair = True
+            impacts.update(IMPACTS[1:])
+            diagram |= bool(_declared_floor(design["plan"]) & {"diagram", "diagram index"})
+            outstanding = "clarify"
+            invalid_metadata = f"sdd-scope at {revision}"
+            scopes = []
+        elif has_scope:
+            # Judge each grant by its own revision; the current scope is checked against today below.
+            approved = _classify(feature, original, prior=full, approved_impacts=impacts,
+                                 approved_repair=repair, at=revision, approved_diagram=diagram)
+            diagram |= "diagram" in approved["required"]
+            full = approved["track"] != "lightweight"
+            if not _plan_matches(design["plan"], approved):
+                # Keep the obligations derived from the actual approved scope.
+                # A later full reset can repair the metadata, not erase that scope.
+                outstanding = "clarify"
+                invalid_metadata = f"Evidence: at {revision}"
+                declared = _declared_floor(design["plan"])
+                full |= bool(declared & {"standard", "research", "data model", "quickstart"})
+                repair |= bool(declared & {"requirement link", "reproducer and linked fix",
+                                           "failed reproduction", "passing regression"})
+                diagram |= bool(declared & {"diagram", "diagram index"})
+                for impact, items in {
+                    "interaction": {"visual decision", "flow", "layout", "reading order", "accessible use"},
+                    "interface": {"contract", "compatibility"},
+                    "data": {"integrity", "transition"},
+                    "intentChanged": {"acceptance scenarios"},
+                    "high-risk": {"high-risk", "impact", "rollout", "success and failure checks", "recovery"},
+                }.items():
+                    if declared & items:
+                        impacts.add(impact)
+            scopes = [original]
+        else:
+            full = True
+            if not design["plan"].strip():
+                outstanding = "clarify"
+                invalid_metadata = f"Evidence: at {revision}"
+            scopes, prior = _prior_scopes(feature, grant, body, not resets and data.get("approval") == "approved")
+            if not scopes:
+                impacts.update(IMPACTS[1:])
+                repair = True
+                unresolved.append(revision)
+            if prior and any(old != prior["scope"] for old in scopes):
+                outstanding = "clarify"
+        for old in scopes:
+            values = _impact_values(old["impact"], [])
+            impacts.update(key for key in IMPACTS[1:] if values[key] != "no")
+            repair |= old["repair"] is not False
+        diagram |= "interaction" in impacts and not _diagram_waived(feature, revision)
+    if previous:
+        current = {key: _regular_text(feature / f"{key}.md") for key in previous}
+        outstanding = replay(previous, current, data)
+    scope = prior["scope"] if prior else _scope_record(feature)
+    decision = _classify(feature, scope, prior=full, approved_impacts=impacts,
+                         approved_repair=repair, approved_diagram=diagram)
+    for revision in unresolved:
+        decision["problems"].append(f"Unverified historical scope for {revision}")
+    if outstanding:
+        if invalid_metadata:
+            decision["problems"].append(f"Unverified approval history: invalid {invalid_metadata}")
+        keys = RESET_STAGES[RESET_STAGES.index(outstanding):]
+        reset = " ".join(f"{key}=pending" for key in keys) + " approved_by="
+        decision["reopen"] = reset
+        decision["problems"].append("Stale approval history; reopen " + reset)
+    if grants and data.get("approval") == "pending":
+        decision["reopened"] = True
+    return decision, scope, prior, grants[-1]["revision"] if grants else ""
+
+
+def _label(text: str, name: str) -> str:
+    matches = re.findall(rf"(?im)^{re.escape(name)}:[ \t]*(.*)$", text)
+    return matches[0].strip() if len(matches) == 1 else ""
+
+
+def _filled(text: str) -> bool:
+    lines = text.splitlines()
+    for index, line in enumerate(lines):
+        if line.lstrip().startswith(("#", "```", "~~~")):
+            continue
+        # A table's header names the fields; only its data rows supply evidence.
+        if "|" in line and index + 1 < len(lines):
+            cells = lines[index + 1].strip().strip("|").split("|")
+            if "|" in lines[index + 1] and all(re.fullmatch(r":?-+:?", cell.strip()) for cell in cells):
+                continue
+        value = line.strip(" \t*-`")
+        if _substantive(value) and not value.endswith(":"):
+            return True
+    return False
+
+
+def _observation_revision(feature: Path, observation: dict, entry: str) -> str:
+    root = feature.parent.parent
+    revision = observation["revision"]
+    if re.fullmatch("[0-9a-f]{40}", revision):
+        _local_git(root, "merge-base", "--is-ancestor", revision, _history())
+        return revision
+    if not re.fullmatch("snapshot:[0-9a-f]{64}", revision):
+        raise ValueError("Invalid checked revision")
+    # Before the task push this is the index. Afterwards verify the tree of the recording commit.
+    commit = _local_git(root, "log", "-1", "--format=%H", "-S" + entry, _history(),
+                        "--", f"specs/{feature.name}/{LEDGER}").strip()
+    if revision != _snapshot(feature, commit):
+        raise ValueError("Stale checked revision")
+    return commit
+
+
+def _converged_head(data: dict, body: str) -> str:
+    """The commit that the finished pass tested, or an empty string while the current code still counts."""
+    try:
+        record = json.loads(_entries(body, "final-reassessment")[-1], object_pairs_hook=_unique_fields)
+        head = record["request"]["selection"]["snapshot"]["head"]
+        return head if data.get("converge") == "converged" and re.fullmatch("[0-9a-f]{40}", head) else ""
+    except (*EVIDENCE_ERRORS, KeyError, TypeError, IndexError):
+        return ""
+
+
+def _observations(feature: Path, body: str, scope: dict, test_id: str, at: str = "") -> tuple[bool, bool]:
+    """Judge the observations by the code and test now, or `at` the commit that the finished pass tested."""
+    root = feature.parent.parent
+    file = test_id.partition("::")[0]
+    red = None
+    passed = False
+    for entry in HISTORY_ENTRY_RE.findall(body.partition("## History")[2]):
+        name, _, payload = entry.partition(" ")
+        if name not in ("reproduction", "regression"):
+            continue
+        before, passed = passed, False
+        failing = name == "reproduction"
+        if failing:
+            red = None
+        try:
+            obs = json.loads(payload, object_pairs_hook=_unique_fields)
+            if (not isinstance(obs, dict) or set(obs) != {"requirement", "test", "revision", "expected",
+                                                         "actual", "result"}
+                    or not all(_substantive(value) for value in obs.values())
+                    or obs["requirement"] != scope["source"]["reference"] or obs["expected"] != scope["expected"]
+                    or obs["result"] != ("fail" if failing else "pass")
+                    or (obs["actual"] == obs["expected"]) == failing
+                    or obs["test"] != test_id):
+                continue
+            revision = _observation_revision(feature, obs, entry)
+            # A rerun after a review fix doesn't undo what the pass checked.
+            if at and not failing and _snapshot(feature, revision) != _snapshot(feature, at):
+                passed = before
+                continue
+            test = _pinned_document(root, at, file) if at else _regular_text(root / file)
+            if not test.strip() or (revision and _pinned_document(root, revision, file) != test):
+                continue
+            # Restoring only the working copy must not hide a different staged module.
+            if revision and not at:
+                _local_git(root, "--literal-pathspecs", "diff", "--cached", "--quiet", revision, "--", file)
+            elif not revision:
+                _local_git(root, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", file)
+            if failing:
+                red = revision
+            elif red and red != revision:
+                if revision:
+                    _local_git(root, "merge-base", "--is-ancestor", red, revision)
+                passed = _snapshot(feature, revision) == _snapshot(feature, at)
+        except EVIDENCE_ERRORS:
+            continue
+    return red is not None, passed
+
+
+def _task_blocks(text: str) -> dict[str, str]:
+    """Each task's checkbox line with its indented lines, by task ID."""
+    blocks, current = {}, None
+    for line in text.splitlines():
+        match = TASK_RE.match(line)
+        if match:
+            current = match[2]
+            blocks[current] = line
+        elif current and line[:1].isspace() and line.strip():
+            blocks[current] += "\n" + line
+        else:
+            current = None
+    return blocks
+
+
+def _due_stage(data: dict, tasks: list[str], through: str) -> int:
+    stage = STAGES.index(through) + 1 if through else 0
+    if data.get("clarify") == "passed":
+        stage = max(stage, 1)
+    if data.get("plan") == "done":
+        stage = max(stage, 2)
+    if (data.get("tasks") == "done" or data.get("analyze") == "passed"
+            or data.get("approval") == "approved" or data.get("implement") != "pending"):
+        stage = max(stage, 3)
+    if any(TASK_RE.match(line)[1].lower() == "x" for line in tasks):
+        stage = max(stage, 4)
+    if data.get("implement") == "done":
+        stage = max(stage, 5)
+    if data.get("converge") == "converged":
+        stage = 6
+    return stage
+
+
+# convergence.py's assess result. Only an eligible full pass with complete coverage,
+# no repairs and every applicable check successful can back the final proof.
+PASS_RESULT_FIELDS = {"type", "reason", "checked", "omitted", "missing", "checks", "failed", "repairs",
+                      "next", "eligible"}
+
+
+def _eligible_pass(result) -> bool:
+    return (isinstance(result, dict) and set(result) == PASS_RESULT_FIELDS
+            and result["type"] == "full" and result["next"] == "eligible" and result["eligible"] is True
+            and isinstance(result["checked"], list) and bool(result["checked"])
+            and all(_substantive(key) for key in result["checked"])
+            and result["omitted"] == [] and result["missing"] == [] and result["failed"] == []
+            and isinstance(result["checks"], dict) and bool(result["checks"])
+            and all(outcome == "success" for outcome in result["checks"].values())
+            and result["repairs"] == {"action": "none"})
+
+
+def _convergence() -> types.ModuleType:
+    """convergence.py from this extension, so proof is recomputed rather than copied (no bytecode cache)."""
+    path = Path(__file__).with_name("convergence.py")
+    module = types.ModuleType("sdd_convergence")
+    module.__file__ = str(path)
+    exec(compile(path.read_bytes(), str(path), "exec"), module.__dict__)
+    return module
+
+
+def _digest(path: Path) -> str:
+    if path.is_symlink() or path.resolve() != path.absolute() or not path.is_file():
+        raise ValueError("unsafe pass input")
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+SPEC_KEYS = {"requirements": re.compile(r"\*\*(FR-\d+)\*\*"), "success": re.compile(r"\*\*(SC-\d+)\*\*")}
+
+
+def _pass_proof(feature: Path, request, ordinal: int, approval: str, code: str = "") -> bool:
+    """Recompute the pass from its assess request and bind it to this feature, approval and design, and to the
+    `code` it was recorded for: by default the code checked now."""
+    root = feature.parent.parent
+    try:
+        if not isinstance(request, dict) or type(request.get("ordinal")) is not int or request["ordinal"] != ordinal:
+            return False
+        if not _eligible_pass(_convergence().assess(request)):
+            return False
+        selection = request["selection"]
+        snapshot, sources = selection["snapshot"], selection["sources"]
+        files = {"spec": feature / "spec.md", "plan": feature / "plan.md", "tasks": feature / "tasks.md",
+                 "constitution": root / ".specify/memory/constitution.md"}
+        if (snapshot["feature"] != feature.name or snapshot["approval"] != approval
+                or any(snapshot["inputs"][key] != _digest(path) for key, path in files.items())):
+            return False
+        # The tested commit is in this history and its code (outside the feature's evidence) is the expected code.
+        head = snapshot["head"]
+        _local_git(root, "merge-base", "--is-ancestor", head, _history())
+        _local_git(root, "rev-parse", "--verify", "--quiet", snapshot["base"] + "^{commit}")
+        if (_local_git(root, "rev-parse", "--verify", "--quiet", head + "^{tree}").strip() != snapshot["tree"]
+                or _snapshot(feature, head) != (code or _snapshot(feature))):
+            return False
+        spec = _document(feature / "spec.md")
+        tasks = {TASK_RE.match(line)[2] for line in _document(feature / "tasks.md").splitlines()
+                 if TASK_RE.match(line)}
+        return (set(sources["tasks"]) == tasks
+                and all(set(pattern.findall(spec)) <= set(sources[key]) for key, pattern in SPEC_KEYS.items()))
+    except (KeyError, TypeError, AttributeError, IndexError):
+        return False
+
+
+def _final_proof(feature: Path, data: dict, body: str, approval: str) -> bool:
+    entries = _entries(body, "final-reassessment")
+    if (not entries or not approval or data.get("approval") != "approved"
+            or data.get("implement") != "done" or data.get("converge") not in ("in-progress", "converged")):
+        return False
+    try:
+        record = json.loads(entries[-1], object_pairs_hook=_unique_fields)
+        # The prospective check runs before the loop commits the new ordinal.
+        ordinal = int(data.get("converge_passes", "0")) + (data["converge"] == "in-progress")
+        # A finished pass stays valid for the code it checked: review fixes afterwards need no new pass.
+        code = record.get("snapshot") if data["converge"] == "converged" else _snapshot(feature)
+        return (isinstance(record, dict) and record.get("type") == "full"
+                and type(record.get("pass")) is int and record["pass"] == ordinal > 0
+                and record.get("approval") == approval and _substantive(record.get("changes"))
+                and bool(code) and record.get("snapshot") == code
+                and _pass_proof(feature, record.get("request"), ordinal, approval, code))
+    except EVIDENCE_ERRORS:
+        return False
+
+
+def _design_evidence(docs: dict, decision: dict, prior: dict, contracts: list[str] = ()) -> dict:
+    plan = docs["plan"]
+    valid = {key: _filled(value) for key, value in docs.items()}
+    valid["contract"] = bool(contracts) and all(_filled(text) for text in contracts)
+    if not prior:
+        valid["plan"] &= _plan_matches(plan, decision)
+    locations = {"visual decision": "spec", "acceptance scenarios": "spec", "compatibility": "contract",
+                 "integrity": "data model", "transition": "data model"}
+    excerpts = prior.get("excerpts", {})
+    for item in decision["due"]["plan"] + ["visual decision", "acceptance scenarios"]:
+        if item in ARTIFACTS or item == "contract":
+            continue
+        location = locations.get(item, "plan")
+        texts = contracts if location == "contract" else [docs.get(location, "")]
+        excerpt = excerpts.get(item) if isinstance(excerpts, dict) else None
+        # Older designs may supply an exact excerpt, but only for the document it came from.
+        valid[item] = bool(texts) and all(
+            _filled(_label(text, item)) or (
+                isinstance(excerpt, str) and _filled(excerpt) and excerpt in " ".join(text.split())
+            )
+            for text in texts
+        )
+    return valid
+
+
+def evidence(feature: Path, data: dict, body: str, through: str = "") -> dict:
+    """Report obligations for generation, but enforce only claimed or prospective stages."""
+    feature = feature.absolute()
+    docs = {key: _document(feature / name) for key, name in ARTIFACTS.items()}
+    try:
+        decision, scope, prior, approval = _approved_evidence(feature, data, body)
+    except EVIDENCE_ERRORS:
+        scope, prior, approval = {}, {}, ""
+        decision = _classify(feature, scope)
+        if data.get("approval") == "approved":
+            decision["problems"].append("Unverified approval history; reopen clarify=pending and downstream gates")
+    files = [name for key, name in ARTIFACTS.items() if docs[key]]
+    contracts = feature / "contracts"
+    contract_texts = []
+    if not contracts.is_symlink() and contracts.is_dir():
+        for path in sorted(contracts.glob("*.md")):
+            text = _document(path) if re.fullmatch(r"[\w.-]+\.md", path.name) else ""
+            contract_texts.append(text)
+            if _filled(text):
+                files.append("contracts/" + path.name)
+    tasks = [line for line in docs["tasks"].splitlines() if TASK_RE.match(line)]
+    first = tasks[0] if tasks else ""
+    # Old ticks are not claims about the new design while its gates are reopened.
+    stage = _due_stage(data, [] if decision.get("reopened") else tasks, through)
+
+    valid = _design_evidence(docs, decision, prior, contract_texts)
+    valid["scope"] = valid["current scope"] = not decision["problems"]
+    if stage == len(STAGES):
+        valid["current scope"] = valid["current scope"] and _final_proof(feature, data, body, approval)
+    valid["expected outcome"] = _substantive(scope.get("expected"))
+    source = scope.get("source")
+    valid["requirement link"] = bool(source) and "Unverified requirement source" not in decision["problems"]
+    # Unlike an empty label, a task may end in a colon that introduces its indented details.
+    texts = [TASK_LABELS_RE.sub("", line[TASK_RE.match(line).end():]) for line in tasks]
+    valid["tasks"] = bool(tasks) and all(_substantive(text.strip(" \t*-`:")) for text in texts)
+    if valid["requirement link"]:
+        anchor = source["reference"].split("#")[1]
+        test_ids = set(TEST_ID_RE.findall(first))
+        test_id = test_ids.pop() if len(test_ids) == 1 else ""
+        fixes = set(FIX_TASK_RE.findall(first))
+        later = {TASK_RE.match(line)[2] for line in tasks[1:]}
+        names_anchor = re.compile(rf"(?<!\w){re.escape(anchor)}(?!\w)", re.I)
+        # The linked task plans the fix for the same requirement and reruns the same complete test.
+        blocks = _task_blocks(docs["tasks"])
+        fix = blocks.get(next(iter(fixes)), "") if len(fixes) == 1 else ""
+        valid["reproducer and linked fix"] = bool(
+            test_id and re.search(r"\b(reproduce|reproducer|failing test)\b", first, re.I)
+            and names_anchor.search(first)
+            and any(_substantive(match.strip().rstrip(".").strip())
+                    for match in EXPECTED_FAILURE_RE.findall(first))
+            and len(fixes) == 1 and fixes <= later
+            and names_anchor.search(fix) and FIX_ACTION_RE.search(fix)
+            and any(test_id in TEST_ID_RE.findall(line[rerun.end():])
+                    for line in fix.splitlines() for rerun in RERUN_RE.finditer(line)))
+        # Approved repair obligations persist after a reset to repair=false, so check them whenever due.
+        if stage >= 4 and "failed reproduction" in decision["required"] and test_id:
+            valid["failed reproduction"], valid["passing regression"] = _observations(
+                feature, body, scope, test_id, _converged_head(data, body))
+
+    # Both stages check the existing completion items. Only the final check
+    # strengthens "current scope" to require proof from a full pass.
+    due = STAGES if stage >= STAGES.index("implementation") + 1 else STAGES[:stage]
+    decision["missing"] = [item for key in due for item in decision["due"].get(key, [])
+                           if not valid.get(item)]
+    decision["links"] = [f"specs/{feature.name}/{name}" for name in files]
+    return decision
 
 
 def decision_verdict(feature_dir: Path) -> str:
@@ -337,11 +1274,11 @@ def merge_problems(feature_dir: Path, data: dict[str, str]) -> list[str]:
             if data.get(key) != expected:
                 problems.append(f"gate `{key}` is `{data.get(key)}` (needs `{expected}`)")
         spec = feature_dir / "spec.md"
-        if spec.exists() and "[NEEDS CLARIFICATION" in spec.read_text(encoding="utf-8"):
+        if "[NEEDS CLARIFICATION" in _regular_text(spec):
             problems.append("spec.md still contains [NEEDS CLARIFICATION] markers")
         tasks = feature_dir / "tasks.md"
         if tasks.exists():
-            unchecked = re.findall(r"^\s*- \[ \] (T\d+)", tasks.read_text(encoding="utf-8"), re.MULTILINE)
+            unchecked = re.findall(r"^\s*- \[ \] (T\d+)", _regular_text(tasks), re.MULTILINE)
             if unchecked:
                 problems.append(f"tasks.md has {len(unchecked)} unchecked task(s): {', '.join(unchecked[:10])}")
         else:
@@ -361,7 +1298,7 @@ def task_progress(feature_dir: Path) -> dict:
     if not tasks.exists():
         return result
     section, sections = "", {}
-    for line in tasks.read_text(encoding="utf-8").splitlines():
+    for line in _regular_text(tasks).splitlines():
         heading = SECTION_RE.match(line)
         if heading:
             section = heading.group(1)
@@ -549,9 +1486,14 @@ def render_status(feature_dir: Path, data: dict[str, str], body: str = "") -> st
     ]
     for gate, state, note in rows:
         out.append(f"| {gate} | {ICONS.get(state or '', '•')} {state} | {note} |")
+    if kind == "sdd":
+        decision = evidence(feature_dir, data, body)
+        gaps = "missing: " + ", ".join(decision["missing"]) if decision["missing"] else "none due"
+        out.append(f"| **Evidence** | {decision['track']} — {decision['reason']}; {gaps} | |")
     open_q = _open_questions(feature_dir)
     if open_q:
-        out += ["", f"❓ **{open_q} open question(s)** in `{feature_dir.as_posix()}/questions.md` — "
+        directory = f"specs/{feature_dir.name}" if kind == "sdd" else feature_dir.as_posix()
+        out += ["", f"❓ **{open_q} open question(s)** in `{directory}/questions.md` — "
                 "answer them in a PR comment that starts with `@copilot`."]
     paused = paused_entry(data, body) if kind == "sdd" else ""
     if paused:
@@ -579,7 +1521,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     template = _template_path(args.kind)
     body = "\n# Gate ledger\n\n## History\n\n"
     if template.exists():
-        _, body = _read(template)
+        _, body = _read(template, trusted=True)
     data = dict(schema["defaults"])
     data[schema["name_key"]] = feature_dir.name
     issue = args.issue
@@ -633,7 +1575,38 @@ def cmd_set(args: argparse.Namespace) -> int:
 def cmd_log(args: argparse.Namespace) -> int:
     path = _ledger(args.feature_dir)
     data, body = _read(path)
-    entry = f"- {_today()} — {args.message.strip()}\n"
+    message = args.message.strip()
+    name, _, payload = message.partition(" ")
+    if kind_of(data) == "sdd" and name == "final-reassessment":
+        if data.get("approval") != "approved" or data.get("implement") != "done" or data.get("converge") != "in-progress":
+            raise SystemExit("error: final proof requires approved, completed implementation and an active pass")
+        feature = path.absolute().parent
+        try:
+            record = json.loads(payload, object_pairs_hook=_unique_fields)
+            if (not isinstance(record, dict) or set(record) != {"type", "changes", "request"}
+                    or record["type"] != "full" or not _substantive(record["changes"])):
+                raise ValueError("expected a full comparison, its changes and the pass's assess request")
+            grant = _approvals(feature, data)[-1]
+            ordinal = int(data.get("converge_passes", "0")) + 1
+            if not _pass_proof(feature, record["request"], ordinal, grant["revision"]):
+                raise ValueError("the assess request is not an eligible full pass of this feature, "
+                                 "approval, ordinal and checked code")
+            record.update(approval=grant["revision"], snapshot=_snapshot(feature))
+            record["pass"] = ordinal
+            message = name + " " + json.dumps(record, separators=(",", ":"))
+        except EVIDENCE_ERRORS as exc:
+            raise SystemExit(f"error: cannot record final proof: {exc}") from exc
+    if (kind_of(data) == "sdd" and name in ("reassessment", "reproduction", "regression")
+            and payload.startswith("{")):
+        try:
+            record = json.loads(payload, object_pairs_hook=_unique_fields)
+            if name == "reassessment" or record.get("revision") == "staged":
+                key = "snapshot" if name == "reassessment" else "revision"
+                record[key] = _snapshot(path.absolute().parent)
+                message = name + " " + json.dumps(record, separators=(",", ":"))
+        except EVIDENCE_ERRORS:
+            raise SystemExit("error: invalid evidence JSON or unstaged changes outside the feature")
+    entry = f"- {_today()} — {message}\n"
     if "## History" in body:
         trimmed = body.rstrip("\n")
         separator = "\n\n" if trimmed.endswith("## History") else "\n"
@@ -673,6 +1646,7 @@ def cmd_status(args: argparse.Namespace) -> int:
             progress = task_progress(feature_dir)
             payload["tasks_done"], payload["tasks_total"] = progress["done"], progress["total"]
             payload["paused"] = paused_entry(data, body)
+            payload["evidence"] = evidence(feature_dir, data, body)
         print(json.dumps(payload, indent=2))
     else:
         print(render_status(feature_dir, data, body))
@@ -703,7 +1677,7 @@ def cmd_converge_limit(args: argparse.Namespace) -> int:
         print("error: converge-limit requires an SDD ledger", file=sys.stderr)
         return 2
     key = "converge_gap_passes"
-    value = data.get(key, DEFAULTS[key])
+    value = data.get(key, _schema(data)["defaults"][key])
     if not value.isdecimal():
         print(f"error: {key}={value!r} must be a non-negative integer", file=sys.stderr)
         return 2
@@ -761,10 +1735,18 @@ def cmd_check(args: argparse.Namespace) -> int:
     if not path.exists():
         print(f"FAIL {feature_dir.as_posix()}: missing {LEDGER}")
         return 1
-    data, _ = _read(path)
+    data, body = _read(path)
     problems = [f"invalid value {e}" for e in _validate(data)]
-    if kind_of(data) == "sdd" and not (feature_dir / "spec.md").exists():
-        problems.append("spec.md is missing")
+    if kind_of(data) == "sdd":
+        spec = feature_dir / "spec.md"
+        if not spec.exists():
+            problems.append("spec.md is missing")
+        elif not _regular_text(spec):
+            problems.append("spec.md must be a readable, nonempty regular file without symlinks")
+        result = evidence(feature_dir, data, body, "completion" if args.require == "merge" else args.through)
+        problems.extend(f"missing evidence: {item}" for item in result["missing"])
+        if "scope" in result["missing"] or result.get("reopen"):
+            problems.extend(result["problems"])
     if args.require == "merge":
         problems += merge_problems(feature_dir, data)
     if problems:
@@ -796,7 +1778,9 @@ def main(argv: list[str] | None = None) -> int:
     add("log", cmd_log).add_argument("message")
     add("phase", cmd_phase)
     add("status", cmd_status).add_argument("--format", choices=["markdown", "json"], default="markdown")
-    add("check", cmd_check).add_argument("--require", choices=["any", "merge"], default="any")
+    check = add("check", cmd_check)
+    check.add_argument("--require", choices=["any", "merge"], default="any")
+    check.add_argument("--through", choices=STAGES, default="")
     add("progress", cmd_progress).add_argument("--format", choices=["text", "json"], default="text")
     add("converge-limit", cmd_converge_limit)
     budget = sub.add_parser("budget")

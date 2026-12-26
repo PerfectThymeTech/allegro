@@ -13,8 +13,9 @@ management build stage passed Docker Scout 1.27.0 with no detected vulnerabiliti
 were suppressed.
 
 Both Dockerfiles resolve Python 3.15.2 on Alpine 3.24 and uv 0.13.10 from official digest-pinned
-images. Management also uses digest-pinned Node 24.22.3 during build. Digests were resolved from
-official registries on 2026-11-30. Python dependencies use independent locks and the approved
+images. Management also uses digest-pinned Node 24.22.3 and Bun 1.4.4 during build; without that Bun,
+Reflex downloads its own and one failed request stops the build. Digests were resolved from
+official registries on 2026-11-30 (Bun on 2026-12-25). Python dependencies use independent locks and the approved
 Python feed; frontend packages use the approved npm feed with normal certificate validation.
 
 Initial Bookworm candidates were rejected after editor image diagnostics reported nine high
