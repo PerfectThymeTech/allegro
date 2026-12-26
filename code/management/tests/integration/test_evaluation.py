@@ -197,6 +197,39 @@ def test_an_invalid_stored_document_is_unavailable(document, changes):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize(
+    ("kind", "content", "long_field"),
+    [("caller", CALLER, "instructions"), ("dataset", DATASET, "cases"), ("judge", JUDGE, "rubric")],
+)
+@pytest.mark.parametrize("fault", ["id", "unknown", "nested", "long", "missing"])
+def test_a_damaged_item_is_never_shown(kind, content, long_field, fault):
+    other = "judge" if kind == "dataset" else "dataset"
+
+    async def scenario():
+        control = ControlDouble()
+        store = EvaluationStore(control, AuditDouble())
+        item, version = documents(kind, content)
+        await store.commit(item, version, None)
+        assert await store.items(kind) == [item]
+        stored = control.documents[item.id]
+        if fault == "id":
+            stored["id"] = ITEM_IDS[other]
+        elif fault == "unknown":
+            stored["summary"]["changedBy"] = PRIVATE
+        elif fault == "nested":
+            stored["summary"]["name"] = {"changedBy": PRIVATE}
+        elif fault == "long":
+            stored["summary"][long_field] = content[long_field]
+        else:
+            del stored["summary"]["name"]
+        for read in (lambda: store.items(kind), lambda: store.item(item.id)):
+            with pytest.raises(EvaluationRefused, match="^unavailable$") as caught:
+                await read()
+            assert PRIVATE not in repr(caught.value) and caught.value.__cause__ is None
+
+    asyncio.run(scenario())
+
+
 EDITOR = Actor(key="made-up-editor-id", name="Made-up Editor", editor=True, tester=False)
 TESTER = Actor(key="made-up-tester-id", name="Made-up Tester", editor=False, tester=True)
 NOBODY = Actor(key="made-up-user-id", name="Made-up User", editor=False, tester=False)

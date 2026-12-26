@@ -67,6 +67,17 @@ HANDOVER_JUDGE: dict[str, Any] = {
     "gateThreshold": 95,
     "unsureToPeople": False,
 }
+TOOL_USE_JUDGE: dict[str, Any] = {
+    "type": "tool_use",
+    "name": "Tool use",
+    "scale": "pass_fail",
+    "reads": ["trace", "case"],
+    "appliesTo": "datasets",
+    "channels": "text",
+    "gate": False,
+    "gateThreshold": 95,
+    "unsureToPeople": False,
+}
 
 
 PRIVATE = "synthetic-private-storage-details"

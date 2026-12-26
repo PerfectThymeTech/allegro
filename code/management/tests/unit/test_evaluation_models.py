@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from management_app.models.evaluation import EvaluationRefused, parse, summary
-from tests.evaluation_double import CALLER, DATASET, HANDOVER_JUDGE, JUDGE
+from tests.evaluation_double import CALLER, DATASET, HANDOVER_JUDGE, JUDGE, TOOL_USE_JUDGE
 
 
 def changed(document, path, value):
@@ -25,7 +25,13 @@ def refusal(kind, document):
 
 @pytest.mark.parametrize(
     ("kind", "document"),
-    [("caller", CALLER), ("dataset", DATASET), ("judge", JUDGE), ("judge", HANDOVER_JUDGE)],
+    [
+        ("caller", CALLER),
+        ("dataset", DATASET),
+        ("judge", JUDGE),
+        ("judge", HANDOVER_JUDGE),
+        ("judge", TOOL_USE_JUDGE),
+    ],
 )
 def test_each_kind_keeps_its_fields_and_lists_leave_out_long_text(kind, document):
     content = parse(kind, document)
@@ -69,6 +75,7 @@ def test_a_value_beyond_its_limit_is_refused(kind, document, path, allowed, refu
 def test_a_refusal_never_repeats_what_was_sent():
     private = "synthetic-private-text"
     assert refusal("judge", HANDOVER_JUDGE | {"rubric": private}) == (("", "unknown"),)
+    assert refusal("judge", TOOL_USE_JUDGE | {"model": private}) == (("", "unknown"),)
     assert refusal("judge", JUDGE | {"type": private}) == (("type", "not_allowed"),)
     assert refusal("judge", {"name": private}) == (("type", "missing"),)
     assert refusal("caller", changed(CALLER, ("limits", private), 1)) == (("limits", "unknown"),)

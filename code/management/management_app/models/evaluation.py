@@ -23,7 +23,7 @@ KINDS: tuple[Kind, ...] = get_args(Kind)
 ITEM_LIMITS: dict[Kind, int] = {"caller": 200, "dataset": 100, "judge": 50}
 VERSION_BYTES = 1_000_000
 ITEM_ID = r"^(caller|dataset|judge)-[0-9a-f]{32}$"
-# Left out of lists, because only one opened version needs them.
+# Left out of lists, because only one opened version needs them. The `*Summary` models lack them.
 LONG_FIELDS = {"instructions", "rubric", "cases"}
 
 RefusalCode = Literal[
@@ -84,11 +84,10 @@ class CallLimits(ConfigurationModel):
     turns: int = Field(ge=1, le=50)
 
 
-class Caller(ConfigurationModel):
+class CallerSummary(ConfigurationModel):
     name: Name
     summary: Short
     channel: Channel
-    instructions: Annotated[str, _long_text(4096)]
     persona: Persona
     limits: CallLimits
     success_criteria: list[Short] = Field(alias="successCriteria", min_length=1, max_length=10)
@@ -97,6 +96,10 @@ class Caller(ConfigurationModel):
         Field(min_length=1, max_length=ITEM_LIMITS["judge"]),
         AfterValidator(_distinct),
     ]
+
+
+class Caller(CallerSummary):
+    instructions: Annotated[str, _long_text(4096)]
 
 
 class Case(ConfigurationModel):
@@ -108,11 +111,14 @@ class Case(ConfigurationModel):
     expected_agent: Name | None = Field(default=None, alias="expectedAgent")
 
 
-class Dataset(ConfigurationModel):
+class DatasetSummary(ConfigurationModel):
     name: Name
     source: Literal["synthetic", "simulated_callers", "chats"]
     intended_use: Literal["quality_gate", "judges", "exploratory"] = Field(alias="intendedUse")
     made_up: Literal[True] = Field(alias="madeUp")
+
+
+class Dataset(DatasetSummary):
     cases: list[Case] = Field(max_length=200)
 
 
@@ -129,10 +135,13 @@ class _Judge(ConfigurationModel):
     unsure_to_people: bool = Field(alias="unsureToPeople")
 
 
-class ModelJudge(_Judge):
+class ModelJudgeSummary(_Judge):
     type: Literal["model"]
-    rubric: Annotated[str, _long_text(8192)]
     model: Name
+
+
+class ModelJudge(ModelJudgeSummary):
+    rubric: Annotated[str, _long_text(8192)]
 
 
 class HandoverJudge(_Judge):
@@ -150,6 +159,13 @@ _FORMATS: dict[Kind, TypeAdapter[Any]] = {
     "caller": TypeAdapter(Caller),
     "dataset": TypeAdapter(Dataset),
     "judge": TypeAdapter(Judge),
+}
+_SUMMARIES: dict[Kind, TypeAdapter[Any]] = {
+    "caller": TypeAdapter(CallerSummary),
+    "dataset": TypeAdapter(DatasetSummary),
+    "judge": TypeAdapter(
+        Annotated[ModelJudgeSummary | HandoverJudge | ToolUseJudge, Field(discriminator="type")]
+    ),
 }
 _CODES = {
     "missing": "missing",
@@ -188,12 +204,16 @@ def parse(kind: Kind, content: object) -> Content:
     raise EvaluationRefused("invalid", problems)
 
 
-def dump(content: Content) -> dict[str, Any]:
+def dump(content: ConfigurationModel) -> dict[str, Any]:
     return content.model_dump(mode="json", by_alias=True)
 
 
 def summary(content: Content) -> dict[str, Any]:
     return {key: value for key, value in dump(content).items() if key not in LONG_FIELDS}
+
+
+def parse_summary(kind: Kind, value: object) -> dict[str, Any]:
+    return dump(_SUMMARIES[kind].validate_python(value))
 
 
 def case_count(content: Content) -> int:

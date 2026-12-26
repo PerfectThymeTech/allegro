@@ -9,10 +9,17 @@ from collections import Counter
 from collections.abc import AsyncIterable, Awaitable, Callable, Sequence
 from contextlib import suppress
 from datetime import UTC
-from typing import Annotated, Any, Final, Literal, Protocol
+from typing import Annotated, Any, Final, Literal, Protocol, Self
 
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
-from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints, TypeAdapter
+from pydantic import (
+    AwareDatetime,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    TypeAdapter,
+    model_validator,
+)
 from pydantic.alias_generators import to_camel
 
 from management_app.adapters.audit_repository import AuditContainer
@@ -31,6 +38,7 @@ from management_app.models.evaluation import (
     EvaluationRefused,
     Kind,
     parse,
+    parse_summary,
 )
 from management_app.services.configuration_validation import encoded
 
@@ -64,6 +72,15 @@ class Item(_Stored):
     changed_by_name: UserName = Field(repr=False)
     cases: int = Field(ge=0)
     summary: dict[str, Any] = Field(repr=False)
+
+    @model_validator(mode="after")
+    def check_stored(self) -> Self:
+        """Lists and single reads both build an `Item`, so neither can show a damaged one."""
+        if not self.id.startswith(f"{self.kind}-"):
+            raise ValueError("invalid_item_kind")
+        if parse_summary(self.kind, self.summary) != self.summary:
+            raise ValueError("invalid_item_summary")
+        return self
 
 
 class VersionInfo(_Stored):
@@ -163,8 +180,6 @@ class EvaluationStore:
             item, etag = _parse(Item, document), document["_etag"]
             if item.id != item_id or not isinstance(etag, str) or not etag:
                 raise ValueError("invalid_item")
-            if not item_id.startswith(f"{item.kind}-"):
-                raise ValueError("invalid_item_kind")
             return item, etag
 
         return await self._guarded(read)

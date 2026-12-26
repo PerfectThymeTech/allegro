@@ -202,6 +202,10 @@ class Settings(BaseSettings):
             raise StartupError("settings_invalid")
         return V2
 
+    def _check_evaluation_storage(self) -> None:
+        if self.evaluation_storage not in {None, "enabled"}:
+            raise StartupError("settings_invalid")
+
     def _display(self) -> Display:
         return Display(
             code=self.environment_code or "",
@@ -244,8 +248,7 @@ class Settings(BaseSettings):
                 r"[a-z0-9]{3,24}", account
             ):
                 raise StartupError("settings_invalid")
-        if self.evaluation_storage not in {None, "enabled"}:
-            raise StartupError("settings_invalid")
+        self._check_evaluation_storage()
         selected = registry if registry is not None else self.release_registry()
         return LiveSettings(
             azure_client_id=client,
@@ -287,6 +290,7 @@ class Settings(BaseSettings):
         if self.mode == "live":
             self.live()
         else:
+            self._check_evaluation_storage()
             self.release_registry()
 
     def composition_fingerprint(self, manifest: Mapping[str, Any]) -> str:

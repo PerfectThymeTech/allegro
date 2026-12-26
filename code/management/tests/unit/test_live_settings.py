@@ -126,7 +126,12 @@ def test_evaluation_storage_accepts_only_enabled(monkeypatch, value):
     values = complete() | {"CALLER_EVALUATION_STORAGE": value}
     settings = load(monkeypatch, values)
     assert SENTINEL not in repr(settings)
-    for start in (settings.validate_startup, lambda: fingerprint_of(values)):
+    local = load(monkeypatch, {"CALLER_MODE": "local", "CALLER_EVALUATION_STORAGE": value})
+    for start in (
+        settings.validate_startup,
+        local.validate_startup,
+        lambda: fingerprint_of(values),
+    ):
         with pytest.raises(StartupError, match="^settings_invalid$"):
             start()
 
