@@ -20,6 +20,9 @@ from management_app.models.capabilities import (
     ToolDefinition,
 )
 
+# Unicode characters, on the release card and on the server.
+NOTE_LIMIT: Final = 1000
+
 
 def _absent(value: object) -> bool:
     return value is None
@@ -206,6 +209,10 @@ class PublicationRecord(ConfigurationModel):
     published_by: Identifier = Field(alias="publishedBy")
     published_by_name: str = Field(alias="publishedByName", max_length=256)
     agent_stamps: dict[Identifier, AgentStamp] = Field(alias="agentStamps", max_length=200)
+    # Absent when there is none, because earlier releases refuse a record that has it.
+    release_note: Annotated[str, Field(min_length=1, max_length=NOTE_LIMIT)] | None = Field(
+        default=None, alias="releaseNote", exclude_if=_absent
+    )
 
 
 class ConfigurationRevision(ConfigurationGraph):

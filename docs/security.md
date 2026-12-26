@@ -533,6 +533,13 @@ value. Every change still derives the draft from the caller's own session, so a
 colleague's draft ID gives no way to change it. After reading the store, the
 server checks the session and the draft's expiry again before it answers.
 
+A release note is content. It is checked for secrets and stored only in the
+published revision, which only editors can read. It never enters drafts,
+receipts, audit records, logs, the runtime projection or a tester's answer, and
+a refusal names the rule but never repeats the text. Revisions don't change, so
+a note stays as long as its revision. If a secret gets past the check, replace
+the secret where it is used; publishing again doesn't remove it from history.
+
 Treat working copies, differences and overlap keys as sensitive. Retain the
 draft only until publication, discard, reversion of the last change or its
 absolute deadline. Activity never renews it. The fixture clock and lifetimes

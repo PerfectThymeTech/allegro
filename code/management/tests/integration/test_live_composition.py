@@ -226,6 +226,11 @@ async def ordinary_publication_cycle(settings, registry, store, sink):
             saved = await client.put(path, headers={"If-Match": edited.headers["etag"]}, json=graph)
             assert saved.status_code == 200 and saved.json()["revisionNumber"] == number + 2
             assert saved.json()["agents"] == edited.json()["agents"]
+            noted = graph | {"releaseNote": "Synthetic note"}
+            condition = {"If-Match": saved.headers["etag"]}
+            assert (await client.put(path, headers=condition, json=noted)).status_code == 422
+            for revision in store.items.values():
+                assert "releaseNote" not in revision.get("publication", {})
 
         audit = AuditService(
             repository=CosmosAuditRepository(

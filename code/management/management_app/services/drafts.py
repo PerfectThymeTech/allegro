@@ -187,7 +187,9 @@ class DraftService:
     async def publish(
         self, scope: DraftScope, command: Document, *, if_match: str, confirmed: bool
     ) -> tuple[Document, bool]:
-        if command.keys() != COMMON or not all(isinstance(v, str) for v in command.values()):
+        if command.keys() - {"note"} != COMMON or not all(
+            isinstance(v, str) for v in command.values()
+        ):
             raise ValueError("invalid_command")
         view = await self.repository.load(scope)
         self.repository.check_version(view, command["version"], reviewed=True)
@@ -205,6 +207,7 @@ class DraftService:
             replace(view, version=command["version"]),
             command["operation"],
             recheck=self.access.recheck,
+            note=command.get("note", ""),
         )
         pending = not await self._deliver(scope, command["operation"])
         self.access.recheck(scope)

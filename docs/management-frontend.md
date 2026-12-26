@@ -120,6 +120,8 @@ Releases uses two read-only endpoints that only the v2 shell mounts. `GET /v2/re
 `GET /v2/revisions/{id}/changes` compares a revision with the previous one, or with `against`. If the
 previous revision is missing, it answers 503 instead of comparing with an older one.
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
+The first line of a release note is the row's title. Only `changes` returns the whole note, as
+`revision.note`.
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
 Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which

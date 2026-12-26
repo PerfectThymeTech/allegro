@@ -25,7 +25,11 @@ KINDS: Final = {
     "mcpConnections": ("Connection", "A connection", "The list of connections"),
 }
 WHOLE: Final = "The configuration"
-OTHERS: Final = {"conversationSettings": "The channel settings", "layout": "The canvas layout"}
+OTHERS: Final = {
+    "conversationSettings": "The channel settings",
+    "layout": "The canvas layout",
+    "releaseNote": "The release note",
+}
 IDENTIFIERS: Final = {section: identifier for _kind, section, identifier in SECTIONS}
 FIELDS: Final = {
     "allowedContextFields": "shared information",
