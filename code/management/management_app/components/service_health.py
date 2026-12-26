@@ -22,7 +22,41 @@ _LOOKS: Final[dict[str, tuple[IconName, TileTone, ChipVariant]]] = {
 _IDLE: Final[tuple[IconName, TileTone, ChipVariant]] = ("i-warn", "warn", "warn")
 
 
-def _row(row: Any) -> rx.Component:
+def _details(index: Any) -> rx.Component:
+    """The Status page's facts for one service, on a line of their own below its row."""
+    cards = cast(Any, StatusState.cards)
+    return cast(
+        rx.Component,
+        rx.cond(
+            cards.length() > index,
+            rx.el.dl(
+                rx.foreach(
+                    cards[index]["fields"].to(list[dict[str, str]]),
+                    lambda field: rx.fragment(
+                        rx.el.dt(field["label"], color=var("fg-muted")),
+                        rx.el.dd(
+                            field["value"],
+                            rx.cond(
+                                field["instant"] != "",
+                                time_display(field["instant"], mode="stamp"),
+                            ),
+                            margin="0",
+                            overflow_wrap="anywhere",
+                        ),
+                    ),
+                ),
+                grid_column="2 / -1",
+                display="grid",
+                grid_template_columns="max-content minmax(0, 1fr)",
+                gap=f"{var('sp-4')} {var('sp-12')}",
+                margin="0",
+                font_size=var("fs-12"),
+            ),
+        ),
+    )
+
+
+def _row(row: Any, details: rx.Component | None = None) -> rx.Component:
     def look(symbol: IconName, tone: TileTone, variant: ChipVariant) -> rx.Component:
         return list_row(
             symbol,
@@ -33,25 +67,28 @@ def _row(row: Any) -> rx.Component:
                 row["detail"],
             ),
             tone=tone,
-            right=rx.flex(
-                rx.el.span(
-                    row["prefix"],
-                    rx.cond(
-                        row["instant"] != "",
-                        rx.fragment(" ", time_display(row["instant"], mode="recent")),
+            right=rx.fragment(
+                rx.flex(
+                    rx.el.span(
+                        row["prefix"],
+                        rx.cond(
+                            row["instant"] != "",
+                            rx.fragment(" ", time_display(row["instant"], mode="recent")),
+                        ),
+                        color=var("fg-subtle"),
+                        font_size=var("fs-12"),
                     ),
-                    color=var("fg-subtle"),
-                    font_size=var("fs-12"),
+                    chip(row["state"], variant=variant, size="sm"),
+                    align="center",
+                    gap=var("sp-8"),
+                    style={
+                        "@media (max-width: 560px)": {
+                            "flex_direction": "column",
+                            "align_items": "end",
+                        }
+                    },
                 ),
-                chip(row["state"], variant=variant, size="sm"),
-                align="center",
-                gap=var("sp-8"),
-                style={
-                    "@media (max-width: 560px)": {
-                        "flex_direction": "column",
-                        "align_items": "end",
-                    }
-                },
+                details,
             ),
         )
 
@@ -65,8 +102,11 @@ def _row(row: Any) -> rx.Component:
     )
 
 
-def service_health() -> rx.Component:
-    """Load it with `StatusState.load`; it never refreshes by itself."""
+def service_health(*, details: bool = False) -> rx.Component:
+    """Load it with `StatusState.load`; it never refreshes by itself.
+
+    With `details`, each row also lists the facts of the Status page.
+    """
     health = cast(rx.Var[list[dict[str, str]]], StatusState.health)
     checked_at = cast(rx.Var[str], StatusState.checked_at)
     loading = cast(rx.Var[bool], StatusState.loading)
@@ -91,7 +131,14 @@ def service_health() -> rx.Component:
                 on_retry=[rx.set_focus(_RESULT), StatusState.refresh],
                 content=rx.cond(
                     checked_at != "",
-                    row_group("Services", rx.foreach(health, _row), variant="divided"),
+                    row_group(
+                        "Services",
+                        rx.foreach(
+                            health,
+                            lambda row, index: _row(row, _details(index) if details else None),
+                        ),
+                        variant="divided",
+                    ),
                 ),
                 card_sized=True,
             ),

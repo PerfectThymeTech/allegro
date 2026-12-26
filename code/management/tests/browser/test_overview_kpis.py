@@ -88,8 +88,8 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         fixture_call(host, "/_test/fault", path="overview-kpis")
 
         # The choice survives another page.
-        page.get_by_role("link", name="Status", exact=True).press("Enter")
-        expect(page.get_by_role("heading", name="Status", exact=True, level=1)).to_be_visible()
+        page.get_by_role("link", name="Releases", exact=True).press("Enter")
+        expect(page.get_by_role("heading", name="Releases", exact=True, level=1)).to_be_visible()
         page.get_by_role("link", name=re.compile("^Overview")).press("Enter")
         expect(hour).to_contain_text("vs. previous hour")
 

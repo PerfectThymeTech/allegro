@@ -114,7 +114,15 @@ def test_candidate_callback_and_page_views_use_only_selected_pages(security, sig
                 response = complete(client, path, returnTo="/status")
                 assert response.status_code == 303
                 assert response.headers["Location"] == (path if path in V2.routes.values() else "/")
-            for page in [*V2.routes, "dashboard", "communities", "settings", "unknown", "login"]:
+            for page in [
+                *V2.routes,
+                "dashboard",
+                "communities",
+                "status",
+                "settings",
+                "unknown",
+                "login",
+            ]:
                 assert client.get("/auth/session", params={"page": page}).status_code == 200
         views = [event for event in telemetry.events if event["event"] == "ui.page_view"]
         assert [(event["page"], event["outcome"]) for event in views] == [
@@ -124,7 +132,6 @@ def test_candidate_callback_and_page_views_use_only_selected_pages(security, sig
             ("channels", "role_required"),
             ("test", "role_required"),
             ("releases", "role_required"),
-            ("status", "shown"),
         ]
     finally:
         telemetry.close()
@@ -168,10 +175,10 @@ def test_any_role_mix_signs_in_and_the_session_reports_its_profile(
     [
         (
             ["Configuration.Manager", TESTER],
-            ["overview", "studio", "channels", "test", "releases", "status"],
+            ["overview", "studio", "channels", "test", "releases"],
         ),
-        (["Configuration.Manager"], ["overview", "studio", "channels", "releases", "status"]),
-        ([TESTER], ["overview", "status"]),
+        (["Configuration.Manager"], ["overview", "studio", "channels", "releases"]),
+        ([TESTER], ["overview"]),
         ([], []),
     ],
 )
