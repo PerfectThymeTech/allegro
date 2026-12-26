@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 1
-converge_gap_passes: 1
+converge_passes: 2
+converge_gap_passes: 2
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -69,3 +69,5 @@ on the human's behalf.
 - 2026-12-26 — implementation complete after the pass 1 repair
 - 2026-12-26 — paused in converge after pass 1: session time budget. Pass 2 (final, full) isn't recorded and must run again in full. Seen on afa277d: packaged image 6, unit and contract 2831, composition 73, browser 72 and theme and shell 102 passed; ci.py check had not finished, CodeQL timed out, Foundation CI run 51914279683 was in progress. main had not moved; #360 was not in it
 - 2026-12-26 — resumed: converge pass 2 (final, full)
+- 2026-12-26 — converge pass 2 (full, final) on b0a31ab with main 38435e83: issue, approved design and full diff compared, scope unchanged; all 44 keys compared, no gap found in the code; ci.py check 1941 passed and 9 skipped, unit and contract 2831, composition 73, packaged image 6, browser 173 passed and 1 failed: test_candidate_denied_destination_and_overview timed out after 30 s on the signed-out redirect from /settings to /channels, before any line T002 changed; next=investigate, so the pass doesn't count as clean
+- 2026-12-26 — investigated the pass 2 timeout: 13 of 13 repeats of that test passed on the same code, 10 of them under load; the failure happened while three browser suites, the unit suite and an image build shared 4 cores. Cause not proven; a comparison run on main stopped at workspace setup and shows nothing. Pass 3 repeats every check in full with the browser files one after another
