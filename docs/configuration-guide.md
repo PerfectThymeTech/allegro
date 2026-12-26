@@ -334,7 +334,10 @@ Routing link. An agent or a connection starts at the selected community and a ha
 selected agent; an entry that can't be used now says why. A bar below the canvas lists the problems
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
 **Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
-in the draft only. All rules above apply unchanged. See
+in the draft only. All rules above apply unchanged. **Test agent** opens the
+[Test Lab](management-frontend.md#console-v2-candidate), which tests the published configuration, not
+the draft. The browser first warns about unsaved changes. Without the tester role the button is
+unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
 ## Settings Page

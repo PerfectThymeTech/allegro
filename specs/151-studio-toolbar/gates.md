@@ -67,3 +67,6 @@ on the human's behalf.
 - 2026-12-26 — T002 known limit: publishing also refuses a missing or foreign entry agent on a disabled community, which the approved spec (enabled communities) and graph_view.invalid don't name; the editor refuses the changes that would create it
 - 2026-12-26 — merged main (#321, #339) without conflicts; on the merged code ci.py test and ci.py check pass and CodeQL reports no alerts for T002
 - 2026-12-26 — paused after T002: Phase 2 done, one phase per session; next T003
+- 2026-12-26 — resumed: T003 (automatic continuation 2); scope reassessed: issue #151, the design at 59ac40b8 and the approval are unchanged and the diff holds only T001 and T002; merged main (#335) without conflicts, as the approval asks before T004
+- 2026-12-26 — implement session: T003–T005 (Phase 3: US3 — test and notice from anywhere)
+- 2026-12-26 — T003: tests failed first (no test_agent); then 53 unit and 13 Studio browser tests pass and ci.py quick passes. In Chromium a dirty draft raises beforeunload, Cancel stays, and the unsaved changes survive a visit to the Test Lab. Full ci.py test runs on the finished phase.

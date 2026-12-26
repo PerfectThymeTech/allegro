@@ -295,3 +295,25 @@ def test_a_fix_after_the_editor_role_ended_changes_nothing(editor, graph_v2, mon
     with pytest.raises(HTTPException):
         StudioWarningState.fix.fn(state, fix, ["community-beta"])
     assert state._draft.graph == before
+
+
+def test_test_agent_opens_the_lab_and_says_which_role_is_missing():
+    """The page's leave guard warns only when the browser unloads the page, so the link reloads."""
+    allowed, missing = studio_menu.test_agent().children
+    assert (str(allowed.when), str(allowed.page)) == ('"has_page"', '"test"')
+    assert (str(missing.when), str(missing.page)) == ('"role_required"', '"test"')
+    (link,) = allowed.children[0].children
+    assert (str(link.to), str(link.reload_document)) == ('"/test"', "true")
+    button, reason = missing.children
+    rendered = str(button.render())
+    assert '"aria-disabled":true' in rendered and "onClick" not in rendered
+    assert "href" not in rendered and '"aria-describedby":"studio-test-reason"' in rendered
+    assert str(reason.id) == "studio-test-reason" and "tester role" in str(reason.render())
+
+
+def test_the_studio_page_places_test_agent_beside_its_leave_guard():
+    from management_app.pages.studio import studio_content
+
+    page = str(studio_content().render())
+    assert page.index("CallerConfigurationLeaveGuard") < page.index("Test agent")
+    assert page.index("studio-add") < page.index("Test agent") < page.index("Reload configuration")

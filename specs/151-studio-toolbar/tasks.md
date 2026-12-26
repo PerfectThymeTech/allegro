@@ -25,7 +25,7 @@ Independent test: load every kind of problem, use each action, and see the bar d
 
 Independent test: check Test agent with and without the tester role, then read the navigation entry on another page.
 
-- [ ] T003 [US3] Add Test agent to `code/management/management_app/components/studio_menu.py` and place it in `code/management/management_app/pages/studio.py` (FR-004). First extend `code/management/tests/unit/test_studio_toolbar.py` for both roles, and check that the button leaves the page through today's warning about unsaved changes. Describe it in `docs/configuration-guide.md`.
+- [X] T003 [US3] Add Test agent to `code/management/management_app/components/studio_menu.py` and place it in `code/management/management_app/pages/studio.py` (FR-004). First extend `code/management/tests/unit/test_studio_toolbar.py` for both roles, and check that the button leaves the page through today's warning about unsaved changes. Describe it in `docs/configuration-guide.md`.
   Check: `ci.py quick` and `ci.py test` pass.
 - [ ] T004 [US3] Add the count and its state to `code/management/management_app/components/studio_warnings.py` and show it on the Agent Studio link in `code/management/management_app/components/frame.py`, v2 only (FR-008, FR-011). First extend `code/management/tests/unit/test_studio_toolbar.py`: a community with several problems counts once, unsaved changes win over the last read, a failed read or a user without the editor role gives no number and triggers no error, and today's console has no count. Describe it in `docs/management-frontend.md`.
   Check: `ci.py quick` and `ci.py test` pass.

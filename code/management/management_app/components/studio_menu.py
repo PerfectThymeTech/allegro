@@ -1,4 +1,4 @@
-"""The Add menu of the v2 Agent Studio with one dialog per kind of item.
+"""The Add menu of the v2 Agent Studio with one dialog per kind of item, and Test agent.
 
 Every dialog calls the editor action that the forms of the legacy page call, so the rules, their
 messages and the server-side role check are the same. The dialog closes only when the action
@@ -11,6 +11,7 @@ import reflex as rx
 from reflex.event import EventHandler
 from reflex.vars.object import ObjectVar
 
+from management_app.components.frame import gate
 from management_app.models.configuration import ConfigurationGraph
 from management_app.pages.tools import INPUT
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
@@ -25,6 +26,9 @@ MENU_CSS = f"""
   background: {var("hover")}; }}
 .studio-add-reason {{ font-size: {var("fs-12")}; line-height: 1.35; white-space: normal; }}
 .studio-dialog-field {{ display: grid; gap: 6px; }}
+.studio-test-unavailable[aria-disabled="true"] {{ color: {var("fg-muted")};
+  cursor: not-allowed; }}
+.studio-test-reason {{ font-size: {var("fs-12")}; color: {var("fg-muted")}; }}
 """
 LABELS: Final = {
     "community": "Community",
@@ -175,6 +179,41 @@ def add_menu() -> rx.Component:
             rx.dropdown_menu.content(
                 rx.foreach(StudioMenuState.add_entries, _entry),
                 align="end",
+            ),
+        ),
+    )
+
+
+def test_agent() -> rx.Component:
+    """Open the Test Lab with a full page load, so that the browser warns about unsaved changes."""
+    label = (rx.icon("play", size=16), "Test agent")
+    return cast(
+        rx.Component,
+        rx.fragment(
+            gate(
+                "has_page",
+                rx.button(
+                    rx.el.a(*label, href="/test", reload_document=True),
+                    as_child=True,
+                    variant="outline",
+                ),
+                page="test",
+            ),
+            gate(
+                "role_required",
+                rx.button(
+                    *label,
+                    variant="outline",
+                    aria_disabled=True,
+                    aria_describedby="studio-test-reason",
+                    class_name="studio-test-unavailable",
+                ),
+                rx.el.span(
+                    "Needs the tester role.",
+                    id="studio-test-reason",
+                    class_name="studio-test-reason",
+                ),
+                page="test",
             ),
         ),
     )

@@ -274,3 +274,23 @@ def test_phone_drawer_keeps_keyboard_focus_out_of_the_covered_canvas_and_outline
     expect(panel).to_be_hidden()
     expect(opener).to_be_focused()
     keyboard_reach(studio, opener)
+
+
+def test_test_agent_warns_before_it_leaves_unsaved_changes(browser: Browser, studio_host):
+    context, page = signed_in(
+        browser, studio_host, user=EDITOR, roles="editor+tester", target="/studio"
+    )
+    try:
+        draw_link(page, "c-default-routing", "c-community-beta")
+        expect(status(page)).to_have_text("Unsaved")
+        link = page.get_by_role("link", name="Test agent", exact=True)
+        with page.expect_event("dialog") as warning:
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            link.click(no_wait_after=True)
+        assert warning.value.type == "beforeunload"
+        expect(link).to_be_visible()
+        page.once("dialog", lambda dialog: dialog.accept())
+        link.click(no_wait_after=True)
+        page.wait_for_url(re.compile("/test/?$"))
+    finally:
+        context.close()

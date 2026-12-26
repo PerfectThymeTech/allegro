@@ -14,7 +14,7 @@ import reflex as rx
 from management_app.components.configuration_graph import ConfigurationLeaveGuard, Interval
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
-from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu
+from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu, test_agent
 from management_app.components.studio_warnings import WARNINGS_CSS, warnings_bar
 from management_app.pages.community_agent import (
     NOTICE_SECONDS,
@@ -146,6 +146,7 @@ def _bar(*, personal: bool = False) -> rx.Component:
                 on_click=StudioState.open_drawer,
             ),
             rx.cond(Editor.authorized, rx.fragment(add_menu(), add_dialogs())),
+            test_agent(),
             *publish_actions(personal=personal),
             class_name="studio-bar",
         ),
