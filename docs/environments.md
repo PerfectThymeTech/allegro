@@ -241,6 +241,57 @@ remove a provisioned selection as a rollback shortcut. See the
 [storage boundary and recovery procedure](runbooks/evaluation.md).
 This does not enable recording, grant access or deploy a service.
 
+## Private evaluation services
+
+`app_environment.synthetic_evaluation` is optional and absent from every checked-in
+environment file, so it changes nothing. Only `int` in Sweden Central may set it. It adds,
+behind the existing private endpoint subnet and DNS zones:
+
+- a dedicated AI Services account (`names.model`) with one `gpt-6-luna` `2026-09-22` Global
+  Standard deployment at `capacity` units, automatic version upgrades disabled;
+- a separate English Azure AI Language account (`names.language`) at `language_tier` `S` or `S0`;
+- one private endpoint per account. Both accounts disable public access and local keys.
+
+It grants no access and adds no identity, workload or storage. Enabling it is a separately
+authorized apply ([enable and teardown steps](../specs/192-azure-synthetic-evaluation/quickstart.md)):
+before the first apply the three deferred domain reviews must cover the revision, and #250,
+#251 and #300 still apply.
+
+```mermaid
+flowchart LR
+    Evidence["Five evidence items, observed within 30 days"] --> Plan["Plan: preconditions check evidence"]
+    Plan -->|fails| Stop["No evaluation resource"]
+    Plan --> Apply["Saved-plan apply repeats the freshness check"]
+    Apply --> Services["Model and Language accounts with private endpoints"]
+    Services --> Remove["Remove the object"]
+    Remove --> Teardown["Plan deletes exactly the six evaluation addresses"]
+```
+
+**Evidence.** The object carries five items: `model`, `language`, `network`, `handling` and
+`sizing`. Each has an `owner` and an opaque `ref` (no URL, credential or sample content), an
+`observed` date within the last 30 days and an `expiry` date. `sizing` must be the newest. The
+model item must name this subscription and the pinned deployment, the Language item the tier and
+English, and the handling item Sweden Central with only inference processed globally. Capacity
+times the per-unit limits, the usable quota and the Language limits must cover the combined
+sizing. Terraform checks this at plan time and again when the saved plan is applied; a failure
+creates nothing. The object is closed: a missing or unknown attribute, or a value of the wrong
+type, fails validation before it is converted. The
+[data model](../specs/192-azure-synthetic-evaluation/data-model.md) lists every field and rule.
+
+**Output.** `evaluation_services` gives both account IDs and endpoints and the deployment name
+and version, and is `null` without the object. `environment_manifest.private_endpoints` lists
+both endpoints, so the environment check verifies their approval. The consumer,
+[#252](https://github.com/PerfectThymeTech/allegro/issues/252), adds its own identity and role
+assignments in its own reviewed change. The protected execution and #252's live T033
+qualification remain open under [#192](https://github.com/PerfectThymeTech/allegro/issues/192)
+and #252.
+
+**Teardown.** Remove the object in a reviewed pull request, check that the plan deletes only the
+six evaluation addresses and changes nothing else, and apply the saved plan. The delivery
+accepts that exact plan without `destroy` and blocks any other deletion
+([Terraform delivery](runbooks/terraform-delivery.md#what-a-run-does)). To rename an account,
+tear down first, then enable with the new name.
+
 ## Console v2 display settings
 
 Legacy remains the default everywhere, including `int`. Leave both
