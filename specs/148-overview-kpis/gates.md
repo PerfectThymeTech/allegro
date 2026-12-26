@@ -1,7 +1,7 @@
 ---
 feature: 148-overview-kpis
 issue: 148
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -60,3 +60,7 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 1, review findings not taken: figures of the day before for about a minute after midnight UTC follow from the issue ("Keep each result for 60 seconds") and are named in the approval question; the one-second period at exactly 00:00:00 returns the same counts as the empty one
 - 2026-12-26 — analyze pass 2 at 6e2db9f, with an independent review: 1 finding (F8, MEDIUM) posted as Q8 in P148-2; F4 reappeared after agent decision Q8, so a person decides and that agent decision no longer applies
 - 2026-12-26 — analyze pass 2, review point not taken: at exactly 00:00:00 the one-second period can count a conversation that starts within that second; it did start today, so the figure is true. This corrects the reason logged in pass 1 ("the same counts as the empty one")
+- 2026-12-26 — resumed for the reply to P148-2: issue 148, its linked authority, the approved obligations and the full diff are unchanged in scope, main has no new commits, and no evidence is missing
+- 2026-12-26 — analyze pass 2 answered: Q8 (F8) option A, the line's text says the first, last, lowest and highest interval in one short sentence, and one value when there is only one or all are the same; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), given in https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8089426582, posted in https://github.com/PerfectThymeTech/allegro/blob/a0ff2ef/specs/148-overview-kpis/questions.md; not a personal decision of the maintainer; replaces agent decision Q8
+- 2026-12-26 — same reply: figures of the day before for up to a minute after midnight UTC are accepted, and the deferral of the independent security review to 297 is agreed; the deferral still takes effect only with the implementation approval
+- 2026-12-26 — design updated for Q8 in the plan, research, display data and T001-T002; tasks rechecked

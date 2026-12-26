@@ -2,11 +2,14 @@
 feature: 148-overview-kpis
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P148-2
 ---
 
 # Open questions: analyze round 2
+
+**Answered:** Q8 option A in [this reply](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8089426582), decided by Copilot under the
+standing instruction.
 
 One decision needs a human before implementation can be approved. Answer it from any
 device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):

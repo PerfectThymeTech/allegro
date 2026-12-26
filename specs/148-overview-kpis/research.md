@@ -25,9 +25,11 @@
   minute. This follows from the issue ("Keep each result for 60 seconds") and the
   limit of one read per 60 seconds in
   [the planning guidance](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495).
-- **A text for the line.** Its lowest and highest interval say in words what the line
-  shows. Rejected: hiding the line from screen readers, because the change compares two
-  periods and doesn't describe the course of this one.
+- **A text for the line.** Its first, last, lowest and highest interval say in words
+  which way it went and how far ([Q8](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8089426582)).
+  Rejected: only the lowest and highest, which are the same for a rising and a falling
+  line; every interval, up to 24 numbers per card; and hiding the line from screen
+  readers, because the change compares two periods and doesn't describe this one.
 - **The range is a normal state value.** Reflex ties state to the tab and keeps it
   while the user moves between pages. After a server restart or a long absence the
   state is gone and 24 h is selected again. Rejected: the browser's own storage, a

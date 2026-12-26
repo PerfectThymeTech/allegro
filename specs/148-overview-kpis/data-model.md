@@ -38,8 +38,12 @@ Percentages are calculated from the exact counts and rounded once, halves away f
 
 The line has one point per interval, placed by its position in the period. Resolved by
 agents leaves out intervals without an ended conversation and connects the others. One
-point draws as a dot. Its text names the interval length with the lowest and highest
-point, for example "Per hour: 0 to 14" or "Per hour: 50% to 90%".
+point draws as a dot.
+
+Its text names the interval length ("Per 5 minutes", "Per hour", "Per day") and the first,
+last, lowest and highest point, for example "Per hour: first 2, last 9, lowest 0, highest
+14" or "Per hour: first 50%, last 80%, lowest 50%, highest 90%". With one point, or when
+all read the same, it says that value once: "Per hour: 14".
 
 ## Page state
 

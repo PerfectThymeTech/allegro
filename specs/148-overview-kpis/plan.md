@@ -29,8 +29,9 @@ take one column each in the four-column grid, before Service health. Live now (#
 goes to their left once it exists. The grid's own breakpoints apply on narrow screens.
 
 Reading order: header, range, then for each card label, value and change; then
-Service health. The line is an image after the change, with its lowest and highest
-interval as text, because the change doesn't say how the period itself went.
+Service health. The line is an image after the change. Its text says the first, last,
+lowest and highest interval in one short sentence, because the change doesn't say how
+the period itself went.
 
 Accessible use: the range is a group of native buttons with a pressed state. After a
 range change or **Retry** a polite status says both results; the automatic refresh
@@ -56,7 +57,8 @@ late result and an unknown range; one keyboard browser journey in both themes. S
   refreshes then. A fixed timer could just miss the end of the 60 seconds and wait
   another 60, which breaks SC-002.
 - **Just after midnight UTC** the cards can show the day before for up to about a
-  minute, because the issue keeps each result for 60 seconds.
+  minute, because the issue keeps each result for 60 seconds. This is
+  [accepted](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8089426582).
 - **One range.** `OverviewKpiState.range` is the only place that holds the selection.
   #149 and #161 read it and add their own figures.
 - **Small layout details** follow the issue's second image and the v2 components.
@@ -133,5 +135,7 @@ All paths are under `code/management/` unless they start with `docs/`.
   `docs/runbooks/monitoring.md`: the cards and their ranges, the threat, the tests
   and the event.
 
-Live now (#147) edits the same page and `composition.py` in parallel. Merge `main`
-before the first code change and before the last push.
+Live now (#147) edits `pages/overview.py`, `state/overview.py`, `composition.py`,
+`observability.py` and `tests/editor_app.py` in parallel, so the edits there stay small.
+Merge `main` before the first code change and before the last push. If Live now has
+already made the role check public, the reader uses that one.

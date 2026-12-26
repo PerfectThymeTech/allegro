@@ -14,7 +14,8 @@ leaves every check green. Paths are under `code/management/` unless they start w
   `management_app/observability.py` and `docs/runbooks/monitoring.md`. Cover in
   `tests/unit/test_overview_kpis.py`: the three periods and their comparison just
   before, at and after midnight UTC; no conversations, none ended, no earlier data and
-  rounding to zero; incomplete, missing and contradicting intervals; one read for many
+  rounding to zero; the line's text for a rising, a falling and a flat line and for one
+  point; incomplete, missing and contradicting intervals; one read for many
   callers at once and within 60 seconds, never more than two requests when all three
   ranges are asked at once, a new read after a failure, one that goes on when a caller
   leaves, and the time a kept result stays valid; a user without a role, also with a
@@ -27,7 +28,7 @@ leaves every check green. Paths are under `code/management/` unless they start w
   full-width line, and `sparkline` in `management_app/components/charts.py` with a line
   and its text calculated on the server (FR-003 to FR-006, FR-011). Extend
   `tests/unit/test_display.py` and `tests/unit/test_charts.py` for the neutral change, a
-  line with one point and the line's text; the existing cases pass unchanged. Update the
+  line with one point and the given text; the existing cases pass unchanged. Update the
   component text in `docs/management-frontend.md`.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
   passes; the new cases fail before the change.
