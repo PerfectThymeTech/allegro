@@ -2,7 +2,7 @@
 feature: 370-studio-focus-return
 issue: 370
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -42,3 +42,5 @@ on the human's behalf.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-26 — clarify passed after 0 round(s): issue #370 and spec 136 (FR-006, FR-007, SC-003) settle the outcome, track, method, files and exclusions, and nothing visual is new, so no question is open. The files allowed by the issue include the canvas code that the configuration editor shares.
