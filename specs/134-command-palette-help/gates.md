@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 4
+review_rounds: 5
 updated: 2026-12-26
 ---
 
@@ -130,3 +130,4 @@ on the human's behalf.
 - 2026-12-26 — Merged #377 at 98ac05f (merge queue) as 9a0f5f6, without conflicts
 - 2026-12-26 — ce5f4cd: test_a_mac_uses_the_command_key covers a simulated Mac (Help shows ⌘ K, ⌘ K opens the empty focused search, Ctrl K does nothing); it passed on the unchanged component and failed on four deliberately broken copies, so no product code changed. Requested by @marvinbuss: https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8095645421
 - 2026-12-26 — review round 4: 0 applied, 1 rejected, 1 escalated
+- 2026-12-26 — review round 5: 1 applied, 2 rejected, 0 escalated
