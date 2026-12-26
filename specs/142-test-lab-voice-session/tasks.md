@@ -38,7 +38,7 @@ configuration and a second session stay unchanged.
   `management_app/composition.py`, and describe the ticket field in
   `docs/conversation-endpoints.md`.
   Check: `ci.py test` passes.
-- [ ] T003 [US1] Add the voice picker and the restart (FR-001, FR-002, FR-003,
+- [X] T003 [US1] Add the voice picker and the restart (FR-001, FR-002, FR-003,
   FR-004, FR-011; data-model.md `ConsoleSnapshot.voice`). Tests first: in a new
   `tests/unit/test_test_session_state.py`, what each role receives for the voice,
   that the own voice removes an editor's choice but stays a pick for a tester without

@@ -15,8 +15,8 @@ implement: in-progress
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
-review_rounds: 0
 updated: 2026-12-26
+review_rounds: 0
 ---
 
 # Gate ledger: 142-test-lab-voice-session
@@ -82,3 +82,8 @@ on the human's behalf.
 - 2026-12-26 — implementation complete
 - 2026-12-26 — converge pass 1: initial, full, unsuccessful, next repair. Compared the code at 110dcf71 with base 5f0f07bf and approval 3395b76e: 13 requirements, 15 acceptance scenarios, 6 success criteria, 10 plan decisions, 7 tasks, 10 principles and 6 test groups; nothing omitted. Scope compared again with the issue, the approved design and the full diff: unchanged. One gap, MEDIUM, partial, FR-001, matched to T003: the published revision is read when the page opens, when a new session id appears and after a test, but not when a start begins as the plan asks. A probe on the state class showed the effect: after somebody publishes another voice while the page is open, the button keeps the old one, and picking that old voice sends no voice, so the test would use the new one. The Session tab corrects itself once the session is ready. Fresh local checks on that code: the product check passed; 1957 backend tests passed; of 3934 management tests 3933 passed in the full run beside the product check, and the gallery test test_field_text_stays_local_and_inert failed again as described under T007. Its whole group then passed alone, 78 of 78.
 - 2026-12-26 — paused in converge after pass 1: T003 reopened for the missing read before a start; this session already implemented T007, so the repair waits for the next one. It starts with a failing test: a newer publication, then a start with the old voice picked. The browser takes the voice when it asks for the permit, so check that a read at the start is early enough for that pick
+- 2026-12-26 — resumed: T003, the missing read of the published revision before a start; then a full converge pass. Merged main with the voice samples of issue 152 and a test fix, without conflicts. Issue text, approved design and full diff compared: scope unchanged
+- 2026-12-26 — implement session: T003 to T003 (Phase 1: US1 - Try another voice (P1))
+- 2026-12-26 — merge break fixed: the voice samples of pull request 362 gave the shared voice list a new required argument. The Test Lab call did not pass it, so the catalog read failed and Voice stayed disabled; four browser tests showed it. Test Lab now passes no samples. This never reached the pull request
+- 2026-12-26 — T003 failure reproduced: test_lab_voice_names_a_newer_publication_once_a_start_begins publishes another voice while the page is open, picks the old one again and starts with the microphone prompt left open. Voice still named the old one, Marin instead of Nuri
+- 2026-12-26 — T003 done: Test Lab reads the published revision and the catalog again when a start begins. The unchanged test passes, with all 43 Test Lab browser tests, 266 selected test page and unit tests and the product check. Scope compared again with the issue, approved design and full diff: unchanged. The browser takes the pick at the click, so an old voice of the revision picked just before a start follows the newer publication, and Voice then names it

@@ -370,7 +370,7 @@ def _conversation() -> rx.Component:
         ),
         LabAudio.create(
             authorized=Console.authorized,
-            on_begin=Console.begin,
+            on_begin=lambda mode: [Console.begin(mode), Session.load()],
             on_control=lambda encoded: [Console.update_control(encoded), Session.follow()],
             voice=Session.picked,
             restarts=Session.restarts,

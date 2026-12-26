@@ -6,6 +6,8 @@ import re
 import pytest
 from playwright.sync_api import Error, expect
 
+from management_app.services.configuration_validation import GRAPH_FIELDS
+from tests.browser.test_configuration_editor import api_client, publish_graph
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to
 from tests.conftest import configuration_graph_document
@@ -48,6 +50,7 @@ def lab_host(editor_host_factory):
             "lab-choice-light",
             "lab-choice-dark",
             "lab-choice-text",
+            "lab-choice-newer",
             "lab-facts",
             *(
                 f"lab-race-{code}-{cleanup}"
@@ -637,6 +640,35 @@ def test_lab_voice_choice_leaves_a_text_session_alone(voice_page):
     expect(choice).to_be_enabled()
     expect(choice).to_contain_text("Nuri")
     assert page.evaluate("media.voices") == [None]
+
+
+@pytest.mark.parametrize("voice_page", ["lab-choice-newer"], indirect=True)
+def test_lab_voice_names_a_newer_publication_once_a_start_begins(voice_page, lab_host):
+    page = voice_page
+    choice = page.locator("#test-voice-choice")
+    expect(choice).to_contain_text("Marin")
+    pick_voice(page, "Quartz")
+    expect(choice).to_contain_text("Quartz")
+    with api_client(lab_host, "frame-one") as client:
+        # Publishing checks a voice against the catalog of the last status read.
+        client.get("/v1/status").raise_for_status()
+        active = client.get("/v2/configuration").json()
+    graph = {name: active[name] for name in GRAPH_FIELDS if name in active}
+    try:
+        publish_graph(lab_host, graph | {"conversationSettings": {"voice": "nuri"}}, "frame-one")
+        # The page still marks the older publication's voice, so this removes the choice.
+        pick_voice(page, "Marin")
+        expect(choice).to_contain_text("Marin")
+        # The microphone prompt stays open, so nothing but the start itself can correct the page.
+        page.evaluate(
+            "() => { navigator.mediaDevices.getUserMedia = () => new Promise(() => {}); }"
+        )
+        page.locator("#test-voice-action").click()
+        expect(choice).to_be_disabled()
+        expect(choice).to_contain_text("Nuri", timeout=5000)
+        assert page.evaluate("media.tickets.length") == 0
+    finally:
+        publish_graph(lab_host, graph, "frame-one")
 
 
 @pytest.mark.parametrize(
