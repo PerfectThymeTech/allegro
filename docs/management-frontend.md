@@ -121,7 +121,8 @@ Both need editor access. See the [contract](../specs/138-releases-history/contra
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
 Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
-endpoint. `state/datasets.py` holds the rows and the selection, and `pages/datasets.py` shows them.
+endpoint. `state/datasets.py` holds the rows and the selection, saves changes and opens versions, and
+`pages/datasets.py` shows them.
 The address names the selected dataset. Because `returnTo` carries no query, the browser tab keeps
 a linked dataset's ID, and nothing else, until sign-in is done. The navigation shows the number of
 datasets that the app read last, and no number before the first read. Without the evaluation

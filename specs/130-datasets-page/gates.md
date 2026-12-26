@@ -90,3 +90,6 @@ on the human's behalf.
 - 2026-12-26 — implement session: T006 (Phase 4: Documentation)
 - 2026-12-26 — scope reassessed before T006: issue #130, the approval at abd90d6 and the design are unchanged, main has nothing new, and T006 changes only the two guides; no gate reopens
 - 2026-12-26 — T006 done: configuration guide describes reading, changing and versions of datasets, the v2 shell, the setting and #273; testing guide lists the browser suite; stays-off tests pass (management 154, tools 2); ci.py check passes including the documentation checks (tools 1941 passed, 9 skipped)
+- 2026-12-26 — implementation check: a source without datasets said so but didn't name the way back (spec edge case, FR-012). The browser journey failed on this first (row 'No dataset has this source.'), and passes since the row adds 'Choose All.'. In scope; no approved task or design wording changed
+- 2026-12-26 — flaky test fixed: in 2 of 5 runs of the unchanged T005 journey, axe measured the Versions dialog at 90% opacity while it faded in (4.39:1; the settled colour passes). The test now waits for the animation, with the same checks; 10 of 10 runs pass in both themes. No product defect
+- 2026-12-26 — checks on this change: ci.py quick exit 0, ci.py check exit 0 (before the test's added wait, run again in converge), datasets browser journey passes; secret scans clean

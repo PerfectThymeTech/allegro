@@ -131,7 +131,7 @@ def _list() -> rx.Component:
                 TableColumn("Last change"),
             ],
             cast(rx.Var[list[dict[str, Any]]], DatasetsState.rows),
-            empty="No dataset has this source.",
+            empty="No dataset has this source. Choose All.",
             render_row=_row,
             selected=cast(rx.Var[str], DatasetsState.selected),
             on_select=cast(Any, DatasetsState.select),

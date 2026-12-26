@@ -83,6 +83,13 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         page.goto(address + DATASET_ID)
         expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
         expect(page).to_have_url(re.compile(rf"/datasets/?\?dataset={DATASET_ID}$"))
+
+        # A source without datasets says so and names the way back to all of them.
+        source = page.get_by_role("group", name="Source", exact=True)
+        source.get_by_role("button", name="Simulated callers", exact=True).click()
+        expect(rows.filter(has_text="Choose All")).to_be_visible()
+        source.get_by_role("button", name="All", exact=True).click()
+        expect(other).to_have_attribute("aria-selected", "true")
     finally:
         context.close()
 
@@ -171,6 +178,10 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         expect(rows).to_have_count(version + 3)
         expect(rows.nth(2)).to_contain_text("Fixture colleague")
         expect(rows.first).to_have_attribute("aria-selected", "true")
+        # Colours are lighter while the dialog fades in.
+        dialog.evaluate(
+            "el => Promise.all(el.getAnimations().map(animation => animation.finished))"
+        )
         _check_visual_contrast(dialog)
         check_axe(page, "[role=dialog]")
         tab_to(page, rows.first)
