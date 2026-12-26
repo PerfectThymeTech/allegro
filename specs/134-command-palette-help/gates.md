@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 5
+review_rounds: 6
 updated: 2026-12-26
 ---
 
@@ -131,3 +131,5 @@ on the human's behalf.
 - 2026-12-26 — ce5f4cd: test_a_mac_uses_the_command_key covers a simulated Mac (Help shows ⌘ K, ⌘ K opens the empty focused search, Ctrl K does nothing); it passed on the unchanged component and failed on four deliberately broken copies, so no product code changed. Requested by @marvinbuss: https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8095645421
 - 2026-12-26 — review round 4: 0 applied, 1 rejected, 1 escalated
 - 2026-12-26 — review round 5: 1 applied, 2 rejected, 0 escalated
+- 2026-12-26 — review round 6: 1 applied, 0 rejected, 0 escalated
+- 2026-12-26 — Review evidence (FR-004, SC-002, T004): the first-open regression failed before the fix because editor-only rows reached palette state after authorization ended during the read. The final patch passed all 196 planned unit tests, Ruff lint and format on both changed Python files, and the management type check (117 files). The full browser and Project checks suites were not run locally; approved design and convergence are unchanged.

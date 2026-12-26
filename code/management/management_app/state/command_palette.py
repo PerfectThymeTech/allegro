@@ -57,9 +57,8 @@ async def _read_configuration(state: rx.State) -> Document:
 async def _agents_and_settings(state: rx.State, configuration: Document) -> list[Result]:
     editor = await state.get_state(ConfigurationEditorState)
     # Authorization may end during the read, so `_services` checks it again.
-    if editor._draft is not None and not ConfigurationEditorState._must_load(
-        editor, editor._services()
-    ):
+    services = editor._services()
+    if editor._draft is not None and not ConfigurationEditorState._must_load(editor, services):
         configuration = editor._draft.graph
     results = [
         {

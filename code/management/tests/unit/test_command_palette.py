@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import time
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -10,6 +11,7 @@ import pytest
 from fastapi import FastAPI
 from reflex.istate.data import RouterData
 from reflex.state import State
+from reflex_base.registry import RegistrationContext
 
 from management_app.adapters.audit_repository import LocalAuditRepository
 from management_app.adapters.configuration_repository import LocalConfigurationRepository
@@ -105,6 +107,32 @@ def test_without_the_editor_role_nothing_is_returned(tab, graph_v2) -> None:
     tester.load()
     assert tester.palette.results == [] and tester.palette.failed == []
     assert tester.palette.status == "ready"
+
+
+def test_authorization_ending_during_first_read_discards_results(monkeypatch, tab) -> None:
+    resolve_services = ConfigurationEditorState._services
+    editor = tab()
+    services = editor.editor._services()
+    services.api.state.editor_services = services
+    context = SimpleNamespace(app=SimpleNamespace(api_transformer=services.api))
+    monkeypatch.setattr(RegistrationContext, "ensure_context", lambda: context)
+    monkeypatch.setattr(ConfigurationEditorState, "_services", resolve_services)
+
+    read_active = LocalConfigurationRepository.read_active
+    read_completed = False
+
+    async def read_then_disconnect(repository):
+        nonlocal read_completed
+        revision = await read_active(repository)
+        services.guard.disconnect("tab")
+        read_completed = True
+        return revision
+
+    monkeypatch.setattr(LocalConfigurationRepository, "read_active", read_then_disconnect)
+    assert editor.editor._draft is None
+    editor.load()
+    assert read_completed
+    assert editor.palette.results == []
 
 
 def test_an_editor_finds_agents_sections_and_settings(tab, graph_v2) -> None:
