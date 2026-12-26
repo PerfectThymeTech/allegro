@@ -1,7 +1,7 @@
 ---
 feature: 134-command-palette-help
 issue: 134
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 5
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -72,3 +72,7 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 5 at b8824810: no findings. F7 is resolved by Q11; FR-001 to FR-009 and SC-001 to SC-004 are covered by T001-T005; the list-wide constraints and all earlier decisions still apply
 - 2026-12-26 — analyze passed after 5 pass(es); waiting for approval
 - 2026-12-26 — approval requested as Q12 for the spec, plan and tasks at b8824810, listing agent decisions Q5 to Q10
+- 2026-12-26 — approved for implementation by @marvinbuss: Q12 A for the design at b8824810 with agent decisions Q5 to Q10, decided by Copilot under the standing instruction (issue 176 comment 8077649685), not a personal decision; excludes merge and activation: https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8086771306
+- 2026-12-26 — approval conditions: merge main before T001 and the last push; small edits in shared files; enter_view behaves as today and its existing tests stay unchanged; if #361 merges first, /channels?section=service also loads the service health, with a test
+- 2026-12-26 — scope compared before T001: issue 134, the approval and the design at b8824810 match the current artifacts; main has not moved; no new impact
+- 2026-12-26 — implement session: T001-T001 (Phase 1: US1, jump to a page)

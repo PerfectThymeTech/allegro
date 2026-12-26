@@ -2,7 +2,7 @@
 feature: 134-command-palette-help
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -27,6 +27,10 @@ or activation.
 | A | Approve: comment `@copilot Q12: A` on the pull request. |
 | B | Request changes: comment `@copilot Q12: B` and describe them, or name the agent decision to overturn. |
 
+**Answer:** [A, approved](https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8086771306)
+for `b8824810`, with agent decisions Q5 to Q10. Decided by Copilot under the
+standing instruction below. It doesn't cover merging or switching v2 on.
+
 ## Earlier answers
 
 - Q11 (A134-2): [A](https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8086433476),
@@ -38,5 +42,5 @@ or activation.
 
 Copilot decided these answers under @marvinbuss's
 [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
-to apply recommended options. They are not his personal decisions, and none of
-them approves implementation.
+to apply recommended options. They are not his personal decisions. Only Q12
+approves implementation.
