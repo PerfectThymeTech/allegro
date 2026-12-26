@@ -1,13 +1,13 @@
 ---
 feature: 340-cosmos-strong-consistency
 issue: 340
-awaiting: human
-clarify: in-progress
-clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 3
+awaiting: agent
+clarify: passed
+clarify_rounds: 2
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -105,3 +105,10 @@ on the human's behalf.
 - 2026-12-26 — tried T005 in a scratch copy, not in this branch: with only the ControlDouble read changed 24 of 82 evaluation tests failed, with only the AuditDouble read changed 12 failed, and all 82 passed once both reads asked for Strong
 - 2026-12-26 — for the next session: record the Q7 answer in this ledger and questions.md only. Leave spec.md, plan.md and tasks.md unchanged, so that the approved revision is the one that gets built. If Q7 is B, the design changes and Q8 must be asked again
 - 2026-12-26 — clarify round 2: 2 question(s) posted (P340C2): Q7 asks Q1 again, Q8 asks for approval of the spec, plan and tasks at 300184c. Both need @marvinbuss's own answer; an answer from Copilot under the standing instruction doesn't count. If Q7 is A, record it, finish the clarify and analyze checks without changing the design, then apply Q8. Q8 is an approval, not a reusable decision
+- 2026-12-26 — resumed: Q7 and Q8 answered in https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8088022296
+- 2026-12-26 — merged main (#182) and kept both README texts; corrected the textOrder comment in main.tf that assumed Session (FR-003). The data-store module tests pass on the merged code (14). Scope reassessed: the issue, the cited requirement and the design at 300184c are unchanged; #182 adds runtime reads that name no level, which FR-004 and research R2 already cover, and its records are off in int. No new impact
+- 2026-12-26 — clarify round 2: 2 answered, 0 deferred. Q7: A, decided by @marvinbuss personally (https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8088022296); it replaces Copilot's answer to Q1. Q8 is the approval, recorded separately below
+- 2026-12-26 — clarify passed after 2 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan and tasks unchanged since 300184c
+- 2026-12-26 — analyze pass 4 at 300184c, on the code merged with #182: 0 findings; FR-001 to FR-004 each have a task, the cited lines for T005 still hold (160, 275, 110, 181), checklist 16/16
+- 2026-12-26 — analyze passed after 4 pass(es); waiting for approval

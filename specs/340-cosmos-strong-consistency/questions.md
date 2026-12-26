@@ -2,27 +2,22 @@
 feature: 340-cosmos-strong-consistency
 gate: clarify
 round: 2
-status: open
+status: answered
 presentation_id: P340C2
 ---
 
 # Two decisions for @marvinbuss
 
-Both need @marvinbuss's own answer. Copilot gave the earlier answers under the
-[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
-and the review asks for a personal decision, so another answer from Copilot
-doesn't settle them.
+Answered by @marvinbuss himself on 2026-12-26: **Q7: A, Q8: A**
+([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8088022296)). They replace Copilot's
+earlier answer to Q1 and the approval Q6. He chose the answers, and Copilot worded
+the comment.
 
-Answer both in one pull request comment, in your own words or like this:
-
-`@copilot P340C2 Q7: A, Q8: A. This is my own decision.`
-
-If you choose Q7: B, leave Q8 out. The design then changes, and the approval is
-asked again.
-
-## Ready
+## Answered
 
 ## Q7: Recording audit reads
+
+**Answer:** A, by @marvinbuss personally ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8088022296)). The reads ask for `Strong`, as T004 already does.
 
 **Question:** Should the reads of the recording audit ask Cosmos DB for `Strong` too? This asks Q1 again.
 
@@ -37,6 +32,8 @@ Why it matters: on a `Strong` account the client keeps no session tokens. With
 | B | Keep `Session` and accept that a repeated deletion can briefly miss its own last step. T004 is then undone. |
 
 ## Q8: Approval of the revised design
+
+**Answer:** A, by @marvinbuss personally ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8088022296)). He approves the design at 300184c, knows that strong reads cost twice the request units, and includes #352 here. This covers no merge without the normal checks and no Azure access.
 
 **Question:** Do you approve the spec, plan and tasks at revision 300184c for implementation, with the evaluation reads from #352 included in this pull request?
 
@@ -65,6 +62,8 @@ at that revision. Approving confirms:
 - **Three agent decisions:** run the recording tests with `ci.py test` (Q2), show
   the first failing test with `terraform test` in the module (Q3), and let the
   Terraform failure message say that the applications request Strong reads (Q4).
+  These stay decided by Copilot. @marvinbuss approved the design that contains
+  them, but they weren't listed for him one by one. Copilot has no objections.
 
 T001 to T004 are already on the branch, built under the earlier approval.
 Approving doesn't authorize a merge or any access to Azure.
@@ -75,8 +74,8 @@ Earlier answers, all given by Copilot under the standing instruction and not by
 @marvinbuss personally:
 
 - **Q1: A**, request `Strong` in the recording audit reader
-  ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948)). Asked again as Q7.
+  ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948)). Replaced by Q7.
 - **Q5: A**, approval at 1338459
   ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083565556)). Replaced by Q6.
 - **Q6: A**, approval at df71fe6
-  ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083811976)). Asked again as Q8.
+  ([comment](https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083811976)). Replaced by Q8.
