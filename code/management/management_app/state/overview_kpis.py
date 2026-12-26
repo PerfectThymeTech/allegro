@@ -1,5 +1,6 @@
 """State of the Overview's time range and its two cards; later cards read `range` as well."""
 
+from collections.abc import AsyncIterator
 from typing import Any, Final
 
 import reflex as rx
@@ -17,6 +18,12 @@ TEXTS: Final[dict[str, tuple[str, str]]] = {
 RESOLVED: Final = "Resolved by agents"
 UNAVAILABLE: Final = "Metrics unavailable"
 EMPTY: Final[dict[str, str]] = dict.fromkeys((*Figure.__annotations__, "note"), "")
+
+# Retry disappears with the failure, so its card takes the focus first.
+KEEP_FOCUS: Final = (
+    "document.activeElement?.closest('#kpi-conversations, #kpi-resolved')"
+    "?.focus({preventScroll: true})"
+)
 
 
 def _shown(figure: Figure, comparison: str) -> dict[str, str]:
@@ -40,7 +47,7 @@ def _reader() -> OverviewKpis:
     return reader
 
 
-async def _read(page: Any, *, announce: bool) -> None:
+async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
     async with page:
         key, session = page.range, page.router.session
         if announce:
@@ -49,6 +56,10 @@ async def _read(page: Any, *, announce: bool) -> None:
         found, seconds = await _reader().read(session.session_id, session.client_token, key)
     except Exception:
         found, seconds = None, KEEP_SECONDS
+    async with page:
+        recovered = page.range == key and page.error and found is not None
+    if recovered:
+        yield rx.call_script(KEEP_FOCUS)
     async with page:
         # The user chose another range in the meantime, and its own read is on the way.
         if page.range != key:
@@ -90,10 +101,12 @@ class OverviewKpiState(rx.State):
 
     # In the background, so that a slow read cannot hold up the rest of the page.
     @rx.event(background=True)
-    async def load(self) -> None:
-        await _read(self, announce=True)
+    async def load(self) -> AsyncIterator[Any]:
+        async for sent in _read(self, announce=True):
+            yield sent
 
     @rx.event(background=True)
-    async def refresh(self) -> None:
+    async def refresh(self) -> AsyncIterator[Any]:
         """Keep the figures until the new ones arrive, and announce nothing."""
-        await _read(self, announce=False)
+        async for sent in _read(self, announce=False):
+            yield sent

@@ -37,6 +37,11 @@ class Page:
         return self.conversations["value"], self.resolved["value"], self.error, self.loading
 
 
+async def run(event, page):
+    """Finish a background event and return what it sent to the browser."""
+    return [sent async for sent in event.fn(page)]
+
+
 class Reader:
     """Answers each range when the test says so."""
 
@@ -79,10 +84,10 @@ FAILED = ("", "", "Metrics unavailable", False)
 def test_a_late_answer_of_the_earlier_range_changes_nothing(reader, late):
     async def scenario():
         page = Page()
-        first = asyncio.create_task(OverviewKpiState.load.fn(page))
+        first = asyncio.create_task(run(OverviewKpiState.load, page))
         await asyncio.sleep(0)
         assert OverviewKpiState.choose.fn(page.state, "1h") is not None
-        second = asyncio.create_task(OverviewKpiState.load.fn(page))
+        second = asyncio.create_task(run(OverviewKpiState.load, page))
         await asyncio.sleep(0)
         reader.answer("24h", late)
         await first
@@ -102,11 +107,11 @@ def test_an_automatic_refresh_keeps_the_figures_and_announces_nothing(reader):
     async def scenario():
         page = Page()
         reader.answer("24h", result("24h", 10))
-        await OverviewKpiState.load.fn(page)
+        await run(OverviewKpiState.load, page)
         said = page.announcement
         assert "Conversations today: 10, No change vs. yesterday." in said
         reader.answers.clear()
-        refresh = asyncio.create_task(OverviewKpiState.refresh.fn(page))
+        refresh = asyncio.create_task(run(OverviewKpiState.refresh, page))
         await asyncio.sleep(0)
         assert page.shown() == ("10", "75%", "", False)
         reader.answer("24h", result("24h", 12, 42))
@@ -115,8 +120,27 @@ def test_an_automatic_refresh_keeps_the_figures_and_announces_nothing(reader):
         assert page.announcement == ""
         reader.answers.clear()
         reader.answer("24h", KpisUnavailable())
-        await OverviewKpiState.refresh.fn(page)
+        await run(OverviewKpiState.refresh, page)
         assert (page.shown(), page.seconds, page.announcement) == (FAILED, 60, "")
+
+    asyncio.run(scenario())
+
+
+def test_only_a_refresh_that_ends_a_failure_moves_the_focus_from_retry(reader):
+    async def scenario():
+        page = Page()
+        sent = []
+        for answered in (
+            KpisUnavailable(),
+            KpisUnavailable(),
+            result("24h", 10),
+            result("24h", 11),
+        ):
+            reader.answers.clear()
+            reader.answer("24h", answered)
+            sent.append(len(await run(OverviewKpiState.refresh, page)))
+        assert sent == [0, 0, 1, 0]
+        assert page.shown() == ("11", "75%", "", False)
 
     asyncio.run(scenario())
 
@@ -125,7 +149,7 @@ def test_a_refused_user_sees_no_figures_and_a_refused_range_starts_no_read(reade
     async def scenario():
         page = Page()
         reader.answer("24h", HTTPException(403, "permission_denied"))
-        await OverviewKpiState.load.fn(page)
+        await run(OverviewKpiState.load, page)
         assert page.shown() == FAILED
         assert page.conversations == page.resolved == EMPTY
         for key in ("30d", "", "24h"):
@@ -140,7 +164,7 @@ def test_a_host_without_the_reader_shows_unavailable(monkeypatch):
     context = SimpleNamespace(ensure_context=lambda: SimpleNamespace(app=app))
     monkeypatch.setattr(module, "RegistrationContext", context)
     page = Page()
-    asyncio.run(OverviewKpiState.load.fn(page))
+    asyncio.run(run(OverviewKpiState.load, page))
     assert page.shown() == FAILED
 
 

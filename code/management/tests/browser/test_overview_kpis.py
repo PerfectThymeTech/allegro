@@ -107,7 +107,8 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         page.evaluate(HIDDEN, False)
         expect_reads(before + 4)
 
-        # A failure leaves no figures, says so once per card, and Retry keeps the focus there.
+        # A failure leaves no figures and says so once per card. The focus stays on Retry while a
+        # refresh fails, and in the card when a refresh or Retry succeeds.
         fixture_call(host, "/_test/fault", path="overview-kpis", fail=True)
         tab_to(page, choice(page, "7 days"))
         page.keyboard.press("Enter")
@@ -116,8 +117,22 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
             expect(shown.get_by_role("alert")).to_contain_text("Metrics unavailable")
             expect(shown).not_to_contain_text(re.compile(r"[0-9]+%|vs\.|—"))
         expect(card(page, "Service health").get_by_role("listitem")).to_have_count(3)
+        retry = resolved.get_by_role("button", name="Retry", exact=True)
+        tab_to(page, retry)
+        failed = reads()
+        page.clock.fast_forward(61_000)
+        expect_reads(failed + 2)
+        expect(retry).to_be_focused()
         fixture_call(host, "/_test/fault", path="overview-kpis")
+        page.clock.fast_forward(61_000)
+        expect(week).to_contain_text("No conversations in this period")
+        expect(resolved).to_be_focused()
+
+        fixture_call(host, "/_test/fault", path="overview-kpis", fail=True)
+        fixture_call(host, "/_test/overview-kpis", passed=60)
+        page.clock.fast_forward(61_000)
         tab_to(page, week.get_by_role("button", name="Retry", exact=True))
+        fixture_call(host, "/_test/fault", path="overview-kpis")
         page.keyboard.press("Enter")
         expect(week).to_contain_text("No conversations in this period")
         expect(week).to_be_focused()
