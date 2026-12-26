@@ -69,3 +69,6 @@ on the human's behalf.
 - 2026-12-26 — T001 scope check: the diff adds only state/datasets.py and its unit test; unchanged against the issue and the design approved at abd90d6
 - 2026-12-26 — T001 observed: 12 unit tests pass; the state and its tests were written together, so instead of a first red run 8 behaviors were broken on purpose and 7 made their test fail; without the state's own role check the service still refuses, so no data leaks
 - 2026-12-26 — T001 check: ci.py quick passes in its own workspace (backend 1541 tests; management suite exit 0)
+- 2026-12-26 — T002 scope check: unchanged; the task covers the approved page, its registration, tests and guides only
+- 2026-12-26 — T002 first run: tests/browser/test_datasets.py failed because /datasets answered 404 before the page existed
+- 2026-12-26 — T002 done: the browser journey passes, including the open point of the design: a trace showed that the linked ID is stored while signed out, put back before the router reads the address and then deleted. Registry, frame, session and composition tests, the management quick suite and ci.py check (1941 passed, 9 skipped) pass; the legacy registry is unchanged. The container image test was updated but not run here

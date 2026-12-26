@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
+| TEST | Datasets `/datasets` | None; editors and testers | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 | OPERATE | Status `/status` | Status | — |
 
@@ -118,6 +119,13 @@ Releases uses two read-only endpoints that only the v2 shell mounts. `GET /v2/re
 previous revision is missing, it answers 503 instead of comparing with an older one.
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
+
+Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
+endpoint. `state/datasets.py` holds the rows and the selection, and `pages/datasets.py` shows them.
+The address names the selected dataset. Because `returnTo` carries no query, the browser tab keeps
+a linked dataset's ID, and nothing else, until sign-in is done. The navigation shows the number of
+datasets that the app read last, and no number before the first read. Without the evaluation
+setting, the page says that datasets aren't set up.
 
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
