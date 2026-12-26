@@ -33,7 +33,7 @@ No task uses Azure, plans against a real environment, or applies anything.
 
 **Independent test**: Quickstart step 2.
 
-- [ ] T005 [US4] In `code/management/tests/evaluation_double.py`, make both `read_item` doubles (lines 110 and 181) accept only Strong reads and see the evaluation tests fail; then ask for Strong in both `read_item` calls of `code/management/management_app/adapters/evaluation_store.py` (lines 160 and 275) (FR-004, #352).
+- [X] T005 [US4] In `code/management/tests/evaluation_double.py`, make both `read_item` doubles (lines 110 and 181) accept only Strong reads and see the evaluation tests fail; then ask for Strong in both `read_item` calls of `code/management/management_app/adapters/evaluation_store.py` (lines 160 and 275) (FR-004, #352).
   Change no other line, and nothing in `specs/119-evaluation-foundation/`. Check: quickstart step 2 passes, `ci.py check` (CI) passes, and no reader in `code/management/management_app` asks for Session (SC-003).
 
 ## Dependencies

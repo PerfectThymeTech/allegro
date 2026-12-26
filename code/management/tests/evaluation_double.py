@@ -107,7 +107,7 @@ class ControlDouble(_Double):
         self, *, item: str, partition_key: str, initial_headers: dict[str, str]
     ) -> dict[str, Any]:
         assert partition_key == "default"
-        assert initial_headers == {"x-ms-consistency-level": "Session"}
+        assert initial_headers == {"x-ms-consistency-level": "Strong"}
         await self._call(f"read {item}")
         if item not in self.documents:
             raise CosmosHttpResponseError(status_code=404, message=PRIVATE)
@@ -178,7 +178,7 @@ class AuditDouble(_Double):
     async def read_item(
         self, *, item: str, partition_key: str, initial_headers: dict[str, str]
     ) -> dict[str, Any]:
-        assert initial_headers == {"x-ms-consistency-level": "Session"}
+        assert initial_headers == {"x-ms-consistency-level": "Strong"}
         await self._call(f"read {item}")
         key = partition_key, item
         if key not in self.documents:
