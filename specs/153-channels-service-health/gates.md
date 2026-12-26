@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 4
 converge_gap_passes: 3
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -79,3 +79,4 @@ on the human's behalf.
 - 2026-12-26 — clarify answers Q1 to Q3 confirmed personally by @marvinbuss ([comment](https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8088332817)): one health card with a row per service, no new diagram, details only in Channels. Q4 and Q5 stay decided by Copilot. This supersedes the spec.md sentence that the answers aren't his personal decisions; that sentence stays because the gate check treats a change to it as a design change that needs a new approval
 - 2026-12-26 — review round 1: 0 applied, 0 rejected, 4 escalated
 - 2026-12-26 — review round 2: 0 applied, 3 rejected, 1 escalated
+- 2026-12-26 — review round 3: 0 applied, 1 rejected, 0 escalated
