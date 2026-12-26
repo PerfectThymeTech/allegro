@@ -2,6 +2,7 @@
 
 A section menu, the settings of the open section and, for Voice, how a voice turn is built. It
 shares the draft, the checks and the publishing of the legacy Settings page (`SettingsState`).
+Service shows live health instead of settings (`StatusState`).
 """
 
 from typing import Any, cast
@@ -17,10 +18,12 @@ from management_app.components.controls import button, chip
 from management_app.components.display import card, page_container, page_header
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.icons import IconName, icon
+from management_app.components.service_health import service_health
 from management_app.components.states import inline_notice
 from management_app.pages.community_agent import NOTICE_SECONDS
 from management_app.services.default_prompts import TEXT_LIMITS
 from management_app.state.settings import ALL_LANGUAGES, SettingsState
+from management_app.state.status import StatusState
 from management_app.theme import var
 
 STATE = cast(Any, SettingsState)
@@ -475,33 +478,6 @@ def _handovers_section() -> rx.Component:
     )
 
 
-def _service_section() -> rx.Component:
-    return card(
-        rx.cond(
-            STATE.read_only,
-            rx.el.p("Unknown until the conversation service is reachable again.", margin="0"),
-            rx.el.dl(
-                rx.foreach(
-                    STATE.environment,
-                    lambda row: rx.el.div(
-                        rx.el.dt(row["label"], color=var("fg-muted")),
-                        rx.el.dd(row["value"], margin="0", overflow_wrap="anywhere"),
-                        display="grid",
-                        grid_template_columns="repeat(auto-fit, minmax(min(100%, 180px), 1fr))",
-                        gap=f"{var('sp-4')} {var('sp-12')}",
-                    ),
-                ),
-                margin="0",
-                display="grid",
-                gap=var("sp-10"),
-                data_testid="settings-environment",
-            ),
-        ),
-        title="Service",
-        subtext="Set by the deployment, read-only here.",
-    )
-
-
 def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
     planned = key == "telephony"
     props: dict[str, Any] = (
@@ -513,7 +489,9 @@ def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
         if planned
         else {
             "aria_current": rx.cond(STATE.section == key, "true", "false"),
-            "on_click": STATE.set_section(key),
+            "on_click": [STATE.set_section(key), StatusState.load]
+            if key == "service"
+            else STATE.set_section(key),
         }
     )
     return cast(
@@ -685,7 +663,7 @@ def _sections() -> rx.Component:
                     STATE.section,
                     ("text", _text_section()),
                     ("handovers", _handovers_section()),
-                    ("service", _service_section()),
+                    ("service", service_health(details=True)),
                     _voice_section(),
                 ),
                 display="grid",

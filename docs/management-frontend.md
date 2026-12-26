@@ -153,6 +153,10 @@ page as one row each for the conversation service, the text model and the voice 
 The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
 and offers **Retry**. The header and the card load separately, so one can fail without the other.
 
+Overview leaves out the service hosts, the check time of a model that answers and the last success
+of an unreachable conversation service. Editors find these details in the Service section of
+[Channels](#channels-page); testers see the states and the last calls here.
+
 ### Activation
 
 The checked-in `int` environment remains unselected. Activation requires the environment
@@ -559,6 +563,12 @@ discarding unpublished edits. **Changed** marks a setting whose value
 differs from the live revision, and the section that holds it. A refused publication opens the
 first section with an error. Voice shows the catalog as cards with a language filter, which never
 changes the chosen voice, and explains what each model receives in a voice turn.
+
+Service shows the same **Service health** card as [Overview](#overview), and below each row
+every detail of the Status page: service host, region, deployment, last check, last call and, while
+the conversation service is unreachable, its last success. The check runs when Service opens.
+**Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
+settings. The values that the deployment sets are no longer listed separately.
 
 ## Test Page Endings
 

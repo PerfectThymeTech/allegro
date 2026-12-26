@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -56,3 +56,5 @@ on the human's behalf.
 - 2026-12-26 — approved for implementation by @marvinbuss's account: Q6: A for the design at 9015ade2, including agent decisions Q4 and Q5 (https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8086687833), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personally; excludes merge and turning on v2
 - 2026-12-26 — scope reassessed before T001: issue #153, the design approved at 9015ade2 and main at 10c898c compared; scope and impacts unchanged. The approval adds an integration duty: whichever of this PR and #360 merges second also loads health when Service opens through /channels?section=service, with a test; #360 is not merged
 - 2026-12-26 — implement session: T001–T003 and converge, as the approval reply asks for all tasks; the time budget still applies
+- 2026-12-26 — scope check before T001: issue #153, the approved design and the diff agree; main still at 10c898c, nothing to merge; no new impact
+- 2026-12-26 — T001: eight browser tests failed first because Service had no health card; then test_channels_page, test_overview and test_settings_page passed (29), the last two unchanged; ci.py check passed (1931)
