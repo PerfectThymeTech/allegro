@@ -125,7 +125,8 @@ Both need editor access. See the [contract](../specs/138-releases-history/contra
 Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
 also needs editor access and exists only in v2. The clips are the files
 `management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an
-unknown voice, and the app works without any clip. See the
+unknown voice, including when the directory is absent. If the directory can't be listed, the
+route returns 503, but Channels still opens with the cards showing "Sample unavailable". See the
 [contract](../specs/152-channels-voice-samples/contracts/voice-samples.md).
 
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and

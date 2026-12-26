@@ -63,6 +63,14 @@ def test_without_any_clip_every_voice_is_unknown(samples):
     assert problem(client.get(SAMPLE), 404)["code"] == "voice_sample_not_found"
 
 
+def test_a_folder_that_cannot_be_listed_is_a_problem_document(samples):
+    client, _identity, _audit, folder = samples
+    (folder / "quartz.wav").unlink()
+    folder.rmdir()
+    folder.touch()
+    assert problem(client.get(SAMPLE), 503)["code"] == "voice_sample_unavailable"
+
+
 def test_a_clip_that_cannot_be_read_is_a_problem_document(samples, monkeypatch):
     client, _identity, _audit, folder = samples
     monkeypatch.setattr(

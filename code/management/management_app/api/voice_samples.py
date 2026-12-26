@@ -31,7 +31,15 @@ class IdentityPort(Protocol):
 
 def clips(folder: Path = FOLDER) -> dict[str, Path]:
     """The clip of each voice that has one; empty while the folder is missing."""
-    return {path.stem: path for path in folder.glob("*.wav")}
+    try:
+        entries = os.scandir(folder)
+    except FileNotFoundError:
+        return {}
+    with entries:
+        paths = (
+            Path(entry.path) for entry in entries if entry.name.endswith(".wav") and entry.is_file()
+        )
+        return {path.stem: path for path in paths}
 
 
 def _opened(folder: Path, voice: str) -> tuple[Path, os.stat_result] | None:

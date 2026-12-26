@@ -260,6 +260,36 @@ def test_only_v2_channels_route_entry_resets_the_section_and_keeps_the_draft(mon
     asyncio.run(scenario())
 
 
+def test_channels_stays_editable_when_the_sample_folder_cannot_be_listed(
+    monkeypatch, tmp_path
+) -> None:
+    from management_app.api.voice_samples import clips
+
+    mock_settings_load(monkeypatch, {})
+    folder = tmp_path / "voice_samples"
+
+    monkeypatch.setattr("management_app.state.settings.clips", lambda: clips(folder))
+    state = SettingsState(_reflex_internal_init=True)
+    channels_entry = next(page.bind(V2)[1] for page in V2.pages if page.route == "/channels")
+
+    folder.mkdir()
+    clip = folder / "quartz.wav"
+    clip.touch()
+    asyncio.run(drain(channels_entry.fn(state)))
+    assert [card["id"] for card in state.voices if card["sample"]] == ["quartz"]
+
+    clip.unlink()
+    folder.rmdir()
+    # A file in place of the directory causes a scan error regardless of permissions.
+    folder.touch()
+    asyncio.run(drain(channels_entry.fn(state)))
+    assert not state.error and not state.read_only
+    assert [card["id"] for card in state.voices] == [voice["id"] for voice in VOICES]
+    assert not any(card["sample"] for card in state.voices)
+    SettingsState.set_voice.fn(state, "quartz")
+    assert state.voice == "quartz" and state.dirty
+
+
 @pytest.mark.parametrize(
     ("stored", "outage"),
     [

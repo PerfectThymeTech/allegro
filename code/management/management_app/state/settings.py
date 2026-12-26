@@ -378,7 +378,11 @@ class SettingsState(rx.State):
             status = await self._get("/v1/status")
             if status.status_code != 200:
                 raise ValueError("status_unavailable")
-            samples = await asyncio.to_thread(clips)
+            try:
+                samples = await asyncio.to_thread(clips)
+            except OSError:
+                # Keep Channels editable and show that the samples are unavailable.
+                samples = {}
             saved = None
             if personal:
                 from management_app.state.drafts import DraftState
