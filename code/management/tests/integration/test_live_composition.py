@@ -25,7 +25,9 @@ from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
+from tests.unit.test_backend_connection import reply, run_text_session
 from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete
+from tests.unit.test_test_console import build_active_relay_case, run_relay
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PERMIT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -333,7 +335,7 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         "environmentDescription": DISPLAY["CALLER_ENVIRONMENT_DESCRIPTION"],
         "tenantDisplayName": DISPLAY["CALLER_TENANT_DISPLAY_NAME"],
     }
-    pages = ["overview", "studio", "channels", "test", "releases"]
+    pages = ["overview", "studio", "channels", "test", "datasets", "releases"]
     editor, tester = "Caller.Editor", "Caller.Tester"
     with TestClient(app, base_url=settings.management_origin) as client:
         state = app._inner.api.state
@@ -345,9 +347,9 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         expected_views = [("studio", "login")]
         for roles, tester_only, allowed in (
             ((editor, tester), False, pages),
-            ((editor,), False, ["overview", "studio", "channels", "releases"]),
-            ((tester,), False, ["overview"]),
-            ((tester,), True, ["overview", "test"]),
+            ((editor,), False, ["overview", "studio", "channels", "datasets", "releases"]),
+            ((tester,), False, ["overview", "datasets"]),
+            ((tester,), True, ["overview", "test", "datasets"]),
             ((), False, []),
         ):
             monkeypatch.setattr(security, "TESTER_ONLY_TESTS", tester_only)
@@ -917,3 +919,43 @@ def test_a_private_key_that_is_not_rsa_stops_the_start_with_key_invalid(
         asyncio.run(compose(settings))
     assert raised.value.code == "key_invalid"
     assert all(client.closed == 1 for client in Cosmos.created)
+
+
+def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
+    from management_app import composition
+
+    options: dict[str, Any] = {}
+
+    class Recorded(composition.TestSessionClient):
+        def __init__(self, **keywords: Any) -> None:
+            options.update(keywords)
+            super().__init__(**keywords)
+
+    monkeypatch.setattr(composition, "TestSessionClient", Recorded)
+
+    async def handler(_request):
+        return reply()
+
+    legacy = {"CALLER_MANAGEMENT_SHELL": "legacy"}
+    for shell, settings in (
+        ({}, None),
+        (legacy, None),
+        (INT_SHELL, {"turnTiming": True}),
+        (legacy, None),  # switched back
+    ):
+        options.clear()
+        registry = V2 if shell is INT_SHELL else RELEASE
+        asyncio.run(compose(settings_for(monkeypatch, shell), registry=registry))
+        browser, requests, _tokens = run_text_session(
+            handler, ["Synthetic question"], turn_timing=options["turn_timing"]
+        )
+        assert len(browser.opened) == len(requests) == 1
+        for request in browser.opened + requests:
+            body = json.loads(request.content)
+            assert body.get("settings") == settings and ("settings" in body) is bool(settings)
+        client, socket, _runtime, permit, _credentials, sent, *_rest = build_active_relay_case(
+            turn_timing=options["turn_timing"]
+        )
+        run_relay(client, socket, permit)
+        start = json.loads(sent[0])
+        assert start.get("settings") == settings and ("settings" in start) is bool(settings)
