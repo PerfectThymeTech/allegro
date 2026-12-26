@@ -5,21 +5,24 @@ Nothing new is stored. The page uses the datasets, versions and limits of
 
 ## Shown
 
-| Item | Source and rule |
+| Field | Source and rule |
 | --- | --- |
-| Row | Dataset ID, name, source, number of cases, latest version, use, last change. Archived ones are left out; newest change first |
-| Total | Datasets and cases in the rows shown |
-| Details | Name, source, "Made-up data", use, version, cases |
-| Case | Name, scenario, channel, number of turns, first turn, all turns, expected outcome, expected agent |
-| Agent note | "No longer in the live revision", only if that revision was read and has no agent with the stored name |
-| Version row | Number, date, author name, number of cases; newest first. Never an account ID |
-| Count | Number of datasets that aren't archived, as last read by this app instance |
+| `List.rows` | Datasets that aren't archived, newest change first. Each has ID, name, source, number of cases, latest version, use and last change |
+| `List.total` | Datasets and cases in the rows shown |
+| `List.count` | Number of datasets that aren't archived, as last read by this app instance; absent until then |
+| `Details.cases` | Shown with name, source, "Made-up data", use and version. Each case has a name, scenario, channel, number of turns, first turn, all turns, expected outcome and expected agent |
+| `Details.readOnly` | True for testers, and for everyone in any version but the latest. The state then refuses changes too |
+| `Details.agentNote` | "No longer in the live revision", only if that revision was read and has no agent with the stored name |
+| `VersionRow.author` | The author's name, never an account ID. Shown with number, date and number of cases, newest first |
 
 ## Changes
 
+`Save.startsFrom` is the version a change is based on. `Save.datasetId` stays the same
+between tries.
+
 | Change | Starts from | Content saved |
 | --- | --- | --- |
-| Create | Version 0 and a new ID, kept between tries | Name, source and use; made-up; no cases |
+| Create | Version 0 and a new ID | Name, source and use; made-up; no cases |
 | Add a case | The version shown | The same content with the case at the end |
 | Remove a case | The version shown | The same content without the case at that position |
 
@@ -33,5 +36,3 @@ Nothing new is stored. The page uses the datasets, versions and limits of
 | `conflict` right after an unclear save | Same check first, so an earlier try that did arrive counts as saved |
 | `invalid` | Shows the reason at each field and keeps the text |
 | `limit_reached`, `archived`, `not_found`, `audit_pending`, `forbidden` | Nothing saved. Says why and what to do next |
-
-An older version offers no change to anyone, and the state refuses one too.
