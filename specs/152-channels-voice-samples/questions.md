@@ -2,7 +2,7 @@
 feature: 152-channels-voice-samples
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval — #152
@@ -35,4 +35,14 @@ deployment or running the script against Azure.
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
-**Answer:** _open_
+**Answer:** A, approved by @marvinbuss personally on 2026-12-26 for the design at
+a99f2b5 ([comment](https://github.com/PerfectThymeTech/allegro/pull/362#issuecomment-8088332008)). He knows that the feature merges without clips, that no
+native speaker has checked the translations and that the voice model may not read
+them exactly. The approval doesn't cover merging, switching anything on or running
+the script against Azure.
+
+In the same comment he confirmed four clarify answers as his own: Q1 (play button
+on each card), Q2 (no new diagram), Q4 (one fixed greeting per language) and Q5
+(merge first, add the clips later). This replaces the note in the specification that
+they aren't his personal decisions. Q3 ("Sample unavailable" as soon as the page
+opens) and Q6 to Q11 stay recorded as decided by Copilot.

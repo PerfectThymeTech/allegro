@@ -1,7 +1,7 @@
 ---
 feature: 152-channels-voice-samples
 issue: 152
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -63,3 +63,7 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 2: complete fresh scan, 0 findings
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-26 — approval requested as Q12 for the design at a99f2b5; clarify round 1 as asked and answered is in questions.md at a99f2b5
+- 2026-12-26 — approved for implementation by @marvinbuss personally (Q12: A) for the design at a99f2b5: https://github.com/PerfectThymeTech/allegro/pull/362#issuecomment-8088332008; not covered: merging, switching anything on, running the script against Azure
+- 2026-12-26 — @marvinbuss confirmed Q1, Q2, Q4 and Q5 as his own decisions in the same comment; Q3 and Q6-Q11 stay decided by Copilot
+- 2026-12-26 — resumed: T001; scope compared with issue 152, the approved design at a99f2b5, main at 38435e8 and the branch diff (feature artifacts only): unchanged, standard evidence
+- 2026-12-26 — implement session: T001–T002 (Phase 1: US1 and US2)
