@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 8
 updated: 2026-12-26
+review_rounds: 8
 ---
 
 # Gate ledger: 134-command-palette-help
@@ -136,3 +136,4 @@ on the human's behalf.
 - 2026-12-26 — review round 7: 0 applied, 1 rejected, 0 escalated
 - 2026-12-26 — review round 8: 0 applied, 0 rejected, 1 escalated
 - 2026-12-26 — Merged #351 and #392 at 4b7fe76 (merge queue) as 56cef65; both texts kept in the two conflicting docs files
+- 2026-12-26 — Merged #362, #367, #393 and #353 at 6508642 (merge queue) as 24aa38c; kept both sides in the three conflicting files; approved design unchanged
