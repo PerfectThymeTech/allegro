@@ -42,8 +42,8 @@ Acceptance scenarios: each state and its order; unreadable permission record; ad
 
 ### Session 2026-12-26
 
-@marvinbuss's Copilot project decided and posted the answers to Q1 to Q5 (P165-C1) and Q9 (P165-A1)
-from his account under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+@marvinbuss's Copilot project decided and posted the answers to Q1 to Q5 (P165-C1), Q9 (P165-A1) and
+Q21 (P165-A2) from his account under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
 
 - Q: Should the tab be laid out like the picture? → A: Yes. A row opens in place, and the two controls are below the list ([Q1](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
 - Q: Does this feature need its own diagram? → A: No. The guide gets a short table of the four states ([Q2](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)).
@@ -59,6 +59,7 @@ from his account under his [standing instruction](https://github.com/PerfectThym
 - Q: What does a row show when the reviews leave no output, a reviewed input schema is invalid, or the server doesn't know the destination? → A: Not reviewed, because calls are refused (agent decisions Q14 and Q15).
 - Q: What does the tab do with constraints that are a valid schema but that no input can meet? → A: It accepts them, and the row can show Reviewed. The state covers everything except whether an input meets the constraints, which each call checks. One short sentence at the field says so. Only constraints that aren't a valid schema are refused ([Q9](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8105054562)).
 - Q: And constraints with an internal reference that leads nowhere? → A: The same as in Q9. Today's check accepts them, no input can meet them, and a stricter check would be a new rule (agent decision Q18).
+- Q: May this feature change how today's page behaves? → A: No, only v2. One switch that the composition sets covers every change that would also reach today's page, and tests prove that it behaves as before ([Q21](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8105675423)).
 
 Visual decision: As pictured: each row shows icon, name, "read only" and connection with its state at the right, and opens in place; the two controls are below the list (P165-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)). Reading order: rows, each with its open content; Add a reviewed tool; the note; Manage tools and connections.
 
@@ -146,7 +147,7 @@ dialog, with the keyboard only.
 ### Edge Cases
 
 - A tool or action that is no longer in the reviewed catalog still has its row,
-  as Not reviewed, and can be removed. It must not break the page.
+  as Not reviewed, and can be removed. It must not break the v2 page.
 - A tool that was blocked earlier shows Blocked as soon as it is added again.
 - Removing the last row moves the focus to **Add a reviewed tool**.
 - A slow state answer for an earlier selection must not replace the current one.
@@ -172,7 +173,7 @@ dialog, with the keyboard only.
   every state is unknown and offer Retry. Editing keeps working.
 - **FR-004 Open row**: Show permitted actions and input constraints with today's
   rules, and name blocked actions. Refuse to turn off the last action and say to
-  remove the tool instead. Today's page keeps its behavior.
+  remove the tool instead.
 - **FR-005 Constraints**: Show a refusal at the field and keep the previous
   constraints. Refuse only what today's rules refuse and constraints that aren't a
   valid schema. One short sentence at the field says that each call checks its
@@ -200,6 +201,9 @@ dialog, with the keyboard only.
   "Changed in draft" label, compared with the loaded revision as in #150.
 - **FR-013 Accessibility**: Everything works by keyboard and in both themes, also
   in the narrow drawer, and meets WCAG 2.2 AA.
+- **FR-014 Only in v2**: Today's page behaves exactly as before, also for the
+  last action, for constraints that aren't a valid schema and for a tool that left
+  the reviewed catalog.
 
 ### Key Entities
 

@@ -48,4 +48,4 @@ therefore show Reviewed.
 | `openRow` | One at most; closed when the selection changes |
 | `pendingTool` | A chosen tool with several actions, until its first action is chosen. Not in the draft; dropped when the selection changes |
 | `limit` | At most 128 permitted actions for each agent, counted as publishing does. A tool that isn't configured yet also needs room among the at most 256 tools of the configuration |
-| `constraints` | A JSON object of at most 4096 bytes, as today, that is also a valid schema by the check that a call uses |
+| `constraints` | A JSON object of at most 4096 bytes, as today, that in v2 is also a valid schema by the check that a call uses |

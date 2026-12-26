@@ -72,7 +72,9 @@ Recovery: Leave v2 unselected or revert the change. No data needs restoring.
    the dialog, which shows today's `tools()` from `pages/tools.py` unchanged.
 5. `state/editor_draft.py`: one method that adds a reviewed tool to an agent, one that
    removes it, and the schema check for constraints. `state/configuration_editor.py`:
-   rows of a tool that left the reviewed catalog no longer raise an error.
+   rows of a tool that left the reviewed catalog no longer raise an error. The check
+   and the rows change only with one switch, `EditorServices.v2`. It is off by default,
+   `composition.py` sets it from `registry.v2`, and the draft carries it.
    `services/configuration_validation.py`: a name for the existing limit of 128.
 6. Shared edits of a few lines: `pages/studio.py` drops the Tools section, shows a hint
    when nothing is selected, and opens the dialog from there and from the narrow
@@ -83,7 +85,7 @@ Recovery: Leave v2 unselected or revert the change. No data needs restoring.
 #407 and #405 fill the neighbouring tabs in their own files. `main` is merged before
 the first code change and before the last push of each session.
 
-Checks: one test compares the state of a row with the runtime's decision for every
+Checks: tests with the switch off prove that today's page behaves as before; one test compares the state of a row with the runtime's decision for every
 combination of problems; contract tests for the endpoint's data and access; browser
 tests for adding, the last action, refused changes and the dialog, added to the
 existing Studio tests; one keyboard journey. Browser tests wait for what the page
@@ -98,7 +100,9 @@ that #297 tracks.
 
 Proof that it stays off: existing tests show that no checked-in environment selects v2
 and that missing or invalid settings, upgrades and rollback keep the legacy shell. T002
-extends the test that the legacy shell has no such endpoint. After approval, the
+extends the test that the legacy shell has no such endpoint. T001 and T004 prove that
+today's page behaves as before: the legacy composition leaves the switch off, and
+without it the shared code does what it does today. After approval, the
 ledger records the exception, its owner (@marvinbuss) and this proof.
 
 The endpoint uses the existing sign-in, session boundary, service identity and

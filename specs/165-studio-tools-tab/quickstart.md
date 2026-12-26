@@ -23,6 +23,8 @@ uv run --no-sync python -m pytest -q tests/browser/test_studio_inspector.py test
 - Add: a tool with one action, one with several, and one whose connection is missing.
 - Change: the last action and constraints that aren't a schema are refused and keep the
   old value. The field says that each call checks its input.
+- Today's page: with the switch off, constraints that aren't a schema are accepted, the
+  last action can be turned off, and a tool that left the catalog raises the same error.
 - Dialog: today's tools and connections controls, from the tab, the empty inspector
   and the narrow window. The section is gone in v2 and stays on today's page.
 - One keyboard journey through add, limit, remove and manage, in both themes and the

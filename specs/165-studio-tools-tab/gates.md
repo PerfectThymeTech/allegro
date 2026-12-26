@@ -1,7 +1,7 @@
 ---
 feature: 165-studio-tools-tab
 issue: 165
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -76,3 +76,7 @@ as a person's answer or approval.
 - 2026-12-26 — agent decision Q20 (F15, MEDIUM): T001 calls the runtime with an input that meets every valid schema - the runtime stops at the first mismatch, which would hide a later invalid schema
 - 2026-12-26 — tasks rechecked after Q20: only the test input of T001 and its line in the quickstart changed
 - 2026-12-26 — analyze pass 5 at 4b419be0: complete rescan, only F12 CRITICAL left; asked as Q21 in P165-A2. The approval waits for a clean pass
+- 2026-12-26 — Q21 answered A in P165-A2 at 4b419be0: decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personally by @marvinbuss; posted from his account (https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8105675423)
+- 2026-12-26 — scope reassessed on resume: issue #165 is unchanged; main merged (#365, #399 with constitution 8.1.0); the branch holds feature artifacts only; Q21 narrows two changes to v2, no new impact; clarify, plan and tasks reopened for the spec change
+- 2026-12-26 — Q21 applied with one switch, EditorServices.v2: FR-004, FR-014, plan, research, data, quickstart, T001 and T004
+- 2026-12-26 — clarify scan after the spec change: no new question; plan and tasks rechecked against the changed spec
