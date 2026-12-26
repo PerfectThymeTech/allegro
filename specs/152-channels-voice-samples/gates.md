@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-26
 ---
 
@@ -87,3 +87,4 @@ on the human's behalf.
 - 2026-12-26 — resumed on PR comment 8089637140, which asked for T004 and the full converge pass: both were already done (d50729d, e4cba35). Compared issue 152, the approval, the design at a99f2b5 and the full diff again: scope unchanged, main still at 38435e8, no code change since the pass, so it stays valid. @marvinbuss says there that the CI runs on this draft were cancelled on purpose to free runners; a complete run starts when the pull request is marked ready
 - 2026-12-26 — review round 1: 0 applied, 2 rejected, 0 escalated
 - 2026-12-26 — merged 3921fdd (#361 as it stands in the merge queue, with main 41c17b3 and #345) in 27ea569 as asked in PR comment 8092580399: kept both sides in test_channels_page.py and docs/testing.md, no new behavior, no gate reopened. Channels browser tests (18 passed), voice sample tests (64 and 18 passed) and ci.py check (1941 passed, 9 skipped) pass on the merge
+- 2026-12-26 — review round 2: 0 applied, 2 rejected, 0 escalated
