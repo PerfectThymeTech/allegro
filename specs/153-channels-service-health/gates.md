@@ -68,3 +68,4 @@ on the human's behalf.
 - 2026-12-26 — T002 repair: the packaged-image probe failed in CI run 51913026102 (job 160502629513) because it still expected Status; after correcting the v2 page list the same test passed against a locally built image (6 passed)
 - 2026-12-26 — implementation complete after the pass 1 repair
 - 2026-12-26 — paused in converge after pass 1: session time budget. Pass 2 (final, full) isn't recorded and must run again in full. Seen on afa277d: packaged image 6, unit and contract 2831, composition 73, browser 72 and theme and shell 102 passed; ci.py check had not finished, CodeQL timed out, Foundation CI run 51914279683 was in progress. main had not moved; #360 was not in it
+- 2026-12-26 — resumed: converge pass 2 (final, full)
