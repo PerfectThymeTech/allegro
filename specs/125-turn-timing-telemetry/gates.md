@@ -80,3 +80,4 @@ on the human's behalf.
 - 2026-12-26 — scope compared before T001: issue 125, the approved design at 97bfc083 and the diff are unchanged in scope. main hasn't moved. The maintainer's comment asks for as many tasks as the session allows, so this session isn't limited to one phase.
 - 2026-12-26 — implement session: T001 onwards
 - 2026-12-26 — T001 passed: 45 tests in test_turn_timing and test_observability; without the change the collector tests failed on the missing module and the log test on unsafe_event_name; lint and types clean
+- 2026-12-26 — T002 done: the optional setting turnTiming accepts true and false. Other keys, the name turn_timing, numbers, text and null are refused with settings_not_supported. The new test failed before the change. test_connection_contract.py passes
