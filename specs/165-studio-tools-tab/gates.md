@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-26 — agent decision Q8 (clarify): a disabled agent or community doesn't change a tool's state - the header already says it
 - 2026-12-26 — clarify passed after round 1: a fresh scan found nothing left to ask; check --through clarify passes
 - 2026-12-26 — plan written: one read-only endpoint, one pure state function, the tab and the dialog; plan evidence complete
+- 2026-12-26 — tasks written: 8 tasks in 5 phases, tests first in each

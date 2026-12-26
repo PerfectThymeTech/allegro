@@ -1,0 +1,58 @@
+# Tasks: Console v2 · Agent Studio Tools tab
+
+Full commands are in [quickstart](quickstart.md). Write the tests first within
+each task. Record observations with `gates.py log` or in the pull request,
+never here. Paths without a folder are below `code/management/management_app/`;
+"Studio tests" are `code/management/tests/browser/test_studio_inspector.py` and
+`test_studio.py`, which are extended and not copied. Browser tests wait for what the
+page shows, never for a time. Merge `main` before the first code change and before
+each session's last push.
+
+## Phase 1: US1 — see an agent's tools and whether they work (P1)
+
+Independent test: select an agent with a tool in each state and one with several
+problems at once.
+
+- [ ] T001 [US1] Decide the state of a row (FR-002, FR-003, SC-001). First add `code/management/tests/unit/test_agent_tools.py`: for every combination of a turned off, changed or missing tool or connection, a blocked tool, connection or action, an unreviewed action and constraints that aren't a schema, the order of [data](data-model.md) holds, and the state is Reviewed exactly when `CapabilityPolicy.authorize` allows every permitted action for an enabled agent and community. Also cover unreadable blocks, a tool without a connection, and a tool that left the reviewed catalog. Then add `services/agent_tools.py` ([data](data-model.md), `Row.name`, `Row.connection`, `Row.state`, `Row.actions` and `Row.published`), and let `tool_rows`, `connection_rows` and `assignment_rows` in `state/configuration_editor.py` keep a tool that left the catalog.
+  Check: the new unit tests, `tests/unit/test_configuration_draft.py` and `ci.py quick` pass; `services/capability_policy.py` is unchanged.
+- [ ] T002 [US1] Serve the blocked tools of an agent (FR-002, FR-011, SC-003). First add `code/management/tests/contract/test_agent_tools_api.py`: only this agent's assignments, a never published agent, a missing, invalid and slow record, invalid parameters, refused callers with the audit event, and nothing in answers and logs that the contract excludes. Extend `test_only_the_v2_shell_serves_the_revision_history` in `code/management/tests/integration/test_management_composition.py`, so that the legacy composition has no such route. Then add `api/agent_tools.py` per the [contract](contracts/blocked-tools.md) and [data](data-model.md) (`Blocks.toolIds`, `Blocks.connectionIds` and `Blocks.assignments`), and mount it for v2 in `composition.py`.
+  Check: the contract tests, the composition tests and `ci.py quick` pass.
+- [ ] T003 [US1] Show the rows (FR-001, FR-002, FR-003). First extend the Studio tests: rows with name, "read only", connection and state; one failure with **Retry** during which an edit still works; a slow answer for an earlier selection; the reload after a publication; a pre-defined agent. Mount the endpoint in `code/management/tests/editor_app.py`. Then add `state/agent_tools.py`, whose values are empty without the editor role, and show the rows in `pages/studio_inspector/tools.py` above today's form, which stays until T005.
+  Check: the Studio tests and `ci.py quick` pass.
+
+## Phase 2: US3 — limit or remove a tool (P1)
+
+Independent test: change actions and constraints, try to turn off the last action,
+enter invalid constraints and remove the tool.
+
+- [ ] T004 [US3] Open a row in place and edit it (FR-004, FR-005, FR-007, FR-009, FR-012). First add unit tests to `test_agent_tools.py` for removing a tool that left the catalog, constraints that aren't a schema, and an action beyond the limit; and extend the Studio tests: the named blocked action, the refused last action with its message, refused constraints at the field with the typed text kept and the previous ones unchanged, typed constraints that survive a tab change, the warning only for a published tool, "Changed in draft", and the focus after removing a row and the last row. Then add the open row to `pages/studio_inspector/tools.py` and `state/agent_tools.py` ([data](data-model.md), `Tab.openRow` and `Tab.constraints`) and the removal and the schema check to `state/editor_draft.py`. Today's form now lists only the tools the agent doesn't have.
+  Check: the unit and Studio tests, the tests of today's page and `ci.py quick` pass; turning off the last action still removes the tool on today's page.
+
+## Phase 3: US2 — add a reviewed tool (P1)
+
+Independent test: add a tool with one action, one with several, and try one whose
+connection is missing.
+
+- [ ] T005 [US2] Add a reviewed tool (FR-006, FR-008). First add unit tests to `test_agent_tools.py`: an unconfigured tool is turned on, a configured one that is off stays off, a missing connection and a full agent or configuration are refused on the server; and extend the Studio tests: the filter, the disabled tool that names its connection, one action preselected, several actions that ask for a choice, a chosen tool dropped with the selection, and the disabled button with its reason. Then add the list to `pages/studio_inspector/tools.py` and `state/agent_tools.py` ([data](data-model.md), `Tab.pendingTool` and `Tab.limit`), the method that adds a tool to `state/editor_draft.py`, and a name for the limit in `services/configuration_validation.py`. Remove today's form from the tab.
+  Check: the unit and Studio tests and `ci.py quick` pass; publishing and the tab use the same limit.
+
+## Phase 4: US4 — manage tools and connections (P2)
+
+Independent test: do everything that today's Tools section offers in the dialog.
+
+- [ ] T006 [US4] Move the Tools section into a dialog (FR-009, FR-010, SC-002). First extend the Studio tests: every control of today's section is in the dialog, the tab shows a change made there, the warning stands above the lists, and it opens from the tab, the empty inspector and the narrow **Tools** button and returns the focus; adjust the existing tests that expect the section below the canvas. Then add `pages/studio_inspector/manage_tools.py`, which shows `tools()` from `pages/tools.py` unchanged, and change `pages/studio.py` by a few lines: no section, a hint when nothing is selected, and the button that opens the dialog.
+  Check: the Studio tests, the tests of today's page and `ci.py quick` pass; `pages/tools.py` and the canvas are unchanged.
+
+## Phase 5: Journey and documentation
+
+- [ ] T007 Prove keyboard and theme use (FR-013, SC-004). Extend the keyboard journey of the inspector in `code/management/tests/browser/test_studio_inspector.py`: add, limit, remove and manage, in both themes and the narrow drawer, with the existing contrast and axe checks. Fix what it finds in the files of this feature.
+  Check: the Studio tests pass; look at the tab in both themes next to the issue's image.
+- [ ] T008 Describe the tab, with a short table of the four states, and the dialog in `docs/configuration-guide.md`, and the modules and the endpoint in `docs/management-frontend.md`.
+  Check: `ci.py check` passes, including the documentation check; both guides say that this needs the v2 shell.
+
+## Dependencies and implementation strategy
+
+T001 → T002 → T003 → T004 → T005 → T006 → T007 → T008, with no parallel pushes because
+the tasks share the tab and its tests. US1 is the smallest useful increment. Each
+phase leaves every control reachable, so the branch works after each push. If #338 is
+merged before T004, leave out both warnings.
