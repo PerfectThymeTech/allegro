@@ -1,7 +1,7 @@
 ---
 feature: 387-voice-test-greeting-wait
 issue: 387
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -42,3 +42,6 @@ on the human's behalf.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-26 — trial for scope: with 0.5 s added after the release of the held greeting request, 25 of 25 runs of four tests in test_voice_endpoint.py failed with pending == complete (two named in the issue, two more); change reverted
+- 2026-12-26 — clarify round 1: 2 question(s) posted (P387-C1)
