@@ -162,7 +162,15 @@ def test_evaluation_storage_has_no_workload_grants_or_expiry():
     ]
     assert "managementPolicies" not in storage
     cosmos = (root / "modules/data-store/main.tf").read_text(encoding="utf-8")
-    assert "azurerm_cosmosdb_sql_role_definition" not in cosmos
+    # Only the conversation-records role (feature 118) exists; no grant reaches evaluation data.
+    definitions = r'^resource "azurerm_cosmosdb_sql_role_definition" "([^"]+)"'
+    assert re.findall(definitions, cosmos, re.MULTILINE) == ["records"]
+    grants = re.findall(
+        r'^resource "azurerm_cosmosdb_sql_role_(?:definition|assignment)" "[^"]+" \{\n(.*?)^\}',
+        cosmos,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert len(grants) == 3 and not any("evaluation" in grant for grant in grants)
 
 
 def test_the_monitoring_module_alerts_on_handover_failures():

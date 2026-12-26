@@ -13,7 +13,7 @@ import math
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
-from typing import Final, Literal, Self
+from typing import Final, Literal, Self, cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -31,10 +31,12 @@ from caller_runtime.adapters.configuration_client import ConfigurationClient
 from caller_runtime.adapters.foundry_text import FoundryTextAdapter
 from caller_runtime.adapters.gpt_live import GptLiveAdapter, LiveSocket, sdk_socket
 from caller_runtime.adapters.identity import TestPermitVerifier
+from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.adapters.recording_store import RecordingStore
 from caller_runtime.adapters.status_probe import StatusProbe
-from caller_runtime.adapters.text_history_repository import TextHistoryRepository
+from caller_runtime.adapters.text_history_repository import HistoryScripts, TextHistoryRepository
 from caller_runtime.api.connection import WorkloadIdentity
+from caller_runtime.api.records import create_router as create_records_router
 from caller_runtime.api.status import StatusBindings
 from caller_runtime.api.status import create_router as create_status_router
 from caller_runtime.api.text import create_router as create_text_router
@@ -50,7 +52,7 @@ from caller_runtime.domain.conversation import (
     TestSlot,
     utc,
 )
-from caller_runtime.domain.ports import ContainerPort, CredentialPort
+from caller_runtime.domain.ports import ContainerPort, CredentialPort, RecordContainerPort
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.recovery import Released
 from caller_runtime.services import modality_defaults
@@ -59,6 +61,7 @@ from caller_runtime.services.cleanup import CleanupObservations, ResourceCleanup
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.conversation_policy import ConversationPolicy, SpeechSegments
 from caller_runtime.services.delegation_update import static_delegation_block
+from caller_runtime.services.record_writer import RecordWriter
 from caller_runtime.services.recording import DISABLED, RecordingPolicy, RecordingPool
 from caller_runtime.services.text_conversation import TextConversationService
 from caller_runtime.settings import (
@@ -147,6 +150,9 @@ class RuntimeOptions(Metadata):
         default="text-conversations", pattern=r"^[a-z0-9][a-z0-9-]{0,62}$"
     )
     text_history_ttl_seconds: int = Field(default=2_592_000, ge=1, le=2_592_000)
+    records_enabled: bool = False
+    record_production_ttl_seconds: int = Field(default=7_776_000, ge=1, le=2_147_483_647)
+    record_test_ttl_seconds: int = Field(default=2_592_000, ge=1, le=2_147_483_647)
     speech_work_seconds: int = Field(
         default=SPEECH_WORK_SECONDS, ge=WORK_SECONDS, le=MAX_WORK_SECONDS
     )
@@ -215,6 +221,7 @@ class ConversationRuntime:
         configuration_transport: httpx.AsyncBaseTransport | None = None,
         capability_transport: httpx.AsyncBaseTransport | None = None,
         text_transport: httpx2.AsyncBaseTransport | None = None,
+        history_scripts: Callable[[], HistoryScripts] | None = None,
         live_socket_factory: Callable[..., Awaitable[LiveSocket]] = sdk_socket,
         recording: RecordingPolicy = DISABLED,
     ) -> None:
@@ -258,6 +265,7 @@ class ConversationRuntime:
         self._configuration_transport = configuration_transport
         self._capability_transport, self._text_transport = capability_transport, text_transport
         self._live_socket_factory = live_socket_factory
+        self._history_scripts = history_scripts if options.records_enabled else None
         self._credential: CredentialPort | None = None
         self._configuration: ConfigurationClient | None = None
         self.admission: TestAdmissionService | None = None
@@ -265,6 +273,7 @@ class ConversationRuntime:
         self._sessions: dict[str, ConversationExecutor] = {}
         self._telemetry: Telemetry | None = None
         self.history: TextHistoryRepository | None = None
+        self.records: RecordWriter | None = None
         self._history_ok_at: float | None = None
         self._history_probe: asyncio.Task[None] | None = None
         self._release_sweep: asyncio.Task[None] | None = None
@@ -286,6 +295,15 @@ class ConversationRuntime:
     @property
     def active_sessions(self) -> tuple[str, ...]:
         return tuple(self._sessions)
+
+    async def _record_store(self) -> RecordRepository:
+        container = await self._container_factory("conversation-records")
+        return RecordRepository(
+            container=cast(RecordContainerPort, container),
+            utc_now=self._utc_now,
+            production_ttl_seconds=self.options.record_production_ttl_seconds,
+            test_ttl_seconds=self.options.record_test_ttl_seconds,
+        )
 
     def router(self) -> APIRouter:
         def telemetry() -> Telemetry:
@@ -331,6 +349,13 @@ class ConversationRuntime:
                 ),
             )
         )
+        router.include_router(
+            create_records_router(
+                workload_identity=self._workload_identity,
+                repository=self._record_store if self.options.records_enabled else None,
+                utc_now=self._utc_now,
+            )
+        )
         return router
 
     def _text_service(self, telemetry: Callable[[], Telemetry]) -> TextConversationService:
@@ -342,6 +367,7 @@ class ConversationRuntime:
         return TextConversationService(
             runtime=self,
             history=history,
+            history_scripts=self._history_scripts,
             telemetry=telemetry,
             utc_now=self._utc_now,
         )
@@ -507,7 +533,11 @@ class ConversationRuntime:
         task.add_done_callback(self._cleanup_tasks.discard)
 
     async def start(
-        self, permit: StartPermit, *, emit: Callable[[dict[str, object]], Awaitable[None]]
+        self,
+        permit: StartPermit,
+        *,
+        emit: Callable[[dict[str, object]], Awaitable[None]],
+        text_id: str | None = None,
     ) -> ConversationExecutor:
         admission, credential, observations, telemetry = (
             self.admission,
@@ -543,7 +573,7 @@ class ConversationRuntime:
                     require_current=True
                 ):
                     raise AdmissionError("configuration_unavailable")
-                slot = await admission.reserve(permit)
+                slot = await admission.reserve(permit, text_id=text_id if self.records else None)
                 current = await admission.repository.read(
                     deadline=asyncio.get_running_loop().time() + remaining
                 )
@@ -738,6 +768,12 @@ class ConversationRuntime:
                         )
                 self._running = True
                 refresh = asyncio.create_task(self._configuration.run(stop))
+                if self.options.records_enabled:
+                    self.records = RecordWriter(
+                        self._record_store, utc_now=self._utc_now, telemetry=telemetry
+                    )
+                    self.records.start()
+                    self.status.writer = self.records
         except Exception:
             if self._credential is not None:
                 close = getattr(self._credential, "close", None)
@@ -787,6 +823,9 @@ class ConversationRuntime:
                 if isinstance(recorder, RecordingPool):
                     with suppress(Exception):
                         await recorder.close()
+                if self.records is not None:
+                    self.status.writer = None
+                    await self.records.close()
             if self._credential is not None:
                 close = getattr(self._credential, "close", None)
                 if callable(close):

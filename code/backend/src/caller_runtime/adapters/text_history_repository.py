@@ -13,13 +13,13 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
 from azure.core import MatchConditions
 from azure.core.exceptions import HttpResponseError
 
 from caller_runtime.domain.configuration import ETAG
-from caller_runtime.domain.conversation import utc
+from caller_runtime.domain.conversation import Metadata, TurnOrder, utc
 from caller_runtime.domain.ports import ContainerPort
 from caller_runtime.domain.text_history import TextConversation
 
@@ -28,6 +28,27 @@ PROBE_ITEM = "history-store-probe"
 MAX_DOCUMENT_BYTES = 512 * 1024
 # 10 s plus rounding: on Windows loop.time() ticks every 15.6 ms, so (t + 10) - t can exceed 10.
 MAX_BUDGET_SECONDS = 10.001
+
+
+class HistoryOrder(Metadata):
+    current: bool
+    saved: TurnOrder | None
+    goodbye: TurnOrder | None
+
+
+class HistoryScripts(Protocol):
+    async def execute_stored_procedure(
+        self, sproc: str, *, partition_key: str, parameters: list[str], enable_script_logging: bool
+    ) -> object: ...
+
+
+async def check_order(
+    scripts: Callable[[], HistoryScripts], owner: str, key: str, etag: str
+) -> HistoryOrder:
+    result = await scripts().execute_stored_procedure(
+        "textOrder", partition_key=owner, parameters=[key, etag], enable_script_logging=False
+    )
+    return HistoryOrder.model_validate(result)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +98,9 @@ class TextHistoryRepository:
             for key, value in document.items()
             if key not in COSMOS_METADATA and key != "ttl"
         }
-        content = json.dumps(clean, ensure_ascii=False, allow_nan=False).encode("utf-8")
+        content = json.dumps(
+            clean, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
         if len(content) > MAX_DOCUMENT_BYTES:
             raise PermissionError("history_unavailable")
         return StoredConversation(TextConversation.model_validate_json(content), etag)
