@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,6 @@ as a person's answer or approval.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — agent decision Q6 (F1 MEDIUM, F2 LOW): T006 extends the existing keyboard journey and adds the missing docs/testing.md row — existing tests are to be extended, and there was no row to update
+- 2026-12-26 — agent decision Q7 (F3, MEDIUM): T001 and T003 name the missing cases (disabled colleague, community that isn't routable, target deleted or linked in the meantime) — SC-001 and the edge cases ask for them
+- 2026-12-26 — analyze pass 1: 3 finding(s) (2 MEDIUM, 1 LOW), all fixed in tasks.md as agent decisions Q6 and Q7
