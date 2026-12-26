@@ -2,14 +2,14 @@
 feature: 346-test-lab-page
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Implementation approval: #346
 
-Two separate decisions. Answer both in one pull request comment, for example:
-`@copilot Q7: approve, Q8: A`. Implementation needs Q7 approved **and** the two
-reviews either deferred (Q8 A) or finished (Q8 B).
+Two separate decisions, both answered by @marvinbuss himself on 2026-12-26 in
+[his reply](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8088023425).
+The Copilot app posted it.
 
 ## Q7: Implementation approval
 
@@ -34,6 +34,10 @@ What you approve: the [spec, plan and tasks at a6658be4](https://github.com/Perf
 Four tasks move the tested page into the product, show it only in Console v2,
 add the missing tests for who gets which page, and correct the docs. Analyze
 pass 4 found nothing open.
+
+**Answer:** A, approved by @marvinbuss at a6658be4. He approved the design that
+contains Q5 and Q6, but they were not listed for him one by one, so they stay
+Copilot's decisions.
 
 ### Q8: Review deferral
 
@@ -73,8 +77,13 @@ Good to know:
   change before activation. Q4 kept today's rule for this issue only, so that
   request stays open. Q4 did not mention it when it was asked.
 
+**Answer:** A, by @marvinbuss: both reviews of the product page are deferred to
+#299. Findings must be fixed before v2 is first switched on (#297) or any
+affected live work starts. This covers neither merging nor switching anything on.
+
 ## Earlier decisions
 
-[Q1 to Q4](spec.md#clarifications) are answered. Q5 and Q6 are agent decisions,
+[Q1 to Q4](spec.md#clarifications) were decided by Copilot under the standing
+instruction. @marvinbuss confirmed them as his own in the same reply. Q5 and Q6 are agent decisions,
 listed in Q7. The Q4 question is kept
 [as it was asked](https://github.com/PerfectThymeTech/allegro/blob/f9831d26/specs/346-test-lab-page/questions.md).

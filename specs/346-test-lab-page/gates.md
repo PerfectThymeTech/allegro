@@ -1,7 +1,7 @@
 ---
 feature: 346-test-lab-page
 issue: 346
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -57,9 +57,12 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q6 (F3, MEDIUM): require ci.py check after every task — ci.py test does not run types, lint or code/tools/tests
 - 2026-12-26 — analyze pass 3 at 0c80ee6a: 1 finding(s) posted as questions (F1, HIGH, as Q4 in P346-2)
 - 2026-12-26 — scope recheck: issue #346 unchanged; #299 comment 7907602708 asks for a stricter recording check before activation, now named in the spec; standard track kept
-- 2026-12-26 — analyze round 3: Q4 A by @marvinbuss (P346-2, comment 8083949397): keep today's recording rule; spec changed, so clarify and later gates reopened
+- 2026-12-26 — analyze round 3: Q4 A (P346-2, comment 8083949397), decided by Copilot under the standing instruction and confirmed by @marvinbuss in comment 8088023425: keep today's recording rule; spec changed, so clarify and later gates reopened
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan after Q4 found no remaining questions
 - 2026-12-26 — plan updated: Q4 settled, #299 recording check and threats named
 - 2026-12-26 — tasks rechecked against the updated spec and plan; T001 to T004 unchanged
 - 2026-12-26 — analyze passed after 4 pass(es) at a6658be4; waiting for approval
 - 2026-12-26 — approval (Q7) and the separate review deferral to #299 (Q8) asked in round 4; nothing is deferred for the product page yet
+- 2026-12-26 — approved for implementation by @marvinbuss: Q7, decided by him personally, design at a6658be4 (https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8088023425)
+- 2026-12-26 — review deferral Q8 A, decided by @marvinbuss personally (Constitution X, disabled increment; https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8088023425): the privacy and security review and the management page owner review of the product page are deferred to #299. Owners: the privacy and security reviewer, and the management page owner. Rationale: the page merges and ships in the package but no environment selects v2. Planned proof: T004 and quickstart step 4. Due before v2 is first switched on (#297) or any affected live work, whichever comes first; findings must be fixed by then. Does not cover merging or activation
+- 2026-12-26 — Q1 to Q4 confirmed by @marvinbuss personally (https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8088023425). Q5 and Q6 stay Copilot's decisions: he approved the design that contains them, but they were not listed for him one by one
