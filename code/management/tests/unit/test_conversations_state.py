@@ -211,6 +211,44 @@ def test_a_failed_next_page_keeps_the_rows_and_tries_the_same_period_again(tab):
     assert failed == repeated
 
 
+@pytest.mark.parametrize(
+    ("reading", "asked", "reads"),
+    [
+        ("number", "more", ["list", "number", "list"]),
+        ("number", "filter", ["list", "number", "list", "number"]),
+        ("next page", "filter", ["list", "number", "list", "list", "number"]),
+    ],
+)
+def test_a_tab_never_reads_twice_at_once(tab, reading, asked, reads):
+    tab.records.items = [record(n) for n in range(60)] + [record(60, outcome="error")]
+    tab.go(OPTIONS)
+    event = MORE if asked == "more" else tab.choice("outcome", "Error")
+    before = 1 if reading == "number" else 2
+    running, most, shown = 0, 0, None
+
+    async def overlap(kind):
+        nonlocal running, most, shown
+        running += 1
+        most = max(most, running)
+        if len(tab.records.calls) == before + 1:
+            await tab.run(event)
+            shown = len(tab.state.rows)
+        running -= 1
+
+    tab.records.during = overlap
+    tab.go(LOAD)
+    if reading == "next page":
+        tab.go(MORE)
+    assert most == 1 and [kind for kind, _ in tab.records.calls] == reads
+    assert shown == (50 if asked == "more" else 0)
+    if asked == "more":
+        assert len(tab.state.rows) == 61 and tab.state.count == "61 conversations"
+    else:
+        assert [row.outcome for row in tab.state.rows] == ["Error"]
+        assert tab.state.count == "1 conversation"
+    assert not tab.state.more_loading and not tab.state.loading
+
+
 def test_each_revision_is_read_once_and_names_its_own_conversations(tab):
     welcome, _, billing, *_ = REVISION["agents"]
     tab.revisions["r9"] = {"agents": [welcome, billing | {"name": "Invoices"}]}

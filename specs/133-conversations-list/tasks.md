@@ -10,7 +10,7 @@ Commands and expected results are in [quickstart](quickstart.md).
 Independent test: the page lists the last 24 hours with 0, 3 and 1,050 conversations and
 recovers from a failed read.
 
-- [ ] T001 [US1] Add the service and page state in `management_app/state/conversations.py`:
+- [X] T001 [US1] Add the service and page state in `management_app/state/conversations.py`:
   role check, rows and number for one fixed period, names per starting revision, paging to
   1,000 rows, one load at a time, **Retry**, and **Clear filters** to the last 30 days, per
   [Reads](plan.md#reads) and `data-model.md` `Row.Start`, `Row.Channel`, `Row.Length`,

@@ -339,8 +339,10 @@ class ConversationsState(rx.State):
     _query: Query | None = None
     _cursor: str | None = None
     _total: int | None = None
-    # A tab has one load at a time. A newer request makes it start again when it returns.
+    # A tab has one read at a time. What is asked for meanwhile waits: the newest load first,
+    # which drops a late answer, then the next page.
     _wanted: int = 0
+    _loaded: int = 0
     _reading: bool = False
 
     def _connection(self) -> tuple[ConversationsServices, str, str]:
@@ -476,25 +478,46 @@ class ConversationsState(rx.State):
             self._show_matches()
 
     @rx.event(background=True)
-    async def load(self) -> None:
+    async def load(self) -> Any:
         async with self:
             self._wanted += 1
+            self._reset()
             if self._reading:
-                return
+                return None
             self._reading = True
+        return await self._read_waiting()
+
+    @rx.event(background=True)
+    async def load_more(self) -> Any:
+        async with self:
+            if not self.more or self.more_loading:
+                return None
+            self.more_loading, self.more_failed = True, False
+            if self._reading:
+                return None
+            self._reading = True
+        return await self._read_waiting()
+
+    async def _read_waiting(self) -> Any:
+        """Read until nothing waits any more; returns the last read's event for the browser."""
+        event = None
         try:
-            while not await self._load_latest():
-                pass
+            while True:
+                async with self:
+                    if self._loaded == self._wanted and not self.more_loading:
+                        self._reading = False
+                        return event
+                    newer = self._loaded != self._wanted
+                event = await (self._load_latest() if newer else self._load_next())
         except BaseException:
             async with self:
                 self._reading = False
             raise
 
-    async def _load_latest(self) -> bool:
-        """Read the rows, then the number; False when a newer request replaced this one."""
+    async def _load_latest(self) -> None:
+        """Read the rows, then the number, unless a newer load replaces this one."""
         async with self:
-            wanted = self._wanted
-            self._reset()
+            wanted = self._loaded = self._wanted
             query = self._query = self._current_query()
             everything = not query.filters and self.period == LONGEST_PERIOD
         page, empty = None, ""
@@ -511,11 +534,11 @@ class ConversationsState(rx.State):
             page = None
         async with self:
             if wanted != self._wanted:
-                return False
+                return
             self.loading = False
             if page is None:
-                self.failed, self._reading = True, False
-                return True
+                self.failed = True
+                return
             self._add(page)
             self.empty = empty
         try:
@@ -526,27 +549,23 @@ class ConversationsState(rx.State):
             number = None
         async with self:
             if wanted != self._wanted:
-                return False
+                return
             if number is None:
                 self.count_failed = True
             else:
                 self._total = number.total
                 self.incomplete = self.incomplete or number.incomplete
             self._show_count()
-            self._reading = False
-        return True
 
-    @rx.event(background=True)
-    async def load_more(self) -> Any:
+    async def _load_next(self) -> Any:
         async with self:
             query, cursor, wanted = self._query, self._cursor, self._wanted
-            if query is None or not self.more or self.more_loading:
-                return None
-            self.more_loading, self.more_failed = True, False
             first = len(self.rows)
         try:
             async with self:
                 services, sid, token = self._connection()
+            if query is None:
+                raise RuntimeError("conversations_unavailable")
             page = await services.page(sid, token, query, cursor=cursor, first=first)
         except Exception:
             page = None
