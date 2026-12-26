@@ -15,7 +15,10 @@ Every call needs a signed-in editor and the origin and session checks of
 
 ## `GET /draft/v1/drafts/{id}`
 
-`history` (optional, at least 1) is the number of entries to skip.
+For an open draft, `history` is the newest N recorded actions, newest first.
+The optional `?history=N` accepts an integer from 20 to 1000 inclusive and
+defaults to 20. Invalid or repeated values return 422. `more` reports whether
+older actions exist beyond the returned entries, even at the limit.
 
 ```json
 {"state": "open", "draft": {}, "base": 12, "live": 13, "outdated": true,

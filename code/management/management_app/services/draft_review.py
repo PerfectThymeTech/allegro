@@ -17,6 +17,7 @@ from management_app.services.draft_changes import reconcile
 from management_app.services.revision_changes import compare_items
 
 HISTORY_SIZE: Final = 20
+HISTORY_MAX: Final = 1000
 ACTIONS: Final = {
     "draft.save": "Saved",
     "draft.discard": "Discarded",
@@ -85,7 +86,7 @@ class DraftReview:
     def list(self, scope: DraftScope) -> Document:
         return {"drafts": [_row(scope, stored) for stored in self.reader.drafts(scope)]}
 
-    async def read(self, scope: DraftScope, draft_id: str, *, skip: int) -> Document:
+    async def read(self, scope: DraftScope, draft_id: str, *, limit: int) -> Document:
         draft = await self.reader.read(scope, draft_id)
         changes = await asyncio.to_thread(_changes, draft) if draft is not None else []
         self.access.recheck(scope)
@@ -106,7 +107,7 @@ class DraftReview:
             "overlapUnavailable": overlaps is None,
             "history": [
                 {"action": ACTIONS[receipt.action], "at": _time(receipt.timestamp)}
-                for receipt in history[skip : skip + HISTORY_SIZE]
+                for receipt in history[:limit]
             ],
-            "more": len(history) > skip + HISTORY_SIZE,
+            "more": len(history) > limit,
         }

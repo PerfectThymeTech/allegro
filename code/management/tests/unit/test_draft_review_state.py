@@ -199,6 +199,40 @@ def test_publishing_updates_which_revision_the_list_calls_live(review):
     assert review.state.ended and review.releases.selected == ""
 
 
+def test_show_more_keeps_distinct_entries_with_identical_display_values(review):
+    entries = opened()["history"] * 21
+    review.open(history=entries[:20], more=True)
+    review.answers[f"{DETAIL}?history=40"] = opened(history=entries)
+
+    asyncio.run(drain(review.state.show_more()))
+
+    assert len(review.state.history) == 21
+    assert review.state.history == entries and not review.state.more
+
+
+def test_show_more_reads_the_newest_entries_again_after_twenty_new_actions(review):
+    entries = [
+        {"action": "Saved", "at": f"2026-12-26T08:{minute:02d}:00Z"}
+        for minute in reversed(range(60))
+    ]
+    review.open(history=entries[:20], more=True)
+    review.answers[f"{DETAIL}?history=40"] = opened(history=entries[:40], more=True)
+    asyncio.run(drain(review.state.show_more()))
+    assert review.state.history == entries[:40] and review.state.more
+
+    entries = [
+        {"action": "Saved", "at": f"2026-12-26T09:{minute:02d}:00Z"}
+        for minute in reversed(range(20))
+    ] + entries
+    review.answers[f"{DETAIL}?history=60"] = opened(history=entries[:60], more=True)
+    asyncio.run(drain(review.state.show_more()))
+    assert review.state.history == entries[:60] and review.state.more
+
+    review.answers[f"{DETAIL}?history=80"] = opened(history=entries)
+    asyncio.run(drain(review.state.show_more()))
+    assert review.state.history == entries and not review.state.more
+
+
 def test_failed_drafts_offer_a_retry_that_keeps_the_open_draft(review):
     review.open("agents:one")
     good = dict(review.answers)

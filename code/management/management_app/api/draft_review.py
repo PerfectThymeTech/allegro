@@ -15,19 +15,22 @@ from management_app.adapters.configuration_repository import Document
 from management_app.api.configuration import ERROR_CODES, problem
 from management_app.observability import draft_alert, sanitize_correlation_id
 from management_app.security import DraftScope
-from management_app.services.draft_review import DraftReview
+from management_app.services.draft_review import HISTORY_MAX, HISTORY_SIZE, DraftReview
 
-NUMBER = re.compile(r"[1-9][0-9]{0,8}")
+NUMBER = re.compile(r"[1-9][0-9]{0,3}")
 HISTORY = "history"
 
 
-def _skip(request: Request) -> int:
+def _history_limit(request: Request) -> int:
     values = request.query_params.getlist(HISTORY)
     if not values:
-        return 0
+        return HISTORY_SIZE
     if len(values) > 1 or not NUMBER.fullmatch(values[0]):
         raise HTTPException(422)
-    return int(values[0])
+    limit = int(values[0])
+    if not HISTORY_SIZE <= limit <= HISTORY_MAX:
+        raise HTTPException(422)
+    return limit
 
 
 def create_router(service: DraftReview) -> APIRouter:
@@ -68,7 +71,7 @@ def create_router(service: DraftReview) -> APIRouter:
     @router.get("/draft/v1/drafts/{draft_id}")
     async def draft(request: Request, draft_id: str) -> JSONResponse:
         async def read(scope: DraftScope) -> Document:
-            return await service.read(scope, draft_id, skip=_skip(request))
+            return await service.read(scope, draft_id, limit=_history_limit(request))
 
         return await answer(request, read, frozenset({HISTORY}))
 

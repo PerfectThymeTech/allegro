@@ -188,7 +188,7 @@ deployed composition mounts them. The
 | Endpoint | Answer |
 | --- | --- |
 | `GET /draft/v1/drafts` | One row for each open draft of the host: your own first, then other editors', newest first |
-| `GET /draft/v1/drafts/{id}` | One draft: its changed items compared with live now, whether live moved on, overlaps, and its history 20 entries at a time (`?history=20` skips the first 20) |
+| `GET /draft/v1/drafts/{id}` | One draft: its changed items compared with live now, whether live moved on, overlaps, and its newest history entries (20 by default; `?history=N` requests 20–1000) |
 
 Each changed item is one change, even if several of its fields differ; a line
 names each field. If live moved on, the preview preserves fields changed only in
@@ -207,6 +207,7 @@ server accepts none. The draft's card replaces the revision card and shows:
 - Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
   result for the middle three and says so. Publishing stays in **Review and publish**.
 - The changes, the lines of the selected change, and what was done to the draft and when.
+  **Show more** reloads the newest entries, expanding the list by 20 up to 1000.
   An item that another draft also changes says so in its row, without a name.
 - A notice when live moved on, or when the check for other drafts failed.
   When these notices change after **Refresh**, screen readers announce them.

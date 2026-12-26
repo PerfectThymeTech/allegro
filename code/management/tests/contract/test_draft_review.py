@@ -199,7 +199,7 @@ def test_draft_history_returns_unavailable_at_its_own_scan_limit(host, monkeypat
     access.authority.advance(1)
     save(client, ada, conversationSettings={"idleTimeoutSeconds": 46})
     draft = drafts(client, ada)[0]["id"]
-    assert len(read(client, ada, draft, "?history=1")["history"]) == 1
+    assert len(read(client, ada, draft, "?history=20")["history"]) == 2
     history = DraftReader.history
 
     def limited_history(self, scope, draft_id):
@@ -209,7 +209,7 @@ def test_draft_history_returns_unavailable_at_its_own_scan_limit(host, monkeypat
 
     monkeypatch.setattr(DraftReader, "history", limited_history)
 
-    response = client.get(f"{LIST}/{draft}?history=1", headers=ada)
+    response = client.get(f"{LIST}/{draft}?history=20", headers=ada)
     assert response.status_code == 503 and "history" not in response.json()
 
 
@@ -297,7 +297,7 @@ def test_a_draft_that_expires_during_the_read_is_not_returned(host, monkeypatch)
     assert read(client, auth, draft) == {"state": "gone"}
 
 
-def test_history_shows_twenty_actions_at_a_time_newest_first(host):
+def test_history_returns_the_requested_number_of_newest_actions(host):
     client, access, ada, ben = host
     for value in range(21):
         save(client, ada, conversationSettings={"idleTimeoutSeconds": 45 + value})
@@ -308,12 +308,17 @@ def test_history_shows_twenty_actions_at_a_time_newest_first(host):
     body = read(client, ada, draft)
     assert len(body["history"]) == 20 and body["more"] is True
     assert body["history"][0]["at"] == "2030-01-01T00:00:20Z"
-    rest = read(client, ada, draft, "?history=20")
-    assert rest["history"] == [{"action": "Saved", "at": "2030-01-01T00:00:00Z"}]
-    assert rest["more"] is False
-    for query in ("?history=0", "?history=x", "?history=1&history=2"):
+    assert read(client, ada, draft, "?history=20") == body
+    expanded = read(client, ada, draft, "?history=21")
+    assert expanded["history"] == [
+        *body["history"],
+        {"action": "Saved", "at": "2030-01-01T00:00:00Z"},
+    ]
+    assert expanded["more"] is False
+    assert read(client, ada, draft, "?history=1000") == expanded
+    for query in ("?history=19", "?history=1001", "?history=x", "?history=20&history=21"):
         assert client.get(f"{LIST}/{draft}{query}", headers=ada).status_code == 422
-    for path in (f"{LIST}/{draft}?owner=other", f"{LIST}?history=1"):
+    for path in (f"{LIST}/{draft}?owner=other", f"{LIST}?history=20"):
         assert client.get(path, headers=ada).status_code == 403
 
 

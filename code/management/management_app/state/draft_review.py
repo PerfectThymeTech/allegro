@@ -9,6 +9,7 @@ from typing import Any
 
 import reflex as rx
 
+from management_app.services.draft_review import HISTORY_MAX, HISTORY_SIZE
 from management_app.state.configuration_editor import ConfigurationEditorState
 from management_app.state.drafts import DraftState
 from management_app.state.editor_draft import DRAFT_UNAVAILABLE, Document, EditorServices
@@ -223,17 +224,18 @@ class DraftReviewState(rx.State):
     @rx.event
     async def show_more(self) -> AsyncIterator[None]:
         draft_id = self.selected
-        if not self.draft:
+        size = len(self.history)
+        if not self.draft or size >= HISTORY_MAX:
             return
+        limit = min(size + HISTORY_SIZE, HISTORY_MAX)
         self.busy, self.history_error = True, ""
         yield
         try:
-            body = await self._get(f"{DRAFTS}/{draft_id}?history={len(self.history)}")
+            body = await self._get(f"{DRAFTS}/{draft_id}?history={limit}")
             if self.selected == draft_id:
                 if body["state"] == "open":
-                    # An action since the last read moves the entries along by one.
-                    new = [entry for entry in body["history"] if entry not in self.history]
-                    self.history, self.more = [*self.history, *new], body["more"]
+                    self.history = body["history"]
+                    self.more = body["more"] and len(self.history) < HISTORY_MAX
                 else:
                     self._clear()
                     self.ended = ENDED[body["state"]]
