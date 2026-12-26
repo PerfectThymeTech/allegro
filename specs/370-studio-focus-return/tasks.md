@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression test of T001.
 
-- [ ] T001 [US1] Reproduce `FR-007` with `code/management/tests/browser/test_studio.py::test_the_card_keeps_the_focus_when_closing_brings_new_nodes`; expected failure: the card is hidden and does not have the focus after the inspector closes; fix task T002
+- [X] T001 [US1] Reproduce `FR-007` with `code/management/tests/browser/test_studio.py::test_the_card_keeps_the_focus_when_closing_brings_new_nodes`; expected failure: the card is hidden and does not have the focus after the inspector closes; fix task T002
   Add the test at the end of the file, for windows 1440 and 800 pixels wide (FR-001, FR-002; SC-001). Hold back React Flow's size measurements while the inspector closes, wait until the card shows that it is no longer selected, then expect it to be visible and focused. Use no delay or retry, and change no existing test.
   Check: `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_studio.py -k brings_new_nodes -q` must fail in both cases for the stated reason, not in setup. `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes.
 - [ ] T002 [US1] Fix `FR-007` in `code/management/management_app/components/configuration_graph.py`; rerun `code/management/tests/browser/test_studio.py::test_the_card_keeps_the_focus_when_closing_brings_new_nodes`
