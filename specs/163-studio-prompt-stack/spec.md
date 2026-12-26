@@ -40,6 +40,24 @@ what applies to every agent and opens it in Channels.
 
 Acceptance scenarios: layers, order and sizes for each kind of agent in voice and text; editing, adding and removing in place; over the limit; preview equal to the composed text; bar with a known and an unknown model; keyboard, denied and legacy-page cases.
 
+## Clarifications
+
+### Session 2026-12-26
+
+Copilot decided these answers (P163-C1) and the notes for the plan under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+and they were posted from @marvinbuss's account. They are not his personal
+decisions.
+
+- Q: In which order does the Instructions tab read? → A: Name and community, the Voice/Text switch, the stack with its total, the handover description, then the two buttons. The standard system bar is under the canvas ([Q1](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
+- Q: Does this feature need its own diagram? → A: No. Update the text of the two guides ([Q2](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
+- Q: Does the tab also warn when only the mode that isn't selected is over the limit? → A: Yes, and it names the mode. Publishing is refused if either mode is too long ([Q3](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
+- Q: What must the stack match? → A: Exactly what the runtime puts together: same text, order and length count, from one shared rule that a test compares with the runtime. Counting sends no request for each key press ([notes for the plan](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
+
+Visual decision: One stack at a time under a Voice/Text switch, with the standard system bar under the canvas (P163-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)). Reading order: name and community, Voice/Text switch, layers, total and warnings, handover description, Preview full prompt, Try in Test Lab.
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See what an agent receives (Priority: P1)
@@ -54,8 +72,9 @@ compare both stacks with the text the agent receives.
    **Text**, **Then** the stack shows that mode, and the choice stays when
    another agent is selected.
 2. **Given** a stack, **Then** it lists in order: platform rules and global
-   prompt (locked, "set in Channels"), the agent prompt, and the addition for
-   that mode. Each layer shows its size; an empty one says "empty".
+   prompt (locked, "set in Channels", with a link there), the agent prompt, and
+   the addition for that mode. Each layer shows its size; an empty one says
+   "empty".
 3. **Given** the voice stack, **Then** a locked layer above it shows the
    instructions of the voice frontend and says that it speaks with the caller,
    passes each request to the agent, and never sees the agent's texts.
@@ -90,8 +109,9 @@ preview with the composed text in both modes.
 
 1. **Given** a stack, **Then** the total is shown as the agent receives it, for
    example "3,130 of 36,864 bytes".
-2. **Given** a total over the limit, **Then** the tab says that publishing will
-   be refused.
+2. **Given** a total over the limit in either mode, **Then** the tab names the
+   mode and says that publishing will be refused, also when the other mode is
+   selected.
 3. **Given** **Preview full prompt**, **Then** a dialog shows the full text for
    the selected mode, read-only, with **Copy**.
 4. **Given** **Try in Test Lab**, **Then** the Test Lab opens. Without the
@@ -126,19 +146,20 @@ unreachable, and use both parts of the bar.
 
 ### Functional Requirements
 
-- **FR-001 Mode**: Offer a **Voice** / **Text** switch and keep the choice when
-  another agent is selected.
+- **FR-001 Mode**: Offer a **Voice** / **Text** switch below name and community
+  and keep the choice when another agent is selected.
 - **FR-002 Layers**: Show the layers of the selected mode in the order the agent
   receives them, each with its size as text or "empty". Shared layers are
-  locked and say "set in Channels".
+  read-only here, say "set in Channels" and lead there.
 - **FR-003 Voice frontend**: Show its instructions as a locked layer above the
   voice stack, with an explanation of its role, outside the agent's total.
 - **FR-004 Editing**: Open the prompt and the addition in place with size and
   limit. Offer **Add** and **Remove** for the addition and **Restore default**
   for pre-defined agents. Use today's rules and limits only.
-- **FR-005 Total**: Take the total and the preview from the same composition
-  that publishing checks, including unsaved edits. Over the limit, say that
-  publishing will be refused.
+- **FR-005 Total**: Take the layers, the total and the preview from the one
+  composition that publishing checks and that matches the runtime, including
+  unsaved edits. Counting sends no request for each key press. If either mode is
+  over the limit, name it and say that publishing will be refused.
 - **FR-006 Preview**: Show the full text of the selected mode read-only, with
   **Copy**.
 - **FR-007 Test Lab**: Open the Test Lab from the tab, or say why it isn't
@@ -159,9 +180,9 @@ unreachable, and use both parts of the bar.
 ### Measurable Outcomes
 
 - **SC-001**: For every kind of agent in both modes, the preview and the total
-  equal the composed text that publishing checks.
-- **SC-002**: An agent is reported as over the limit exactly when publishing
-  would refuse its composed text for that mode.
+  equal the text that publishing checks and that the runtime gives the agent.
+- **SC-002**: The tab reports a mode as over the limit exactly when publishing
+  would refuse the agent's composed text for that mode, whichever is selected.
 - **SC-003**: No response to a user without the editor role, and no log entry,
   contains these texts.
 - **SC-004**: One keyboard-only journey (switch mode, edit, add and remove an
