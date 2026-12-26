@@ -502,6 +502,14 @@ def _total() -> rx.Component:
                 rx.cond(STATE.over_limit != "", inline_notice("warning", STATE.over_limit)),
                 aria_live="polite",
             ),
+        ),
+    )
+
+
+def _actions() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.fragment(
             rx.el.div(
                 button(
                     "Preview full prompt",
@@ -596,6 +604,7 @@ def instructions_tab() -> rx.Component:
             fields[0],
             prompt_stack(),
             rx.foreach(description, _handover_description),
+            _actions(),
             align="stretch",
             spacing="4",
         ),
