@@ -21,6 +21,7 @@ from typing import Any, Final, Protocol
 
 import httpx
 from azure.core.exceptions import AzureError
+from opentelemetry import trace
 from pydantic import ValidationError
 
 from management_app.adapters.backend_connection import correlation_for
@@ -47,6 +48,7 @@ from management_app.models.evaluation_runs import (
     RunItem,
 )
 from management_app.models.test_session import StartPermit
+from management_app.observability import sanitize_correlation_id
 from management_app.services.evaluation import Actor
 
 LOG = logging.getLogger("management.evaluation")
@@ -76,16 +78,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _log(event: str, level: int = logging.INFO, **fields: object) -> None:
-    line = {
-        "timestamp": _now().isoformat(),
-        "severity": logging.getLevelName(level),
-        "service": "management",
-        "event": event,
-    }
-    LOG.log(level, json.dumps(line | fields))
-
-
 def _pauses() -> Iterator[int]:
     """5, 10, 20, 40 and then always 60 seconds."""
     seconds = 5
@@ -101,9 +93,10 @@ class EvaluationRuns:
         store: EvaluationRunStore,
         read_active: Callable[[], Awaitable[Publication | None]],
         *,
+        environment: str,
         clock: Callable[[], datetime] = _now,
     ) -> None:
-        self.datasets, self.store = datasets, store
+        self.datasets, self.store, self._environment = datasets, store, environment
         self._read_active, self.clock = read_active, clock
         # Every change of a run takes it, so no turn starts after a cancel has returned.
         self.changes = asyncio.Lock()
@@ -114,6 +107,22 @@ class EvaluationRuns:
         """End the pauses of the background task, because the queue has changed."""
         woken, self.woken = self.woken, asyncio.Event()
         woken.set()
+
+    def log(self, event: str, level: int = logging.INFO, **fields: object) -> None:
+        """Write a line with the fields that every event of the app has."""
+        context = trace.get_current_span().get_span_context()
+        line = {
+            "timestamp": _now().isoformat(),
+            "severity": logging.getLevelName(level),
+            "service": "management",
+            "environment": self._environment,
+            "event": event,
+            "outcome": "failure" if level >= logging.ERROR else "success",
+            "correlation_id": sanitize_correlation_id(None),
+            "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
+            "span_id": format(context.span_id, "016x") if context.is_valid else "",
+        }
+        LOG.log(level, json.dumps(line | fields))
 
     async def estimate(self, actor: Actor, datasets: Datasets) -> Estimate:
         """The number of conversations and roughly how long they take."""
@@ -228,7 +237,7 @@ class EvaluationRuns:
             settled = await self.store.settle(run)
             if settled.settled and not run.settled:
                 counts = run.counts.model_dump()
-                _log(
+                self.log(
                     "evaluation.run",
                     run=run.number,
                     state=run.state,
@@ -383,7 +392,7 @@ class EvaluationTask:
             except Exception as error:
                 # The text of an error can hold content, so only its type is logged. The items it
                 # left running fail like after a restart.
-                _log("evaluation.task", logging.ERROR, error=type(error).__name__)
+                self._runs.log("evaluation.task", logging.ERROR, error=type(error).__name__)
                 recovered = False
             if not worked:
                 await self._pause(IDLE_SECONDS, woken)

@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import json
+import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -280,7 +281,9 @@ class Setup:
         self.live = {"id": "made-up-revision", "revisionNumber": 4}
         self.datasets = EvaluationStore(self.control, AuditDouble())
         self.store = EvaluationRunStore(self.records, self.audit)
-        self.service = EvaluationRuns(self.datasets, self.store, self.read_active, clock=self.clock)
+        self.service = EvaluationRuns(
+            self.datasets, self.store, self.read_active, environment="local", clock=self.clock
+        )
 
     def clock(self):
         return NOW
@@ -1073,6 +1076,10 @@ def test_logs_and_audit_records_hold_no_content(caplog):
         ]
         assert (line["run"], line["state"]) == (1, "finished")
         assert line["counts"] == queue.run()["counts"]
+        assert (line["environment"], line["outcome"]) == ("local", "success")
+        assert re.fullmatch("[0-9a-f]{32}", line["correlation_id"])
+        # The background task works outside of any request, so there is no trace to name.
+        assert (line["trace_id"], line["span_id"]) == ("", "")
 
     caplog.set_level("INFO")
     play(scenario)
@@ -1096,6 +1103,7 @@ def test_an_unexpected_error_fails_the_started_items_and_the_queue_goes_on(caplo
         assert counts["failed"] >= 1 and counts["finished"] >= 1
         assert counts["failed"] + counts["finished"] == 4
         assert '"severity": "ERROR"' in caplog.text and PRIVATE not in caplog.text
+        assert '"outcome": "failure"' in caplog.text
 
     caplog.set_level("INFO")
     play(scenario)

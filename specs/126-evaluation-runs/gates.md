@@ -89,3 +89,4 @@ on the human's behalf.
 - 2026-12-26 — review fix 1 (https://github.com/PerfectThymeTech/allegro/pull/359#issuecomment-8091444201): the end of an item checks the live revision again; if it differs, the item is cancelled whatever its result and the run stops as revision_changed. FR-018 holds as written, no gate reopens
 - 2026-12-26 — review fix 2: a start whose reply is lost reads its run number once and counts as started if the stored run equals the one just built; one sentence in docs/architecture.md
 - 2026-12-26 — review fix 3: a runtime test shows that two people get a slot beside three open quality_run conversations (SC-003); no limit changed, and with one slot fewer the test fails
+- 2026-12-26 — review fix 4: evaluation.run and evaluation.task carry environment, outcome, correlation_id, trace_id and span_id. The fields were added to the existing line, because the shared emitter only accepts closed sets of names, reasons and fields

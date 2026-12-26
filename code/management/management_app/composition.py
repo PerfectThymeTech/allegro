@@ -687,7 +687,10 @@ async def compose_management(
             ):
                 resolved.evaluation_runs.metrics = metrics
                 api.state.evaluation_runs = EvaluationRuns(
-                    resolved.evaluation, resolved.evaluation_runs, repository.read_active
+                    resolved.evaluation,
+                    resolved.evaluation_runs,
+                    repository.read_active,
+                    environment=settings.mode,
                 )
                 startup.evaluation = EvaluationTask(
                     api.state.evaluation_runs,
