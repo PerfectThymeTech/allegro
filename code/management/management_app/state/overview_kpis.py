@@ -1,0 +1,99 @@
+"""State of the Overview's time range and its two cards; later cards read `range` as well."""
+
+from typing import Any, Final
+
+import reflex as rx
+from fastapi import FastAPI
+from reflex_base.registry import RegistrationContext
+
+from management_app.services.overview_kpis import KEEP_SECONDS, RANGES, Figure, OverviewKpis
+
+# The label of the Conversations card, and what both changes are compared with.
+TEXTS: Final[dict[str, tuple[str, str]]] = {
+    "1h": ("Conversations, last hour", "vs. previous hour"),
+    "24h": ("Conversations today", "vs. yesterday"),
+    "7d": ("Conversations, last 7 days", "vs. previous 7 days"),
+}
+RESOLVED: Final = "Resolved by agents"
+UNAVAILABLE: Final = "Metrics unavailable"
+EMPTY: Final[dict[str, str]] = dict.fromkeys((*Figure.__annotations__, "note"), "")
+
+
+def _shown(figure: Figure, comparison: str) -> dict[str, str]:
+    """Add what follows the change: the comparison, or why there is nothing to compare."""
+    compared = figure["direction"] or figure["amount"] == "No change"
+    shown = EMPTY | {name: str(value) for name, value in figure.items()}
+    return shown | {"note": figure["explanation"] or (comparison if compared else "")}
+
+
+def _said(label: str, shown: dict[str, str]) -> str:
+    judged = shown["judgement"] in ("better", "worse")
+    change = [shown["direction"], shown["amount"] + (f", {shown['judgement']}" if judged else "")]
+    return f"{label}: {shown['value']}, {' '.join(filter(None, [*change, shown['note']]))}."
+
+
+def _reader() -> OverviewKpis:
+    api = RegistrationContext.ensure_context().app.api_transformer
+    reader = getattr(getattr(api, "state", None), "overview_kpis", None)
+    if not isinstance(api, FastAPI) or not isinstance(reader, OverviewKpis):
+        raise RuntimeError("overview_unavailable")
+    return reader
+
+
+async def _read(page: Any, *, announce: bool) -> None:
+    async with page:
+        key, session = page.range, page.router.session
+        if announce:
+            page._clear()
+    try:
+        found, seconds = await _reader().read(session.session_id, session.client_token, key)
+    except Exception:
+        found, seconds = None, KEEP_SECONDS
+    async with page:
+        # The user chose another range in the meantime, and its own read is on the way.
+        if page.range != key:
+            return
+        if found is None:
+            page._clear()
+            page.error = UNAVAILABLE
+        else:
+            label, comparison = TEXTS[key]
+            page.error = ""
+            page.conversations = _shown(found["conversations"], comparison)
+            page.resolved = _shown(found["resolved"], comparison)
+            if announce:
+                said = (_said(label, page.conversations), _said(RESOLVED, page.resolved))
+                page.announcement = " ".join(said)
+        page.seconds, page.loading = seconds, False
+
+
+class OverviewKpiState(rx.State):
+    range: str = "24h"
+    conversations: dict[str, str] = EMPTY
+    resolved: dict[str, str] = EMPTY
+    loading: bool = True
+    error: str = ""
+    seconds: int = KEEP_SECONDS
+    announcement: str = ""
+
+    def _clear(self) -> None:
+        self.conversations, self.resolved = dict(EMPTY), dict(EMPTY)
+        self.loading, self.error, self.announcement = True, "", ""
+
+    @rx.event
+    def choose(self, key: str) -> Any:
+        if key not in RANGES or key == self.range:
+            return None
+        self.range = key
+        self._clear()
+        return OverviewKpiState.load
+
+    # In the background, so that a slow read cannot hold up the rest of the page.
+    @rx.event(background=True)
+    async def load(self) -> None:
+        await _read(self, announce=True)
+
+    @rx.event(background=True)
+    async def refresh(self) -> None:
+        """Keep the figures until the new ones arrive, and announce nothing."""
+        await _read(self, announce=False)

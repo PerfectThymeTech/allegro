@@ -150,8 +150,30 @@ page as one row each for the conversation service, the text model and the voice 
 | Unreachable | It did not answer |
 | Not checked | The conversation service is unreachable, so the model was not asked |
 
-The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
-and offers **Retry**. The header and the card load separately, so one can fail without the other.
+This card never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
+and offers **Retry**. The header and the cards load separately, so one can fail without the other.
+
+The **Conversations** and **Resolved by agents** cards (`components/overview_kpis.py`) follow the
+time range in the header. `OverviewKpiState.range` holds the choice for the browser tab, and later
+cards read it there. All times are UTC:
+
+| Range | Period | Compared with | One point of the line |
+|---|---|---|---|
+| 1 h | The last 60 minutes | The 60 minutes before | 5 minutes |
+| 24 h | Today since 00:00 | Yesterday up to the same time | 1 hour |
+| 7 days | Today and the six days before | The same stretch one week earlier | 1 day |
+
+- **Resolved by agents** is the share of ended conversations whose recorded outcome is Resolved.
+  Running conversations don't count. The outcome isn't proof that the caller's goal was met.
+- Every console test counts, because all conversations are console tests today.
+- `services/overview_kpis.py` checks the editor or tester role on each read, then keeps a result for
+  60 seconds and shares it between users. Only counts, shares and the line reach the browser. Just
+  after midnight, **Conversations today** can therefore show the day before for up to a minute.
+- An open, visible page refreshes the cards every 60 seconds. A hidden page waits until it is
+  visible again.
+- A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero.
+- The 7-day comparison needs conversation records that are kept for at least 14 days. A shorter
+  retention understates the earlier figures without a warning.
 
 ### Activation
 
@@ -620,8 +642,8 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
-(`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py` and
+`test_overview_kpis.py`), the Settings page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
