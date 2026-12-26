@@ -6,7 +6,7 @@ clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: pending
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -46,3 +46,4 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 0 round(s): the issue and the voice session contract settle every choice. A stop also wins over a goodbye that ends at the same moment, because the issue says always.
 - 2026-12-26 — plan created: a cleanly finished reader (a handled stop) decides the result before the goodbye and any failure; every other order is unchanged. Scratch copy: the planned regression failed on the current code and passed with the change.
 - 2026-12-26 — tasks created: T001 failing regression, T002 fix, T003 documentation, T004-T005 verification.
+- 2026-12-26 — agent decision Q1 (F1, MEDIUM): add Ruff and mypy to the checks of T001 and T002 — each push then passes the static checks on its own. Analyze pass 1 at 74ea1395: no other findings.
