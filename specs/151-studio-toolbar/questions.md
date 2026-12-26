@@ -2,7 +2,7 @@
 feature: 151-studio-toolbar
 gate: analyze
 round: 2
-status: open
+status: answered
 presentation_id: P151-A1
 ---
 
@@ -31,4 +31,6 @@ configuration once per page visit, for editors only and in the background.
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
-**Answer:** _pending_
+**Answer:** A: approved for the design at `59ac40b8`, including Q6 and Q7 ([P151-A1](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8084159756)).
+Decided by Copilot under @marvinbuss's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted from his account. It doesn't cover merging or switching v2 on.
