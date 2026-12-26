@@ -71,7 +71,7 @@ class Page:
         self.put = (200, {})
         self.during = lambda path: None
 
-        async def request(sid, token, method, *, path, graph=None):
+        async def request(sid, token, method, *, path, graph=None, etag=None, headers=None):
             self.requests.append((method, path))
             if method == "PUT":
                 self.commands.append(graph)
@@ -119,7 +119,7 @@ class Page:
     def at(self, revision: dict) -> None:
         """The page as it opens, with a revision selected."""
         asyncio.run(drain(self.state.load()))
-        self.releases.selected, self.releases.comparing = revision["id"], False
+        self.releases.select(revision["id"])
 
     def load(self, revision: dict = EARLIER) -> list:
         return asyncio.run(drain(self.state.ask_load(revision["id"])))
@@ -197,6 +197,39 @@ def test_publishing_updates_which_revision_the_list_calls_live(review):
     asyncio.run(drain(review.state.refresh()))
     assert review.releases.revisions == published
     assert review.state.ended and review.releases.selected == ""
+
+
+def test_publishing_keeps_load_working_for_the_open_revision_off_the_first_page(review):
+    first_page = [
+        {"id": f"revision-{number}", "number": number, "live": number == 23}
+        for number in range(23, 3, -1)
+    ]
+    review.releases.revisions = [*first_page, LIVE | {"live": False}, EARLIER]
+    review.at(EARLIER)
+    review.drafts._page = "releases"
+    review.drafts._review = dict(VIEW)
+    review.drafts.ready = review.drafts.reviewing = True
+    review.put = (200, {"publishedRevision": 24})
+    published = {"id": "revision-24", "number": 24, "live": True}
+    first_page = [published, first_page[0] | {"live": False}, *first_page[1:-1]]
+    review.answers |= {
+        "/draft/v1/drafts": {"drafts": []},
+        "/draft/v1": VIEW | {"changes": []},
+        "/v2/revisions": {"revisions": first_page, "next": 5},
+    }
+
+    event = asyncio.run(review.drafts.apply_review())
+    assert event == type(review.state).refresh
+    asyncio.run(drain(review.state.refresh()))
+    assert review.releases.revisions == first_page
+    assert review.releases.selected == EARLIER["id"] and review.releases.revision == EARLIER
+
+    review.answers |= {"/draft/v1/drafts": {"drafts": [MINE]}, DETAIL: opened("agents:one")}
+    review.load()
+
+    assert review.commands == [VIEW | {"action": "publish"}, load_command(replace=False)]
+    assert review.state.selected == MINE["id"]
+    assert review.state.status == "R2 loaded into your draft. Live is unchanged."
 
 
 def test_show_more_keeps_distinct_entries_with_identical_display_values(review):

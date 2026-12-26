@@ -223,7 +223,9 @@ be read, including when a draft or history scan exceeds its limit, retry the
 failed read. The revision list still works.
 
 An earlier revision's card has **Load into my draft**. It puts that revision's content
-into your draft and opens the draft; live stays unchanged. If you have a draft, the page
+into your draft and opens the draft; live stays unchanged. If publishing refreshes the
+list while an earlier revision stays open, you can still load it from its card.
+If you have a draft, the page
 asks before replacing it, with the version read before the question, so a draft or live
 revision that changes meanwhile is never overwritten. When nothing was loaded, the
 revision's card says why.

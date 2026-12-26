@@ -75,8 +75,8 @@ class DraftReviewState(rx.State):
     _changes: list[Document] = []
     # What discarding needs, read before the changes: a later edit makes it stale.
     _view: Document = {}
-    # The load command that waits for the page's confirmation.
-    _pending: Document = {}
+    # The load command and displayed revision number awaiting confirmation.
+    _pending: tuple[Document, int] | None = None
 
     async def _host(self) -> tuple[DraftState, EditorServices]:
         drafts = await self.get_state(DraftState)
@@ -181,7 +181,7 @@ class DraftReviewState(rx.State):
     async def load(self) -> AsyncIterator[None]:
         """List the drafts when the page opens. The live revision stays selected."""
         self.selected = self.status = self.detail_error = self.refusal = self.discarded = ""
-        self.asking, self._pending = False, {}
+        self.asking, self._pending = False, None
         self._clear()
         self.error, self.list_loading = "", True
         yield
@@ -311,9 +311,15 @@ class DraftReviewState(rx.State):
     async def ask_load(self, revision_id: str) -> AsyncIterator[Any]:
         """Load an earlier revision into the user's draft, or ask first if there is a draft."""
         releases = await self.get_state(ReleasesState)
-        earlier = any(row["id"] == revision_id and not row["live"] for row in releases.revisions)
-        if self.busy or not earlier:
+        revision = releases.revision
+        if (
+            self.busy
+            or releases.selected != revision_id
+            or revision.get("id") != revision_id
+            or revision["live"]
+        ):
             return
+        number = revision["number"]
         self.refused, self.refusal = revision_id, ""
         if await self._unsaved():
             self.refusal = "Save or reload unsaved edits before loading a revision."
@@ -328,26 +334,26 @@ class DraftReviewState(rx.State):
         command = {key: view[key] for key in ("version", "operation", "liveEtag")}
         command |= {"action": "load", "revision": revision_id, "replace": bool(view["changes"])}
         if view["changes"]:
-            self._pending, self.asking, self.busy = command, True, False
+            self._pending, self.asking, self.busy = (command, number), True, False
             return
-        async for event in self._load(command):
+        async for event in self._load(command, number):
             yield event
 
     @rx.event
     def cancel_load(self, _open: bool) -> None:
-        self.asking, self._pending = False, {}
+        self.asking, self._pending = False, None
 
     @rx.event
     async def confirm_load(self) -> AsyncIterator[Any]:
-        command, self._pending, self.asking = self._pending, {}, False
-        if not command:
+        pending, self._pending, self.asking = self._pending, None, False
+        if pending is None:
             return
         self.busy = True
         yield
-        async for event in self._load(command):
+        async for event in self._load(*pending):
             yield event
 
-    async def _load(self, command: Document) -> AsyncIterator[Any]:
+    async def _load(self, command: Document, number: int) -> AsyncIterator[Any]:
         refusal = ""
         try:
             _drafts, services = await self._host()
@@ -373,10 +379,6 @@ class DraftReviewState(rx.State):
             self.refusal, self.busy = refusal, False
             yield DraftState.refresh
             return
-        releases = await self.get_state(ReleasesState)
-        number = next(
-            row["number"] for row in releases.revisions if row["id"] == command["revision"]
-        )
         await self._select(mine, own=True)
         await self._read()
         self.status, self.busy = f"R{number} loaded into your draft. Live is unchanged.", False
