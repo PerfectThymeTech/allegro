@@ -2,7 +2,7 @@
 feature: 165-studio-tools-tab
 gate: analyze
 round: 6
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -24,3 +24,10 @@ Why it matters: implementation starts automatically once you approve. #297 doesn
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
 Earlier decisions, made by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from @marvinbuss's account: Q1 to Q5 in [P165-C1](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272), Q9 in [P165-A1](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8105054562) and Q21 in [P165-A2](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8105675423).
+
+**Answer:** A, for the design at `8739f7a8` ([comment](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8106152424)).
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from
+@marvinbuss's account, as principle XI allows since version 8.1.0. It isn't a
+personal decision of his. It includes agent decisions Q6 to Q8 and Q10 to Q20 and
+the deferred review of the endpoint (#297, where he adds the entry), but neither
+merging nor switching v2 on.

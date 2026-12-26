@@ -1,7 +1,7 @@
 ---
 feature: 165-studio-tools-tab
 issue: 165
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 6
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -83,3 +83,7 @@ as a person's answer or approval.
 - 2026-12-26 — analyze pass 6 at 8739f7a8: complete rescan, also read by an independent critic: no findings; F12 is resolved by Q21
 - 2026-12-26 — analyze passed after 6 pass(es); waiting for approval
 - 2026-12-26 — implementation approval asked as Q22, with the deferred review of the endpoint (#297) and all agent decisions
+- 2026-12-26 — scope reassessment: issue 165 and its linked authority are unchanged, the spec, plan and tasks equal the design at 8739f7a8, and there is no application code yet; no gate reopens
+- 2026-12-26 — Q22 answered: spec, plan and tasks at 8739f7a8 approved for implementation, including agent decisions Q6 to Q8 and Q10 to Q20; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his (https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8106152424); covers neither merging nor switching v2 on
+- 2026-12-26 — constitution X disabled increment exception, approved with Q22 and decided in the same way: rationale: v2 is off in every environment and the change can be reverted; proof: the legacy composition leaves the switch off and has no such route, and tests of the page of today run without the switch; deferred: independent privacy and security review of the blocked-tools endpoint; owner: marvinbuss, who adds the entry to issue 297; due before v2 is first switched on anywhere
+- 2026-12-26 — implement session: T001 to T008 as far as the time budget allows, as the approval comment asks; each task is checked with ci.py quick, the changed tests and the browser tests of the page
