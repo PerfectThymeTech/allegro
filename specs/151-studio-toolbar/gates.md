@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,6 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1 at ddf01f4f: F1 (MEDIUM) SC-003 has no task; F2 (LOW) two edge cases have no task; size within limits
+- 2026-12-26 — agent decision Q6 (F1, MEDIUM): T002 compares the bar with the existing publishing validation — it proves SC-003 without a new rule
+- 2026-12-26 — agent decision Q7 (F2, LOW): T003 checks the leave warning and T005 closing a dialog without saving — the planned tests cover both
