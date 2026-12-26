@@ -1,90 +1,77 @@
 ---
 feature: 346-test-lab-page
-gate: clarify
-round: 1
-status: answered
-presentation_id: P346-1
+gate: analyze
+round: 3
+status: open
+presentation_id: P346-2
 ---
 
-# Open questions: clarify round 1
+# Open questions: analyze round 3
 
-Answer on the pull request, for example: `@copilot P346-1 Q1: yes, Q2: yes, Q3: yes`.
-`yes` accepts the recommendation. The issue already decides everything else.
+Presentation **P346-2**. Answer on the pull request, for example:
+`@copilot P346-2 Q4: A`. `Q4: yes` accepts the recommendation.
+
+Implementation approval is not asked here. It follows once Q4 is settled,
+together with a separate question on whether the two independent reviews of the
+product page may be deferred to #299.
+
+### Analysis scan
+
+```json
+{"revision": "0c80ee6a", "pass": 3, "finding_ids": ["F1"]}
+```
 
 ## Ready
 
-## Q1: Page structure
+## Q4: Who may ask if recording is available
 
-**Question:** Is this the right reading of the images in #346: the header with
-**New session** on top, then one card with the session bar, thread and
-composer, and **Behind the scenes** to its right, or below it at 1180 px or
-less? (FR-001, FR-005)
+**Question:** Should the server keep answering any tester who asks whether
+recording is available, even a tester who may not open Test Lab? (F1, HIGH;
+FR-002, FR-003)
 
-Why it matters: It fixes the layout and the reading order before planning.
+Why it matters: Two approved rules disagree. #132 asks for the page's roles on
+every data call, and #346 asks for the same roles as today. Today the server
+checks only the tester role for this answer. #132's test passes only because
+the test setup added the stricter check itself.
 
-**Recommended:** Option A: It is the layout approved and tested in #132, so
-the page only moves.
-
-| Option | Description |
-| --- | --- |
-| A | Conversation card, side panel right or below |
-| B | Conversation only; add the side panel with its contents later |
-| Short | Provide a different short answer (5 words) |
-
-**Answer:** A, the layout from #132, moved as it is ([reply](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8083566006), 2026-12-26).
-
-Depends on: none. Covers: [FR-001 and FR-005](spec.md#functional-requirements).
-Scope, premises and consequences: the v2 page only. The images also show parts
-that this version leaves out: the other header buttons, turn details, trace
-contents and switching channels within one conversation. With B, the page
-drops the panel that the issue asks for.
-
-## Q2: Agent name
-
-**Question:** May the page show the neutral label "Agent" to everyone for now,
-although the images show names such as "Billing Desk"? (FR-004)
-
-Why it matters: The tested page never receives agent names, so moving it as it
-is shows "Agent" even to editors, who can see the names in Agent Studio.
-
-**Recommended:** Option A: It keeps this issue a move. Names need a new way to
-reach the page, which can be its own change.
+**Recommended:** Option A: #346 asks for today's rules, and the answer is one
+yes or no. It gives no page, test session or content, and nobody gains access.
 
 | Option | Description |
 | --- | --- |
-| A | "Agent" for everyone now; names in a later issue |
-| B | Names for editors now; "Agent" for testers without the editor role |
-| Short | Provide a different short answer (5 words) |
+| A | Keep today's rule. The spec names this exception to #132, and the test checks what the product really does |
+| B | Require the page's roles for this answer too. This changes a server rule that today's console shares, so the spec, plan and tasks grow |
+| Short | Your own resolution (10 words or fewer) |
 
-**Answer:** A, names for editors come with #142 ([reply](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8083566006), 2026-12-26).
+Depends on: none. Covers:
+[FR-002 and FR-003](spec.md#functional-requirements),
+[#132 FR-001](../132-test-lab-conversation/spec.md#functional-requirements), and
+F1 (HIGH) in the [plan](https://github.com/PerfectThymeTech/allegro/blob/0c80ee6a/specs/346-test-lab-page/plan.md#open-point-is-recording-available).
+Scope, premises and consequences: only this yes or no answer, in both consoles.
+It matters only while the tester-only policy is off, for a tester without the
+editor role. The page, permits and test sessions check the full roles with
+either option. The management app's
+[endpoint guide](../../docs/conversation-endpoints.md#test-recordings-v1)
+already says that testers get this answer.
 
-Depends on: none. Covers: [FR-004](spec.md#functional-requirements).
-Scope, premises and consequences: the v2 page only. With A, a handover is not
-visible by name. B adds a read of the published agents for editors, with its
-own access checks and tests. Neither option shows IDs or gives anyone new access.
+## Blocked
 
-## Q3: Diagram
+None.
 
-**Question:** Does this change need a new diagram in the documentation? (FR-001)
+## Settled
 
-Why it matters: A diagram must be kept current afterwards.
+The agent settled these two under the shared policy. The approval question will
+list them, and you can overturn either one.
 
-**Recommended:** Option A: The management guide already has a diagram of this
-conversation's flow. It stays correct; only the text around it changes.
+- Q5: The visual check names the parts that later issues add as expected
+  differences from the images. Covers: F2 (LOW), pass 1.
+- Q6: `ci.py check` must pass after every task, because `ci.py test` runs no
+  types, lint or tools tests. Covers: F3 (MEDIUM), pass 2.
 
-| Option | Description |
-| --- | --- |
-| A | Not required; keep the existing diagram |
-| B | Required: add a page diagram to the management guide |
-| Short | Provide a different short answer (5 words) |
-
-**Answer:** A, only correct the text around the existing diagram ([reply](https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8083566006), 2026-12-26).
-
-Depends on: none. Covers: [FR-001](spec.md#functional-requirements).
-Scope, premises and consequences: documentation of this page only.
+Q1 to Q3 were answered in [P346-1](spec.md#clarifications).
 
 ## Record
 
 ```json
-{"presentation": {"gate": "clarify", "revision": "39936cd0", "presentation_id": "P346-1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}}
+{"presentation": {"gate": "analyze", "revision": "0c80ee6a", "presentation_id": "P346-2", "ready_ids": ["Q4"], "prior_ids": ["P346-1"]}}
 ```
