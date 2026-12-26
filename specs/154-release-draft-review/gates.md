@@ -79,3 +79,4 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q12 (U1, MEDIUM): test in T003 that page events are refused without the draft host — they can be sent without the routes
 - 2026-12-26 — agent decision Q13 (U2, LOW): the replace confirmation says that the old draft can't be brought back — the plan promises it
 - 2026-12-26 — agent decision Q14 (C1, LOW): run the existing recovery tests too — recovery reads the changed records
+- 2026-12-26 — plan.md file list gained docs/security.md (Q11): tasks reopened, rechecked against the plan and closed; analyze pass 2 starts fresh
