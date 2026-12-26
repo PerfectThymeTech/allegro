@@ -893,8 +893,8 @@ def test_a_cancel_ends_a_pause_at_once(greeting):
     play(scenario)
 
 
-@pytest.mark.parametrize("requests", [2, 3])
-def test_another_live_revision_stops_the_run_and_the_ones_that_wait(requests):
+@pytest.mark.parametrize(("requests", "broken"), [(2, False), (3, False), (3, True)])
+def test_another_live_revision_stops_the_run_and_the_ones_that_wait(requests, broken):
     async def scenario():
         queue = Queue()
         await queue.started(runs=2)
@@ -902,6 +902,8 @@ def test_another_live_revision_stops_the_run_and_the_ones_that_wait(requests):
         def answer(_):
             if len(queue.runtime.requests) == requests:
                 queue.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+                return RuntimeError(PRIVATE) if broken else None
+            return None
 
         queue.runtime.answer = answer
         async with queue.working():
@@ -913,6 +915,26 @@ def test_another_live_revision_stops_the_run_and_the_ones_that_wait(requests):
             "run-1-finished",
             "run-2-finished",
         ]
+
+    play(scenario)
+
+
+def test_a_revision_that_goes_live_after_the_last_check_still_stops_the_run():
+    async def scenario():
+        queue = Queue()
+        await queue.started()
+        read = queue.service.live_revision
+
+        async def live_revision():
+            found = await read()
+            if len(await queue.store.answers(1, 0)) == 1 + len(TURNS):
+                queue.live = {"id": "made-up-next-revision", "revisionNumber": 5}
+            return found
+
+        queue.service.live_revision = live_revision
+        async with queue.working():
+            assert await queue.ended() == ("stopped", "revision_changed")
+        assert queue.item() == ("cancelled", None)
 
     play(scenario)
 

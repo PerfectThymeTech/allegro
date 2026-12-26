@@ -578,20 +578,23 @@ class EvaluationTask:
 
     async def _change_item(self, number: int, item: RunItem, talk: _Talk, **fields: Any) -> Run:
         """Change a running item, unless another instance has ended it already."""
+        # Another revision can go live after the last check, so the end of an item checks again.
+        live = await self._live() if "ended_at" in fields else None
 
         def update(run: Run) -> Run:
             stored = run.items[item.position]
             if stored.state != "running" or stored.started_at != item.started_at:
                 return run
             changes = {"conversation_id": talk.conversation} | fields
-            if run.state != "active" and changes.get("state") == "finished":
-                changes["state"] = "cancelled"
+            moved = live is not None and live.id != run.revision_id
+            if moved or (run.state != "active" and changes.get("state") == "finished"):
+                changes |= {"state": "cancelled", "reason": None}
             items = list(run.items)
             items[item.position] = stored.model_copy(update=changes)
             started = [moment for moment in (run.last_item_started_at, talk.opened_at) if moment]
             return run.changed(items=items, last_item_started_at=max(started, default=None))
 
-        return await self._change(number, update)
+        return await self._change(number, update, live)
 
     async def _case_turns(self, item: RunItem) -> list[str]:
         """The turns of the case. A dataset version never changes, so it's read once per run."""
