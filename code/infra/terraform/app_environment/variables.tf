@@ -157,6 +157,9 @@ variable "app_environment" {
       voice                   = string
       live_region             = string
       text_history_ttl        = optional(number, 86400)
+      records_enabled         = optional(bool, false)
+      record_production_ttl   = optional(number, 7776000)
+      record_test_ttl         = optional(number, 2592000)
       management_shell        = optional(string, "legacy")
       shell_v2 = optional(object({
         environment_name        = string
@@ -262,6 +265,14 @@ variable "app_environment" {
       (!var.app_environment.recordings.enabled || var.environment.name == "int")
     )
     error_message = "Recordings require a dedicated Azure storage account name. Only int may enable test recording."
+  }
+
+  validation {
+    condition = alltrue([
+      for ttl in [var.app_environment.application.record_production_ttl, var.app_environment.application.record_test_ttl] :
+      ttl >= 1 && ttl <= 2147483647 && floor(ttl) == ttl
+    ])
+    error_message = "Record TTLs must be positive whole seconds supported by Cosmos DB."
   }
 
   validation {

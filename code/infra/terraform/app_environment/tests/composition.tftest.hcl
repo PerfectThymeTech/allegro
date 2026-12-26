@@ -251,7 +251,7 @@ run "recording_requires_explicit_int_switch" {
     app_environment = merge(var.app_environment, { recordings = { account_name = "callerintrecordings", enabled = true } })
   }
   assert {
-    condition     = module.runtime_app.settings["CALLER_TEST_RECORDING_ENABLED"] == "true" && module.runtime_app.settings["CALLER_RECORDING_ENVIRONMENT"] == "int" && module.management_app.settings["CALLER_RECORDING_ENVIRONMENT"] == "int" && length(output.environment_manifest.private_endpoints) == 4 && output.environment_manifest.recordings.enabled
+    condition     = module.runtime_app.settings["CALLER_TEST_RECORDING_ENABLED"] == "true" && module.runtime_app.settings["CALLER_RECORDING_ENVIRONMENT"] == "int" && module.management_app.settings["CALLER_RECORDING_ENVIRONMENT"] == "int" && length(output.environment_manifest.private_endpoints) == 4 && output.environment_manifest.recordings.enabled && module.runtime_app.settings["CALLER_RECORDS_ENABLED"] == "false" && !contains(module.monitoring.alert_names, "alert-record-drops")
     error_message = "Bind both applications to int, expose the private endpoint, and enable only the backend."
   }
 }
@@ -373,8 +373,45 @@ run "reject_malformed_display_binding" {
   expect_failures = [var.app_environment]
 }
 
+run "metadata_requires_explicit_opt_in" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      application = merge(var.app_environment.application, { records_enabled = true })
+    })
+  }
+
+  assert {
+    condition = (
+      module.runtime_app.settings["CALLER_RECORDS_ENABLED"] == "true" &&
+      module.data_store.records_bound &&
+      contains(module.monitoring.alert_names, "alert-record-drops") &&
+      output.environment_manifest.recordings == null
+    )
+    error_message = "Metadata needs its own store and alert, never an audio binding."
+  }
+}
+
 run "settings_match_the_application_contract" {
   command = plan
+
+  assert {
+    condition = (
+      module.runtime_app.settings["CALLER_RECORDS_ENABLED"] == "false" &&
+      !module.data_store.records_bound &&
+      !contains(module.monitoring.alert_names, "alert-record-drops")
+    )
+    error_message = "Unbound upgrades must not enable records, provision a store or create a drop alert."
+  }
+
+  assert {
+    condition = (
+      module.runtime_app.settings["CALLER_RECORD_PRODUCTION_TTL_SECONDS"] == "7776000" &&
+      module.runtime_app.settings["CALLER_RECORD_TEST_TTL_SECONDS"] == "2592000" &&
+      !anytrue([for key in keys(module.management_app.settings) : startswith(key, "CALLER_RECORD")])
+    )
+    error_message = "Only the runtime configures the record store and its independent retention windows."
+  }
 
   assert {
     condition = alltrue([

@@ -61,6 +61,13 @@ variable "alerts" {
   }
 }
 
+variable "records_enabled" {
+  description = "Opt into the conversation metadata drop alert, independent of test audio."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "app_ids" {
   description = "Resource IDs of the container apps to alert on, by app name."
   type        = map(string)

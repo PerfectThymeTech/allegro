@@ -18,6 +18,7 @@ from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.doubles import parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
 from tests.integration.test_voice_delegation_context import delegate, say, voice
+from tests.record_doubles import RecordStore
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -145,6 +146,28 @@ def quiet(events):
 
 
 # --- Text ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_record_distinguishes_pending_transfer_from_billing_entry(endpoint, runtime_revision_v2):
+    revision = runtime_revision_v2()
+    endpoint.controls["wire_actions"] = [(hand(revision, "routing", "tech-1"), {})]
+    key = parse_sse(endpoint.post(1).text)[0][1]["conversationId"]
+    endpoint.controls["wire_actions"] = [
+        (hand(revision, "tech-1", "routing"), {"community_id": "billing"})
+    ]
+    quiet(parse_sse(endpoint.post(2, conversationId=key).text))
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    pending = endpoint.records._container.records[key]
+    assert pending["currentCommunityId"] == pending["firstCommunityId"] == "tech"
+    assert pending["handovers"][-1]["communityId"] is None
+    assert endpoint.history.records[key]["pendingDestination"] == "billing"
+    endpoint.controls["wire_actions"] = [(hand(revision, "routing", "bill-1"), {})]
+    quiet(parse_sse(endpoint.post(3, conversationId=key).text))
+    endpoint.client.portal.call(endpoint.runtime.records.flush)
+    entered = endpoint.records._container.records[key]
+    assert entered["firstCommunityId"] == "tech"
+    assert entered["currentCommunityId"] == entered["handovers"][-1]["communityId"] == "billing"
 
 
 def test_text_a2_a8_and_a3_take_the_direct_path_and_return_through_routing(

@@ -105,6 +105,8 @@ def test_a_complete_settings_set_builds_the_reviewed_runtime(monkeypatch) -> Non
     runtime = composition.runtime
     assert isinstance(runtime, ConversationRuntime)
     assert runtime.recording.recorder is None
+    assert not runtime.options.records_enabled and runtime._history_scripts is None
+    assert composition.dependencies._records is None
     options = runtime.options
     assert isinstance(options, RuntimeOptions)
     assert options.review_reference == "review-2026-001"
@@ -124,12 +126,24 @@ def test_a_complete_settings_set_builds_the_reviewed_runtime(monkeypatch) -> Non
     assert asyncio.run(composition.dependencies.ready()) is True
 
 
-def test_enabled_int_composition_supplies_a_test_only_recorder(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {},
+        {"CALLER_RECORDS_ENABLED": "invalid"},
+        {"CALLER_RECORDS_ENABLED": "false", "CALLER_RECORD_TEST_TTL_SECONDS": "invalid"},
+        {"CALLER_RECORDS_ENABLED": "true", "CALLER_RECORD_PRODUCTION_TTL_SECONDS": "0"},
+    ],
+)
+def test_enabled_int_composition_supplies_a_test_only_recorder(monkeypatch, metadata) -> None:
     monkeypatch.setenv("CALLER_TEST_RECORDING_ENABLED", "true")
     monkeypatch.setenv("CALLER_RECORDING_ENVIRONMENT", "int")
     monkeypatch.setenv("CALLER_RECORDING_ACCOUNT", "synthetic123")
-    settings = load(monkeypatch, environment())
+    settings = load(monkeypatch, environment() | metadata)
     composition = build_live_runtime(settings, credential_factory=Credential, cosmos_factory=Cosmos)
+    assert not composition.runtime.options.records_enabled
+    assert composition.runtime._history_scripts is None
+    assert composition.dependencies._records is None
     policy = composition.runtime.recording
     assert policy.origin == "test" and policy.refusal() is None
 
