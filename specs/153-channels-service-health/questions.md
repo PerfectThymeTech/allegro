@@ -2,7 +2,7 @@
 feature: 153-channels-service-health
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P153-C1
 ---
 
@@ -17,6 +17,11 @@ pull request comment, for example:
 some now; the rest stay open. `defer Qn: <reason>` defers a low-impact question.
 
 The questions refer to the [specification](spec.md) at `3b422e1`.
+
+**Answered:** Q1: A, Q2: A, Q3: A
+([reply](https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8086274796)), decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personally by @marvinbuss. The
+answers are in the [specification](spec.md#clarifications).
 
 ## Ready
 

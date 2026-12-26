@@ -12,7 +12,7 @@
 ## Requirement Completeness
 
 - [x] No unresolved placeholder markers.
-- [ ] Requirements are testable and unambiguous. Open: layout (Q1) and where FR-003's facts appear for testers (Q3).
+- [x] Requirements are testable and unambiguous.
 - [x] Success criteria are measurable and technology-independent.
 - [x] Acceptance scenarios cover the main and failure paths.
 - [x] Edge cases, scope, dependencies and assumptions are identified.

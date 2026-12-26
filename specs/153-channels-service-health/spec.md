@@ -43,7 +43,33 @@ Acceptance scenarios: US1 1-4, US2 1-2 and US3 1 below are new cases.
 
 ## Clarifications
 
-No answers yet. Round 1 is in [questions.md](questions.md).
+### Session 2026-12-26
+
+[Reply to P153-C1](https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8086274796), decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply the recommended options. These are not
+personal decisions of @marvinbuss.
+
+- Q1: Which layout do Service and the text explainer use? → A: one health card
+  with a row per service and **Refresh** in its header; the explainer in a
+  right-hand column as in Voice, below the settings on narrow screens.
+- Q2: Does the design need a diagram? → A: no.
+- Q3: Where do the Status facts that Overview leaves out appear? → A: only in
+  Channels. Overview stays as it is, so testers see each state and the last
+  calls there but not the other details. The documentation says so.
+
+Visual decision: Q1 A, one health card with a row per service and Refresh in its header; the text explainer in a right-hand column as in Voice, stacked below the settings on narrow screens.
+
+Diagram decision: not required
+
+## Replaced rules
+
+This specification replaces these rules of [#137](../137-channels-page/spec.md)
+for the v2 shell. Its other rules still apply.
+
+- FR-004, "Service today's read-only values": Service shows live health instead
+  of the four fixed deployment values (FR-001, FR-003).
+- FR-003 and the visual decision, explainer for Voice only: Text has one too
+  (FR-006). Handovers and Service still have none.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -81,8 +107,8 @@ services answer.
 both shells.
 
 1. **Given** the v2 shell, **When** an editor or tester opens `/status`,
-   **Then** Overview opens with the Service health card, and the navigation has
-   no Status entry.
+   **Then** Overview opens with the Service health card, showing each state and
+   the last calls, and the navigation has no Status entry.
 2. **Given** the legacy shell, **When** they open `/status`, **Then** the Status
    page shows today's content.
 
@@ -120,9 +146,11 @@ to change each of them.
   meaning MUST match the Overview Service health card.
 - **FR-002**: Service MUST offer **Refresh**, which follows today's server limit
   and cache. The page MUST NOT refresh by itself on a timer.
-- **FR-003**: Each fact of today's Status page MUST be available in Service or in
-  the Overview Service health card: service host, deployment, region, state,
-  last check, last success and last call.
+- **FR-003**: Service MUST show every fact of today's Status page: service host,
+  deployment, region, state, last check, last call and, while the conversation
+  service is unreachable, its last success. The Overview card stays unchanged,
+  and the documentation MUST say that the details it omits are in Channels, for
+  editors.
 - **FR-004**: Neither place may show a secret, key, token or full URL, or the
   environment's default settings and limits.
 - **FR-005**: In the v2 shell, Status MUST leave the navigation and `/status`
@@ -141,8 +169,8 @@ to change each of them.
 
 - **SC-001**: Using only the keyboard, in both themes, an editor can open
   Service, read all three states and check again.
-- **SC-002**: Every fact on today's Status page is found in Service or Overview,
-  and no secret, key, token or full URL appears in either.
+- **SC-002**: Every fact on today's Status page is found in Service, and no
+  secret, key, token or full URL appears in Service or Overview.
 - **SC-003**: `/status` opens Overview for editors and testers in the v2 shell
   and today's page in the legacy shell.
 

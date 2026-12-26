@@ -1,9 +1,9 @@
 ---
 feature: 153-channels-service-health
 issue: 153
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — clarify round 1: 3 question(s) posted
+- 2026-12-26 — resumed: compared issue #153, main at 10c898c and the spec; scope and impacts unchanged
+- 2026-12-26 — clarify round 1 answered: P153-C1 Q1: A, Q2: A, Q3: A (https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8086274796), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
