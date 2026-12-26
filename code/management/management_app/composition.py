@@ -39,6 +39,7 @@ from management_app.adapters.configuration_repository import (
     SyntheticPartition,
 )
 from management_app.adapters.draft_repository import DraftRepository
+from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.mcp import McpTransport
 from management_app.adapters.public_tools import (
     PublicReadTransport,
@@ -82,6 +83,7 @@ from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.drafts import DraftService
+from management_app.services.evaluation import EvaluationService
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
@@ -300,6 +302,7 @@ class ManagementResources:
     tests: ManagementTestResources | None = field(default=None, repr=False)
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
     recordings: Recordings | None = field(default=None, repr=False)
+    evaluation: EvaluationStore | None = field(default=None, repr=False)
     display: Display | None = field(default=None, repr=False)
 
 
@@ -654,6 +657,9 @@ async def compose_management(
                 )
             api.state.management_identity = identity
             api.state.management_repository = repository
+            if resolved.evaluation is not None:
+                resolved.evaluation.metrics = metrics
+                api.state.evaluation = EvaluationService(resolved.evaluation, validator.detector)
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
                 startup.expiry = Expiry(resolved.recordings, telemetry)
