@@ -420,7 +420,7 @@ def decide(number, text, second, login="owner", edited=None):
 
 
 def finding(root, *replies, resolved=False, edited=None):
-    copilot = {"__typename": "Bot", "login": "copilot-pull-request-reviewer"}
+    copilot = {"__typename": "Bot", "login": "copilot-pull-request-reviewer", "databaseId": 175728472}
     return {"id": f"PRRT_{root}", "isResolved": resolved, "isOutdated": False, "path": "example.py",
             "comments": [note(root, "Null check missing", 1, copilot, edited), *replies]}
 
@@ -456,7 +456,6 @@ class FindingStateTest(unittest.TestCase):
             "needs a human" in line for line in sweep.finding_actions([t], self.decides))}, waiting)
         self.assertEqual(sweep.review_thread_counts(threads, self.decides),
                          (len(open_threads | {key for key, s in rule.items() if s.state != "handled"}), sorted(waiting)))
-        self.assertEqual({t["id"] for t in sweep.undecided_resolutions(threads, self.decides)}, waiting - open_threads)
         self.assertEqual({t["id"] for t in threads if sweep.waiting_since(t, self.decides)}, waiting)
 
     def r(self, number):
@@ -488,8 +487,7 @@ class FindingStateTest(unittest.TestCase):
                 ("untriaged", [], triage),
                 ("resolved without triage", [], done, {"resolved": True}),
                 ("undecided", [asked], waits),
-                ("resolving a thread decides nothing", [asked], waits, {"resolved": True}),
-                ("a rejection in a resolved thread still gets its reply", [asked, reject], pending(3), {"resolved": True}),
+                ("resolved by an unknown account", [asked], waits, {"resolved": True}),
                 ("carried out", [asked, apply, outcome(4, fixed, 4)], done),
                 ("the same outcome twice", [asked, apply, outcome(4, fixed, 4), outcome(5, fixed, 5)], done),
                 ("decided again during triage",
@@ -569,6 +567,63 @@ class FindingStateTest(unittest.TestCase):
             with self.subTest(why):
                 self.assertEqual(self.observed([finding(1, *replies, **dict(*root))]),
                                  {("E1", state, reason, decision and self.r(decision))})
+
+    def test_a_thread_that_its_reviewer_or_a_writer_resolved_is_handled(self):
+        """#335, without reopening #109: a change that a person asked for blocks until triage carried it out."""
+        reviewer, owner = ("Copilot", 175728472), ("owner", 1)
+        asked, apply = escalate(2, 2), decide(3, "triage: apply", 3)
+        instructions = decide(3, "triage: rename it", 3)
+        link = "\n" + linked(1, 3)
+        waits, done, pending = ("human", "escalated"), ("handled", ""), ("follow", "")
+        for why, replies, by, expected, *reason in [
+                ("the reviewer, fixed", [asked], reviewer, done, "ADDRESSED"),
+                ("the reviewer, withdrawn", [asked], reviewer, done, "INVALID"),
+                ("the reviewer, valid but left open", [asked], reviewer, waits, "WONT_FIX"),
+                ("a writer", [asked], owner, done),
+                ("someone without write access", [asked], ("stranger", 2), waits),
+                ("the coding agent, which shares the reviewer's login", [asked], ("Copilot", 198982749), waits),
+                ("a workflow", [asked], ("github-actions[bot]", 41898282), waits),
+                ("cites a grouped decision",
+                 [asked, outcome(4, f"{FIX}\nDecision E1: apply by `owner` ([source]({PR_URL}#issuecomment-4400))", 4)],
+                 reviewer, done),
+                ("rejected", [asked, decide(3, "triage: reject -- fixed", 3)], reviewer, done),
+                ("asked", [asked, decide(3, "triage: explain why", 3)], owner, done),
+                ("apply is open", [asked, apply], owner, pending),
+                ("apply is open, then a question", [asked, apply, decide(4, "triage: explain why", 4)], owner, pending),
+                ("apply, then rejected", [asked, apply, decide(4, "triage: reject -- fixed", 4)], reviewer, done),
+                ("instructions are open", [asked, instructions], reviewer, pending),
+                ("handed back", [asked, apply, outcome(4, blocked(1, "discussion_r3"), 4)], reviewer, ("human", "handoff")),
+                ("a fix unaware of the apply", [asked, apply, outcome(4, f"{FIX}\n{choices.none_line(1)}", 4)], owner, pending),
+                ("a linked fix without evidence", [asked, apply, outcome(4, "Applied in fix." + link, 4)], owner, pending),
+                ("instructions declined without a reason", [asked, instructions, outcome(4, "Not applied: " + link, 4)],
+                 reviewer, ("human", "unproven")),
+                ("instructions declined with a reason", [asked, instructions, outcome(4, "Not applied: public API." + link, 4)],
+                 reviewer, done),
+                ("a fix linked to the wrong finding", [asked, apply, outcome(4, f"{FIX}\n{linked(2, 3)}", 4)],
+                 owner, ("human", "conflict")),
+                ("fixed, in the format before 2.0", [asked, apply, outcome(4, "Applied in fix.", 4)], reviewer, done),
+                ("refused, in the format before 2.0", [asked, apply, outcome(4, "Not applied: no.", 4)], reviewer,
+                 ("human", "legacy")),
+                ("fixed, then the decision was edited",
+                 [asked, decide(3, "triage: apply", 3, edited=6), outcome(4, f"{FIX}\n{linked(1, 3)}", 4)], owner,
+                 ("human", "edited"))]:
+            item = dict(finding(1, *replies, resolved=True), resolvedBy=dict(zip(("login", "databaseId"), by)),
+                        resolutionReason=(reason or [None])[0])
+            with self.subTest(why):
+                state = sweep.finding_state(item, self.decides)
+                self.assertEqual((state.state, state.reason), expected)
+                self.assertEqual(sweep.review_thread_counts([item], self.decides)[0], int(expected != done))
+                self.assertEqual(self.precheck([item]), expected == pending)
+        # Triage resolves with the account that also posts the spec review's findings.
+        own = finding(1, asked, resolved=True)
+        own["comments"][0]["author"] = dict(BOT, databaseId=41898282)
+        own["resolvedBy"] = {"login": "github-actions[bot]", "databaseId": 41898282}
+        self.assertEqual(sweep.finding_state(own, self.decides).reason, "escalated")
+        # A person who resolves their own finding settles it, whatever the reason.
+        person = {"login": "stranger", "databaseId": 2}
+        own["comments"][0]["author"] = {"__typename": "User", **person}
+        self.assertEqual(sweep.finding_state(dict(own, resolvedBy=person, resolutionReason="WONT_FIX"), self.decides).state,
+                         "handled")
 
     def test_a_superseded_decisions_access_is_never_looked_up(self):
         def decides(login):
@@ -696,6 +751,6 @@ class FindingStateTest(unittest.TestCase):
                              "### Review findings that need a person\n\n"
                              f"- [E1]({self.r(1)}) · needs a human (legacy): {ask}\n"
                              f"- [E11]({self.r(11)}) · needs a human (escalated): {ask}\n"
-                             f"- [E31]({self.r(31)}) · needs a human (legacy), already resolved on GitHub but undecided: {ask}\n")
+                             f"- [E31]({self.r(31)}) · needs a human (legacy), already resolved on GitHub: {ask}\n")
             self.assertIn("escalated_ids=PRRT_1,PRRT_11,PRRT_31\n", output.read_text(encoding="utf-8"))
             self.assertNotIn("discussion_r", out.getvalue())
