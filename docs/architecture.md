@@ -290,8 +290,8 @@ Shared model storage is disabled and SDK-hosted trace upload is disabled.
 
 The signed admission deadline is fixed at ticket-request receipt and lasts ten seconds;
 permit lifetime cannot extend it. After initial ready it is historical, not a cutoff for
-later work/media. Every accepted bounded-queue work item has one immutable ten-second budget,
-including queueing, at most eight model/tool steps and segment changes, capped by current
+later work/media. Every accepted bounded-queue work item has one immutable budget (20 seconds
+for text; for voice `speech_work_seconds`, 30 by default), including queueing, at most eight model/tool steps and segment changes, capped by current
 authentication, original lifetime and idle limits. At most one item executes with one pending;
 duplicates never replay or renew budgets. Continuous media uses current authority/session/
 generation/credit checks rather than an artificial ten-second whole-stream timer.

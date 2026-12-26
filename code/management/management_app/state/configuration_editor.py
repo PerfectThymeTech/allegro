@@ -36,6 +36,7 @@ from management_app.services.default_prompts import (
     ROUTING_PROMPT,
     WELCOME_PROMPT,
 )
+from management_app.services.draft_changes import targets
 from management_app.state.editor_draft import (
     DRAFT_UNAVAILABLE,
     Document,
@@ -77,6 +78,8 @@ class ConfigurationEditorState(rx.State):
     loading: bool = False
     _draft: EditorDraft | None = None
     _stamps: dict[str, Document] = {}
+    _loaded: Document = {}
+    _personal: bool = False
     _settings: Document = {}
     _loaded_etag: str = ""
 
@@ -842,6 +845,7 @@ class ConfigurationEditorState(rx.State):
                 body, response.headers["ETag"], reviewed=services.reviewed
             )
             self._remember(body, response.headers["ETag"])
+            self._personal = personal
             self.authorized = True
             self.relationship_source = ""
             self.error, self.status, self.errors = "", "", {}
@@ -856,6 +860,7 @@ class ConfigurationEditorState(rx.State):
     def _remember(self, revision: Document, etag: str) -> None:
         self._stamps = copy.deepcopy((revision.get("publication") or {}).get("agentStamps", {}))
         self._settings = copy.deepcopy(revision.get("conversationSettings") or {})
+        self._loaded = targets(revision)
         self.loaded_revision = int(revision.get("revisionNumber", 0))
         self._loaded_etag = etag
         self.notice_revision = 0

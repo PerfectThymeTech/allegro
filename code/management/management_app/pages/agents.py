@@ -90,10 +90,167 @@ def addition_control(
     )
 
 
-def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
+def delete_control(agent: ObjectVar[dict[str, Any]], on_delete: EventHandler) -> rx.Component:
+    """Delete with its confirmation, which names the handovers that go too."""
+    return cast(
+        rx.Component,
+        rx.cond(
+            ~agent["protected"].to(bool),
+            rx.alert_dialog.root(
+                rx.alert_dialog.trigger(
+                    rx.icon_button(
+                        rx.icon("trash-2", size=16),
+                        aria_label="Delete agent",
+                        title="Delete agent",
+                        variant="ghost",
+                        color_scheme="red",
+                    )
+                ),
+                rx.alert_dialog.content(
+                    rx.alert_dialog.title("Delete agent?"),
+                    rx.alert_dialog.description(
+                        rx.cond(
+                            Editor.selected_handover_names != "",
+                            agent["name"].to(str)
+                            + " and its handovers will be removed: "
+                            + Editor.selected_handover_names,
+                            agent["name"].to(str) + " will be removed.",
+                        )
+                    ),
+                    rx.flex(
+                        rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                        rx.alert_dialog.action(
+                            rx.button(
+                                "Delete agent",
+                                color_scheme="red",
+                                on_click=on_delete(agent["agentId"].to(str)),
+                            )
+                        ),
+                        justify="end",
+                        gap="10px",
+                        margin_top="20px",
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
+def agent_fields(agent: ObjectVar[dict[str, Any]]) -> tuple[rx.Component, ...]:
+    """Name, community, the texts and, for a pre-defined agent, Restore default."""
     identifier = agent["agentId"].to(str)
     prefix = "agents[" + agent["index"].to(str) + "]."
     name_id, prompt_id = identifier + "-name", identifier + "-prompt"
+    return (
+        rx.grid(
+            field_control(
+                "Name",
+                rx.el.input(
+                    id=name_id,
+                    value=agent["name"].to(str),
+                    on_change=EDIT_AGENT(identifier, "name"),
+                    aria_invalid=ERRORS.contains(prefix + "name"),
+                    aria_describedby=rx.cond(
+                        ERRORS.contains(prefix + "name"), name_id + "-error", ""
+                    ),
+                    width="100%",
+                    padding="9px 10px",
+                    border=f"1px solid {var('control-line')}",
+                    border_radius=var("r-legacy-4"),
+                ),
+                name_id,
+                prefix + "name",
+            ),
+            rx.el.div(
+                rx.el.label("Community", html_for=identifier + "-community"),
+                rx.el.select(
+                    rx.el.option("Lifecycle", value=""),
+                    rx.foreach(
+                        agent["communityOptions"].to(list[dict[str, str]]),
+                        lambda community: rx.el.option(community["name"], value=community["id"]),
+                    ),
+                    id=identifier + "-community",
+                    value=rx.cond(agent["protected"].to(bool), "", agent["communityId"].to(str)),
+                    disabled=agent["protected"].to(bool),
+                    on_change=EDIT_AGENT(identifier, "communityId"),
+                    padding="9px 10px",
+                    border=f"1px solid {var('control-line')}",
+                    border_radius=var("r-legacy-4"),
+                    width="100%",
+                ),
+                display="flex",
+                flex_direction="column",
+                gap="6px",
+                min_width="0",
+            ),
+            columns=rx.breakpoints(initial="1", md="2"),
+            spacing="4",
+            width="100%",
+        ),
+        field_control(
+            "Prompt",
+            rx.el.textarea(
+                id=prompt_id,
+                value=agent["prompt"].to(str),
+                on_change=EDIT_AGENT(identifier, "prompt"),
+                rows=4,
+                aria_invalid=ERRORS.contains(prefix + "prompt"),
+                aria_describedby=rx.cond(
+                    ERRORS.contains(prefix + "prompt"), prompt_id + "-error", ""
+                ),
+                width="100%",
+                padding="10px",
+                border=f"1px solid {var('control-line')}",
+                border_radius=var("r-legacy-4"),
+                resize="vertical",
+            ),
+            prompt_id,
+            prefix + "prompt",
+        ),
+        addition_control(agent, "voiceAddition", "Voice addition", prefix),
+        addition_control(agent, "textAddition", "Text addition", prefix),
+        addition_control(
+            agent, "description", "Description (used to choose handover destinations)", prefix
+        ),
+        rx.cond(
+            agent["protected"].to(bool),
+            rx.flex(
+                rx.text(
+                    "Pre-defined agent: it cannot be deleted, moved, disabled or given tools.",
+                    size="2",
+                    color=var("fg-muted"),
+                ),
+                rx.button(
+                    "Restore default",
+                    type="button",
+                    variant="soft",
+                    size="1",
+                    aria_label="Restore default prompt for " + agent["name"].to(str),
+                    on_click=RESTORE_PROMPT(identifier),
+                ),
+                align="center",
+                justify="between",
+                wrap="wrap",
+                gap="8px",
+            ),
+        ),
+    )
+
+
+def last_changed(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.text(
+            "Last changed: " + agent["lastChanged"].to(str),
+            size="2",
+            color=var("fg-muted"),
+            data_testid="agent-last-changed",
+        ),
+    )
+
+
+def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
+    identifier = agent["agentId"].to(str)
     return cast(
         rx.Component,
         rx.el.fieldset(
@@ -106,144 +263,11 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
             rx.flex(
                 rx.badge(agent["role"].to(str), color_scheme="gray"),
                 rx.spacer(),
-                rx.cond(
-                    ~agent["protected"].to(bool),
-                    rx.alert_dialog.root(
-                        rx.alert_dialog.trigger(
-                            rx.icon_button(
-                                rx.icon("trash-2", size=16),
-                                aria_label="Delete agent",
-                                title="Delete agent",
-                                variant="ghost",
-                                color_scheme="red",
-                            )
-                        ),
-                        rx.alert_dialog.content(
-                            rx.alert_dialog.title("Delete agent?"),
-                            rx.alert_dialog.description(
-                                rx.cond(
-                                    Editor.selected_handover_names != "",
-                                    agent["name"].to(str)
-                                    + " and its handovers will be removed: "
-                                    + Editor.selected_handover_names,
-                                    agent["name"].to(str) + " will be removed.",
-                                )
-                            ),
-                            rx.flex(
-                                rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
-                                rx.alert_dialog.action(
-                                    rx.button(
-                                        "Delete agent",
-                                        color_scheme="red",
-                                        on_click=DELETE_AGENT(identifier),
-                                    )
-                                ),
-                                justify="end",
-                                gap="10px",
-                                margin_top="20px",
-                            ),
-                        ),
-                    ),
-                ),
+                delete_control(agent, DELETE_AGENT),
                 align="center",
                 width="100%",
             ),
-            rx.grid(
-                field_control(
-                    "Name",
-                    rx.el.input(
-                        id=name_id,
-                        value=agent["name"].to(str),
-                        on_change=EDIT_AGENT(identifier, "name"),
-                        aria_invalid=ERRORS.contains(prefix + "name"),
-                        aria_describedby=rx.cond(
-                            ERRORS.contains(prefix + "name"), name_id + "-error", ""
-                        ),
-                        width="100%",
-                        padding="9px 10px",
-                        border=f"1px solid {var('control-line')}",
-                        border_radius=var("r-legacy-4"),
-                    ),
-                    name_id,
-                    prefix + "name",
-                ),
-                rx.el.div(
-                    rx.el.label("Community", html_for=identifier + "-community"),
-                    rx.el.select(
-                        rx.el.option("Lifecycle", value=""),
-                        rx.foreach(
-                            agent["communityOptions"].to(list[dict[str, str]]),
-                            lambda community: rx.el.option(
-                                community["name"], value=community["id"]
-                            ),
-                        ),
-                        id=identifier + "-community",
-                        value=rx.cond(
-                            agent["protected"].to(bool), "", agent["communityId"].to(str)
-                        ),
-                        disabled=agent["protected"].to(bool),
-                        on_change=EDIT_AGENT(identifier, "communityId"),
-                        padding="9px 10px",
-                        border=f"1px solid {var('control-line')}",
-                        border_radius=var("r-legacy-4"),
-                        width="100%",
-                    ),
-                    display="flex",
-                    flex_direction="column",
-                    gap="6px",
-                    min_width="0",
-                ),
-                columns=rx.breakpoints(initial="1", md="2"),
-                spacing="4",
-                width="100%",
-            ),
-            field_control(
-                "Prompt",
-                rx.el.textarea(
-                    id=prompt_id,
-                    value=agent["prompt"].to(str),
-                    on_change=EDIT_AGENT(identifier, "prompt"),
-                    rows=4,
-                    aria_invalid=ERRORS.contains(prefix + "prompt"),
-                    aria_describedby=rx.cond(
-                        ERRORS.contains(prefix + "prompt"), prompt_id + "-error", ""
-                    ),
-                    width="100%",
-                    padding="10px",
-                    border=f"1px solid {var('control-line')}",
-                    border_radius=var("r-legacy-4"),
-                    resize="vertical",
-                ),
-                prompt_id,
-                prefix + "prompt",
-            ),
-            addition_control(agent, "voiceAddition", "Voice addition", prefix),
-            addition_control(agent, "textAddition", "Text addition", prefix),
-            addition_control(
-                agent, "description", "Description (used to choose handover destinations)", prefix
-            ),
-            rx.cond(
-                agent["protected"].to(bool),
-                rx.flex(
-                    rx.text(
-                        "Pre-defined agent: it cannot be deleted, moved, disabled or given tools.",
-                        size="2",
-                        color=var("fg-muted"),
-                    ),
-                    rx.button(
-                        "Restore default",
-                        type="button",
-                        variant="soft",
-                        size="1",
-                        aria_label="Restore default prompt for " + agent["name"].to(str),
-                        on_click=RESTORE_PROMPT(identifier),
-                    ),
-                    align="center",
-                    justify="between",
-                    wrap="wrap",
-                    gap="8px",
-                ),
-            ),
+            *agent_fields(agent),
             rx.el.label(
                 rx.el.input(
                     type="checkbox",
@@ -256,12 +280,7 @@ def agent_row(agent: ObjectVar[dict[str, Any]]) -> rx.Component:
                 align_items="center",
                 gap="8px",
             ),
-            rx.text(
-                "Last changed: " + agent["lastChanged"].to(str),
-                size="2",
-                color=var("fg-muted"),
-                data_testid="agent-last-changed",
-            ),
+            last_changed(agent),
             id=identifier,
             aria_label=agent["groupLabel"].to(str),
             border=f"1px solid {var('line')}",
