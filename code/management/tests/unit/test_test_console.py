@@ -174,7 +174,7 @@ def ready_envelope(permit):
     }
 
 
-def build_active_relay_case():
+def build_active_relay_case(**client_options):
     """A voice relay against a backend double: ready, one credit, then a confirmed stop."""
     from management_app.adapters.test_session_client import TestSessionClient
     from management_app.models.test_session import StartPermit
@@ -268,6 +268,7 @@ def build_active_relay_case():
         monotonic=lambda: ticks[0],
         max_clock_skew_seconds=0,
         socket_factory=connect,
+        **client_options,
     )
     return client, browser, runtime, permit, credentials, sent, displayed, clock, ticks, envelope
 

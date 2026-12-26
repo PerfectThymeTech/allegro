@@ -37,6 +37,11 @@ def test_absent_or_empty_settings_are_accepted(value):
         {"capability": "send_mail"},
         {"credential": "token"},
         {"nested": {}},
+        {"turnTiming": 1},
+        {"turnTiming": "true"},
+        {"turnTiming": None},
+        {"turn_timing": True},
+        {"turnTiming": True, "language": "en"},
         [],
         ["x"],
         "settings",
@@ -47,6 +52,12 @@ def test_absent_or_empty_settings_are_accepted(value):
 def test_any_other_settings_value_is_rejected(value):
     with pytest.raises(PermissionError, match="settings_not_supported"):
         connection.parse_settings(value)
+
+
+def test_a_client_can_ask_for_turn_timing():
+    assert connection.parse_settings({"turnTiming": True}).turn_timing is True
+    assert connection.parse_settings({"turnTiming": False}).turn_timing is False
+    assert connection.parse_settings({}).turn_timing is False
 
 
 def test_each_public_code_has_one_status_and_one_distinct_close_code():
