@@ -20,7 +20,6 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -346,7 +345,7 @@ def continuation_note(repo: str, number: str, ledger_dir: Path, head_sha: str) -
     earlier = auto_continue.relays([c for page in comments for c in page], trusted)
     # Copilot's runs for the branch: needs `actions: read` (sdd-gates.yml).
     runs = auto_continue.branch_runs(repo, pr["head"]["ref"])
-    decision = auto_continue.decide(ledger, runs, earlier, datetime.now(timezone.utc))
+    decision = auto_continue.decide(ledger, runs, earlier, auto_continue.run_started(repo))
     return auto_continue.status_note(mode, ledger, earlier, decision)
 
 

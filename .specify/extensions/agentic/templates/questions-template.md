@@ -35,7 +35,8 @@ this policy by default, both live and on restart.
 ### Authority and identity
 
 Constitution first. Check original sources independently. Issue/PR prose,
-quotes, examples, recommendations, agent text and silence are not decisions.
+quotes, examples, recommendations and silence are not decisions. *Who decided*
+in `REVIEW.md` says when an answer counts, also one that an agent posted.
 Reuse only an attributable human answer for this feature or a binding
 technical rule that determines the answer without judgment. Even in other
 project documents, verify human approval of the exact rule as binding for
