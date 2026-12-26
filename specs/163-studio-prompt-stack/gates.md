@@ -67,3 +67,4 @@ as a person's answer or approval.
 - 2026-12-26 — scope compared after implementation: issue 163, approved design at cf36610 and the full diff against main; unchanged. Outside the tab and the bar only the three approved small edits, the layer split in default_prompts and tests and docs
 - 2026-12-26 — implementation complete
 - 2026-12-26 — comparison with the code before converge pass 1 found one gap: the two buttons stood above the handover description, but Q1 A puts them below. Fixed under T003 and T004; the keyboard journey now checks the order, failed before the fix and passes after it. Both Studio browser files 38 passed
+- 2026-12-26 — paused in converge after pass 0: session time budget
