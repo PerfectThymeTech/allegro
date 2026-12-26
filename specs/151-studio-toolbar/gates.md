@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 5
+review_rounds: 6
 updated: 2026-12-26
 ---
 
@@ -90,3 +90,4 @@ on the human's behalf.
 - 2026-12-26 — review round 4: 0 applied, 1 rejected, 0 escalated; maintainer decision E5060736703 declined restarting implementation. Existing approval chronology and gate decisions unchanged.
 - 2026-12-26 — merged main on request (https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8096262670): #377, #348 and, because main had moved on, the harness upgrade #375. One conflict, in test_studio.py, where both sides had added a test: both kept. The Agent Studio canvas keeps the measured card sizes of #377, and Test agent still ends at /test. No new behavior; spec, plan and tasks unchanged, so no gate reopens. Agent Studio, frame and Test Lab browser tests with the toolbar, frame and entrypoint tests: 310 passed; test_editing_with_the_keyboard_only: 60 of 60 runs passed beside ci.py check; ci.py check exit 0
 - 2026-12-26 — review round 5: 0 applied, 0 rejected, 2 escalated; triage round limit reached. FR-001/SC-001: the four remaining Add paths lack enabled-to-save browser coverage. FR-005: the rendered Disable action lacks browser coverage. Both findings await a maintainer decision.
+- 2026-12-26 — review round 6: 0 applied, 2 rejected, 0 escalated; maintainer decisions E5061439065 and E5061439070 leave the remaining rendered Add and Disable browser checks to #354 (https://github.com/PerfectThymeTech/allegro/pull/354#issuecomment-8097508562). Existing unit coverage exercises the handlers, not the rendered controls. No test evidence or merge approval is claimed.
