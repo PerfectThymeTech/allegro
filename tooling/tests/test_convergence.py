@@ -157,6 +157,24 @@ class ConvergenceInputTest(unittest.TestCase):
             self.assertEqual(result.stderr, b"")
             self.assertEqual(list(Path(tmp).iterdir()), [])
 
+    def test_cli_accepts_hashes_as_the_ledger_labels_them(self):
+        request = intermediate_request()
+        labeled = gates._label_hashes(json.dumps(request))
+        self.assertNotRegex(labeled, r'"[0-9a-f]{40}')
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(json.loads(self.run_cli(labeled.encode(), tmp).stdout), convergence.select(request))
+
+    def test_cli_does_not_strip_labels_from_non_hash_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, suffix in (("commit", "abc123"), ("commit", "a" * 64), ("sha256", "b" * 40)):
+                with self.subTest(label=label, length=len(suffix)):
+                    request = intermediate_request()
+                    request["snapshot"]["feature"] = suffix
+                    request["history"][0]["snapshot"]["feature"] = f"{label}:{suffix}"
+                    result = self.run_cli(json.dumps(request).encode(), tmp)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["reason"], "unrelated baseline")
+
     def test_cli_rejects_invalid_input_without_echoing_it(self):
         valid = json.dumps(initial_request()).encode()
         with tempfile.TemporaryDirectory() as tmp:
@@ -334,7 +352,7 @@ class RepairRoutingTest(unittest.TestCase):
                 text = path.read_text(encoding="utf-8")
                 self.assertEqual(sdd_gates._task_blocks(text), sdd_gates._task_blocks(TASKS))
                 progress = gates.task_progress(path.parent)
-                self.assertEqual((progress["phase"], progress["scope"], progress["done"]), (phase, [task], 2))
+                self.assertEqual((progress["phase"], progress["next"], progress["done"]), (phase, task, 2))
 
                 repeated = dict(finding, severity="MEDIUM", evidence="research.md#rerun")
                 result = convergence.route_repairs(self.sources, [repeated], matches, [task])
@@ -617,7 +635,7 @@ class ConvergenceWrapperTest(unittest.TestCase):
                 self.tasks.write_text(TASKS.replace("[X] T003", "[ ] T003"), encoding="utf-8")
                 self.gate("log", f"paused in converge after pass {request['ordinal']}: repair")
                 self.gate("log", "resumed: T003")
-                self.assertEqual(gates.task_progress(self.feature)["scope"], ["T003"])
+                self.assertEqual(gates.task_progress(self.feature)["next"], "T003")
                 self.tasks.write_text(TASKS, encoding="utf-8")
                 self.gate("set", "implement=done")
         self.gate("converge-limit", expected=1)

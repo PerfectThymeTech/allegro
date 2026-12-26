@@ -38,6 +38,7 @@ class HandoffTest(unittest.TestCase):
         self.other_runs = []
         self.waits = []
         self.rechecks = []
+        self.people = []
         self.posts = []
         self.seconds = -146
         self.enterContext(patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "PR": "14", "DEFAULT_BRANCH": "main",
@@ -69,7 +70,9 @@ class HandoffTest(unittest.TestCase):
                 self.assertEqual(continuation_wait.main(), 0)
             self.assertEqual((len(self.waits), len(self.rechecks)), started, "the gates job can only read")
             for line in output.read_text(encoding="utf-8").splitlines():
-                if line == "sweep=true":
+                if line.startswith("person="):
+                    self.people.append(line.removeprefix("person="))
+                elif line == "sweep=true":
                     self.rechecks.append(["--ref", "main", "pr=14"])
                 else:
                     self.assertRegex(line, r"^handoff=[0-9a-f]{64}$")
@@ -171,44 +174,11 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(self.seconds, -300)
         self.assertEqual((len(self.waits), self.rechecks, self.posts), (1, [], []))
 
-    def test_completion_during_comment_read_needs_no_extra_poll(self):
-        self.gates()
-        self.seconds = -1
-
-        def slow_read(cmd, **kwargs):
-            if any(arg.startswith("repos/o/r/issues/14/comments") for arg in cmd):
-                self.advance(2)
-            return self.github(cmd, **kwargs)
-
-        with patch.object(subprocess, "run", side_effect=slow_read), \
-                patch.object(continuation_wait.time, "sleep", side_effect=AssertionError("stale final sleep")):
-            self.assertEqual(self.wait(), 0)
-        self.assertEqual((self.seconds, len(self.rechecks), self.posts), (1, 1, []))
-        self.recheck()
-        self.assertEqual(len(self.posts), 1)
-
-    def test_session_replaced_during_verification_cannot_request_a_recheck(self):
-        self.gates()
-        self.seconds = 0
-
-        def replace_session(cmd, **kwargs):
-            if any(arg.startswith("repos/o/r/issues/14/comments") for arg in cmd):
-                self.run_info["id"] = 89
-            return self.github(cmd, **kwargs)
-
-        with patch.object(subprocess, "run", side_effect=replace_session):
-            self.assertEqual(self.wait(), 0)
-        self.assertEqual((self.rechecks, self.posts), ([], []))
-        self.assertIn("session changed", self.output.getvalue())
-
-    def test_wait_job_admits_only_first_attempt_with_continuation_enabled(self):
+    def test_wait_job_admits_only_the_first_attempt_on_the_default_branch(self):
         workflow = (ROOT / ".github/workflows/sdd-continuation-wait.yml").read_text(encoding="utf-8")
         guard = " ".join(workflow.split("    if:", 1)[1].split("    runs-on:", 1)[0].split())
-        self.assertIn("vars.AGENTIC_WORKFLOWS == 'on' && github.run_attempt == '1' &&", guard)
-        self.assertIn("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", guard)
-        values = re.search(r"contains\(fromJSON\('(\[[^']+\])'\), vars.SDD_AUTO_CONTINUE\)", guard)
-        self.assertIsNotNone(values)
-        self.assertEqual(set(json.loads(values[1])), auto_continue.ENABLED_VALUES)
+        self.assertEqual(guard, ">- vars.AGENTIC_WORKFLOWS == 'on' && github.run_attempt == '1' && "
+                                "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
 
     def test_no_wait_on_progress_terminal_work_or_human_gates(self):
         for before, after in (("paused", "resumed"), ("awaiting: agent", "awaiting: human"),
@@ -244,6 +214,10 @@ class HandoffTest(unittest.TestCase):
             with self.subTest(changes=changes), patch.dict(self.pr["head"], changes), \
                     patch.dict(self.run_info, {"head_branch": self.pr["head"]["ref"]}):
                 self.assertEqual(self.wait(), 0)
+        with patch.dict(self.run_info, {"id": 89}):
+            self.assertEqual(self.wait(), 0)
+        self.assertEqual(self.rechecks, [])
+        # Everything else is the sweep's to check, with the live state.
         for label in ("sdd:needs-input", "sdd:review-triage", "sdd:re-triage"):
             with self.subTest(label=label), patch.dict(self.pr, {"labels": [{"name": label}]}):
                 self.assertEqual(self.wait(), 0)
@@ -251,12 +225,9 @@ class HandoffTest(unittest.TestCase):
         with patch.dict(os.environ, {"SDD_AUTO_CONTINUE": "off"}):
             self.assertEqual(self.wait(), 0)
             self.recheck()
-        with patch.dict(self.run_info, {"id": 89}):
-            self.assertEqual(self.wait(), 0)
         self.comments.append(self.comment("@copilot+claude-opus-5.6:high continue"))
-        self.assertEqual(self.wait(), 0)
         self.recheck()
-        self.assertEqual((self.rechecks, self.posts), ([], []))
+        self.assertEqual(self.posts, [])
 
     def test_busy_older_run_and_unknown_state_are_not_completion(self):
         self.gates()
@@ -382,6 +353,18 @@ class HandoffTest(unittest.TestCase):
             self.gates()
         self.assertEqual((len(self.rechecks), self.waits), (1, []))
 
+    def test_a_due_review_starts_the_sweep_on_any_branch_or_waits_for_the_running_session(self):
+        due = patch.object(continuation_wait.code_review, "due", return_value=(["spec"], "Add `sdd:re-review`", {}, []))
+        with due, patch.dict(os.environ, {"SDD_AUTO_CONTINUE": "off"}), patch.dict(self.pr["head"], {"ref": "feature/x"}), \
+                patch.dict(self.run_info, {"head_branch": "feature/x"}):
+            self.gates()
+            self.assertEqual((len(self.waits), self.rechecks), (1, []), "Copilot is still working")
+            self.assertEqual(self.wait(), 0)
+            self.assertEqual(len(self.rechecks), 1, "the wait ends with a sweep")
+            self.gates()
+            self.assertEqual((len(self.waits), len(self.rechecks)), (1, 2))
+        self.assertEqual(self.people, ["Add `sdd:re-review`"] * 2)
+
     def test_unreadable_state_starts_nothing_and_does_not_fail_the_gates(self):
         self.seconds = 1
         with patch.object(auto_continue, "gh_pages", side_effect=subprocess.CalledProcessError(1, "gh", stderr="HTTP 502")):
@@ -409,15 +392,15 @@ class HandoffTest(unittest.TestCase):
         gates = (ROOT / ".github/workflows/sdd-gates.yml").read_text(encoding="utf-8")
         checks, job = gates.split("\n  start:\n", 1)
         self.assertNotIn("actions: write", checks)
-        self.assertIn("    needs: gates\n    if: ${{ !cancelled() && (needs.gates.outputs.sweep != '' || "
-                      "needs.gates.outputs.handoff != '') }}\n", job)
-        self.assertIn("    permissions:\n      actions: write\n    steps:\n", job)
+        self.assertIn("${{ !cancelled() && (needs.gates.outputs.sweep != '' || needs.gates.outputs.handoff != '' ||\n", job)
+        self.assertIn("    permissions:\n      actions: write\n      pull-requests: read\n    steps:\n", job)
         for forbidden in ("uses:", "python", "HARNESS"):
             self.assertNotIn(forbidden, job)
         bash = shutil.which("bash")
         if not bash or os.name == "nt":
             self.skipTest("needs a Unix shell")
-        script = "\n".join(line[10:] for line in job.split("        run: |\n", 1)[1].splitlines())
+        start_step, rerun_step = (("\n".join(line[10:] for line in part.split("\n      - name:")[0].splitlines()))
+                                  for part in job.split("        run: |\n")[1:])
         key = "a" * 64
         wait, sweep = f"run sdd-continuation-wait.yml pr=14 handoff={key}", "run sdd-triage-sweep.yml pr=14"
         for pr, start, handoff, expected in (("14", "true", "", [sweep]), ("14", "", key, [wait]),
@@ -427,9 +410,33 @@ class HandoffTest(unittest.TestCase):
                 gh = Path(tmp) / "gh"
                 gh.write_text("#!/bin/sh\necho run $3 $9 ${11}\n", encoding="utf-8")
                 gh.chmod(0o755)
-                result = self.real_run([bash, "-c", script], capture_output=True, text=True, env={
+                result = self.real_run([bash, "-c", start_step], capture_output=True, text=True, env={
                     "PATH": f"{tmp}:/usr/bin:/bin", "PR": pr, "SWEEP": start, "HANDOFF": handoff,
                     "GITHUB_REPOSITORY": "o/r", "DEFAULT_BRANCH": "main"})
                 self.assertEqual(result.returncode == 0, expected is not None, result.stderr)
                 self.assertEqual([line.strip() for line in result.stdout.splitlines() if line.startswith("run ")],
                                  expected or [])
+        # A passed review run doesn't replace a red `pull_request` run in the merge box. This has to stay the last
+        # step: the rerun cancels its own workflow run.
+        self.assertIn("if: github.event_name == 'pull_request_review' && needs.gates.result == 'success'\n", job)
+        jq = shutil.which("jq")
+        if not jq:
+            self.skipTest("jq isn't installed")
+        for why, runs, head, expected in (
+                ("the newest is red", ["success", "failure"], "aaa", ["rerun 2"]),
+                ("the newest was cancelled", ["cancelled"], "aaa", ["rerun 1"]),
+                ("the newest is green", ["failure", "success"], "aaa", []), ("no run", [], "aaa", []),
+                ("someone pushed", ["failure"], "bbb", [])):
+            with self.subTest(why), tempfile.TemporaryDirectory() as tmp:
+                listed = json.dumps({"workflow_runs": [{"id": n, "conclusion": conclusion}
+                                                       for n, conclusion in enumerate(runs, 1)][::-1]})
+                gh = Path(tmp) / "gh"
+                gh.write_text('#!/bin/sh\ncase "$*" in\n'
+                              '  "api repos/o/r/actions/workflows/sdd-gates.yml/runs?event=pull_request&head_sha=aaa&"*)'
+                              f" echo '{listed}' | {jq} -r \"$4\" ;;\n"
+                              f'  "api repos/o/r/pulls/14 --jq .head.sha") echo {head} ;;\n'
+                              '  "run rerun "*) echo "rerun $3" ;;\n  *) exit 1 ;;\nesac\n', encoding="utf-8")
+                gh.chmod(0o755)
+                result = self.real_run([bash, "-c", rerun_step], capture_output=True, text=True, env={
+                    "PATH": f"{tmp}:/usr/bin:/bin", "PR": "14", "HEAD_SHA": "aaa", "GITHUB_REPOSITORY": "o/r"})
+                self.assertEqual((result.returncode, result.stdout.splitlines()), (0, expected), result.stderr)

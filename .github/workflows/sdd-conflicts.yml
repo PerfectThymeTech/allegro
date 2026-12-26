@@ -16,7 +16,7 @@
 # older copy of the review automation: pull request events run review triage,
 # the spec-conformance review, and the triage sweep's waiter from the pull
 # request's merge commit, which GitHub rebuilds when the pull request's head
-# changes but not reliably when the default branch moves. It asks once per change to update the branch
+# changes but not reliably when the default branch moves. It adds a hint to their notice, if they have one
 # (tooling/ci/notify.py harness), in its own job and concurrency group.
 name: SDD conflicts
 
@@ -103,7 +103,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Ask to update pull requests that run an older review automation
+      - name: Mark the notices of pull requests that run an older review automation
         env:
           GH_TOKEN: ${{ github.token }}
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}

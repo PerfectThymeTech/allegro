@@ -432,6 +432,10 @@ def finding_state(thread: dict, decides: Callable[[str], bool]) -> FindingState:
         # Edited or minimized triage output is no reply: the open finding still needs triage (step 2).
         if not trusted and not thread["isResolved"]:
             return FindingState(entry, "follow")
+        # Copilot gave up on its own valid finding, and nobody answered it: accepting that is a person's decision.
+        if not trusted and not settled and thread.get("resolutionReason") == "WONT_FIX" \
+                and _login(thread.get("resolvedBy") or {}) in COPILOT_REVIEWERS:
+            return FindingState(entry, "human", "escalated")
         return FindingState(entry, "handled", receipt=trusted[-1][1] if trusted else None)
 
     # 3. The root, the latest escalation or the escalation D answered, edited after D, makes D stale. An
@@ -564,11 +568,12 @@ def plan(pr: dict, timeline: list[dict], load_threads: Callable[[], list[dict]],
     return "ask", f"{pending} Copilot thread(s) wait for triage; nobody with write access to act for", ""
 
 
-def dispatch_command(repo: str, ref: str, number: int, head_sha: str, actor: str) -> list[str]:
+def dispatch_command(repo: str, ref: str, number: int, head_sha: str, actor: str, workflow: str = TRIAGE_WORKFLOW,
+                     label: str = "sdd:re-triage") -> list[str]:
     # gh-aw reads item_number in aw_context as a string.
     context = {"item_type": "pull_request", "item_number": str(number), "repo": repo, "pr_head_sha": head_sha,
-               "trigger_label": "sdd:re-triage", "actor": actor}
-    return ["workflow", "run", TRIAGE_WORKFLOW, "--repo", repo, "--ref", ref,
+               "trigger_label": label, "actor": actor}
+    return ["workflow", "run", workflow, "--repo", repo, "--ref", ref,
             "-f", f"item_number={number}", "-f", f"aw_context={json.dumps(context, separators=(',', ':'))}"]
 
 
@@ -692,52 +697,58 @@ def waiting_since(thread: dict, decides: Callable[[str], bool]) -> str:
     return max([c["createdAt"] for c in (comments[0], *replies)] + edited)
 
 
+def replies_revision(comments: list[dict]) -> list:
+    """Changes with every new, edited or hidden reply. The snapshot in sdd-review-triage.md records the same."""
+    return [len(comments), sum(c.get("isMinimized") is True for c in comments),
+            max(c.get("lastEditedAt") or "" for c in comments)]
+
+
+def unchanged(guard: dict, thread: dict | None, state: FindingState | None) -> bool:
+    """Whether a thread still is what the snapshot showed the agent: its finding, its replies, its resolution and its
+    decision. A snapshot from an older copy of the workflow has no `replies`."""
+    if (not thread or thread["comments"][0]["databaseId"] != guard["root"] or thread["isResolved"] != guard["resolved"]
+            or root_revision(thread["comments"][0]) != guard.get("revision") or state.state != "follow"
+            or guard.get("replies") not in (None, replies_revision(thread["comments"]))):
+        return False
+    decision = state.decision
+    if guard.get("action") == "review":
+        return not decision
+    # No lock time decides which wording governs (FR-006).
+    return bool(decision) and (decision.url, decision.action, decision.edited) == (
+        guard.get("source"), guard.get("action", "apply"), guard.get("edited", ""))
+
+
 def validate_live_decisions(repo: str, number: int, decides: Callable[[str], bool]) -> None:
+    """Check the agent's output before publication, and take out what changed during the round. The finish job finds
+    the annotation by its title and starts another round. That needs a new head or a changed thread, so rounds
+    can't keep restarting each other."""
     guards = json.loads(os.environ.get("INLINE_GUARDS") or "[]")
+
+    def publish(items: list[dict], again: bool) -> None:
+        Path(os.environ["GH_AW_AGENT_OUTPUT"]).write_text(json.dumps({"items": items}), encoding="utf-8")
+        if again:
+            print("::notice title=Review triage continues::Another round handles what changed during this one.")
+
     pr = fetch_pr(repo, number)
-    if (pr["state"] != "open" or pr["draft"] or pr["head"]["repo"]["full_name"] != repo
+    if pr["state"] != "open":
+        print(f"PR #{number} is {pr['state']}: nothing is published.")
+        return publish([], False)
+    if (pr["draft"] or pr["head"]["repo"]["full_name"] != repo
             or LOCK_LABEL not in {label["name"] for label in pr["labels"]} or not guards):
         raise ValueError("Decisions require the original locked round on an open same-repository PR.")
+    if any((pr["head"]["sha"], quote(pr["head"]["ref"])) != (g["head"], g["branch"]) for g in guards):
+        print(f"The branch moved from {guards[0]['head'][:7]} to {pr['head']['sha'][:7]}: nothing is published.")
+        return publish([], True)
     _, threads = verified_review_history(repo, number, decides, head=pr["head"].get("sha") or "")
+    live = {t["id"]: (t, finding_state(t, decides)) for t in threads}
+    changed = [g for g in guards if not unchanged(g, *live.get(g["thread"], (None, None)))]
+    url = f"{os.environ.get('GITHUB_SERVER_URL') or 'https://github.com'}/{repo}/pull/{number}"
     items = json.loads(Path(os.environ["GH_AW_AGENT_OUTPUT"]).read_text(encoding="utf-8"))["items"]
-    by_id = {t["id"]: t for t in threads}
-    server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
-    url = f"{server}/{repo}/pull/{number}"
-
-    def changed(guard: dict, what: str) -> triage_decisions.RoundStopped:
-        return triage_decisions.RoundStopped(
-            f"Review thread [E{guard['root']}]({url}#discussion_r{guard['root']}) changed during the round: {what}. "
-            "Check the thread, then add `sdd:re-triage`.")
-
-    for guard in guards:
-        if (pr["head"]["sha"], quote(pr["head"]["ref"])) != (guard["head"], guard["branch"]):
-            raise triage_decisions.RoundStopped(
-                f"The branch moved during the round, from `{guard['head'][:7]}` to `{pr['head']['sha'][:7]}`. "
-                "Finish pushing, then add `sdd:re-triage`.")
-        thread = by_id.get(guard["thread"])
-        if not thread or thread["comments"][0]["databaseId"] != guard["root"]:
-            raise changed(guard, "its first comment is gone")
-        if thread["isResolved"] != guard["resolved"]:
-            raise changed(guard, "it was resolved" if thread["isResolved"] else "it was reopened")
-        if root_revision(thread["comments"][0]) != guard.get("revision"):
-            # The snapshot binds every acting thread to the finding text it showed the agent.
-            raise changed(guard, "its finding was edited")
-        # Re-read the live decision with the shared rule: no lock time decides which wording governs (FR-006).
-        state = finding_state(thread, decides)
-        if guard.get("action") == "review":
-            # The same rule as the snapshot: a decision or trusted reply since then supersedes the review.
-            if state.state != "follow" or state.decision:
-                raise changed(guard, "it got a new decision or triage reply")
-            continue
-        source = guard.get("source") or ""
-        if (source and state.receipt and (found := triage_decisions.linked_decisions(
-                state.receipt["body"], source.split("#", 1)[0])) and found.decisions == {source}):
-            raise ValueError(f"E{guard['root']} already carried out its decision; nothing to publish.")
-        decision = state.decision
-        if (state.state != "follow" or not decision or decision.url != source
-                or decision.action != guard.get("action", "apply") or decision.edited != guard.get("edited", "")):
-            raise changed(guard, "its decision changed")
-    triage_decisions.check_inline_outputs(guards, items, url=url)
+    kept, items = triage_decisions.leave_out(guards, changed, items, url)
+    triage_decisions.check_inline_outputs(kept, items, url=url)
+    left = [g["thread"] for g in guards if g not in kept]
+    print(f"Left out {len(left)} of {len(guards)} thread(s): {len(changed)} changed during the round.")
+    publish(items, any(tid in live and live[tid][1].state == "follow" for tid in left))
 
 
 def review_thread_counts(threads: list[dict], decides: Callable[[str], bool]) -> tuple[int, list[str]]:
@@ -800,9 +811,11 @@ def copilot_review_run(run: dict) -> bool:
 
 
 def refresh_gates(repo: str, pr: dict, dry_run: bool, since: str = "", outstanding: bool = False) -> None:
-    """Refresh stale gates once, using the run-selection policy of triage's finish job. With `since` (from
-    gates_refresh_point), only rerun a run whose latest attempt started before it: a rerun moves
-    `run_started_at`, so each run is repeated at most once per change, and the next sweep takes the next one.
+    """Refresh stale gates once, using the run-selection policy of triage's finish job: the merge box counts only
+    the newest run of each event, also after a rerun of an older one. With `since` (from gates_refresh_point), only
+    rerun a run whose latest attempt started before it: a rerun moves `run_started_at`, so each run is repeated at
+    most once per change. When a rerun review run passes, SDD gates reruns a red `pull_request` run itself, so the
+    review run goes first.
     While a change request is `outstanding`, a pass is stale too, but only the newest run decides the check.
     The list can lag behind an overlapping sweep's rerun, so the chosen run is read again on its own."""
     number, head_sha = pr["number"], pr["head"]["sha"]
@@ -818,22 +831,16 @@ def refresh_gates(repo: str, pr: dict, dry_run: bool, since: str = "", outstandi
 
     # A dispatch can't repair the merge-box check. Prefer rerunning a failed or cancelled PR event.
     def candidate(run: dict) -> bool:
-        # GitHub holds the runs of Copilot's own reviews or gives them no job, so they don't hide a stale pass.
-        return (run.get("event") in ("pull_request", "pull_request_review")
-                and run.get("conclusion") in ("failure", "cancelled", *(["success"] if outstanding else []))
-                and (not run.get("pull_requests")
-                     or any(link.get("number") == number for link in run["pull_requests"]))
-                and not (outstanding and copilot_review_run(run)))
+        return (run.get("conclusion") in ("failure", "cancelled", *(["success"] if outstanding else []))
+                and (not since or (run.get("run_started_at") or since) < since))
 
-    def stale(run: dict) -> bool:
-        return not since or (run.get("run_started_at") or since) < since
-
-    rerun = None
-    for run in sorted(filter(candidate, runs), key=lambda run: run.get("created_at", ""), reverse=outstanding):
-        if not outstanding and not stale(run):
-            continue
-        rerun = run if stale(run) else None
-        break
+    # GitHub holds the runs of Copilot's own reviews or gives them no job, so they don't hide another run.
+    # Two runs can start in the same second, so the ID decides then.
+    newest = {"" if outstanding else run["event"]: run
+              for run in sorted(runs, key=lambda run: (run.get("created_at", ""), run.get("id", 0)))
+              if run.get("event") in ("pull_request", "pull_request_review") and not copilot_review_run(run)
+              and (not run.get("pull_requests") or any(link.get("number") == number for link in run["pull_requests"]))}
+    rerun = max(filter(candidate, newest.values()), key=lambda run: run["event"], default=None)
     if since and not rerun:
         return
     # Both actions share the PR's cancel-in-progress group, including with runs on a newer head.
@@ -843,7 +850,7 @@ def refresh_gates(repo: str, pr: dict, dry_run: bool, since: str = "", outstandi
         return
     if since:
         latest = json.loads(gh_text(["api", f"repos/{repo}/actions/runs/{rerun['id']}"]))
-        if latest.get("status") != "completed" or not candidate(latest) or not stale(latest):
+        if latest.get("status") != "completed" or not candidate(latest):
             print(f"PR #{number}: SDD gates run {rerun['id']} already ran again; deferring refresh.")
             return
     if rerun:
