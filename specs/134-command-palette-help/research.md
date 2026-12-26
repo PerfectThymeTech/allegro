@@ -9,7 +9,7 @@
 ## How agents and settings are read
 
 - **Decision**: One read of the configuration Agent Studio shows (the personal draft, if drafts are on), through the existing editor services, when the dialog opens.
-- **Rationale**: The endpoint already refuses users without the editor role. A refusal returns no results and is not shown as a failure.
+- **Rationale**: The endpoint already refuses users without the editor role. A refusal returns no results and is not shown as a failure. `enter_view` keeps the configuration a tab has open if it has unpublished edits, or if personal drafts are off. The stored agents alone could then miss a new agent or offer one the page doesn't have. After a successful read the source therefore uses the same rule as `enter_view`.
 - **Alternatives**: A new search endpoint adds an interface without need. Loading on every page view adds reads that most visits never use.
 
 ## How a page learns what to select
@@ -33,5 +33,5 @@
 ## Which shortcuts Help lists
 
 - **Decision**: Ctrl K or ⌘ K, the dialog keys, and the Agent Studio keys on that page only.
-- **Rationale**: `components/studio.py` handles Enter, Space and Esc today. A tester can't use the Agent Studio keys, so they don't show elsewhere.
+- **Rationale**: `components/studio.py` handles Enter and Space today, and Esc only while the settings cover the canvas in a narrower window; Help says so. A tester can't use the Agent Studio keys, so they don't show elsewhere.
 - **Alternatives**: The prototype's Test Lab keys don't exist.

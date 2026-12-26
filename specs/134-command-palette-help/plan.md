@@ -39,10 +39,15 @@ No prompt, tool or routing value changes (XVIII).
 
 - **Pages** come from the page registry, limited by the session's own page list in
   the browser. They need no server call, so they work when the rest fails.
-- **Agents and settings** load each time the dialog opens, and only for sessions
-  that may open Agent Studio. The state module holds a plain tuple of sources. A
-  source has a name, a read and a function that turns the response into results.
-  This feature adds one source for both kinds, because one read serves both.
+- **Agents and settings** load each time the dialog opens. The state module holds a
+  plain tuple of sources. A source has a name, the page whose access it needs, a
+  read and a function that turns the response into results. The browser asks for
+  results only if its session may open the page of at least one source; the server
+  still checks every read. This feature adds one source, for Agent Studio, that
+  serves agents and settings from one read. Once the read has succeeded, the
+  agents come from the configuration this tab already has open if Agent Studio
+  would keep it, with its unpublished edits. The dialog and the page then show the
+  same agents.
 - **Search text** lives only in the browser component. It is never a Reflex state
   value or event argument.
 - **Setting names** move from literals in `pages/channels.py` to two maps beside
@@ -50,20 +55,22 @@ No prompt, tool or routing value changes (XVIII).
 - **Links** use the app's router, so unpublished edits survive. Each page applies
   its parameter after loading and then removes it from the address. Otherwise a
   reconnect, which loads the page again, would undo a later selection.
-- **Shortcut** works while typing. It does nothing while a modal dialog is open.
+- **Shortcut** works while typing. It does nothing while another dialog is open,
+  including the session warning. Help is a popover, not a dialog: the shortcut
+  closes it and opens the search.
   Esc in the dialog doesn't reach the Agent Studio settings behind it.
 
 ## Interaction design
 
-Flow: Press Ctrl K (⌘ K on a Mac) or select **Search or jump to**. Pages show at once; agents and settings follow. Type to filter, move with the arrow keys and press Enter, or select a result. The dialog closes, the page opens and its content takes the focus. Esc closes and returns the focus. If agents and settings fail to load, a message and **Retry** appear below the pages. No match says "No results for" with the typed text.
+Flow: Press Ctrl K (⌘ K on a Mac) or select **Search or jump to**. Pages show at once; agents and settings follow. Type to filter, move with the arrow keys and press Enter, or select a result. The dialog closes, the page opens and its content takes the focus, as after a link in the narrow menu. Esc closes and returns the focus. If agents and settings fail to load, a message and **Retry** appear below the pages. No match says "No results for" with the typed text.
 
-Layout: The search button leads the right side of the top bar, with its shortcut; Help follows the theme switch. The dialog sits near the top, centred: search field, one scrolling list with the name on the left and the type on the right, then the key hints. Help is a small popover below its button. Below 768 px the search button is an icon and the dialog uses the available width.
+Layout: The search button leads the right side of the top bar, with its shortcut; Help follows the theme switch. The dialog sits near the top, centred: search field, one scrolling list with the name on the left and the type (Page, Agent, Section or Setting) on the right, then the key hints. Help is a small popover below its button. Below 768 px the search button is an icon and the dialog uses the available width.
 
 Reading order: Dialog title, search field, results (pages, agents, settings), load message with **Retry**, key hints. The document order is the same at every width.
 
 Accessible use: The search field is a combobox that keeps the focus and names the active option in a listbox. A polite status announces the number of results and the load failure. Tab reaches **Retry** and stays in the dialog. The icon button keeps the name "Search or jump to". Help opens with Enter or Space and returns the focus on Esc. The selected result has a marker as well as a colour.
 
-Help lists the shortcut, the dialog keys and, on Agent Studio only, Enter or Space to open settings and Esc to close them. These exist today.
+Help lists the shortcut, the dialog keys and, on Agent Studio only, Enter or Space to open settings and Esc to close them when they cover the canvas (narrower windows). These exist today.
 
 Checks: Unit tests for the state, the server's role check and the two address parameters; one browser file with the keyboard journey in both themes, the failure case and proof that the search text stays in the browser. See [quickstart](quickstart.md).
 

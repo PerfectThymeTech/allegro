@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,16 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions. Evidence track is now standard, because Q4 leaves sign-in unchanged
 - 2026-12-26 — plan created: one dialog component, one state module, two page parameters; standard evidence, no diagram
 - 2026-12-26 — tasks created: 5 tasks in 3 story phases, no parallel work
+- 2026-12-26 — analyze pass 1 at 9d516397: 4 findings (F1 MEDIUM; F2, F3, F4 LOW), all settled as agent decisions; plan changed, so tasks and analyze reopened
+- 2026-12-26 — agent decision Q5 (F1, MEDIUM): each source names the page it needs, instead of loading only for Agent Studio users — later results for testers then need no dialog change (FR-009)
+- 2026-12-26 — agent decision Q6 (F2, LOW): Help says Esc closes the Agent Studio settings when they cover the canvas — it does nothing in a wide window today (SC-004)
+- 2026-12-26 — agent decision Q7 (F3, LOW): show Section and Setting as separate types — Voice is the name of both
+- 2026-12-26 — agent decision Q8 (F4, LOW): opening a result moves focus to the page content — this is what the narrow menu does, and the dialog is gone
+- 2026-12-26 — tasks rechecked against the changed plan: T004 and T005 updated, same 5 tasks
+- 2026-12-26 — analyze pass 2 on the design after Q5-Q8: 2 new findings (F5 MEDIUM, F6 LOW), both settled as agent decisions; plan changed, so tasks and analyze reopened
+- 2026-12-26 — agent decision Q9 (F5, MEDIUM): show agents with this tab's unpublished edits, after the server's role check — Agent Studio keeps those edits, so stored agents alone would differ from the page (FR-003)
+- 2026-12-26 — agent decision Q10 (F6, LOW): the shortcut does nothing while another dialog is open, including the session warning, but works from open Help — matches the spec's edge case and SC-004
+- 2026-12-26 — tasks rechecked against the changed plan: T001, T004 and T005 updated, same 5 tasks
+- 2026-12-26 — analyze pass 3 on the design after Q9-Q10: 1 new finding (F7, LOW), settled as an agent decision; plan changed, so tasks and analyze reopened
+- 2026-12-26 — agent decision Q11 (F7, LOW): agents follow the same rule as Agent Studio for what this tab has open, not only for unpublished edits; extends Q9 — otherwise an agent published by someone else could open as unavailable
+- 2026-12-26 — tasks rechecked against the changed plan: T004 updated, same 5 tasks
