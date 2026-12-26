@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -75,3 +75,5 @@ on the human's behalf.
 - 2026-12-26 — T005 done without a code change: main at 38435e8 is merged and has no Live now card (issue 147 is still open in PR 367), so Open conversations stays out as planned. tests/browser/test_overview.py passes with 7 cases.
 - 2026-12-26 — scope reassessed with all tasks done: the issue, the design approved at af9d035 and the full diff against main agree. Changed are the page, its state, its registry entry, wiring, one log event, tests and docs. No runtime, contract, storage, setting, Terraform or dependency change.
 - 2026-12-26 — implementation complete
+- 2026-12-26 — converge preparation, not a pass: CodeQL reports 0 alerts. The management tests without the browser cases give 3349 passed and 11 failed when run directly. The same 11 fail on a clean main at 38435e8, mostly because the generated web workspace is missing, so they need ci.py test.
+- 2026-12-26 — paused in converge after pass 0: session time budget. Next is the first full pass including ci.py test.
