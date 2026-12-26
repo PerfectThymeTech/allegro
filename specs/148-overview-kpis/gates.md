@@ -1,7 +1,7 @@
 ---
 feature: 148-overview-kpis
 issue: 148
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -42,3 +42,5 @@ on the human's behalf.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-26 — clarify round 1: 4 question(s) posted as P148-1 (Q1-Q4)
