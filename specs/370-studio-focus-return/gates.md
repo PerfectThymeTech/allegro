@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -65,3 +65,4 @@ on the human's behalf.
 - 2026-12-26 — merged main (#345, #361) and reran the regression on the merged code: both widths pass. The record below replaces the earlier one, which described the result in other words than the expected outcome. Scope and design are unchanged by the merge.
 - 2026-12-26 — regression {"requirement":"specs/136-agent-studio-canvas/spec.md#FR-007","test":"code/management/tests/browser/test_studio.py::test_the_card_keeps_the_focus_when_closing_brings_new_nodes","revision":"snapshot:6dd22c68588e46b0a39c208f42404e7003b42965e11790cc6756740af401a67e","expected":"When the Studio inspector closes, the card that opened it is visible and has the keyboard focus, even if new canvas data arrives at that moment.","actual":"When the Studio inspector closes, the card that opened it is visible and has the keyboard focus, even if new canvas data arrives at that moment.","result":"pass"}
 - 2026-12-26 — implementation complete
+- 2026-12-26 — converge pass 1 started: full; approval authenticated against [Q3: A](https://github.com/PerfectThymeTech/allegro/pull/377#issuecomment-8092681498) at 1f6f2a88, no design drift.
