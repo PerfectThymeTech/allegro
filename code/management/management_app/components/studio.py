@@ -186,9 +186,10 @@ function StudioView({
     const [known, moved] = useStudioMemory({actor, nodes, area, flow, onLens});
     const act = name => {
         if (!flow) return;
-        const level = studioLevel(flow.getZoom());
+        const zoom = flow.getZoom(), level = studioLevel(zoom);
         const next = name === "full" ? 100 : studioZoom(level, name === "in" ? 10 : -10);
-        if (name !== "fit" && next === level) return;
+        // The label rounds, so only the exact zoom tells whether a reset changes anything.
+        if (name === "full" ? zoom === 1 : name !== "fit" && next === level) return;
         moved.current = true;
         if (name === "fit") flow.fitView(studioFit);
         else flow.zoomTo(next / 100);
@@ -197,6 +198,7 @@ function StudioView({
     return createElement("div", {
         role: "region", "aria-label": "Community and agent canvas", className: "studio-canvas",
         "data-testid": "studio-canvas", "data-lens": lens, tabIndex: -1, ref: setArea,
+        onFocus: event => studioUncover(event.target, flow),
         onKeyDown: event => {
             const action = studioKey(event);
             if (action) {

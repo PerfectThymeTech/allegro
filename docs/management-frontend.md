@@ -744,6 +744,9 @@ keep the zoom. It is hidden from assistive technology and takes no focus, becaus
 the cards do the same with the keyboard. On a canvas below 600 × 420 px it is hidden. The legend
 scrolls in the height that the toolbar and the minimap leave, so none of the three covers another.
 
+When a card behind the toolbar or the minimap gets the keyboard focus, the canvas moves the card to
+the middle and keeps the zoom. A card that shows at least a part of itself stays where it is.
+
 #### Layout and focus
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;

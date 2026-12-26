@@ -747,6 +747,92 @@ def test_keys_work_on_the_canvas_and_nowhere_else(studio: Page):
     assert placed(studio) == kept
 
 
+STUDIO_KEYS = "Object.keys(localStorage).filter(key => key.startsWith('caller-studio-view:'))"
+
+
+def return_to(page: Page, place: dict[str, float]) -> None:
+    """Load the page again with this position and zoom, as if the editor had left it there."""
+    # Only a new record shows that the save of this step is over and can't replace the change.
+    page.evaluate(f"{STUDIO_KEYS}.forEach(key => localStorage.removeItem(key))")
+    tool(page, "Zoom in").click()
+    page.wait_for_function(f"{STUDIO_KEYS}.length > 0")
+    page.evaluate(
+        f"""place => {{ const key = {STUDIO_KEYS}[0];
+            const view = JSON.parse(localStorage.getItem(key));
+            localStorage.setItem(key, JSON.stringify({{...view, ...place}})); }}""",
+        place,
+    )
+    page.reload(wait_until="networkidle")
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+
+
+def test_the_reset_reaches_100_percent_from_a_zoom_that_only_rounds_to_it(studio: Page):
+    return_to(studio, {"zoom": 0.997})
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text("100%")
+    assert placed(studio)[2] == 0.997
+    node(studio, "a-agent-alpha").focus()
+    studio.keyboard.press("0")
+    studio.wait_for_timeout(200)
+    assert placed(studio)[2] == 1
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text("100%")
+
+
+def in_front(card: Locator) -> bool:
+    """Whether the middle of the card is drawn and not covered."""
+    return card.evaluate(
+        """item => { const box = item.getBoundingClientRect();
+            return item.contains(document.elementFromPoint(
+                box.left + box.width / 2, box.top + box.height / 2)); }"""
+    )
+
+
+@pytest.mark.parametrize("cover", [".studio-toolbar", ".studio-minimap .react-flow__minimap"])
+def test_a_covered_card_becomes_visible_with_the_keyboard_focus(studio: Page, cover: str):
+    card = node(studio, "a-agent-alpha")
+
+    def leave_card_at(across: float) -> None:
+        """At 20 percent, put the middle of the card at this part of the cover's width."""
+        left, top, zoom = placed(studio)
+        box, over = card.bounding_box(), studio.locator(cover).bounding_box()
+        area = studio.get_by_test_id("studio-canvas").bounding_box()
+        assert box and over and area
+        x = (box["x"] + box["width"] / 2 - area["x"] - left) / zoom
+        y = (box["y"] + box["height"] / 2 - area["y"] - top) / zoom
+        place = {
+            "x": over["x"] + over["width"] * across - area["x"] - x * 0.2,
+            "y": over["y"] + over["height"] / 2 - area["y"] - y * 0.2,
+            "zoom": 0.2,
+        }
+        return_to(studio, place)
+
+    def reach_card() -> list[float]:
+        before = placed(studio)
+        # The button of its community comes right before the card.
+        node(studio, "c-community-alpha").get_by_role("button", name="Collapse alpha").focus()
+        studio.keyboard.press("Tab")
+        expect(card).to_be_focused()
+        studio.wait_for_timeout(200)
+        return before
+
+    leave_card_at(0.5)
+    assert not in_front(card)
+    before = reach_card()
+    assert in_front(card)
+    assert placed(studio) != before
+    assert placed(studio)[2] == before[2] == 0.2
+
+    # A card that shows a part of itself stays where the editor left it.
+    leave_card_at(1)
+    before = reach_card()
+    assert before[2] == 0.2
+    assert placed(studio) == before
+    box = card.bounding_box()
+    assert box is not None
+    studio.mouse.click(box["x"] + box["width"] - 3, box["y"] + box["height"] / 2)
+    expect(card).to_have_attribute("aria-label", re.compile("selected$"))
+    assert placed(studio) == before
+
+
 def test_escape_closes_the_outline_and_returns_the_focus(studio: Page):
     button = tool(studio, "Show outline")
     panel = studio.locator(".studio-outline")
@@ -936,20 +1022,28 @@ SHOWN_AFTER = """async ([target, across, down]) => {
 
 def test_a_full_canvas_shows_each_change_within_200_ms(crowded: Page):
     expect(minimap(crowded)).to_be_visible()
+    canvas = crowded.get_by_test_id("studio-canvas")
+    viewport = crowded.locator(".react-flow__viewport")
+    tool(crowded, "Fit to screen").click()
+    crowded.wait_for_timeout(200)
+    start = viewport.get_attribute("style")
+    assert start
     group = '[role="group"][aria-label="View"] button:nth-of-type({})'
-    zoom = '.studio-toolbar button[aria-label="Zoom in"]'
     actions = {
-        "zoom step": [(zoom, 0.5, 0.5)] * 3,
-        "view": [(group.format(turn), 0.5, 0.5) for turn in (2, 3, 2)],
-        "jump": [(".studio-minimap svg", place, place) for place in (0.2, 0.8, 0.3)],
+        "zoom step": ('.studio-toolbar button[aria-label="Zoom in"]', 0.5, 0.5),
+        "Voice": (group.format(2), 0.5, 0.5),
+        "Text": (group.format(3), 0.5, 0.5),
+        **{f"jump to {place}": (".studio-minimap svg", place, place) for place in (0.2, 0.8, 0.3)},
     }
-    for name, tries in actions.items():
-        taken = []
+    for name, action in actions.items():
+        taken: list[float] = []
         # A busy machine can delay one measurement, but not three in a row.
-        for attempt in tries:
-            taken.append(crowded.evaluate(SHOWN_AFTER, list(attempt)))
-            if taken[-1] <= 200:
-                break
+        while len(taken) < 3 and (not taken or taken[-1] > 200):
+            view(crowded, "Structure").click()
+            tool(crowded, "Fit to screen").click()
+            expect(canvas).to_have_attribute("data-lens", "structure")
+            expect(viewport).to_have_attribute("style", start)
+            taken.append(crowded.evaluate(SHOWN_AFTER, list(action)))
         assert taken[-1] <= 200, (name, taken)
 
 
@@ -993,9 +1087,6 @@ def test_toolbar_legend_and_minimap_never_cover_each_other(
                 or one["y"] + one["height"] <= other["y"]
                 or other["y"] + other["height"] <= one["y"]
             ), (one, other)
-
-
-STUDIO_KEYS = "Object.keys(localStorage).filter(key => key.startsWith('caller-studio-view:'))"
 
 
 def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_host):

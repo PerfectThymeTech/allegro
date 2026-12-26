@@ -168,6 +168,19 @@ function StudioMinimap({flow, nodes, onMoved}) {
         onClick: (_event, {x, y}) => flow?.setCenter(x, y, {zoom: flow.getZoom()})
     }));
 }
+// The keyboard can reach a card behind the toolbar or the minimap; it then moves to the middle.
+const studioUncover = (card, flow) => {
+    if (!flow || !card.matches(".react-flow__node:focus-visible")) return;
+    const box = card.getBoundingClientRect();
+    const covers = card.closest(".studio-canvas").querySelectorAll(
+        ".studio-toolbar, .studio-minimap .react-flow__minimap");
+    if (![...covers].map(cover => cover.getBoundingClientRect()).some(cover =>
+        cover.left <= box.left && cover.right >= box.right &&
+        cover.top <= box.top && cover.bottom >= box.bottom)) return;
+    const {x, y} = flow.screenToFlowPosition(
+        {x: box.left + box.width / 2, y: box.top + box.height / 2});
+    flow.setCenter(x, y, {zoom: flow.getZoom()});
+};
 """
 
 
