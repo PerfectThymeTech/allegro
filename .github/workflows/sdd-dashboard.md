@@ -38,7 +38,7 @@ engine:
   # The strongest Claude model at high effort (maintainer's choice, #143), though the dashboard only
   # summarizes open work; threat detection uses the same model.
   # Exact catalog ID plus reasoning effort; see docs/setup.md#models-per-agent.
-  model: claude-opus-5.5?effort=high
+  model: claude-opus-5.6?effort=high
 # Keep an explicit model (gh-aw 1.3+ would otherwise route by cost).
 model-routing: false
 timeout-minutes: 15

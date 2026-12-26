@@ -26,11 +26,10 @@ flowchart TD
 | --- | --- | --- | --- | --- |
 | SDD intake, Assess intake | `sdd:ready` or `assess:ready` added by someone with write access | Secrets; author gate (issue author and every comment, after locking the conversation) | Comment, labels, assign Copilot with the custom agent | — |
 | SDD spec-conformance review | Ready for review, `sdd:re-review`, or dispatch | The live PR isn't from a fork (every trigger, fail-closed), secret | Review with inline comments, conformance labels, Copilot code review request | Dispatches review triage |
-| SDD review triage | A review, a `triage:` reply, `sdd:re-triage`, or dispatch | The live PR isn't from a fork; threads that need triage (all pages); secret; then the lock label and a fresh `SDD gates` run | Push to the PR branch, thread replies and resolutions, labels, summary | Lock label off; dispatches `SDD gates` and `CI`, and the spec review after spec fixes |
+| SDD review triage | A review, a `triage:` reply, `sdd:re-triage`, or dispatch | The live PR isn't from a fork; threads that need triage (all pages); secret; then the lock label | Push to the PR branch, thread replies and resolutions, labels, summary | Lock label off; dispatches `SDD gates` and `CI`, and the spec review after spec fixes |
 | SDD daily dashboard | Daily (when `SDD_DASHBOARD` is `on`) or by hand | Secret | Create or update the dashboard issue | — |
 
 The **SDD triage sweep** (`sdd-triage-sweep.yml`) isn't an agentic workflow:
-it has no agent. Every 15 minutes it dispatches review triage for pull requests
-whose Copilot code review threads triage hasn't handled, because GitHub
-doesn't run workflows for Copilot's review events
+it has no agent. After a Copilot code review with findings, it dispatches
+review triage for that pull request, because GitHub doesn't run workflows for Copilot's review events
 ([details](../setup.md#copilot-code-reviews-and-the-triage-sweep)).

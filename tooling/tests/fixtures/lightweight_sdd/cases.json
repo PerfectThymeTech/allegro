@@ -1,0 +1,53 @@
+{
+  "repair": {
+    "issue": "The internal batch counter returns two for one item. Restore FR-001 without changing storage or callers.",
+    "requirement": "## FR-001\nCount each distinct item ID once per batch.\n",
+    "example": {"ids": ["a", "a"], "observed": 2, "expected": 1},
+    "track": "lightweight",
+    "due": {
+      "clarify": ["spec", "ledger", "scope", "expected outcome", "requirement link"],
+      "plan": ["plan", "rationale", "checks"],
+      "tasks": ["tasks", "reproducer and linked fix"],
+      "first task": ["failed reproduction"],
+      "completion": ["passing regression", "current scope"]
+    },
+    "omitted": ["research", "data model", "quickstart", "contract", "diagram"]
+  },
+  "interaction": {
+    "issue": "Allow keyboard navigation of the results without changing the result format or stored data.",
+    "decision": "Keep the filter above results. Tab reaches the filter first, then results in reading order with visible focus.",
+    "track": "standard",
+    "due": {
+      "clarify": ["spec", "ledger", "scope", "expected outcome", "visual decision"],
+      "plan": ["plan", "rationale", "checks", "research", "data model", "quickstart", "flow", "layout", "reading order", "accessible use", "diagram", "diagram index"],
+      "tasks": ["tasks"],
+      "completion": ["current scope"]
+    },
+    "omitted": ["contract"]
+  },
+  "contract": {
+    "issue": "Add an optional count to the shared result. Existing callers ignore unknown fields; removing it is safe.",
+    "track": "standard",
+    "due": {
+      "clarify": ["spec", "ledger", "scope", "expected outcome"],
+      "plan": ["plan", "rationale", "checks", "research", "data model", "quickstart", "contract", "compatibility"],
+      "tasks": ["tasks"],
+      "completion": ["current scope"]
+    },
+    "omitted": ["diagram"]
+  },
+  "escalation": {
+    "from": "repair",
+    "issue": "The proposed fix now irreversibly overwrites stored batch records instead of just counting them.",
+    "reassess": ["resume", "before completion"],
+    "track": "high-risk",
+    "due": {
+      "clarify": ["spec", "ledger", "scope", "expected outcome", "requirement link"],
+      "plan": ["plan", "rationale", "checks", "research", "data model", "quickstart", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery"],
+      "tasks": ["tasks", "reproducer and linked fix"],
+      "first task": ["failed reproduction"],
+      "completion": ["passing regression", "current scope"]
+    },
+    "omitted": ["contract", "diagram"]
+  }
+}

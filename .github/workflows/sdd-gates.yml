@@ -4,7 +4,9 @@
 #   assessment directory (evidence only).
 # - Ready pull requests need every gate in the ledger (specs/<feature>/gates.md
 #   or .specify/assessments/<NNN>-<slug>/gates.md) passed, every review thread
-#   resolved, and no review triage in progress.
+#   resolved, and no review triage in progress. Feature pull requests also need
+#   a completed Copilot code review of their content, until two completed since
+#   they last became ready.
 # It also mirrors the phase onto the pull request and its issue as sdd:<phase>
 # or assess:<phase> labels, rewrites the description's sdd-status block from
 # the ledger, and sets sdd:needs-input while a human must answer
@@ -18,8 +20,8 @@
 # workflow takes the number from the queue branch
 # (gh-readonly-queue/<base>/pr-<number>-<sha>) and loads that pull request
 # live. The queue's commit also contains the entries ahead of it, so ownership
-# and scope use the pull request's own changed files from the API, and the
-# ledger is checked in the queued commit. A squash queue commit has no feature
+# and scope use verified per-member changes, and the ledger is checked in
+# the queued commit. A squash queue commit has no feature
 # history, so the approval baseline (re-approval check) comes from the pull
 # request's head commit.
 # The gate scripts (tooling/ci) come from the default branch, so a harness fix
@@ -91,10 +93,12 @@ jobs:
         run: |
           set -euo pipefail
           dir="tooling/ci"
+          revision="$(git rev-parse HEAD)"
           base="refs/remotes/origin/${DEFAULT_BRANCH}"
           extract() { # extract REF: tooling/ci at REF into the runner's temp directory
+            revision="$(git rev-parse "${1}^{commit}")"
             rm -rf "${RUNNER_TEMP}/harness" && mkdir -p "${RUNNER_TEMP}/harness"
-            git archive "$1" tooling/ci | tar -x -C "${RUNNER_TEMP}/harness"
+            git archive "${revision}" tooling/ci | tar -x -C "${RUNNER_TEMP}/harness"
             dir="${RUNNER_TEMP}/harness/tooling/ci"
           }
           if [ "${GITHUB_EVENT_NAME}" = "merge_group" ]; then
@@ -129,6 +133,7 @@ jobs:
             echo "Gate scripts from ${DEFAULT_BRANCH} at $(git rev-parse --short "${base}")."
           fi
           echo "dir=${dir}" >> "${GITHUB_OUTPUT}"
+          echo "sha=${revision}" >> "${GITHUB_OUTPUT}"
 
       - name: Load the pull request
         id: pr
@@ -151,49 +156,75 @@ jobs:
           echo "number=${pr}" >> "${GITHUB_OUTPUT}"
           # Live state, so a dispatched or queued run sees the labels and body as they are now.
           gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr}" > "${RUNNER_TEMP}/pr.json"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${pr}/reviews?per_page=100" --jq '.[]' \
+            > "${RUNNER_TEMP}/reviews.jsonl"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${pr}/events?per_page=100" --jq '.[]' \
+            > "${RUNNER_TEMP}/events.jsonl"
           jq -r '"same_repo=\(.head.repo.full_name == .base.repo.full_name)"' "${RUNNER_TEMP}/pr.json" >> "${GITHUB_OUTPUT}"
           if [ -n "${QUEUE_REF}" ]; then
-            # The queue's commit also contains the entries ahead of this one, so
-            # ownership and scope use the pull request's own changed files (both
-            # names of a rename). The ledger is still checked in the queued commit.
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${pr}/files?per_page=100" \
-              --jq '.[] | .filename, (.previous_filename // empty)' | sort -u > "${RUNNER_TEMP}/pr-files.txt"
-            echo "changed_files=${RUNNER_TEMP}/pr-files.txt" >> "${GITHUB_OUTPUT}"
-            # The approval history: the head commit is already here for a branch in
-            # this repository (fetch-depth 0); fetch it for a fork. The token is
-            # passed through the environment, so it isn't stored in .git.
-            head="$(jq -r .head.sha "${RUNNER_TEMP}/pr.json")"
-            if ! git cat-file -e "${head}^{commit}" 2>/dev/null; then
-              basic="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
-              echo "::add-mask::${basic}"
-              GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" \
-                GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${basic}" \
-                git fetch --no-tags --quiet origin "+refs/pull/${pr}/head:refs/remotes/pr/head"
-            fi
-            if ! git cat-file -e "${head}^{commit}" 2>/dev/null; then
-              echo "::error::Can't load the pull request's head commit ${head} for the approval history."
-              exit 1
-            fi
+            # Read the whole ordered queue independently of the branch name; a
+            # queue can hold more than one page. A missing target cannot prove membership.
+            gh api graphql --paginate -F owner='{owner}' -F name='{repo}' -F pr="${pr}" -F query=@- \
+              --jq '(.data.repository.pullRequest.mergeQueueEntry.mergeQueue.entries.nodes // [])[]' \
+              > "${RUNNER_TEMP}/queue-entries.jsonl" <<'GRAPHQL'
+              query($owner:String!, $name:String!, $pr:Int!, $endCursor:String) {
+                repository(owner:$owner, name:$name) {
+                  pullRequest(number:$pr) {
+                    mergeQueueEntry { mergeQueue { entries(first:100, after:$endCursor) {
+                      pageInfo { hasNextPage endCursor }
+                      nodes {
+                        position headCommit { oid }
+                        pullRequest {
+                          number headRefOid baseRefName
+                          labels(first:100) { nodes { name } }
+                        }
+                      }
+                    } } }
+                  }
+                }
+              }
+          GRAPHQL
+            jq -s . "${RUNNER_TEMP}/queue-entries.jsonl" > "${RUNNER_TEMP}/queue-entries.json"
+            echo "queue_entries=${RUNNER_TEMP}/queue-entries.json" >> "${GITHUB_OUTPUT}"
+            # Earlier members can come from forks too. Fetch only missing
+            # histories through the target and never persist the job token.
+            jq -er '.[] | [.pullRequest.number, .pullRequest.headRefOid] | @tsv' \
+              "${RUNNER_TEMP}/queue-entries.json" > "${RUNNER_TEMP}/queue-heads.tsv"
+            while read -r member revision; do
+              [[ "$member" =~ ^[0-9]+$ && "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+              if ! git cat-file -e "${revision}^{commit}" 2>/dev/null; then
+                basic="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 -w0)"
+                echo "::add-mask::${basic}"
+                GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" \
+                  GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${basic}" \
+                  git fetch --no-tags --quiet origin "refs/pull/${member}/head"
+                git cat-file -e "${revision}^{commit}"
+              fi
+              if [ "$member" = "$pr" ]; then break; fi
+            done < "${RUNNER_TEMP}/queue-heads.tsv"
+            head="$(jq -er .head.sha "${RUNNER_TEMP}/pr.json")"
             echo "approval_history=${head}" >> "${GITHUB_OUTPUT}"
           fi
 
       - name: Count review threads
         id: threads
-        # Escalated threads wait on a person: since the round that wrote the
-        # thread's latest escalation started, no person with write access
-        # replied with a `triage:` decision (a question doesn't decide). A plain
+        # Escalated threads wait on a person: after the thread's latest
+        # escalation, no person with write access replied with a `triage:`
+        # decision (a question doesn't decide). A plain
         # reply leaves the thread escalated, and so does resolving it without a
         # decision (Copilot code review resolves its own outdated threads): such
-        # a thread still counts, as unresolved and escalated, because the
-        # workflows' token can't unresolve it. A resolved thread whose
-        # `triage:` decision (other than a reject) no triage reply followed
-        # counts as unresolved until triage carries it out
-        # (tooling/ci/triage_sweep.py --count-review-threads).
+        # a thread still counts as escalated, and the failure says that it's
+        # already resolved, because the workflows' token can't unresolve it. A
+        # resolved thread whose `triage:` decision no triage reply links with
+        # its outcome counts as unresolved until triage carries it out; a
+        # legacy decision no reply links waits on a person (finding_state, no
+        # lock history read; tooling/ci/triage_sweep.py --count-review-threads).
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.number }}
           BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
           HARNESS: ${{ steps.harness.outputs.dir }}
+          HARNESS_SHA: ${{ steps.harness.outputs.sha }}
         run: |
           set -euo pipefail
           python3 "${HARNESS}/triage_sweep.py" --count-review-threads
@@ -211,7 +242,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
           UNRESOLVED_THREADS: ${{ steps.threads.outputs.unresolved }}
           ESCALATED_THREADS: ${{ steps.threads.outputs.escalated }}
-          CHANGED_FILES: ${{ steps.pr.outputs.changed_files }}
+          RESOLVED_THREADS: ${{ steps.threads.outputs.escalated_resolved }}
+          QUEUE_ENTRIES: ${{ steps.pr.outputs.queue_entries }}
+          QUEUE_PR: ${{ steps.pr.outputs.number }}
+          QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
           HARNESS: ${{ steps.harness.outputs.dir }}
           APPROVAL_HISTORY: ${{ steps.pr.outputs.approval_history }}
         run: |
@@ -222,7 +256,11 @@ jobs:
           EXEMPT="$(jq -r '[.labels[].name] | index("sdd:exempt") != null' "${pr}")"
           TRIAGE_RUNNING="$(jq -r '[.labels[].name] | index("sdd:review-triage") != null' "${pr}")"
           PR_BODY="$(jq -r '.body // ""' "${pr}")"
-          export BASE_SHA IS_DRAFT EXEMPT TRIAGE_RUNNING PR_BODY
+          BASE_REF="$(jq -r .base.ref "${pr}")"
+          QUEUE_BASE_REF="${QUEUE_BASE_REF#refs/heads/}"
+          COPILOT_REVIEWS="${RUNNER_TEMP}/reviews.jsonl"
+          PR_EVENTS="${RUNNER_TEMP}/events.jsonl"
+          export BASE_SHA BASE_REF IS_DRAFT EXEMPT TRIAGE_RUNNING PR_BODY QUEUE_BASE_REF COPILOT_REVIEWS PR_EVENTS
           python3 "${HARNESS}/sdd_gates.py"
 
       - name: Sync phase and needs-input labels
@@ -276,6 +314,7 @@ jobs:
           # starts by itself, using the triage sweep's decision and trust rule.
           SDD_AUTO_CONTINUE: ${{ vars.SDD_AUTO_CONTINUE }}
           BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
+          SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
         run: python3 "${HARNESS}/status_block.py" --number "${PR}" --ledger-dir "${LEDGER_DIR}"
 
       - name: Notify the people this waits on
@@ -294,6 +333,7 @@ jobs:
           AWAITING_HUMAN: ${{ steps.eval.outputs.awaiting_human }}
           WAITING_ROUND: ${{ steps.eval.outputs.waiting_round }}
           ESCALATED_IDS: ${{ steps.threads.outputs.escalated_ids }}
+          BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
           # The ready step reads PHASE and LEDGER_DIR from the environment
           # (not flags), so a branch that still has an older notify.py works.
           LEDGER_DIR: ${{ steps.eval.outputs.ledger_dir }}

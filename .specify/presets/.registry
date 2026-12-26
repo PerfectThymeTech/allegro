@@ -4,7 +4,7 @@
     "agentic-sdd": {
       "version": "1.4.1",
       "source": "local",
-      "manifest_hash": "sha256:67304588c6500c4c26d176d5ce47ceddcae5fcc43ce6a9e74c58e8bcdd16e07a",
+      "manifest_hash": "sha256:afe00b0accacb3b549a2c14632c71bac3200951e97c008f7ab8fb580939d1feb",
       "enabled": true,
       "priority": 5,
       "registered_commands": {},
@@ -20,7 +20,7 @@
           "speckit-git-feature"
         ]
       },
-      "installed_at": "2026-12-16T17:09:08.755984+00:00"
+      "installed_at": "2026-12-25T13:59:17.043265+00:00"
     }
   }
 }

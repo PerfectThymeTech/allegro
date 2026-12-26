@@ -31,9 +31,9 @@ provides:
 
     - type: "command"
       name: "speckit.plan"
-      file: "commands/speckit.plan.append.md"
-      strategy: "append"
-      description: "Record plan completion in the gate ledger and invalidate stale approvals"
+      file: "commands/speckit.plan.wrap.md"
+      strategy: "wrap"
+      description: "Select evidence before planning, verify it and invalidate stale approvals"
 
     - type: "command"
       name: "speckit.tasks"

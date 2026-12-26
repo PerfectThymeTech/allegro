@@ -18,7 +18,7 @@ issue (`NNN` is the zero-padded issue number).
   `python3 .specify/extensions/agentic/scripts/python/gates.py`, and only as
   the clarify, analyze, implement, and converge commands describe. Never set
   `clarify: passed`, `analyze: passed`, or `approval: approved` without the
-  human answers recorded in the spec or ledger.
+  human answers and agent decisions recorded in the spec or ledger.
 - `questions.md` holds open questions for asynchronous answers. Keep the
   front matter (`gate`, `round`, `status`) accurate.
 - When reviewing, flag any change to a feature directory other than the one

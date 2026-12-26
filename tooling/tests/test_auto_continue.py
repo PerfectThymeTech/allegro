@@ -109,6 +109,7 @@ class DecideTest(unittest.TestCase):
     def test_stops_at_the_cap_per_approval(self):
         runs = [run(n, at=f"2026-12-10T1{n % 10}:00:00Z") for n in range(1, 10)]
         earlier = [relay(n, n, tasks=n) for n in range(1, 9)]
+        self.assertEqual(self.decide(led=ledger(done=12), runs=runs[:-1], earlier=earlier[:-1])["session"], 8)
         decision = self.decide(led=ledger(done=12), runs=runs, earlier=earlier)
         self.assertEqual((decision["action"], decision["key"]), ("stop", "cap-1"))
         # A new approval starts a new count.
@@ -292,7 +293,7 @@ class CheckPrTest(unittest.TestCase):
 
     def test_relays_only_when_the_token_owner_passes_the_marker_trust_rule(self):
         for sender in ("stranger", None):
-            with self.subTest(sender=sender), redirect_stdout(StringIO()) as out:
+            with self.subTest(sender=sender), redirect_stdout(StringIO()):
                 (action, reason), posted, _ = self.check(sender=sender)
                 self.assertEqual((action, posted), ("skip", []))
                 self.assertIn("relay token's owner", reason)
@@ -390,11 +391,10 @@ class SweepWiringTest(unittest.TestCase):
               "head": {"ref": "copilot/x", "sha": "abc", "repo": {"full_name": "o/r"}}, "base": {"repo": {"full_name": "o/r"}}}
         env = {"GITHUB_REPOSITORY": "o/r", "PR": "14", "SDD_AUTO_CONTINUE": value, "RELAY_TOKEN": "pat", "DRY_RUN": "true"}
         with patch.dict(os.environ, env, clear=True), patch.object(triage_sweep.sys, "argv", ["x"]), \
-                patch.object(triage_sweep, "select_prs", return_value=[pr]), \
+                patch.object(triage_sweep, "fetch_pr", return_value=pr), \
                 patch.object(triage_sweep, "permission_checker", return_value=lambda login: True), \
-                patch.object(triage_sweep, "fetch_timeline", return_value=[]), \
-                patch.object(triage_sweep, "fetch_threads", return_value=[]), \
-                patch.object(triage_sweep, "gates_stale", return_value=stale), \
+                patch.object(triage_sweep, "verified_review_history", return_value=([], [{"id": "T1", "comments": [{}]}])), \
+                patch.object(triage_sweep, "waiting_since", return_value="2026-12-20T10:00:00Z" if stale else ""), \
                 patch.object(triage_sweep, "refresh_gates") as refresh, \
                 patch.object(triage_sweep, "plan", return_value=(triage_action, "why", "owner")), \
                 patch.object(triage_sweep, "gh_text", return_value="main\n"), \
@@ -452,6 +452,9 @@ class SweepWiringTest(unittest.TestCase):
         self.assertIn("  actions: read\n", gates.split("\nconcurrency:", 1)[0])
         status_step = gates.split("- name: Refresh the status block", 1)[1].split("\n      - name:", 1)[0]
         self.assertIn("BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}", status_step)
+        notify_step = gates.split("- name: Notify the people this waits on", 1)[1].split("\n      - name:", 1)[0]
+        for step in (status_step, notify_step):
+            self.assertIn("SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}", step)
         # The stop notice can read the linked issue to name its requester.
         sweep_job = sweep.split("\n  sweep:\n", 1)[1]
         self.assertIn("      issues: read\n", sweep_job.split("    steps:", 1)[0])
