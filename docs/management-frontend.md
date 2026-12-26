@@ -94,17 +94,20 @@ composes another registry.
 
 | Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
 |---|---|---|---|
-| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | — |
+| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | `/status` |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
 | OPERATE | Releases `/releases` | None; editors only | — |
-| OPERATE | Status `/status` | Status | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
 exact canonical page paths qualify as `returnTo`; other values fall back to `/`. The server
 still checks each operation. For example, a tester without editor access following `/settings`
 in v2 reaches **Role required** at `/channels`, not the settings data.
+
+v2 has no Status page. Editors and testers following `/status` reach Overview, whose
+[Service health](#overview) card shows each state and the last calls. The other details are in
+the Service section of [Channels](#channels-page), for editors.
 
 Successful session reads and extensions in v2 add `environmentCode`, `environmentName`,
 `environmentDescription` and `tenantDisplayName`. Optional `badges` come from local providers
@@ -152,6 +155,10 @@ page as one row each for the conversation service, the text model and the voice 
 
 The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
 and offers **Retry**. The header and the card load separately, so one can fail without the other.
+
+Overview leaves out the service hosts, the check time of a model that answers and the last success
+of an unreachable conversation service. Editors find these details in the Service section of
+[Channels](#channels-page); testers see the states and the last calls here.
 
 ### Activation
 
@@ -536,10 +543,44 @@ community with an unusable entry agent shows both **Invalid** and **Disabled** i
 this does not change publishing validation.
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
-below that it is a drawer that opens for a selection or with **Add and tools**. The drawer takes
+below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
+
+The **Add** menu (`components/studio_menu.py`) offers Community, Agent, Handover, Community
+connection and Routing link, each in a dialog that calls the editor action of the legacy form.
+`StudioMenuState` closes the dialog only when the action changed the draft and otherwise shows the
+message of the refused rule in it. An entry that can't be used now stays focusable and gives its
+reason; activating it leaves the menu open. The limits come from the `ConfigurationGraph` model.
+After a save, the new community or agent, the source of a handover or connection, or the community
+linked from Routing is selected.
+
+The **warnings bar** below the canvas (`components/studio_warnings.py`) has one line per kind of
+problem in the unsaved changes, and is absent without problems. It uses the rules of
+`services/graph_view.py` and the routing description that publishing requires:
+
+| Line, in this order | Blocks publishing | Actions |
+|------|------|------|
+| A pre-defined agent is missing | Yes | None |
+| Enabled communities without an enabled entry agent | Yes | **Open** selects the community |
+| Communities without a routing description, disabled ones included | Yes | **Open** selects the community |
+| Enabled communities that no caller can reach | No | **Add handover from Routing** makes them routable; **Disable** disables them |
+
+A community without an enabled entry agent is also unreachable, but only its entry agent line names
+it. A fix calls the editor actions of the legacy page for the named communities that still have the
+problem, and changes only the draft. A separate, visually hidden live region repeats the lines for
+screen readers. It stays in the page while the bar is empty and hidden, so that the first problem
+can be announced too. When a fix removes its line, the focus moves to the first remaining action, or
+to the canvas.
+
+The Agent Studio link in the navigation shows the **number of affected communities**, also in its
+accessible name; a community with several problems counts once. Every page, Agent Studio included, counts the
+draft while it has unsaved changes, and otherwise the live revision. A saved
+[personal draft](#personal-draft-controls) doesn't count, so the number can differ from the warnings
+bar, which always shows the loaded draft. For editors, each visit reads the live revision once in the
+background (`StudioCountState`); Agent Studio reads it after its own load and again when that
+revision changes. A failed read only leaves out the number.
 
 ### Agent Studio inspector (v2)
 
@@ -583,6 +624,14 @@ discarding unpublished edits. **Changed** marks a setting whose value
 differs from the live revision, and the section that holds it. A refused publication opens the
 first section with an error. Voice shows the catalog as cards with a language filter, which never
 changes the chosen voice, and explains what each model receives in a voice turn.
+Text explains how a text turn is built: platform rules, global prompt, agent prompt and text
+addition, in that order, and whether each is edited on this page or in Studio.
+
+Service shows the same **Service health** card as [Overview](#overview), and below each row
+every detail of the Status page: service host, region, deployment, last check, last call and, while
+the conversation service is unreachable, its last success. The check runs when Service opens.
+**Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
+settings. The values that the deployment sets are no longer listed separately.
 
 ## Test Page Endings
 

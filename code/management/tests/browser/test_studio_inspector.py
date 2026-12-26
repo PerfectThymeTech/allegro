@@ -106,7 +106,9 @@ def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):
     delete.click()
     dialog.get_by_role("button", name="Delete agent", exact=True).click()
     expect(node(studio, "a-agent-peer")).to_have_count(0)
-    expect(inspector(studio).get_by_text("Add a community", exact=True)).to_be_visible()
+    expect(
+        inspector(studio).get_by_role("heading", name="MCP connections", exact=True)
+    ).to_be_visible()
 
     node(studio, "a-agent-alpha").click()
     delete.click()
@@ -235,7 +237,9 @@ def test_deleting_a_community_asks_first_and_closes_the_inspector(studio: Page):
     delete.click()
     dialog.get_by_role("button", name="Delete community", exact=True).click()
     expect(node(studio, "c-community-alpha")).to_have_count(0)
-    expect(inspector(studio).get_by_text("Add a community", exact=True)).to_be_visible()
+    expect(
+        inspector(studio).get_by_role("heading", name="MCP connections", exact=True)
+    ).to_be_visible()
 
 
 def test_a_default_community_says_it_is_fixed_and_has_no_switch(studio: Page):

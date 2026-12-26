@@ -84,7 +84,7 @@ On audit outage, check Cosmos availability, throttling, identity and latency. Us
 before the one-day TTL. A reserved attempt does not prove playback completed. Compare stream
 interruption events, deletion diagnostics and object existence; keep unconfirmed outcomes
 pending and escalate rather than fabricating success. Never replay a mutation just to repair
-audit. Recording audit reads use the account's Session consistency. A resumed run checks
+audit. Recording audit reads use the account's Strong consistency. A resumed run checks
 the pending ID and Blob ETag against storage and conditionally confirms the audit ETag
 before retrying removal. A competing writer stops the batch; an unconfirmed checkpoint
 returns `503`. Retry as the same owner; never clear a checkpoint by hand. Pending run

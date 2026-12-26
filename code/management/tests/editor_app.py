@@ -292,6 +292,12 @@ async def fixture_faults(request, call_next):
         await asyncio.sleep(fault.get("delay", 0))
         if fault.get("fail"):
             return JSONResponse({"code": "fixture_failure"}, status_code=503)
+        if fault.get("unrouted"):
+            # No publication can remove a pre-defined agent, so only the response loses it.
+            response = await call_next(request)
+            graph = json.loads(b"".join([part async for part in response.body_iterator]))
+            graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
+            return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
     return await call_next(request)
 
 
@@ -318,7 +324,13 @@ if test_lab:
 
 
 @api.get("/_test/fault")
-async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
+async def fixture_fault(
+    path: str,
+    delay: float = 0,
+    fail: bool = False,
+    nothing: bool = False,
+    unrouted: bool = False,
+):
     known = {"/v2/configuration", "/v1/status", "live-revision"}
     # Past the ten seconds after which the pages give up.
     if (
@@ -326,10 +338,15 @@ async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing
         or not 0 <= delay <= 12
     ):
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not fail and not nothing:
+    if delay == 0 and not any((fail, nothing, unrouted)):
         faults.pop(path, None)
     else:
-        faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
+        faults[path] = {
+            "delay": delay,
+            "fail": float(fail),
+            "nothing": float(nothing),
+            "unrouted": float(unrouted),
+        }
     return {"faults": faults}
 
 

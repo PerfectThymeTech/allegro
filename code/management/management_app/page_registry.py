@@ -207,6 +207,7 @@ V2 = Registry(
             "i-overview",
             "either",
             bind=_overview,
+            aliases=("/status",),
             legacy=Legacy(0, "dashboard", "/", "Dashboard", "layout-dashboard"),
         ),
         Page(
@@ -256,23 +257,26 @@ V2 = Registry(
             bind=_releases,
             description="See what is live, what came before and what changed.",
         ),
-        Page(
-            "status",
-            "/status",
-            "Status",
-            "OPERATE",
-            "i-status",
-            "either",
-            bind=_status,
-            description="See the connected Foundry service and the model deployments.",
-            legacy=Legacy(3, "status", "/status", "Status", "activity"),
-        ),
     ),
 )
 
 
+# Only the legacy console still has this page; in v2 its address leads to Overview.
+_LEGACY_STATUS = Page(
+    "status",
+    "/status",
+    "Status",
+    None,
+    "activity",
+    "either",
+    bind=_status,
+    description="See the connected Foundry service and the model deployments.",
+)
+
+
 def _legacy_pages() -> tuple[Page, ...]:
-    pages = []
+    routes = {page.legacy.route for page in V2.pages if page.legacy} | {_LEGACY_STATUS.route}
+    pages = [(3, _LEGACY_STATUS)]
     for page in V2.pages:
         legacy = page.legacy
         if legacy is not None:
@@ -283,7 +287,7 @@ def _legacy_pages() -> tuple[Page, ...]:
                 label=legacy.label,
                 icon=legacy.icon,
                 group=None,
-                aliases=tuple(path for path in page.aliases if path != legacy.route),
+                aliases=tuple(path for path in page.aliases if path not in routes),
                 badge_provider=None,
             )
             pages.append((legacy.position, projected))
