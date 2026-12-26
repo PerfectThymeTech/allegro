@@ -8,8 +8,10 @@ import httpx
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_frame import answer_identity_provider
 from tests.browser.test_releases import DISPLAY, check_axe, tab_to
+from tests.browser.test_theme import expect_theme
 from tests.evaluation_double import DATASET, DATASET_ID
 
 pytestmark = pytest.mark.browser
@@ -85,8 +87,17 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         context.close()
 
 
-def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host):
-    context = browser.new_context(ignore_https_errors=True, locale="en-US")
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host, theme):
+    stored = [
+        {"name": "theme", "value": theme},
+        {"name": "last_compiled_theme", "value": "system"},
+    ]
+    context = browser.new_context(
+        ignore_https_errors=True,
+        locale="en-US",
+        storage_state={"origins": [{"origin": datasets_host["ui"], "localStorage": stored}]},
+    )
     try:
         answer_identity_provider(context, datasets_host, USER + ":editor")
         page = context.new_page()
@@ -94,6 +105,13 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         page.get_by_role("link", name="Sign in", exact=True).click()
         add = page.get_by_role("button", name="Add case", exact=True)
         expect(add).to_be_visible()
+        expect_theme(page, theme)
+        # Both themes use the same dataset, so count from what an earlier run left.
+        listed = page.get_by_role("grid", name="Datasets", exact=True)
+        selected = listed.locator("[aria-selected=true]").get_by_role("gridcell")
+        version = int(selected.nth(3).inner_text())
+        names = details(page).locator("summary strong")
+        cases = [*names.all_inner_texts(), "Colleague's case"]
         tab_to(page, add)
         page.keyboard.press("Enter")
         dialog = page.get_by_role("dialog", name="Add a case", exact=True)
@@ -123,10 +141,9 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         tab_to(page, save)
         page.keyboard.press("Enter")
         expect(dialog).to_have_count(0)
-        expect(page.get_by_text("Version 3 is saved.")).to_be_visible()
+        expect(page.get_by_text(f"Version {version + 2} is saved.")).to_be_visible()
         expect(add).to_be_focused()
-        names = details(page).locator("summary strong")
-        expect(names).to_have_text(["Lost card", "Colleague's case", "Lost phone"])
+        expect(names).to_have_text([*cases, "Lost phone"])
 
         tab_to(page, details(page).locator("summary").last)
         page.keyboard.press("Enter")
@@ -141,8 +158,45 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         page.keyboard.press("Enter")
         tab_to(page, confirmation.get_by_role("button", name="Remove", exact=True))
         page.keyboard.press("Enter")
-        expect(page.get_by_text("Version 4 is saved.")).to_be_visible()
-        expect(names).to_have_text(["Lost card", "Colleague's case"])
+        expect(page.get_by_text(f"Version {version + 3} is saved.")).to_be_visible()
+        expect(names).to_have_text(cases)
         expect(details(page).get_by_role("heading", name="Cases", exact=True)).to_be_focused()
+
+        # An older version takes the place of the details and can't be changed.
+        versions = page.get_by_role("button", name="Versions", exact=True)
+        tab_to(page, versions)
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Versions", exact=True)
+        rows = dialog.get_by_role("grid", name="Versions", exact=True).locator("tbody tr")
+        expect(rows).to_have_count(version + 3)
+        expect(rows.nth(2)).to_contain_text("Fixture colleague")
+        expect(rows.first).to_have_attribute("aria-selected", "true")
+        _check_visual_contrast(dialog)
+        check_axe(page, "[role=dialog]")
+        tab_to(page, rows.first)
+        page.keyboard.press("End")
+        page.keyboard.press("Enter")
+        expect(dialog).to_have_count(0)
+        back = page.get_by_role("button", name="Back to latest", exact=True)
+        expect(back).to_be_focused()
+        expect(details(page).get_by_role("note")).to_contain_text("version 1")
+        expect(names).to_have_text(["Lost card"])
+        expect(add).to_have_count(0)
+        tab_to(page, details(page).locator("summary"))
+        page.keyboard.press("Enter")
+        expect(details(page).get_by_text(DATASET["cases"][0]["turns"][1])).to_be_visible()
+        expect(remove).to_have_count(0)
+        _check_visual_contrast(details(page))
+        check_axe(page)
+        page.set_viewport_size({"width": 320, "height": 800})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        check_axe(page)
+
+        tab_to(page, back)
+        page.keyboard.press("Enter")
+        expect(back).to_have_count(0)
+        expect(versions).to_be_focused()
+        expect(names).to_have_text(cases)
+        expect(add).to_be_visible()
     finally:
         context.close()

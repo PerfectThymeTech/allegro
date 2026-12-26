@@ -101,7 +101,12 @@ class DatasetsState(rx.State):
     read_only: bool = True
     agents: list[str] = []
     can_create: bool = False
-    # The open dialog: "dataset", "case" or "remove".
+    # The number of the older version that is open, or 0 for the latest one.
+    older: int = 0
+    versions: list[Document] = []
+    versions_loading: bool = False
+    versions_error: str = ""
+    # The open dialog: "dataset", "case", "remove" or "versions".
     dialog: str = ""
     form: dict[str, str] = {}
     edits: dict[str, int] = {}
@@ -118,6 +123,8 @@ class DatasetsState(rx.State):
     # None until the live revision was read, so that the page never claims an agent is gone.
     _live_agents: list[str] | None = None
     _content: Document = {}
+    # The version to read; None for the latest one.
+    _version: int | None = None
     # What the open dialog changes, and what an unclear save sent.
     _dataset_id: str = ""
     _starts_from: int = 0
@@ -166,6 +173,8 @@ class DatasetsState(rx.State):
         self.rows, self.total, self._items = [], "", []
         self.selected, self.details, self._content, self.detail_error = "", {}, {}, ""
         self.agents, self._live_agents, self.read_only = [], None, True
+        self.versions, self.versions_error, self.versions_loading = [], "", False
+        self._want_latest()
         self.unknown_link = self.loading = self.detail_loading = self.can_create = False
         self.notice = self.result = ""
         self._close()
@@ -174,6 +183,9 @@ class DatasetsState(rx.State):
         self.dialog, self.form, self.edits, self.problems = "", {}, {}, {}
         self._dataset_id, self._starts_from, self._base = "", 0, {}
         self._sent, self.unclear = None, False
+
+    def _want_latest(self) -> None:
+        self.older, self._version = 0, None
 
     def _refused(self, error: Exception) -> bool:
         """Clear the page if the person may not read any more."""
@@ -261,6 +273,10 @@ class DatasetsState(rx.State):
 
     def _open_selected(self) -> Any:
         self.unknown_link, self.notice = False, ""
+        self._want_latest()
+        self.versions = []
+        if self.dialog == "versions":
+            self._close()
         self.details, self.detail_loading = {}, self.selected != ""
         return DatasetsState.load_details
 
@@ -277,7 +293,8 @@ class DatasetsState(rx.State):
         try:
             actor, service = self._actor(), self._evaluation()
             if self.selected and service is not None:
-                self._show(actor, await service.read(actor, "dataset", self.selected))
+                found = await service.read(actor, "dataset", self.selected, self._version)
+                self._show(actor, found)
         except Exception as error:
             if not self._refused(error):
                 self.detail_error = "This dataset can't be read right now."
@@ -286,12 +303,14 @@ class DatasetsState(rx.State):
 
     def _show(self, actor: Actor, found: FullVersion) -> None:
         content = self._content = found.content
-        self.read_only = not actor.editor
+        version = found.info.version
+        self.older = version if version < found.item.version else 0
+        self.read_only = not actor.editor or self.older > 0
         self.details = {
             "name": content["name"],
             "source": SOURCES[content["source"]],
             "use": USES[content["intendedUse"]],
-            "version": found.info.version,
+            "version": version,
             "cases": [
                 case
                 | {
@@ -315,6 +334,65 @@ class DatasetsState(rx.State):
             for case in self.details["cases"]
         ]
         self.details = self.details | {"cases": cases}
+
+    @rx.event
+    def open_versions(self) -> Any:
+        if not self.details:
+            return None
+        self._open("versions", self.selected, 0, "dataset-versions")
+        self.versions, self.versions_error, self.versions_loading = [], "", True
+        return DatasetsState.load_versions
+
+    @rx.event
+    async def load_versions(self) -> AsyncIterator[None]:
+        if self.dialog != "versions":
+            return
+        self.versions, self.versions_error, self.versions_loading = [], "", True
+        yield
+        try:
+            actor, service = self._actor(), self._evaluation()
+            if service is None:
+                raise RuntimeError("datasets_unavailable")
+            self.versions = [
+                {
+                    "version": found.version,
+                    "createdAt": found.created_at.isoformat(),
+                    "author": found.author,
+                    "cases": found.cases,
+                }
+                for found in await service.versions(actor, "dataset", self._dataset_id)
+            ]
+        except Exception as error:
+            if not self._refused(error):
+                self.versions_error = "The versions can't be read right now."
+        finally:
+            self.versions_loading = False
+
+    @rx.event
+    async def open_version(self, version: str) -> AsyncIterator[None]:
+        listed = [row["version"] for row in self.versions]
+        if self.dialog != "versions" or version not in map(str, listed):
+            return
+        self._version = int(version)
+        # Known before the read, so that the way back is there even if it fails.
+        self.older = self._version if self._version != listed[0] else 0
+        self.details, self.detail_loading = {}, True
+        yield
+        await self._read_details()
+        # Closed last, because the focus moves to a button that needs the answer.
+        self._close()
+        self.focus_id = "dataset-latest" if self.older else "dataset-versions"
+
+    @rx.event
+    async def show_latest(self) -> AsyncIterator[Any]:
+        if not self.older:
+            return
+        self._want_latest()
+        self.details, self.detail_loading = {}, True
+        yield
+        await self._read_details()
+        if self.details:
+            yield rx.set_focus("dataset-versions")
 
     @rx.event
     async def load_agents(self) -> None:
@@ -398,7 +476,7 @@ class DatasetsState(rx.State):
 
     @rx.event
     async def save(self) -> AsyncIterator[None]:
-        if not self.dialog:
+        if self.dialog in ("", "versions"):
             return
         self.saving, self.notice, self.problems = True, "", {}
         yield
@@ -492,6 +570,7 @@ class DatasetsState(rx.State):
             if self._refused(error):
                 return
             self.error = LIST_FAILED
+        self._want_latest()
         await self._read_details()
 
     def _explain(self, problems: tuple[Problem, ...]) -> None:

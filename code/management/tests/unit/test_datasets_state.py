@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import reflex as rx
 from azure.cosmos.exceptions import CosmosHttpResponseError
+from reflex.event import EventHandler
 from reflex.istate.data import RouterData
 
 from management_app.adapters.evaluation_store import EvaluationStore
@@ -93,7 +94,7 @@ class Page:
             result = await event if inspect.iscoroutine(event) else event
             queued.extend(result if isinstance(result, list) else [result])
         for handler in queued:
-            if handler is not None:
+            if isinstance(handler, EventHandler):
                 await self.run(getattr(self.state, handler.fn.__name__)())
 
     async def open(self, *roles: str, linked: str = "") -> DatasetsState:
@@ -463,6 +464,92 @@ def test_a_refused_value_names_its_field_and_keeps_the_text(page):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize("role", [EDITOR, TESTER])
+def test_an_older_version_is_read_only_for_everyone(page, role):
+    async def scenario():
+        dataset = await page.store("Saved")
+        await page.colleague_saves(dataset)
+        await page.colleague_saves(dataset)
+        state = await page.open(role)
+        await page.run(state.open_versions())
+        listed = [(row["version"], row["author"], row["cases"]) for row in state.versions]
+        assert listed == [(3, COLLEAGUE.name, 3), (2, COLLEAGUE.name, 2), (1, COLLEAGUE.name, 1)]
+        assert COLLEAGUE.key not in str(page.root.dict())
+
+        await page.run(state.open_version("1"))
+        assert state.dialog == "" and state.older == 1 and state.read_only
+        assert [case["name"] for case in state.details["cases"]] == ["Lost card"]
+        for event in (state.open_case_form(), state.open_removal(0), state.save()):
+            await page.run(event)
+            assert state.dialog == ""
+        assert await page.versions(dataset) == 3
+
+        await page.run(state.show_latest())
+        assert state.older == 0 and state.details["version"] == 3
+        assert state.read_only is (role == TESTER)
+
+    asyncio.run(scenario())
+
+
+def test_the_version_list_belongs_to_the_last_selection(page):
+    async def scenario():
+        first, last = await page.store("First"), await page.store("Last")
+        await page.colleague_saves(first)
+        state = await page.open(TESTER, linked=first)
+        slow, later = state.open_versions(), state.select(last)
+        await page.run(slow)
+        await page.run(later)
+        assert state.dialog == "" and state.versions == []
+        await page.run(state.open_version("1"))
+        assert state.details["name"] == "Last" and state.older == 0
+
+        # Another dataset opens in its latest version, also from an older one.
+        await page.run(state.select(first))
+        await page.run(state.open_versions())
+        await page.run(state.open_version("1"))
+        await page.run(state.select(last))
+        await page.run(state.select(first))
+        assert state.older == 0 and state.details["version"] == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_version_that_someone_replaced_opens_read_only(page):
+    async def scenario():
+        dataset = await page.store("Saved")
+        state = await page.open(EDITOR)
+        await page.run(state.open_versions())
+        await page.colleague_saves(dataset)
+        await page.run(state.open_version("1"))
+        assert state.older == 1 and state.read_only
+        await page.run(state.show_latest())
+        assert state.details["version"] == 2 and not state.read_only
+
+    asyncio.run(scenario())
+
+
+def test_failed_versions_can_be_retried(page):
+    async def scenario():
+        dataset = await page.store("Saved")
+        await page.colleague_saves(dataset)
+        state = await page.open(EDITOR)
+        page.control.failing = True
+        await page.run(state.open_versions())
+        assert state.versions_error and not state.versions_loading and not state.versions
+        page.control.failing = False
+        await page.run(state.load_versions())
+        assert not state.versions_error and len(state.versions) == 2
+
+        page.control.failing = True
+        await page.run(state.open_version("1"))
+        assert state.detail_error and state.older == 1 and not state.detail_loading
+        page.control.failing = False
+        await page.run(state.load_details())
+        assert not state.detail_error and state.details["version"] == 1 and state.read_only
+
+    asyncio.run(scenario())
+
+
 def test_no_name_or_case_text_is_logged(page, caplog):
     async def scenario():
         caplog.set_level(logging.DEBUG)
@@ -470,10 +557,18 @@ def test_no_name_or_case_text_is_logged(page, caplog):
         state = await page.open(EDITOR)
         await page.fill_case("Private case")
         await page.run(state.save())
+        await page.run(state.open_versions())
+        await page.run(state.open_version("1"))
         page.control.failing = True
         await page.run(state.load_details())
         await page.run(state.load())
-        for text in ("Private name", "Private case", DATASET["cases"][0]["turns"][0], PRIVATE):
+        for text in (
+            COLLEAGUE.name,
+            "Private name",
+            "Private case",
+            DATASET["cases"][0]["turns"][0],
+            PRIVATE,
+        ):
             assert text not in caplog.text
 
     asyncio.run(scenario())

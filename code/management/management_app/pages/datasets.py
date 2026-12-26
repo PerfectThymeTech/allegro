@@ -86,6 +86,18 @@ def _row(row: Any) -> TableRow:
     )
 
 
+def _version_row(row: Any) -> TableRow:
+    return TableRow(
+        row["version"].to_string(),
+        (
+            row["version"].to(int),
+            time_display(row["createdAt"].to(str)),
+            row["author"].to(str),
+            row["cases"].to(int),
+        ),
+    )
+
+
 def _list() -> rx.Component:
     return card(
         rx.el.div(
@@ -212,6 +224,14 @@ def _loaded_details() -> rx.Component:
                 ("Version", shown["version"].to(str)),
             ),
             rx.el.div(
+                button(
+                    "Versions",
+                    on_click=cast(Any, DatasetsState.open_versions),
+                    size="sm",
+                    element_id="dataset-versions",
+                )
+            ),
+            rx.el.div(
                 rx.el.h3(
                     "Cases",
                     id="dataset-cases",
@@ -247,12 +267,39 @@ def _loaded_details() -> rx.Component:
     )
 
 
+def _older_notice() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.cond(
+            DatasetsState.older > 0,
+            rx.el.div(
+                inline_notice(
+                    "info",
+                    f"This is version {DatasetsState.older}, not the latest one. "
+                    "It can't be changed.",
+                ),
+                rx.el.div(
+                    button(
+                        "Back to latest",
+                        on_click=cast(Any, DatasetsState.show_latest),
+                        size="sm",
+                        element_id="dataset-latest",
+                    )
+                ),
+                display="grid",
+                gap=var("sp-10"),
+            ),
+        ),
+    )
+
+
 def _details() -> rx.Component:
     shown = cast(Any, DatasetsState.details)
     loaded = shown.contains("name")
     return cast(
         rx.Component,
         rx.el.section(
+            _older_notice(),
             card(
                 page_content(
                     loading=cast(rx.Var[bool], DatasetsState.detail_loading),
@@ -264,6 +311,9 @@ def _details() -> rx.Component:
                 title=rx.cond(loaded, shown["name"].to(str), "Dataset"),
             ),
             aria_label="Dataset details",
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            gap=var("sp-14"),
             min_width="0",
         ),
     )
@@ -410,6 +460,56 @@ def _form_dialog(name: str, title: str, text: str, *fields: rx.Component) -> rx.
     )
 
 
+def _versions_dialog() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.dialog.root(
+            rx.dialog.content(
+                rx.dialog.title("Versions"),
+                rx.dialog.description("Choose a version to read its cases."),
+                rx.el.div(
+                    page_content(
+                        loading=cast(rx.Var[bool], DatasetsState.versions_loading),
+                        error=cast(rx.Var[str], DatasetsState.versions_error),
+                        on_retry=DatasetsState.load_versions,
+                        content=rx.cond(
+                            cast(Any, DatasetsState.versions).length() > 0,
+                            data_table(
+                                "Versions",
+                                [
+                                    TableColumn("Version", numeric=True),
+                                    TableColumn("Saved"),
+                                    TableColumn("Author"),
+                                    TableColumn("Cases", numeric=True),
+                                ],
+                                cast(rx.Var[list[dict[str, Any]]], DatasetsState.versions),
+                                empty="No versions.",
+                                render_row=_version_row,
+                                selected=cast(Any, DatasetsState.details)["version"].to_string(),
+                                on_select=cast(Any, DatasetsState.open_version),
+                            ),
+                        ),
+                        card_sized=True,
+                    ),
+                    rx.el.div(
+                        button("Close", on_click=cast(Any, DatasetsState.close_dialog)),
+                        display="flex",
+                        justify_content="flex-end",
+                    ),
+                    display="grid",
+                    grid_template_columns="minmax(0, 1fr)",
+                    gap=var("sp-14"),
+                    margin_top=var("sp-14"),
+                ),
+                max_width="520px",
+                on_close_auto_focus=_RETURN_FOCUS,
+            ),
+            open=DatasetsState.dialog == "versions",
+            on_open_change=DatasetsState.close_dialog,
+        ),
+    )
+
+
 def _dialogs() -> rx.Component:
     form = cast(Any, DatasetsState.form)
     return cast(
@@ -457,6 +557,7 @@ def _dialogs() -> rx.Component:
                 open=DatasetsState.dialog == "remove",
                 on_open_change=DatasetsState.close_dialog,
             ),
+            _versions_dialog(),
             toast_region(
                 cast(rx.Var[int], DatasetsState.result_id), cast(rx.Var[str], DatasetsState.result)
             ),
