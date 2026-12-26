@@ -65,3 +65,4 @@ on the human's behalf.
 - 2026-12-26 — implement session: T001–T001 (Phase 1: US2 — reach settings through tabs)
 - 2026-12-26 — T001 evidence: the new inspector tests failed before the code (first failure: no "Alpha entry" heading) and pass with it; 207 passed for the inspector, Studio, legacy editor, controls and drafts; ci.py check and ci.py quick exit 0. ci.py check first failed on one type error in instructions.py, now fixed. Screenshots checked in both themes, the drawer and a low window
 - 2026-12-26 — scope reassessed after T001: the diff matches T001 of the approved design at cb22bc7 (new inspector modules, an optional tabs() argument, reusable parts of today's agent form, the inspector call in studio.py); no new rule, storage or endpoint; #351 not merged; scope unchanged
+- 2026-12-26 — paused after T001: Phase 1 done
