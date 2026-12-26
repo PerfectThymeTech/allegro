@@ -242,7 +242,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
         expect(nav.locator(".allegro-badge")).to_have_text(["2"])
         expect(nav.get_by_role("link", name="Overview, 2 warnings", exact=True)).to_be_visible()
         for key, label, heading in (
-            ("overview", "Overview", "Welcome to Allegro"),
+            ("overview", "Overview", "Overview"),
             ("studio", "Agent Studio", "Community and Agent"),
             ("channels", "Channels", "Settings"),
             ("test", "Test Lab", "Test"),
@@ -256,11 +256,6 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             expect(breadcrumb.locator("[aria-current=page]")).to_have_text(label)
             expect(page).to_have_title(label + " · INT · Allegro Console")
             expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
-            if key == "overview":
-                expect(page.get_by_test_id("dashboard-studio")).to_have_attribute("href", "/studio")
-                expect(page.get_by_test_id("dashboard-channels")).to_have_attribute(
-                    "href", "/channels"
-                )
         for url in urls:
             assert_no_display_values(unquote(url))
 
@@ -290,7 +285,7 @@ def test_candidate_test_lab_access(browser: Browser, candidate_host, roles, test
             assert context.request.get(switch + "false").ok
 
 
-def test_candidate_denied_destination_and_filtered_cards(browser: Browser, candidate_host):
+def test_candidate_denied_destination_and_overview(browser: Browser, candidate_host):
     with browser.new_context(ignore_https_errors=True) as context:
         answer_identity_provider(context, candidate_host, "frame-one:tester")
         page = context.new_page()
@@ -304,9 +299,8 @@ def test_candidate_denied_destination_and_filtered_cards(browser: Browser, candi
         expect(nav.locator(".caller-nav-group")).to_have_text(["OPERATE"])
         expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Status"])
         page.get_by_test_id("nav-overview").click()
-        cards = page.get_by_test_id("dashboard-widgets").get_by_role("link")
-        expect(cards).to_have_count(1)
-        expect(cards).to_have_attribute("href", "/status")
+        expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+        expect(page.get_by_role("group", name="Service health", exact=True)).to_be_visible()
 
 
 def test_candidate_expiry_clears_display_and_title(browser: Browser, candidate_host):
@@ -435,6 +429,8 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         expect_theme(page, theme)
         nav = page.get_by_role("navigation", name="Main")
         banner = page.get_by_role("banner")
+        expect(banner.get_by_role("button", name="Review and publish")).to_have_count(0)
+        expect(banner.locator("#draft-pill")).to_have_count(0)
         main = page.get_by_role("main")
         menu = page.get_by_role("button", name="Menu", exact=True)
         account = page.get_by_role("button", name="Account menu")
@@ -451,7 +447,7 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         page.keyboard.press("Enter")
         expect(main).to_be_focused()
         page.keyboard.press("Tab")
-        expect(page.get_by_test_id("dashboard-studio")).to_be_focused()
+        expect(page.get_by_role("button", name="Refresh", exact=True)).to_be_focused()
         page.reload(wait_until="networkidle")
         for target in (
             skip,

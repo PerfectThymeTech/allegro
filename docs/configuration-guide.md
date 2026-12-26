@@ -603,6 +603,50 @@ reads: nothing on the page publishes, restores or changes a revision.
 
 To go back to earlier values, enter them in the draft and publish a new revision.
 
+## Personal drafts in the disposable host
+
+Only the [synthetic Console v2 tests](../specs/129-per-user-drafts/quickstart.md)
+use this flow. Shipped editors still publish separately as described above.
+Neither selecting the v2 shell nor setting an environment variable enables it.
+
+1. In Agent Studio or Channels, choose **Save draft**. The first accepted save
+   pins the live base. Later saves replace only the edited section. Sign in as
+   the same editor in the same environment to resume from either page while
+   the fixture exists. Unsaved typing does not follow you.
+2. Check the changed items. Editing a target again updates its entry; saving
+   the original value removes it, not its audit history. Confirm **Discard**
+   for one item or **Discard whole draft** to undo saved work without changing
+   live. Cancel to keep it. If a dependency prevents discard, correct the
+   dependent edit first.
+3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
+   If another tab saved first, reload the saved version and reapply only the
+   edits still needed. Do not retry an old confirmation.
+
+```mermaid
+flowchart TD
+    Save[Save one section] --> Review[Review the combined draft]
+    Review --> Stale{Live base changed?}
+    Stale -->|Yes| Update[Choose mine or live for conflicts and update]
+    Update -->|Changes remain| Review
+    Update -->|No changes| Empty[No outstanding draft]
+    Stale -->|No| Check[Resolve blockers and confirm sensitive edits]
+    Check --> Publish[Publish reviewed versions together]
+    Publish -->|Committed| Empty
+    Publish -->|Version conflict| Review
+    Publish -->|Outcome unknown| Recover[Reconcile the operation before retry]
+```
+
+Only a committed publish consumes the reviewed draft and assigns a revision.
+An audit delay is not a reason to publish again. Follow the
+[recovery procedure](runbooks/configuration-updates.md#personal-draft-recovery).
+
+**Temporarily unavailable. Reload to check saved changes, then try again.**
+appears when a save, discard, update or publish could not be accepted, for
+example because the store is briefly unavailable or too many recent actions
+still await their audit record. Nothing new was written by a refused action,
+but an earlier attempt may have succeeded, so reload first and check the
+changed items before you try again.
+
 ## Published Browser Console
 
 Open **Test** (`/test`) from the sidebar. Entry and reload create no ticket,
