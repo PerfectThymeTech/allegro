@@ -16,7 +16,7 @@ Rationale: The stop is the cause and the other failures are its side effects, so
 
 Checks: The regression in quickstart.md fails before the fix and passes after it, the voice integration, contract and task-order tests pass unchanged, the test from the issue passes 50 times under load, and the repository check and Project checks pass.
 
-Evidence: {"track":"standard","reason":"No independent binding proof for the contract source; only an approved spec selects lightweight","required":["spec","ledger","scope","expected outcome","requirement link","plan","rationale","checks","research","data model","quickstart","tasks","reproducer and linked fix","failed reproduction","passing regression","current scope"]}
+Evidence: {"track":"standard","reason":"Previously approved full design","required":["spec","ledger","scope","expected outcome","requirement link","plan","rationale","checks","research","data model","quickstart","tasks","reproducer and linked fix","failed reproduction","passing regression","current scope"]}
 
 ## Technical Context
 
