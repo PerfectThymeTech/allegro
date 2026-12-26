@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 5
+review_rounds: 6
 updated: 2026-12-26
 ---
 
@@ -80,5 +80,6 @@ on the human's behalf.
 - 2026-12-26 — review round 4: 2 applied, 2 rejected, 1 escalated
 - 2026-12-26 — Rechecked the landed 6a9905a3 fixes at e3b76c7b3189: the targeted item and judge regressions passed (39 tests); the local-startup assertion command was denied, and merge-checkout CI does not substitute for a branch-head result. Recorded the two maintainer rejections without changing approval or clarification status.
 - 2026-12-26 — review round 5: 0 applied, 1 rejected, 0 escalated
+- 2026-12-26 — review round 6: 0 applied, 0 rejected, 2 escalated
 - 2026-12-26 — Q1-Q4 answered A on 2026-12-26 by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/pull/335#issuecomment-8083871395). The answers match the design at 73c05ebc, so the approval @marvinbuss gave himself in Q9 stays valid and no gate reopens.
 - 2026-12-26 — Fix for 5058642680: a stored item or version without recordType is now unavailable in single reads. The two missing-recordType cases of test_an_invalid_stored_document_is_unavailable failed before the fix (2 failed, 9 passed); 58 tests in tests/integration/test_evaluation.py pass. No design change.
