@@ -1762,7 +1762,7 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         "push": {"branches": ["main"]},
         "workflow_dispatch": "",
     }
-    application = ("native", "images", "terraform", "e2e")
+    application = ("native", "runtime", "images", "terraform", "e2e")
     jobs = workflow["jobs"]
     assert jobs["harness"]["name"] == "Harness checks"
     assert jobs["dependency-review"]["name"] == "Dependency review"
@@ -1797,9 +1797,13 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
         in native_commands
     )
     assert (
-        "uv run --project code/tools --locked python code/tools/scripts/ci.py test"
-        in native_commands
+        "uv run --project code/tools --locked python code/tools/scripts/ci.py "
+        "test --only management" in native_commands
     )
+    runtime = workflow["jobs"]["runtime"]
+    assert runtime["runs-on"] == "ubuntu-24.04"
+    assert runtime["name"] == "Runtime tests and audit (ubuntu-24.04)"
+    assert runtime["steps"][0]["with"]["persist-credentials"] == "false"
     images = workflow["jobs"]["images"]
     assert images["runs-on"] == "ubuntu-24.04"
     assert any(
@@ -1885,22 +1889,23 @@ def test_journey_propagates_failure_of_full_locked_pytest_command(monkeypatch):
         ci.main()
 
 
-def test_native_documentation_steps_are_full_and_sequential() -> None:
+def test_runtime_documentation_steps_are_full_and_sequential() -> None:
     source = (SCRIPTS.parents[2] / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     workflow = yaml.load(source, Loader=yaml.BaseLoader)
-    native = workflow["jobs"]["native"]
+    runtime = workflow["jobs"]["runtime"]
     assert set(workflow["on"]) == {"pull_request", "merge_group", "push", "workflow_dispatch"}
-    assert "native" in workflow["jobs"]["project"]["needs"]
-    assert native["runs-on"] == "ubuntu-24.04"
-    assert native["timeout-minutes"] == "45"
-    assert "if" not in native and "continue-on-error" not in native
-    steps = native["steps"]
+    assert {"native", "runtime"} <= set(workflow["jobs"]["project"]["needs"])
+    for job in (workflow["jobs"]["native"], runtime):
+        assert job["runs-on"] == "ubuntu-24.04"
+        assert job["timeout-minutes"] == "45"
+        assert "if" not in job and "continue-on-error" not in job
+    steps = runtime["steps"]
     commands = [step.get("run", "") for step in steps]
     prefix = "uv run --project code/tools --locked python code/tools/scripts/"
     docs = [i for i, command in enumerate(commands) if "verify_docs.py" in command]
     assert [commands[i] for i in docs] == [prefix + "verify_docs.py"]
     (verify,) = docs
-    assert commands.index(prefix + "ci.py test") < verify
+    assert commands.index(prefix + "ci.py test --only backend") < verify
     assert "if" not in steps[verify] and "continue-on-error" not in steps[verify]
 
 
@@ -2027,7 +2032,7 @@ def test_windows_validation_is_independent_and_runs_the_full_native_suite() -> N
 def test_default_ci_no_longer_uploads_temporary_compiler_diagnostic() -> None:
     root = SCRIPTS.parents[2]
     workflow = yaml.load((root / ".github/workflows/ci.yml").read_text(), Loader=yaml.BaseLoader)
-    steps = workflow["jobs"]["native"]["steps"]
+    steps = [step for name in ("native", "runtime") for step in workflow["jobs"][name]["steps"]]
     assert not any(step.get("uses", "").startswith("actions/upload-artifact@") for step in steps)
     assert not any(step.get("id") == "compiler_diagnostic" for step in steps)
     assert not any(step.get("run", "").endswith("ci.py diagnostics") for step in steps)
@@ -2491,12 +2496,55 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
         (SCRIPTS.parents[2] / ".github/workflows/windows-validation.yml").read_text(),
         Loader=yaml.BaseLoader,
     )
-    assert windows["jobs"]["windows"]["steps"] == native["steps"]
-    executed = [step["run"] for step in native["steps"] if "run" in step]
+    runtime = workflow["jobs"]["runtime"]
+    steps = [*native["steps"], *(s for s in runtime["steps"] if s not in native["steps"])]
+    suites = [s["run"].split("ci.py ")[1] for s in steps if "ci.py test" in s.get("run", "")]
+    assert suites == ["test --only management", "test --only backend"]
+    # Apart from the split suites, both jobs together run exactly the Windows steps.
+    complete = windows["jobs"]["windows"]["steps"]
+    assert [s for s in complete if "ci.py test" not in s.get("run", "")] == [
+        s for s in steps if "ci.py test" not in s.get("run", "")
+    ]
+    executed = [step["run"] for step in steps if "run" in step]
     assert any("verify_docs.py" in command for command in executed)
     assert any("audit_dependencies.py" in command for command in executed)
     assert workflow["permissions"] == {"contents": "read"}
     assert not any("paths" in value for value in workflow["on"].values() if isinstance(value, dict))
+
+
+@pytest.mark.parametrize("suite", ["backend", "management"])
+def test_only_selects_one_complete_suite(monkeypatch, generation, suite):
+    from types import SimpleNamespace
+
+    ci, _ = generation
+    commands = []
+    monkeypatch.setattr(ci, "run", lambda *arguments: commands.append(arguments))
+
+    @contextmanager
+    def spawn(command, **options):
+        commands.append(tuple(command))
+        yield SimpleNamespace(wait=lambda **kwargs: 0), ci.ChildOutput()
+
+    monkeypatch.setattr(ci, "owned_process", spawn)
+    monkeypatch.setattr(sys, "argv", ["ci.py", "test"])
+    ci.main()
+    backend, *management = commands.copy()
+    commands.clear()
+    monkeypatch.setattr(sys, "argv", ["ci.py", "test", "--only", suite])
+    ci.main()
+    assert [c[1:] for c in commands] == [
+        c[1:] for c in ([backend] if suite == "backend" else management)
+    ]
+
+
+@pytest.mark.parametrize("arguments", [["quick", "--only", "backend"], ["test", "--only", "e2e"]])
+def test_only_rejects_other_commands_and_suites(monkeypatch, generation, arguments):
+    ci, _ = generation
+    monkeypatch.setattr(ci, "run", lambda *arguments: pytest.fail("started"))
+    monkeypatch.setattr(sys, "argv", ["ci.py", *arguments])
+    with pytest.raises(SystemExit) as error:
+        ci.main()
+    assert error.value.code == 2
 
 
 def test_root_document_discovery_covers_contracts_specs_and_rejects_old_tree(tmp_path, monkeypatch):
@@ -2672,7 +2720,7 @@ def test_ci_and_the_management_image_provide_the_same_bun() -> None:
     workflow = yaml.load(
         (root / ".github/workflows/ci.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
     )
-    for name in ("native", "images"):
+    for name in ("native", "runtime", "images"):
         steps = workflow["jobs"][name]["steps"]
         bun = next(i for i, s in enumerate(steps) if "/setup-bun@" in s.get("uses", ""))
         frontend = next(

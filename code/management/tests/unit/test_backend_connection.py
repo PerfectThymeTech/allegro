@@ -81,7 +81,7 @@ def test_voice_request_is_an_upgrade_with_the_voice_subprotocol_and_an_authentic
 
 
 @pytest.mark.parametrize("kind", ["text", "voice"])
-def test_settings_are_omitted_or_empty_and_never_anything_else(kind):
+def test_settings_can_only_ask_for_turn_timing(kind):
     from management_app.adapters.backend_connection import compose_request
 
     arguments = dict(
@@ -94,7 +94,16 @@ def test_settings_are_omitted_or_empty_and_never_anything_else(kind):
 
     assert "settings" not in compose_request(kind, **arguments).message
     assert compose_request(kind, settings={}, **arguments).message["settings"] == {}
-    for forbidden in ({"revision_id": "x"}, {"identity": "other"}, {"capability": "any"}, {"a": 1}):
+    asked = {"turnTiming": True}
+    assert compose_request(kind, settings=asked, **arguments).message["settings"] == asked
+    for forbidden in (
+        {"revision_id": "x"},
+        {"identity": "other"},
+        {"capability": "any"},
+        {"a": 1},
+        {"turnTiming": 1},
+        asked | {"a": 1},
+    ):
         with pytest.raises(ValueError, match="^settings_not_supported$"):
             compose_request(kind, settings=forbidden, **arguments)
 
@@ -197,7 +206,9 @@ def greeting_reply(conversation="conversation-1", text="Synthetic greeting"):
     )
 
 
-def run_text_session(handler, texts, *, validate=None, idle_seconds=None, opening=None):
+def run_text_session(
+    handler, texts, *, validate=None, idle_seconds=None, opening=None, **client_options
+):
     from management_app.adapters.backend_connection import TurnPermits
     from management_app.adapters.test_session_client import TestSessionClient
     from management_app.adapters.text_relay import ActiveRevision
@@ -237,6 +248,7 @@ def run_text_session(handler, texts, *, validate=None, idle_seconds=None, openin
         permits=TurnPermits(signer, lambda: clock[0]),
         active_revision=revision,
         http_transport=httpx.MockTransport(dispatch),
+        **client_options,
     )
 
     async def scenario():
