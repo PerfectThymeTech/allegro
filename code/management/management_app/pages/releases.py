@@ -236,6 +236,19 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
         rx.el.section(
             card(
                 *result,
+                rx.cond(
+                    ReleasesState.note != "",
+                    rx.el.div(
+                        section_label("Release note"),
+                        rx.el.p(
+                            ReleasesState.note,
+                            margin="0",
+                            white_space="pre-wrap",
+                            overflow_wrap="anywhere",
+                        ),
+                        margin_bottom=var("sp-14"),
+                    ),
+                ),
                 _loaded_changes(),
                 title=_label(revision),
                 subtext=rx.el.span(

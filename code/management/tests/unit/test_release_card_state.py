@@ -234,6 +234,66 @@ def test_a_lost_role_is_not_reported_as_nothing_happened(card, after_write):
     assert len(card.commands) == 1
 
 
+def write(card, text: str) -> None:
+    card.card.write_note(text, card.card.note_edit + 1, card.card.note_reset)
+
+
+def test_the_note_is_counted_as_it_is_stored_and_sent_only_when_there_is_one(card):
+    card.start()
+    write(card, " \n\n ")
+    assert card.card.note_count == "0 of 1,000 characters"
+    write(card, "\U0001f4de" * 1000 + "\n")
+    assert card.card.note_count == "1,000 of 1,000 characters" and card.card.reason == ""
+    write(card, "n" * 1001)
+    assert card.card.note_count == "1,001 of 1,000 characters"
+    assert "Shorten the release note" in card.card.reason
+    card.publish()
+    assert card.commands == []
+    write(card, "Clearer answers\r\nThe desk asks first.\n")
+    card.published()
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    note = "Clearer answers\nThe desk asks first."
+    assert card.commands == [VIEW | {"action": "publish", "note": note}]
+    assert card.card.note == ""
+
+
+def test_a_refused_note_says_why_and_keeps_the_check_and_the_text(card):
+    card.start(confirmations=["voiceInstructions"])
+    card.card.confirm(True)
+    write(card, "Synthetic note")
+    card.requests.clear()
+    card.put = (422, {"errors": [{"path": "releaseNote", "rule_id": "bearer_token"}]})
+    card.publish()
+    assert "Nothing was published" in card.card.refusal
+    assert "The release note" in card.card.refusal and "access token" in card.card.refusal
+    assert "bearer_token" not in card.card.refusal
+    assert card.card.note == "Synthetic note" and card.card.confirmed
+    assert card.requests == [("PUT", "/draft/v1")] and card.card.reason == ""
+
+
+@pytest.mark.parametrize("answer", [(409, {}), (422, {"errors": []}), httpx.ReadTimeout("late")])
+def test_a_note_stays_until_the_page_is_left_or_the_draft_is_another_one(card, answer):
+    card.start()
+    write(card, "Synthetic note")
+    card.put = answer
+    card.publish()
+    assert card.card.note == "Synthetic note" and card.card.refusal
+    asyncio.run(drain(card.state.load()))
+    assert card.card.note == ""
+    # A late keystroke from the field that was cleared doesn't bring the text back.
+    card.card.write_note("Synthetic note", 9, card.card.note_reset - 1)
+    assert card.card.note == ""
+
+
+def test_a_note_never_moves_to_another_draft(card):
+    card.start()
+    write(card, "Synthetic note")
+    card.state.selected = "b" * 32
+    card.check()
+    assert card.card.note == ""
+
+
 @pytest.mark.parametrize("answer", [httpx.ReadTimeout("late"), (503, {}), (504, {})])
 @pytest.mark.parametrize("state", ["published", "open"])
 def test_an_unknown_result_is_read_and_never_sent_again(card, answer, state):

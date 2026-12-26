@@ -13,6 +13,8 @@ import reflex as rx
 from fastapi import HTTPException
 
 from management_app.api.configuration import CONFIRMATION_HEADER
+from management_app.models.configuration import NOTE_LIMIT
+from management_app.services.configuration_publication import plain_note
 from management_app.services.issue_wording import item_names, sentences
 from management_app.services.revision_changes import _label
 from management_app.state.draft_review import ENDED, STATUS, DraftReviewState
@@ -116,6 +118,11 @@ class ReleaseCardState(rx.State):
     # Why the last action did nothing, or that its result isn't known.
     refusal: str = ""
     status: str = ""
+    # Only on this page, for one draft: it is sent with the publish and never saved before.
+    note: str = ""
+    note_edit: int = 0
+    note_reset: int = 0
+    _note_draft: str = ""
     # What the next command needs. Only the server sees it.
     _versions: Document = {}
     _graph: Document = {}
@@ -135,7 +142,17 @@ class ReleaseCardState(rx.State):
             return "Fix the problems first."
         if self.confirmations and not self.confirmed:
             return "Confirm the changed instructions or rules first."
+        if self.note_long:
+            return "Shorten the release note first."
         return ""
+
+    @rx.var
+    def note_count(self) -> str:
+        return f"{len(plain_note(self.note)):,} of {NOTE_LIMIT:,} characters"
+
+    @rx.var
+    def note_long(self) -> bool:
+        return len(plain_note(self.note)) > NOTE_LIMIT
 
     @rx.var
     def update_reason(self) -> str:
@@ -151,11 +168,23 @@ class ReleaseCardState(rx.State):
         self.confirmed = self.outdated = self.unsaved = False
         self._versions, self._graph = {}, {}
 
+    def _drop_note(self) -> None:
+        self.note, self.note_edit, self._note_draft = "", 0, ""
+        self.note_reset += 1
+
+    @rx.event
+    def write_note(self, text: str, edit_id: int, reset_id: int) -> None:
+        if reset_id == self.note_reset:
+            self.note, self.note_edit = text, edit_id
+
     async def _check(self, review: DraftReviewState) -> None:
         self._reset()
         draft_id = review.selected
         if not (draft_id and review.own and review.live):
             return
+        if draft_id != self._note_draft:
+            self._drop_note()
+            self._note_draft = draft_id
         if await review._unsaved():
             self.unsaved = True
             return
@@ -248,8 +277,11 @@ class ReleaseCardState(rx.State):
             return
         self.busy, self.refusal, self.status = True, "", ""
         yield
+        command: Document = {"action": "publish"}
+        if note := plain_note(self.note):
+            command["note"] = note
         try:
-            response = await self._send({"action": "publish"}, etag=self._versions["liveEtag"])
+            response = await self._send(command, etag=self._versions["liveEtag"])
             code = response.status_code
             body = response.json() if code in (200, 413, 422) else {}
             number = body["publishedRevision"] if code == 200 else 0
@@ -267,6 +299,11 @@ class ReleaseCardState(rx.State):
             message = "Your draft or live changed. Nothing was published. Look at the new check."
         elif code in (413, 422):
             message = self._why("Nothing was published.", body)
+            errors = body.get("errors", [])
+            if errors and all(error["path"] == "releaseNote" for error in errors):
+                # Only the note is wrong, so the check and the confirmation still hold.
+                self.refusal, self.busy = message, False
+                return
         else:
             message = ""
         async for event in self._again(review, message, "published"):
@@ -330,6 +367,7 @@ class ReleaseCardState(rx.State):
         if pending:
             outcome += " The audit entry is still pending."
         self._reset()
+        self._drop_note()
         drafts = await self.get_state(DraftState)
         drafts.markers, drafts.revision, drafts.notice = [], "", ""
         await review._read_rows()

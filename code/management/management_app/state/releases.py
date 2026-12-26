@@ -23,6 +23,8 @@ class ReleasesState(rx.State):
     selected: str = ""
     first_loaded: str = ""
     revision: Document = {}
+    # The whole release note of the selected revision.
+    note: str = ""
     against: str = ""
     changes: list[Document] = []
     selected_change: str = ""
@@ -126,6 +128,7 @@ class ReleasesState(rx.State):
     async def load_changes(self) -> AsyncIterator[None]:
         self.detail_loading, self.detail_error = True, ""
         self._show([], "")
+        self.note = ""
         if self.older == self.newer if self.comparing else not self.selected:
             self.detail_loading = False
             return
@@ -136,6 +139,7 @@ class ReleasesState(rx.State):
         try:
             body = await self._get(path)
             against = body["against"]
+            self.note = "" if self.comparing else body["revision"].get("note", "")
             self._show(body["changes"], f"R{against['number']}" if against else "")
         except Exception:
             self.detail_error = "Changes unavailable"

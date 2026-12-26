@@ -235,6 +235,9 @@ confirmation. From top to bottom it shows:
 - **Update draft** when live moved on. Changes to other items merge by themselves; choose
   **Use mine** or **Use live** for each conflict.
 - A checkbox to confirm changed voice instructions or platform rules.
+- **Release note** (optional, up to 1,000 characters) with its count. It stays while the page
+  is open, also after a refusal, a conflict or an unknown result. It isn't saved in the draft.
+  The revision's details show the whole note as plain text.
 - **Publish R14**, with the first reason next to it when it can't be used.
 
 The card is only a preview. The server checks the role, both versions and the content

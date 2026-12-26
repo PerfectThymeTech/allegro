@@ -189,11 +189,14 @@ class DraftReviewState(rx.State):
     @rx.event
     async def load(self) -> AsyncIterator[Any]:
         """List the drafts when the page opens. The live revision stays selected."""
+        from management_app.state.release_card import ReleaseCardState
+
         wanted, self._wanted = self._wanted, False
         self.selected = self.status = self.detail_error = self.refusal = self.discarded = ""
         self.published = self.outcome = ""
         self.asking, self._pending = False, None
         self._clear()
+        (await self.get_state(ReleaseCardState))._drop_note()
         self.error, self.list_loading = "", True
         yield
         await self._read_rows()

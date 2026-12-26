@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import reflex as rx
 
+from management_app.components.control_fields import field, textarea
 from management_app.components.controls import button, chip
 from management_app.components.display import card, section_label
 from management_app.components.icons import icon
@@ -154,6 +155,34 @@ def _update() -> rx.Component:
     )
 
 
+def _note() -> rx.Component:
+    state = ReleaseCardState
+    return field(
+        "release-note",
+        "Release note (optional)",
+        textarea(
+            cast(rx.Var[str], state.note),
+            mode="prose",
+            on_change=cast(Any, state.write_note),
+            edit_id=cast(rx.Var[int], state.note_edit),
+            reset_id=cast(rx.Var[int], state.note_reset),
+            read_only=cast(rx.Var[bool], state.busy),
+        ),
+        chip=cast(
+            rx.Component,
+            rx.el.span(
+                state.note_count,
+                class_name="allegro-counter",
+                data_state=rx.cond(state.note_long, "overflow", "normal"),
+            ),
+        ),
+        hint=(
+            "The first line is the title in the revision list. Every editor can read the note, "
+            "and it can't be changed or removed later. Don't write personal data or secrets."
+        ),
+    )
+
+
 def _result() -> rx.Component:
     state = ReleaseCardState
     problems = cast(Any, state.problems).length() > 0
@@ -242,6 +271,7 @@ def _card() -> rx.Component:
                             ),
                         ),
                     ),
+                    _note(),
                     _action(
                         rx.cond(state.revision != "", f"Publish {state.revision}", "Publish"),
                         on_click=state.publish,
