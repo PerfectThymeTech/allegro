@@ -77,3 +77,4 @@ on the human's behalf.
 - 2026-12-26 — implementation complete
 - 2026-12-26 — converge preparation, not a pass: CodeQL reports 0 alerts. The management tests without the browser cases give 3349 passed and 11 failed when run directly. The same 11 fail on a clean main at 38435e8, mostly because the generated web workspace is missing, so they need ci.py test.
 - 2026-12-26 — paused in converge after pass 0: session time budget. Next is the first full pass including ci.py test.
+- 2026-12-26 — resumed: converge pass 1 (full). Scope reassessed: the issue text, the design approved at af9d035 and the full diff against main at 38435e8 agree and are unchanged since the implementation finished.
