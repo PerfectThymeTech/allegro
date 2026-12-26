@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-26
 ---
 
@@ -93,3 +93,4 @@ on the human's behalf.
 - 2026-12-26 — review fix bf62a9c (thread 5061355080): at 768 px and below the rows follow the counts, as plan.md says. The browser check at 700 px was written first and failed in both cases without the rule. main was merged first at 2d3ae5f without conflicts. Passed: the browser tests of Live now, the Overview and the frame, and ci.py check. No requirement, plan or task changed, so no gate reopens
 - 2026-12-26 — aligned with 358 in ff48b25: the access check in state/overview.py has the body and return type of 358 and returns whether the caller is an editor. Who gets access is unchanged, and Live now ignores the value. The unit check was written first. 358 still names the method _authorize, so a trial merge with a1a27dc conflicts in state/overview.py on that name, and in tests/editor_app.py where both add a fixture. No requirement, plan or task changed, so no gate reopens
 - 2026-12-26 — review round 3: 0 applied, 1 rejected, 0 escalated; maintainer declined further changes in review comment 5061764577 because bf62a9c already adds the tablet layout rule and 700 px browser assertion
+- 2026-12-26 — review round 4: 1 applied, 2 rejected, 0 escalated; maintainer decision 5061843851 restores FR-007 (T001) by rechecking access after the shared read. At 010e96c with only the new test, the revoked session did not raise HTTPException; with the fix, Live now and Overview unit tests passed (18), Ruff lint and format passed, management mypy passed (122 files), and strict module checks passed with Python 3.15.3. Restored paths matched the PR. Maintainer decisions 5061850486 and 5061850562 keep the existing slow-read and Retry behavior; no requirements, plan, tasks, or gates were reopened.
