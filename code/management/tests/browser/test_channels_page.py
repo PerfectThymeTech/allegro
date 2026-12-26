@@ -6,12 +6,13 @@ import pytest
 from playwright.sync_api import Browser, Page, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
+from tests.browser.test_overview import HEALTHY, expect_states, health, refresh
 from tests.browser.test_settings_page import client, open_page
 from tests.browser.test_theme import contrast
 
 pytestmark = pytest.mark.browser
 
-USERS = tuple(f"channels-{number}" for number in range(1, 15))
+USERS = tuple(f"channels-{number}" for number in range(1, 17))
 DISPLAY = {
     "code": "INT",
     "name": "Synthetic test",
@@ -33,10 +34,10 @@ def channels_host(editor_host_factory):
 
 @pytest.fixture
 def service(channels_host):
-    with client(channels_host, USERS[0]) as api:
-        api.get("/_test/status/up").raise_for_status()
-        yield channels_host
-        api.get("/_test/status/up").raise_for_status()
+    status(channels_host, "up")
+    yield channels_host
+    break_checks(channels_host, fail=False)
+    status(channels_host, "up")
 
 
 @pytest.fixture
@@ -62,6 +63,17 @@ PAINTED = """(element, property) => {
   for (const node of layers) background = paint(getComputedStyle(node).backgroundColor);
   return [background, paint(getComputedStyle(element)[property])];
 }"""
+
+
+def status(host: dict, mode: str) -> None:
+    with client(host, USERS[0]) as api:
+        api.get(f"/_test/status/{mode}").raise_for_status()
+
+
+def break_checks(host: dict, *, fail: bool = True) -> None:
+    with client(host, USERS[0]) as api:
+        params = {"path": "/v1/status", "fail": fail}
+        api.get("/_test/fault", params=params).raise_for_status()
 
 
 def active(host: dict) -> dict:
@@ -133,7 +145,7 @@ def test_voice_cards_filter_by_language_and_mark_changes(channels: Page) -> None
     expect(changes(page)).to_have_count(0)
 
 
-def test_only_voice_explains_the_order_of_the_instruction_layers(channels: Page) -> None:
+def test_voice_and_text_explain_the_order_of_the_instruction_layers(channels: Page) -> None:
     page = channels
     explainer = page.get_by_role("heading", name="How a voice turn is built", exact=True)
     expect(explainer).to_be_visible()
@@ -153,6 +165,26 @@ def test_only_voice_explains_the_order_of_the_instruction_layers(channels: Page)
     section(page, "Text").click()
     expect(section(page, "Text")).to_have_attribute("aria-current", "true")
     expect(explainer).to_have_count(0)
+    text = page.get_by_role("heading", name="How a text turn is built", exact=True)
+    expect(text).to_be_visible()
+    layers = page.locator("section[aria-label='Agent'] li")
+    expect(layers).to_have_count(4)
+    for layer, (part, place) in zip(
+        layers.all(),
+        (
+            ("Text platform rules", "this page"),
+            ("Text global prompt", "this page"),
+            ("Agent prompt", "Studio"),
+            ("Text addition", "Studio"),
+        ),
+        strict=True,
+    ):
+        expect(layer).to_contain_text(part)
+        expect(layer).to_contain_text(place)
+    for name in ("Handovers", "Service"):
+        section(page, name).click()
+        expect(section(page, name)).to_have_attribute("aria-current", "true")
+        expect(page.get_by_role("heading", name="How a")).to_have_count(0)
 
 
 def test_changed_rules_are_confirmed_and_can_be_restored(channels: Page, service) -> None:
@@ -276,6 +308,55 @@ def test_every_section_is_operated_by_keyboard(channels: Page, service, theme: s
             tab_to(page, control)
             tab_to(page, section(page, name), "Shift+Tab")
 
+    expect_states(page, HEALTHY)
+    status(service, "voice-down")
+    tab_to(page, refresh(page))
+    page.keyboard.press("Enter")
+    expect_states(page, ["Healthy", "Healthy", "Unreachable"])
+    expect(health(page).locator("[role=status].allegro-sr-only")).to_contain_text(
+        "Voice model: Unreachable."
+    )
+    expect(refresh(page)).to_be_focused()
+
+
+def test_service_shows_every_status_fact_and_no_secret(channels: Page, service) -> None:
+    """SC-002: one model is down while the others answer."""
+    page = channels
+    status(service, "voice-down")
+    section(page, "Service").click()
+    expect_states(page, ["Healthy", "Healthy", "Unreachable"])
+    runtime, text, voice = health(page).get_by_role("listitem").all()
+    expect(runtime.locator("dt")).to_have_text(["Checked"])
+    for row, facts in (
+        (text, ["caller-fixture-foundry.openai.azure.com", "gpt-fixture-text", "Succeeded at"]),
+        (voice, ["swedencentral", "gpt-live-1", "Failed at"]),
+    ):
+        expect(row.locator("dt", has_text="Foundry service")).to_be_visible()
+        expect(row.locator("dt", has_text="Checked")).to_be_visible()
+        for fact in facts:
+            expect(row.locator("dd", has_text=fact)).to_be_visible()
+    shown = page.get_by_role("main").inner_text().lower()
+    for secret in ("token", "secret", "password", "https://", "bearer"):
+        assert secret not in shown
+
+
+def test_a_failed_check_is_retried_without_losing_edits(channels: Page, service) -> None:
+    page = channels
+    section(page, "Text").click()
+    limit = page.get_by_label("Reply length limit (tokens)", exact=True)
+    limit.fill("512")
+    break_checks(service)
+    section(page, "Service").click()
+    expect(health(page).get_by_role("alert")).to_contain_text("Status unavailable")
+    expect(health(page).get_by_role("listitem")).to_have_count(0)
+    break_checks(service, fail=False)
+    health(page).get_by_role("button", name="Retry", exact=True).click()
+    expect_states(page, HEALTHY)
+    expect(health(page)).to_be_focused()
+    expect(section(page, "Text")).to_have_accessible_name("Text Changed")
+    section(page, "Text").click()
+    expect(limit).to_have_value("512")
+
 
 def test_one_publication_covers_the_changes_of_every_section(channels: Page, service) -> None:
     """SC-002: all ten settings can be changed here and are published together."""
@@ -327,7 +408,7 @@ def test_refusals_open_their_section_and_conflicts_keep_the_edits(channels: Page
     limit = page.get_by_label("Reply length limit (tokens)", exact=True)
     limit.fill("5000")
     section(page, "Service").click()
-    expect(page.get_by_test_id("settings-environment")).to_contain_text("gpt-fixture-text")
+    expect_states(page, HEALTHY)
     before = active(service)["revisionNumber"]
     publish(page)
     expect(section(page, "Text")).to_have_attribute("aria-current", "true")
@@ -362,8 +443,7 @@ def test_refusals_open_their_section_and_conflicts_keep_the_edits(channels: Page
 
 
 def test_unreachable_service_makes_every_section_read_only(browser: Browser, service) -> None:
-    with client(service, USERS[0]) as api:
-        api.get("/_test/status/down").raise_for_status()
+    status(service, "down")
     context, page = open_page(browser, service, next(service["unused"]), "/channels")
     try:
         expect(page.get_by_test_id("settings-read-only")).to_contain_text("read-only")
@@ -376,7 +456,8 @@ def test_unreachable_service_makes_every_section_read_only(browser: Browser, ser
         limit = page.get_by_label("Reply length limit (tokens)", exact=True)
         expect(limit).not_to_be_editable()
         section(page, "Service").click()
-        expect(page.get_by_text("Unknown until the conversation service")).to_be_visible()
+        expect_states(page, ["Unreachable", "Not checked", "Not checked"])
+        expect(health(page).locator("dt")).to_have_text(["Checked", "Last success"])
         expect(changes(page)).to_have_count(0)
     finally:
         context.close()
@@ -399,6 +480,10 @@ def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme
         for name in ("Voice", "Text", "Handovers", "Service"):
             section(page, name).click()
             expect(section(page, name)).to_have_attribute("aria-current", "true")
+            if name == "Service":
+                expect_states(page, HEALTHY)
+                label = health(page).locator("dt").first
+                assert contrast(*label.evaluate(PAINTED, "color")) >= 4.5
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
                 name,
                 width,
