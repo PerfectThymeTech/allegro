@@ -142,8 +142,47 @@ route returns 503, but Channels still opens with the cards showing "Sample unava
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
-Header slots for search, draft and publish precede the theme switch; help and notifications
+Header slots for search, draft and publish precede the theme switch; Help and notifications
 follow it. Empty slots add no controls.
+
+### Search or jump to
+
+**Search or jump to** in the header, or Ctrl K (⌘ K on a Mac), opens the **Jump to** dialog.
+It lists the pages the user may open, then for editors the agents, the Channels sections and
+their settings, and keeps those whose name contains the typed text, in any case. A setting
+opens its section. The arrow keys move the selection, Enter opens it and Escape closes the dialog and
+returns the focus. A page that opens takes the focus. The shortcut also works while typing in
+a field, but does nothing while another dialog or the session warning is open. Below 768 px
+the button is an icon with the same name.
+
+Agents and settings load each time the dialog opens. The agents are those that Agent Studio
+shows in this browser tab, unpublished edits included, so every result opens. If the read
+fails, or the server doesn't answer within 12 seconds because the connection is lost, the
+pages stay usable and the dialog offers **Retry**. While a load runs, the dialog shows nothing
+from an earlier one: each opening and each **Retry** sends its own random id, and the dialog
+waits for the answer to that id. A late answer still replaces the message. The API's role check decides
+who gets results: a user without the editor role receives none.
+
+`state/command_palette.py` loads them from its `SOURCES` list. To add another kind of result,
+add a source there: its name in the failure message, the page whose access it needs, a read
+through the API, and a function that returns rows with `kind`, `name` and `href`. The dialog
+needs no change.
+
+`components/command_palette.py` holds the button and the dialog. The search text and the
+selected result stay in that browser component. Never move them into a Reflex state or event:
+Reflex sends both to the server.
+
+### Help
+
+**Help** in the v2 header lists the keyboard shortcuts that work on the current page: the search
+shortcut, the keys of the search and, for editors on Agent Studio, the keys that open and close
+the settings. Open it with Enter or Space; Escape closes it and returns the focus. The search
+shortcut also works while Help is open and replaces it.
+
+The list is `HELP_CODE` in `components/command_palette.py`. When you add, change or remove a
+shortcut, update the list in the same change.
+
+### Header, sidebar and account menu
 
 Use **Skip to content** to bypass navigation. Above 1180 px the sidebar shows permitted
 groups and links. From 768 to 1180 px, focus or hover over a rail icon for its name. Below
@@ -238,6 +277,29 @@ number isn't available.
 A row says **Unknown agent** or **Unknown community** when the published configuration no longer
 has it, and **Default** when the conversation has no community. If the names can't be read, the
 refresh counts as failed.
+
+The **Conversations** and **Resolved by agents** cards (`components/overview_kpis.py`) follow the
+time range in the header. `OverviewKpiState.range` holds the choice for the browser tab, and later
+cards read it there. All times are UTC:
+
+| Range | Period | Compared with | One point of the line |
+|---|---|---|---|
+| 1 h | The last 60 minutes | The 60 minutes before | 5 minutes |
+| 24 h | Today since 00:00 | Yesterday up to the same time | 1 hour |
+| 7 days | Today and the six days before | The same stretch one week earlier | 1 day |
+
+- **Resolved by agents** is the share of ended conversations whose recorded outcome is Resolved.
+  Running conversations don't count. The outcome isn't proof that the caller's goal was met.
+- Every console test counts, because all conversations are console tests today.
+- `services/overview_kpis.py` checks the editor or tester role on each read and checks it again if
+  the caller waited for a shared result. Results are kept for 60 seconds and shared between users.
+  Only counts, shares and the line reach the browser. Just after midnight, **Conversations today**
+  can therefore show the day before for up to a minute.
+- An open, visible page refreshes the cards every 60 seconds. A hidden page waits until it is
+  visible again.
+- A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero.
+- The 7-day comparison needs conversation records that are kept for at least 14 days. A shorter
+  retention understates the earlier figures without a warning.
 
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
@@ -337,7 +399,9 @@ inputs and feedback, see [Actions and form controls](#actions-and-form-controls)
   every layout has one column.
 - `kpi_card` accepts a sparkline child. In `KpiDelta` specify direction and judgement separately:
   decreasing latency can mean “down 0.2 s, better”. The card shows the judgement as text, so
-  it stays readable without colour. Use `large_number`, `section_label` and `separator` for
+  it stays readable without colour. A `neutral` judgement adds no such text, and without a
+  direction the amount is plain text, such as “No change”. All four values can be state
+  variables. A `line` spans the card below the change. Use `large_number`, `section_label` and `separator` for
   standalone values, labels and rules.
 - `tile_group` wraps persona, estimate, key-value and metric tiles. Pair a `meter` with its
   visible value or missing-data text. Its segments and optional target are decorative.
@@ -409,7 +473,7 @@ as invalid data: show a safe error, not the input, a clamped value or fabricated
 
 | Factory | What the owner supplies and what the user reads |
 | --- | --- |
-| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. |
+| `sparkline` | Nonempty values, `tone` and a trend `summary`. Use `decorative=True` only when nearby text already gives the value and change. A constant trend is flat; one observation is a point. A state variable instead of values holds points that the server scaled to 0–100, and that line fills the width of its container. |
 | `stacked_area`, `legend` | At least two time labels and two `(name, tone, counts)` series with one nonnegative integer per time. Supply `title`, `subtitle` and an image `summary` including the combined peak. The header legend takes the two `(name, tone)` pairs in lower/total line order (solid/dashed). The marker shows the first maximum sum unless `peak_index` selects another tied maximum. |
 | `percentage_bars` | A group `name` and independent `Share(label, percent, tone, warning)` rows in 0–100. Give `warn` rows visible warning text. Shares are not renormalised. |
 | `percentile_meters` | A group `name`, `(label, value)` pairs, a positive `target` and shared `unit`. The meter and marker use the same scale. Only values strictly above target say “over target”. |
@@ -685,6 +749,13 @@ the focus and pauses interaction with the canvas and outline, while the studio b
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
 
+`/studio?agent=<agentId>` opens Agent Studio with that agent selected and keeps unpublished
+edits. An unknown agent selects nothing and shows "Item unavailable". The page removes the
+parameter from the address once it has used it: a reconnect loads the page again, and a parameter
+left there would undo a later selection. Cleanup leaves the query alone if it includes a
+different agent value, even when the value just used is still present. A signed-out user lands
+on the page without the selection.
+
 The **Add** menu (`components/studio_menu.py`) offers Community, Agent, Handover, Community
 connection and Routing link, each in a dialog that calls the editor action of the legacy form.
 `StudioMenuState` closes the dialog only when the action changed the draft and otherwise shows the
@@ -757,18 +828,23 @@ the runtime cannot be reached the settings are read-only with an explanation.
 In the v2 shell `/channels` shows the same settings by section (`pages/channels.py`). It shares
 `SettingsState` with the Settings page, so the draft, the checks and the publication are the same;
 one publication covers the changes of every section. Opening Channels starts at Voice without
-discarding unpublished edits. **Changed** marks a setting whose value
-differs from the live revision, and the section that holds it. A refused publication opens the
-first section with an error. Voice shows the catalog as cards with a language filter, which never
-changes the chosen voice, and explains what each model receives in a voice turn.
+discarding unpublished edits. `/channels?section=<section>` starts at `voice`, `text`, `handovers`
+or `service` instead; an unknown section opens Voice. As in Agent Studio, cleanup removes the
+used parameter only if no different value is present. `SECTION_LABELS` and `SETTING_LABELS` in
+`state/settings.py` name the sections and settings for every place that shows them. **Changed**
+marks a setting whose value differs from the live revision, and the section that holds it. A
+refused publication opens the first section with an error. Voice shows the catalog as cards with
+a language filter, which never changes the chosen voice, and explains what each model receives
+in a voice turn.
 Text explains how a text turn is built: platform rules, global prompt, agent prompt and text
 addition, in that order, and whether each is edited on this page or in Studio.
 
 Service shows the same **Service health** card as [Overview](#overview), and below each row
 every detail of the Status page: service host, region, deployment, last check, last call and, while
-the conversation service is unreachable, its last success. The check runs when Service opens.
-**Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
-settings. The values that the deployment sets are no longer listed separately.
+the conversation service is unreachable, its last success. The check runs when Service opens, from
+the menu or through `/channels?section=service`. **Refresh** and **Retry** follow the same server
+limit as on Overview and never touch unpublished settings. The values that the deployment sets are
+no longer listed separately.
 
 Each voice card has a play button (`components/voice_sample.py`) beside the voice choice, not inside
 it, so both work by keyboard and screen reader. It plays the voice's clip from
@@ -845,9 +921,9 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`) and its Live now
-card and badge (`test_live_now.py`), the Settings page
-(`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), its Live now card and
+badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
+page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run

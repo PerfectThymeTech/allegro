@@ -471,7 +471,7 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         page.keyboard.press("Enter")
         expect(main).to_be_focused()
         page.keyboard.press("Tab")
-        expect(page.get_by_role("button", name="Refresh", exact=True)).to_be_focused()
+        expect(page.get_by_role("button", name="1 h", exact=True)).to_be_focused()
         page.reload(wait_until="networkidle")
         for target in (
             skip,
@@ -511,6 +511,9 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         pill = page.locator(".caller-environment-pill")
         expect(pill).to_be_focused()
         expect(page.get_by_role("tooltip")).to_contain_text(DISPLAY["description"])
+        page.keyboard.press("Tab")
+        expect(banner.get_by_role("button", name="Search or jump to")).to_be_focused()
+        expect_ring(page)
         page.keyboard.press("Tab")
         expect(page.get_by_test_id("theme-toggle")).to_be_focused()
         page.keyboard.press("Enter")
