@@ -1,13 +1,13 @@
 ---
 feature: 141-test-lab-turn-trace
 issue: 141
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -57,3 +57,6 @@ as a person's answer or approval.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan of the changed FR-008 found no remaining questions
 - 2026-12-26 — plan done again: its voice and text rules already match FR-008; only the docs list changed (Q7, Q8)
 - 2026-12-26 — tasks done again: T001 and T002 already cover Q5 and Q6; T004 and T005 changed for Q7 and Q8
+- 2026-12-26 — analyze pass 2 at 5f73cab7: no findings; all 13 requirements have tasks, no evidence missing, size within limits
+- 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-26 — approval question posted at 5f73cab7 (P141-A2: Q9 approval, Q10 review deferral)
