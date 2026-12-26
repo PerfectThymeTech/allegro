@@ -196,10 +196,32 @@ def _releases(registry: Registry) -> Binding:
 
 
 def _test(registry: Registry) -> Binding:
-    from management_app.pages.test_console import test_console_content
     from management_app.state.test_console import TestConsoleState
 
+    if registry.v2:
+        from management_app.pages.test_lab import lab_content
+
+        return lab_content, TestConsoleState.enter_view
+
+    from management_app.pages.test_console import test_console_content
+
     return test_console_content, TestConsoleState.enter_view
+
+
+def _datasets(registry: Registry) -> Binding:
+    from management_app.pages.datasets import datasets_content
+    from management_app.state.datasets import DatasetsState
+
+    return datasets_content, DatasetsState.load
+
+
+def _datasets_badge(principal: Principal) -> Badge | None:
+    from management_app.state.datasets import dataset_count
+
+    count = dataset_count()
+    if count is None:
+        return None
+    return Badge(str(count), "default", f"{count} dataset{'' if count == 1 else 's'}")
 
 
 def _status(registry: Registry) -> Binding:
@@ -220,6 +242,7 @@ V2 = Registry(
             "i-overview",
             "either",
             bind=_overview,
+            aliases=("/status",),
             legacy=Legacy(0, "dashboard", "/", "Dashboard", "layout-dashboard"),
         ),
         Page(
@@ -260,6 +283,17 @@ V2 = Registry(
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
         ),
         Page(
+            "datasets",
+            "/datasets",
+            "Datasets",
+            "TEST",
+            "i-dataset",
+            "either",
+            bind=_datasets,
+            description="Read the made-up test cases that versions are compared with.",
+            badge_provider=_datasets_badge,
+        ),
+        Page(
             "judges",
             "/judges",
             "Judges",
@@ -280,23 +314,26 @@ V2 = Registry(
             bind=_releases,
             description="See what is live, what came before and what changed.",
         ),
-        Page(
-            "status",
-            "/status",
-            "Status",
-            "OPERATE",
-            "i-status",
-            "either",
-            bind=_status,
-            description="See the connected Foundry service and the model deployments.",
-            legacy=Legacy(3, "status", "/status", "Status", "activity"),
-        ),
     ),
 )
 
 
+# Only the legacy console still has this page; in v2 its address leads to Overview.
+_LEGACY_STATUS = Page(
+    "status",
+    "/status",
+    "Status",
+    None,
+    "activity",
+    "either",
+    bind=_status,
+    description="See the connected Foundry service and the model deployments.",
+)
+
+
 def _legacy_pages() -> tuple[Page, ...]:
-    pages = []
+    routes = {page.legacy.route for page in V2.pages if page.legacy} | {_LEGACY_STATUS.route}
+    pages = [(3, _LEGACY_STATUS)]
     for page in V2.pages:
         legacy = page.legacy
         if legacy is not None:
@@ -307,7 +344,7 @@ def _legacy_pages() -> tuple[Page, ...]:
                 label=legacy.label,
                 icon=legacy.icon,
                 group=None,
-                aliases=tuple(path for path in page.aliases if path != legacy.route),
+                aliases=tuple(path for path in page.aliases if path not in routes),
                 badge_provider=None,
             )
             pages.append((legacy.position, projected))

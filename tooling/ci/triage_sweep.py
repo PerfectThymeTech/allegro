@@ -669,19 +669,33 @@ def validate_live_decisions(repo: str, number: int, decides: Callable[[str], boo
     _, threads = verified_review_history(repo, number, decides, head=pr["head"].get("sha") or "")
     items = json.loads(Path(os.environ["GH_AW_AGENT_OUTPUT"]).read_text(encoding="utf-8"))["items"]
     by_id = {t["id"]: t for t in threads}
+    server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
+    url = f"{server}/{repo}/pull/{number}"
+
+    def changed(guard: dict, what: str) -> triage_decisions.RoundStopped:
+        return triage_decisions.RoundStopped(
+            f"Review thread [E{guard['root']}]({url}#discussion_r{guard['root']}) changed during the round: {what}. "
+            "Check the thread, then add `sdd:re-triage`.")
+
     for guard in guards:
+        if (pr["head"]["sha"], quote(pr["head"]["ref"])) != (guard["head"], guard["branch"]):
+            raise triage_decisions.RoundStopped(
+                f"The branch moved during the round, from `{guard['head'][:7]}` to `{pr['head']['sha'][:7]}`. "
+                "Finish pushing, then add `sdd:re-triage`.")
         thread = by_id.get(guard["thread"])
-        if (not thread or thread["comments"][0]["databaseId"] != guard["root"] or thread["isResolved"] != guard["resolved"]
-                or (pr["head"]["sha"], quote(pr["head"]["ref"])) != (guard["head"], guard["branch"])
-                or root_revision(thread["comments"][0]) != guard.get("revision")):
+        if not thread or thread["comments"][0]["databaseId"] != guard["root"]:
+            raise changed(guard, "its first comment is gone")
+        if thread["isResolved"] != guard["resolved"]:
+            raise changed(guard, "it was resolved" if thread["isResolved"] else "it was reopened")
+        if root_revision(thread["comments"][0]) != guard.get("revision"):
             # The snapshot binds every acting thread to the finding text it showed the agent.
-            raise ValueError("The original branch or review thread changed before publication.")
+            raise changed(guard, "its finding was edited")
         # Re-read the live decision with the shared rule: no lock time decides which wording governs (FR-006).
         state = finding_state(thread, decides)
         if guard.get("action") == "review":
             # The same rule as the snapshot: a decision or trusted reply since then supersedes the review.
             if state.state != "follow" or state.decision:
-                raise ValueError("A new decision or triage reply superseded this review.")
+                raise changed(guard, "it got a new decision or triage reply")
             continue
         source = guard.get("source") or ""
         if (source and state.receipt and (found := triage_decisions.linked_decisions(
@@ -690,9 +704,8 @@ def validate_live_decisions(repo: str, number: int, decides: Callable[[str], boo
         decision = state.decision
         if (state.state != "follow" or not decision or decision.url != source
                 or decision.action != guard.get("action", "apply") or decision.edited != guard.get("edited", "")):
-            raise ValueError("The inline decision changed before publication.")
-    server = os.environ.get("GITHUB_SERVER_URL") or "https://github.com"
-    triage_decisions.check_inline_outputs(guards, items, url=f"{server}/{repo}/pull/{number}")
+            raise changed(guard, "its decision changed")
+    triage_decisions.check_inline_outputs(guards, items, url=url)
 
 
 def undecided_resolutions(threads: list[dict], decides: Callable[[str], bool]) -> list[dict]:
@@ -1085,6 +1098,10 @@ def main() -> int:
     except (HistoryIncomplete, PermissionUnavailable) as err:
         print(f"::error::{history_error(err)}")
         return 1
+    except triage_decisions.RoundStopped as err:
+        # The finish job finds this annotation by its title. `%` starts an escape in workflow commands.
+        print(f"::error title=Review triage stopped::{str(err).replace('%', '%25')}")
+        raise
 
 
 def sweep_pr(repo: str, pr: dict, has_write: Callable[[str], bool], dry_run: bool,

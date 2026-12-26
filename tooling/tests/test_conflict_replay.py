@@ -643,7 +643,8 @@ class ScopedReplayTest(unittest.TestCase):
     def test_shared_waits_and_expiry_do_not_hide_unfinished_work(self):
         unknown = [pull(n, None, "unknown", ref="work") for n in range(1, 25)]
         repo = Repository([*unknown, pull(25, ref="work")])
-        repo.run("conflicts", Push(0, "work"), incomplete=True)
+        repo.run("conflicts", Push(0, "work"))
+        self.assertIn("whether #24 can be merged", repo.output)
         self.assertEqual(repo.notices, [(25, "a" * 40)])
         self.assertEqual(repo.waits, [(15, 0)] + [(5, 1)] * 5)
         self.assertEqual(repo.polls, {**dict.fromkeys(range(1, 25), 6), 25: 2})

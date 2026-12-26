@@ -61,11 +61,12 @@ from management_app.services.configuration_validation import ConfigurationValida
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
-from management_app.state.judges import judges_badge
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
 from tests.evaluation_double import (
+    DATASET,
+    DATASET_ID,
     HANDOVER_JUDGE,
     JUDGE,
     TOOL_USE_JUDGE,
@@ -95,19 +96,16 @@ if fixture.get("shell_v2") is not None:
         "overview": lambda principal: Badge("2", "warn", "2 warnings"),
         "studio": lambda principal: None,
         "channels": unavailable_badge,
-        "judges": judges_badge,
     }
     registry = replace(
-        V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
+        V2,
+        pages=tuple(
+            page
+            if page.id in {"datasets", "judges"}
+            else replace(page, badge_provider=providers.get(page.id))
+            for page in V2.pages
+        ),
     )
-
-test_lab = fixture.get("test_lab", False)
-if not isinstance(test_lab, bool):
-    raise ValueError("invalid_test_lab_opt_in")
-if test_lab:
-    from tests.lab_page import lab_registry
-
-    registry = lab_registry(registry)
 
 origin = fixture["origin"]
 fixture_namespace = uuid5(NAMESPACE_URL, fixture_path.resolve().as_uri())
@@ -298,28 +296,6 @@ async def fixture_faults(request, call_next):
     return await call_next(request)
 
 
-if test_lab:
-
-    @api.middleware("http")
-    async def guard_lab_availability(request, call_next):
-        if request.url.path == "/v1/console/recording-availability":
-            try:
-                roles = identity.browser_session(request, mutation=False).principal.roles
-                if "test" not in registry.allowed_pages(
-                    editor=policy.manager_role in roles,
-                    tester=test_role in roles,
-                    tester_only_tests=management_security.TESTER_ONLY_TESTS,
-                ):
-                    raise HTTPException(403)
-            except HTTPException as error:
-                return JSONResponse(
-                    {"available": False},
-                    status_code=error.status_code,
-                    headers={"Cache-Control": "no-store"},
-                )
-        return await call_next(request)
-
-
 @api.get("/_test/fault")
 async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
     known = {"/v2/configuration", "/v1/status", "live-revision"}
@@ -417,10 +393,40 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+def made_up_evaluation():
+    return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
+
+
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
     )
+    api.state.evaluation = made_up_evaluation()
+
+
+@api.get("/_test/datasets")
+async def fixture_datasets(empty: bool = False):
+    """Start again with two made-up datasets, or none; `DATASET_ID` isn't listed first."""
+    api.state.evaluation = made_up_evaluation()
+    if empty:
+        return {"datasets": 0}
+    editor = Actor("fixture-editor", "Fixture editor", editor=True, tester=False)
+    other = DATASET | {"name": "Made-up small talk", "source": "chats", "cases": []}
+    for item_id, content in ((DATASET_ID, DATASET), (f"dataset-{2:032x}", other)):
+        await api.state.evaluation.save(editor, "dataset", item_id, content, 0)
+    return {"datasets": 2}
+
+
+@api.get("/_test/datasets/colleague")
+async def fixture_colleague():
+    """Save the next version of `DATASET_ID` as someone else, with one more case."""
+    colleague = Actor("fixture-colleague", "Fixture colleague", editor=True, tester=False)
+    evaluation = api.state.evaluation
+    found = await evaluation.read(colleague, "dataset", DATASET_ID)
+    case = DATASET["cases"][0] | {"name": "Colleague's case"}
+    content = found.content | {"cases": [*found.content["cases"], case]}
+    await evaluation.save(colleague, "dataset", DATASET_ID, content, found.item.version)
+    return {"version": found.item.version + 1}
 
 
 class FixtureWorkload:

@@ -55,6 +55,7 @@ def check_accessible(page: Page, context: str = "#caller-content") -> None:
 
 
 def test_a_tester_opens_a_link_and_only_reads(browser: Browser, judges_host):
+    judges(judges_host, "missing")
     context, page = open_judges(browser, judges_host, roles="tester")
     try:
         expect(page.get_by_text("Judges aren't set up here", exact=True)).to_be_visible()

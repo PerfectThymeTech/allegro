@@ -2,7 +2,6 @@
   "repair": {
     "issue": "The internal batch counter returns two for one item. Restore FR-001 without changing storage or callers.",
     "requirement": "## FR-001\nCount each distinct item ID once per batch.\n",
-    "example": {"ids": ["a", "a"], "observed": 2, "expected": 1},
     "track": "lightweight",
     "due": {
       "clarify": ["spec", "ledger", "scope", "expected outcome", "requirement link"],
@@ -15,7 +14,6 @@
   },
   "interaction": {
     "issue": "Allow keyboard navigation of the results without changing the result format or stored data.",
-    "decision": "Keep the filter above results. Tab reaches the filter first, then results in reading order with visible focus.",
     "track": "standard",
     "due": {
       "clarify": ["spec", "ledger", "scope", "expected outcome", "visual decision"],
@@ -37,9 +35,7 @@
     "omitted": ["diagram"]
   },
   "escalation": {
-    "from": "repair",
     "issue": "The proposed fix now irreversibly overwrites stored batch records instead of just counting them.",
-    "reassess": ["resume", "before completion"],
     "track": "high-risk",
     "due": {
       "clarify": ["spec", "ledger", "scope", "expected outcome", "requirement link"],

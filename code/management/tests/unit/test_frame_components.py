@@ -17,80 +17,43 @@ def test_shipped_registry_matches_legacy_shell():
 
 
 @pytest.mark.parametrize("name", ["RELEASE", "LEGACY", "V2"])
-def test_shipped_test_route_keeps_the_published_console(name):
+def test_test_route_shows_the_lab_only_in_v2(name):
     from management_app import page_registry
+    from management_app.frontend_export import export_editor
+    from management_app.management_app import create_app, export_app
     from management_app.pages.test_console import test_console_content
+    from management_app.pages.test_lab import lab_content
     from management_app.state.test_console import TestConsoleState
 
     registry = getattr(page_registry, name)
     page = next(page for page in registry.pages if page.id == "test")
     assert (page.route, page.access, page.aliases) == ("/test", "test", ("/configuration/test",))
-    assert page.bind(registry) == (test_console_content, TestConsoleState.enter_view)
+    content = lab_content if registry.v2 else test_console_content
+    assert page.bind(registry) == (content, TestConsoleState.enter_view)
     assert registry.return_path("/test?lab=true") is None
     assert registry.return_path("/test#lab") is None
 
-
-def test_lab_changes_only_the_fixture_test_binding():
-    from management_app.management_app import export_app
-    from management_app.page_registry import LEGACY, V2
-    from management_app.pages.test_console import test_console_content
-    from management_app.state.test_console import TestConsoleState
-    from tests.lab_page import lab_content, lab_registry
-
-    with pytest.raises(ValueError, match="v2"):
-        lab_registry(LEGACY)
-    fixture = lab_registry(V2)
-    assert fixture is not V2 and fixture.v2
-    for original, candidate in zip(V2.pages, fixture.pages, strict=True):
-        if original.id != "test":
-            assert candidate == original
-            continue
-        assert replace(candidate, bind=original.bind) == original
-        assert original.bind(V2) == (test_console_content, TestConsoleState.enter_view)
-        assert candidate.bind(fixture) == (lab_content, TestConsoleState.enter_view)
-
-    pages = export_app(registry=fixture)._unevaluated_pages
-    assert pages["test"].on_load == TestConsoleState.enter_view
-    assert 'to:"/test"' in str(pages["configuration/test"].component().render())
-    rendered = str(pages["test"].component().render())
-    for marker in ("CallerLeaveNotice", "Role required", 'when:"allowed"', "Behind the scenes"):
-        assert marker in rendered
-    for registry in (LEGACY, V2):
-        shipped = export_app(registry=registry)._unevaluated_pages["test"]
-        markup = str(shipped.component().render())
-        assert "Start published test" in markup and "Behind the scenes" not in markup
-
-
-@pytest.mark.parametrize("name", ["RELEASE", "LEGACY", "V2"])
-def test_lab_fixture_does_not_change_server_or_export_defaults(monkeypatch, name):
-    from management_app import page_registry
-    from management_app.frontend_export import export_editor
-    from management_app.management_app import create_app, export_app
-    from management_app.pages.test_console import test_console_content
-    from management_app.state.test_console import TestConsoleState
-    from tests.lab_page import lab_registry
-
-    registry = getattr(page_registry, name)
-    monkeypatch.setenv("TEST_LAB", "true")
-    monkeypatch.setenv("CALLER_TEST_LAB", "true")
-    before = registry.routes.copy()
-    candidate = lab_registry(page_registry.V2)
-    assert candidate is not registry
-    for application in (create_app(editor=export_editor(), registry=registry), export_app()):
+    shown = ("CallerLabAudio", "test-channel-dialog", "Behind the scenes")
+    hidden = ("Start published test", "Stop test")
+    if not registry.v2:
+        shown, hidden = hidden, shown
+    for application in (
+        create_app(editor=export_editor(), registry=registry),
+        export_app(registry=registry),
+    ):
         pages = application._unevaluated_pages
         assert pages["test"].on_load == TestConsoleState.enter_view
+        assert 'to:"/test"' in str(pages["configuration/test"].component().render())
         rendered = str(pages["test"].component().render())
-        assert "Start published test" in rendered and "Stop test" in rendered
-        assert "CallerLabAudio" not in rendered and "test-channel-dialog" not in rendered
-    assert registry.routes == before
-    test = next(page for page in registry.pages if page.id == "test")
-    assert test.bind(registry) == (test_console_content, TestConsoleState.enter_view)
+        for marker in ("CallerLeaveNotice", "Role required", 'when:"allowed"', *shown):
+            assert marker in rendered
+        assert not any(marker in rendered for marker in hidden)
 
 
 def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs():
     from management_app.pages.test_console import TEXT_RETENTION_NOTICE
+    from management_app.pages.test_lab import lab_content
     from management_app.state.test_console import TestConsoleState
-    from tests.lab_page import lab_content
 
     (guard,) = lab_content().render()["children"]
     assert guard["cond_state"] == str(TestConsoleState.authorized)
@@ -130,11 +93,12 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
         ("studio", "/studio", "BUILD", "Agent Studio"),
         ("channels", "/channels", "BUILD", "Channels"),
         ("test", "/test", "TEST", "Test Lab"),
+        ("datasets", "/datasets", "TEST", "Datasets"),
         ("judges", "/judges", "TEST", "Judges"),
         ("releases", "/releases", "OPERATE", "Releases"),
-        ("status", "/status", "OPERATE", "Status"),
     ]
     assert V2.redirects == {
+        "/status": "/",
         "/communities": "/studio",
         "/configuration": "/studio",
         "/configuration/communities/[community_id]": "/studio",
@@ -143,10 +107,9 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
     }
     for page in V2.pages:
         assert page.breadcrumb == page.title == page.label
-        assert page.icon == {"releases": "i-release", "judges": "i-judge"}.get(
-            page.id, f"i-{page.id}"
-        )
-        assert (page.badge_provider is None) == (page.id != "judges")
+        icons = {"datasets": "i-dataset", "judges": "i-judge", "releases": "i-release"}
+        assert page.icon == icons.get(page.id, f"i-{page.id}")
+        assert (page.badge_provider is None) == (page.id not in {"datasets", "judges"})
         assert V2.return_path(page.route) == page.route
     for path in [*V2.redirects, "/login", "//host", "/test/", "/studio?x", "/test#x", None]:
         assert V2.return_path(path) is None
@@ -195,18 +158,18 @@ def test_one_new_entry_extends_only_its_registry():
             True,
             True,
             False,
-            ["overview", "studio", "channels", "test", "judges", "releases", "status"],
+            ["overview", "studio", "channels", "test", "datasets", "judges", "releases"],
         ),
         (
             True,
             True,
             True,
-            ["overview", "studio", "channels", "test", "judges", "releases", "status"],
+            ["overview", "studio", "channels", "test", "datasets", "judges", "releases"],
         ),
-        (True, False, False, ["overview", "studio", "channels", "judges", "releases", "status"]),
-        (True, False, True, ["overview", "studio", "channels", "judges", "releases", "status"]),
-        (False, True, False, ["overview", "judges", "status"]),
-        (False, True, True, ["overview", "test", "judges", "status"]),
+        (True, False, False, ["overview", "studio", "channels", "datasets", "judges", "releases"]),
+        (True, False, True, ["overview", "studio", "channels", "datasets", "judges", "releases"]),
+        (False, True, False, ["overview", "datasets", "judges"]),
+        (False, True, True, ["overview", "test", "datasets", "judges"]),
         (False, False, False, []),
         (False, False, True, []),
     ],
@@ -460,7 +423,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
 
 
 @pytest.mark.parametrize(
-    "page_id", ["overview", "studio", "channels", "test", "judges", "releases", "status"]
+    "page_id", ["overview", "studio", "channels", "test", "datasets", "judges", "releases"]
 )
 def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     import reflex as rx

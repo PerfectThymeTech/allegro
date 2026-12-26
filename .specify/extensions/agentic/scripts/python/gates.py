@@ -773,6 +773,7 @@ def _approved_evidence(feature: Path, data: dict, body: str) -> tuple[dict, dict
     previous, resets = None, []
     outstanding = ""
     invalid_metadata = ""
+    approved_plan = None
 
     def design_at(revision: str) -> dict:
         # Only a successful tree lookup proving absence can enter plan recovery.
@@ -787,6 +788,11 @@ def _approved_evidence(feature: Path, data: dict, body: str) -> tuple[dict, dict
             pending = _advance_reset(pending, before, interim, row)
             before = interim
         return _advance_reset(pending, before, after, fields)
+
+    def keep_reason(result: dict, plan: str, scope: dict) -> None:
+        # An approval changes the reason the classifier gives, not the one in the plan it approved.
+        if approved_plan and approved_plan[:2] == (plan, scope):
+            result["reason"] = approved_plan[2]
 
     for grant in grants:
         revision = grant["revision"]
@@ -818,7 +824,10 @@ def _approved_evidence(feature: Path, data: dict, body: str) -> tuple[dict, dict
                                  approved_repair=repair, at=revision, approved_diagram=diagram)
             diagram |= "diagram" in approved["required"]
             full = approved["track"] != "lightweight"
-            if not _plan_matches(design["plan"], approved):
+            keep_reason(approved, design["plan"], original)
+            matches = _plan_matches(design["plan"], approved)
+            approved_plan = (design["plan"], original, approved["reason"]) if matches else None
+            if not matches:
                 # Keep the obligations derived from the actual approved scope.
                 # A later full reset can repair the metadata, not erase that scope.
                 outstanding = "clarify"
@@ -861,6 +870,8 @@ def _approved_evidence(feature: Path, data: dict, body: str) -> tuple[dict, dict
     scope = prior["scope"] if prior else _scope_record(feature)
     decision = _classify(feature, scope, prior=full, approved_impacts=impacts,
                          approved_repair=repair, approved_diagram=diagram)
+    if previous:
+        keep_reason(decision, current["plan"], scope)
     for revision in unresolved:
         decision["problems"].append(f"Unverified historical scope for {revision}")
     if outstanding:
@@ -928,11 +939,15 @@ def _observations(feature: Path, body: str, scope: dict, test_id: str, at: str =
     file = test_id.partition("::")[0]
     red = None
     passed = False
-    for entry in HISTORY_ENTRY_RE.findall(body.partition("## History")[2]):
+    entries = HISTORY_ENTRY_RE.findall(body.partition("## History")[2])
+    if at:
+        # Records from after the finished pass don't undo what it checked.
+        entries = entries[:max(i for i, entry in enumerate(entries) if entry.startswith("final-reassessment "))]
+    for entry in entries:
         name, _, payload = entry.partition(" ")
         if name not in ("reproduction", "regression"):
             continue
-        before, passed = passed, False
+        passed = False
         failing = name == "reproduction"
         if failing:
             red = None
@@ -947,10 +962,6 @@ def _observations(feature: Path, body: str, scope: dict, test_id: str, at: str =
                     or obs["test"] != test_id):
                 continue
             revision = _observation_revision(feature, obs, entry)
-            # A rerun after a review fix doesn't undo what the pass checked.
-            if at and not failing and _snapshot(feature, revision) != _snapshot(feature, at):
-                passed = before
-                continue
             test = _pinned_document(root, at, file) if at else _regular_text(root / file)
             if not test.strip() or (revision and _pinned_document(root, revision, file) != test):
                 continue
@@ -1038,6 +1049,24 @@ def _digest(path: Path) -> str:
 SPEC_KEYS = {"requirements": re.compile(r"\*\*(FR-\d+)\*\*"), "success": re.compile(r"\*\*(SC-\d+)\*\*")}
 
 
+def _branch_changed_constitution(root: Path, tested: str, history: str, name: str) -> bool:
+    base = os.environ.get("BASE_SHA", "")
+    if base and not re.fullmatch("[0-9a-f]{40}", base):
+        raise ValueError("Invalid base revision")
+    if not base:
+        for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main"):
+            try:
+                base = _local_git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
+                break
+            except subprocess.CalledProcessError:
+                continue
+    # Walk all PR-owned parents: inherited edits are seen at their origin, while combined diffs detect
+    # edits made by the merge itself. Only the verified base history is excluded.
+    exclude = [f"^{base}^{{commit}}"] if base else []
+    return bool(_local_git(root, "log", "--full-history", "--diff-merges=combined", "--no-renames",
+                           "--name-only", "--format=", f"{tested}..{history}", *exclude, "--", name).strip())
+
+
 def _pass_proof(feature: Path, request, ordinal: int, approval: str, code: str = "") -> bool:
     """Recompute the pass from its assess request and bind it to this feature, approval and design, and to the
     `code` it was recorded for: by default the code checked now."""
@@ -1049,17 +1078,24 @@ def _pass_proof(feature: Path, request, ordinal: int, approval: str, code: str =
             return False
         selection = request["selection"]
         snapshot, sources = selection["snapshot"], selection["sources"]
-        files = {"spec": feature / "spec.md", "plan": feature / "plan.md", "tasks": feature / "tasks.md",
-                 "constitution": root / ".specify/memory/constitution.md"}
+        files = {"spec": feature / "spec.md", "plan": feature / "plan.md", "tasks": feature / "tasks.md"}
         if (snapshot["feature"] != feature.name or snapshot["approval"] != approval
                 or any(snapshot["inputs"][key] != _digest(path) for key, path in files.items())):
             return False
         # The tested commit is in this history and its code (outside the feature's evidence) is the expected code.
         head = snapshot["head"]
-        _local_git(root, "merge-base", "--is-ancestor", head, _history())
+        history = _history()
+        _local_git(root, "merge-base", "--is-ancestor", head, history)
         _local_git(root, "rev-parse", "--verify", "--quiet", snapshot["base"] + "^{commit}")
         if (_local_git(root, "rev-parse", "--verify", "--quiet", head + "^{tree}").strip() != snapshot["tree"]
                 or _snapshot(feature, head) != (code or _snapshot(feature))):
+            return False
+        # The pass used the tested commit's constitution. Later changes from the default branch don't undo it;
+        # the pull request's own changes do.
+        name = ".specify/memory/constitution.md"
+        constitution = _historical_document(root, head, name).encode()
+        if (snapshot["inputs"]["constitution"] != hashlib.sha256(constitution).hexdigest()
+                or _branch_changed_constitution(root, head, history, name)):
             return False
         spec = _document(feature / "spec.md")
         tasks = {TASK_RE.match(line)[2] for line in _document(feature / "tasks.md").splitlines()
@@ -1077,11 +1113,13 @@ def _final_proof(feature: Path, data: dict, body: str, approval: str) -> bool:
         return False
     try:
         record = json.loads(entries[-1], object_pairs_hook=_unique_fields)
+        if not isinstance(record, dict):
+            return False
         # The prospective check runs before the loop commits the new ordinal.
         ordinal = int(data.get("converge_passes", "0")) + (data["converge"] == "in-progress")
         # A finished pass stays valid for the code it checked: review fixes afterwards need no new pass.
         code = record.get("snapshot") if data["converge"] == "converged" else _snapshot(feature)
-        return (isinstance(record, dict) and record.get("type") == "full"
+        return (record.get("type") == "full"
                 and type(record.get("pass")) is int and record["pass"] == ordinal > 0
                 and record.get("approval") == approval and _substantive(record.get("changes"))
                 and bool(code) and record.get("snapshot") == code
