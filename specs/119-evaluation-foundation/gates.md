@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 6
+review_rounds: 7
 updated: 2026-12-26
 ---
 
@@ -83,3 +83,5 @@ on the human's behalf.
 - 2026-12-26 — review round 6: 0 applied, 0 rejected, 2 escalated
 - 2026-12-26 — Q1-Q4 answered A on 2026-12-26 by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/pull/335#issuecomment-8083871395). The answers match the design at 73c05ebc, so the approval @marvinbuss gave himself in Q9 stays valid and no gate reopens.
 - 2026-12-26 — Fix for 5058642680: a stored item or version without recordType is now unavailable in single reads. The two missing-recordType cases of test_an_invalid_stored_document_is_unavailable failed before the fix (2 failed, 9 passed); 58 tests in tests/integration/test_evaluation.py pass. No design change.
+- 2026-12-26 — review round 7: 0 applied, 2 rejected, 0 escalated
+- 2026-12-26 — Recorded the two inline rejection decisions. The missing-recordType fix in a62fb0d4 is already on the branch. The Q1-Q4 attribution was not changed; this review disposition does not supply the human first-round answers required by Constitution XI or waive the merge requirement.
