@@ -103,9 +103,10 @@ They aren't his personal decisions.
 - **Q3:** A. A complete id looks through the last 30 days. The other filters stay set and are shown as not applied.
 - **Q4:** A. The independent security review waits until #297, before v2 is switched on.
 
-Agent decision after the round, for confirmation with the approval:
+Agent decisions after the round, for confirmation with the approval:
 
 - **Q5:** "No conversations yet" appears only when the last 30 days hold none. **Clear filters** removes every choice and shows the last 30 days.
+- **Q6:** A complete conversation id is 32 hexadecimal characters, or `test-` followed by them.
 
 ## Presentation record
 

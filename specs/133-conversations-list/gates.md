@@ -2,7 +2,7 @@
 feature: 133-conversations-list
 issue: 133
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
 plan: pending
 tasks: pending
@@ -49,3 +49,5 @@ on the human's behalf.
 - 2026-12-26 — clarify round 1: 4 answered, 0 deferred (P133-C1 Q1-Q4: A): https://github.com/PerfectThymeTech/allegro/pull/366#issuecomment-8089094322. Posted from @marvinbuss's account; decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision by him
 - 2026-12-26 — disabled increment exception (constitution X), requested with Q4 and to be confirmed with the approval. Rationale: v2 is off in every environment and the page only reads and stores nothing. Undo: leave v2 unselected or revert. Planned proof: the existing tests that no selection or an invalid one gives the legacy shell and that no checked-in environment selects v2, plus a test that the legacy composition has no conversations reader. Deferred review: independent security review of the names that testers newly see, due before v2 is first switched on or any affected live operation, whichever comes first. Owner: @marvinbuss; activation issue: #297. Pull request reviews are not deferred. Decided by Copilot under the standing instruction, not by @marvinbuss personally
 - 2026-12-26 — agent decision Q5: 'No conversations yet' only when the last 30 days hold none; Clear filters removes every choice and shows the last 30 days - the default of 24 hours would otherwise claim there are none, and clearing could lead to another empty table
+- 2026-12-26 — agent decision Q6: a complete conversation id is 32 hexadecimal characters or test- followed by them - these are the only forms in the #118 data model
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions

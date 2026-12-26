@@ -48,6 +48,7 @@ they aren't his personal decisions.
 - Q: Does a complete conversation id ignore the other filters? → A: Yes. It looks through the last 30 days. The other filters stay set and are shown as not applied (Q3 A).
 - Q: Can the independent security review of the testers' access wait? → A: Yes, until #297, before v2 is first switched on (Q4 A).
 - Q: When does the page say "No conversations yet", and what does **Clear filters** do? → A: Only when the last 30 days hold no conversation at all. **Clear filters** removes every choice and shows the last 30 days, so it never leads to another empty table (agent decision Q5).
+- Q: What counts as a complete conversation id? → A: The two forms that the runtime creates: 32 hexadecimal characters, or `test-` followed by them (agent decision Q6).
 
 Visual decision: P133-C1 Q1 A. Search, filters and number in one row, then one full-width card; read heading, search, filters, number, privacy line, table, then **Show 50 more**. On narrow screens the filters wrap and the table scrolls inside its card.
 
@@ -152,7 +153,7 @@ An editor sees running conversations on the Overview and opens the list.
   Chosen filters apply together, except while a conversation id is searched (FR-007).
 - **FR-007**: The field "Search agent, tool or id" MUST offer matching agents and tools
   of the published revision and filter by the one picked. A complete conversation id
-  MUST find that conversation in the last 30 days and MUST ignore the other filters. They
+  (32 hexadecimal characters, or `test-` followed by them) MUST find that conversation in the last 30 days and MUST ignore the other filters. They
   MUST stay set, be shown as not applied, and apply again when the id is removed.
 - **FR-008**: The number of matching conversations MUST be shown for the same filters
   and period as the rows. When the result may be incomplete, the page MUST say so
