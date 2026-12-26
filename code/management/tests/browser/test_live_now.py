@@ -130,6 +130,19 @@ def test_five_conversations_show_counts_and_the_three_longest(live):
     expect(third).to_contain_text(re.compile(rf"{after // 60}:{after % 60:02}$"))
     assert live.asked() == asked
 
+    # A new time range changes the cards after this one and leaves its timer and rows alone.
+    page.get_by_role("group", name="Time range").get_by_role("button", name="7 days").click()
+    expect(page.get_by_role("main")).to_match_aria_snapshot("""
+        - group "Live now":
+          - list "Longest running"
+        - group "Conversations, last 7 days": /45/
+        - group "Resolved by agents": /85%/
+        - group "Service health"
+    """)
+    assert live.asked() == asked
+    page.clock.run_for(2100)
+    live.expect_asked(asked + 1)
+
     received = "".join(live.received)
     assert "Unknown agent" in received
     community = configuration_graph_document()["communities"][0]["communityId"]
