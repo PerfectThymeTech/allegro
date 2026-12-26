@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,15 @@ as a person's answer or approval.
 - 2026-12-26 — clarify passed after round 1: a fresh scan found nothing left to ask; check --through clarify passes
 - 2026-12-26 — plan written: one read-only endpoint, one pure state function, the tab and the dialog; plan evidence complete
 - 2026-12-26 — tasks written: 8 tasks in 5 phases, tests first in each
+- 2026-12-26 — analyze pass 1 at ad766fd: 8 findings - F1 HIGH (valid constraints that no input can satisfy show Reviewed) needs a person; F2-F7 MEDIUM and F8 LOW settled below
+- 2026-12-26 — agent decision Q10 (F2, MEDIUM): the state combines the draft with today's permission record - what publishing would block is said by the warning, not by the state
+- 2026-12-26 — agent decision Q11 (F3, MEDIUM): with a personal draft that already changes the agent, every row counts as published - the loaded draft can hide a published tool, so the warning would be missing
+- 2026-12-26 — agent decision Q12 (F4, MEDIUM): the warning says what is blocked: in the tab the tool's published actions for this agent, in the dialog a tool or connection that is off or was removed, for every agent - that is what publishing does
+- 2026-12-26 — agent decision Q13 (F5, MEDIUM): T004 adjusts the existing tests that expect an open form, and the focus after the last row moves to T005 - otherwise T004 can't be green
+- 2026-12-26 — agent decision Q14 (F6, MEDIUM): no output left by the reviews, or an invalid reviewed input schema, shows Not reviewed in the spec too - calls are refused
+- 2026-12-26 — agent decision Q15 (F7, MEDIUM): a destination that isn't set up on the server shows Not reviewed - publishing and calls are refused
+- 2026-12-26 — agent decision Q16 (F8, LOW): T004 tests that a change without the editor role is refused - SC-003 covers changes as well as reads
+- 2026-12-26 — spec changed by Q10-Q12, Q14 and Q15: clarify, plan and tasks reopened
+- 2026-12-26 — clarify scan after the spec change: no new question; plan and tasks rechecked against the changed spec
+- 2026-12-26 — analyze pass 2 on the revised design, also read by an independent critic: F1 still open, F9 and F10 MEDIUM new
+- 2026-12-26 — agent decision Q17 (F9, F10, MEDIUM): T003 also hands the destinations to the browser test host, and T006 names the tests that really change - otherwise both tasks end red

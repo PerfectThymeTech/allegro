@@ -22,7 +22,7 @@ One for each entry in the agent's `capabilityAssignments`, in that order.
 | `connection` | The configured connection's name, or its identifier when it is missing; empty without one |
 | `state` | See below |
 | `actions` | The actions the editor can choose today, plus permitted ones that are no longer reviewed. Each says whether it is permitted, blocked or no longer reviewed; the last kind can't be changed |
-| `published` | Whether the loaded revision has this assignment |
+| `published` | Whether the loaded revision has an assignment of this tool to this agent. Always true while a saved personal draft changes the agent, because the loaded draft can then lack it |
 
 The first that applies is the `state`:
 
@@ -30,12 +30,13 @@ The first that applies is the `state`:
 | --- | --- |
 | State unknown | The blocks couldn't be read. "Checking" while they load |
 | Blocked | The tool or its connection is in the blocks, or at least one permitted action is |
-| Not reviewed | The tool or its connection is missing or differs from the reviewed catalog; a permitted action isn't reviewed or isn't in the connection's own list; the constraints aren't a valid schema; or the reviews leave no output that a call may return |
+| Not reviewed | The tool or its connection is missing or differs from the reviewed catalog; a permitted action isn't reviewed or isn't in the connection's own list; the server doesn't know the destination that a call uses; the constraints or a reviewed input schema aren't valid; or the reviews leave no output that a call may return |
 | Off | The tool or its connection is turned off |
 | Reviewed | Otherwise |
 
-A disabled agent or community doesn't change the state. The state describes the draft
-as if it were published now.
+A disabled agent or community doesn't change the state. The state combines the draft
+with today's permission record. What publishing would block isn't part of it: the
+warning says that.
 
 ## Tab
 

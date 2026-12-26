@@ -53,6 +53,10 @@ account under his [standing instruction](https://github.com/PerfectThymeTech/all
 - Q: What does a row show for input constraints that aren't a valid schema? → A: Not reviewed, because every call is refused although saving and publishing accept them today. The field refuses new ones (agent decision Q6).
 - Q: What does a row show when the permission record can't be read? → A: Unknown for every tool, also one that is off, because Blocked would come first. The tab says why and offers Retry (agent decision Q7).
 - Q: Does a disabled agent or community change the state of its tools? → A: No. The header already says it, and the state describes the tool (agent decision Q8).
+- Q: Does a state say what publishing will do? → A: No. It combines the draft with today's permission record; the warning says what publishing blocks (agent decision Q10).
+- Q: When does a tool count as published while a saved personal draft already changes its agent? → A: Always, so the warning is never missing (agent decision Q11).
+- Q: What exactly does the warning say is blocked for good? → A: In the tab, the tool's published actions for this agent. In the dialog, a tool or connection that is off or was removed, for every agent (agent decision Q12).
+- Q: What does a row show when the reviews leave no output, a reviewed input schema is invalid, or the server doesn't know the destination? → A: Not reviewed, because calls are refused (agent decisions Q14 and Q15).
 
 Visual decision: As pictured: each row shows icon, name, "read only" and connection with its state at the right, and opens in place; the two controls are below the list (P165-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/406#issuecomment-8104149272)). Reading order: rows, each with its open content; Add a reviewed tool; the note; Manage tools and connections.
 
@@ -116,8 +120,9 @@ last action, enter invalid constraints and remove the tool.
 4. **Given** a tool is removed, **Then** its row disappears and the focus moves
    to the next row.
 5. **Given** an already published tool, **Then** one sentence says, where the
-   change is made, that publishing it turned off, removed or with other actions
-   or constraints blocks it for good.
+   change is made, that publishing other actions or constraints, or the removal,
+   blocks its published actions for this agent for good. The dialog says that
+   publishing a tool or connection that is off or was removed blocks it for good.
 
 ### User Story 4 - Manage tools and connections (Priority: P2)
 
@@ -152,8 +157,9 @@ dialog, with the keyboard only.
   "read only", connection if any, and state as text.
 - **FR-002 States**: Blocked: the permission record refuses the tool, its
   connection or at least one permitted action. Not reviewed: the tool, its
-  connection or a permitted action no longer matches the reviewed catalog, or the
-  input constraints aren't a valid schema. Off: the tool or its connection is
+  connection or a permitted action no longer matches the reviewed catalog, the
+  server doesn't know its destination, an input schema or the constraints aren't
+  valid, or the reviews leave no output that a call may return. Off: the tool or its connection is
   turned off. Otherwise Reviewed. The first that applies wins, in this order. The
   rules are those that decide a call, and a test compares both.
 - **FR-003 Unknown state**: When the permission record can't be read, say that
@@ -171,8 +177,10 @@ dialog, with the keyboard only.
   the next row.
 - **FR-008 Limit**: Disable adding when the agent reached the limit of 128 that
   publishing enforces, and say why.
-- **FR-009 Warning**: For published tools, say in one sentence that publishing
-  the change blocks the tool for good. Leave it out once #338 is merged.
+- **FR-009 Warning**: Say in one sentence what publishing blocks for good. In the
+  open row of a published tool: its published actions for this agent, after a
+  change or removal. In the dialog: a tool or connection that is off or was
+  removed. Leave both out once #338 is merged.
 - **FR-010 Manage dialog**: Offer everything that today's Tools section offers,
   and remove that section from the v2 Studio only. It opens from the Tools tab,
   the empty inspector and, on narrow windows, the **Tools** button.

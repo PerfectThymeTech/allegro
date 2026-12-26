@@ -66,7 +66,8 @@ Recovery: Leave v2 unselected or revert the change. No data needs restoring.
    `composition.py`, for v2 only.
 3. `state/agent_tools.py`: loads the blocks for the selected agent, again after a
    publication, and drops an answer for an earlier selection. It holds the open row,
-   the filter and the messages, and uses the editor's draft for changes.
+   the filter and the messages, and uses the editor's draft for changes. The
+   composition also hands the names of the known destinations to `EditorServices`.
 4. `pages/studio_inspector/tools.py`: the tab. `pages/studio_inspector/manage_tools.py`:
    the dialog, which shows today's `tools()` from `pages/tools.py` unchanged.
 5. `state/editor_draft.py`: one method that adds a reviewed tool to an agent, one that
