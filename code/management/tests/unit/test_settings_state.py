@@ -229,6 +229,8 @@ def mock_settings_load(monkeypatch, stored):
         return httpx.Response(200, json=status)
 
     monkeypatch.setattr(SettingsState, "_get", get)
+    monkeypatch.setattr(SettingsState, "_services", lambda _state: None)
+    monkeypatch.setattr("management_app.state.settings.personal_drafts", lambda _services: False)
     return status
 
 
