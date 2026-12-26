@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 1
-updated: 2026-12-25
+review_rounds: 2
+updated: 2026-12-26
 ---
 
 # Gate ledger: 136-agent-studio-canvas
@@ -74,3 +74,5 @@ on the human's behalf.
 - 2026-12-26 — converged after 1 pass(es); tests green
 - 2026-12-25 — review round 1: 3 applied, 2 rejected, 3 escalated
 - 2026-12-25 — review round 1 evidence: 128 focused management unit and Chromium browser tests passed on the matching review patch, including Studio and two legacy editor regressions; management mypy and Ruff passed. The Principle XI chronology and approved plan/task reconciliation remain open for a maintainer.
+- 2026-12-26 — review round 2: 1 applied, 3 rejected, 0 escalated
+- 2026-12-26 — review round 2 evidence: 39 graph unit tests passed on the matching patch in the disposable management workspace; mypy passed for 94 management source files. Studio shows Invalid and Disabled together without changing legacy flags or publishing validation. The maintainer declined redelivery and plan and T001 edits; the original Principle XI chronology is unchanged and the decision does not make the approval retroactive.

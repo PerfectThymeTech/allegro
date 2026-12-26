@@ -196,6 +196,27 @@ def test_cards_keep_every_state_and_dim_what_no_caller_reaches(graph_v2):
     assert (peer["states"], peer["dim"], peer["entry"]) == ([], True, False)
 
 
+@pytest.mark.parametrize("entry_id", ["missing", "agent-beta", "agent-alpha"])
+def test_disabled_cards_show_invalid_entries_without_changing_legacy_flags(
+    configuration_graph, entry_id
+):
+    from management_app.services.graph_view import cards, invalid, project
+
+    graph = configuration_graph
+    graph["communities"][0].update(enabled=False, entryAgentId=entry_id)
+    graph["agents"][3]["enabled"] = False
+    alpha = next(
+        row for row in project(graph)["communities"] if row["communityId"] == "community-alpha"
+    )
+
+    assert invalid(graph) == []
+    assert not alpha["invalid"] and not alpha["unreachable"]
+    assert cards(graph)["communities"]["community-alpha"] == {
+        "states": ["invalid", "disabled"],
+        "dim": True,
+    }
+
+
 def test_paths_name_five_kinds_and_only_they_lead_to_goodbye(graph_v2):
     from management_app.services.graph_view import paths, project
 

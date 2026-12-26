@@ -474,7 +474,9 @@ repeats:
 | Always, connection | Dashed line "always"; thick line "connection" |
 | Routing, handover, to Goodbye | Thin line; dash-dot line; dotted line |
 
-The Routing badge counts enabled, routable communities with a usable entry agent.
+The Routing badge counts enabled, routable communities with a usable entry agent. A disabled
+community with an unusable entry agent shows both **Invalid** and **Disabled** in the canvas;
+this does not change publishing validation.
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
 below that it is a drawer that opens for a selection or with **Add and tools**. The drawer takes

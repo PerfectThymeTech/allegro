@@ -89,20 +89,24 @@ def unreachable(graph: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _has_usable_entry(community: Mapping[str, Any], agents: Mapping[str, Document]) -> bool:
+    entry = agents.get(community["entryAgentId"])
+    return (
+        entry is not None
+        and entry["role"] == "ordinary"
+        and entry["communityId"] == community["communityId"]
+        and entry["enabled"] is True
+    )
+
+
 def invalid(graph: Mapping[str, Any]) -> list[str]:
     """Enabled custom communities whose entry agent is missing, foreign or disabled."""
     agents = _agents(graph)
-    result = []
-    for community in graph["communities"]:
-        entry = agents.get(community["entryAgentId"])
-        if community["enabled"] is True and (
-            entry is None
-            or entry["role"] != "ordinary"
-            or entry["communityId"] != community["communityId"]
-            or entry["enabled"] is not True
-        ):
-            result.append(community["communityId"])
-    return result
+    return [
+        community["communityId"]
+        for community in graph["communities"]
+        if community["enabled"] is True and not _has_usable_entry(community, agents)
+    ]
 
 
 def project(graph: Mapping[str, Any]) -> Document:
@@ -203,7 +207,7 @@ def cards(graph: Mapping[str, Any]) -> dict[str, dict[str, Document]]:
             for state, applies in (
                 ("default", community["fixed"]),
                 ("unreachable", community.get("unreachable")),
-                ("invalid", community.get("invalid")),
+                ("invalid", not community["fixed"] and not _has_usable_entry(community, agents)),
                 ("disabled", not community["enabled"]),
             )
             if applies
