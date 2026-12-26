@@ -763,11 +763,17 @@ class DraftAccess:
             functools.partial(self.identity.sessions.revoke_actor_in, self.authority)
         )
 
-    def require(self, request: Request, *, expected: DraftScope | None = None) -> DraftScope:
+    def require(
+        self,
+        request: Request,
+        *,
+        expected: DraftScope | None = None,
+        parameters: frozenset[str] = frozenset(),
+    ) -> DraftScope:
         mutation = request.method == "PUT"
         if (
             request.method not in {"GET", "PUT"}
-            or request.query_params
+            or request.query_params.keys() - parameters
             or request.scope.get("scheme") != "https"
             or request.headers.getlist("origin") != [self.identity.policy.origin]
             or request.headers.getlist("authorization")

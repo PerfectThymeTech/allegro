@@ -204,6 +204,8 @@ async def ordinary_publication_cycle(settings, registry, store, sink):
             client.cookies.set(identity.cookie_name, ticket.cookie)
             client.headers.update({"Origin": origin, "X-CSRF-Token": ticket.csrf})
             assert (await client.get("/draft/v1")).status_code == 404
+            assert (await client.get("/draft/v1/drafts")).status_code == 404
+            assert (await client.get("/draft/v1/drafts/" + "0" * 32)).status_code == 404
             assert (await client.put("/draft/v1", json={})).status_code == 403
             current = await client.get(path)
             assert current.status_code == 200

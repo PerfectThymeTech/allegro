@@ -94,3 +94,7 @@ on the human's behalf.
 - 2026-12-26 — implement session: T001–T001 (Phase 1: Foundation — who and which draft)
 - 2026-12-26 — T001 evidence: the four new tests in tests/integration/test_draft_review.py failed before the change and pass after it; ci.py quick (1541 passed) and ci.py check pass, including the audit privacy tests. The author's sign-in name is Principal.display_name (the name claim), as in the contract's example and in evaluation items; the account name is never stored or shown.
 - 2026-12-26 — paused after T001: Phase 1 done; the next session starts Phase 2 with T002
+- 2026-12-26 — resumed: T002 (automatic continuation, https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8088438246)
+- 2026-12-26 — scope compared on resume: issue #154, approved design 7675677 (spec, plan, tasks and supporting files unchanged except the T001 tick), the T001 diff and origin/main 38435e8 (not moved). Impacts unchanged (high-risk); T002 and T003 are as approved
+- 2026-12-26 — implement session: T002–T003 (Phase 2: US1 — review my draft)
+- 2026-12-26 — T002: contract tests first failed with 404 (no endpoint), now 15 pass with #129's draft, recovery and privacy tests and both composition tests; ci.py check passes. A full direct pytest run passed 3332 and failed 11; the 11 files' tests pass once .web/postcss.config.js exists, which this checkout lacks. Reading an expired draft writes nothing; a session of another tenant can't be issued.

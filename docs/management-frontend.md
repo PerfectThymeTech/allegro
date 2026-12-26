@@ -179,6 +179,23 @@ platform rules before **Publish draft**. Check the announced revision and
 audit status. Cancel or press Escape to leave without applying choices; focus
 returns to the trigger or the result when the controls disappear.
 
+### Draft review
+
+The same disposable host serves two read-only endpoints for the Releases page. No
+deployed composition mounts them. The
+[contract](../specs/154-release-draft-review/contracts/draft-review.md) has the full answers.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /draft/v1/drafts` | One row for each open draft of the host: your own first, then other editors', newest first |
+| `GET /draft/v1/drafts/{id}` | One draft: its changed items compared with live now, whether live moved on, overlaps, and its history 20 entries at a time (`?history=20` skips the first 20) |
+
+Each changed item is one change, even if several of its fields differ; a line
+names each field. A draft that isn't open answers only `published`, `discarded`
+or `gone`. Reading never writes, so an expired draft is left for its author's next
+request or for storage expiry to remove. Neither answer contains a version:
+only `GET /draft/v1` gives an author what they need to change their own draft.
+
 ## Components
 
 Import display factories from `management_app.components`. The page owns the data, permissions,

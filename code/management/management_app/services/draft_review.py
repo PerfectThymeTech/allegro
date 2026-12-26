@@ -1,0 +1,104 @@
+"""What an editor sees of a draft: its row, its changes against live now, and its history.
+
+Any editor of the host may read any draft, so nothing returned here lets a reader act on one: no
+version, account ID or owner value. The caller must not log the result.
+"""
+
+import asyncio
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Final
+
+from management_app.adapters.configuration_repository import Document
+from management_app.adapters.draft_reader import DraftReader, OpenDraft, saved_at
+from management_app.adapters.draft_repository import StoredDraft, owner_key
+from management_app.security import DraftAccess, DraftScope
+from management_app.services.revision_changes import compare_items
+
+HISTORY_SIZE: Final = 20
+ACTIONS: Final = {
+    "draft.save": "Saved",
+    "draft.discard": "Discarded",
+    "draft.update": "Updated",
+    "draft.publish": "Published",
+}
+
+
+def _time(value: datetime) -> str:
+    return value.isoformat().replace("+00:00", "Z")
+
+
+def _row(scope: DraftScope, stored: StoredDraft) -> Document:
+    return {
+        "id": stored.draftId,
+        "mine": stored.owner == owner_key(scope),
+        "author": stored.author,
+        "items": len(stored.stamps),
+        "savedAt": _time(saved_at(stored)),
+    }
+
+
+def _join(key: str, changes: list[Document]) -> Document:
+    """One change per item: a line that names each changed field precedes that field's lines."""
+    first = changes[0]
+    title, lines = first["title"], first["lines"]
+    if first["summary"] == "Changed" and first["kind"] != "Channel":
+        # Titles of changed fields read "object · field", and field names contain no separator.
+        title, lines = first["title"].rpartition(" · ")[0], []
+        for change in changes:
+            field = change["title"].rpartition(" · ")[2]
+            lines.append({"kind": "gap", "old": None, "new": None, "text": field})
+            lines += change["lines"]
+    return {
+        "key": key,
+        "kind": first["kind"],
+        "title": title,
+        "summary": first["summary"],
+        "added": sum(change["added"] for change in changes),
+        "removed": sum(change["removed"] for change in changes),
+        "lines": lines,
+    }
+
+
+def _changes(draft: OpenDraft) -> list[Document]:
+    """Only the items that the draft changed; one that now reads the same as live has no row."""
+    return [
+        _join(key, changes)
+        for key, changes in compare_items(draft.live[0], draft.graph)
+        if key in draft.stored.stamps
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class DraftReview:
+    access: DraftAccess
+    reader: DraftReader
+
+    def list(self, scope: DraftScope) -> Document:
+        return {"drafts": [_row(scope, stored) for stored in self.reader.drafts(scope)]}
+
+    async def read(self, scope: DraftScope, draft_id: str, *, skip: int) -> Document:
+        draft = await self.reader.read(scope, draft_id)
+        changes = await asyncio.to_thread(_changes, draft) if draft is not None else []
+        self.access.recheck(scope)
+        if draft is None or self.reader.expired(draft.stored):
+            return {"state": self.reader.outcome(scope, draft_id)}
+        try:
+            overlaps = self.reader.overlaps(draft.stored)
+        except Exception:
+            overlaps = None
+        history = self.reader.history(scope, draft_id)
+        return {
+            "state": "open",
+            "draft": _row(scope, draft.stored),
+            "base": draft.base["revisionNumber"],
+            "live": draft.live[0]["revisionNumber"],
+            "outdated": draft.stored.base_etag != draft.live[1],
+            "changes": [row | {"overlap": row["key"] in (overlaps or [])} for row in changes],
+            "overlapUnavailable": overlaps is None,
+            "history": [
+                {"action": ACTIONS[receipt.action], "at": _time(receipt.timestamp)}
+                for receipt in history[skip : skip + HISTORY_SIZE]
+            ],
+            "more": len(history) > skip + HISTORY_SIZE,
+        }
