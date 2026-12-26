@@ -27,6 +27,15 @@ run "serverless_identity_only_and_private" {
   }
 }
 
+run "account_supports_the_strong_reads_applications_request" {
+  command = plan
+
+  assert {
+    condition     = azurerm_cosmosdb_account.this.consistency_policy[0].consistency_level == "Strong"
+    error_message = "The applications request Strong reads, and a request cannot raise the account's level: the account must be Strong."
+  }
+}
+
 run "containers_and_partition_keys_match_the_repositories" {
   command = plan
 
