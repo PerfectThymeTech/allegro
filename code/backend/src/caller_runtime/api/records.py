@@ -86,7 +86,7 @@ def create_router(
             elif route == "record_live":
                 result = await live(store, utc_now)
             elif query.bucket is not None:
-                result = await aggregates(store, query, utc_now)
+                result = await aggregates(store, query, utc_now, latency=latency)
             else:
                 result = await page(store, query, utc_now, latency=latency)
             response = JSONResponse(result.data, headers=HEADERS)
