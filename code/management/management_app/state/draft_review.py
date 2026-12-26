@@ -10,6 +10,7 @@ from typing import Any
 import reflex as rx
 
 from management_app.services.draft_review import HISTORY_MAX, HISTORY_SIZE
+from management_app.services.issue_wording import after_discard, sentences
 from management_app.state.configuration_editor import ConfigurationEditorState
 from management_app.state.drafts import DraftState
 from management_app.state.editor_draft import DRAFT_UNAVAILABLE, Document, EditorServices
@@ -28,10 +29,6 @@ ENDED = {
 }
 
 
-def _issue_reasons(issues: list[Document]) -> str:
-    return "; ".join(f"{issue['path']}: {issue['rule_id']}" for issue in issues)
-
-
 def _refusal(issues: list[Document]) -> str:
     if any(issue["code"] == "revision_matches_live" for issue in issues):
         return "Nothing to load. This revision has the same content as live."
@@ -39,7 +36,7 @@ def _refusal(issues: list[Document]) -> str:
         return "This revision couldn't be read. Nothing was loaded."
     return (
         "This revision doesn't pass today's validation. Nothing was loaded. "
-        f"{_issue_reasons(issues)}"
+        f"{' '.join(sentences(issues))}"
     )
 
 
@@ -75,6 +72,8 @@ class DraftReviewState(rx.State):
     _changes: list[Document] = []
     # What discarding needs, read before the changes: a later edit makes it stale.
     _view: Document = {}
+    # The saved draft and its changes: they name the items of a refused discard.
+    _saved: Document = {}
     # The load command and displayed revision number awaiting confirmation.
     _pending: tuple[Document, int] | None = None
 
@@ -122,7 +121,7 @@ class DraftReviewState(rx.State):
             releases.revision = releases._listed(releases.selected) or releases.revision
 
     def _clear(self) -> None:
-        self.draft, self._view, self._changes = {}, {}, []
+        self.draft, self._view, self._saved, self._changes = {}, {}, {}, []
         self.changes, self.lines, self.history = [], [], []
         self.selected_change = self.live = self.moved = self.overlap = self.ended = ""
         self.more, self.history_error = False, ""
@@ -146,6 +145,7 @@ class DraftReviewState(rx.State):
             self._show(body)
             if self.own:
                 self._view = {key: view[key] for key in ("version", "operation", "liveEtag")}
+                self._saved = {"graph": view.get("graph"), "changes": view["changes"]}
             self.select_change(change)
         except Exception:
             if self.selected == draft_id:
@@ -253,6 +253,11 @@ class DraftReviewState(rx.State):
         settings = await self.get_state(SettingsState)
         return studio.dirty or studio.busy or settings.dirty or settings.busy
 
+    def _without(self, target: str) -> Document | None:
+        """The draft as a refused discard would have left it; unknown for the whole draft."""
+        change = next((row for row in self._saved["changes"] if row.get("key") == target), None)
+        return after_discard(self._saved["graph"], change) if change else None
+
     @rx.event
     async def discard(self, target: str) -> AsyncIterator[Any]:
         """Discard one change or, with `all`, the whole draft, after the page's confirmation."""
@@ -283,7 +288,9 @@ class DraftReviewState(rx.State):
                 status = "The draft or live changed. Nothing was discarded. Check the changes."
             elif response.status_code == 422:
                 status = "Nothing was discarded, because the draft wouldn't pass validation."
-                reasons = _issue_reasons(response.json().get("errors", []))
+                reasons = " ".join(
+                    sentences(response.json().get("errors", []), self._without(target))
+                )
                 if reasons:
                     status += f" {reasons}"
             elif response.status_code == 503:

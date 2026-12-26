@@ -280,7 +280,7 @@ def test_failed_drafts_offer_a_retry_that_keeps_the_open_draft(review):
 
 def test_discard_sends_the_version_that_was_on_screen(review):
     review.open("agents:one", "agents:two")
-    review.answers["/draft/v1"] = VIEW | {"version": "w" * 32}
+    review.answers["/draft/v1"] = VIEW | {"version": "w" * 32, "changes": [{}]}
     review.answers[DETAIL] = opened("agents:two")
     review.discard("agents:one")
     assert review.commands == [
@@ -299,27 +299,48 @@ def test_a_stale_discard_changes_nothing_and_shows_the_current_draft(review):
     assert len(review.state.changes) == 2
 
 
-def test_a_discard_refused_by_validation_shows_the_reasons_and_keeps_the_draft(review):
-    review.open("agents:one", "agents:two")
-    review.put = (
-        422,
-        {
-            "errors": [
-                {"path": "agents[0].communityId", "rule_id": "agent_community"},
-                {"path": "communities[0].routingAgentId", "rule_id": "community_routing"},
-            ]
-        },
-    )
+@pytest.mark.parametrize(
+    ("target", "before", "index", "name"),
+    [
+        # Discarding an added agent moves the later ones up; a removed one returns at the end.
+        ("agent-welcome", None, 3, "agent-beta"),
+        ("agent-gone", {"agentId": "agent-gone", "name": "Billing"}, 5, "Billing"),
+        ("agent-alpha", {"agentId": "agent-alpha", "name": "Old name"}, 3, "Old name"),
+    ],
+)
+def test_a_discard_refused_by_validation_names_the_item_and_keeps_the_draft(
+    review, configuration_graph, target, before, index, name
+):
+    key = f"Agent:agents:{target}"
+    saved = {"graph": configuration_graph, "changes": [{"key": key, "before": before}]}
+    review.answers["/draft/v1"] = VIEW | saved
+    review.open(key, "agents:two")
+    errors = [
+        {"path": f"agents[{index}].communityId", "rule_id": "community_membership"},
+        {"path": "communities[0].routingAgentId", "rule_id": "community_routing"},
+    ]
+    review.put = (422, {"errors": errors})
 
-    review.discard("agents:one")
+    review.discard(key)
 
     assert review.state.status == (
         "Nothing was discarded, because the draft wouldn't pass validation. "
-        "agents[0].communityId: agent_community; communities[0].routingAgentId: community_routing"
+        f'Agent "{name}" isn\'t in a community. Choose one for it. '
+        'Community "alpha": the routing agent doesn\'t pass the checks. Correct it.'
     )
     assert review.state.selected == MINE["id"] and review.state.live == "R3"
-    assert [row["key"] for row in review.state.changes] == ["agents:one", "agents:two"]
+    assert [row["key"] for row in review.state.changes] == [key, "agents:two"]
     assert review.releases.revisions == [LIVE, EARLIER]
+
+
+def test_a_refused_discard_of_the_whole_draft_names_no_item_it_cannot_know(review):
+    review.open("agents:one")
+    errors = [{"path": "agents[1].prompt", "rule_id": "enabled_prompt"}]
+    review.put = (422, {"errors": errors})
+    review.discard("all")
+    assert review.state.status.endswith(
+        "An agent is on but has no prompt. Write one in Agent Studio."
+    )
 
 
 @pytest.mark.parametrize("target", ["all", "agents:one"])
@@ -455,7 +476,7 @@ REFUSED = {"path": "conversationSettings.voice", "code": "x", "rule_id": "conver
     ("answer", "text"),
     [
         ((409, {}), "Nothing was loaded"),
-        ((422, {"errors": [REFUSED]}), "conversationSettings.voice: conversation_voice"),
+        ((422, {"errors": [REFUSED]}), 'The setting "Voice" isn\'t available'),
         ((422, {"errors": [REFUSED | {"code": "revision_matches_live"}]}), "same content as live"),
         ((422, {}), "couldn't be read"),
         ((503, {}), "Temporarily unavailable"),

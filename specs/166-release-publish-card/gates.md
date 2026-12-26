@@ -85,3 +85,4 @@ decided by Copilot under the standing instruction. It follows
 - 2026-12-26 — scope compared before T001: issue 166 unchanged, spec, plan and tasks unchanged since b2bde48, no code yet, main has nothing new; impacts unchanged (high-risk)
 - 2026-12-26 — CI run 52008882930 failed on a full commit SHA in questions.md, which the offline secret scan reads as a secret; links use the short SHA now
 - 2026-12-26 — implement session: T001 to T006 as far as the time budget allows, as asked in the approval comment, which goes beyond one phase per session
+- 2026-12-26 — T001 done: every validator and detection rule, read from the code, has its own sentence; quickstart unit tests 364 passed and ci.py check passed with 1935 passed and 9 skipped. The wording module was drafted before its unit test, so only the changed state tests were seen failing against the old state code
