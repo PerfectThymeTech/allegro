@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
+| TEST | Datasets `/datasets` | None; editors and testers | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
@@ -123,6 +124,14 @@ Both need editor access. See the [contract](../specs/138-releases-history/contra
 The first line of a release note is the row's title. Only `changes` returns the whole note, as
 `revision.note`.
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
+
+Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
+endpoint. `state/datasets.py` holds the rows and the selection, saves changes and opens versions, and
+`pages/datasets.py` shows them.
+The address names the selected dataset. Because `returnTo` carries no query, the browser tab keeps
+a linked dataset's ID, and nothing else, until sign-in is done. The navigation shows the number of
+datasets that the app read last, and no number before the first read. Without the evaluation
+setting, the page says that datasets aren't set up.
 
 Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
 also needs editor access and exists only in v2. The clips are the files

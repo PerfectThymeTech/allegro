@@ -24,6 +24,9 @@ from caller_runtime.domain.conversation import (
     utc,
 )
 
+# Model steps of one work item, handovers and tool calls included.
+MAX_WORK_STEPS = 8
+
 
 @dataclass(frozen=True, slots=True)
 class WorkReceipt:
@@ -65,7 +68,7 @@ class WorkItem:
 
     def step(self, now: datetime) -> None:
         self.receipt.work.require(now)
-        if self.steps >= 8:
+        if self.steps >= MAX_WORK_STEPS:
             raise PermissionError("work_step_limit")
         self.steps += 1
 

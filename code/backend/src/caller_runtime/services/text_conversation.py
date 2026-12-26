@@ -36,6 +36,7 @@ from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import ConversationExecutor
 from caller_runtime.services.record_writer import Observer
+from caller_runtime.services.turn_timing import TurnTiming
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 T = TypeVar("T")
@@ -69,11 +70,23 @@ class TurnRecording:
     observer: Observer | None = None
     disconnected: bool = False
     saving_goodbye: bool = False
+    # When the request arrived, on the event loop's clock, and whether it asked for timing.
+    received: float | None = None
+    turn_timing: bool = False
+    timing: TurnTiming | None = None
 
     def disconnect(self) -> None:
         self.disconnected = True
+        if self.timing:
+            # A reply that completes later no longer reaches anyone.
+            self.timing.finish()
         if self.observer:
             self.observer.disconnected(saving_goodbye=self.saving_goodbye)
+
+    def time(self, timing: TurnTiming) -> None:
+        self.timing = timing
+        if self.disconnected:
+            timing.finish()
 
     def attach(self, observer: Observer | None) -> None:
         self.observer = observer
@@ -176,6 +189,11 @@ class TextConversationService:
                 stored = loaded
         identifier = conversation_id or new_conversation_id()
         controller = await self._runtime.start(permit, emit=emit, text_id=identifier)
+        controller.timing.asked = recording.turn_timing
+        controller.timing.text_received(
+            started if recording.received is None else recording.received
+        )
+        recording.time(controller.timing)
         failure: str | None = None
         try:
             policy = controller.policy
