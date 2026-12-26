@@ -1,14 +1,18 @@
 """The Judges page state: who may read and change judges, and what survives a refusal."""
 
 import asyncio
+import re
 from copy import deepcopy
+from types import SimpleNamespace
 
+import httpx
 import pytest
 import reflex as rx
 from reflex.istate.data import ReflexURL, RouterData, SessionData
 
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.page_registry import V2
+from management_app.services import evaluation
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.state import judges
 from management_app.state.judges import JudgesState, judges_badge
@@ -38,10 +42,21 @@ class Library:
             EvaluationStore(self.control, self.audit), validator.detector
         )
         self.app.evaluation = self.service
+        self.status = {"status": {"text": {"deployment": "made-up-deployment"}}}
+        self.app.editor_services = SimpleNamespace(request=self.answer_status)
         monkeypatch.setattr(judges, "_app_state", lambda: self.app)
         monkeypatch.setattr(judges, "_last_read", None)
         for item_id, content in contents.items():
             self.store(item_id, content)
+
+    async def answer_status(self, _sid, _token, method, *, path) -> httpx.Response:
+        assert (method, path) == ("GET", "/v1/status")
+        return httpx.Response(200, json=self.status)
+
+    def judges(self) -> list[dict]:
+        """The stored judges that aren't archived, in the order in which they were added."""
+        items = [row for row in self.control.documents.values() if row.get("archived") is False]
+        return [self.control.documents[f"{row['id']}-v1"]["content"] for row in items]
 
     def store(self, item_id, content, version=0) -> None:
         asyncio.run(self.service.save(SOMEONE, "judge", item_id, deepcopy(content), version))
@@ -61,6 +76,12 @@ class Library:
             url=ReflexURL(f"https://console.example.invalid/judges{query}"),
         )
         self.events = run(state.load())
+
+    def follow(self, state, handler) -> None:
+        """Run a handler and open the address it asks for, as the browser does."""
+        for event in run(handler):
+            wanted = re.search(r"judges\?judge=([\w-]+)", str(event))
+            self.visit(state, wanted[1] if wanted else "")
 
     def version(self, item_id) -> int:
         return self.control.documents[item_id]["latestVersion"]
@@ -294,3 +315,145 @@ def test_the_server_refuses_a_gate_that_is_not_allowed(library, item_id, change)
     page.draft.update(change)
     run(page.save())
     assert library.version(item_id) == 1 and page.refusal and page.dirty and not page.message
+
+
+NO_MODEL: dict = {"status": None}
+STARTERS = ["Task success", "Correct handover", "Tool use", "Grounded answer", "Privacy and policy"]
+
+
+@pytest.fixture
+def empty(monkeypatch, validator):
+    return Library(monkeypatch, validator, {})
+
+
+def add(library, page, kind="model", name="Made-up politeness") -> None:
+    page.ask_new()
+    page.pick_type(kind)
+    page.name_new(name, 1, page.reset_id)
+    library.follow(page, page.create())
+
+
+def test_a_new_judge_is_advisory_and_selected(library):
+    page = library.page(EDITOR)
+    add(library, page)
+    assert page.question == "" and len(library.judges()) == 4
+    stored = library.judges()[-1]
+    assert (stored["name"], stored["model"]) == ("Made-up politeness", "made-up-deployment")
+    assert (stored["gate"], stored["gateThreshold"], stored["unsureToPeople"]) == (False, 95, True)
+    assert page.saved == stored and page.version == 1 and not page.dirty
+    assert judges_badge(None).text == "4"
+    add(library, page, "correct_handover", "Made-up handover")
+    assert library.judges()[-1]["maxHandovers"] == 2 and not library.judges()[-1]["gate"]
+
+
+@pytest.mark.parametrize("stored", [False, True])
+def test_a_retry_after_an_unclear_answer_adds_no_second_judge(library, stored, monkeypatch):
+    page = library.page(EDITOR)
+    commit = library.service._store.commit
+
+    async def lost_answer(*arguments):
+        if stored:
+            await commit(*arguments)
+        raise TimeoutError
+
+    monkeypatch.setattr(library.service._store, "commit", lost_answer)
+    add(library, page)
+    assert page.question == "new" and page.trouble and page.new_name == "Made-up politeness"
+    monkeypatch.setattr(library.service._store, "commit", commit)
+    library.follow(page, page.create())
+    assert len(library.judges()) == 4 and page.saved["name"] == "Made-up politeness"
+    assert page.question == ""
+
+
+def test_without_a_model_name_only_a_rule_can_be_added(empty):
+    empty.status = NO_MODEL
+    page = empty.page(EDITOR)
+    empty.follow(page, page.add_starters())
+    assert empty.judges() == [] and "model" in page.trouble
+    add(empty, page)
+    assert empty.judges() == [] and "model" in page.trouble and page.question == "new"
+    page.pick_type("tool_use")
+    empty.follow(page, page.create())
+    assert [judge["name"] for judge in empty.judges()] == ["Made-up politeness"]
+
+
+def test_the_starter_set_adds_five_advisory_judges(empty):
+    page = empty.page(EDITOR)
+    empty.follow(page, page.add_starters())
+    assert [judge["name"] for judge in empty.judges()] == STARTERS
+    assert not any(judge["gate"] for judge in empty.judges())
+    assert len(page.rows) == 5 and page.selected and page.missing == []
+    empty.follow(page, page.add_starters())
+    assert len(empty.judges()) == 5
+
+
+def test_a_starter_set_that_stops_halfway_continues_with_the_missing_ones(empty, monkeypatch):
+    page = empty.page(EDITOR)
+    commit, answers = empty.service._store.commit, []
+
+    async def stops_after_two(*arguments):
+        answers.append(1)
+        if len(answers) == 3:
+            raise TimeoutError
+        return await commit(*arguments)
+
+    monkeypatch.setattr(empty.service._store, "commit", stops_after_two)
+    empty.follow(page, page.add_starters())
+    assert [judge["name"] for judge in empty.judges()] == STARTERS[:2] and len(page.rows) == 2
+    assert page.missing_names == ", ".join(STARTERS[2:]) and page.trouble
+    empty.follow(page, page.add_starters())
+    assert [judge["name"] for judge in empty.judges()] == STARTERS and page.missing == []
+
+
+def test_the_starter_set_is_not_added_to_judges_that_someone_else_added(empty):
+    page = empty.page(EDITOR)
+    empty.store(TOOL_USE_ID, TOOL_USE_JUDGE)
+    empty.follow(page, page.add_starters())
+    assert len(empty.judges()) == 1 and len(page.rows) == 1
+
+
+def test_new_judge_asks_first_when_there_is_unsaved_text(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    page.ask_new()
+    assert page.question == "discard_new" and page.draft["rubric"] == TEXT
+    page.keep()
+    assert page.question == "" and page.draft["rubric"] == TEXT
+    page.ask_new()
+    run(page.discard())
+    assert page.question == "new" and not page.dirty
+
+
+def test_an_archived_judge_leaves_the_list_and_the_count(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    page.ask_archive()
+    assert page.question == "archive" and library.version(JUDGE_ID) == 1
+    library.follow(page, page.archive())
+    assert JUDGE_ID not in [row["id"] for row in page.rows] and judges_badge(None).text == "2"
+    assert page.selected == HANDOVER_ID and page.message == "Task success is archived."
+
+
+def test_a_judge_that_changed_meanwhile_is_not_archived(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    library.store(JUDGE_ID, JUDGE | {"gate": False, "channels": "text"}, 1)
+    page.ask_archive()
+    library.follow(page, page.archive())
+    assert library.control.documents[JUDGE_ID]["archived"] is False
+    assert page.outdated and "changed" in page.refusal
+
+
+def test_a_tester_cannot_add_or_archive_by_calling_the_server(library):
+    page = library.page(TESTER, link=JUDGE_ID)
+    add(library, page, "tool_use")
+    assert "Only editors" in page.trouble
+    library.follow(page, page.archive())
+    library.follow(page, page.add_starters())
+    assert len(library.judges()) == 3
+    assert "Only editors" in page.refusal and "Only editors" in page.trouble
+
+
+def test_the_limit_of_50_judges_is_named(library, monkeypatch):
+    monkeypatch.setitem(evaluation.ITEM_LIMITS, "judge", 3)
+    page = library.page(EDITOR)
+    add(library, page, "tool_use")
+    assert len(library.judges()) == 3 and "Archive one first" in page.trouble

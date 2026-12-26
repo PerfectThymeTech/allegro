@@ -7,7 +7,7 @@ from reflex_base.constants.compiler import MemoizationDisposition, MemoizationMo
 from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.configuration_graph import ConfigurationLeaveGuard
-from management_app.components.control_fields import field, textarea
+from management_app.components.control_fields import field, text_input, textarea
 from management_app.components.control_selection import Choice, segmented, slider, stepper, switch
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
@@ -20,10 +20,12 @@ from management_app.components.display import (
     selectable_row,
 )
 from management_app.components.frame import SessionProbe, page_content
+from management_app.components.icons import icon
 from management_app.components.states import empty_state, inline_notice
 from management_app.state.judges import (
     APPLIES_TO,
     CHANNELS,
+    NEW_TYPES,
     READS,
     SCALES,
     UNCHECKED,
@@ -34,6 +36,7 @@ from management_app.theme import var
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
 GROUP = {"display": "grid", "justify_items": "start", "gap": var("sp-8"), "min_width": "0"}
 SCORE_NOTE = "On the 1 to 5 scale, a score of 4 or more counts as passed."
+ARCHIVE_NOTE = "This can't be undone. Simulated callers may still use this judge."
 
 LEAVE_CODE = """
 function AllegroJudgesLeave({dirty, onLeave}) {
@@ -333,9 +336,10 @@ def _editing() -> rx.Component:
                     rx.cond(
                         draft["scale"].to(str) == "one_to_five", rx.el.p(SCORE_NOTE, style=MUTED)
                     ),
+                    _sources(),
                 ),
+                facts(("Reads", cast(Any, JudgesState.texts)["reads"].to(str))),
             ),
-            _sources(),
             _choice("Applies to", "appliesTo", APPLIES_TO),
             _choice("Channels", "channels", CHANNELS),
             _threshold(),
@@ -362,30 +366,190 @@ def _editing() -> rx.Component:
     )
 
 
-def _question() -> rx.Component:
+def _ask(
+    title: str | rx.Var[str],
+    detail: str | rx.Var[str],
+    stay: str,
+    go: str,
+    *,
+    on_go: Any,
+    is_open: rx.Var[bool],
+) -> rx.Component:
     return cast(
         rx.Component,
         rx.alert_dialog.root(
             rx.alert_dialog.content(
-                rx.alert_dialog.title("Discard your unsaved changes?"),
-                rx.alert_dialog.description("What you typed for this judge isn't stored yet."),
+                rx.alert_dialog.title(title),
+                rx.alert_dialog.description(detail),
                 rx.flex(
-                    rx.alert_dialog.cancel(rx.button("Keep editing", variant="soft")),
-                    rx.alert_dialog.action(
-                        rx.button(
-                            "Discard changes",
-                            color_scheme="red",
-                            on_click=cast(Any, JudgesState.discard),
-                        )
-                    ),
+                    rx.alert_dialog.cancel(rx.button(stay, variant="soft")),
+                    rx.alert_dialog.action(rx.button(go, color_scheme="red", on_click=on_go)),
                     justify="end",
                     wrap="wrap",
                     gap=var("sp-10"),
                     margin_top=var("sp-20"),
                 ),
             ),
-            open=JudgesState.question != "",
+            open=is_open,
             on_open_change=cast(Any, JudgesState.keep),
+        ),
+    )
+
+
+def _questions() -> rx.Component:
+    question = cast(rx.Var[str], JudgesState.question)
+    name = cast(Any, JudgesState.saved)["name"].to(str)
+    return cast(
+        rx.Component,
+        rx.fragment(
+            _ask(
+                "Discard your unsaved changes?",
+                "What you typed for this judge isn't stored yet.",
+                "Keep editing",
+                "Discard changes",
+                on_go=cast(Any, JudgesState.discard),
+                is_open=(question == "select")
+                | (question == "current")
+                | (question == "discard_new"),
+            ),
+            _ask(
+                f"Archive {name}?",
+                cast(
+                    rx.Var[str],
+                    rx.cond(
+                        JudgesState.dirty,
+                        f"{ARCHIVE_NOTE} Your unsaved changes are lost.",
+                        ARCHIVE_NOTE,
+                    ),
+                ),
+                "Keep judge",
+                "Archive judge",
+                on_go=cast(Any, JudgesState.archive),
+                is_open=question == "archive",
+            ),
+        ),
+    )
+
+
+def _trouble() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.cond(
+                JudgesState.trouble != "",
+                inline_notice("danger", cast(rx.Var[str], JudgesState.trouble)),
+            ),
+            role="alert",
+        ),
+    )
+
+
+def _new_judge() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.dialog.root(
+            rx.dialog.content(
+                rx.dialog.title("New judge"),
+                rx.dialog.description("It starts as advisory, so it never blocks a release."),
+                rx.el.div(
+                    rx.el.div(
+                        section_label("Type"),
+                        segmented(
+                            "Type",
+                            [Choice(key, text) for key, text in NEW_TYPES.items()],
+                            cast(rx.Var[str], JudgesState.new_type),
+                            on_change=cast(Any, JudgesState.pick_type),
+                        ),
+                        style=GROUP,
+                    ),
+                    field(
+                        "judge-new-name",
+                        "Name",
+                        text_input(
+                            cast(rx.Var[str], JudgesState.new_name),
+                            on_change=cast(Any, JudgesState.name_new),
+                            reset_id=cast(rx.Var[int], JudgesState.reset_id),
+                        ),
+                    ),
+                    _trouble(),
+                    rx.el.div(
+                        button("Cancel", on_click=cast(Any, JudgesState.close_new)(False)),
+                        button(
+                            "Add judge",
+                            variant="primary",
+                            on_click=cast(Any, JudgesState.create),
+                            busy=cast(rx.Var[bool], JudgesState.saving),
+                        ),
+                        display="flex",
+                        flex_wrap="wrap",
+                        justify_content="end",
+                        gap=var("sp-10"),
+                    ),
+                    display="grid",
+                    grid_template_columns="minmax(0, 1fr)",
+                    gap=var("sp-14"),
+                    margin_top=var("sp-14"),
+                ),
+                max_width="520px",
+            ),
+            open=JudgesState.question == "new",
+            on_open_change=cast(Any, JudgesState.close_new),
+        ),
+    )
+
+
+def _menu() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.dropdown_menu.root(
+            rx.dropdown_menu.trigger(
+                rx.icon_button(
+                    icon("i-more", size=14),
+                    aria_label="More for this judge",
+                    variant="ghost",
+                    color_scheme="gray",
+                )
+            ),
+            rx.dropdown_menu.content(
+                rx.dropdown_menu.item("Archive", on_select=cast(Any, JudgesState.ask_archive))
+            ),
+        ),
+    )
+
+
+def _starting(label: str) -> rx.Component:
+    return button(
+        label,
+        on_click=cast(Any, JudgesState.add_starters),
+        busy=cast(rx.Var[bool], JudgesState.saving),
+    )
+
+
+def _adding() -> rx.Component:
+    """What wasn't added, and the way to add the rest of the starter set."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.cond(JudgesState.question != "new", _trouble()),
+            rx.cond(
+                JudgesState.can_edit
+                & (cast(Any, JudgesState.missing).length() > 0)
+                & (cast(Any, JudgesState.rows).length() > 0),
+                rx.el.div(
+                    inline_notice(
+                        "warning",
+                        cast(
+                            rx.Var[str],
+                            f"Still missing from the starter set: {JudgesState.missing_names}.",
+                        ),
+                    ),
+                    _starting("Add the missing ones"),
+                    style=GROUP,
+                ),
+            ),
+            display="grid",
+            gap=var("sp-10"),
+            style={"&:not(:has(> *:not(:empty)))": {"display": "none"}},
         ),
     )
 
@@ -399,7 +563,13 @@ def _detail() -> rx.Component:
                 rx.cond(JudgesState.can_edit, _editing(), _reading()),
                 title=judge["name"].to(str),
                 subtext=f"{texts['type'].to(str)} · Version {JudgesState.version}",
-                right=_effect(judge["gate"].to(bool)),
+                right=rx.el.div(
+                    _effect(judge["gate"].to(bool)),
+                    rx.cond(JudgesState.can_edit, _menu()),
+                    display="flex",
+                    align_items="center",
+                    gap=var("sp-14"),
+                ),
             ),
             aria_label="Judge",
             min_width="0",
@@ -448,7 +618,13 @@ def _content() -> rx.Component:
                 rx.cond(
                     JudgesState.status == "ready",
                     empty_state(
-                        "i-judge", "No judges yet", "Judges score your test conversations."
+                        "i-judge",
+                        "No judges yet",
+                        "Judges score your test conversations.",
+                        action=cast(
+                            rx.Component,
+                            rx.cond(JudgesState.can_edit, _starting("Add starter set")),
+                        ),
                     ),
                 ),
             ),
@@ -463,14 +639,29 @@ def judges_content() -> rx.Component:
             page_header(
                 "Judges",
                 subtitle="A judge scores a test conversation. A gate can also block a release.",
+                actions=(
+                    cast(
+                        rx.Component,
+                        rx.cond(
+                            JudgesState.can_edit & (JudgesState.status == "ready"),
+                            button(
+                                "New judge",
+                                icon="i-plus",
+                                on_click=cast(Any, JudgesState.ask_new),
+                            ),
+                        ),
+                    ),
+                ),
             ),
+            _adding(),
             page_content(
                 loading=cast(rx.Var[bool], JudgesState.status == "loading"),
                 error=cast(rx.Var[str], JudgesState.error),
                 on_retry=JudgesState.load,
                 content=_content(),
             ),
-            _question(),
+            _questions(),
+            _new_judge(),
             toast_region(
                 cast(rx.Var[int], JudgesState.message_id), cast(rx.Var[str], JudgesState.message)
             ),

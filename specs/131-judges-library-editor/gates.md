@@ -73,3 +73,7 @@ on the human's behalf.
 - 2026-12-26 — T003: the two gate tests failed first (no gate switch; a model judge's gate was stored), now 22 state tests pass; the browser journey with the gate passes; ci.py check exits 0; viewed in light and at 320 px in dark
 - 2026-12-26 — Phase 1 recheck: a raw 13px font size on the Judges page replaced with the fs-13 token; typography, state and browser tests and ci.py check pass. Ten health, entrypoint, settings and security tests fail here for a missing .web/postcss.config.js and fail the same way on main
 - 2026-12-26 — paused after T003: Phase 1 done
+- 2026-12-26 — resumed: T004; scope compared with issue 131, comments 8088026680 and 8088823039, the approved design at 8d0ed95 and the full diff to main at 38435e8, unchanged. Foundation CI for ee26a56 was cancelled while its jobs were queued; none ran a step
+- 2026-12-26 — implement session: T004–T005 (Phase 2)
+- 2026-12-26 — scope before T004: unchanged against the issue, the approval of 8d0ed95 and the full diff; 12 new state tests fail because the T004 handlers don't exist yet
+- 2026-12-26 — T004 done: 34 state tests and both browser tests pass, also ci.py check; full unit and contract run: 2857 pass, 10 fail for the missing .web/postcss.config.js in this sandbox, the same ten as in the last session

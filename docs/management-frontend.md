@@ -158,6 +158,17 @@ gate at once. A judge that asks a model can't gate until it is checked against p
 says so, and the server refuses the save. The gate and the threshold are part of the judge, so
 changing them also stores a version. Judges only store this rule; nothing computes it yet.
 
+**New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
+**Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
+policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest
+and offers **Add the missing ones**. A new judge keeps its ID while its dialog is open, and a missing
+one until it is added, so a retry can't add it twice. A judge that asks a model stores the
+name of the text model that the agents use, read from the Status answer. Without that name neither
+such a judge nor the starter set is added. There can be 50 judges.
+
+**Archive** in the judge's menu removes it from the list and the count after a question. It can't be
+undone, and simulated callers may still use the judge. Its versions stay stored.
+
 The number in the navigation is the last one this app process read. It is empty after a restart
 until someone opens Judges, and can differ between replicas.
 
