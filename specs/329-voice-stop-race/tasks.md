@@ -19,7 +19,7 @@ still reported.
 - [X] T002 [US1] Fix `server-control-messages` in `code/backend/src/caller_runtime/api/voice.py`; rerun `code/backend/tests/integration/test_voice_session_end.py::test_a_stop_decides_the_end_when_another_task_finishes_with_it`
   After `asyncio.wait`, let a reader that finished without an error decide `stopped` before the goodbye and the other finished tasks are read (FR-001, FR-002). Keep the order of every other case (FR-003). Add no retry, wait or change to `gpt_live.py`.
   Check: the T001 command passes in both cases. Then `uv run --locked python -m pytest -q tests/integration tests/contract/test_voice_endpoint.py tests/unit/test_voice_task_order.py` passes with no existing test changed (SC-003). `uv run --locked ruff check .`, `uv run --locked ruff format --check .` and `uv run --locked mypy` pass.
-- [ ] T003 [US1] State in `docs/conversation-endpoints.md`, where the `ended` codes are explained, that a handled stop always gives `stopped`, even if something else ends or fails at the same moment (FR-001).
+- [X] T003 [US1] State in `docs/conversation-endpoints.md`, where the `ended` codes are explained, that a handled stop always gives `stopped`, even if something else ends or fails at the same moment (FR-001).
   Check: read the paragraph against the plan's result order; it adds no other promise.
 
 ## Phase 2: Verification
