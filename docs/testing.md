@@ -598,7 +598,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | File | Covers |
 |------|--------|
 | `test_shell.py` | Login page without a session |
-| `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): five bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
+| `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): six bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer and keyboard-only editing in both themes |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
@@ -607,7 +607,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
-| `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, voice samples (one at a time, stopping, failed and missing clips), change marks, confirmation and keyboard publishing |
+| `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, voice samples (one at a time, stopping, failed and missing clips), change marks, confirmation, keyboard publishing, and Service health with one service down, a failed check and Retry |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |
 | `test_theme.py` | Light and dark theme: OS default, the theme button, persistence in this browser, first paint (including the painted background of every view while the session answer is held), graph redraw (each edge and its arrowhead), graph node text and badges at 4.5:1 on their painted fill, dialogs, focus ring, forced colours, reduced motion, the `--btn` and `--control-line` styles, and each view's content and look in both themes |
 

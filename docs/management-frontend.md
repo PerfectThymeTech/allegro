@@ -94,17 +94,20 @@ composes another registry.
 
 | Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
 |---|---|---|---|
-| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | — |
+| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | `/status` |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
 | OPERATE | Releases `/releases` | None; editors only | — |
-| OPERATE | Status `/status` | Status | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
 exact canonical page paths qualify as `returnTo`; other values fall back to `/`. The server
 still checks each operation. For example, a tester without editor access following `/settings`
 in v2 reaches **Role required** at `/channels`, not the settings data.
+
+v2 has no Status page. Editors and testers following `/status` reach Overview, whose
+[Service health](#overview) card shows each state and the last calls. The other details are in
+the Service section of [Channels](#channels-page), for editors.
 
 Successful session reads and extensions in v2 add `environmentCode`, `environmentName`,
 `environmentDescription` and `tenantDisplayName`. Optional `badges` come from local providers
@@ -158,6 +161,10 @@ page as one row each for the conversation service, the text model and the voice 
 
 The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
 and offers **Retry**. The header and the card load separately, so one can fail without the other.
+
+Overview leaves out the service hosts, the check time of a model that answers and the last success
+of an unreachable conversation service. Editors find these details in the Service section of
+[Channels](#channels-page); testers see the states and the last calls here.
 
 ### Activation
 
@@ -565,6 +572,14 @@ discarding unpublished edits. **Changed** marks a setting whose value
 differs from the live revision, and the section that holds it. A refused publication opens the
 first section with an error. Voice shows the catalog as cards with a language filter, which never
 changes the chosen voice, and explains what each model receives in a voice turn.
+Text explains how a text turn is built: platform rules, global prompt, agent prompt and text
+addition, in that order, and whether each is edited on this page or in Studio.
+
+Service shows the same **Service health** card as [Overview](#overview), and below each row
+every detail of the Status page: service host, region, deployment, last check, last call and, while
+the conversation service is unreachable, its last success. The check runs when Service opens.
+**Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
+settings. The values that the deployment sets are no longer listed separately.
 
 Each voice card has a play button (`components/voice_sample.py`) beside the voice choice, not inside
 it, so both work by keyboard and screen reader. It plays the voice's clip from
