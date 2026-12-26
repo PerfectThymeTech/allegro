@@ -17,7 +17,7 @@ Browser tests wait for what the page shows, never for a time.
 **Independent test**: hold a text and a voice conversation with a handover and a tool
 call, and compare the chips with the event.
 
-- [ ] T001 [US1] Show chips for text turns (FR-001, FR-002, FR-008, FR-010, FR-011;
+- [X] T001 [US1] Show chips for text turns (FR-001, FR-002, FR-008, FR-010, FR-011;
   data-model.md *Turn*, *Accepted event*, *Words for values*). Tests first in
   `tests/browser/test_test_lab.py`, replacing
   `test_lab_turn_timing_shows_nothing_and_the_conversation_goes_on`: chips in order

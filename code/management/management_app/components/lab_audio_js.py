@@ -1,7 +1,11 @@
 """Browser-only bindings of the Console v2 Test Lab page around the shared audio engine."""
 
+from management_app.components.lab_turns_js import TURNS_CODE
+
 # Reflex emits child component code before its parent's engine declaration.
-LAB_CODE = r"""
+LAB_CODE = (
+    TURNS_CODE
+    + r"""
 const createLabBudget = () => new class extends CallerAudioBudget {
     peaks = {user: [], assistant: []};
 
@@ -50,6 +54,7 @@ const createLabEngine = (events, authorized = null) =>
     new class CallerLabEngine extends CallerTestEngine {
     budget = createLabBudget();
     attribution = labNames(authorized);
+    turns = new LabTurns(this);
 
     canStart() {
         return !this.detached && !this.departed && this.terminal && (!this.snapshot.status ||
@@ -234,6 +239,7 @@ const createLabEngine = (events, authorized = null) =>
         // waiting for a normal End receipt; failure or departure always purges.
         if (this.keepThread) return;
         this.discardVoice();
+        this.turns.clear();
         super.purge();
         clearInterval(this.elapsedTimer);
         this.admittedAt = null;
@@ -362,14 +368,17 @@ const createLabEngine = (events, authorized = null) =>
                 (identifier ? this.reply.get(identifier) : thread.lastElementChild);
             if (body.parentElement === thread) this.bubble(body, speaker);
             if (voice) this.openVoice = {...this.openVoice, speaker, body, deadline: now + 1000};
-            else if (speaker === "user") this.announce(body);
+            else if (speaker === "user") {
+                this.announce(body);
+                this.turns.asked(body.closest("article"));
+            } else this.turns.answered(identifier);
         });
     }
 
     message(raw, epoch) {
         if (this.terminal && (this.snapshot.status !== "stopping" ||
             epoch !== this.epoch - 1)) return;
-        const previous = this.openVoice;
+        const previous = this.openVoice, waiting = this.pending.size;
         super.message(raw, epoch);
         // append receives only speaker and text. Read timing only for an accepted delta.
         if (this.openVoice && this.openVoice !== previous) {
@@ -381,7 +390,10 @@ const createLabEngine = (events, authorized = null) =>
         }
         // Only validated text.completed events enter the two-entry formatting cache.
         for (const body of this.completed.values()) this.announce(body);
+        if (this.pending.size < waiting) this.turns.ended();
     }
+
+    timing(timing) { this.turns.receive(timing); }
 
     format(body, tree) {
         this.renderThread(() => {
@@ -588,3 +600,4 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
     return null;
 }
 """
+)

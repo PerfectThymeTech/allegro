@@ -10,6 +10,7 @@ from management_app.components.controls import button, chip, icon_button, status
 from management_app.components.display import card, page_header
 from management_app.components.icons import icon
 from management_app.components.lab_audio_js import LAB_CODE
+from management_app.components.lab_turns import TURN_ROW_STYLE, turn_samples
 from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.states import empty_state, inline_notice
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
@@ -164,6 +165,7 @@ def _conversation() -> rx.Component:
         _channel_dialog(),
         # Clone the shared clip styling in the browser; levels never enter Reflex state.
         rx.el.div(clip_waveform([1], "0.0 s"), id="test-clip", hidden=True),
+        turn_samples(),
         rx.foreach(Console.rule_notices, lambda notice: inline_notice("warning", notice)),
         rx.el.div(
             empty_state(
@@ -209,6 +211,7 @@ def _conversation() -> rx.Component:
                 "& [data-kind='status']": {"text_align": "center", "padding": var("sp-8")},
                 "& time": {"font_family": var("mono")},
                 "& [data-formatted]": {"overflow_x": "auto"},
+                **TURN_ROW_STYLE,
             },
         ),
         rx.el.div(

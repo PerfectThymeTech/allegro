@@ -818,6 +818,16 @@ at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
 the speaker changes or the session ends sooner. Later words start a new row.
 This display rule does not imply recognition finality or consent.
 
+Every ended turn shows its `turn.timing` event as a row of chips below the caller's
+message: each handover, each tool call with its duration, then “Reply in 0.9 s”. A
+refused handover and a failed tool call say so in words. The browser measures
+nothing: `components/lab_turns_js.py` matches an event to its turn by the reply's
+ID, also when it comes late, and keeps it only as long as the conversation. A turn
+that failed, or whose numbers contradict each other, has no chips. Agents and tools
+read “Agent” and “Tool”. The chips are ordinary text outside the announcements, so
+they don't interrupt a reply being read. See the
+[measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
+
 Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements
 and unfinished words. A cached return reloads rather than resuming. A failed
