@@ -1,6 +1,7 @@
 """Data boundaries for shared Console charts, independent of gallery examples."""
 
 import pytest
+import reflex as rx
 
 from management_app.components import (
     Share,
@@ -166,6 +167,24 @@ def test_single_decorative_observation_is_a_point_without_an_accessible_name():
     rendered = str(sparkline([13], tone="text", decorative=True).render())
     assert "circle" in rendered and "aria-hidden" in rendered
     assert "aria-label" not in rendered and 'role:"img"' not in rendered
+
+
+def test_a_line_from_the_server_keeps_its_points_and_text_at_full_width():
+    rendered = str(
+        sparkline(rx.Var("state.line"), tone="agent", summary=rx.Var("state.text")).render()
+    )
+    assert "state.line" in rendered and 'role:"img"' in rendered
+    assert '"aria-label":state.text' in rendered and 'width:"100%"' in rendered
+    # A closing segment without length lets the round cap draw a single point as a dot.
+    assert "l0,0" in rendered and 'strokeLinecap:"round"' in rendered
+
+
+def test_a_line_from_the_server_needs_text_unless_it_is_decorative():
+    with pytest.raises(ValueError):
+        sparkline(rx.Var("state.line"), tone="agent")
+    assert "aria-label" not in str(
+        sparkline(rx.Var("state.line"), tone="agent", decorative=True).render()
+    )
 
 
 @pytest.mark.parametrize("values", [[], [True], ["1"], [float("nan")], [1, float("-inf")]])

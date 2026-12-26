@@ -283,6 +283,39 @@ def test_kpi_judgement_is_independent_of_direction(direction, arrow, judgement, 
     )
 
 
+@pytest.mark.parametrize("direction,arrow", [("up", "▲ "), ("down", "▼ ")])
+def test_a_neutral_change_has_a_direction_but_no_judgement(direction, arrow):
+    result = kpi_card(
+        "Conversations",
+        "12",
+        "i-conv",
+        delta=KpiDelta(direction, "8%", "neutral", "vs. yesterday"),
+        line=rx.el.span("Trend"),
+    ).render()
+    rendered = str(result)
+    assert any(
+        {"contents": json.dumps(f"{arrow}8%")} in span["children"]
+        for span in _elements(result, "span")
+    )
+    assert f"{direction} 8%" in rendered
+    assert not any(word in rendered for word in ("better", "worse", "ok-ink", "danger-ink"))
+    assert rendered.index("vs. yesterday") < rendered.index("Trend")
+
+
+def test_no_change_is_plain_text():
+    delta = KpiDelta("", "No change", "neutral", "vs. yesterday")
+    rendered = str(kpi_card("Conversations", "12", "i-conv", delta=delta).render())
+    assert "No change" in rendered and "vs. yesterday" in rendered
+    assert not any(sign in rendered for sign in ("▲", "▼", r"\u25b2", r"\u25bc", "better"))
+
+
+def test_a_change_known_only_at_run_time_covers_every_case():
+    words = {name: rx.Var(name) for name in ("direction", "amount", "judgement", "comparison")}
+    rendered = str(kpi_card("Conversations", "12", "i-conv", delta=KpiDelta(**words)).render())
+    for expected in ("better", "worse", "ok-ink", "danger-ink", "up ", "down ", "amount"):
+        assert expected in rendered
+
+
 def test_kpi_without_delta_has_no_implied_trend():
     rendered = str(kpi_card("Live now", rx.Var.create("12"), "i-status").render())
     assert "Live now" in rendered and "12" in rendered

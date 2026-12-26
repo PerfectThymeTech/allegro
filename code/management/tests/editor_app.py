@@ -59,9 +59,11 @@ from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.overview_kpis import OverviewKpis
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
+from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
@@ -283,6 +285,8 @@ if registry.v2:
     )
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
+# Real time never moves `later`, so the speed of the machine cannot expire the live values.
+live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "reads": 0}
 
 
 @api.middleware("http")
@@ -310,6 +314,7 @@ async def fixture_fault(
         "/v2/configuration",
         "/v1/status",
         "live-revision",
+        "overview-kpis",
         "conversations",
         "conversations-number",
     }
@@ -363,6 +368,16 @@ async def fixture_judges(mode: str):
     else:
         raise HTTPException(400, "unknown_fixture_judges")
     return {"mode": mode}
+
+
+@api.get("/_test/live")
+async def fixture_live(running: int = -1, later: float = 0, fail: bool = False):
+    """Set the conversations or let time pass for the shared read; return the reads so far."""
+    live_now["later"] += later
+    if running >= 0:
+        live_now.update(running=running, since=live_now["later"])
+    live_now["fail"] = fail
+    return {"reads": live_now["reads"]}
 
 
 @api.get("/_test/tester-only/{enabled}")
@@ -434,6 +449,30 @@ def made_up_evaluation():
     return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
 
 
+async def live_conversations():
+    live_now["reads"] += 1
+    if live_now["fail"]:
+        raise RuntimeError("fixture_failure")
+    document = (await repository.read_active())[0]
+    agents = [document["agents"][0]["agentId"], "agent-removed"]
+    communities = [document["communities"][0]["communityId"], None]
+    # The newest first and three minutes apart; the fifth runs for more than an hour.
+    ages = [60 + 180 * index for index in range(live_now["running"])]
+    ages[4:5] = [3700] if len(ages) > 4 else []
+    since = datetime.now(UTC) - timedelta(seconds=live_now["later"] - live_now["since"])
+    return [
+        {
+            "id": f"conversation-hidden-{index}",
+            "startedAt": (since - timedelta(seconds=age)).isoformat(),
+            "channels": ["text" if index % 2 else "voice"],
+            "currentAgentId": agents[index % 2],
+            "currentCommunityId": communities[index % 2],
+            "elapsedSeconds": age,
+        }
+        for index, age in enumerate(ages)
+    ]
+
+
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
@@ -447,6 +486,71 @@ if registry.v2:
         telemetry=test_telemetry,
     )
     api.state.evaluation = made_up_evaluation()
+    api.state.live_now_services = LiveNowServices(
+        authorize=api.state.overview_services.authorize,
+        live=live_conversations,
+        read_active=repository.read_active,
+        telemetry=test_telemetry,
+        clock=lambda: live_now["later"],
+    )
+
+    from tests.unit.test_overview_kpis import NOON, answer
+
+    # Started, ended and resolved per interval, for the period and for the one before it.
+    # Only the first interval of the earlier period has any.
+    kpi_rows = {
+        "5m": ([(1, 1, 1), (), (2, 2, 1), (), (3, 1, 1)], (6, 4, 2)),
+        "hour": (
+            [
+                (2, 2, 1),
+                *[()] * 5,
+                (1, 1, 1),
+                (),
+                (),
+                (3, 3, 2),
+                (5, 4, 3),
+                (9, 8, 6),
+                (14, 13, 11),
+            ],
+            (31, 30, 25),
+        ),
+        "day": (
+            [(8, 8, 7), (6, 6, 5), (), (9, 9, 8), (7, 6, 5), (10, 8, 7), (5, 3, 2)],
+            (50, 40, 32),
+        ),
+    }
+    # `running` conversations of the last hour started after the rows above.
+    kpi_clock = {"passed": 0.0, "reads": 0, "running": 0}
+
+    async def overview_counts(params):
+        kpi_clock["reads"] += 1
+        fault = faults.get("overview-kpis", {})
+        await asyncio.sleep(fault.get("delay", 0))
+        if fault.get("fail"):
+            raise RuntimeError("fixture_failure")
+        current, earlier = kpi_rows[params["bucket"]]
+        if fault.get("nothing"):
+            current = []
+        elif params["bucket"] == "5m":
+            current = [*current, (kpi_clock["running"],)]
+        # Only the current period of a range reaches up to now.
+        ends_now = datetime.fromisoformat(params["to"]) == NOON
+        return answer(params, *(current if ends_now else [earlier]))
+
+    api.state.overview_kpis = OverviewKpis(
+        authorize=api.state.overview_services.authorize,
+        aggregates=overview_counts,
+        telemetry=test_telemetry,
+        utc_now=lambda: NOON,
+        monotonic=lambda: time.monotonic() + kpi_clock["passed"],
+    )
+
+    @api.get("/_test/overview-kpis")
+    async def fixture_overview_kpis(passed: float = 0, running: int | None = None):
+        kpi_clock["passed"] += passed
+        if running is not None:
+            kpi_clock["running"] = running
+        return {"reads": kpi_clock["reads"]}
 
 
 @api.get("/_test/datasets")
