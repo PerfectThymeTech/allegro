@@ -4,6 +4,7 @@ import asyncio
 import copy
 import inspect
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -53,9 +54,18 @@ class Page:
         self.now += timedelta(minutes=1)
         return self.now
 
-    async def store(self, name: str, source: str = "synthetic", **case: str | None) -> str:
-        content = copy.deepcopy(DATASET) | {"name": name, "source": source}
-        content["cases"][0] |= case
+    async def store(
+        self,
+        name: str,
+        source: str = "synthetic",
+        *,
+        use: str = "quality_gate",
+        scenarios: Sequence[str] = ("cards",),
+        **case: str | None,
+    ) -> str:
+        content = copy.deepcopy(DATASET) | {"name": name, "source": source, "intendedUse": use}
+        example = content["cases"][0] | case
+        content["cases"] = [example | {"scenario": scenario} for scenario in scenarios]
         item_id = new_item_id("dataset")
         await self.service.save(COLLEAGUE, "dataset", item_id, content, 0)
         self.control.calls.clear()
@@ -85,7 +95,7 @@ class Page:
         self.app.overview_services = type(services)(services.guard, services.test_role, read_active)
 
     async def run(self, event) -> None:
-        """Run a handler and then everything that it queued, in order."""
+        """Run a handler and then everything that it queued, background work alongside."""
         queued = []
         if hasattr(event, "__aiter__"):
             async for update in event:
@@ -93,9 +103,12 @@ class Page:
         else:
             result = await event if inspect.iscoroutine(event) else event
             queued.extend(result if isinstance(result, list) else [result])
-        for handler in queued:
-            if isinstance(handler, EventHandler):
-                await self.run(getattr(self.state, handler.fn.__name__)())
+        async with asyncio.TaskGroup() as background:
+            for handler in queued:
+                if isinstance(handler, EventHandler) and handler.is_background:
+                    background.create_task(handler.fn(self.state))
+                elif isinstance(handler, EventHandler):
+                    await self.run(getattr(self.state, handler.fn.__name__)())
 
     async def open(self, *roles: str, linked: str = "") -> DatasetsState:
         self.visit(*roles, linked=linked)
@@ -141,6 +154,25 @@ class Page:
 
     def names(self) -> list[str]:
         return [row["name"] for row in self.state.rows]
+
+    def covered(self) -> dict[str, list[int]]:
+        """The rows of the Coverage card: synthetic, simulated callers, chats."""
+        shown = self.state.coverage
+        return dict(zip(shown["scenarios"], shown["counts"], strict=True)) if shown else {}
+
+    def hold_coverage(self) -> tuple[asyncio.Event, asyncio.Event]:
+        """Tell when the next coverage read started, and keep its answer until it's released."""
+        read, started, released = self.service.scenarios, asyncio.Event(), asyncio.Event()
+
+        async def held(*arguments):
+            self.service.scenarios = read
+            found = await read(*arguments)
+            started.set()
+            await released.wait()
+            return found
+
+        self.service.scenarios = held
+        return started, released
 
 
 @pytest.fixture
@@ -658,7 +690,7 @@ def test_failed_versions_can_be_retried(page):
 def test_no_name_or_case_text_is_logged(page, caplog):
     async def scenario():
         caplog.set_level(logging.DEBUG)
-        await page.store("Private name")
+        await page.store("Private name", scenarios=["Private scenario"])
         state = await page.open(EDITOR)
         await page.fill_case("Private case")
         await page.run(state.save())
@@ -671,9 +703,226 @@ def test_no_name_or_case_text_is_logged(page, caplog):
             COLLEAGUE.name,
             "Private name",
             "Private case",
+            "Private scenario",
             DATASET["cases"][0]["turns"][0],
             PRIVATE,
         ):
             assert text not in caplog.text
+
+    asyncio.run(scenario())
+
+
+def test_coverage_counts_the_latest_cases_of_each_scenario_and_source(page):
+    async def scenario():
+        changed = await page.store("Made up", scenarios=["Moving", "Billing dispute"])
+        await page.store("Called", "simulated_callers", scenarios=["Moving", "Moving"])
+        await page.store("Chatted", "chats", use="exploratory", scenarios=["Card lost"])
+        await page.store("For judges", "chats", use="judges", scenarios=["Moving", "Only judged"])
+        archived = await page.store("Archived", "chats", scenarios=["Moving", "Only archived"])
+        await page.service.archive(COLLEAGUE, "dataset", archived, 1)
+        # The older version keeps its two cases, and only the new one counts.
+        found = await page.service.read(COLLEAGUE, "dataset", changed)
+        await page.service.save(
+            COLLEAGUE, "dataset", changed, found.content | {"cases": found.content["cases"][:1]}, 1
+        )
+        await page.store("Paid", scenarios=["Billing dispute"])
+        state = await page.open(TESTER)
+        shown = {"Billing dispute": [1, 0, 0], "Card lost": [0, 0, 1], "Moving": [1, 2, 0]}
+        assert page.covered() == shown and list(page.covered()) == sorted(shown)
+        assert state.coverage["gaps"] == "5 gaps" and state.coverage["more"] == 0
+        assert not state.coverage_loading and not state.coverage_error
+        page.control.calls.clear()
+        await page.run(state.choose_source("chats"))
+        assert page.covered() == shown and "query" not in page.control.calls
+
+    asyncio.run(scenario())
+
+
+def test_adding_and_removing_a_case_changes_the_coverage(page):
+    async def scenario():
+        await page.store("Saved", scenarios=["Moving"])
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        page.fill(scenario="Card lost")
+        await page.run(state.save())
+        assert page.covered() == {"Card lost": [1, 0, 0], "Moving": [1, 0, 0]}
+        for position in (1, 0):
+            await page.run(state.open_removal(position))
+            page.control.calls.clear()
+            await page.run(state.save())
+        # Without cases there is nothing to ask for besides the list.
+        assert page.covered() == {} and page.control.calls.count("query") == 1
+        assert not state.coverage_loading and not state.coverage_error
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("stored", "shown"),
+    [
+        (["billing Dispute", "Billing dispute", "billing Dispute"], "billing Dispute"),
+        (["billing dispute", "Billing dispute"], "Billing dispute"),
+    ],
+    ids=["most common", "tie"],
+)
+def test_two_spellings_are_one_scenario(page, stored, shown):
+    async def scenario():
+        await page.store("Saved", scenarios=stored)
+        await page.open(TESTER)
+        assert page.covered() == {shown: [len(stored), 0, 0]}
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("made_up", "called", "chats", "gaps", "sentence"),
+    [
+        ("a", "a", "a", "0 gaps", "Every scenario has cases from every source."),
+        ("ab", "ab", "a", "1 gap", "No chats for b."),
+        ("abc", "", "c", "5 gaps", "No simulated callers for a, b and c; no chats for a and b."),
+        (
+            "a",
+            "abcdef",
+            "abcde",
+            "6 gaps",
+            "No synthetic cases for b, c, d and 2 more; no chats for f.",
+        ),
+    ],
+)
+def test_one_sentence_names_the_gaps(page, made_up, called, chats, gaps, sentence):
+    async def scenario():
+        for source, scenarios in (
+            ("synthetic", made_up),
+            ("simulated_callers", called),
+            ("chats", chats),
+        ):
+            await page.store(source, source, scenarios=list(scenarios))
+        state = await page.open(TESTER)
+        assert (state.coverage["gaps"], state.coverage["sentence"]) == (gaps, sentence)
+
+    asyncio.run(scenario())
+
+
+def test_of_many_scenarios_the_50_with_the_most_gaps_are_shown(page):
+    async def scenario():
+        names = [f"Scenario {number:02}" for number in range(53)]
+        await page.store("Made up", scenarios=names)
+        await page.store("Chatted", "chats", scenarios=names[:2])
+        state = await page.open(TESTER)
+        # Two have one gap less, and of the others the last one doesn't fit.
+        assert list(page.covered()) == names[2:52] and state.coverage["more"] == 3
+        assert state.coverage["gaps"] == "104 gaps"
+        assert (
+            "no chats for Scenario 02, Scenario 03, Scenario 04 and 48 more."
+            in (state.coverage["sentence"])
+        )
+
+    asyncio.run(scenario())
+
+
+def test_the_largest_number_of_datasets_costs_one_more_query_without_case_text(page):
+    async def scenario():
+        for number in range(100):
+            await page.store(f"Set {number}")
+        asked = []
+        query_items = page.control.query_items
+
+        def query(**arguments):
+            asked.append(arguments["query"])
+            return query_items(**arguments)
+
+        page.control.query_items = query
+        state = await page.open(TESTER)
+        assert page.covered() == {"cards": [100, 0, 0]}
+        assert len(asked) == page.control.calls.count("query") == 2
+        selected = asked[1].partition(" FROM c WHERE ")[0]
+        assert selected == (
+            "SELECT c.itemId, c.version, "
+            "ARRAY(SELECT VALUE s.scenario FROM s IN c.content.cases) AS scenarios"
+        )
+        assert "Yes, please replace it." not in str(state.coverage)
+
+    asyncio.run(scenario())
+
+
+def test_a_failed_list_shows_no_coverage(page):
+    async def scenario():
+        await page.store("Saved")
+        page.control.failing = True
+        state = await page.open(TESTER)
+        assert state.error and page.control.calls == ["query"]
+        assert not state.coverage and not state.coverage_loading and not state.coverage_error
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("missing", [False, True], ids=["failed", "version missing"])
+def test_failed_coverage_can_be_retried_and_leaves_the_rest_alone(page, monkeypatch, missing):
+    async def scenario():
+        other = await page.store("Other", "chats")
+        await page.store("Saved")
+        found = page.control.query_items
+
+        async def query(**arguments):
+            rows = [row async for row in found(**arguments)]
+            if "scenarios" in arguments["query"]:
+                if not missing:
+                    raise CosmosHttpResponseError(status_code=503, message=PRIVATE)
+                del rows[0]
+            for row in rows:
+                yield row
+
+        with monkeypatch.context() as patch:
+            patch.setattr(page.control, "query_items", query)
+            state = await page.open(TESTER)
+            assert state.coverage_error and not state.coverage_loading and not state.coverage
+            await page.run(state.choose_source("chats"))
+            assert page.names() == ["Other"] and state.selected == other
+            assert state.details["name"] == "Other" and not state.error
+            assert PRIVATE not in state.coverage_error
+        await DatasetsState.load_coverage.fn(state)
+        assert not state.coverage_error and page.covered() == {"cards": [1, 0, 1]}
+
+    asyncio.run(scenario())
+
+
+def test_the_page_works_while_the_coverage_is_read(page):
+    async def scenario():
+        await page.store("Other", "chats")
+        await page.store("Saved")
+        state, (started, released) = page.state, page.hold_coverage()
+        opening = asyncio.create_task(page.open(TESTER))
+        await started.wait()
+        assert state.coverage_loading and not state.coverage
+        await page.run(state.choose_source("chats"))
+        assert page.names() == ["Other"] and state.details["name"] == "Other"
+        released.set()
+        await opening
+        assert not state.coverage_loading and page.covered() == {"cards": [1, 0, 1]}
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("ends", ["change", "role"])
+def test_a_late_answer_is_never_shown(page, ends):
+    async def scenario():
+        await page.store("Saved", scenarios=["Moving"])
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        started, released = page.hold_coverage()
+        late = asyncio.create_task(page.run(state.save()))
+        await started.wait()
+        # The numbers from before the change are gone already.
+        assert page.covered() == {}
+        if ends == "change":
+            await page.run(state.open_removal(1))
+            await page.run(state.save())
+            assert page.covered() == {"Moving": [1, 0, 0]}
+        else:
+            page.app.overview_services.guard.disconnect(state.router.session.session_id)
+        released.set()
+        await late
+        assert page.covered() == ({"Moving": [1, 0, 0]} if ends == "change" else {})
+        assert not state.coverage_loading and bool(state.error) is (ends == "role")
 
     asyncio.run(scenario())
