@@ -2161,8 +2161,8 @@ class ConversationExecutor:
                         except asyncio.CancelledError:
                             # The run keeps the cancel of its worker and raises it again here.
                             # Only a cancel of this close itself may end it.
-                            current = asyncio.current_task()
-                            if current is not None and current.cancelling():
+                            closing = asyncio.current_task()
+                            if closing is not None and closing.cancelling():
                                 raise
                         except Exception:
                             pass

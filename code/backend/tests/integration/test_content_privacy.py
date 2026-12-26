@@ -7,6 +7,7 @@ import pytest
 
 from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.integration.test_turn_timing import clock as clock
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -422,7 +423,7 @@ async def test_the_timing_of_a_text_turn_holds_no_content(
     telemetry.close()
 
 
-def test_the_timing_of_a_voice_turn_holds_no_content(voice_endpoint, monkeypatch):
+def test_the_timing_of_a_voice_turn_holds_no_content(voice_endpoint, clock, monkeypatch):
     from tests.contract.test_voice_endpoint import provider_event
     from tests.integration.test_turn_timing import answered, delegate, timings, voice_test
 
@@ -437,7 +438,7 @@ def test_the_timing_of_a_voice_turn_holds_no_content(voice_endpoint, monkeypatch
             {"type": "session.input_transcript.delta", "event_id": "event_planted"} | spoken,
         )
         delegate(endpoint, "delegation-1", 1000)
-        answered(endpoint, provider, "delegation-1", PLANTED["reply"])
+        answered(endpoint, provider, clock, "delegation-1", PLANTED["reply"])
 
     events, _entries = voice_test(endpoint, scenario)
     (timing,) = timings(events)
