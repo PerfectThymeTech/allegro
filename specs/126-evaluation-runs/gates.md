@@ -64,3 +64,5 @@ on the human's behalf.
 - 2026-12-26 — implement session: T001–T002 (Phase 1: User Story 1 — Start and read runs)
 - 2026-12-26 — T001 done: scope unchanged against c5a2f7a. The new tests failed first (the store module was missing). Now 27 tests pass in test_evaluation_runs.py and test_azure_clients.py; ruff and mypy are clean
 - 2026-12-26 — T002 done: scope unchanged against c5a2f7a. The new tests failed first (the service module was missing). Now 26 tests pass in test_evaluation_runs.py; ruff and mypy are clean. All management tests without the browser: 3339 pass, 11 fail because this checkout has no generated .web folder; the same 11 fail at d8b9c73, before T001
+- 2026-12-26 — Correction to the T002 entry: 10 of the 11 failures come from the missing .web folder. The one in test_audit_privacy.py only reports store_unavailable; its cause isn't confirmed, but it fails the same way at d8b9c73
+- 2026-12-26 — paused after T002: Phase 1 done
