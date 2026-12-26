@@ -163,8 +163,14 @@ def _studio(registry: Registry) -> Binding:
 
 
 def _channels(registry: Registry) -> Binding:
-    from management_app.pages.settings import settings_content
     from management_app.state.settings import SettingsState
+
+    if registry.v2:
+        from management_app.pages.channels import channels_content
+
+        return channels_content, SettingsState.enter_channels
+
+    from management_app.pages.settings import settings_content
 
     return settings_content, SettingsState.load
 

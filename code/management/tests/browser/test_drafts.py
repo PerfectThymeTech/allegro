@@ -25,7 +25,7 @@ def review_host(editor_host_factory):
 
 
 def save(page, timeout):
-    page.get_by_label("Idle timeout (seconds)", exact=True).fill(str(timeout))
+    page.get_by_role("slider", name="Idle timeout").fill(str(timeout))
     page.get_by_role("button", name="Save draft").click()
     expect(page.get_by_test_id("settings-status")).to_have_text("Draft saved")
 
@@ -45,7 +45,15 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         release = page.get_by_test_id("nav-releases")
         expect(release).to_have_accessible_name("Releases")
         value = 47 if theme == "light" else 49
+        # An editor without a draft sees the live settings.
+        live = peer.get_by_role("slider", name="Idle timeout")
+        expect(live).to_be_enabled()
+        before = live.input_value()
+        assert before != str(value)
         save(page, value)
+        peer.reload(wait_until="networkidle")
+        expect(live).to_be_enabled()
+        expect(live).to_have_value(before)
         label = page.locator("#draft-pill").get_attribute("aria-label")
         number = int(re.fullmatch(r"Draft R(\d+) · 1 change", label)[1])
         pill = page.get_by_role("button", name=f"Draft R{number} · 1 change", exact=True)
@@ -84,6 +92,7 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         page.set_viewport_size({"width": 320, "height": 700})
         expect(pill).to_have_text(f"Draft R{number}", use_inner_text=True)
         expect(action).to_be_in_viewport()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.keyboard.press("Tab")
         expect(action).to_be_focused()
         expect_ring(page)
@@ -114,11 +123,14 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         expect(page.get_by_test_id("draft-result")).to_be_focused()
         expect(action).to_have_count(0)
         page.goto(review_host["ui"] + "/channels")
-        expect(page.get_by_label("Idle timeout (seconds)", exact=True)).to_have_value(str(value))
+        expect(page.get_by_role("slider", name="Idle timeout")).to_have_value(str(value))
+        peer.reload(wait_until="networkidle")
+        expect(peer.locator("#draft-pill")).to_have_count(0)
+        expect(live).to_have_value(str(value))
         page.goto(review_host["ui"] + "/releases")
-        live = page.get_by_role("list", name="Revisions", exact=True).get_by_role("button").first
-        expect(live).to_contain_text(f"R{number + 1}")
-        expect(live).to_contain_text("Live now")
+        release = page.get_by_role("list", name="Revisions", exact=True).get_by_role("button").first
+        expect(release).to_contain_text(f"R{number + 1}")
+        expect(release).to_contain_text("Live now")
     finally:
         context.close()
         other.close()
@@ -127,7 +139,7 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
 def test_review_blocks_unsaved_edits_and_requires_new_confirmation(browser: Browser, review_host):
     context, page = signed_in(browser, review_host, user=USERS[2], target="/channels")
     try:
-        rules = page.get_by_label("Voice platform rules", exact=True)
+        rules = page.get_by_role("textbox", name="Voice platform rules")
         rules.fill("Synthetic voice rules")
         page.get_by_role("button", name="Save draft").click()
         expect(page.get_by_test_id("settings-status")).to_have_text("Draft saved")
@@ -161,5 +173,36 @@ def test_review_blocks_unsaved_edits_and_requires_new_confirmation(browser: Brow
         expect(overview.get_by_test_id("draft-result")).to_contain_text("Published R")
         expect(action).to_have_count(0)
         expect(rules).to_have_value("Not saved")
+    finally:
+        context.close()
+
+
+def test_channels_reloads_a_stale_draft_and_discards_it(browser: Browser, review_host):
+    context, page = signed_in(browser, review_host, user=USERS[2], target="/channels")
+    try:
+        stale = context.new_page()
+        stale.goto(review_host["ui"] + "/channels", wait_until="networkidle")
+        slider = stale.get_by_role("slider", name="Idle timeout")
+        before = slider.input_value()
+        slider.fill("65")
+        save(page, 50)
+        stale.get_by_role("button", name="Save draft").click()
+        expect(stale.get_by_test_id("settings-conflict")).to_contain_text("Draft changed")
+        expect(slider).to_have_value("65")
+        stale.get_by_role("button", name="Reload", exact=True).click()
+        expect(slider).to_have_value("50")
+        expect(stale.get_by_test_id("saved-changes")).to_contain_text("Channel: Idle timeout")
+        sections = stale.get_by_role("navigation", name="Channel sections")
+        sections.get_by_role("button", name="Text").click()
+        expect(slider).to_have_count(0)
+        stale.get_by_test_id("nav-overview").click()
+        expect(stale.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+        stale.get_by_test_id("nav-channels").click()
+        expect(slider).to_have_value("50")
+        expect(stale.get_by_test_id("saved-changes")).to_contain_text("Channel: Idle timeout")
+        stale.get_by_role("button", name="Discard whole draft").click()
+        stale.get_by_role("button", name="Confirm discard").click()
+        expect(stale.get_by_test_id("saved-changes")).to_have_count(0)
+        expect(slider).to_have_value(before)
     finally:
         context.close()

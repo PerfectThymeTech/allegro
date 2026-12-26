@@ -68,6 +68,15 @@ PROVIDER_CODE = re.compile(r"[a-z][a-z0-9_]{0,40}")
 _DRAINS: set[asyncio.Task[None]] = set()
 
 
+def _answered(response: Response) -> bool:
+    # A reasoning model may spend the whole cap on reasoning; the cap still proves an answer.
+    return response.status == "completed" or (
+        response.status == "incomplete"
+        and response.incomplete_details is not None
+        and response.incomplete_details.reason == "max_output_tokens"
+    )
+
+
 def _reasoning_tokens(usage: object) -> int | None:
     tokens = getattr(getattr(usage, "output_tokens_details", None), "reasoning_tokens", None)
     return tokens if type(tokens) is int else None
@@ -476,13 +485,7 @@ class FoundryTextAdapter:
                 output_tokens=response.usage.output_tokens,
                 reasoning_tokens=_reasoning_tokens(response.usage),
             )
-        # A reasoning model may spend the whole cap on reasoning; the cap still proves an answer.
-        capped = (
-            response.status == "incomplete"
-            and response.incomplete_details is not None
-            and response.incomplete_details.reason == "max_output_tokens"
-        )
-        if (response.status != "completed" and not capped) or not response.output:
+        if not _answered(response) or not response.output:
             raise PermissionError("model_unavailable")
 
     async def greeting(
@@ -634,9 +637,14 @@ class FoundryTextAdapter:
                     try:
                         result = await call(opened)
                     except APIStatusError as error:
+                        self._observe_call(False)
                         if await self._settle_refusal(recorded, error):
                             settled.set()
                         raise
+                    except BaseException:
+                        self._observe_call(False)
+                        raise
+                    self._observe_call(not isinstance(result, Response) or _answered(result))
                     await self._settle(recorded)
                     settled.set()
                     return result
@@ -647,19 +655,15 @@ class FoundryTextAdapter:
 
                 pending = await self.admission.perform(intent, dispatch, work=work)
                 stage = "request"
-                result = await asyncio.shield(pending)
-                self._observe_call(True)
-                return result
+                return await asyncio.shield(pending)
         except AdmissionError as error:
             raise PermissionError(error.code) from None
         except PermissionError:
             raise
         except TimeoutError:
             # The work budget ran out; the logs must tell this apart from a failed model call.
-            self._observe_call(False)
             raise PermissionError("work_deadline_exceeded") from None
         except Exception as error:
-            self._observe_call(False)
             self._failed(slot, error, stage)
             raise PermissionError("model_unavailable") from None
         finally:
@@ -838,9 +842,12 @@ class FoundryTextAdapter:
                 async def pump() -> None:
                     # Reads the provider stream in its own task, so a consumer that stops early
                     # never cuts the request; a finished response settles the attempt here.
+                    observed = False
                     try:
                         async for event in source:
                             if event.type in FINISHED_EVENTS:
+                                self._observe_call(event.type == "response.completed")
+                                observed = True
                                 await self._settle(recorded)
                                 settled.set()
                                 events.put_nowait(event)
@@ -848,12 +855,17 @@ class FoundryTextAdapter:
                             events.put_nowait(event)
                         events.put_nowait(None)
                     except APIStatusError as error:
+                        if not observed:
+                            self._observe_call(False)
+                            observed = True
                         if await self._settle_refusal(recorded, error):
                             settled.set()
                         events.put_nowait(error)
                     except Exception as error:
                         events.put_nowait(error)
                     finally:
+                        if not observed:
+                            self._observe_call(False)
                         try:
                             await source.aclose()
                         except BaseException:

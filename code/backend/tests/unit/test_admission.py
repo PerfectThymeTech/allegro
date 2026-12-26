@@ -3003,6 +3003,112 @@ def test_authority_explicit_initialization_is_idempotent_and_detached(
     asyncio.run(scenario())
 
 
+def test_repeated_authority_views_isolate_mutable_slot_and_owner_state(admission_case):
+    service, repository, _, clock, permit, _ = admission_case
+
+    async def scenario():
+        deadline = asyncio.get_running_loop().time() + 5
+        await repository.initialize(now=clock.utc_now(), deadline=deadline)
+        slot = await service.reserve(permit(1), text_id="chat")
+        current = await repository.read(deadline=deadline)
+        detached = current.authority
+        detached.slots[0].resources.clear()
+        detached.slots.clear()
+        detached.owners.clear()
+        detached.consumed_nonces.clear()
+        assert current.authority.slots == [slot]
+        assert current.authority.owners and current.authority.consumed_nonces
+        slot_view = current.slot(slot.session_id)
+        assert slot_view == slot
+        assert current.slot_owner_ids == {slot.owner_id}
+        slot_view.resources.clear()
+        assert current.slot(slot.session_id).resources
+        assert current.authority == (await repository.read(deadline=deadline)).authority
+
+    asyncio.run(scenario())
+
+
+def test_authority_revalidates_nested_candidate_before_writing(admission_case):
+    from caller_runtime.adapters.admission_repository import AuthorityUnavailable
+
+    service, repository, container, clock, permit, _ = admission_case
+
+    async def scenario():
+        deadline = asyncio.get_running_loop().time() + 5
+        await repository.initialize(now=clock.utc_now(), deadline=deadline)
+        slot = await service.reserve(permit(1), text_id="chat")
+        current = await repository.read(deadline=deadline)
+        candidate = current.authority
+        candidate.slots[0].resources["model"] = slot.resources["model"].model_copy(
+            update={"attempted": 1}
+        )
+        before = len(container.calls)
+        with pytest.raises(AuthorityUnavailable):
+            await repository.replace(current, candidate, deadline=deadline)
+        assert len(container.calls) == before
+        assert (await repository.read(deadline=deadline)).authority.slots == [slot]
+
+    asyncio.run(scenario())
+
+
+def test_authority_write_response_is_checked_even_when_values_compare_equal(
+    admission_case, monkeypatch
+):
+    from caller_runtime.adapters.admission_repository import AuthorityUnavailable
+
+    service, repository, container, clock, permit, _ = admission_case
+
+    async def scenario():
+        deadline = asyncio.get_running_loop().time() + 5
+        await repository.initialize(now=clock.utc_now(), deadline=deadline)
+        await service.reserve(permit(1), text_id="chat")
+        current = await repository.read(deadline=deadline)
+        replace = container.replace_item
+
+        async def corrupt(**kwargs):
+            response = await replace(**kwargs)
+            # True compares equal to generation 1 in a dict, but is invalid on the wire.
+            response["slots"][0]["generation"] = True
+            return response
+
+        monkeypatch.setattr(container, "replace_item", corrupt)
+        with pytest.raises(AuthorityUnavailable):
+            await repository.replace(current, current.authority, deadline=deadline)
+        reloaded = await repository.read(deadline=deadline)
+        assert reloaded.etag != current.etag
+        assert reloaded.authority == current.authority
+
+    asyncio.run(scenario())
+
+
+def test_admission_updates_preserve_only_unexpired_stored_predecessors(admission_case):
+    service, repository, container, clock, permit, _ = admission_case
+
+    async def scenario():
+        deadline = asyncio.get_running_loop().time() + 5
+        await repository.initialize(now=clock.utc_now(), deadline=deadline)
+        row = container.records["browser-test-authority-v1"]
+        until = clock.utc_now() + timedelta(seconds=2)
+        row["releasedTurns"] = [{"key": "chat", "nonce": "a" * 32, "until": until.isoformat()}]
+        slot = await service.reserve(permit(1), text_id="chat")
+        assert slot.text_order.predecessors == ("a" * 32,)
+        current = await repository.read(deadline=deadline)
+        forged = current.authority.model_copy(update={"released_turns": ()})
+        saved = await repository.replace(current, forged, deadline=deadline)
+        assert saved.authority.released_turns == current.authority.released_turns
+        row = container.records["browser-test-authority-v1"]
+        row["releasedTurns"][0]["nonce"] = "b" * 32
+        updated = await repository.read(deadline=deadline)
+        assert updated.authority.released_turns[0].nonce == "b" * 32
+        assert saved.authority.released_turns[0].nonce == "a" * 32
+        clock.advance(2)
+        ready = await service.mark_ready(slot.session_id, slot.owner_epoch)
+        assert ready.text_order == slot.text_order
+        assert not (await repository.read(deadline=deadline)).authority.released_turns
+
+    asyncio.run(scenario())
+
+
 def test_authority_conditional_replace_never_overwrites_another_instance(
     authority_store, conversation_clock
 ):
