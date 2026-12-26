@@ -46,6 +46,31 @@ def voice_groups(voices: list[Document], default: str) -> list[Document]:
     return [{"language": language, "voices": rows} for language, rows in groups.items()]
 
 
+def voice_cards(voices: list[Document], default: str) -> list[Document]:
+    """The catalog as cards; `details` names only the accent and presentation the catalog knows."""
+    return [
+        {
+            "id": str(voice["id"]),
+            "name": str(voice["name"]),
+            "language": str(voice["language"]),
+            "details": ", ".join(
+                str(voice[key]) for key in ("accent", "presentation") if voice.get(key)
+            ),
+            "default": voice["id"] == default,
+        }
+        for voice in voices
+    ]
+
+
+def whole_number(text: str) -> int | None:
+    """The whole number typed, or `None`; Python refuses to convert extremely long digits."""
+    text = text.strip()
+    try:
+        return int(text) if text.isdecimal() else None
+    except ValueError:
+        return None
+
+
 def check(values: dict[str, str], voices: set[str], max_tokens: int) -> dict[str, str]:
     """Field errors naming the allowed range; empty when every value is allowed."""
     errors: dict[str, str] = {}
@@ -55,8 +80,8 @@ def check(values: dict[str, str], voices: set[str], max_tokens: int) -> dict[str
         ("maxOutputTokens", 1, max_tokens),
         ("idleTimeoutSeconds", *IDLE_RANGE),
     ):
-        text = values[field].strip()
-        if not text.isdigit() or not low <= int(text) <= high:
+        value = whole_number(values[field])
+        if value is None or not low <= value <= high:
             errors[field] = f"Integer, {low} to {high}."
     return errors
 
@@ -143,6 +168,54 @@ def needs_confirmation(overrides: dict[str, str | None], stored: Document) -> bo
     )
 
 
+# The sections of the Console v2 Channels page and the settings each one holds.
+SECTION_FIELDS: dict[str, tuple[str, ...]] = {
+    "voice": (
+        "voice",
+        "idleTimeoutSeconds",
+        "quietHandover",
+        "voiceInstructions",
+        "voicePlatformRules",
+        "voiceGlobalPrompt",
+    ),
+    "text": ("maxOutputTokens", "textPlatformRules", "textGlobalPrompt"),
+    "handovers": ("announceAgentChanges",),
+    "service": (),
+}
+ALL_LANGUAGES = "All"
+
+
+def section_with_error(errors: dict[str, str]) -> str:
+    """The first section holding a refused setting; empty when there is none."""
+    return next(
+        (name for name, fields in SECTION_FIELDS.items() if any(f in errors for f in fields)), ""
+    )
+
+
+def changed_fields(
+    values: dict[str, str],
+    overrides: dict[str, str | None],
+    quiet: bool | None,
+    announce: bool,
+    stored: Document,
+    defaults: Document,
+) -> dict[str, bool]:
+    """Whether each setting differs from what is live: the stored value, or else the default.
+
+    A setting whose live value is unknown (the service is unreachable) never counts as changed.
+    """
+    marks = {}
+    for field, value in values.items():
+        live = str(stored.get(field, defaults.get(field, "")))
+        same = value == live if field == "voice" else whole_number(value) == whole_number(live)
+        marks[field] = live != "" and not same
+    shown, live_texts = shown_texts(overrides), shown_texts(text_overrides(stored))
+    marks |= {field: shown[field] != live_texts[field] for field in shown}
+    marks["quietHandover"] = (quiet is not False) != (stored_quiet(stored) is not False)
+    marks["announceAgentChanges"] = announce != (stored.get("announceAgentChanges") is True)
+    return marks
+
+
 class SettingsState(rx.State):
     loading: bool = False
     error: str = ""
@@ -155,6 +228,12 @@ class SettingsState(rx.State):
     message: str = ""
     conflict: str = ""
     groups: list[Document] = []
+    # The Channels page: voice cards, the language they are filtered by and the open section.
+    voices: list[Document] = []
+    voice_language: str = ALL_LANGUAGES
+    section: str = "voice"
+    # Rises when the controls must take the server value instead of what was typed.
+    reset_id: int = 0
     max_tokens_limit: int = 0
     environment: list[dict[str, str]] = []
     # Unpublished edits; a page load keeps them and their starting revision.
@@ -204,11 +283,80 @@ class SettingsState(rx.State):
             if field in default_prompts.TEXT_LIMITS
         }
 
+    @rx.var
+    def voice_languages(self) -> list[str]:
+        return [ALL_LANGUAGES, *dict.fromkeys(str(voice["language"]) for voice in self.voices)]
+
+    @rx.var
+    def voice_summary(self) -> str:
+        """`24 voices in 8 languages`."""
+        languages = len({voice["language"] for voice in self.voices})
+        return (
+            f"{len(self.voices)} {'voice' if len(self.voices) == 1 else 'voices'} in "
+            f"{languages} {'language' if languages == 1 else 'languages'}"
+        )
+
+    def _channel_value(self, field: str, draft: str) -> str:
+        if not self.read_only:
+            return draft
+        return str((self._revision.get("conversationSettings") or {}).get(field, ""))
+
+    @rx.var
+    def voice_name(self) -> str:
+        """The chosen voice, named by its ID when the catalog does not hold it."""
+        voice = self._channel_value("voice", self.voice)
+        names = {voice["id"]: voice["name"] for voice in self.voices}
+        return str(names.get(voice, voice)) or "unknown"
+
+    @rx.var
+    def idle_seconds(self) -> int:
+        """The idle timeout for the slider; 0 while it is unknown."""
+        value = whole_number(self._channel_value("idleTimeoutSeconds", self.idle))
+        return value if value is not None and IDLE_RANGE[0] <= value <= IDLE_RANGE[1] else 0
+
+    @rx.var
+    def reply_limit(self) -> str:
+        value = self._channel_value("maxOutputTokens", self.max_tokens)
+        return "unknown" if self.read_only and not value else value
+
+    @rx.var
+    def changed(self) -> dict[str, bool]:
+        """Which displayed settings differ from the live revision."""
+        return changed_fields(
+            {
+                "voice": self._channel_value("voice", self.voice),
+                "maxOutputTokens": self._channel_value("maxOutputTokens", self.max_tokens),
+                "idleTimeoutSeconds": self._channel_value("idleTimeoutSeconds", self.idle),
+            },
+            self._overrides,
+            self._quiet,
+            self.announce_changes,
+            self._revision.get("conversationSettings") or {},
+            self._defaults,
+        )
+
+    @rx.var
+    def changed_sections(self) -> dict[str, bool]:
+        return {
+            name: any(self.changed.get(field, False) for field in fields)
+            for name, fields in SECTION_FIELDS.items()
+        }
+
+    def _show_errors(self, errors: dict[str, str]) -> None:
+        self.field_errors = errors
+        self.section = section_with_error(errors) or self.section
+
     def _show_texts(self) -> None:
         self.texts = shown_texts(self._overrides)
         self.defaulted = {field: value is None for field, value in self._overrides.items()}
         self.quiet_handover = self._quiet is not False
         self.quiet_default = self._quiet is None
+
+    @rx.event
+    async def enter_channels(self) -> AsyncIterator[None]:
+        self.section = "voice"
+        async for _update in cast(EventHandler, SettingsState.load).fn(self):
+            yield
 
     @rx.event
     async def load(self) -> AsyncIterator[None]:
@@ -245,6 +393,7 @@ class SettingsState(rx.State):
                 defaults = runtime["defaults"]
                 self.read_only = False
                 self.groups = voice_groups(runtime["supportedVoices"], defaults["voice"])
+                self.voices = voice_cards(runtime["supportedVoices"], defaults["voice"])
                 self.max_tokens_limit = int(runtime["limits"]["maxOutputTokens"])
                 self.environment = [
                     {"label": "Foundry service", "value": runtime["text"]["endpointHost"]},
@@ -256,6 +405,9 @@ class SettingsState(rx.State):
                 defaults = {"voice": "", "maxOutputTokens": "", "idleTimeoutSeconds": ""}
                 self.read_only = True
                 self.groups, self.environment, self.max_tokens_limit = [], [], 0
+                self.voices = []
+            if self.voice_language not in {voice["language"] for voice in self.voices}:
+                self.voice_language = ALL_LANGUAGES
             self._defaults = dict(defaults)
             if not keep:
                 self.voice = str(current.get("voice", defaults["voice"]))
@@ -265,11 +417,21 @@ class SettingsState(rx.State):
                 self._quiet = stored_quiet(current)
                 self.announce_changes = current.get("announceAgentChanges") is True
             self._show_texts()
+            self.reset_id += 1
         except Exception:
             self._revision, self._etag, self.dirty = {}, "", False
             self.error = "Settings unavailable"
         finally:
             self.loading = False
+
+    @rx.event
+    def set_section(self, value: str) -> None:
+        if value in SECTION_FIELDS:
+            self.section = value
+
+    @rx.event
+    def set_voice_language(self, value: str) -> None:
+        self.voice_language = value
 
     @rx.event
     def set_voice(self, value: str) -> None:
@@ -298,6 +460,7 @@ class SettingsState(rx.State):
             return
         self._overrides = self._overrides | {field: None}
         self._show_texts()
+        self.reset_id += 1
         self.message, self.dirty = "", True
 
     @rx.event
@@ -341,8 +504,8 @@ class SettingsState(rx.State):
             "idleTimeoutSeconds": self.idle,
         }
         voices = {row["id"] for group in self.groups for row in group["voices"]}
-        self.field_errors = check(values, voices, self.max_tokens_limit) | text_errors(
-            self._overrides
+        self._show_errors(
+            check(values, voices, self.max_tokens_limit) | text_errors(self._overrides)
         )
         self.message, self.conflict = "", ""
         if self.field_errors:
@@ -412,6 +575,7 @@ class SettingsState(rx.State):
                     "announceAgentChanges"
                 ) is True
                 self._show_texts()
+                self.reset_id += 1
                 self.message = (
                     "Draft saved"
                     if personal
@@ -447,7 +611,7 @@ class SettingsState(rx.State):
                             if item.get("code") == "configuration_text_too_large"
                             else "This value is not allowed."
                         )
-                self.field_errors = refused
+                self._show_errors(refused)
                 self.message = (
                     "Save refused. Check your settings." if personal else "Publishing refused."
                 )
