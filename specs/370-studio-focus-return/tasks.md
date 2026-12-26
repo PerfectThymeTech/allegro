@@ -20,7 +20,7 @@ ledger, not here.
 
 ## Phase 2: Verification
 
-- [ ] T003 Run the keyboard test under load (SC-002): keep every processor busy with one endless loop per processor, and run `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_studio.py -k keyboard_only -q` 20 times in a row.
+- [X] T003 Run the keyboard test under load (SC-002): keep every processor busy with one endless loop per processor, and run `uv run --project code/management --locked python -m pytest code/management/tests/browser/test_studio.py -k keyboard_only -q` 20 times in a row.
   Check: all 20 runs report `4 passed`, and `git diff origin/main -- code/management/tests/browser/test_studio.py` shows only added lines at the end of the file. Project checks must be green before merge.
 
 ## Dependencies and execution order
