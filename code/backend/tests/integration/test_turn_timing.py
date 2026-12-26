@@ -5,12 +5,12 @@ import base64
 import hashlib
 import json
 import struct
-import time
 
 import pytest
 
 from caller_runtime.services import turn_timing
 from caller_runtime.services.conversation import WORK_FAILED_LINE
+from caller_runtime.services.listening import ListeningState
 from tests.contract.test_text_endpoint import PATH, WORKLOAD
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
@@ -19,6 +19,7 @@ from tests.contract.test_voice_endpoint import (
     provider_event,
     release_model,
     wait_for,
+    wait_for_failed_greeting,
 )
 from tests.doubles import parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
@@ -26,7 +27,6 @@ from tests.integration.test_voice_session_end import (
     GOODBYE,
     forwarded,
     said,
-    settle,
     start,
     to_idle_limit,
 )
@@ -87,6 +87,10 @@ class Clock:
         action(*values)
         wait_for(lambda: self.moments.count(moment) > seen)
 
+    def listening(self):
+        """Wait until the runtime listens again and has renewed the idle clock for it."""
+        self.recorded("listening", lambda: None)
+
 
 @pytest.fixture
 def clock(monkeypatch):
@@ -103,8 +107,16 @@ def clock(monkeypatch):
 
         monkeypatch.setattr(turn_timing.TurnTiming, name, record)
 
-    for name in ("caller_words", "audio_received", "audio_sent"):
+    for name in ("delegated", "caller_words", "audio_received", "audio_sent"):
         spy(name)
+    step = ListeningState.step
+
+    async def stepped(self):
+        await step(self)
+        if self.listening and not self._was_busy:
+            clock.moments.append("listening")
+
+    monkeypatch.setattr(ListeningState, "step", stepped)
     return clock
 
 
@@ -264,13 +276,13 @@ def sound(endpoint):
     provider_event(endpoint, {"type": "session.output_audio.delta", "delta": pcm})
 
 
-def answered(endpoint, provider, delegation_id, text=ANSWER, sleep=time.sleep):
+def answered(endpoint, provider, clock, delegation_id, text=ANSWER):
     """The answer is written and goes to the voice service, which starts to speak 0.3 s later."""
     release_model(endpoint)
     wait_for(lambda: text in commentary(provider, delegation_id))
-    sleep(0.3)
-    sound(endpoint)
-    time.sleep(0.1)
+    clock.advance(0.3)
+    clock.recorded("audio_sent", sound, endpoint)
+    clock.advance(0.1)
 
 
 def played(browser):
@@ -292,6 +304,12 @@ def voice_test(endpoint, scenario, *, asked=True):
         endpoint.controls["prepare"] = False
         browser.capture()
         wait_for(lambda: forwarded(provider) == 1)
+        if "greeting" in endpoint.controls:
+            wait_for(lambda: general_commentary(provider))
+            adapter = endpoint.runtime._sessions[browser.ready["sessionId"]].text_adapter
+            wait_for(lambda: not adapter._active_operations)
+        else:
+            wait_for_failed_greeting(endpoint)
         events = scenario(browser, provider) or []
         browser.command({"type": "stop"})
         events += browser.until_ended()
@@ -331,7 +349,7 @@ def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the
         # A remark while the agents work is not the answer.
         clock.recorded("audio_sent", sound, endpoint)
         clock.advance(0.3)
-        answered(endpoint, provider, "delegation-1", sleep=clock.advance)
+        answered(endpoint, provider, clock, "delegation-1")
 
     events, entries = voice_test(endpoint, scenario, asked=asked)
     (entry,) = entries
@@ -356,7 +374,7 @@ def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the
 
 
 def test_a_voice_turn_is_interrupted_when_the_caller_speaks_again_before_the_answer(
-    voice_endpoint,
+    voice_endpoint, clock
 ):
     endpoint = voice_endpoint
 
@@ -364,10 +382,10 @@ def test_a_voice_turn_is_interrupted_when_the_caller_speaks_again_before_the_ans
         words(endpoint, 0, 1000)
         delegate(endpoint, "delegation-1", 1000)
         wait_for(endpoint.entered.is_set)
-        time.sleep(0.3)
+        clock.advance(0.3)
         words(endpoint, 1200, 1300)
         delegate(endpoint, "delegation-2", 1300)
-        answered(endpoint, provider, "delegation-2")
+        answered(endpoint, provider, clock, "delegation-2")
 
     events, entries = voice_test(endpoint, scenario)
     first, second = timings(events)
@@ -387,16 +405,17 @@ def test_a_voice_turn_is_interrupted_when_the_caller_speaks_again_before_the_ans
 
 @pytest.mark.parametrize("known", [False, True], ids=["unknown", "after the delegation"])
 def test_a_voice_turn_without_a_usable_end_of_sentence_counts_from_the_delegation(
-    voice_endpoint, known
+    voice_endpoint, clock, known
 ):
     endpoint = voice_endpoint
 
     def scenario(browser, provider):
-        delegate(endpoint, "delegation-1", 1000)
+        clock.recorded("delegated", delegate, endpoint, "delegation-1", 1000)
+        clock.advance(0.1)
         if known:
             words(endpoint, 0, 2000)
         # Without words the runtime asks the caller to repeat the request; no agent runs.
-        answered(endpoint, provider, "delegation-1", ANSWER if known else CLARIFY)
+        answered(endpoint, provider, clock, "delegation-1", ANSWER if known else CLARIFY)
 
     events, entries = voice_test(endpoint, scenario)
     (timing,) = timings(events)
@@ -408,7 +427,7 @@ def test_a_voice_turn_without_a_usable_end_of_sentence_counts_from_the_delegatio
     assert [entry["estimated"] for entry in entries] == ["true"]
 
 
-def test_a_failed_voice_turn_is_logged_and_sends_no_event(voice_endpoint):
+def test_a_failed_voice_turn_is_logged_and_sends_no_event(voice_endpoint, clock):
     endpoint = voice_endpoint
     endpoint.controls["stream_status"] = 400
 
@@ -417,7 +436,7 @@ def test_a_failed_voice_turn_is_logged_and_sends_no_event(voice_endpoint):
         delegate(endpoint, "delegation-1", 1000)
         wait_for(lambda: turns(endpoint.client.app.state.telemetry))
         # The failure line that follows is not the answer.
-        sound(endpoint)
+        clock.recorded("audio_sent", sound, endpoint)
 
     events, entries = voice_test(endpoint, scenario)
     assert not timings(events)
@@ -450,12 +469,12 @@ def test_a_delayed_failure_line_does_not_answer_the_next_caller_words(voice_endp
     assert [entry["reason_code"] for entry in entries] == ["failed", "completed"]
 
 
-def reply(endpoint, start_ms, end_ms):
+def reply(endpoint, clock, start_ms, end_ms):
     """The caller says one sentence, and the voice service answers it itself 0.3 s later."""
-    words(endpoint, start_ms, end_ms)
-    time.sleep(0.3)
-    sound(endpoint)
-    time.sleep(0.1)
+    clock.recorded("caller_words", words, endpoint, start_ms, end_ms)
+    clock.advance(0.3)
+    clock.recorded("audio_sent", sound, endpoint)
+    clock.advance(0.1)
 
 
 @pytest.mark.parametrize("ending", ["next words", "stop", "goodbye"])
@@ -466,8 +485,7 @@ def test_an_undelegated_voice_turn_is_sent_when_it_is_final(
     endpoint.controls["goodbye"] = GOODBYE
 
     def scenario(browser, provider):
-        release_model(endpoint)
-        settle(endpoint)
+        clock.listening()
         clock.recorded("caller_words", words, endpoint, 0, 1000)
         clock.advance(0.3)
         clock.recorded("audio_sent", sound, endpoint)
@@ -475,14 +493,13 @@ def test_an_undelegated_voice_turn_is_sent_when_it_is_final(
         # The last words of the same sentence arrive after the answer started.
         clock.recorded("caller_words", words, endpoint, 1000, 1100)
         clock.advance(0.1)
-        time.sleep(0.1)
         assert not turns(endpoint.client.app.state.telemetry)
         if ending == "next words":
             words(endpoint, 1400, 1450)
             wait_for(lambda: turns(endpoint.client.app.state.telemetry))
         if ending == "goodbye":
             events = played(browser)
-            time.sleep(0.6)
+            clock.listening()
             to_idle_limit(endpoint, admission_case[3])
             wait_for(lambda: said(provider, GOODBYE))
             assert turns(endpoint.client.app.state.telemetry)
@@ -502,12 +519,12 @@ def test_an_undelegated_voice_turn_is_sent_when_it_is_final(
     assert order.index("turn.timing") < order.index(following)
 
 
-def test_an_undelegated_voice_turn_never_shows_a_negative_wait(voice_endpoint):
+def test_an_undelegated_voice_turn_never_shows_a_negative_wait(voice_endpoint, clock):
     endpoint = voice_endpoint
 
     def scenario(browser, provider):
-        reply(endpoint, 0, 1000)
-        words(endpoint, 1000, 1700)
+        reply(endpoint, clock, 0, 1000)
+        clock.recorded("caller_words", words, endpoint, 1000, 1700)
 
     events, entries = voice_test(endpoint, scenario)
     (timing,) = timings(events)
@@ -515,13 +532,13 @@ def test_an_undelegated_voice_turn_never_shows_a_negative_wait(voice_endpoint):
     assert [entry["estimated"] for entry in entries] == ["true"]
 
 
-def test_a_remark_before_a_delegation_is_not_the_answer(voice_endpoint):
+def test_a_remark_before_a_delegation_is_not_the_answer(voice_endpoint, clock):
     endpoint = voice_endpoint
 
     def scenario(browser, provider):
-        reply(endpoint, 0, 1000)
+        reply(endpoint, clock, 0, 1000)
         delegate(endpoint, "delegation-1", 1300)
-        answered(endpoint, provider, "delegation-1")
+        answered(endpoint, provider, clock, "delegation-1")
 
     events, entries = voice_test(endpoint, scenario)
     (timing,) = timings(events)
@@ -529,29 +546,27 @@ def test_a_remark_before_a_delegation_is_not_the_answer(voice_endpoint):
     assert [entry["delegated"] for entry in entries] == ["true"]
 
 
-def test_an_undelegated_turn_whose_client_left_is_only_logged(voice_endpoint):
+def test_an_undelegated_turn_whose_client_left_is_only_logged(voice_endpoint, clock):
     endpoint = voice_endpoint
     with endpoint.connect() as socket:
         browser, provider = start(endpoint, socket, settings={"turnTiming": True})
         browser.capture()
         wait_for(lambda: forwarded(provider) == 1)
-        reply(endpoint, 0, 1000)
+        reply(endpoint, clock, 0, 1000)
         socket.close()
         wait_for(lambda: turns(endpoint.client.app.state.telemetry))
     (entry,) = turns(endpoint.client.app.state.telemetry)
     assert (entry["outcome"], entry["reason_code"]) == ("success", "completed")
 
 
-def test_a_greeting_and_words_without_an_answer_are_no_turns(voice_endpoint):
+def test_a_greeting_and_words_without_an_answer_are_no_turns(voice_endpoint, clock):
     endpoint = voice_endpoint
     endpoint.controls["greeting"] = "Hello, how can I help you?"
 
     def scenario(browser, provider):
-        wait_for(lambda: general_commentary(provider))
-        sound(endpoint)
-        time.sleep(0.3)
-        words(endpoint, 900, 1000)
-        time.sleep(0.1)
+        clock.recorded("audio_sent", sound, endpoint)
+        clock.advance(0.3)
+        clock.recorded("caller_words", words, endpoint, 900, 1000)
 
     events, entries = voice_test(endpoint, scenario)
     assert not timings(events) and not entries
@@ -561,16 +576,20 @@ def test_a_greeting_and_words_without_an_answer_are_no_turns(voice_endpoint):
 def test_the_greeting_does_not_answer_words_that_overlap_it(
     voice_endpoint, clock, monkeypatch, order
 ):
-    from caller_runtime.api import voice
+    from caller_runtime.services.greeting import GreetingState
 
     endpoint = voice_endpoint
     if order == "after its deadline":
-        monkeypatch.setattr(voice, "VOICE_GREETING_SECONDS", 0.5)
+        sent = GreetingState.sent
+
+        def sent_at_the_deadline(self):
+            sent(self)
+            self.expires_at = self.ready_at
+
+        monkeypatch.setattr(GreetingState, "sent", sent_at_the_deadline)
     endpoint.controls["greeting"] = "Hello, how can I help you?"
 
     def scenario(browser, provider):
-        wait_for(lambda: general_commentary(provider))
-        time.sleep(0.6 if order == "after its deadline" else 0.1)
         clock.advance(1.0)
         if order == "words first":
             clock.recorded("caller_words", words, endpoint, 500, 900)
@@ -651,7 +670,7 @@ async def test_a_text_turn_shows_refused_and_applied_handovers_and_its_limits(te
     await controller.close()
 
 
-def test_voice_turns_show_handovers_and_the_configured_time_limit(voice_endpoint):
+def test_voice_turns_show_handovers_and_the_configured_time_limit(voice_endpoint, clock):
     endpoint = voice_endpoint
     runtime = endpoint.runtime
     runtime.options = runtime.options.model_copy(update={"speech_work_seconds": 45})
@@ -662,10 +681,11 @@ def test_voice_turns_show_handovers_and_the_configured_time_limit(voice_endpoint
 
     def scenario(browser, provider):
         words(endpoint, 0, 1000)
-        delegate(endpoint, "delegation-1", 1000)
-        answered(endpoint, provider, "delegation-1")
+        clock.recorded("delegated", delegate, endpoint, "delegation-1", 1000)
+        clock.advance(0.1)
+        answered(endpoint, provider, clock, "delegation-1")
         # The voice service answers the next words itself.
-        reply(endpoint, 3000, 3100)
+        reply(endpoint, clock, 3000, 3100)
 
     events, _entries = voice_test(endpoint, scenario)
     delegated, undelegated = timings(events)

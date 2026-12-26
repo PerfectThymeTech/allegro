@@ -2159,7 +2159,11 @@ class ConversationExecutor:
                             async for _event in run.stream_events():
                                 pass
                         except asyncio.CancelledError:
-                            raise
+                            # The run keeps the cancel of its worker and raises it again here.
+                            # Only a cancel of this close itself may end it.
+                            current = asyncio.current_task()
+                            if current is not None and current.cancelling():
+                                raise
                         except Exception:
                             pass
                     self._sdk_drained = all(

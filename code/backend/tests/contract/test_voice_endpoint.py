@@ -8,6 +8,7 @@ import asyncio
 import base64
 import json
 import struct
+import threading
 import time
 from contextlib import ExitStack
 from functools import partial
@@ -501,6 +502,44 @@ def provider_greeting(endpoint, deltas):
             )
 
     endpoint.client.portal.call(burst)
+
+
+def test_a_stop_during_running_work_is_not_reported_as_failed_work(endpoint, monkeypatch):
+    from caller_runtime.services.conversation import ConversationExecutor
+
+    fence, fenced, working = ConversationExecutor.fence, asyncio.Event(), threading.Event()
+
+    def fencing(self):
+        fence(self)
+        fenced.set()
+
+    async def execute(self, item, emit):
+        working.set()
+        # The work goes on right after the stop fenced the session.
+        await fenced.wait()
+        await self._gate(item)
+
+    monkeypatch.setattr(ConversationExecutor, "fence", fencing)
+    monkeypatch.setattr(ConversationExecutor, "_execute", execute)
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1))
+        ready = socket.receive_json()
+        wait_for_failed_greeting(endpoint)
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+                "offset_ms": 0,
+            },
+        )
+        wait_for(working.is_set)
+        socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+        while (message := socket.receive_json())["type"] not in {"ended", "error"}:
+            pass
+        assert (message["type"], message.get("cleanupStatus")) == ("ended", "complete")
+    events = endpoint.client.app.state.telemetry.events
+    assert "test.work" not in {event["event"] for event in events}
 
 
 @pytest.mark.parametrize("steps", range(8))

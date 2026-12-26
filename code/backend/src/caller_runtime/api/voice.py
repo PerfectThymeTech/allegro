@@ -747,6 +747,7 @@ def create_router(
         decision: Decision | None = None
         wire = VoiceWire(socket)
         tasks: set[asyncio.Task[Any]] = set()
+        cancelled: set[asyncio.Task[Any]] = set()
         # The greeting request ends on its own, so it is kept out of the tasks the handler awaits.
         greeters: set[asyncio.Task[None]] = set()
         stopped = asyncio.Event()
@@ -979,7 +980,8 @@ def create_router(
                     if session.ended:
                         return
 
-            tasks.add(asyncio.create_task(work()))
+            worker = asyncio.create_task(work())
+            tasks.add(worker)
 
             async def observed(current: Any) -> None:
                 latest[0] = current
@@ -1305,6 +1307,9 @@ def create_router(
                             observer.facts(working=session.working)
                         session.timing.finish()
                         await session.send_timing(wire.emit)
+                        # Before the fence, or running work would report the stop as its failure.
+                        worker.cancel()
+                        cancelled.add(worker)
                         terminate_local()
                         return
                     if message["type"] == "ping":
@@ -1349,7 +1354,8 @@ def create_router(
                 observer.end(cast(EndReason, ended_code))
             stopped.set()
             background = (tasks | greeters) - {writer, reader}
-            for task in background:
+            # A second cancel would interrupt the cleanup of work that the stop already cancelled.
+            for task in background - cancelled:
                 task.cancel()
             if background:
                 await asyncio.wait(background)
