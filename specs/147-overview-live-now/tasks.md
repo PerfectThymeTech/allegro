@@ -9,7 +9,7 @@ too.
 
 ## Phase 1: US1 and US2 — See what is running (P1, P2)
 
-- [ ] T001 [US1] Add the service to `management_app/state/live_now.py`: role check,
+- [X] T001 [US1] Add the service to `management_app/state/live_now.py`: role check,
   names, order, one shared read and its age (FR-001, FR-002, FR-004, FR-005, FR-007).
   Build the result per [data-model.md](data-model.md): `LiveNow.rows`,
   `LiveNow.updated_at`, `LiveNow.age`, `LiveRow.channel`, `LiveRow.agent` and

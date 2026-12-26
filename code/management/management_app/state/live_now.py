@@ -1,0 +1,117 @@
+"""How many conversations are running, read once for every browser of Console v2."""
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+from typing import Any
+
+from management_app.observability import Telemetry
+
+REFRESH_SECONDS = 5
+KEEP_SECONDS = 30
+READ_SECONDS = 8
+MAX_ROWS = 3
+
+
+@dataclass(frozen=True)
+class LiveRow:
+    channel: str
+    agent: str
+    community: str
+    started_at: str
+
+
+@dataclass(frozen=True)
+class LiveNow:
+    """All that a browser gets. Without `updated_at` there are no values."""
+
+    total: int = 0
+    voice: int = 0
+    text: int = 0
+    updated_at: str = ""
+    age: float = 0
+    asked: int = 0
+    rows: list[LiveRow] = field(default_factory=list)
+
+
+@dataclass
+class LiveNowServices:
+    """One shared result: at most one runtime read starts in any five seconds."""
+
+    authorize: Callable[[str, str], None] = field(repr=False)
+    live: Callable[[], Awaitable[list[dict[str, Any]]]] | None = field(repr=False)
+    read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
+    telemetry: Telemetry = field(repr=False)
+    clock: Callable[[], float] = field(default=time.monotonic, repr=False)
+    _values: LiveNow | None = field(default=None, init=False, repr=False)
+    _read_at: float = field(default=0, init=False, repr=False)
+    _started_at: float | None = field(default=None, init=False, repr=False)
+    _reading: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
+    _outcome: str = field(default="", init=False, repr=False)
+
+    async def read(self, sid: str, token: str, asked: int) -> LiveNow:
+        self.authorize(sid, token)
+        if self.live is None:
+            return LiveNow(asked=asked)
+        reading = self._reading is not None and not self._reading.done()
+        if not reading and (
+            self._started_at is None or self.clock() - self._started_at >= REFRESH_SECONDS
+        ):
+            self._started_at = self.clock()
+            self._reading = asyncio.create_task(self._refresh(self.live))
+        if self._reading is not None:
+            # A browser that leaves must not cancel the read that the others wait for.
+            await asyncio.shield(self._reading)
+        age = self.clock() - self._read_at
+        if self._values is None or age >= KEEP_SECONDS:
+            return LiveNow(asked=asked)
+        return replace(self._values, age=round(age, 3), asked=asked)
+
+    async def _refresh(self, live: Callable[[], Awaitable[list[dict[str, Any]]]]) -> None:
+        started = self.clock()
+        counts: dict[str, int] = {}
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                running = await live()
+                read_at, updated_at = self.clock(), datetime.now(UTC)
+                rows = await self._rows(running)
+            voice = sum(item["channels"] == ["voice"] for item in running)
+            counts = {"total": len(running), "voice": voice, "text": len(running) - voice}
+            self._values = LiveNow(
+                **counts,
+                updated_at=updated_at.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                rows=rows,
+            )
+            self._read_at = read_at
+            outcome = "success"
+        except Exception:
+            outcome = "failure"
+        if outcome != self._outcome:
+            self._outcome = outcome
+            duration = max(0, round((self.clock() - started) * 1000))
+            self.telemetry.event("live.read", outcome, fields={"duration_ms": duration, **counts})
+
+    async def _rows(self, running: list[dict[str, Any]]) -> list[LiveRow]:
+        """The longest running conversations, with names in place of every identifier."""
+        if not running:
+            return []
+        publication = await self.read_active()
+        if publication is None:
+            raise RuntimeError("names_unavailable")
+        document = publication[0]
+        agents = {item["agentId"]: item["name"] for item in document["agents"]}
+        communities = {item["communityId"]: item["name"] for item in document["communities"]}
+        longest = sorted(running, key=lambda item: datetime.fromisoformat(item["startedAt"]))
+        return [
+            LiveRow(
+                channel=item["channels"][0],
+                agent=agents.get(item["currentAgentId"]) or "Unknown agent",
+                community="Default"
+                if item["currentCommunityId"] is None
+                else communities.get(item["currentCommunityId"]) or "Unknown community",
+                started_at=item["startedAt"],
+            )
+            for item in longest[:MAX_ROWS]
+        ]
