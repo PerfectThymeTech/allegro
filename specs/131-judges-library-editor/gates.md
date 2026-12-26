@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 1
 updated: 2026-12-26
+review_rounds: 1
 ---
 
 # Gate ledger: 131-judges-library-editor
@@ -102,3 +102,4 @@ on the human's behalf.
 - 2026-12-26 — FR-017/SC-007/T005 review correction: the release-gate switch describes the visible model-judge reason. The focused render regression failed without aria-describedby and passed on the matching patch (10 selected tests passed); management mypy and Ruff passed. No approved artifact or gate decision changed.
 - 2026-12-26 — merged 90ad87e (head of #358, Datasets, with main at 5757d84) in 06d9322 as asked in comment 8096598390: both pages stay in every Console v2 page list, Status is gone from them (#361). No change to spec.md, plan.md or tasks.md, so no gate reopens
 - 2026-12-26 — test for thread 5060663831 in b0bbf25: the keyboard journey also sets the release gate of a rule-based judge with Tab, Space and an arrow key at 1280 and 320 px and reads the saved pass rate after a reload. No product change. Local checks on b0bbf25: management unit, contract and integration, the browser tests of Judges, Datasets and the frame, and ci.py check (1935 passed, 9 skipped) pass; CodeQL timed out before Python finished; the image tests can't run here, their page lists were compared by hand
+- 2026-12-26 — merged b0d5968 (finished head of #358, Datasets, with main up to #353) in 1a3f352 as asked in comment 8102027329: only #131 differs from it. No change to spec.md, plan.md or tasks.md, so no gate reopens. Local checks: management unit, contract and integration tests, the browser tests of Judges, Datasets, Live now and the frame (57 passed, none skipped) and ci.py check pass; the image tests can't run here, so their page lists were compared by hand.
