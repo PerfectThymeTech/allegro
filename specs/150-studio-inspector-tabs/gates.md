@@ -1,7 +1,7 @@
 ---
 feature: 150-studio-inspector-tabs
 issue: 150
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -42,3 +42,5 @@ on the human's behalf.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-26 — clarify round 1: 3 question(s) posted (P150-C1)

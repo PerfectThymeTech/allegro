@@ -9,7 +9,7 @@ presentation_id: P150-C1
 # Open questions: clarify round 1
 
 Presentation ID: **P150-C1**. These three decisions about the
-[specification](spec.md) at `REVISION` need a person. Answer in one pull request
+[specification](spec.md) at `ca5abd0` need a person. Answer in one pull request
 comment, for example `@copilot P150-C1 Q1: A, Q2: A, Q3: A`, or in a live agent
 session.
 
@@ -19,7 +19,7 @@ answer. Answering doesn't approve the implementation; that is a separate questio
 later.
 
 ```json
-{"gate": "clarify", "revision": "REVISION", "presentation_id": "P150-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
+{"gate": "clarify", "revision": "ca5abd0", "presentation_id": "P150-C1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}
 ```
 
 ## Ready
