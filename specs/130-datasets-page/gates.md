@@ -11,8 +11,8 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -93,3 +93,5 @@ on the human's behalf.
 - 2026-12-26 — implementation check: a source without datasets said so but didn't name the way back (spec edge case, FR-012). The browser journey failed on this first (row 'No dataset has this source.'), and passes since the row adds 'Choose All.'. In scope; no approved task or design wording changed
 - 2026-12-26 — flaky test fixed: in 2 of 5 runs of the unchanged T005 journey, axe measured the Versions dialog at 90% opacity while it faded in (4.39:1; the settled colour passes). The test now waits for the animation, with the same checks; 10 of 10 runs pass in both themes. No product defect
 - 2026-12-26 — checks on this change: ci.py quick exit 0, ci.py check exit 0 (before the test's added wait, run again in converge), datasets browser journey passes; secret scans clean
+- 2026-12-26 — scope reassessed before completion: issue #130, the design approved at abd90d6 and the full diff to origin/main agree. Only task ticks differ in spec, plan and tasks; evaluation_store.py, frame.py and composition.py are unchanged; nothing is outside the approved scope
+- 2026-12-26 — implementation complete
