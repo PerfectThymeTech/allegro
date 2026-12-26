@@ -23,7 +23,7 @@ from management_app.management_app import create_app_from_environment, export_ap
 from management_app.page_registry import LEGACY, RELEASE, V2
 from management_app.reflex_security import ReflexEventGuard
 from management_app.settings import Settings, StartupError
-from tests.unit.test_live_settings import DISPLAY, INT_SHELL, complete, load
+from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete, load
 
 # Reviewed fingerprint of the original, unbound synthetic configuration.
 UNBOUND_FINGERPRINT = (
@@ -307,10 +307,42 @@ def test_a_matching_registry_composes_the_frozen_release(
     clients.assert_called_once()
 
 
-def test_invalid_shell_refuses_start_before_export_or_server(monkeypatch, capsys):
+def test_no_selection_starts_todays_test_page(monkeypatch):
     from management_app import start
 
-    load(monkeypatch, complete() | INT_SHELL | {"CALLER_ENVIRONMENT_CODE": "TST"})
+    values = complete() | INT_SHELL
+    del values["CALLER_MANAGEMENT_SHELL"]
+    load(monkeypatch, values)
+    monkeypatch.setenv("REFLEX_WEB_WORKDIR", "unused")
+    monkeypatch.setenv(start.PREPARED, "")
+    prepare, execv = Mock(), Mock()
+    monkeypatch.setattr(start, "prepare_frontend", prepare)
+    monkeypatch.setattr(start, "apply", lambda: 0)
+    monkeypatch.setattr(start, "_active_identity", lambda _: "synthetic")
+    monkeypatch.setattr(start.os, "execv", execv)
+    start.main()
+    prepare.assert_called_once_with(LEGACY)
+    execv.assert_called_once()
+    assert_published_console(export_app(registry=prepare.call_args.args[0])._unevaluated_pages)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"CALLER_MODE": "local"},
+        {"CALLER_MANAGEMENT_SHELL": ""},
+        {"CALLER_MANAGEMENT_SHELL": "V2"},
+        {"CALLER_MANAGEMENT_SHELL": " v2"},
+        {"CALLER_MANAGEMENT_SHELL": "private-invalid-value"},
+        {"CALLER_ENVIRONMENT_CODE": "TST"},
+        {"CALLER_ENVIRONMENT_CODE": "DEV"},
+        {"CALLER_ENVIRONMENT_CODE": "PRD"},
+    ],
+)
+def test_invalid_shell_refuses_start_before_export_or_server(monkeypatch, capsys, change):
+    from management_app import start
+
+    load(monkeypatch, complete() | INT_SHELL | change)
     monkeypatch.setenv("REFLEX_WEB_WORKDIR", "unused")
     prepare = Mock()
     monkeypatch.setattr(start, "prepare_frontend", prepare)
@@ -366,7 +398,8 @@ def test_rollback_restores_the_export_and_requires_the_legacy_review(monkeypatch
     settings.require_fingerprint(reviewed_fingerprint(settings.live(registry=V2)))
     upgraded = export_app(registry=V2)._unevaluated_pages
     assert "channels" in upgraded
-    assert_published_console(upgraded)
+    lab = str(upgraded["test"].component().render())
+    assert "Behind the scenes" in lab and "Start published test" not in lab
     with pytest.raises(StartupError, match="^fingerprint_mismatch$"):
         settings.require_fingerprint(reviewed_fingerprint(settings.live()))
 
@@ -433,6 +466,17 @@ def test_bad_store_cannot_be_reviewed_or_started(monkeypatch, environment, accou
     monkeypatch.delenv("CALLER_RECORDING_ACCOUNT")
     monkeypatch.delenv("CALLER_RECORDING_ENVIRONMENT")
     assert reviewed_fingerprint(load(monkeypatch, complete()).live()) == UNBOUND_FINGERPRINT
+
+
+def test_only_a_valid_evaluation_setting_changes_the_review_or_starts(monkeypatch) -> None:
+    assert fingerprint_of(complete()) == UNBOUND_FINGERPRINT
+    assert fingerprint_of(complete() | EVALUATION) != UNBOUND_FINGERPRINT
+    clients = Mock()
+    monkeypatch.setattr("management_app.live.AzureClients", clients)
+    settings = load(monkeypatch, complete() | {"CALLER_EVALUATION_STORAGE": "on"})
+    with pytest.raises(StartupError, match="^settings_invalid$"):
+        asyncio.run(build_live_management(settings))
+    clients.assert_not_called()
 
 
 def test_live_mode_returns_the_composing_application(monkeypatch: pytest.MonkeyPatch) -> None:
