@@ -159,6 +159,70 @@ undrain API. A reviewed later save can publish corrected values as a new revisio
 history or revoke already pinned ordinary state. Image/infrastructure rollback is separate and
 must preserve active owners and current security revocations. See [scaling](scaling.md).
 
+## Personal draft recovery
+
+This procedure applies only to the [synthetic host](../configuration-guide.md#personal-drafts-in-the-disposable-host).
+There is no live switch or migration, and no live recovery job exists. Bounded
+attribution recovery ([FR-009](../../specs/129-per-user-drafts/plan.md#fr-009-synthetic-attribution-recovery))
+runs only in the in-process draft fixtures under `code/management/tests/`: their
+recovery task attempts pending receipts at startup, every 300 seconds and once
+more at teardown. The browser host never starts it. The synthetic store deletes
+drafts, their overlap stamps and receipts at their fixed deadlines during any
+write or recovery pass, without an owner read. The Console drafts owner
+investigates `draft.audit` events using fixed reason and correlation IDs.
+
+| Signal | Action |
+| --- | --- |
+| `denied` | Check session, current role, origin and CSRF. Sign in again if authorized; never grant access to recover a draft. |
+| Stale view or marker conflict (409) | Reload and review again. Views expire after 15 minutes, independently of draft retention. A view loaded before UTC midnight also returns 409 on save or publish after midnight; reload for a new operation ID. Maintenance must reread and recompute on `configuration_conflict`; do not reset a missing marker. |
+| Timeout or lost response | Stop writes. Recovery reauthorizes the owner's session but does not require the review window or draft lifetime to still be open. Match the committed operation ID, owner, expected version and action against its receipt in the fixture. For publish, verify the referenced immutable revision, not just the current pointer. Recovery returns the committed number without an ETag because another writer may already have published. Reload the owner's current work for a fresh ETag. If uncertain, escalate; never replay the mutation or delete a newer draft. |
+| `pending` or `backlog` | A committed action succeeded, but its audit record is not yet written. Restore the audit sink; no owner reload is needed. In a fixture that started recovery, the next pass delivers pending receipts within the 300-second schedule, using only committed revision metadata and without reauthorizing the owner, even after discard, publish, draft expiry or revocation. An authorized owner load also retries at most eight of the owner's own receipts within one second. Each delivery attempt has a two-second bound. Check acknowledgement and outstanding receipts; do not republish. |
+| `overload` | The partition holds 24 pending receipts, so it refused a new save, discard, update or publish before writing; editors see "Temporarily unavailable". Retries of committed actions still succeed. Restore the audit sink and deliver outstanding receipts as for `backlog`; each acknowledgement frees one slot. Do not raise the limit, delete receipts or extend their deadline. Each refused retry adds one alert, as `denied` does, so alert volume can exceed the number of distinct actions. |
+| `conflict` | Stop on the first mismatched duplicate. Compare stable ID, actor, revision, timestamp and original deadline. A duplicate is exact only if its store expiry (`_ts` plus TTL) lies within the second before the deadline's whole second: the first create reserves one second for its own write, so it never outlives the deadline. Escalate to the data owner; never overwrite, extend expiry or acknowledge an unverified record. |
+| `overrun` | The recovery task emits this once a fixture starts it. A pass was cut at its 60-second budget, or it crossed a scheduled pass, which is then skipped. Check the audit sink and the pending index for stalls. The next pass resumes on schedule; do not shorten attempt timeouts or raise the budget. |
+| `at_risk` | The recovery task emits this once a fixture starts it. The count is the number of pending receipts within 720 seconds of their deadline. Restore the audit sink before the deadline: once the store deletes a receipt, no delivery can be proved. Do not extend the deadline. |
+| `unavailable` | The recovery task emits this once a fixture starts it. A pass could not read the pending index, so it attempted nothing. Restore the partition; the next pass retries. |
+| `teardown_clean` | The recovery task emits this once a fixture starts it. Teardown found no pending receipts before disposing of the synthetic data. No action. |
+| `teardown_pending` | The recovery task emits this once a fixture starts it. The count is the number of receipts still pending at teardown. The test fails unless it deliberately leaves receipts pending. Investigate as for `backlog`; the synthetic data is still disposed of. |
+| `teardown_unknown` | The recovery task emits this once a fixture starts it. Teardown could not stop the schedule, its final pass could not read the pending index, or it could not count pending receipts in time. A readable count never replaces an unread final snapshot. The test always fails and the synthetic data is still disposed of. Investigate the stalled dependency. |
+
+Investigate the first backlog alert before the audit deadline. Only a verified
+append or exact duplicate permits conditional acknowledgement. The host limits
+requests to 10 seconds, snapshots to 512 KiB and batches to 768 KiB including
+overhead. Reduce oversized edits rather than bypassing validation. The overlap
+scan stops at 1,024 items or 100 ms; its failure is advisory.
+
+### Fixture teardown
+
+Every in-process draft fixture ends with recovery teardown before it disposes of
+its synthetic data. Teardown stops the schedule, runs one final pass and counts
+the pending receipts, within 64 seconds of the fixture's manual clock. While it
+runs, the clock advances to its next due time whenever the loop is otherwise
+idle. A 10-second real-time watchdog in the test harness
+(`TEARDOWN_WATCHDOG_SECONDS`) reports `teardown_unknown` for a teardown that
+keeps the loop busy without waiting on the clock.
+
+- A test passes only on `teardown_clean`, unless it carries the
+  `teardown_pending` pytest marker; a marked test passes only on
+  `teardown_pending`. `teardown_unknown` always fails.
+- The synthetic partition, receipts and audit records are disposed of in every
+  case, including failures.
+- To make the audit sink fail through teardown, set the fixture sink's
+  `offline` switch. A `monkeypatch` patch may already be undone, or may still
+  be active, when the fixture tears down.
+- Mark a test only when it deliberately leaves a receipt pending or
+  undeliverable. Never mark a test to hide an unexpected backlog.
+
+To roll back the recovery task, revert its change set: the fixtures then
+dispose of their data without teardown checks, and live composition is
+unaffected because it never imports the recovery service.
+
+For rollback, stop the owned host, destroy its disposable store, audit sink
+and sessions, and restore the previous revision. Verify the
+[disabled matrix](../../specs/129-per-user-drafts/quickstart.md#disabled-parity-matrix)
+without altering published data or grants. Block merge on drift or residue.
+Never use the fixture against a live store. See [activation prerequisites](../security.md#personal-draft-isolation).
+
 ## Verification and Open Gates
 
 ```powershell
