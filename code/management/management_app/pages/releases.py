@@ -1,7 +1,7 @@
 """Releases page at `/releases` (v2 shell, editors): the published revisions, live first.
 
 It never publishes a revision or changes which one is live. The disposable editor host adds the
-user's draft, which its author can discard from.
+user's draft, which its author can discard from or replace with an earlier revision.
 """
 
 from typing import Any, cast
@@ -229,12 +229,13 @@ def _comparison() -> rx.Component:
     )
 
 
-def _detail() -> rx.Component:
+def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Component:
     revision = ReleasesState.revision
     return cast(
         rx.Component,
         rx.el.section(
             card(
+                *result,
                 _loaded_changes(),
                 title=_label(revision),
                 subtext=rx.el.span(
@@ -243,6 +244,7 @@ def _detail() -> rx.Component:
                     " · ",
                     _author(revision),
                 ),
+                right=action,
             ),
             aria_label="Revision details",
             min_width="0",
@@ -255,11 +257,14 @@ def releases_content(*, personal: bool = False) -> rx.Component:
     details = rx.cond(ReleasesState.comparing, _comparison(), _detail())
     if personal:
         # Only the disposable editor host has drafts; other hosts must not load their state.
-        from management_app.components.draft_card import draft_card
+        from management_app.components.draft_card import draft_card, load_button, load_result
         from management_app.components.draft_rows import draft_open, draft_rows
 
         drafts = (draft_rows(),)
-        details = rx.cond(draft_open(), draft_card(), details)
+        revision = _detail(load_result(), action=load_button())
+        details = rx.cond(
+            draft_open(), draft_card(), rx.cond(ReleasesState.comparing, _comparison(), revision)
+        )
     return cast(
         rx.Component,
         rx.el.div(

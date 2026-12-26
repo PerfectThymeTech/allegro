@@ -10,7 +10,8 @@ from management_app.components.display import card, row_group, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import error_state, inline_notice
 from management_app.components.time_display import time_display
-from management_app.state.draft_review import STATUS, DraftReviewState
+from management_app.state.draft_review import LOAD, STATUS, DraftReviewState
+from management_app.state.releases import ReleasesState
 from management_app.theme import var
 
 STEPS = (
@@ -168,6 +169,68 @@ def _history() -> rx.Component:
 
 def _notice(message: Any) -> rx.Component:
     return cast(rx.Component, rx.cond(message != "", inline_notice("warning", message)))
+
+
+def load_button() -> rx.Component:
+    """Load the selected earlier revision, with the question before it replaces a draft."""
+    return cast(
+        rx.Component,
+        rx.cond(
+            ~ReleasesState.revision["live"].to(bool),
+            rx.fragment(
+                button(
+                    "Load into my draft",
+                    on_click=cast(Any, DraftReviewState.ask_load)(ReleasesState.selected),
+                    size="sm",
+                    busy=cast(rx.Var[bool], DraftReviewState.busy),
+                    element_id=LOAD,
+                ),
+                rx.alert_dialog.root(
+                    rx.alert_dialog.content(
+                        rx.alert_dialog.title("Replace your draft?"),
+                        rx.alert_dialog.description(
+                            "Your current draft is replaced with the content of "
+                            f"R{ReleasesState.revision['number'].to(int)} and can't be brought "
+                            "back. Live stays unchanged."
+                        ),
+                        rx.flex(
+                            rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                            rx.alert_dialog.action(
+                                rx.button(
+                                    "Replace draft",
+                                    on_click=cast(Any, DraftReviewState.confirm_load),
+                                )
+                            ),
+                            justify="end",
+                            gap="10px",
+                            margin_top="20px",
+                        ),
+                        # The state opens the dialog, so Radix knows no trigger to focus again.
+                        on_close_auto_focus=rx.call_function(
+                            f"() => document.getElementById('{LOAD}')?.focus()"
+                        ),
+                    ),
+                    open=DraftReviewState.asking,
+                    on_open_change=DraftReviewState.cancel_load,
+                ),
+            ),
+        ),
+    )
+
+
+def load_result() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.p(
+            rx.cond(
+                DraftReviewState.refused == ReleasesState.selected, DraftReviewState.refusal, ""
+            ),
+            role="status",
+            margin="0",
+            overflow_wrap="anywhere",
+            style={"&:not(:empty)": {"margin_bottom": var("sp-14")}},
+        ),
+    )
 
 
 def draft_card() -> rx.Component:

@@ -1,7 +1,7 @@
 """Draft review on the Releases page of the disposable editor host.
 
 The server decides who may read and who may change a draft. This state only keeps what is on
-screen, and discards with the version that was read before it.
+screen, and discards or loads with the version that was read before it.
 """
 
 from collections.abc import AsyncIterator
@@ -16,6 +16,7 @@ from management_app.state.releases import ReleasesState
 from management_app.state.settings import SettingsState
 
 STATUS = "draft-review-status"
+LOAD = "draft-review-load"
 PAGE = "caller-content"
 DRAFTS = "/draft/v1/drafts"
 ENDED = {
@@ -23,6 +24,15 @@ ENDED = {
     "discarded": "This draft was discarded.",
     "gone": "This draft is no longer available.",
 }
+
+
+def _refusal(issues: list[Document]) -> str:
+    if any(issue["code"] == "revision_matches_live" for issue in issues):
+        return "Nothing to load. This revision has the same content as live."
+    if not issues:
+        return "This revision couldn't be read. Nothing was loaded."
+    reasons = "; ".join(f"{issue['path']}: {issue['rule_id']}" for issue in issues)
+    return f"This revision doesn't pass today's validation. Nothing was loaded. {reasons}"
 
 
 class DraftReviewState(rx.State):
@@ -44,10 +54,16 @@ class DraftReviewState(rx.State):
     detail_error: str = ""
     history_error: str = ""
     busy: bool = False
+    asking: bool = False
+    # Why nothing was loaded, and the revision it's about.
+    refusal: str = ""
+    refused: str = ""
     # Every change with its lines. Only the selected change's lines go to the browser.
     _changes: list[Document] = []
     # What discarding needs, read before the changes: a later edit makes it stale.
     _view: Document = {}
+    # The load command that waits for the page's confirmation.
+    _pending: Document = {}
 
     async def _host(self) -> tuple[DraftState, EditorServices]:
         drafts = await self.get_state(DraftState)
@@ -129,19 +145,24 @@ class DraftReviewState(rx.State):
     @rx.event
     async def load(self) -> AsyncIterator[None]:
         """List the drafts when the page opens. The live revision stays selected."""
-        self.selected = self.status = self.detail_error = ""
+        self.selected = self.status = self.detail_error = self.refusal = ""
+        self.asking, self._pending = False, {}
         self._clear()
         yield
         await self._read_rows()
+
+    async def _select(self, draft_id: str) -> None:
+        releases = await self.get_state(ReleasesState)
+        releases.selected, releases.comparing = "", False
+        self.selected = draft_id
+        self.status = self.detail_error = self.refusal = ""
+        self._clear()
 
     @rx.event
     async def open(self, draft_id: str) -> AsyncIterator[None]:
         if not any(row["id"] == draft_id for row in self.rows):
             return
-        releases = await self.get_state(ReleasesState)
-        releases.selected, releases.comparing = "", False
-        self.selected, self.status, self.detail_error = draft_id, "", ""
-        self._clear()
+        await self._select(draft_id)
         self.loading = True
         yield
         await self._read()
@@ -187,6 +208,11 @@ class DraftReviewState(rx.State):
         """Leave an ended draft. The list may have a new live revision."""
         return [ReleasesState.load, rx.set_focus(PAGE)]
 
+    async def _unsaved(self) -> bool:
+        studio = await self.get_state(ConfigurationEditorState)
+        settings = await self.get_state(SettingsState)
+        return studio.dirty or studio.busy or settings.dirty or settings.busy
+
     @rx.event
     async def discard(self, target: str) -> AsyncIterator[Any]:
         """Discard one change or, with `all`, the whole draft, after the page's confirmation."""
@@ -194,9 +220,7 @@ class DraftReviewState(rx.State):
             target != "all" and not any(row["key"] == target for row in self.changes)
         ):
             return
-        studio = await self.get_state(ConfigurationEditorState)
-        settings = await self.get_state(SettingsState)
-        if studio.dirty or studio.busy or settings.dirty or settings.busy:
+        if await self._unsaved():
             self.status = "Save or reload unsaved edits before discarding."
             return
         self.busy, self.status = True, ""
@@ -228,3 +252,80 @@ class DraftReviewState(rx.State):
         if not self.changes:
             # The button that opened the confirmation is gone.
             yield rx.set_focus(STATUS)
+
+    @rx.event
+    async def ask_load(self, revision_id: str) -> AsyncIterator[Any]:
+        """Load an earlier revision into the user's draft, or ask first if there is a draft."""
+        releases = await self.get_state(ReleasesState)
+        earlier = any(row["id"] == revision_id and not row["live"] for row in releases.revisions)
+        if self.busy or not earlier:
+            return
+        self.refused, self.refusal = revision_id, ""
+        if await self._unsaved():
+            self.refusal = "Save or reload unsaved edits before loading a revision."
+            return
+        self.busy = True
+        yield
+        try:
+            view = await self._get("/draft/v1")
+        except Exception:
+            self.refusal, self.busy = "Draft unavailable. Nothing was loaded. Try again.", False
+            return
+        command = {key: view[key] for key in ("version", "operation", "liveEtag")}
+        command |= {"action": "load", "revision": revision_id, "replace": bool(view["changes"])}
+        if view["changes"]:
+            self._pending, self.asking, self.busy = command, True, False
+            return
+        async for event in self._load(command):
+            yield event
+
+    @rx.event
+    def cancel_load(self, _open: bool) -> None:
+        self.asking, self._pending = False, {}
+
+    @rx.event
+    async def confirm_load(self) -> AsyncIterator[Any]:
+        command, self._pending, self.asking = self._pending, {}, False
+        if not command:
+            return
+        self.busy = True
+        yield
+        async for event in self._load(command):
+            yield event
+
+    async def _load(self, command: Document) -> AsyncIterator[Any]:
+        refusal = ""
+        try:
+            _drafts, services = await self._host()
+            session = self.router.session
+            response = await services.request(
+                session.session_id, session.client_token, "PUT", path="/draft/v1", graph=command
+            )
+            if response.status_code == 409:
+                refusal = "Your draft or live changed. Nothing was loaded. Try again."
+            elif response.status_code == 503:
+                refusal = DRAFT_UNAVAILABLE
+            elif response.status_code == 422:
+                refusal = _refusal(response.json().get("errors", []))
+            else:
+                response.raise_for_status()
+        except Exception:
+            refusal = "Outcome unknown. Reload the page to check your draft."
+        await self._read_rows()
+        mine = next((row["id"] for row in self.rows), "")
+        if not refusal and not mine:
+            refusal = "Loaded, but your draft can't be shown now. Reload the page."
+        if refusal:
+            self.refusal, self.busy = refusal, False
+            yield DraftState.refresh
+            return
+        releases = await self.get_state(ReleasesState)
+        number = next(
+            row["number"] for row in releases.revisions if row["id"] == command["revision"]
+        )
+        await self._select(mine)
+        await self._read()
+        self.status, self.busy = f"R{number} loaded into your draft. Live is unchanged.", False
+        yield DraftState.refresh
+        # The button that started this is gone.
+        yield rx.set_focus(STATUS)

@@ -632,7 +632,9 @@ reads: nothing on the page publishes, restores or changes a revision.
 - **Compare revisions** shows the changes between any two revisions in the list, from **From** to
   **To**. **Close** returns to the selected revision.
 
-To go back to earlier values, enter them in the draft and publish a new revision.
+To go back to earlier values, enter them in the draft and publish a new revision. Only the
+disposable host can [load an earlier revision](#personal-drafts-in-the-disposable-host) into a
+draft for you.
 
 ## Personal drafts in the disposable host
 
@@ -656,10 +658,22 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
    draft** above the revisions. Select a change to see its lines. **Discard
    this change** and **Discard whole draft** ask first and never change live.
    See [Draft review](management-frontend.md#draft-review).
+5. To go back to an earlier revision, select it on **Releases** and choose
+   **Load into my draft**. If you already have a draft, confirm that it is
+   replaced: it can't be brought back. Then review and publish the draft as
+   usual. Loading never changes live. A revision that doesn't pass today's
+   validation isn't loaded; the page says why and your draft stays as it is.
 
 ```mermaid
 flowchart TD
     Save[Save one section] --> Review[Review the combined draft]
+    Load[Load an earlier revision] --> Exists{Draft exists?}
+    Exists -->|No| Valid{Passes today's validation?}
+    Exists -->|Yes| Replace{Replace it?}
+    Replace -->|Confirm| Valid
+    Replace -->|Cancel| Kept[Nothing changes]
+    Valid -->|Yes| Review
+    Valid -->|No| Kept
     Review --> Stale{Live base changed?}
     Stale -->|Yes| Update[Choose mine or live for conflicts and update]
     Update -->|Changes remain| Review

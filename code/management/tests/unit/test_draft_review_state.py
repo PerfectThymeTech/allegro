@@ -15,6 +15,8 @@ MINE = {
 }
 VIEW = {"version": "v" * 32, "operation": "synthetic-operation", "liveEtag": '"etag-one"'}
 DETAIL = f"/draft/v1/drafts/{MINE['id']}"
+EARLIER = {"id": "revision-earlier", "number": 2, "live": False}
+LIVE = {"id": "revision-live", "number": 3, "live": True}
 
 
 def change(key: str, *, overlap: bool = False) -> dict:
@@ -59,7 +61,10 @@ class Page:
         from management_app.state.releases import ReleasesState
         from management_app.state.settings import SettingsState
 
-        self.answers = {"/draft/v1/drafts": {"drafts": [MINE]}, "/draft/v1": VIEW}
+        self.answers = {
+            "/draft/v1/drafts": {"drafts": [MINE]},
+            "/draft/v1": VIEW | {"changes": [{}]},
+        }
         self.requests: list[tuple[str, str]] = []
         self.commands: list[dict] = []
         self.put = (200, {})
@@ -85,7 +90,9 @@ class Page:
         monkeypatch.setattr(drafts, "personal_drafts", lambda services: host)
         self.studio = SimpleNamespace(dirty=False, busy=False)
         self.settings = SimpleNamespace(dirty=False, busy=False, _services=lambda: services)
-        self.releases = SimpleNamespace(selected="revision-live", comparing=True)
+        self.releases = SimpleNamespace(
+            selected="revision-live", comparing=True, revisions=[LIVE, EARLIER]
+        )
         states = {
             ConfigurationEditorState: self.studio,
             SettingsState: self.settings,
@@ -107,6 +114,17 @@ class Page:
 
     def discard(self, target: str) -> list:
         return asyncio.run(drain(self.state.discard(target)))
+
+    def at(self, revision: dict) -> None:
+        """The page as it opens, with a revision selected."""
+        asyncio.run(drain(self.state.load()))
+        self.releases.selected, self.releases.comparing = revision["id"], False
+
+    def load(self, revision: dict = EARLIER) -> list:
+        return asyncio.run(drain(self.state.ask_load(revision["id"])))
+
+    def replace(self) -> list:
+        return asyncio.run(drain(self.state.confirm_load()))
 
 
 @pytest.fixture
@@ -200,6 +218,85 @@ def test_a_change_that_is_not_shown_is_not_discarded(review):
     assert review.commands == []
 
 
+def load_command(*, replace: bool) -> dict:
+    return VIEW | {"action": "load", "revision": EARLIER["id"], "replace": replace}
+
+
+def test_loading_without_a_draft_opens_the_new_draft(review):
+    review.answers |= {"/draft/v1/drafts": {"drafts": []}, "/draft/v1": VIEW | {"changes": []}}
+    review.at(EARLIER)
+
+    def saved(path: str) -> None:
+        if review.commands:
+            review.answers |= {"/draft/v1/drafts": {"drafts": [MINE]}, DETAIL: opened("agents:one")}
+
+    review.during = saved
+    review.load()
+    assert review.commands == [load_command(replace=False)] and not review.state.asking
+    assert review.state.selected == MINE["id"] and review.releases.selected == ""
+    assert [row["key"] for row in review.state.changes] == ["agents:one"]
+    assert review.state.status == "R2 loaded into your draft. Live is unchanged."
+
+
+def test_an_existing_draft_is_replaced_only_after_confirming(review):
+    review.answers[DETAIL] = opened("agents:one")
+    review.at(EARLIER)
+    review.load()
+    assert review.state.asking and review.commands == []
+    review.state.cancel_load(False)
+    assert not review.state.asking
+    # A late confirmation of the cancelled question does nothing.
+    review.replace()
+    assert review.commands == [] and review.releases.selected == EARLIER["id"]
+    review.load()
+    review.answers["/draft/v1"] = VIEW | {"version": "w" * 32, "changes": [{}]}
+    review.replace()
+    # The version from before the question, so a draft that changed meanwhile is kept.
+    assert review.commands == [load_command(replace=True)] and not review.state.asking
+    assert review.state.selected == MINE["id"]
+
+
+REFUSED = {"path": "conversationSettings.voice", "code": "x", "rule_id": "conversation_voice"}
+
+
+@pytest.mark.parametrize(
+    ("answer", "text"),
+    [
+        ((409, {}), "Nothing was loaded"),
+        ((422, {"errors": [REFUSED]}), "conversationSettings.voice: conversation_voice"),
+        ((422, {"errors": [REFUSED | {"code": "revision_matches_live"}]}), "same content as live"),
+        ((422, {}), "couldn't be read"),
+        ((503, {}), "Temporarily unavailable"),
+        ((500, {}), "Outcome unknown"),
+    ],
+)
+def test_a_refused_load_says_why_and_stays_on_the_revision(review, answer, text):
+    review.at(EARLIER)
+    review.load()
+    review.put = answer
+    review.replace()
+    assert text in review.state.refusal and review.state.refused == EARLIER["id"]
+    assert review.releases.selected == EARLIER["id"] and review.state.selected == ""
+    assert not review.state.asking and not review.state.busy
+
+
+def test_loading_needs_an_earlier_revision_saved_edits_and_a_readable_draft(review):
+    review.at(LIVE)
+    review.load(LIVE)
+    review.load({"id": "revision-unknown"})
+    assert ("GET", "/draft/v1") not in review.requests
+    review.at(EARLIER)
+    for editor in (review.studio, review.settings):
+        editor.dirty = True
+        review.load()
+        assert "unsaved edits" in review.state.refusal and not review.state.asking
+        editor.dirty = False
+    del review.answers["/draft/v1"]
+    review.load()
+    assert "Nothing was loaded" in review.state.refusal and not review.state.asking
+    assert review.commands == []
+
+
 def test_events_without_the_draft_host_send_no_request(monkeypatch):
     review = Page(monkeypatch, host=False)
     asyncio.run(drain(review.state.load()))
@@ -207,5 +304,7 @@ def test_events_without_the_draft_host_send_no_request(monkeypatch):
     asyncio.run(drain(review.state.refresh()))
     asyncio.run(drain(review.state.show_more()))
     review.discard("all")
+    review.load()
+    review.replace()
     assert review.requests == []
     assert review.state.rows == [] and review.state.draft == {}

@@ -212,6 +212,12 @@ editing pages first. When the draft was published or discarded elsewhere, the ca
 says which and offers the live revision. **Refresh** reads the draft again; the page
 doesn't poll. If drafts can't be read, the revision list still works.
 
+An earlier revision's card has **Load into my draft**. It puts that revision's content
+into your draft and opens the draft; live stays unchanged. If you have a draft, the page
+asks before replacing it, with the version read before the question, so a draft or live
+revision that changes meanwhile is never overwritten. When nothing was loaded, the
+revision's card says why.
+
 `releases_content(personal=True)` adds all of this, and only `draft_page()` in
 `state/drafts.py` sets it. Other hosts render the page without drafts.
 
