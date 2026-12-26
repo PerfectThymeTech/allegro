@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 5
 updated: 2026-12-26
+review_rounds: 5
 ---
 
 # Gate ledger: 125-turn-timing-telemetry
@@ -122,3 +122,4 @@ on the human's behalf.
 - 2026-12-26 — review follow-up, PR comment 8099284517, change 1 (discussion_r5061919668): a further part of an answer that was already heard no longer hides the next answer. The collector remembers the task IDs of interrupted turns and expects a late answer only for those; the line after a failure stays as it was. The new unit tests failed before the fix. No change to spec, plan or tasks, so no gate reopens
 - 2026-12-26 — review follow-up, PR comment 8099284517, change 2 (discussion_r5061919675): the greeting is never an answer. The collector is told when the greeting text goes to the voice service, instead of when its first output is recognized, because that recognizes only one frame and no greeting after its deadline. Endpoint tests with late words, words first and a late greeting failed before the fix. No change to spec, plan or tasks, so no gate reopens
 - 2026-12-26 — review follow-up, PR comment 8099284517, other orders and simplification: the collector holds one mark for the next line that answers nothing, instead of three states of old speech. Wait remarks and progress updates set it too, so they no longer answer words that interrupted a turn (FR-008). A turn interrupted while its answer was already arriving, and an old answer that comes during a newer turn, no longer spoil the next measurement. All existing tests passed unchanged; 531 backend tests (turn timing, greeting, conversation, voice, privacy, wait feedback), the check command and the documentation check with 134 diagrams passed. No change to spec, plan or tasks, so no gate reopens
+- 2026-12-26 — merged 65086425 (main with #362, #367, #393, #353 and the framework 2.1.0) with a normal merge commit, as asked in PR comment 8101562759; no conflicts. No change to spec, plan or tasks, so no gate reopens.
