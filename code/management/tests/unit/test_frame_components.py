@@ -309,6 +309,17 @@ def test_editor_pages_gain_no_empty_child_without_personal_drafts():
         assert "{'contents': 'null'}" not in str(content().render())
 
 
+def test_save_draft_says_that_other_editors_can_read_it():
+    from management_app.pages.channels import channels_content
+    from management_app.pages.community_agent import community_agent_content
+    from management_app.pages.settings import settings_content
+    from management_app.pages.studio import studio_content
+
+    for content in (community_agent_content, studio_content, settings_content, channels_content):
+        assert "Other editors can read" in str(content(personal=True).render())
+        assert "Other editors can read" not in str(content().render())
+
+
 def test_releases_shows_drafts_only_with_personal_drafts():
     from management_app.pages.releases import releases_content
     from management_app.state.drafts import draft_page

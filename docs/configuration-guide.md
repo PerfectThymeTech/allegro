@@ -645,7 +645,10 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
 1. In Agent Studio or Channels, choose **Save draft**. The first accepted save
    pins the live base. Later saves replace only the edited section. Sign in as
    the same editor in the same environment to resume from either page while
-   the fixture exists. Unsaved typing does not follow you.
+   the fixture exists. Unsaved typing does not follow you. Every editor of the
+   environment can read your saved draft, including its prompts, but only you
+   can change, discard, replace or publish it. Your sign-in name is stored with
+   the draft, shown to those editors and deleted with the draft.
 2. Check the changed items. Editing a target again updates its entry; saving
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing
@@ -657,6 +660,7 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
 4. To read the whole draft against live, open **Releases** and select **My
    draft** above the revisions. Select a change to see its lines. **Discard
    this change** and **Discard whole draft** ask first and never change live.
+   Other editors' drafts follow yours, read-only and with their author.
    See [Draft review](management-frontend.md#draft-review).
 5. To go back to an earlier revision, select it on **Releases** and choose
    **Load into my draft**. If you already have a draft, confirm that it is

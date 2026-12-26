@@ -18,6 +18,7 @@ from management_app.state.settings import SettingsState
 STATUS = "draft-review-status"
 LOAD = "draft-review-load"
 PAGE = "caller-content"
+NO_AUTHOR = "Author not recorded"
 DRAFTS = "/draft/v1/drafts"
 ENDED = {
     "published": "This draft was published.",
@@ -39,6 +40,8 @@ class DraftReviewState(rx.State):
     rows: list[Document] = []
     error: str = ""
     selected: str = ""
+    # Whether the selected draft is the user's own. A colleague's draft offers no action.
+    own: bool = False
     draft: Document = {}
     live: str = ""
     moved: str = ""
@@ -85,9 +88,12 @@ class DraftReviewState(rx.State):
         try:
             drafts = (await self._get(DRAFTS))["drafts"]
             self.rows = [
-                row | {"count": f"{row['items']} change" + ("" if row["items"] == 1 else "s")}
+                row
+                | {
+                    "name": "My draft" if row["mine"] else row["author"] or NO_AUTHOR,
+                    "count": f"{row['items']} change" + ("" if row["items"] == 1 else "s"),
+                }
                 for row in drafts
-                if row["mine"]
             ]
         except Exception:
             self.rows, self.error = [], "Drafts unavailable"
@@ -104,7 +110,8 @@ class DraftReviewState(rx.State):
         if not draft_id:
             return
         try:
-            view = await self._get("/draft/v1")
+            # The answer describes the user's own draft, so it's no use for a colleague's.
+            view = await self._get("/draft/v1") if self.own else {}
             body = await self._get(f"{DRAFTS}/{draft_id}")
             if self.selected != draft_id:
                 return
@@ -114,7 +121,8 @@ class DraftReviewState(rx.State):
                 self.ended = ENDED[body["state"]]
                 return
             self._show(body)
-            self._view = {key: view[key] for key in ("version", "operation", "liveEtag")}
+            if self.own:
+                self._view = {key: view[key] for key in ("version", "operation", "liveEtag")}
             self.select_change(change)
         except Exception:
             if self.selected == draft_id:
@@ -122,7 +130,7 @@ class DraftReviewState(rx.State):
                 self.detail_error = "Draft unavailable"
 
     def _show(self, body: Document) -> None:
-        self.draft = body["draft"]
+        self.draft = body["draft"] | {"author": body["draft"]["author"] or NO_AUTHOR}
         self.live = f"R{body['live']}"
         if body["outdated"]:
             self.moved = (
@@ -131,9 +139,10 @@ class DraftReviewState(rx.State):
             )
         shared = ", ".join(row["title"] for row in body["changes"] if row["overlap"])
         if shared:
-            self.overlap = f"A colleague's draft also changes: {shared}."
+            other = "A colleague's draft" if self.own else "Another draft"
+            self.overlap = f"{other} also changes: {shared}."
         elif body["overlapUnavailable"]:
-            self.overlap = "Couldn't check whether a colleague's draft changes the same items."
+            self.overlap = "Couldn't check whether another draft changes the same items."
         self._changes = body["changes"]
         self.changes = [
             {key: value for key, value in row.items() if key != "lines"} for row in self._changes
@@ -151,18 +160,19 @@ class DraftReviewState(rx.State):
         yield
         await self._read_rows()
 
-    async def _select(self, draft_id: str) -> None:
+    async def _select(self, draft_id: str, *, own: bool) -> None:
         releases = await self.get_state(ReleasesState)
         releases.selected, releases.comparing = "", False
-        self.selected = draft_id
+        self.selected, self.own = draft_id, own
         self.status = self.detail_error = self.refusal = ""
         self._clear()
 
     @rx.event
     async def open(self, draft_id: str) -> AsyncIterator[None]:
-        if not any(row["id"] == draft_id for row in self.rows):
+        row = next((row for row in self.rows if row["id"] == draft_id), None)
+        if row is None:
             return
-        await self._select(draft_id)
+        await self._select(draft_id, own=row["mine"])
         self.loading = True
         yield
         await self._read()
@@ -312,7 +322,7 @@ class DraftReviewState(rx.State):
         except Exception:
             refusal = "Outcome unknown. Reload the page to check your draft."
         await self._read_rows()
-        mine = next((row["id"] for row in self.rows), "")
+        mine = next((row["id"] for row in self.rows if row["mine"]), "")
         if not refusal and not mine:
             refusal = "Loaded, but your draft can't be shown now. Reload the page."
         if refusal:
@@ -323,7 +333,7 @@ class DraftReviewState(rx.State):
         number = next(
             row["number"] for row in releases.revisions if row["id"] == command["revision"]
         )
-        await self._select(mine)
+        await self._select(mine, own=True)
         await self._read()
         self.status, self.busy = f"R{number} loaded into your draft. Live is unchanged.", False
         yield DraftState.refresh

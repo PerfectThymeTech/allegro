@@ -26,8 +26,9 @@ def draft_open() -> rx.Var[bool]:
 def _row(draft: Any) -> rx.Component:
     return selectable_row(
         chip("Draft", variant="draft", size="sm"),
-        "My draft",
+        draft["name"].to(str),
         rx.el.span(
+            rx.cond(draft["mine"].to(bool), "", "Read-only · "),
             draft["count"].to(str),
             " · saved ",
             time_display(draft["savedAt"].to(str)),

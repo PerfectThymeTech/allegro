@@ -196,13 +196,15 @@ or `gone`. Reading never writes, so an expired draft is left for its author's ne
 request or for storage expiry to remove. Neither answer contains a version:
 only `GET /draft/v1` gives an author what they need to change their own draft.
 
-On **Releases**, **My draft** sits above the revisions and the live revision stays
-selected until you choose the draft. Its card replaces the revision card and shows:
+On **Releases**, **My draft** sits above the revisions, followed by other editors'
+drafts, and the live revision stays selected until you choose a draft. A colleague's
+draft names its author and is read-only: the page offers no action for it and the
+server accepts none. The draft's card replaces the revision card and shows:
 
 - Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
   result for the middle three and says so. Publishing stays in **Review and publish**.
 - The changes, the lines of the selected change, and what was done to the draft and when.
-- A notice when live moved on, when a colleague's draft changes the same items, or
+- A notice when live moved on, when another draft changes the same items, or
   when that check failed.
 
 Discarding asks for confirmation and uses the version that was read before the

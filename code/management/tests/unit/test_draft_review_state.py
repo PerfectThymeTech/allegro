@@ -13,6 +13,7 @@ MINE = {
     "items": 2,
     "savedAt": "2026-12-26T08:00:00Z",
 }
+THEIRS = MINE | {"id": "c" * 32, "mine": False, "author": "Grace Example", "items": 1}
 VIEW = {"version": "v" * 32, "operation": "synthetic-operation", "liveEtag": '"etag-one"'}
 DETAIL = f"/draft/v1/drafts/{MINE['id']}"
 EARLIER = {"id": "revision-earlier", "number": 2, "live": False}
@@ -216,6 +217,56 @@ def test_a_change_that_is_not_shown_is_not_discarded(review):
     review.open("agents:one")
     review.discard("agents:unknown")
     assert review.commands == []
+
+
+def open_theirs(review, *keys: str, **values) -> None:
+    review.answers["/draft/v1/drafts"] = {"drafts": [MINE, THEIRS]}
+    review.answers[f"/draft/v1/drafts/{THEIRS['id']}"] = opened(*keys, draft=THEIRS, **values)
+    asyncio.run(drain(review.state.load()))
+    asyncio.run(drain(review.state.open(THEIRS["id"])))
+
+
+def test_a_colleagues_draft_is_read_without_any_action(review):
+    open_theirs(review, "agents:one")
+    assert [row["name"] for row in review.state.rows] == ["My draft", "Grace Example"]
+    assert [row["key"] for row in review.state.changes] == ["agents:one"]
+    # The page shows actions by this value; the reader's own version was never asked for.
+    assert not review.state.own and ("GET", "/draft/v1") not in review.requests
+    # The reader may have a draft with the same item: neither draft is touched.
+    review.discard("agents:one")
+    review.discard("all")
+    assert review.commands == []
+
+
+def test_the_overlap_notice_on_a_colleagues_draft_names_nobody(review):
+    open_theirs(review, "agents:one")
+    review.answers[f"/draft/v1/drafts/{THEIRS['id']}"]["changes"] = [
+        change("agents:one", overlap=True)
+    ]
+    asyncio.run(drain(review.state.refresh()))
+    # The other draft may be the reader's own.
+    assert review.state.overlap == "Another draft also changes: agents:one."
+
+
+def test_a_draft_without_a_recorded_name_says_so(review):
+    review.answers["/draft/v1/drafts"] = {"drafts": [THEIRS | {"author": ""}]}
+    review.answers[f"/draft/v1/drafts/{THEIRS['id']}"] = opened(draft=THEIRS | {"author": ""})
+    asyncio.run(drain(review.state.load()))
+    asyncio.run(drain(review.state.open(THEIRS["id"])))
+    assert review.state.rows[0]["name"] == "Author not recorded"
+    assert review.state.draft["author"] == "Author not recorded"
+
+
+def test_loading_opens_the_users_draft_and_never_a_colleagues(review):
+    review.answers |= {
+        "/draft/v1/drafts": {"drafts": [THEIRS]},
+        "/draft/v1": VIEW | {"changes": []},
+    }
+    review.at(EARLIER)
+    review.load()
+    # Saved, but the list doesn't show it: a colleague's row is no stand-in.
+    assert review.commands and "can't be shown" in review.state.refusal
+    assert review.state.selected == ""
 
 
 def load_command(*, replace: bool) -> dict:

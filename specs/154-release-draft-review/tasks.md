@@ -25,7 +25,7 @@ never here. Everything stays in the synthetic draft composition (FR-012).
 
 ## Phase 4: US3 — read a colleague's draft (P2)
 
-- [ ] T006 [US3] Show colleagues' drafts read-only (FR-001, FR-003, FR-005, FR-008). First extend `code/management/tests/unit/test_draft_review_state.py`: a colleague's draft offers no action and sends no command, and a missing name reads "Author not recorded". Then show their rows and card in `code/management/management_app/components/draft_rows.py` and `draft_card.py`, and say next to **Save draft** in `pages/community_agent.py` and `pages/settings.py` that other editors can read the draft. Say in "Personal drafts in the disposable host" in `docs/configuration-guide.md` who can read a draft and that its author's name is stored with it.
+- [X] T006 [US3] Show colleagues' drafts read-only (FR-001, FR-003, FR-005, FR-008). First extend `code/management/tests/unit/test_draft_review_state.py`: a colleague's draft offers no action and sends no command, and a missing name reads "Author not recorded". Then show their rows and card in `code/management/management_app/components/draft_rows.py` and `draft_card.py`, and say next to **Save draft** in `pages/community_agent.py` and `pages/settings.py` that other editors can read the draft. Say in "Personal drafts in the disposable host" in `docs/configuration-guide.md` who can read a draft and that its author's name is stored with it.
   Check: the quickstart unit tests, the existing draft browser tests and `ci.py check` pass; pages without personal drafts keep their text.
 
 ## Phase 5: One journey

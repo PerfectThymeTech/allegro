@@ -19,7 +19,14 @@ STEPS = (
     ("Validation", "Not available here yet. Publishing still checks the draft."),
     ("Quality", "Not available yet."),
     ("Approval", "Not available yet."),
-    ("Publish", "Use Review and publish at the top of the page."),
+    (
+        "Publish",
+        rx.cond(
+            DraftReviewState.own,
+            "Use Review and publish at the top of the page.",
+            "Only the author can publish this draft.",
+        ),
+    ),
 )
 
 
@@ -57,7 +64,7 @@ def _discard(label: str, target: Any, question: str) -> rx.Component:
 
 
 def _steps() -> rx.Component:
-    def step(number: int, name: str, state: str) -> rx.Component:
+    def step(number: int, name: str, state: Any) -> rx.Component:
         return cast(
             rx.Component,
             rx.el.li(
@@ -108,13 +115,16 @@ def _changes() -> rx.Component:
                 row_group("Draft changes", rx.foreach(DraftReviewState.changes, _change)),
                 section_label("Lines"),
                 line_comparison("Draft lines", DraftReviewState.lines),
-                rx.el.div(
-                    _discard(
-                        "Discard this change",
-                        DraftReviewState.selected_change,
-                        "This item goes back to the revision that the draft is based on. "
-                        "Live stays unchanged.",
-                    )
+                rx.cond(
+                    DraftReviewState.own,
+                    rx.el.div(
+                        _discard(
+                            "Discard this change",
+                            DraftReviewState.selected_change,
+                            "This item goes back to the revision that the draft is based on. "
+                            "Live stays unchanged.",
+                        )
+                    ),
                 ),
             ),
             rx.el.p("Nothing in this draft differs from live.", margin="0"),
@@ -273,11 +283,12 @@ def draft_card() -> rx.Component:
                     ),
                     card_sized=True,
                 ),
-                title="My draft",
+                title=rx.cond(DraftReviewState.own, "My draft", "Colleague's draft"),
                 subtext=rx.cond(
                     is_open,
                     rx.el.span(
-                        rx.cond(draft["author"], draft["author"].to(str), "Author not recorded"),
+                        draft["author"].to(str),
+                        rx.cond(DraftReviewState.own, "", " · read-only"),
                         " · saved ",
                         time_display(draft["savedAt"].to(str)),
                     ),
@@ -290,7 +301,7 @@ def draft_card() -> rx.Component:
                         busy=cast(rx.Var[bool], DraftReviewState.busy),
                     ),
                     rx.cond(
-                        is_open,
+                        is_open & cast(rx.Var[bool], DraftReviewState.own),
                         _discard(
                             "Discard whole draft",
                             "all",
