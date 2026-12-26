@@ -2,10 +2,10 @@
 feature: 144-datasets-coverage
 issue: 144
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -46,3 +46,8 @@ as a person's answer or approval.
 - 2026-12-26 — clarify round 1: 5 question(s) posted
 - 2026-12-26 — resumed: scope compared with issue #144, #176 and the full diff; unchanged, no approved design yet
 - 2026-12-26 — clarify round 1: 5 answered, 0 deferred (P144C1, PR comment 8105676313; decided by Copilot under the standing instruction in #176, not personally by @marvinbuss)
+- 2026-12-26 — agent decision Q6: suggest up to 50 scenarios that contain the typed text — typing reaches every one and the list stays short
+- 2026-12-26 — agent decision Q7: save the typed spelling while the scenarios can't be read — adding a case keeps working and the card still groups both
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
+- 2026-12-26 — tasks created or updated

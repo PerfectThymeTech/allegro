@@ -6,7 +6,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Draft
+**Status**: Clarified
 
 **Observed**: Every test case names a scenario, but nobody can see which scenarios
 have few cases, or none from a certain source.
@@ -53,6 +53,13 @@ not a personal decision of his.
 - Q: Which spelling is saved (Q4)? → A: The existing one; the most common if stored cases
   differ, or the first alphabetically if tied. Cases that are already stored don't change.
 - Q: May the shared heatmap show live numbers (Q5)? → A: Yes. Its look and existing use stay the same.
+
+Settled by the agent after a fresh scan:
+
+- Q: How many scenarios does the field suggest at once (Q6)? → A: Up to 50 that contain the typed
+  text, so typing reaches every scenario and the list stays short. (agent decision Q6)
+- Q: What is saved when the existing scenarios can't be read (Q7)? → A: The typed spelling. Adding
+  a case keeps working, and the card still counts both spellings as one. (agent decision Q7)
 
 Visual decision: table, then details, then Coverage; within the card title and number of gaps, grid, sentence; the gaps stand out first (Q1)
 Diagram decision: not required
@@ -104,7 +111,8 @@ An editor picks an existing scenario instead of spelling it in a second way.
 - No gaps: the card says so instead of showing a number and a list.
 - More than 50 scenarios: see FR-006.
 - An older version is open in the details: the card still counts the latest versions.
-- The scenarios can't be read: the scenario field works without suggestions.
+- The scenarios can't be read: the scenario field works without suggestions, and the case is
+  saved as typed.
 - No datasets at all, or no evaluation setting: the page's existing message is enough,
   and there is no card.
 - A slow answer from before a change never replaces the newer numbers.
@@ -130,8 +138,8 @@ An editor picks an existing scenario instead of spelling it in a second way.
   and the sentence cover all scenarios.
 - **FR-007 Current**: Read the numbers when the page opens and again after each change
   made there. Offer **Retry** after a failed read.
-- **FR-008 Suggestions**: Suggest every scenario found in the latest versions of datasets
-  that aren't archived, once each, and accept a new one.
+- **FR-008 Suggestions**: Suggest the scenarios found in the latest versions of datasets that
+  aren't archived, once each, and accept a new one. Show up to 50 that contain the typed text.
 - **FR-009 Spelling**: Ignore upper and lower case when comparing scenarios. Show the most
   common spelling, or the first alphabetically if tied, and save a new case with it. Never
   change cases that are already stored.
