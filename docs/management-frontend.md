@@ -94,7 +94,7 @@ composes another registry.
 
 | Group | Page and route | Same access and content as | Bookmarks replaced in v2 |
 |---|---|---|---|
-| Ungrouped | Overview `/` | Dashboard | — |
+| Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | — |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
@@ -124,6 +124,29 @@ The tenant hides before the environment and page on narrow screens. Open the acc
 with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
 Escape closes the menu or profile and restores focus.
 
+### Overview
+
+The header names the live revision, says **Nothing is live yet** when no community is enabled,
+or says that the revision can't be read. Neither Overview read starts until the session allows
+the page. Only editors and testers get the revision number and whether anything is live;
+the server sends no other configuration data to this page.
+
+The **Service health** card (`components/service_health.py`) shows the same answer as the Status
+page as one row each for the conversation service, the text model and the voice model:
+
+| State | Meaning |
+|---|---|
+| Healthy | It answers, and any recorded call succeeded within the last 72 hours |
+| Idle | It answers, but the last call is at least 72 hours old |
+| Last call failed | It answers, but the most recent call failed |
+| Unreachable | It did not answer |
+| Not checked | The conversation service is unreachable, so the model was not asked |
+
+The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
+and offers **Retry**. The header and the card load separately, so one can fail without the other.
+
+### Activation
+
 The checked-in `int` environment remains unselected. Activation requires the environment
 owner's authorization and a matching [selector, display settings and fingerprint](environments.md#console-v2-display-settings).
 Track the serving revision and the shell owner's visual checks in the
@@ -139,7 +162,8 @@ inputs and feedback, see [Actions and form controls](#actions-and-form-controls)
 - Use `page_container` (or its flush variant) and one `page_header` (`h1`, regular or compact).
   Keep inline items and actions outside the heading. A `card` takes body children and optional
   icon tile, title (`h2`), subtext and right-hand action. At 1180 px and below `card_grid`
-  reduces four columns to two and other multi-column layouts to one.
+  reduces four columns to two and other multi-column layouts to one; at 768 px and below
+  every layout has one column.
 - `kpi_card` accepts a sparkline child. In `KpiDelta` specify direction and judgement separately:
   decreasing latency can mean “down 0.2 s, better”. The card shows the judgement as text, so
   it stays readable without colour. Use `large_number`, `section_label` and `separator` for
@@ -173,7 +197,8 @@ row disappears. Focus stays in the browser, independent of selection.
 
 Pass an offset-bearing ISO instant to `time_display`. The initial `–` stays for missing or
 invalid values. After hydration the browser uses its local zone, 24-hour time (`minute` or
-`second`), short `date` (year only outside the current local year) and short `zone` (otherwise
+`second`), short `date` (year only outside the current local year), `recent` (the time today,
+otherwise the date) and short `zone` (otherwise
 the UTC offset at that instant). Status uses `stamp` for every timestamp, for example
 `11 Nov, 11:00:00 CET`. Supply `timeline` events in reading order; mark elapsed labels such
 as `+3:12` as relative so they are not converted. `audit_log` names a list of timed sentences.
@@ -535,8 +560,8 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the Settings page (`test_settings_page.py`),
-the v2 Channels page (`test_channels_page.py`),
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
+(`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

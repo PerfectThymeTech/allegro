@@ -139,6 +139,11 @@ class Registry:
 
 
 def _overview(registry: Registry) -> Binding:
+    if registry.v2:
+        from management_app.pages.overview import overview_content
+
+        return overview_content, None
+
     from management_app.pages.dashboard import dashboard_content
 
     return lambda: dashboard_content(registry), None
