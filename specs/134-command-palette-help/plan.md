@@ -44,9 +44,11 @@ No prompt, tool or routing value changes (XVIII).
   read and a function that turns the response into results. The browser asks for
   results only if its session may open the page of at least one source; the server
   still checks every read. This feature adds one source, for Agent Studio, that
-  serves agents and settings from one read. If this tab holds unpublished Agent
-  Studio edits, the agents come from those edits once the read has succeeded, so
-  the dialog and the page show the same agents.
+  serves agents and settings from one read. Once the read has succeeded, the
+  agents are those Agent Studio shows in this tab: the version it has open if it
+  would keep that one, otherwise the version just read. The check in `enter_view`
+  that decides this moves into one method, which both use. Nothing refreshes Agent
+  Studio or points out a newer version.
 - **Search text** lives only in the browser component. It is never a Reflex state
   value or event argument.
 - **Setting names** move from literals in `pages/channels.py` to two maps beside
@@ -81,7 +83,8 @@ Checks: Unit tests for the state, the server's role check and the two address pa
 - `code/management/management_app/components/frame.py`: fills the two slots.
 - `code/management/management_app/state/configuration_editor.py`: a load handler
   for the v2 Agent Studio that wraps `enter_view` and then reads `agent`;
-  `page_registry.py` binds it. The legacy page keeps `enter_view`.
+  `page_registry.py` binds it. The legacy page keeps `enter_view`, whose check for
+  keeping or reloading the open version becomes a method the dialog also uses.
 - `code/management/management_app/state/settings.py`: `enter_channels` reads
   `section`; the name maps that `pages/channels.py` uses.
 - `code/management/tests/unit/test_command_palette.py`,

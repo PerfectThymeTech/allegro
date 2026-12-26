@@ -9,7 +9,7 @@
 ## How agents and settings are read
 
 - **Decision**: One read of the configuration Agent Studio shows (the personal draft, if drafts are on), through the existing editor services, when the dialog opens.
-- **Rationale**: The endpoint already refuses users without the editor role. A refusal returns no results and is not shown as a failure. Agent Studio keeps a tab's unpublished edits when it opens (`enter_view`), so the stored agents alone could miss a new agent or offer a deleted one. After a successful read the source therefore uses those edits, if there are any.
+- **Rationale**: The endpoint already refuses users without the editor role. A refusal returns no results and is not shown as a failure. `enter_view` keeps the version a tab has open if it has unpublished edits, or if personal drafts are off. The stored agents alone could then miss a new agent or offer one that Agent Studio can't open yet. After a successful read the source therefore asks the same check as `enter_view` which version applies (Q11).
 - **Alternatives**: A new search endpoint adds an interface without need. Loading on every page view adds reads that most visits never use.
 
 ## How a page learns what to select

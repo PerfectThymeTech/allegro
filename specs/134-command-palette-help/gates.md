@@ -1,7 +1,7 @@
 ---
 feature: 134-command-palette-help
 issue: 134
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -65,3 +65,7 @@ on the human's behalf.
 - 2026-12-26 — correction: agent decision Q11 is withdrawn and its text removed from the design. F7 is F5 coming back after the fix chosen in Q9, so the shared policy requires a person to decide it
 - 2026-12-26 — tasks rechecked against the restored plan: T004 as after Q9, same 5 tasks
 - 2026-12-26 — analyze pass 4 at 66012829: 1 finding (F7, LOW; F5 reappeared after remediation), posted as Q11 (A134-2). Everything else clean: FR-001 to FR-009 and SC-001 to SC-004 covered by T001-T005
+- 2026-12-26 — scope compared on resume: issue #134, the clarify answers and the approved obligations are unchanged; the diff holds feature artifacts only; no escalation
+- 2026-12-26 — Q11 (F7): A, decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision of @marvinbuss and not an approval; reply https://github.com/PerfectThymeTech/allegro/pull/360#issuecomment-8086433476
+- 2026-12-26 — plan and T004 changed for Q11: enter_view and the dialog share one check for the version a tab keeps; tasks, analyze and approval reopened
+- 2026-12-26 — tasks rechecked against the changed plan: T004 names the shared check in configuration_editor.py and runs its existing tests, same 5 tasks

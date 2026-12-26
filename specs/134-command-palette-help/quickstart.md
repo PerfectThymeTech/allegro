@@ -4,7 +4,7 @@ Prepare once as in [development setup](../../docs/development-setup.md). Run fro
 the repository root.
 
 1. State, roles and addresses, in `code/management`:
-   `uv run --no-sync python -m pytest -q tests/unit/test_command_palette.py tests/unit/test_studio_address.py tests/unit/test_settings_state.py tests/unit/test_frame_components.py`
+   `uv run --no-sync python -m pytest -q tests/unit/test_command_palette.py tests/unit/test_studio_address.py tests/unit/test_settings_state.py tests/unit/test_configuration_draft.py tests/unit/test_frame_components.py`
 2. Journeys, in `code/management`:
    `uv run --no-sync python -m pytest -q tests/browser/test_command_palette.py tests/browser/test_frame.py tests/browser/test_channels_page.py tests/browser/test_studio.py`
 3. Lint, types and docs:
