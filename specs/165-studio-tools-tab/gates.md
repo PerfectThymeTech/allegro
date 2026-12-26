@@ -1,13 +1,13 @@
 ---
 feature: 165-studio-tools-tab
 issue: 165
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -63,3 +63,4 @@ as a person's answer or approval.
 - 2026-12-26 — clarify scan after the spec change: no new question; plan and tasks rechecked against the changed spec
 - 2026-12-26 — analyze pass 2 on the revised design, also read by an independent critic: F1 still open, F9 and F10 MEDIUM new
 - 2026-12-26 — agent decision Q17 (F9, F10, MEDIUM): T003 also hands the destinations to the browser test host, and T006 names the tests that really change - otherwise both tasks end red
+- 2026-12-26 — analyze pass 3 at 046691e1: complete rescan, only F1 HIGH left; asked as Q9 in P165-A1
