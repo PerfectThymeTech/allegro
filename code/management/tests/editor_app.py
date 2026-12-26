@@ -481,7 +481,7 @@ api.include_router(
         relay=test_relay,
     )
 )
-# The runtime status double: "up", "voice-down" or "down"; switching it expires the cache by default.
+# The runtime status double: "up", "voice-down" or "down"; a switch expires the cache by default.
 status_double = {"mode": "up", "offset": 0.0}
 STATUS_VOICES = [
     {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
