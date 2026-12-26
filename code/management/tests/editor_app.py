@@ -6,6 +6,7 @@ import os
 import secrets
 import ssl
 import time
+import wave
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -24,6 +25,7 @@ from reflex.config import get_config
 from starlette.responses import JSONResponse, RedirectResponse
 
 import management_app.security as management_security
+import management_app.state.settings as settings_state
 from management_app.adapters.audit_repository import LocalAuditRepository
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.configuration_repository import (
@@ -37,6 +39,8 @@ from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
+from management_app.api.voice_samples import clips
+from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
@@ -59,6 +63,7 @@ from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
@@ -76,6 +81,11 @@ if fixture["mode"] != "local" or settings.mode != "local":
 def unavailable_badge(principal: Principal) -> None:
     raise RuntimeError("fixture_badge_unavailable")
 
+
+# No clips until a test asks for them, as in the app before the clips are added.
+SAMPLES = fixture_path.with_name("voice-samples")
+SAMPLES.mkdir(exist_ok=True)
+settings_state.clips = lambda: clips(SAMPLES)
 
 registry = RELEASE
 display = None
@@ -262,8 +272,35 @@ if registry.v2:
             audit=AuditService(repository=LocalAuditRepository()),
         )
     )
+    api.include_router(
+        voice_samples_router(
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+            folder=SAMPLES,
+        )
+    )
+
+
+@api.get("/_test/voice-samples/{mode}")
+def fixture_voice_samples(mode: str):
+    """Synthetic clips: two that outlast every wait, a short and a damaged one. Nuri has none."""
+    if mode not in {"on", "off"}:
+        raise HTTPException(400, "unknown_fixture_samples")
+    for path in SAMPLES.glob("*.wav"):
+        path.unlink()
+    if mode == "on":
+        for voice, seconds in {"marin": 60, "quartz": 60, "brise": 0.3}.items():
+            with wave.open(str(SAMPLES / f"{voice}.wav"), "wb") as clip:
+                clip.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+                clip.writeframes(bytes(int(seconds * 8000) * 2))
+        (SAMPLES / "vesper.wav").write_bytes(b"not a clip")
+    return {"mode": mode}
+
+
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
+# Real time never moves `later`, so the speed of the machine cannot expire the live values.
+live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "reads": 0}
 
 
 @api.middleware("http")
@@ -295,7 +332,10 @@ async def fixture_fault(
 ):
     known = {"/v2/configuration", "/v1/status", "live-revision"}
     # Past the ten seconds after which the pages give up.
-    if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
+    if (
+        not (path in known or path.startswith(("/v2/revisions", "/v2/voices/")))
+        or not 0 <= delay <= 12
+    ):
         raise HTTPException(400, "unknown_fixture_fault")
     if delay == 0 and not any((fail, nothing, unrouted)):
         faults.pop(path, None)
@@ -312,6 +352,16 @@ async def fixture_fault(
 @api.get("/_test/overview-reads")
 async def fixture_overview_reads():
     return {"count": len(overview_reads)}
+
+
+@api.get("/_test/live")
+async def fixture_live(running: int = -1, later: float = 0, fail: bool = False):
+    """Set the conversations or let time pass for the shared read; return the reads so far."""
+    live_now["later"] += later
+    if running >= 0:
+        live_now.update(running=running, since=live_now["later"])
+    live_now["fail"] = fail
+    return {"reads": live_now["reads"]}
 
 
 @api.get("/_test/tester-only/{enabled}")
@@ -361,9 +411,40 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
+async def live_conversations():
+    live_now["reads"] += 1
+    if live_now["fail"]:
+        raise RuntimeError("fixture_failure")
+    document = (await repository.read_active())[0]
+    agents = [document["agents"][0]["agentId"], "agent-removed"]
+    communities = [document["communities"][0]["communityId"], None]
+    # The newest first and three minutes apart; the fifth runs for more than an hour.
+    ages = [60 + 180 * index for index in range(live_now["running"])]
+    ages[4:5] = [3700] if len(ages) > 4 else []
+    since = datetime.now(UTC) - timedelta(seconds=live_now["later"] - live_now["since"])
+    return [
+        {
+            "id": f"conversation-hidden-{index}",
+            "startedAt": (since - timedelta(seconds=age)).isoformat(),
+            "channels": ["text" if index % 2 else "voice"],
+            "currentAgentId": agents[index % 2],
+            "currentCommunityId": communities[index % 2],
+            "elapsedSeconds": age,
+        }
+        for index, age in enumerate(ages)
+    ]
+
+
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
+    )
+    api.state.live_now_services = LiveNowServices(
+        authorize=api.state.overview_services.authorize,
+        live=live_conversations,
+        read_active=repository.read_active,
+        telemetry=test_telemetry,
+        clock=lambda: live_now["later"],
     )
 
 

@@ -6,8 +6,9 @@ names the newer revision. The voice catalog, defaults and limits come from the r
 the runtime cannot be reached the values are shown read-only.
 """
 
+import asyncio
 import copy
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Container
 from typing import Any, cast
 
 import reflex as rx
@@ -16,6 +17,7 @@ from reflex.event import EventHandler, EventSpec
 from reflex_base.registry import RegistrationContext
 
 from management_app.api.configuration import CONFIRMATION_HEADER
+from management_app.api.voice_samples import clips
 from management_app.services import default_prompts
 from management_app.services.configuration_validation import GRAPH_FIELDS
 from management_app.state.editor_draft import (
@@ -52,8 +54,11 @@ def voice_groups(voices: list[Document], default: str) -> list[Document]:
     return [{"language": language, "voices": rows} for language, rows in groups.items()]
 
 
-def voice_cards(voices: list[Document], default: str) -> list[Document]:
-    """The catalog as cards; `details` names only the accent and presentation the catalog knows."""
+def voice_cards(voices: list[Document], default: str, samples: Container[str]) -> list[Document]:
+    """The catalog as cards; `details` names only the accent and presentation the catalog knows.
+
+    `samples` holds the voices that have a clip.
+    """
     return [
         {
             "id": str(voice["id"]),
@@ -63,6 +68,7 @@ def voice_cards(voices: list[Document], default: str) -> list[Document]:
                 str(voice[key]) for key in ("accent", "presentation") if voice.get(key)
             ),
             "default": voice["id"] == default,
+            "sample": voice["id"] in samples,
         }
         for voice in voices
     ]
@@ -278,6 +284,8 @@ class SettingsState(rx.State):
     _revision: Document = {}
     _etag: str = ""
     _defaults: Document = {}
+    # Set by the v2 Channels page, the only one with voice samples; Retry and reload keep it.
+    _find_samples: bool = False
 
     def _services(self) -> EditorServices:
         api = RegistrationContext.ensure_context().app.api_transformer
@@ -385,6 +393,7 @@ class SettingsState(rx.State):
         """
         section = self.router.url.query_parameters.get("section", "")
         self.section = section if section in SECTION_FIELDS else "voice"
+        self._find_samples = True
         async for _update in cast(EventHandler, SettingsState.load).fn(self):
             yield None
         if section == "service":
@@ -406,6 +415,13 @@ class SettingsState(rx.State):
             status = await self._get("/v1/status")
             if status.status_code != 200:
                 raise ValueError("status_unavailable")
+            samples: Container[str] = ()
+            if self._find_samples:
+                try:
+                    samples = await asyncio.to_thread(clips)
+                except OSError:
+                    # Keep Channels editable and show that the samples are unavailable.
+                    samples = ()
             saved = None
             if personal:
                 from management_app.state.drafts import DraftState
@@ -427,7 +443,7 @@ class SettingsState(rx.State):
                 defaults = runtime["defaults"]
                 self.read_only = False
                 self.groups = voice_groups(runtime["supportedVoices"], defaults["voice"])
-                self.voices = voice_cards(runtime["supportedVoices"], defaults["voice"])
+                self.voices = voice_cards(runtime["supportedVoices"], defaults["voice"], samples)
                 self.max_tokens_limit = int(runtime["limits"]["maxOutputTokens"])
                 self.environment = [
                     {"label": "Foundry service", "value": runtime["text"]["endpointHost"]},
