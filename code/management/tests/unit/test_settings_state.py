@@ -1,7 +1,12 @@
 """Settings page shaping: voice labels and groups, range checks, and what gets published."""
 
+import asyncio
+
+import httpx
+
+from management_app.page_registry import LEGACY, V2
 from management_app.services.default_prompts import SHIPPED
-from management_app.state.settings import check, chosen, voice_groups, voice_label
+from management_app.state.settings import SettingsState, check, chosen, voice_groups, voice_label
 
 VOICES = [
     {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
@@ -205,3 +210,49 @@ def test_a_refusal_opens_the_first_section_with_an_error() -> None:
     assert section_with_error({"textGlobalPrompt": "Too long."}) == "text"
     assert section_with_error({"maxOutputTokens": "No.", "voicePlatformRules": "No."}) == "voice"
     assert section_with_error({}) == ""
+
+
+def mock_settings_load(monkeypatch, stored):
+    runtime = {
+        "defaults": DEFAULTS,
+        "limits": {"maxOutputTokens": 1024},
+        "supportedVoices": VOICES,
+        "text": {"endpointHost": "fixture.invalid", "deployment": "text"},
+        "voice": {"model": "voice", "region": "test"},
+    }
+    status = {"status": runtime}
+
+    async def get(_state, path):
+        if path == "/v2/configuration":
+            return httpx.Response(200, json={"conversationSettings": stored}, headers={"ETag": "1"})
+        assert path == "/v1/status"
+        return httpx.Response(200, json=status)
+
+    monkeypatch.setattr(SettingsState, "_get", get)
+    return status
+
+
+async def drain(events) -> None:
+    async for _ in events:
+        pass
+
+
+def test_only_v2_channels_route_entry_resets_the_section_and_keeps_the_draft(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {})
+    state = SettingsState(_reflex_internal_init=True)
+    channels_entry = next(page.bind(V2)[1] for page in V2.pages if page.route == "/channels")
+    legacy_entry = next(page.bind(LEGACY)[1] for page in LEGACY.pages if page.route == "/settings")
+
+    async def scenario() -> None:
+        await drain(channels_entry.fn(state))
+        SettingsState.set_section.fn(state, "text")
+        SettingsState.set_max_tokens.fn(state, "512")
+        await drain(SettingsState.reload.fn(state))
+        assert state.section == "text"
+        await drain(legacy_entry.fn(state))
+        assert state.section == "text"
+        await drain(channels_entry.fn(state))
+        assert state.section == "voice"
+        assert state.max_tokens == "512" and state.dirty
+
+    asyncio.run(scenario())

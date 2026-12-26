@@ -154,6 +154,20 @@ def test_changed_rules_are_confirmed_and_can_be_restored(channels: Page, service
     assert "voicePlatformRules" not in settings(service)
 
 
+def test_returning_to_channels_opens_voice_and_keeps_the_text_draft(channels: Page) -> None:
+    page = channels
+    section(page, "Text").click()
+    prompt = group(page, "Text global prompt")
+    prompt.get_by_role("textbox").fill("Unpublished text prompt")
+    expect(changes(prompt)).to_be_visible()
+    page.get_by_test_id("nav-overview").click()
+    expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+    page.get_by_test_id("nav-channels").click()
+    expect(section(page, "Voice")).to_have_attribute("aria-current", "true")
+    section(page, "Text").click()
+    expect(prompt.get_by_role("textbox")).to_have_value("Unpublished text prompt")
+
+
 @pytest.mark.parametrize("theme", ["dark", "light"])
 def test_every_section_is_operated_by_keyboard(channels: Page, service, theme: str) -> None:
     """SC-001 and SC-003: from the top of the page to the publication without a pointer."""

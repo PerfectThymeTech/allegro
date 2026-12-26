@@ -497,7 +497,8 @@ the runtime cannot be reached the settings are read-only with an explanation.
 
 In the v2 shell `/channels` shows the same settings by section (`pages/channels.py`). It shares
 `SettingsState` with the Settings page, so the draft, the checks and the publication are the same;
-one publication covers the changes of every section. **Changed** marks a setting whose value
+one publication covers the changes of every section. Opening Channels starts at Voice without
+discarding unpublished edits. **Changed** marks a setting whose value
 differs from the live revision, and the section that holds it. A refused publication opens the
 first section with an error. Voice shows the catalog as cards with a language filter, which never
 changes the chosen voice, and explains what each model receives in a voice turn.

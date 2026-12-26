@@ -342,6 +342,12 @@ class SettingsState(rx.State):
         self.quiet_default = self._quiet is None
 
     @rx.event
+    async def enter_channels(self) -> AsyncIterator[None]:
+        self.section = "voice"
+        async for _update in cast(EventHandler, SettingsState.load).fn(self):
+            yield
+
+    @rx.event
     async def load(self) -> AsyncIterator[None]:
         self.loading, self.error, self.message, self.conflict = True, "", "", ""
         self.field_errors = {}
