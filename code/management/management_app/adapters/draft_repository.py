@@ -34,6 +34,7 @@ from management_app.services.draft_changes import compare
 
 VIEW_SECONDS = 900
 OVERLAP_SCAN_LIMIT = 1024
+OVERLAP_SCAN_SECONDS = 0.1
 
 
 # Cosmos answers 404, not 412, when a conditional replace or delete finds the item gone.
@@ -162,7 +163,7 @@ class DraftRepository:
             return []
         now = self.clock()
         matches: set[str] = set()
-        deadline = monotonic() + 0.1
+        deadline = monotonic() + OVERLAP_SCAN_SECONDS
         for index, item in enumerate(self.writer.container.items.values()):
             if index >= OVERLAP_SCAN_LIMIT or monotonic() >= deadline:
                 raise TimeoutError("draft_overlap_unavailable")

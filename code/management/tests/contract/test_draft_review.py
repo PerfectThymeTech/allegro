@@ -7,10 +7,12 @@ from dataclasses import replace
 import pytest
 from fastapi import HTTPException
 
+from management_app.adapters import draft_repository
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
     GuardedConfigurationRepository,
 )
+from management_app.adapters.draft_reader import DraftReader
 from management_app.security import COOKIE
 from tests.contract.test_drafts import command, draft_host, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
@@ -144,8 +146,6 @@ def test_changes_compare_the_drafts_own_items_with_live_now(host):
 
 
 def test_an_item_changed_in_two_drafts_is_marked_without_a_name(host, monkeypatch):
-    from management_app.adapters import draft_repository
-
     client, _, ada, ben = host
     save(
         client,
@@ -161,9 +161,44 @@ def test_an_item_changed_in_two_drafts_is_marked_without_a_name(host, monkeypatc
             "Channel:conversationSettings:voiceInstructions": False,
         }
         assert NAMES[1] not in json.dumps(body)
-    monkeypatch.setattr(draft_repository, "OVERLAP_SCAN_LIMIT", 1)
+
+    def overlap_unavailable(*args):
+        raise TimeoutError("draft_overlap_unavailable")
+
+    monkeypatch.setattr(draft_repository.DraftRepository, "overlapping", overlap_unavailable)
     body = read(client, ada, draft)
     assert body["overlapUnavailable"] is True and len(body["changes"]) == 2
+
+
+def test_draft_list_returns_unavailable_instead_of_partial_results_at_scan_limit(host, monkeypatch):
+    client, _, ada, _ = host
+    save(client, ada, conversationSettings={"idleTimeoutSeconds": 45})
+    assert len(drafts(client, ada)) == 1
+
+    monkeypatch.setattr(draft_repository, "OVERLAP_SCAN_LIMIT", 1)
+
+    response = client.get(LIST, headers=ada)
+    assert response.status_code == 503 and "drafts" not in response.json()
+
+
+def test_draft_history_returns_unavailable_at_its_own_scan_limit(host, monkeypatch):
+    client, access, ada, _ = host
+    save(client, ada, conversationSettings={"idleTimeoutSeconds": 45})
+    access.authority.advance(1)
+    save(client, ada, conversationSettings={"idleTimeoutSeconds": 46})
+    draft = drafts(client, ada)[0]["id"]
+    assert len(read(client, ada, draft, "?history=1")["history"]) == 1
+    history = DraftReader.history
+
+    def limited_history(self, scope, draft_id):
+        # Allow the preliminary draft lookup to finish before limiting the command scan.
+        monkeypatch.setattr(draft_repository, "OVERLAP_SCAN_LIMIT", 1)
+        return history(self, scope, draft_id)
+
+    monkeypatch.setattr(DraftReader, "history", limited_history)
+
+    response = client.get(f"{LIST}/{draft}?history=1", headers=ada)
+    assert response.status_code == 503 and "history" not in response.json()
 
 
 @pytest.mark.parametrize("finish", ["publish", "discard", "revert"])

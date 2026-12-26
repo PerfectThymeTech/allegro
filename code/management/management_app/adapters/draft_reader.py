@@ -4,10 +4,13 @@ Unlike `DraftRepository.load`, an expired draft is left for its owner or for sto
 remove. The scans suit only the disposable in-memory partition: a live store needs a query.
 """
 
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
+from time import monotonic
 from typing import Literal
 
+from management_app.adapters import draft_repository
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
     Document,
@@ -26,6 +29,16 @@ from management_app.services.audit import DraftReceipt
 from management_app.services.configuration_validation import encoded
 
 Ended = Literal["published", "discarded", "gone"]
+
+
+def _bounded_scan[Item](items: Iterable[Item]) -> Iterator[Item]:
+    deadline = monotonic() + draft_repository.OVERLAP_SCAN_SECONDS
+    for index, item in enumerate(items):
+        if index >= draft_repository.OVERLAP_SCAN_LIMIT or monotonic() >= deadline:
+            raise RuntimeError("draft_scan_limit_reached")
+        yield item
+    if monotonic() >= deadline:
+        raise RuntimeError("draft_scan_limit_reached")
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +60,7 @@ class DraftReader:
         """The unexpired drafts of the caller's environment and tenant: own first, then newest."""
         group, own = namespace(scope), owner_key(scope)
         found = []
-        for item in list(self._repository.writer.container.items.values()):
+        for item in _bounded_scan(self._repository.writer.container.items.values()):
             if item.get("kind") != "draft-v1" or item.get("namespace") != group:
                 continue
             try:
@@ -80,7 +93,7 @@ class DraftReader:
         """The draft's unexpired command records, newest first."""
         now = self._repository.clock()
         found = []
-        for key, item in list(self._repository.writer.container.items.items()):
+        for key, item in _bounded_scan(self._repository.writer.container.items.items()):
             if not key.startswith(COMMAND_PREFIX) or item.get("draftId") != draft_id:
                 continue
             try:

@@ -30,6 +30,9 @@ Every call needs a signed-in editor and the origin and session checks of
 `gone`. No answer contains a version, account ID or owner value: the author's
 page takes its version from `GET /draft/v1`.
 
+Both read endpoints return a retryable 503, not partial results, when the
+in-memory draft or history scan exceeds its budget.
+
 ## `PUT /draft/v1` with `load`
 
 ```json

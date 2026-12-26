@@ -215,7 +215,8 @@ editing pages first. After you discard the whole draft or its last change, the l
 revision is selected and its card says that the draft was discarded. When the draft
 was published or discarded elsewhere, the card says which and offers the live
 revision. **Refresh** reads the draft again; the page doesn't poll. If drafts can't
-be read, the revision list still works.
+be read, including when a draft or history scan exceeds its limit, retry the
+failed read. The revision list still works.
 
 An earlier revision's card has **Load into my draft**. It puts that revision's content
 into your draft and opens the draft; live stays unchanged. If you have a draft, the page
