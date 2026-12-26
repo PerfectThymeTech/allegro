@@ -8,6 +8,11 @@ said, prompts, tool arguments or results, and does no I/O besides that log entry
 Voice positions (`end_ms`, `offset_ms`) are on the voice service's timeline. The message with the
 least delay places that timeline on the runtime's clock: its start is the smallest arrival time
 minus position so far.
+
+Voice audio has no name, so a pause of `PAUSE_SECONDS` separates one line from the next. Only the
+first audio of a line can start an answer. For a line that is never an answer (the greeting, a
+remark, a progress update, the line after a failure, the late answer to an interrupted turn) the
+collector is told that it comes, and leaves out the next line that starts.
 """
 
 import asyncio
@@ -118,7 +123,10 @@ class TurnTiming:
         self._answer: PossibleAnswer | None = None
         # Audible speech that began while no caller words were waiting: words can arrive after it.
         self._speech: PossibleAnswer | None = None
-        self._old_speech: Literal["expected", "fallback", "playing"] | None = None
+        # The next line isn't an answer: it starts after a pause or with the next audible frame.
+        self._other_line: Literal["after_pause", "next_audio"] | None = None
+        # Interrupted turns: only their answers can still come late.
+        self._interrupted: set[str] = set()
         self._audible_at = float("-inf")
 
     def take(self) -> list[dict[str, Any]]:
@@ -255,8 +263,8 @@ class TurnTiming:
         if self._turn is not None:
             self._interrupt(self._turn)
         # A new delegation can cancel an interrupted answer, but not a sent fallback line.
-        if self._old_speech == "expected":
-            self._old_speech = None
+        if self._other_line == "after_pause":
+            self._other_line = None
         turn = Turn(
             task_id=task_id,
             accepted=self.clock(),
@@ -271,15 +279,25 @@ class TurnTiming:
         self._turn, self._caller, self._answer, self._speech = turn, None, None, None
 
     def handed_over(self, task_id: str, *, fallback: bool = False) -> None:
-        """An answer or the fixed failure line goes to the voice service."""
-        if fallback:
-            self._old_answer(fallback=True)
-            return
+        """A part of an answer or the fixed failure line goes to the voice service."""
         turn = self._current(task_id)
-        if turn is None:
-            self._old_answer()
+        if fallback:
+            # It can follow other speech without a pause.
+            self._other_line = "next_audio"
+        elif turn is None:
+            # Later parts of an answer that was heard follow it and hide nothing.
+            if task_id in self._interrupted:
+                self.other_line()
         elif turn.handed_over is None:
             turn.handed_over = self.clock()
+            # A remark that is still unspoken gives way to the answer.
+            if self._other_line == "after_pause":
+                self._other_line = None
+
+    def other_line(self) -> None:
+        """The voice service gets a line that answers nothing: greeting, remark or update."""
+        if self._other_line is None:
+            self._other_line = "after_pause"
 
     def audio_received(self) -> float:
         """An audible frame came from the voice service; its time identifies it in `audio_sent`."""
@@ -289,15 +307,9 @@ class TurnTiming:
         turn = self._turn
         if self._closed:
             return now
-        if self._old_speech in ("expected", "fallback"):
-            if paused or self._old_speech == "fallback":
-                self._old_speech = "playing"
-            return now
-        if self._old_speech == "playing":
-            if not paused:
-                return now
-            self._old_speech = None
-        if turn is not None:
+        if self._other_line == "next_audio" or (self._other_line is not None and paused):
+            self._other_line = None
+        elif turn is not None:
             if turn.handed_over is not None and turn.first is None:
                 if paused:
                     turn.first = now
@@ -323,15 +335,6 @@ class TurnTiming:
             if speech is not None and speech.received == received and speech.sent is None:
                 speech.sent = self.clock()
 
-    def _old_answer(self, *, fallback: bool = False) -> None:
-        """Speech handed over for an ended turn must not answer newer words."""
-        if self._closed:
-            return
-        if fallback:
-            self._old_speech = "fallback"
-        elif self._turn is None and self._old_speech is None:
-            self._old_speech = "expected"
-
     def _played_without_pause(self, turn: Turn) -> bool:
         """Complete a turn whose answer followed other speech without a pause, as an estimate."""
         if turn.first is not None or turn.playing is None or turn.playing.sent is None:
@@ -344,9 +347,11 @@ class TurnTiming:
         if self._played_without_pause(turn):
             return
         turn.interrupted = True
+        if turn.task_id is not None:
+            self._interrupted.add(turn.task_id)
         self._end(turn, "interrupted")
-        if turn.handed_over is not None:
-            self._old_answer()
+        if turn.handed_over is not None and turn.first is None:
+            self.other_line()
 
     def _undelegated(self, answer: PossibleAnswer, words: CallerWords) -> None:
         """The voice service answered these words itself."""

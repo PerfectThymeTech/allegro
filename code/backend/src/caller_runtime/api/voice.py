@@ -1053,6 +1053,8 @@ def create_router(
                         if segments is None or not greeting.pending:
                             return
                         current = segments.current
+                        # Spoken on time, late or after the caller, it answers nothing.
+                        session.timing.other_line()
                         for part in split_reply(text):
                             if part.strip():
                                 await current.append_context(None, part)

@@ -659,8 +659,11 @@ sequenceDiagram
   session only transcripts can place it, and they arrive late. An undelegated turn can then show
   too short a wait.
 - **No event:** a failed turn, a turn past its time limit and a turn whose client left. The
-  spoken failure line doesn't answer later caller words. The greeting, the goodbye and words
-  without an answer aren't turns.
+  greeting, the goodbye and words without an answer aren't turns.
+- **Lines that answer nothing:** the greeting, a wait remark, a progress update, the failure line
+  and the late answer to an interrupted turn don't answer later caller words. **Limit:** speech has
+  no name, so a pause of 0.2 seconds separates one line from the next. If GPT-Live never speaks
+  such a line, the next answer it gives without a delegation isn't measured.
 
 The runtime logs every turn as `test.turn`, whether or not the client asked (see
 [monitoring](runbooks/monitoring.md#turn-timing)). If a voice turn ends after handover but before

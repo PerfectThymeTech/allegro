@@ -709,6 +709,7 @@ class ConversationExecutor:
                 or segment.intent.generation != self.policy.slot.generation
             ):
                 return
+            self.timing.other_line()
             async with asyncio.timeout(1):
                 await segment.append_context(delegation_id, cue)
             # Another open wait counts this remark as progress, so remarks never pile up.
@@ -1255,6 +1256,7 @@ class ConversationExecutor:
             ending = WAIT_ENDS.get(state)
             if ending is not None:
                 self.end_waits(ending, item.receipt.task_id)
+            self.timing.other_line()
             for part in split_reply(message):
                 if part.strip():
                     await segment.append_context(delegation_id, part, work=item.receipt.work)

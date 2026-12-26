@@ -30,7 +30,7 @@ from tests.integration.test_voice_session_end import (
     start,
     to_idle_limit,
 )
-from tests.integration.test_voice_wait_feedback import ANSWER, commentary
+from tests.integration.test_voice_wait_feedback import ANSWER, commentary, remarks
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
@@ -555,6 +555,69 @@ def test_a_greeting_and_words_without_an_answer_are_no_turns(voice_endpoint):
 
     events, entries = voice_test(endpoint, scenario)
     assert not timings(events) and not entries
+
+
+@pytest.mark.parametrize("order", ["late words", "words first", "after its deadline"])
+def test_the_greeting_does_not_answer_words_that_overlap_it(
+    voice_endpoint, clock, monkeypatch, order
+):
+    from caller_runtime.api import voice
+
+    endpoint = voice_endpoint
+    if order == "after its deadline":
+        monkeypatch.setattr(voice, "VOICE_GREETING_SECONDS", 0.5)
+    endpoint.controls["greeting"] = "Hello, how can I help you?"
+
+    def scenario(browser, provider):
+        wait_for(lambda: general_commentary(provider))
+        time.sleep(0.6 if order == "after its deadline" else 0.1)
+        clock.advance(1.0)
+        if order == "words first":
+            clock.recorded("caller_words", words, endpoint, 500, 900)
+        for _frame in range(3):
+            clock.advance(0.1)
+            clock.recorded("audio_sent", sound, endpoint)
+        if order != "words first":
+            clock.recorded("caller_words", words, endpoint, 500, 1200)
+
+    events, entries = voice_test(endpoint, scenario)
+    assert not timings(events) and not entries
+
+
+@pytest.mark.parametrize("line", ["remark", "update"])
+def test_a_line_for_an_interrupted_turn_is_no_answer(voice_endpoint, clock, monkeypatch, line):
+    from caller_runtime.services import wait_feedback
+
+    monkeypatch.setattr(wait_feedback, "FIRST_REMARK_SECONDS", 0.3)
+    monkeypatch.setattr(wait_feedback, "SPEAKING_SECONDS", 0.3)
+    endpoint = voice_endpoint
+    update = "Checking that for you."
+    if line == "update":
+        endpoint.controls["wire_actions"] = [
+            ("report_progress", {"state": "still_working", "message": update})
+        ]
+
+    def spoken(provider):
+        if line == "remark":
+            return remarks(provider, "delegation-1")
+        return update in commentary(provider, "delegation-1")
+
+    def scenario(browser, provider):
+        clock.advance(1.0)
+        clock.recorded("caller_words", words, endpoint, 500, 900)
+        delegate(endpoint, "delegation-1", 1000)
+        wait_for(endpoint.entered.is_set)
+        clock.advance(0.6)
+        clock.recorded("caller_words", words, endpoint, 1200, 1500)
+        if line == "update":
+            release_model(endpoint)
+        wait_for(lambda: spoken(provider))
+        clock.advance(0.5)
+        clock.recorded("audio_sent", sound, endpoint)
+
+    events, entries = voice_test(endpoint, scenario)
+    assert [timing["interrupted"] for timing in timings(events)] == [True]
+    assert [entry["reason_code"] for entry in entries] == ["interrupted"]
 
 
 HANDOVERS = [("handover_0", {"other": "Synthetic value"}), ("handover_0", {})]

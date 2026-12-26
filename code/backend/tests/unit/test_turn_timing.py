@@ -403,6 +403,116 @@ def test_fallback_without_a_leading_pause_does_not_hide_the_next_answer(clock):
     assert [entry[:2] for entry in logged] == [("failure", "failed"), ("success", "completed")]
 
 
+def test_later_parts_of_a_heard_answer_do_not_hide_the_next_answer(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    answer(timing, clock, 1.5)
+    audio(timing, clock, 2.0)
+    assert len(timing.take()) == 1
+    answer(timing, clock, 2.05)  # The second part continues the first one without a pause.
+    audio(timing, clock, 2.1)
+    audio(timing, clock, 2.2)
+
+    words(timing, clock, 3000, 3300, arrives=3.3)
+    audio(timing, clock, 3.7)
+    timing.finish()
+    (event,) = timing.take()
+    assert event["delegated"] is False and event["totalMs"] == 400
+    assert [entry[1] for entry in logged] == ["completed", "completed"]
+
+
+def test_an_answer_interrupted_before_it_was_sent_does_not_hide_the_next_answer(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    answer(timing, clock, 1.5)
+    clock.at(2.0)
+    timing.audio_received()  # The first audio waits behind earlier output.
+    words(timing, clock, 2050, 2150, arrives=2.15)
+    audio(timing, clock, 2.18)  # The interrupted answer goes on without a pause.
+
+    audio(timing, clock, 2.6)
+    timing.finish()
+    interrupted, answered = timing.take()
+    assert interrupted["interrupted"] is True
+    assert answered["delegated"] is False and answered["totalMs"] == 450
+    assert [entry[1] for entry in logged] == ["interrupted", "completed"]
+
+
+def test_every_late_part_of_an_interrupted_answer_is_old_speech(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    words(timing, clock, 1500, 1800, arrives=1.8)
+    for part in (2.0, 4.0):
+        answer(timing, clock, part)
+        audio(timing, clock, part + 0.5)
+        audio(timing, clock, part + 0.6)
+    timing.finish()
+    assert len(timing.take()) == 1 and [entry[1] for entry in logged] == ["interrupted"]
+
+
+def test_a_late_answer_does_not_answer_words_after_a_newer_delegation(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    delegate(timing, clock, 2.0, offset_ms=2000, task="two")
+    answer(timing, clock, 2.5)
+    words(timing, clock, 2600, 2700, arrives=2.7)
+    audio(timing, clock, 3.0)  # The answer to the first delegation.
+    timing.finish()
+    assert len(timing.take()) == 2
+    assert [entry[1] for entry in logged] == ["interrupted", "interrupted"]
+
+
+@pytest.mark.parametrize("order", ["words-first", "late-words", "before-the-interruption"])
+def test_a_remark_for_an_interrupted_turn_is_not_the_answer_to_the_next_words(clock, order):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    if order == "before-the-interruption":
+        clock.at(1.9)
+        timing.other_line()
+    words(timing, clock, 1500, 1800, arrives=2.0)
+    if order != "before-the-interruption":
+        clock.at(2.1)
+        timing.other_line()
+    audio(timing, clock, 2.5)
+    audio(timing, clock, 2.6)
+    if order == "late-words":
+        words(timing, clock, 1900, 2300, arrives=2.7)
+    assert len(timing.take()) == 1 and len(logged) == 1
+
+    audio(timing, clock, 3.0)  # The actual undelegated answer.
+    timing.finish()
+    (event,) = timing.take()
+    assert event["delegated"] is False
+    assert event["totalMs"] == (700 if order == "late-words" else 1200)
+
+
+def test_a_remark_that_was_never_spoken_does_not_hide_the_answer(clock):
+    timing, _ = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    timing.other_line()
+    answer(timing, clock, 2.0)
+    audio(timing, clock, 2.5)
+    (event,) = timing.take()
+    assert event["interrupted"] is False and event["totalMs"] == 1500
+
+
+@pytest.mark.parametrize("arrives", [0.7, 1.2])
+def test_the_greeting_is_not_the_answer_to_words_that_overlap_it(clock, arrives):
+    timing, logged = collector(clock)
+    clock.at(0.5)
+    timing.other_line()
+    for moment in sorted([0.8, 0.9, 1.0, arrives]):
+        if moment == arrives:
+            words(timing, clock, 500, arrives * 1000, arrives=arrives)
+        else:
+            audio(timing, clock, moment)
+    audio(timing, clock, 1.9)  # A real answer counts as before.
+    timing.finish()
+    (event,) = timing.take()
+    assert event["delegated"] is False and len(logged) == 1
+    assert event["totalMs"] == round((1.9 - arrives) * 1000)
+
+
 def test_largest_turn_keeps_its_agents_and_stays_within_the_limits(clock):
     timing, _ = collector(clock)
     delegate(timing, clock, 1.0, offset_ms=1000)
