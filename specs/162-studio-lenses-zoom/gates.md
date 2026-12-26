@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,6 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1 at 4264cac1: 2 LOW findings, both in tasks.md, no SIZE limit exceeded
+- 2026-12-26 — agent decision Q4 (F1, LOW): T004 also checks that a restored zoom and position stay when the canvas changes its size — US4 scenario 4 requires it and no task checked it
+- 2026-12-26 — agent decision Q5 (F2, LOW): T003 checks overlaps with and without the minimap — FR-009 applies at every size, not only on a small canvas
