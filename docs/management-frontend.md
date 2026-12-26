@@ -541,6 +541,30 @@ the focus and pauses interaction with the canvas and outline, while the studio b
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
 
+### Agent Studio inspector (v2)
+
+Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form. The
+[configuration guide](configuration-guide.md#inspector-console-v2) describes it for editors.
+
+| Module | Holds |
+|---|---|
+| `__init__.py` | Header, tabs and bottom line for agents and communities |
+| `instructions.py`, `handovers.py`, `tools.py`, `history.py` | One agent tab each, so that a tab can be replaced on its own |
+| `community.py` | The community tabs |
+| `state/inspector.py` | Open tabs, header text and labels |
+| `state/agent_history.py` | The history rows of the selected agent |
+
+The controls call the actions of the configuration editor, and the rules stay in
+`services/graph_view.py`. **Changed in draft** compares the item with the revision the editor
+loaded. All tabs stay mounted, which keeps typed text when the tab changes.
+
+`GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
+it. It follows `publication.agentStamps`, which record an agent's own settings and tools but not its
+handovers. Each call checks editor access and returns up to ten revision numbers, dates and editor
+names, never prompt text or account IDs; pass its `next` as `before` for older ones. If a revision
+is missing, it answers 503 instead of a partial history. See the
+[contract](../specs/150-studio-inspector-tabs/contracts/agent-history.md).
+
 ## Settings Page
 
 The voice drop-down is built from the runtime's catalog in the status response, grouped by

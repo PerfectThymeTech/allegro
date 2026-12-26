@@ -90,3 +90,5 @@ on the human's behalf.
 - 2026-12-26 — implement session: T006–T007 (Phase 5: Journey and documentation)
 - 2026-12-26 — T006 evidence: the new keyboard-only journey passes in light and dark at 1440 and 360 px (switch, prompt edit, all four tabs, Show older, community tabs) with the axe and contrast checks. It found nothing to fix in studio_inspector/. Inspector and Studio browser tests pass (27); screenshots compared with the issue's images in both themes. The pinned Chromium was missing in this session and was installed with playwright install chromium
 - 2026-12-26 — scope reassessed before T006 push: test only, matches the approved task; issue, design and obligations unchanged
+- 2026-12-26 — T007 evidence: both guides describe the inspector as v2 only; statements checked against the modules, state and endpoint; ci.py check passes including the documentation check
+- 2026-12-26 — scope reassessed before T007 push: text of the two approved guides only, no new diagram (Q2); issue, design and obligations unchanged
