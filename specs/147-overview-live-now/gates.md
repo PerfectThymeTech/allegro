@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,4 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q5 (badge age on other pages): the badge keeps its value until its next refresh, at most 40 seconds after the last update, because a strict 30-second limit would hide it before each 30-second refresh
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
+- 2026-12-26 — tasks created or updated
