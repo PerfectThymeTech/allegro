@@ -130,15 +130,18 @@ class HandoversState(Editor):
             (
                 agent
                 for agent in self._draft.graph["agents"]
-                if agent["agentId"] == self.selected_agent_id and agent["role"] == "ordinary"
+                if agent["agentId"] == self.selected_agent_id
+                and agent["role"] in ("ordinary", "routing")
             ),
             {},
         )
 
     def _warning(self, row: Document) -> str:
         """What removing a row takes away beyond the selected agent; then a dialog asks first."""
-        if row["kind"] != "direct" or self._draft is None:
+        if row["kind"] == "peer" or not row["removable"] or self._draft is None:
             return ""
+        if row["kind"] == "routing":
+            return f"Routing no longer leads callers of any agent to {row['name']}."
         own = self._source()["communityId"]
         names = {item["communityId"]: item["name"] for item in self._draft.graph["communities"]}
         return f"Every agent of {names[own] or own} loses this handover, not only this one."
@@ -165,7 +168,7 @@ class HandoversState(Editor):
     @rx.var(cache=False)
     def colleagues(self) -> list[dict[str, str]]:
         """Agents of the same community without a handover from the selected agent."""
-        if not self._source() or self._draft is None:
+        if self._source().get("role") != "ordinary" or self._draft is None:
             return []
         enabled = {agent["agentId"]: agent["enabled"] for agent in self._draft.graph["agents"]}
         return self._offer(
@@ -174,11 +177,11 @@ class HandoversState(Editor):
 
     @rx.var(cache=False)
     def other_communities(self) -> list[dict[str, str]]:
-        """Custom communities that the community of the selected agent isn't connected to."""
+        """Custom communities that the agent's community, or Routing, doesn't lead to yet."""
         source = self._source()
         if not source or self._draft is None:
             return []
-        known = {row["communityId"] for row in self._rows() if row["kind"] == "direct"}
+        known = {row["communityId"] for row in self._rows() if row["kind"] != "peer"}
         return self._offer(
             [
                 {
@@ -192,6 +195,12 @@ class HandoversState(Editor):
         )
 
     @rx.var(cache=False)
+    def communities_note(self) -> str:
+        if self._source().get("role") == "routing":
+            return "Routing can lead callers of every agent to it."
+        return "The connection applies to every agent of this agent's community."
+
+    @rx.var(cache=False)
     def unmatched(self) -> str:
         """Why the list offers nothing, or an empty text."""
         if self.colleagues or self.other_communities:
@@ -200,8 +209,8 @@ class HandoversState(Editor):
 
     @rx.var(cache=False)
     def limit(self) -> str:
-        """Why no handover can be added, or an empty text."""
-        if not self._source() or self._draft is None:
+        """Why no handover can be added, or an empty text. Routing's communities don't count."""
+        if self._source().get("role") != "ordinary" or self._draft is None:
             return ""
         graph = self._draft.graph
         if len(graph["relationships"]) + len(graph["communityConnections"]) < MAX_LINKS:
@@ -276,7 +285,10 @@ class HandoversState(Editor):
             accepted = self._attempt(Editor.add_relationship, {"target": identifier})
         else:
             # The community of the agent, whichever community is selected.
-            source, end = self._source().get("communityId", ""), "communityId"
+            agent, end = self._source(), "communityId"
+            kind, source = "direct", agent.get("communityId") or ""
+            if agent.get("role") == "routing":
+                kind, source = "routing", "default-routing"
             accepted = self._attempt(Editor.link, "c-" + source, "c-" + identifier)
         if not accepted:
             return
@@ -294,7 +306,11 @@ class HandoversState(Editor):
         if not identifier or place is None or self._draft is None:
             self._refuse_change("This handover is no longer in the draft.")
             return
-        row = rows[place]
+        row, said = rows[place], "Removed the handover to " + rows[place]["name"] + "."
+        if row["kind"] == "routing":
+            if self._attempt(Editor.set_routable, identifier, False):
+                self._moved(place, said)
+            return
         collection, key, source, target = _EDGES[row["kind"]]
         edges = self._draft.graph[collection]
         edge = copy.deepcopy(next(edge for edge in edges if edge[key] == identifier))
@@ -307,7 +323,7 @@ class HandoversState(Editor):
             return
         self._removed = self._removed | {(row["kind"], edge[source], edge[target]): edge}
         self._order = self._order | {collection: order}
-        self._moved(place, "Removed the handover to " + row["name"] + ".")
+        self._moved(place, said)
 
     @rx.var(cache=False)
     def closed(self) -> str:
@@ -483,7 +499,7 @@ def _add_control() -> rx.Component:
                         "direct",
                         "Other communities",
                         cast(Any, state.other_communities),
-                        "The connection applies to every agent of this agent's community.",
+                        state.communities_note,
                     ),
                     rx.el.p(state.unmatched, role="status", margin="0", color=var("fg-muted")),
                     aria_label="Add a handover target",

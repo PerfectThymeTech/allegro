@@ -243,6 +243,43 @@ def test_removing_a_connection_warns_that_every_agent_loses_it(tab):
     assert not next(row for row in state.handovers if row["name"] == "Peer")["warning"]
 
 
+def test_routing_changes_only_the_setting_of_that_community_also_at_the_limit(tab, monkeypatch):
+    monkeypatch.setattr(handovers, "MAX_LINKS", 2)
+    graph = studio_graph()
+    routing = next(row["agentId"] for row in graph["agents"] if row["role"] == "routing")
+    state = tab(routing)
+    before = draft(state)
+    assert state.can_add and not state.limit and not state.colleagues
+    assert [row["name"] for row in state.other_communities] == ["beta"]
+    assert [row["warning"] for row in state.handovers if row["name"] == "alpha"] == [
+        "Routing no longer leads callers of any agent to alpha."
+    ]
+    add(state, "direct", "community-beta")
+    assert (state.moves, state.said) == (1, "Added a handover to beta.")
+    assert state.handovers[state.place]["name"] == "beta"
+    remove(state, "beta")
+    assert (state.moves, state.said) == (2, "Removed the handover to beta.")
+    assert draft(state) == before
+    remove(state, "alpha")
+    changed = draft(state)
+    assert (
+        next(row for row in changed["communities"] if row["name"] == "alpha")["routable"] is False
+    )
+    add(state, "direct", "community-alpha")
+    assert draft(state) == before
+
+
+@pytest.mark.parametrize("role", ["welcome", "goodbye"])
+def test_the_handovers_of_welcome_and_goodbye_never_change(tab, role):
+    graph = studio_graph()
+    state = tab(next(row["agentId"] for row in graph["agents"] if row["role"] == role))
+    before = draft(state)
+    assert not (state.can_add or state.colleagues or state.other_communities)
+    for kind, target in (("direct", "community-beta"), ("peer", "agent-peer")):
+        add(state, kind, target)
+        assert state.refusal and draft(state) == before
+
+
 def test_the_limit_also_applies_to_connections(tab, monkeypatch):
     state = tab()
     monkeypatch.setattr(handovers, "MAX_LINKS", 2)

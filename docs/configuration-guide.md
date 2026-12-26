@@ -415,10 +415,11 @@ is there.
 - **Add a handover target** opens a list with a filter. It offers only allowed targets: colleagues in
   the same community that aren't in the list yet, and other communities. A connection to another
   community applies to every agent of the agent's community, so removing it asks first. The bin
-  removes a handover, and a refused change
-  shows its reason in the tab. At 1,000 handovers and connections in total, nothing can be added.
-- Routing lists the communities it leads to. Welcome hands over to Routing automatically after the
-  greeting, and Goodbye hands over to no one.
+  removes a handover, and a refused change shows its reason in the tab. At 1,000 handovers and
+  connections in total, nothing can be added.
+- Routing lists the communities it leads to. Adding or removing one changes only its **Routable**
+  setting, and removing asks first; the limit doesn't apply.
+- Welcome hands over to Routing automatically after the greeting, and Goodbye hands over to no one.
 
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
 the setting, so a disabled or invalid community can carry it too. A default community shows

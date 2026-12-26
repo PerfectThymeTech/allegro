@@ -68,3 +68,7 @@ as a person's answer or approval.
 - 2026-12-26 — T003 checked: 49 unit tests and 39 Studio browser tests passed; its quick run starts with this commit
 - 2026-12-26 — scope reassessment before T004: issue 164, the approved design at 720351f and the full diff with T001 to T003 unchanged in scope; connections of the agent's community follow
 - 2026-12-26 — T004 checked: 72 unit and Studio browser tests passed; its quick run starts with this commit
+- 2026-12-26 — scope reassessment before T005: issue 164, the approved design at 720351f and the full diff with T001 to T004 unchanged in scope; the communities of Routing follow
+- 2026-12-26 — T002 quick run on commit 7e2fa1f: backend 1664 tests passed, one management test failed, test_editor_pages_gain_no_empty_child_without_personal_drafts; the community row rendered an empty child without a control; fixed by T004 in commit 57db06a, where the test finds none
+- 2026-12-26 — T003 quick run stopped: commit 3094e5b has the same empty child, so its result was known; the run on T004 and the one on the final code replace it
+- 2026-12-26 — T005 checked: 55 unit tests and the Studio browser tests passed; the quick run on the final code covers it
