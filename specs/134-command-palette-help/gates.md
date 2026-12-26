@@ -11,8 +11,8 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -91,3 +91,6 @@ on the human's behalf.
 - 2026-12-26 — scope compared before T005: issue #134 (unchanged criteria), the design approved at b8824810 and the full diff agree; only checkboxes changed in tasks.md; Help stays within FR-007 and FR-008 with no new impact
 - 2026-12-26 — implement session: T005 (Phase 3: US3 — learn the shortcuts)
 - 2026-12-26 — T005 done: the 4 Help cases failed first because the Help button was missing, then passed; tests/browser/test_command_palette.py and test_frame.py passed (49 cases), ci.py check passed; Help and the top bar compared with the images in #134 in dark at 1280 px and light at 360 px; Command K checked with a simulated Mac platform only
+- 2026-12-26 — scope compared before closing implementation: issue #134, the design approved at b8824810 and the full diff against main agree; every changed file is named in the plan or is its test or documentation; no new permission, stored data, dependency or sign-in change
+- 2026-12-26 — implementation complete
+- 2026-12-26 — correction to the scope comparison before closing implementation: the plan does not name state/editor_draft.py; it gained forget_parameter, the helper with which Agent Studio and Channels remove a used address parameter as the plan's Links decision asks. Existing tests/browser/test_studio.py and test_frame.py also gained cases or a Tab stop. No scope change
