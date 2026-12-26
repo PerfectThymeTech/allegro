@@ -169,6 +169,7 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
             dialog.get_by_role(
                 "textbox", name="Expected outcome", exact=True
             ): "The card is locked",
+            dialog.get_by_role("combobox", name="Expected agent", exact=True): "agent-beta",
         }
         for control, text in typed.items():
             tab_to(page, control)
@@ -194,6 +195,7 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
 
         tab_to(page, details(page).locator("summary").last)
         page.keyboard.press("Enter")
+        expect(details(page).get_by_text("agent-beta", exact=True)).to_be_visible()
         remove = page.get_by_role("button", name="Remove case", exact=True)
         confirmation = page.get_by_role("alertdialog", name="Remove this case?", exact=True)
         tab_to(page, remove)
