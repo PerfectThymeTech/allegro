@@ -14,7 +14,8 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Protocol, TypeVar
+from functools import partial
+from typing import Any, Protocol, TypeVar, cast
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -22,14 +23,19 @@ from pydantic import ValidationError
 from caller_runtime.adapters.text_history_repository import (
     MAX_DOCUMENT_BYTES,
     ClosedConversation,
+    HistoryScripts,
     StoredConversation,
     TextHistoryRepository,
+    check_order,
 )
+from caller_runtime.api.connection import public_error, public_error_for
 from caller_runtime.domain.conversation import StartPermit, WorkBudget, utc
+from caller_runtime.domain.records import Failure
 from caller_runtime.domain.text_history import TextConversation, new_conversation_id
 from caller_runtime.observability import Telemetry, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import ConversationExecutor
+from caller_runtime.services.record_writer import Observer
 
 Emit = Callable[[dict[str, Any]], Awaitable[None]]
 T = TypeVar("T")
@@ -47,7 +53,9 @@ def turn_failure(error: BaseException) -> str:
 
 
 class TextRuntime(Protocol):
-    async def start(self, permit: StartPermit, *, emit: Emit) -> ConversationExecutor: ...
+    async def start(
+        self, permit: StartPermit, *, emit: Emit, text_id: str | None = None
+    ) -> ConversationExecutor: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,12 +64,49 @@ class TurnResult:
     completed: bool
 
 
+@dataclass(slots=True)
+class TurnRecording:
+    observer: Observer | None = None
+    disconnected: bool = False
+    saving_goodbye: bool = False
+
+    def disconnect(self) -> None:
+        self.disconnected = True
+        if self.observer:
+            self.observer.disconnected(saving_goodbye=self.saving_goodbye)
+
+    def attach(self, observer: Observer | None) -> None:
+        self.observer = observer
+        if self.disconnected:
+            self.disconnect()
+
+    def failed(self, error: BaseException) -> None:
+        if (
+            self.saving_goodbye
+            and self.observer
+            and (
+                isinstance(error, asyncio.CancelledError)
+                or (isinstance(error, PermissionError) and error.args == ("history_unavailable",))
+            )
+        ):
+            # Only the primary can distinguish a rejected save from a lost acknowledgment.
+            self.observer.uncertain_goodbye = True
+            self.observer.end("goodbye")
+            return
+        self.saving_goodbye = False
+        if self.disconnected or isinstance(error, asyncio.CancelledError):
+            self.disconnect()
+        elif self.observer:
+            self.observer.waiting(cast(Failure, public_error_for(error).code))
+
+
 class TextConversationService:
     def __init__(
         self,
         *,
         runtime: TextRuntime,
         history: Callable[[], TextHistoryRepository],
+        history_scripts: Callable[[], HistoryScripts] | None = None,
         telemetry: Telemetry | Callable[[], Telemetry],
         utc_now: Callable[[], datetime],
         monotonic: Callable[[], float] = time.monotonic,
@@ -69,6 +114,7 @@ class TextConversationService:
         if any(port is None for port in (runtime, history, telemetry, utc_now)):
             raise ValueError("explicit_text_conversation_ports_required")
         self._runtime, self._history = runtime, history
+        self._history_scripts = history_scripts
         self._telemetry, self._utc_now, self._monotonic = telemetry, utc_now, monotonic
 
     async def _store(self, operation: Awaitable[T]) -> T:
@@ -104,7 +150,9 @@ class TextConversationService:
         text: str | None,
         conversation_id: str | None,
         emit: Emit,
+        recording: TurnRecording | None = None,
     ) -> TurnResult:
+        recording = recording or TurnRecording()
         owner = permit.actor_key
         stored: StoredConversation | None = None
         closed = False
@@ -112,7 +160,7 @@ class TextConversationService:
             # The open request starts a new conversation with the greeting and nothing else.
             if conversation_id is not None:
                 raise PermissionError("invalid_control")
-            return await self._open(permit, emit=emit)
+            return await self._open(permit, emit=emit, recording=recording)
         started = asyncio.get_running_loop().time()
         if conversation_id is not None:
             # Load before admission so an unknown or foreign id never takes a slot.
@@ -127,11 +175,27 @@ class TextConversationService:
             else:
                 stored = loaded
         identifier = conversation_id or new_conversation_id()
-        controller = await self._runtime.start(permit, emit=emit)
+        controller = await self._runtime.start(permit, emit=emit, text_id=identifier)
         failure: str | None = None
         try:
-            if stored is not None:
-                await self._resume(controller, stored.conversation)
+            policy = controller.policy
+            observer = policy.observe(
+                getattr(self._runtime, "records", None), identifier, new=stored is None
+            )
+            if stored and observer:
+                observer.late = stored.conversation.goodbye_order is not None
+                observer.verified = False
+                if self._history_scripts:
+                    observer.verify_history = partial(
+                        check_order, self._history_scripts, owner, identifier, stored.etag
+                    )
+            try:
+                if stored is not None:
+                    await self._resume(controller, stored.conversation)
+            finally:
+                if stored is not None and observer:
+                    observer.restored(policy.active_agent_id, policy.active_community_id)
+                recording.attach(observer)
             if closed:
                 await emit({"type": "conversation", "conversationId": identifier})
                 await controller.open_text(emit, started=started)
@@ -143,15 +207,29 @@ class TextConversationService:
             async def watch(event: dict[str, Any]) -> None:
                 nonlocal completed
                 completed = completed or event.get("type") == "text.completed"
+                if observer and event["type"] == "text.completed":
+                    observer.replied()
+                if observer and event["type"] == "error":
+                    observer.waiting(cast(Failure, public_error(str(event.get("code"))).code))
                 await emit(event)
 
             while await controller.process_next(emit=watch):
                 pass
             if completed:
                 # A failed or cut-short turn writes nothing, so history never holds a half turn.
-                await self._save(controller, owner, identifier, stored, emit=emit)
+                await self._save(
+                    controller, owner, identifier, stored, emit=emit, recording=recording
+                )
+                if observer and stored:
+                    observer.history_saved()
+            if observer:
+                if completed and policy.at_goodbye:
+                    observer.end("goodbye")
+                else:
+                    observer.waiting(None if completed else "internal_error")
             return TurnResult(identifier, completed)
         except BaseException as error:
+            recording.failed(error)
             failure = turn_failure(error)
             raise
         finally:
@@ -159,17 +237,33 @@ class TextConversationService:
             # close fences first, so a failed turn's slot is released within 10 s (R7).
             await asyncio.shield(controller.close(failure=failure))
 
-    async def _open(self, permit: StartPermit, *, emit: Emit) -> TurnResult:
+    async def _open(
+        self, permit: StartPermit, *, emit: Emit, recording: TurnRecording
+    ) -> TurnResult:
         started = asyncio.get_running_loop().time()
         identifier = new_conversation_id()
-        controller = await self._runtime.start(permit, emit=emit)
+        controller = await self._runtime.start(permit, emit=emit, text_id=identifier)
         failure: str | None = None
         try:
+            recording.attach(
+                controller.policy.observe(
+                    getattr(self._runtime, "records", None), identifier, new=True
+                )
+            )
+
+            async def watch(event: dict[str, Any]) -> None:
+                if recording.observer and event["type"] == "text.completed":
+                    recording.observer.replied()
+                await emit(event)
+
             await emit({"type": "conversation", "conversationId": identifier})
-            await controller.open_text(emit, started=started)
+            await controller.open_text(watch, started=started)
             await self._save(controller, permit.actor_key, identifier, None)
+            if recording.observer:
+                recording.observer.waiting()
             return TurnResult(identifier, True)
         except BaseException as error:
+            recording.failed(error)
             failure = turn_failure(error)
             raise
         finally:
@@ -208,14 +302,38 @@ class TextConversationService:
         stored: StoredConversation | None,
         *,
         emit: Emit | None = None,
+        recording: TurnRecording | None = None,
     ) -> None:
         conversation = self._document(controller, owner, identifier, stored)
-        if self._size(conversation) > MAX_DOCUMENT_BYTES and emit is not None:
+        if self._size(conversation) > MAX_DOCUMENT_BYTES:
+            if emit is None:
+                raise PermissionError("conversation_context_limit")
             # Condensing runs first; if the document is still too large, the conversation ends.
             await controller.condense(emit)
             conversation = self._document(controller, owner, identifier, stored)
-        if self._size(conversation) > MAX_DOCUMENT_BYTES:
-            raise PermissionError("conversation_context_limit")
+            if self._size(conversation) > MAX_DOCUMENT_BYTES:
+                raise PermissionError("conversation_context_limit")
+        # Only a completed, connected reply can begin a goodbye commit. Once the save
+        # starts, its outcome decides both the marker and the record, not stream cleanup.
+        order = controller.policy.slot.text_order
+        if (
+            recording
+            and not recording.disconnected
+            and controller.policy.at_goodbye
+            and order is not None
+            and conversation.goodbye_order is None
+            and (recording.observer is None or not recording.observer.closed)
+        ):
+            recording.saving_goodbye = True
+            if recording.observer and self._history_scripts:
+                recording.observer.confirm_goodbye = partial(
+                    check_order,
+                    self._history_scripts,
+                    owner,
+                    identifier,
+                    stored.etag if stored else "",
+                )
+            conversation = conversation.model_copy(update={"goodbye_order": order.nonce})
         if stored is None:
             await self._store(self._history().create(conversation, deadline=self._deadline()))
         else:
@@ -227,7 +345,10 @@ class TextConversationService:
     def _size(conversation: TextConversation) -> int:
         return len(
             json.dumps(
-                conversation.model_dump(mode="json", by_alias=True), ensure_ascii=False
+                conversation.model_dump(
+                    mode="json", by_alias=True, exclude={"saved_order", "goodbye_order"}
+                ),
+                ensure_ascii=False,
             ).encode("utf-8")
         )
 
@@ -240,11 +361,18 @@ class TextConversationService:
     ) -> TextConversation:
         now = utc(self._utc_now())
         policy = controller.policy
+        order = policy.slot.text_order
+        goodbye = stored.conversation.goodbye_order if stored else None
+        saved = stored.conversation.saved_order if stored else None
+        if order is not None:
+            saved = order.nonce
         try:
             return TextConversation(
                 id=identifier,
                 ownerKey=owner,
                 historyVersion=2,
+                savedOrder=saved,
+                goodbyeOrder=goodbye,
                 entries=list(controller.history.entries),
                 activeAgentId=policy.active_agent_id,
                 activeCommunityId=policy.active_community_id,

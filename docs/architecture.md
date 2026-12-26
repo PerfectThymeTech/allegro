@@ -354,10 +354,121 @@ flowchart LR
 Each item is keyed by owner (partition `/ownerKey`) and conversation id, holds the conversation's
 shared history (history version 2: user text, agent answers, tool calls and results, handovers,
 progress and condensed accounts) plus the agent position and a pending Routing destination, and
-carries a 30-day `ttl` rewritten on every update. Voice sessions write nothing here. See
+carries a 30-day `ttl` rewritten on every update. Voice sessions write no history to this container. See
 [conversation endpoints](conversation-endpoints.md), the
 [text history runbook](runbooks/text-history.md) and the
 [threat assessment](security.md#shared-conversation-history).
+
+## Conversation records
+
+Metadata is off by default and in every checked-in environment, independently of test
+voice audio. See the [activation hold and preservation rules](runbooks/conversation-records.md#inactive-increment-hold-before-deployment).
+
+With recording enabled, the runtime keeps one content-free operational record per admitted
+conversation. This is separate from both text history and the in-memory telemetry collector.
+The runtime alone accesses `conversation-records` in Cosmos DB. Partitioning by `/id` keeps
+updates and detail reads on one partition; range reads use indexed queries across partitions.
+Management uses the [records API](conversation-endpoints.md#conversation-record-reads), not Cosmos.
+
+```mermaid
+sequenceDiagram
+    accTitle: Recording without waiting for storage
+    accDescr: The caller submits snapshots without waiting for record storage. Workers check text ordering before writing and report losses.
+    participant C as Text or voice runtime
+    participant R as In-memory recorder
+    participant Q as Bounded queue
+    participant W as Background workers
+    participant D as Cosmos DB
+    participant M as Metrics and events
+    C->>R: Admit text or reach voice ready
+    R->>Q: Submit create
+    loop While active
+        C->>R: Update position, event rows and counters
+        R->>Q: Submit text transition or periodic checkpoint
+    end
+    R->>Q: Submit final snapshot on close
+    alt Queue full
+        Q-->>M: Count eviction or rejection, checkpoints first
+    end
+    Q-->>W: Dispatch retained snapshots in per-id order
+    opt Unverified text continuation
+        W->>D: Check history order on primary (no content)
+    end
+    opt Text goodbye
+        W->>D: Confirm earlier turn completions before final
+    end
+    W->>D: Create or conditionally replace by ETag
+    alt Committed
+        D-->>W: Acknowledge version
+    else Write budget exhausted
+        W-->>M: Report failure and count loss
+    end
+```
+
+Text reservations carry an opaque conversation key and ordered turn nonce. Conditional slot
+removal keeps up to 100 releases eligible for 22 seconds (20 seconds queued plus two seconds
+for dispatch), pruned on the next authority write. This includes failed turns that never save
+history. A goodbye must see its pending predecessors among the record's 16 recent completions;
+overflow or a persistent gap counts as unresolved loss, never a speculative final. This adds
+no admission operation or record receipt.
+
+The ordinary conditional history save carries the first successful goodbye marker forward.
+If that save has not proved freshness, an isolated worker checks `textOrder` on the Cosmos
+primary. Ordinary session reads can be stale. Later admissions leave even a pending goodbye
+untouched. Once committed, no record replacement can move its expiry.
+
+Events do not each trigger a write. A running turn or session checkpoints at most once per
+ten seconds. Text also submits running/waiting transitions immediately. Workers share a
+256-snapshot queue per replica, four in-flight slots and a two-second write budget including
+at most one retry. They prioritize the nearest evidence expiry. A caller never waits for a
+record commit. Readers may therefore see an earlier state, or no record yet.
+
+```mermaid
+stateDiagram-v2
+    accTitle: Conversation record lifecycle
+    accDescr: Running text and voice need fresh checkpoints. Waiting text lasts until idle expiry. Only text closed by idle or restart reopens. Goodbye is terminal.
+    [*] --> Running: text open or first turn, voice ready
+    state "active (running)" as Running
+    state "active (waiting for text)" as Waiting
+    state "ended (restart)" as Restart
+    state "ended (idle)" as Idle
+    state "ended (terminal)" as Closed
+    Running --> Waiting: reply, failed turn or text disconnect
+    Waiting --> Running: next turn before idle timeout
+    Waiting --> Idle: idle
+    Running --> Restart: runtime_restart after 30 s without evidence
+    Idle --> Running: later text turn
+    Restart --> Running: later text turn only
+    Running --> Closed: text goodbye
+    Running --> Closed: voice stopped, inactivity, time_limit or ended_by_server
+    Running --> Closed: voice lost_client or public error
+    Closed --> [*]
+```
+
+Reads and same-turn updates apply the same deadlines as the background sweep, even before
+a closing write commits. Evidence stamped before the 30-second deadline can arrive late;
+evidence stamped at or beyond it cannot revive that running turn or session. The writer
+retires that observer and counts one loss. An acknowledged duplicate is not a loss.
+Restart ends at the last checkpoint; idle ends at the last reply, not when the idle timeout
+is detected. A waiting text conversation uses its revision's idle timeout, not the 30-second
+restart rule. A failed text turn retains its public code but does not end the conversation.
+Reopening keeps the original start and bucket, clears the end fields and recalculates the
+outcome at the next close. Length sums active intervals, excluding closed gaps and the final
+idle wait. A text reopen retains the previous interval's boundary, even when detail rows
+were truncated. A delayed checkpoint from that unfinished turn can extend its own
+restart deadline only if stamped before the previous cutoff. It cannot change the
+successor's live position, reply time or deadline. A failure or disconnect at or after
+the applicable cutoff counts as one dropped turn, not a partial failure row or an
+acknowledged completion. If the old turn finished in time, a delayed
+completion replaces the restart with the reply's idle deadline. When that deadline covers
+the newer admission, the two intervals count as one. The newer turn keeps its position
+and last-turn facts. Turns after goodbye count only in a metric.
+
+Only a new admission creates a record. A continuation queues behind a known create and
+rechecks a miss off the caller path. Confirmed expiry, even at a periodic checkpoint,
+retires the observer and counts as missing once for the turn. An
+unconfirmed absence at the deadline counts as a drop. Neither imports history or creates
+a replacement. See [record drops](runbooks/monitoring.md#conversation-record-drops).
 
 ## Observability, Readiness and Local Mode
 
