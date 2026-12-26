@@ -11,8 +11,8 @@
 # or assess:<phase> labels, rewrites the description's sdd-status block from
 # the ledger, and sets sdd:needs-input while a human must answer
 # (open questions or escalated review threads). Then it @mentions the
-# requester and the maintainers once per waiting round, and requests reviews
-# when a pull request becomes ready (tooling/ci/notify.py).
+# requester and the maintainers in the pull request's one notice comment, and
+# requests reviews when a pull request becomes ready (tooling/ci/notify.py).
 # The SDD review triage workflow dispatches it on the pull request's head
 # branch after each round, because its pushes, replies, and label changes use
 # GITHUB_TOKEN and don't trigger workflows.
@@ -46,7 +46,8 @@ on:
 
 permissions:
   # Read Copilot's runs for the branch, so the status block shows whether
-  # automatic continuation stopped (tooling/ci/auto_continue.py).
+  # automatic continuation stopped (tooling/ci/auto_continue.py). Only the
+  # `start` job, which runs none of the pull request's scripts, can write.
   actions: read
   # The advisory status block links check runs for the exact PR head.
   checks: read
@@ -63,6 +64,9 @@ concurrency:
 jobs:
   gates:
     name: SDD gates
+    outputs:
+      sweep: ${{ steps.next.outputs.sweep }}
+      handoff: ${{ steps.next.outputs.handoff }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -211,14 +215,10 @@ jobs:
         # Escalated threads wait on a person: after the thread's latest
         # escalation, no person with write access replied with a `triage:`
         # decision (a question doesn't decide). A plain
-        # reply leaves the thread escalated, and so does resolving it without a
-        # decision (Copilot code review resolves its own outdated threads): such
-        # a thread still counts as escalated, and the failure says that it's
-        # already resolved, because the workflows' token can't unresolve it. A
-        # resolved thread whose `triage:` decision no triage reply links with
-        # its outcome counts as unresolved until triage carries it out; a
-        # legacy decision no reply links waits on a person (finding_state, no
-        # lock history read; tooling/ci/triage_sweep.py --count-review-threads).
+        # reply leaves the thread escalated. A thread that its own reviewer or a
+        # person with write access resolved is handled, unless a change that a
+        # person asked for in it is still open: it counts until triage carries
+        # it out (finding_state, tooling/ci/triage_sweep.py).
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.number }}
@@ -242,7 +242,6 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
           UNRESOLVED_THREADS: ${{ steps.threads.outputs.unresolved }}
           ESCALATED_THREADS: ${{ steps.threads.outputs.escalated }}
-          RESOLVED_THREADS: ${{ steps.threads.outputs.escalated_resolved }}
           QUEUE_ENTRIES: ${{ steps.pr.outputs.queue_entries }}
           QUEUE_PR: ${{ steps.pr.outputs.number }}
           QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref }}
@@ -317,13 +316,31 @@ jobs:
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
         run: python3 "${HARNESS}/status_block.py" --number "${PR}" --ledger-dir "${LEDGER_DIR}"
 
+      - name: Check whether the triage sweep has something to do
+        # On Copilot's branches: a finished session with work left, or a Copilot
+        # thread without a triage reply (tooling/ci/continuation_wait.py). Not in
+        # a cancelled run: the newer one checks again.
+        id: next
+        if: ${{ !cancelled() && vars.AGENTIC_WORKFLOWS == 'on' && steps.pr.outputs.same_repo == 'true' && github.event_name != 'merge_group' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          UNTRIAGED: ${{ steps.threads.outputs.untriaged }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SDD_AUTO_CONTINUE: ${{ vars.SDD_AUTO_CONTINUE }}
+          BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
+          HARNESS: ${{ steps.harness.outputs.dir }}
+        run: python3 "${HARNESS}/continuation_wait.py" --from-gates
+
       - name: Notify the people this waits on
         # Mentions the requester and the maintainers when something new waits
         # on them (a question round or an escalated thread), and requests
         # reviews once the pull request is ready (tooling/ci/notify.py,
         # docs/setup.md#notifications). Both read the live state on every run,
-        # so a run that a later event cancels loses nothing. Not in the queue.
-        if: always() && steps.eval.outcome != 'skipped' && steps.pr.outputs.same_repo == 'true' && github.event_name != 'merge_group'
+        # so a run that a later event cancels loses nothing, and its state may
+        # be outdated. Not in the queue.
+        if: ${{ !cancelled() && steps.eval.outcome != 'skipped' && steps.pr.outputs.same_repo == 'true' && github.event_name != 'merge_group' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -349,3 +366,34 @@ jobs:
           if [ "${AWAITING_HUMAN}" = "true" ]; then waiting+=(--awaiting-human); fi
           python3 "${HARNESS}/notify.py" waiting --number "${PR}" --label sdd:needs-input "${waiting[@]}" "${who[@]}"
           python3 "${HARNESS}/notify.py" ready --number "${PR}" "${who[@]}"
+
+  start:
+    name: Start the triage sweep
+    # Also after failed gates. It runs none of the pull request's scripts, so
+    # they never get its write token. The sweep and the wait run from the
+    # default branch and check the live state again.
+    needs: gates
+    if: ${{ !cancelled() && (needs.gates.outputs.sweep != '' || needs.gates.outputs.handoff != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the sweep, or the wait for a paused session to end
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+          SWEEP: ${{ needs.gates.outputs.sweep }}
+          HANDOFF: ${{ needs.gates.outputs.handoff }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${PR}" =~ ^[1-9][0-9]*$ || ! "${HANDOFF}" =~ ^([0-9a-f]{64})?$ ]]; then
+            echo "::error::Expected a pull request number and a full handoff digest."
+            exit 1
+          fi
+          start() {
+            gh workflow run "$1" --repo "${GITHUB_REPOSITORY}" --ref "${DEFAULT_BRANCH}" -f pr="${PR}" "${@:2}"
+          }
+          if [ -n "${HANDOFF}" ]; then start sdd-continuation-wait.yml -f handoff="${HANDOFF}"; fi
+          if [ -n "${SWEEP}" ]; then start sdd-triage-sweep.yml; fi

@@ -28,7 +28,7 @@ that state, and resumes exactly where the last session stopped. See the
 | Answer questions asynchronously (`@copilot P42 Q1: B …`) | ✅ | ✅ | ✅ | ✅ | `gh pr comment` |
 | Answer questions live (one reply across groups) | — | via CLI remote control | ✅ local session | ✅ agent mode | ✅ |
 | Review, request changes, merge (**Merge when ready** adds it to the merge queue) | ✅ | ✅ | ✅ (via GitHub) | ✅ | `gh pr merge` |
-| Get notified when you're needed (a 🔔 comment @mentions you once per waiting round; see [Notifications](setup.md#notifications)) | ✅ | ✅ push notifications | ✅ | — | — |
+| Get notified when you're needed (one 🔔 comment per pull request @mentions you; see [Notifications](setup.md#notifications)) | ✅ | ✅ push notifications | ✅ | — | — |
 
 ## Two kinds of cloud sessions
 

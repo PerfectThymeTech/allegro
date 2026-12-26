@@ -48,12 +48,17 @@ def pull(number=7, mergeable=False, state="dirty", ref="copilot/x", sha="a" * 40
             "head": {"ref": ref, "sha": sha, "repo": {"full_name": repo}}}
 
 
+def session(status, path="dynamic/copilot-swe-agent/copilot"):
+    return {"path": path, "status": status}
+
+
 class ConflictNoticeTest(unittest.TestCase):
     discovery = "repos/o/r/pulls?state=open&per_page=100"
     head_query = "repos/o/r/pulls?state=open&head=o%3Arelease&per_page=100"
     base_query = "repos/o/r/pulls?state=open&base=release&per_page=100"
 
-    def run_conflict(self, pulls, comments=(), argv=(), team="alice bob", fail=(), responses=None, cost=0):
+    def run_conflict(self, pulls, comments=(), argv=(), team="alice bob", fail=(), responses=None, cost=0,
+                     sessions=()):
         """Runs `notify.py conflict`; `pulls` maps a number to the reads of that pull request in order.
         `responses` overrides raw reads by path. Each call takes `cost` simulated seconds.
         Posting on a number in `fail` fails like a refused API call."""
@@ -82,12 +87,16 @@ class ConflictNoticeTest(unittest.TestCase):
                 if isinstance(response, Exception):
                     raise response
                 return response
+            if args[:3] == ("api", "--method", "DELETE"):
+                return ""
             if path == self.discovery:
                 return json.dumps([[seq[0] for seq in reads.values()]])
             if "/comments" in path:
                 return json.dumps([comments])
             if args[:2] == ("api", "repos/o/r/issues/3"):
                 return json.dumps({"user": {"login": "carol"}})
+            if "/actions/runs?" in path:
+                return json.dumps({"workflow_runs": list(sessions)})
             number = args[1].rsplit("/", 1)[-1]
             seq = reads[number]
             return json.dumps(seq.pop(0) if len(seq) > 1 else seq[0])
@@ -170,7 +179,7 @@ class ConflictNoticeTest(unittest.TestCase):
                 responses = {failed: subprocess.CalledProcessError(1, "gh"), other: json.dumps([[pr]])}
                 posted, listed = self.run_conflict({7: [pr]}, argv=["--branch=release"], responses=responses)
                 self.assert_incomplete("discovery")
-                self.assertCountEqual(listed, [failed, failed, other, "repos/o/r/issues/7/comments?per_page=100"])
+                self.assertCountEqual(listed, [failed, failed, other] + ["repos/o/r/issues/7/comments?per_page=100"] * 3)
                 self.assertEqual([path for path, _ in posted], ["repos/o/r/issues/7/comments"])
 
     def test_invalid_branch_selectors_never_fall_back_to_full_discovery(self):
@@ -192,7 +201,7 @@ class ConflictNoticeTest(unittest.TestCase):
         self.assertEqual([path for path in listed if "/pulls?" in path], [self.discovery])
         posted, listed = self.run_conflict(pulls, argv=["--number", "8"])
         self.assertEqual([path for path, _ in posted], ["repos/o/r/issues/8/comments"])
-        self.assertEqual(listed, ["repos/o/r/issues/8/comments?per_page=100"])
+        self.assertEqual(listed, ["repos/o/r/issues/8/comments?per_page=100"] * 3)
 
     def test_only_a_complete_empty_page_is_an_empty_scan(self):
         self.assertEqual(self.run_conflict({}), ([], [self.discovery]))
@@ -325,13 +334,13 @@ class ConflictNoticeTest(unittest.TestCase):
                 self.assertEqual(self.code, 0)
                 self.assertEqual(posted, [])
                 self.assertEqual([p for p, _, _ in self.calls][-3:],
-                                 ["repos/o/r/issues/7/comments?per_page=100", "repos/o/r/issues/3", "repos/o/r/pulls/7"])
+                                 [self.calls[-3][0], "repos/o/r/issues/3", "repos/o/r/pulls/7"])
+                self.assertEqual(self.calls[-4][0], "repos/o/r/issues/7/comments?per_page=100")
 
     def test_changed_notice_inputs_requeue_with_fresh_history_and_recipients(self):
         for changed, expected in ((pull(sha="b" * 40), f"head={'b' * 40}"),
                                   (pull(base_sha="d" * 40), "merge main"),
                                   (pull(base="stable"), "@copilot merge stable"),
-                                  (pull(ref="human", base="stable"), "Merge `stable`"),
                                   (pull(body="No issue"), "@alice @bob:"),
                                   ({**pull(body=""), "user": {"login": "dana"}}, "@dana @bob:")):
             with self.subTest(expected=expected):
@@ -339,7 +348,7 @@ class ConflictNoticeTest(unittest.TestCase):
                 posted, listed = self.run_conflict({7: [first, changed]}, team="bob")
                 self.assertEqual(self.code, 0)
                 self.assertEqual(self.waits, [5])
-                self.assertEqual(listed.count("repos/o/r/issues/7/comments?per_page=100"), 2)
+                self.assertEqual(listed.count("repos/o/r/issues/7/comments?per_page=100"), 4)
                 self.assertEqual(len(posted), 1)
                 self.assertIn(expected, posted[0][1])
 
@@ -373,7 +382,7 @@ class ConflictNoticeTest(unittest.TestCase):
     def test_reopened_pr_honors_only_trusted_conflict_history_on_any_page(self):
         closed = {**pull(), "state": "closed"}
         self.assertEqual(self.run_conflict({7: [closed]})[0], [])
-        notice = {"user": BOT, "created_at": "2026-12-07T12:00:00Z",
+        notice = {"id": 1, "user": BOT, "created_at": "2026-12-07T12:00:00Z",
                   "body": f"<!-- sdd-notify:conflict head={'a' * 40} -->"}
         other = [{**notice, "user": {"login": "mallory"}},
                  {**notice, "body": notice["body"].replace("conflict", "harness")}]
@@ -401,7 +410,7 @@ class ConflictNoticeTest(unittest.TestCase):
                 self.assertEqual(len(posted), 1)
                 self.assert_incomplete("publication")
 
-    def test_mentions_the_requester_and_maintainers_once_per_head_commit(self):
+    def test_mentions_the_requester_and_maintainers_once_per_conflict(self):
         posted, _ = self.run_conflict({7: [pull()]}, argv=["--number", "7"])
         self.assertEqual(len(posted), 1)
         path, body = posted[0]
@@ -409,13 +418,19 @@ class ConflictNoticeTest(unittest.TestCase):
         self.assertTrue(body.startswith("🔔 @carol @alice @bob: this pull request conflicts with `main`"))
         self.assertIn("`@copilot merge main into this branch and resolve the conflicts`", body)
         self.assertIn(f"<!-- sdd-notify:conflict head={'a' * 40} -->", body)
-        # The same head commit was already announced: nothing new.
-        announced = {"user": BOT, "created_at": "2026-12-07T12:00:00Z", "body": body}
-        self.assertEqual(self.run_conflict({7: [pull()]}, [announced], ["--number", "7"])[0], [])
-        # A new head commit that still conflicts is a new round; a forged marker doesn't count.
-        forged = {**announced, "user": {"login": "mallory"}, "body": body.replace("a" * 40, "b" * 40)}
-        self.assertEqual(len(self.run_conflict({7: [pull(sha="b" * 40)]}, [announced, forged],
-                                               ["--number", "7"])[0]), 1)
+        # allegro#320 got six notices for a branch that kept conflicting: a push isn't a new conflict.
+        announced = {"id": 42, "user": BOT, "created_at": "2026-12-07T12:00:00Z", "body": body}
+        for sha in "ab":
+            self.assertEqual(self.run_conflict({7: [pull(sha=sha * 40)]}, [announced], ["--number", "7"])[0], [])
+        # A forged marker doesn't count.
+        forged = {**announced, "user": {"login": "mallory"}}
+        self.assertEqual(len(self.run_conflict({7: [pull()]}, [forged], ["--number", "7"])[0]), 1)
+
+    def test_a_running_session_resolves_the_conflict_itself(self):
+        self.assertEqual(self.run_conflict({7: [pull()]}, sessions=[session("in_progress")])[0], [])
+        self.assertEqual(self.code, 0)
+        for others in ([session("completed")], [session("in_progress", "dynamic/agents/copilot-pull-request-reviewer")]):
+            self.assertEqual(len(self.run_conflict({7: [pull()]}, sessions=others)[0]), 1)
 
     def test_waits_for_github_to_compute_mergeability(self):
         unknown = pull(mergeable=None, state="unknown")
@@ -438,12 +453,12 @@ class ConflictNoticeTest(unittest.TestCase):
         self.assertEqual([p[0] for p in posted], ["repos/o/r/issues/7/comments"])
         self.assertIn("repos/o/r/pulls?state=open&per_page=100", listed)
 
-    def test_peoples_own_branches_get_the_manual_steps(self):
+    def test_peoples_own_branches_get_the_same_steps(self):
         posted, _ = self.run_conflict({7: [pull(ref="feature", body="No issue")]}, argv=["--number", "7"])
         body = posted[0][1]
         self.assertTrue(body.startswith("🔔 @alice @bob:"), "no issue: the author is the requester")
-        self.assertIn("**Resolve conflicts**", body)
-        self.assertNotIn("@copilot", body)
+        self.assertIn("`@copilot merge main into this branch and resolve the conflicts`", body)
+        self.assertIn("Or resolve them yourself", body)
 
     def test_closing_issue(self):
         self.assertEqual(notify.closing_issue("Fixes #12 and closes #13"), "12")
@@ -452,6 +467,7 @@ class ConflictNoticeTest(unittest.TestCase):
 class NoticeTestCase(unittest.TestCase):
     PUSHED = "a" * 40
     COMMENTS = "repos/o/r/issues/7/comments"
+    sessions = []
 
     def run_notice(self, argv, reads, lists=None, team="alice", refuse=None, code=0, other=None):
         """Runs notify.py on #7 and returns the bodies it posted there. `reads` and `lists` map a REST path
@@ -466,13 +482,15 @@ class NoticeTestCase(unittest.TestCase):
                 if refuse:
                     raise refuse
                 posted.append(input_text)
-                return "{}"
+                return 'HTTP/2.0 201 Created\n\n{"id":42}'
+            if args[1].startswith("repos/o/r/actions/runs?branch="):
+                return json.dumps({"workflow_runs": self.sessions})
             answer = answers[args[1]] if args[1] in answers or not other else other(args[1])
             if isinstance(answer, Exception):
                 raise answer
             return json.dumps(next(answer) if hasattr(answer, "__next__") else answer)
 
-        def gh_list(path):
+        def gh_list(path, timeout=None):
             self.calls.append((path,))
             return list(lists[path])
 
@@ -485,7 +503,161 @@ class NoticeTestCase(unittest.TestCase):
 
     @staticmethod
     def announced(body, login=BOT["login"], at="2026-12-08T13:00:00Z"):
-        return {"user": {"login": login}, "created_at": at, "body": body}
+        return {"id": 1, "user": {"login": login}, "created_at": at, "body": body}
+
+
+class RecordedNoticesTest(unittest.TestCase):
+    """Replays situations recorded on allegro's pull requests (#337) against one stateful pull request."""
+
+    def setUp(self):
+        self.pr = {**pull(mergeable=True, state="blocked", body=""), "draft": True}
+        self.pushed = "2026-12-26T03:29:01Z"
+        self.comments, self.writes, self.ids = [], [], iter(range(100, 200))
+        self.sessions, self.threads_read = [], ValueError
+
+    def comment(self, login, body, at):
+        self.comments.append({"id": next(self.ids), "user": {"login": login}, "body": body, "created_at": at})
+
+    def gh(self, *args, input_text=None, timeout=None):
+        path = args[-1]
+        if args[:2] == ("api", "--method"):
+            method, path = args[2:4]
+            self.writes.append(method)
+            if method == "POST":
+                self.comment(BOT["login"], input_text, "2026-12-26T09:59:00Z")
+                return f'HTTP/2.0 201 Created\r\n\r\n{{"id":{self.comments[-1]["id"]}}}'
+            row, = [c for c in self.comments if str(c["id"]) == path.rsplit("/", 1)[1]]
+            if method == "DELETE":
+                self.comments.remove(row)
+            else:
+                row["body"] = input_text
+            return ""
+        if path.startswith("repos/o/r/issues/7/comments"):
+            return json.dumps([self.comments])
+        if path.startswith("repos/o/r/actions/runs?branch=copilot%2Fx&"):
+            return json.dumps({"workflow_runs": self.sessions})
+        return json.dumps({"repos/o/r/pulls/7": self.pr,
+                           f"repos/o/r/commits/{self.pr['head']['sha']}": {"commit": {"committer": {"date": self.pushed}}},
+                           }[path])
+
+    def gates(self, round_key="", threads=(), phase="sdd:approval"):
+        """One SDD gates run: returns the notices on the pull request and the writes that led there."""
+        self.writes, waiting = [], ["--phase", phase, "--round", round_key, "--threads", ",".join(threads)]
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "o/r", "SDD_MAINTAINERS": "alice", "PHASE": phase}), \
+                patch.object(notify, "gh", side_effect=self.gh), redirect_stdout(StringIO()) as output, \
+                patch("triage_sweep.fetch_threads", side_effect=self.threads_read):
+            notify.main(["waiting", "--number", "7", "--label", "sdd:needs-input", "--requester", "alice", *waiting,
+                         *(["--awaiting-human"] if round_key else [])])
+            notify.main(["ready", "--number", "7", "--requester", "alice"])
+        self.output = output.getvalue()
+        return [c["body"] for c in self.comments if "sdd-notify:" in c["body"]], self.writes
+
+    def test_an_answer_after_the_last_push_needs_no_notice(self):
+        # allegro#345: approved at 03:31:57, asked again at 03:32:20. #365 and #236 were alike, #236 for threads.
+        self.comment("alice", "@copilot Q5: A. I approve the spec, plan and tasks", "2026-12-26T03:31:57Z")
+        self.assertEqual(self.gates("sdd:approval|1|2"), ([], []))
+        self.assertEqual(self.gates(threads=["T1", "T2"]), ([], []))
+        # A later push asks something new.
+        self.pushed = "2026-12-26T03:43:18Z"
+        self.assertEqual(self.gates("sdd:approval|1|3")[1], ["POST"])
+
+    def test_an_answer_updates_the_notice_without_a_new_one(self):
+        self.gates("sdd:clarify|1")
+        self.comment("alice", "@copilot approve", "2026-12-26T03:31:57Z")
+        notices, writes = self.gates("sdd:approval|1")
+        self.assertEqual((len(notices), writes), (1, ["PATCH"]))
+        self.assertIn("The approval question", notices[0])
+        self.assertNotIn("The clarify questions", notices[0])
+
+    def test_only_a_person_answers(self):
+        # Review triage comments with the maintainer's token, then escalates.
+        self.comment("alice", "Commit pushed: 1234567\n\n<!-- gh-aw-agentic-workflow: SDD review triage -->",
+                     "2026-12-26T05:46:21Z")
+        self.assertEqual(self.gates(threads=["T1"])[1], ["POST"])
+        self.setUp()
+        self.comment("alice", "@copilot continue", "2026-12-26T03:31:57Z")
+        self.comment("Copilot", "Done. Q5 is open.", "2026-12-26T03:37:18Z")
+        self.assertEqual(self.gates("sdd:approval|1|2")[1], ["POST"])
+
+    def test_nothing_open_needs_no_notice(self):
+        # allegro#341, #339 and #182: the ledger waited on a person, but no question was open.
+        self.assertEqual(self.gates(phase="sdd:implement"), ([], []))
+
+    def test_a_question_doesnt_wait_for_the_session_to_end(self):
+        # allegro#345: asked at 06:16:03, and the session ended at 06:17:22 without another push.
+        self.sessions = [session("in_progress")]
+        self.assertEqual(self.gates("sdd:clarify|1|3")[1], ["POST"])
+
+    def test_a_conflict_scan_during_the_reads_keeps_the_new_question(self):
+        self.gates("sdd:clarify|1")
+
+        def scan(*_):
+            self.pr["mergeable"] = False
+            old = self.comments.pop()["body"]
+            self.comment(BOT["login"], notify.conflict_body(["alice"], "main", "a" * 40) + "\n\n" + old, self.pushed)
+            raise ValueError
+
+        with patch.object(self, "threads_read", scan):
+            notice, = self.gates("sdd:approval|1", ["T1"])[0]
+        self.assertIn("The approval question", notice)
+        self.assertIn("conflicts with `main`", notice)
+
+    def test_the_next_change_removes_what_an_overlap_left(self):
+        # SDD gates and a conflict scan both read no notice, and both posted one.
+        for body in (notify.done_body(["alice"]), notify.conflict_body(["alice"], "main", "a" * 40)):
+            self.comment(BOT["login"], body, self.pushed)
+        self.pr["mergeable"] = False
+        notices, writes = self.gates("sdd:approval|1")
+        self.assertEqual((len(notices), writes[:3]), (1, ["POST", "DELETE", "DELETE"]))
+        self.assertIn("conflicts with `main`", notices[0])
+
+    def test_more_threads_edit_the_one_notice(self):
+        # allegro#290 got the full list six times, with 27 to 38 threads.
+        threads = [f"T{n}" for n in range(38)]
+        self.assertEqual(self.gates(threads=threads[:27])[1], ["POST"])
+        for count in (30, 33, 34, 36, 38):
+            notices, writes = self.gates(threads=threads[:count])
+            self.assertEqual((len(notices), writes), (1, ["PATCH"]))
+            self.assertIn(f"{count} escalated review thread(s)", notices[0])
+        self.assertEqual(self.gates(threads=threads)[1], [], "nothing changed")
+        # New threads after every earlier one was decided are a new question.
+        self.assertEqual(self.gates(threads=["T99"])[1], ["POST", "DELETE"])
+
+    def test_a_new_question_replaces_the_notice_with_everything_open(self):
+        self.pr["mergeable"] = False
+        self.comment(BOT["login"], notify.conflict_body(["alice"], "main", "a" * 40), "2026-12-26T02:29:09Z")
+        self.comment(BOT["login"], notify.denied_body(["alice"], ["jq"], [], ""), "2026-12-26T02:30:00Z")
+        self.gates(threads=["T1"])
+        notices, writes = self.gates("sdd:approval|1|2", ["T1"])
+        self.assertEqual(writes, ["POST", "DELETE"])
+        denied, notice = notices
+        self.assertIn("was denied something", denied)
+        for part in ("The approval question", "1 escalated review thread(s)", "conflicts with `main`"):
+            self.assertEqual(notice.count(part), 1)
+        # Answered, decided and merged: the notice goes away.
+        self.pr["mergeable"] = True
+        self.assertEqual(self.gates(), ([denied], ["DELETE"]))
+
+    def test_older_versions_notices_become_one(self):
+        for round_key in ("sdd:clarify|1", "sdd:clarify|2"):
+            self.comment(BOT["login"], notify.waiting_body(["alice"], ["x"], "sdd:needs-input", round_key),
+                         "2026-12-26T02:29:09Z")
+        notices, writes = self.gates("sdd:clarify|2")
+        self.assertEqual((len(notices), writes), (1, ["PATCH", "DELETE"]), "nothing new")
+
+    def test_the_finished_draft_notice_respects_an_answer_and_ends_with_the_draft(self):
+        self.comment("alice", "I'll handle the next step.", "2026-12-26T03:31:57Z")
+        with patch.object(notify, "merge_ready", return_value=True), \
+                patch.object(notify.subprocess, "check_output", return_value=self.pr["head"]["sha"] + "\n"):
+            self.assertEqual(self.gates(phase="sdd:review"), ([], []))
+            self.pushed = "2026-12-26T03:43:18Z"
+            self.assertEqual(self.gates(phase="sdd:review")[1], ["POST"])
+        # Whoever marks it ready knows that (allegro#339, #371): the notice goes, and no other one comes.
+        self.pr["draft"] = False
+        with patch.object(notify, "handled_reviewers", return_value={"alice"}), \
+                patch.object(notify, "ready_since", return_value=""), \
+                patch.object(notify, "gh_list", side_effect=lambda path, **_: list(self.comments)):
+            self.assertEqual(self.gates(phase="sdd:review"), ([], ["DELETE"]))
 
 
 class HarnessNoticeTest(NoticeTestCase):
@@ -493,7 +665,7 @@ class HarnessNoticeTest(NoticeTestCase):
     OTHER_CHANGE = "d" * 40
     MERGE = "m" * 40
 
-    def run_harness(self, pr=None, status="behind", comments=(), timeline=(), merge_ref_error=None,
+    def run_harness(self, pr=None, status="behind", comments=(), merge_ref_error=None,
                     argv=("--number", "7"), history="behind", other_status="ahead", same_timestamp=False, code=0):
         """`history` relates OTHER_CHANGE to CHANGE; `status` and `other_status` relate the merge commit to each."""
         def changed(path):
@@ -510,7 +682,7 @@ class HarnessNoticeTest(NoticeTestCase):
                  compare.format(self.OTHER_CHANGE, self.MERGE): {"status": other_status},
                  compare.format(self.CHANGE, self.OTHER_CHANGE): {"status": history}}
         return self.run_notice(["harness", *argv], reads, {
-            self.COMMENTS + "?per_page=100": comments, "repos/o/r/issues/7/timeline?per_page=100": timeline,
+            self.COMMENTS + "?per_page=100": comments,
             "repos/o/r/pulls?state=open&base=main&per_page=100": [pr]}, "alice bob", code=code, other=changed)
 
     def test_asks_once_per_change_to_update_a_pull_request_with_an_older_merge_commit(self):
@@ -554,13 +726,13 @@ class HarnessNoticeTest(NoticeTestCase):
                 self.assertEqual(self.run_harness(merge_ref_error=refused, code=code), [])
                 self.assertIn(message, self.out)
 
-    def test_asks_copilot_to_merge_while_its_session_works(self):
-        working = [{"event": "copilot_work_started", "created_at": "2026-12-08T13:00:00Z"}]
-        body, = self.run_harness(timeline=working)
-        self.assertIn("`@copilot merge main into this branch`", body)
-        self.assertNotIn("Update branch", body)
-        done = [*working, {"event": "copilot_work_finished", "created_at": "2026-12-08T13:05:00Z"}]
-        self.assertIn("Select **Update branch**", self.run_harness(timeline=done)[0])
+    def test_skips_a_branch_that_copilot_works_on(self):
+        # allegro#236 and #182: code reviews had logged a start three days earlier and never a finish, and the
+        # notice said for more than five hours that Copilot was still working.
+        self.sessions = [session("completed"), session("in_progress", "dynamic/agents/copilot-pull-request-reviewer")]
+        self.assertIn("Select **Update branch**", self.run_harness()[0])
+        self.sessions = [session("in_progress")]
+        self.assertEqual(self.run_harness(), [])
 
 
 class HeldRunsNoticeTest(NoticeTestCase):
@@ -630,7 +802,7 @@ class DivertedNoticeTest(NoticeTestCase):
         self.assertEqual(self.run_diverted(), [])
         self.assertNotIn((self.COMMENTS + "?per_page=100",), self.calls)
 
-    def run_ready(self, phase="sdd:review", ref="copilot/x", events=(), comments=(), ready=True,
+    def run_ready(self, phase="sdd:review", ref="copilot/x", comments=(), ready=True,
                   head_at_post="a" * 40, draft_at_post=True):
         pr = {**pull(ref=ref, draft=True), "created_at": "2026-12-07T08:00:00Z"}
         live = {**pr, "draft": draft_at_post, "head": {**pr["head"], "sha": head_at_post}}
@@ -639,20 +811,14 @@ class DivertedNoticeTest(NoticeTestCase):
                 patch.object(notify.subprocess, "check_output", return_value=self.PUSHED + "\n"):
             posted = self.run_notice(["ready", "--number", "7", "--issue", "3"],
                                      {"repos/o/r/pulls/7": iter([pr, live])},
-                                     {"repos/o/r/issues/7/events?per_page=100": events,
-                                      self.COMMENTS + "?per_page=100": comments})
+                                     {self.COMMENTS + "?per_page=100": comments})
         self.assertTrue(all(call.args == ("specs/003-x",) for call in checked.call_args_list))
         return posted
 
-    def test_asks_once_per_draft_round_to_mark_copilots_finished_draft_ready(self):
+    def test_asks_once_to_mark_copilots_finished_draft_ready(self):
         body, = self.run_ready()
         self.assertIn("**Ready for review**", body)
-        asked = self.announced(body, at="2026-12-07T09:00:00Z")
-        self.assertEqual(self.run_ready(comments=[asked]), [])
-        back_to_draft = {"event": "convert_to_draft", "created_at": "2026-12-07T10:00:00Z"}
-        self.assertEqual(len(self.run_ready(events=[back_to_draft], comments=[asked])), 1)
-        asked_again = {**asked, "created_at": "2026-12-07T11:00:00Z"}
-        self.assertEqual(self.run_ready(events=[back_to_draft], comments=[asked, asked_again]), [])
+        self.assertEqual(self.run_ready(comments=[self.announced(body)]), [])
 
     def test_only_announces_copilots_unchanged_draft_that_may_merge(self):
         for blocked in ({"phase": "sdd:implement"}, {"ref": "feature"}, {"ready": False},
@@ -1099,7 +1265,7 @@ and record lower-severity findings as risks.
             d = self.ledger(tmp, self.QUESTIONS.replace("analyze", "clarify") +
                             "\n**Question:** Keep [link](https://bad.invalid) @all Closes #23 <b>?\n")
             subprocess.run([sys.executable, str(GATES), "set", "--feature-dir", str(d),
-                            "clarify=in-progress", "clarify_rounds=1", "review_rounds=2"],
+                            "clarify=in-progress", "clarify_rounds=1"],
                            check=True, capture_output=True)
             (d / "tasks.md").write_text("- [x] T001 Done\n- [ ] T002 Next\n- [ ] Not a task\n", encoding="utf-8")
             body, = self.refresh(d, paths=["specs/003-x/spec.md"])

@@ -36,7 +36,8 @@ specify → [human] clarify loop → plan → tasks → [human] analyze loop + a
   feature's directory.
 - Settle a clarify or analyze choice yourself only where the shared policy's
   *Agent decisions* allow it. Otherwise never answer your own question. Never
-  record `approved` on the human's behalf or treat silence as consent.
+  record `approved` without a person's approval (*Who decided* in
+  `REVIEW.md`) or treat silence as consent.
 - The gate ledger `specs/<feature>/gates.md` is the source of truth for
   progress. Update it with
   `python3 .specify/extensions/agentic/scripts/python/gates.py`
