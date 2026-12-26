@@ -506,14 +506,26 @@ history on first push. For missing history, run the indicated fetch command and 
 Listener output is suppressed to protect settings; run the relevant checks separately to
 diagnose a listener failure.
 
+`install` never overwrites a hook that another process changes while it runs, and a hook stays
+in place throughout. Linux exchanges the old hook and the guard in one step (`renameat2`) and
+puts the old one back if it isn't exactly what was inspected. Windows locks other writers out
+and rewrites the hook in place. After such a change, or where neither works, `install` fails;
+run it again once the other writer has finished. If it reports `publication_hook_kept`, or was
+killed, a displaced hook can remain as `<hook>.publication-*` in the hooks directory. Compare it
+with the current hook and restore anything you need before deleting it.
+
 Cloud setup installs only the guard pair. Session start repeats installation and verification
-in Git's active hook directory after any agent redirection. It leaves the commit-message
-trailer and Spec Kit hooks alone. On `publication_hooks_unavailable`, **stop checkpointing**.
-Check `git rev-parse --git-path hooks`: use a writable, private hooks directory directly
-under this checkout's `.git`, not a shared directory or linked worktree. Restore missing
-listeners and the prepared environment, then repeat `install` and `verify`. Do not discard
-backups, bypass hooks or change global Git settings. Verify again after any hook-path change.
-If a hosted checkpoint skips the hooks, report the integration gap rather than publishing.
+in Git's active hook directory after any agent redirection. Each guard names its own hooks
+directory, so when an agent listener runs setup's `.git/hooks` guard, that guard rechecks its
+own input and chains only to its own listener. While another directory is active, `install`
+also refreshes setup's guards there, and `verify` checks them. Session start leaves the
+commit-message trailer and Spec Kit hooks alone. On `publication_hooks_unavailable`,
+**stop checkpointing**. Check `git rev-parse --git-path hooks`: use a writable, private hooks
+directory directly under this checkout's `.git`, not a shared directory or linked worktree.
+Restore missing listeners and the prepared environment, then repeat `install` and `verify`.
+Do not discard backups, bypass hooks or change global Git settings. Verify again after any
+hook-path change. If a hosted checkpoint skips the hooks, report the integration gap rather
+than publishing.
 
 ### Run checks
 
