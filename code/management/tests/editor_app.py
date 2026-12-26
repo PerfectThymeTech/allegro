@@ -88,6 +88,16 @@ if fixture.get("shell_v2") is not None:
     registry = replace(
         V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
     )
+    if fixture.get("synthetic_drafts") is True:
+        releases = replace(
+            V2.pages[0],
+            id="releases",
+            route="/releases",
+            label="Releases",
+            access="editor",
+            legacy=None,
+        )
+        registry = replace(registry, pages=(*registry.pages, releases))
 
 test_lab = fixture.get("test_lab", False)
 if not isinstance(test_lab, bool):
@@ -189,17 +199,67 @@ validator = ConfigurationValidator(
     approved_destination_refs=frozenset({"fixture-public-endpoint"}),
     reviewed=reviewed,
 )
-repository = LocalConfigurationRepository(validator=validator)
-guard = ReflexEventGuard(identity=identity)
 api = create_health_api(settings)
-api.include_router(
-    create_router(
-        repository=repository,
-        identity=identity,
-        validator=validator,
-        audit=AuditService(repository=LocalAuditRepository()),
+if fixture.get("synthetic_drafts") is True:
+    from management_app.adapters.audit_repository import DisposableAuditSink
+    from management_app.adapters.configuration_repository import (
+        GuardedConfigurationRepository,
+        SyntheticBinding,
+        SyntheticPartition,
     )
-)
+    from management_app.adapters.draft_repository import DraftRepository
+    from management_app.composition import compose_synthetic_drafts
+    from management_app.security import DraftAccess
+    from management_app.services.draft_recovery import SystemClock
+    from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+    binding = SyntheticBinding(fixture_namespace.hex)
+
+    class FixtureAuthority:
+        environment_ref = binding.environment_ref
+        editors = {
+            str(uuid5(fixture_namespace, "manager/" + name)) for name in fixture["identities"]
+        }
+
+        def __init__(self):
+            self.binding = binding
+
+        def authorized(self, principal):
+            return principal.actor_id in self.editors
+
+        def bind_revocation(self, listener):
+            # The browser fixture never revokes; revocation proof stays in-process.
+            pass
+
+    class FixtureAudit(AuditContainerDouble, DisposableAuditSink):
+        async def create_item(self, *, body, retry_write):
+            result = await super().create_item(body=body, retry_write=retry_write)
+            self.documents[body["id"]]["_ts"] = int(time.time())
+            return result
+
+    partition = SyntheticPartition(binding=binding)
+    sink = FixtureAudit()
+    sink.binding = binding
+    repository = GuardedConfigurationRepository(partition, validator)
+    # The browser host never starts recovery; the system clock only satisfies the builder.
+    guard = compose_synthetic_drafts(
+        api,
+        DraftAccess(identity, FixtureAuthority()),
+        DraftRepository(repository, time.time, 3600, 86400),
+        sink,
+        SystemClock(),
+    ).guard
+else:
+    repository = LocalConfigurationRepository(validator=validator)
+    guard = ReflexEventGuard(identity=identity)
+    api.include_router(
+        create_router(
+            repository=repository,
+            identity=identity,
+            validator=validator,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
 test_telemetry = Telemetry("management", "local", registry=registry)
 api.include_router(
     create_auth_router(
@@ -596,6 +656,9 @@ async def seed_editor():
                 runtime_process.kill()
                 await runtime_process.wait()
         test_telemetry.close()
+        if fixture.get("synthetic_drafts") is True:
+            partition.items.clear()
+            sink.documents.clear()
 
 
 app.register_lifespan_task(seed_editor)

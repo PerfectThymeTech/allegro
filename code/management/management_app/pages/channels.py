@@ -15,7 +15,7 @@ from management_app.components.control_fields import text_input, textarea
 from management_app.components.control_selection import slider, switch
 from management_app.components.controls import button, chip
 from management_app.components.display import card, page_container, page_header
-from management_app.components.frame import page_content
+from management_app.components.frame import page_content, saved_changes
 from management_app.components.icons import IconName, icon
 from management_app.components.states import inline_notice
 from management_app.pages.community_agent import NOTICE_SECONDS
@@ -588,7 +588,7 @@ def _reload_notice(message: Any, on_click: Any, role: str, test_id: str) -> rx.C
     )
 
 
-def _notices() -> rx.Component:
+def _notices(personal: bool) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
@@ -618,12 +618,18 @@ def _notices() -> rx.Component:
             ),
             rx.cond(
                 STATE.conflict != "",
-                _reload_notice(STATE.conflict, STATE.rebase, "alert", "settings-conflict"),
+                _reload_notice(
+                    STATE.conflict,
+                    STATE.reload if personal else STATE.rebase,
+                    "alert",
+                    "settings-conflict",
+                ),
             ),
             rx.cond(
                 STATE.field_errors.length() > 0,
                 rx.el.p(
-                    "Not published. Correct the settings marked with an error.",
+                    f"Not {'saved' if personal else 'published'}. "
+                    "Correct the settings marked with an error.",
                     role="alert",
                     margin="0",
                     color=var("danger-ink"),
@@ -697,30 +703,42 @@ def _sections() -> rx.Component:
     )
 
 
-def channels_content() -> rx.Component:
+def channels_content(*, personal: bool = False) -> rx.Component:
+    unavailable = STATE.read_only | STATE.loading | (STATE.error != "")
+    saved = saved_changes("settings", STATE.busy | STATE.dirty) if personal else None
     return page_container(
         page_header(
             "Channels",
-            subtitle="How Allegro sounds and writes. Published changes apply to new conversations; "
-            "running ones keep their values.",
+            subtitle="How Allegro sounds and writes. "
+            + (
+                "Save settings to your personal draft. Live stays unchanged."
+                if personal
+                else "Published changes apply to new conversations; running ones keep their values."
+            ),
             actions=[
                 button(
-                    "Publish settings",
+                    "Save draft" if personal else "Publish settings",
                     variant="primary",
                     on_click=STATE.publish,
-                    disabled=STATE.read_only | STATE.loading | (STATE.error != ""),
+                    disabled=unavailable | ~STATE.dirty if personal else unavailable,
                     busy=STATE.busy,
                 )
             ],
         ),
-        Interval.create(seconds=NOTICE_SECONDS, on_tick=STATE.check_revision),
+        *(
+            ()
+            if personal
+            else (Interval.create(seconds=NOTICE_SECONDS, on_tick=STATE.check_revision),)
+        ),
         page_content(
             loading=STATE.loading,
             error=STATE.error,
             on_retry=STATE.load,
             content=rx.cond(
                 STATE.error == "",
-                rx.fragment(_notices(), _sections(), _confirmation()),
+                rx.fragment(saved, _notices(personal), _sections())
+                if personal
+                else rx.fragment(_notices(personal), _sections(), _confirmation()),
             ),
         ),
     )

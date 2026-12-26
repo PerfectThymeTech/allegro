@@ -1,0 +1,268 @@
+"""Save one editor section or restore a confirmed target, never a client-selected owner."""
+
+import asyncio
+import copy
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from management_app.adapters.audit_repository import AuditIdentityConflict, DraftAuditRepository
+from management_app.adapters.configuration_repository import Document, graph_document
+from management_app.adapters.draft_repository import DraftConflict, DraftRepository, DraftView
+from management_app.observability import draft_alert
+from management_app.security import DraftAccess, DraftScope
+from management_app.services.configuration_publication import ConfigurationRejected
+from management_app.services.configuration_validation import (
+    GRAPH_FIELDS,
+    unconfirmed_platform_changes,
+)
+from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
+from management_app.services.graph_view import unreachable
+
+COMMON = {"operation", "version", "liveEtag", "action"}
+RECOVERY_LIMIT = 8
+DELIVERY_SECONDS = 2
+
+
+def restore(view: DraftView, target: str) -> Document:
+    if not view.stamps:
+        raise ValueError("empty_draft")
+    if target == "all":
+        return graph_document(view.base)
+    if target not in view.stamps:
+        raise ValueError("unknown_target")
+    graph = copy.deepcopy(view.graph)
+    _, collection, identifier = target.split(":", 2)
+    if collection == "conversationSettings":
+        settings = graph.setdefault(collection, {})
+        original = view.base.get(collection) or {}
+        if identifier in original:
+            settings[identifier] = original[identifier]
+        else:
+            settings.pop(identifier)
+        if not settings:
+            graph.pop(collection)
+    else:
+        _, field = COLLECTIONS[collection]
+        rows = graph[collection]
+        index = next((i for i, row in enumerate(rows) if row[field] == identifier), len(rows))
+        original_row = next(
+            (row for row in view.base[collection] if row[field] == identifier), None
+        )
+        rows[index : index + 1] = [original_row] if original_row else []
+        if collection == "agents":
+            restore_position(graph, view.base, identifier)
+    return graph
+
+
+def restore_position(graph: Document, base: Document, identifier: str) -> None:
+    """Return only this agent's saved position to base; other layout edits stay."""
+    positions = graph["layout"]["agentsByCommunity"]
+    original = base["layout"]["agentsByCommunity"]
+    for community in list(positions):
+        positions[community] = [row for row in positions[community] if row["nodeId"] != identifier]
+        if not positions[community] and community not in original:
+            del positions[community]
+    for community, rows in original.items():
+        for index, row in enumerate(rows):
+            if row["nodeId"] == identifier:
+                positions.setdefault(community, []).insert(index, copy.deepcopy(row))
+
+
+def section(view: DraftView, command: Document) -> Document:
+    if command.keys() == COMMON | {"graph"}:
+        graph = command["graph"]
+        if not isinstance(graph, dict) or graph.keys() != GRAPH_FIELDS - {"conversationSettings"}:
+            raise ValueError("invalid_graph_section")
+        if "conversationSettings" in view.graph:
+            graph = graph | {"conversationSettings": view.graph["conversationSettings"]}
+        return graph
+    if command.keys() == COMMON | {"conversationSettings"}:
+        settings = command["conversationSettings"]
+        if isinstance(settings, dict):
+            return view.graph | {"conversationSettings": settings}
+    raise ValueError("invalid_section")
+
+
+@dataclass(frozen=True, slots=True)
+class DraftService:
+    access: DraftAccess
+    repository: DraftRepository
+    audit: DraftAuditRepository
+
+    async def _deliver(self, scope: DraftScope, operation: str) -> bool:
+        correlation = None
+        try:
+            async with asyncio.timeout(DELIVERY_SECONDS):
+                stored = await self.repository.command(scope, operation)
+                if stored.acknowledged:
+                    return True
+                receipt = stored.receipt
+                correlation = receipt.correlation_id
+                revision = None
+                if receipt.action == "draft.publish":
+                    revision = await self.repository.writer.read_revision(receipt.revision_id)
+                    if revision is None:
+                        raise AuditIdentityConflict()
+                self.access.recheck(scope)
+                await self.audit.append(receipt, revision=revision)
+                self.access.recheck(scope)
+                await self.repository.acknowledge(stored)
+                return True
+        except AuditIdentityConflict:
+            draft_alert("conflict", correlation)
+        except HTTPException:
+            raise
+        except Exception:
+            draft_alert("pending", correlation)
+        return False
+
+    async def _recover(self, scope: DraftScope) -> bool:
+        operations, pending = self.repository.pending(scope, RECOVERY_LIMIT)
+        try:
+            async with asyncio.timeout(1):
+                for operation in operations:
+                    self.access.recheck(scope)
+                    if not await self._deliver(scope, operation):
+                        pending = True
+        except TimeoutError:
+            pending = True
+        if pending:
+            draft_alert("backlog")
+        return pending
+
+    def response(self, view: DraftView) -> Document:
+        now = datetime.fromtimestamp(self.repository.clock(), UTC)
+        changes = compare(
+            view.base,
+            view.graph,
+            actor=view.scope.actor_id,
+            now=now,
+            stamps=view.stamps,
+        )
+        return {
+            "graph": view.graph,
+            "version": view.version,
+            "operation": f"{now.date()}-{uuid4().hex}",
+            "base": view.base["id"],
+            "revisionNumber": view.base["revisionNumber"],
+            "nextRevision": view.live[0]["revisionNumber"] + 1,
+            "liveEtag": view.live[1],
+            "updateRequired": view.base_etag != view.live[1],
+            "changes": [
+                asdict(c) | {"edited_at": c.edited_at.isoformat(), "label": c.label}
+                for c in changes
+            ],
+        }
+
+    async def review(self, scope: DraftScope) -> Document:
+        view = await self.repository.load(scope)
+        body = self.response(view)
+        conflicts: Document = {}
+        if body["updateRequired"]:
+            _, conflicts = reconcile(view.base, view.graph, view.live[0])
+        try:
+            overlaps = self.repository.overlaps(view)
+        except Exception:
+            overlaps = None
+        blockers = self.repository.writer.validator.validate(
+            view.graph, previous_revision=view.live[0], publishing=True
+        )
+        self.access.recheck(scope)
+        self.repository.check_deadline(view)
+        return body | {
+            "version": self.repository.review_version(view, int(self.repository.clock())),
+            "conflicts": conflicts,
+            "overlaps": overlaps or [],
+            "overlapUnavailable": overlaps is None,
+            "unreachable": unreachable(view.graph),
+            "blockers": blockers,
+            "confirmations": unconfirmed_platform_changes(view.graph, view.live[0]),
+        }
+
+    async def publish(
+        self, scope: DraftScope, command: Document, *, if_match: str, confirmed: bool
+    ) -> tuple[Document, bool]:
+        if command.keys() != COMMON or not all(isinstance(v, str) for v in command.values()):
+            raise ValueError("invalid_command")
+        view = await self.repository.load(scope)
+        self.repository.check_version(view, command["version"], reviewed=True)
+        if (
+            command["liveEtag"] != if_match
+            or if_match != view.live[1]
+            or view.base_etag != if_match
+        ):
+            raise DraftConflict
+        if not confirmed:
+            issues = self.repository.writer.validator.confirmation_issues(view.graph, view.live[0])
+            if issues:
+                raise ConfigurationRejected(issues)
+        revision, etag = await self.repository.publish(
+            replace(view, version=command["version"]),
+            command["operation"],
+            recheck=self.access.recheck,
+        )
+        pending = not await self._deliver(scope, command["operation"])
+        self.access.recheck(scope)
+        result = {"publishedRevision": revision["revisionNumber"]}
+        if etag is not None:
+            result["liveEtag"] = etag
+        return result, pending
+
+    async def execute(self, scope: DraftScope, command: Document | None) -> tuple[Document, bool]:
+        if command is None:
+            # Deliver committed receipts before load() can clean up an expired draft.
+            pending = await self._recover(scope)
+            view = await self.repository.load(scope)
+        else:
+            view = await self.repository.load(scope)
+            if not all(isinstance(command.get(key), str) for key in COMMON):
+                raise ValueError("invalid_command")
+            self.repository.check_version(
+                view, command["version"], reviewed=command["action"] == "update"
+            )
+            if command["liveEtag"] != view.live[1]:
+                raise DraftConflict
+            view = replace(view, version=command["version"])
+            action: Literal["draft.save", "draft.discard", "draft.update"]
+            if command["action"] == "save":
+                action = "draft.save"
+                graph = section(view, command)
+            elif (
+                command["action"] == "update"
+                and command.keys() == COMMON | {"choices"}
+                and isinstance(command["choices"], dict)
+                and view.stamps
+                and view.base_etag != view.live[1]
+            ):
+                action = "draft.update"
+                graph, _ = reconcile(view.base, view.graph, view.live[0], command["choices"])
+                view = replace(view, base=view.live[0], base_etag=view.live[1])
+            elif (
+                command["action"] == "discard"
+                and command.keys() == COMMON | {"target", "confirm"}
+                and isinstance(command["target"], str)
+                and command["target"] == command["confirm"]
+            ):
+                action = "draft.discard"
+                graph = restore(view, command["target"])
+            else:
+                raise ValueError("invalid_command")
+            issues = self.repository.writer.validator.validate(graph, previous_revision=view.base)
+            if issues:
+                raise ConfigurationRejected(issues)
+            receipt = await self.repository.commit(
+                view,
+                graph,
+                command["operation"],
+                action,
+                recheck=self.access.recheck,
+            )
+            pending = not await self._deliver(scope, receipt.operation_id)
+            view = await self.repository.load(scope)
+        self.access.recheck(scope)
+        self.repository.check_deadline(view)
+        return self.response(view), pending

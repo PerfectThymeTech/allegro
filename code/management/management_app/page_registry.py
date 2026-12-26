@@ -18,6 +18,7 @@ Binding = tuple[Callable[[], "rx.Component"], Any]
 BadgeVariant = Literal["default", "live", "warn", "ok", "draft"]
 
 COMMUNITY_BOOKMARK = "/configuration/communities/[community_id]"
+DRAFT_BADGE_PAGE = "releases"
 
 
 @dataclass(frozen=True)
