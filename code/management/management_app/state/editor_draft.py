@@ -52,8 +52,9 @@ def forget_parameter(route: str, name: str, used: str) -> EventSpec:
     return rx.call_script(
         f"""{{
             const address = new URL(location.href);
+            const values = address.searchParams.getAll({parameter});
             if (address.pathname.replace(/\\/$/, "") === {page} &&
-                address.searchParams.getAll({parameter}).includes({value})) {{
+                values.length > 0 && values.every(value => value === {value})) {{
                 address.searchParams.delete({parameter});
                 history.replaceState(history.state, "", address);
             }}

@@ -12,7 +12,9 @@ document or accepted sign-in return address changes.
 | `/channels?section=<unknown>` | Channels opens Voice. |
 
 - The page removes the parameter from the address after using it, unless the
-  address has a newer value by then. It adds no history entry.
+  address has a different value by then. If the parameter appears more than
+  once, cleanup leaves it untouched if any value differs from the one used.
+  It adds no history entry.
 - Unpublished edits stay, as when the page is opened from the sidebar.
 - Users without the editor role get **Role required**, as today.
 - Someone who is signed out lands on the page without the selection.

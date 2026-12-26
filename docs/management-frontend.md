@@ -590,8 +590,9 @@ group and card is focusable, and Enter or Space opens its settings.
 `/studio?agent=<agentId>` opens Agent Studio with that agent selected and keeps unpublished
 edits. An unknown agent selects nothing and shows "Item unavailable". The page removes the
 parameter from the address once it has used it: a reconnect loads the page again, and a parameter
-left there would undo a later selection. If the address already names another agent by then, that
-one stays until it is used too. A signed-out user lands on the page without the selection.
+left there would undo a later selection. Cleanup leaves the query alone if it includes a
+different agent value, even when the value just used is still present. A signed-out user lands
+on the page without the selection.
 
 ## Settings Page
 
@@ -608,12 +609,13 @@ In the v2 shell `/channels` shows the same settings by section (`pages/channels.
 `SettingsState` with the Settings page, so the draft, the checks and the publication are the same;
 one publication covers the changes of every section. Opening Channels starts at Voice without
 discarding unpublished edits. `/channels?section=<section>` starts at `voice`, `text`, `handovers`
-or `service` instead; an unknown section opens Voice, and the page removes the parameter once it
-has used it. `SECTION_LABELS` and `SETTING_LABELS` in `state/settings.py` name the sections and
-settings for every place that shows them. **Changed** marks a setting whose value
-differs from the live revision, and the section that holds it. A refused publication opens the
-first section with an error. Voice shows the catalog as cards with a language filter, which never
-changes the chosen voice, and explains what each model receives in a voice turn.
+or `service` instead; an unknown section opens Voice. As in Agent Studio, cleanup removes the
+used parameter only if no different value is present. `SECTION_LABELS` and `SETTING_LABELS` in
+`state/settings.py` name the sections and settings for every place that shows them. **Changed**
+marks a setting whose value differs from the live revision, and the section that holds it. A
+refused publication opens the first section with an error. Voice shows the catalog as cards with
+a language filter, which never changes the chosen voice, and explains what each model receives
+in a voice turn.
 Text explains how a text turn is built: platform rules, global prompt, agent prompt and text
 addition, in that order, and whether each is edited on this page or in Studio.
 

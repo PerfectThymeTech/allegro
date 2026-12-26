@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import subprocess
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -10,7 +11,7 @@ from reflex.istate.data import RouterData
 
 from management_app.page_registry import LEGACY, V2
 from management_app.state.configuration_editor import ConfigurationEditorState
-from management_app.state.editor_draft import EditorDraft
+from management_app.state.editor_draft import EditorDraft, forget_parameter
 
 
 def address(state, query: str) -> None:
@@ -76,8 +77,41 @@ def test_a_crafted_agent_is_only_text_in_the_clean_up(studio) -> None:
     assert studio.selection_error == "Item unavailable"
     script = cleanup.args[0][1]._var_value
     literal = json.dumps(crafted).replace("<", "\\u003c")
-    assert json.loads(literal) == crafted and f".includes({literal})" in script
+    assert json.loads(literal) == crafted and literal in script
     assert "alert" not in script.replace(literal, "")
+
+
+@pytest.mark.parametrize(
+    ("path", "parameter", "used", "query", "keep_query"),
+    [
+        ("/studio", "agent", "old", "agent=new&agent=old", True),
+        ("/channels", "section", "voice", "section=voice&section=text", True),
+        ("/studio", "agent", "old", "agent=old&agent=old", False),
+    ],
+    ids=["new-first", "new-last", "all-consumed"],
+)
+def test_address_cleanup_preserves_a_different_parameter_value(
+    path: str, parameter: str, used: str, query: str, keep_query: bool
+) -> None:
+    cleanup = forget_parameter(path, parameter, used).args[0][1]._var_value
+    script = f"""
+        globalThis.location = {{href: process.argv[1]}};
+        globalThis.history = {{replaceState: (_state, _title, address) => {{
+            location.href = address.href;
+        }}}};
+        {cleanup}
+        console.log(location.href);
+    """
+    base = f"https://example.test{path}?other=kept"
+    result = subprocess.run(
+        ["node", "-e", script, f"{base}&{query}#fragment"],
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=10,
+    )
+    expected = f"{base}&{query}" if keep_query else base
+    assert result.stdout.strip() == f"{expected}#fragment"
 
 
 def test_an_empty_agent_counts_as_none(studio) -> None:
