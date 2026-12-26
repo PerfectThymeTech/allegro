@@ -109,6 +109,16 @@ def sentences(issues: Iterable[Mapping[str, Any]], graph: Document | None = None
     return list(dict.fromkeys(_sentence(issue, graph or {}, names) for issue in issues))
 
 
+def item_names(graph: Document, issues: Iterable[Mapping[str, Any]]) -> dict[str, str]:
+    """The names by `section:identifier`; empty when there is none or it was refused."""
+    names = _names(graph, {str(issue["path"]) for issue in issues})
+    return {
+        f"{section}:{row.get(identifier)}": name
+        for _kind, section, identifier in SECTIONS
+        for row, name in zip(_rows(graph, section), names[section], strict=True)
+    }
+
+
 def after_discard(graph: Document, change: Document) -> Document:
     """The graph the server checked when it refused to discard `change`, for its names."""
     _kind, section, identifier = change["key"].split(":", 2)

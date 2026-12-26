@@ -288,9 +288,10 @@ def test_releases_shows_drafts_only_with_personal_drafts():
     from management_app.state.drafts import draft_page
 
     today = str(releases_content().render())
-    assert "draft" not in today.lower()
+    assert "draft" not in today.lower() and "Ready to publish?" not in today
     review = str(draft_page(releases_content)().render())
     assert "Draft details" in review and "Drafts" in review
+    assert "Ready to publish?" in review
 
 
 def test_open_draft_announces_warning_updates_in_one_status_region():

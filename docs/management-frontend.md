@@ -204,19 +204,43 @@ Track the serving revision and the shell owner's visual checks in the
 In the [disposable editor host](configuration-guide.md#personal-drafts-in-the-disposable-host)
 only, a nonempty saved draft fills both header slots. **Draft R14 · 4 changes**
 means the next possible revision, not a reservation. Either the pill or
-**Review and publish** opens the same dialog. Narrow layouts shorten the text
+**Review and publish** opens your draft on **Releases**. With unsaved edits on an
+editing page you stay there and are told to save or reload them. Narrow layouts shorten the text
 but keep the full accessible names. Only a registered Releases link gets the
 badge. Refresh on load and edits, not by polling.
 
-The list identifies each changed target, change, author and time. Markers
-include text, not just color. Overlap warnings name only your targets and
-do not block publishing, even if the check is unavailable. If live changed,
-**Update draft** merges independent edits. Select **Use mine** or **Use live**
-for each conflict, update, then review the remaining changes again. Unreachable
-communities warn; invalid ones block. Confirm changes to voice instructions or
-platform rules before **Publish draft**. Check the announced revision and
-audit status. Cancel or press Escape to leave without applying choices; focus
-returns to the trigger or the result when the controls disappear.
+On the editing pages, a list identifies each changed target, change, author and time.
+Markers include text, not just color.
+
+### Ready to publish?
+
+The card appears on **Releases** beside the review of your own open draft, and below it
+when the window is 1400 px wide or less. A colleague's draft and a published revision
+don't have it. It checks the draft when you open it, after each change on the page, on
+**Refresh**, and after a refused or unknown publish. A new check clears an earlier
+confirmation. From top to bottom it shows:
+
+- **Result:** passed, or the number of problems or warnings.
+- **Problems** stop publishing. Each names the agent, community, tool or setting and says
+  what to fix, never an internal rule or the refused text. `services/issue_wording.py` is
+  the only place that turns a validation issue (`path` and `rule_id`) into a sentence. A
+  rule without its own sentence gets a general one that still names the item. Refused
+  discards and loads use the same sentences.
+- **Warnings** don't stop publishing: an unreachable community, an item that a
+  colleague's draft changes too, or a failed look at other drafts.
+- **Checked:** every community has a routing description, only reviewed tools are used,
+  and every community can be reached. A check that doesn't hold isn't listed.
+- **Update draft** when live moved on. Changes to other items merge by themselves; choose
+  **Use mine** or **Use live** for each conflict.
+- A checkbox to confirm changed voice instructions or platform rules.
+- **Publish R14**, with the first reason next to it when it can't be used.
+
+The card is only a preview. The server checks the role, both versions and the content
+again when it publishes. After a publish the page selects the new live revision and says
+that new conversations use it and running ones keep the previous one. If the draft or live
+changed in between, nothing is published and the card checks again. If the result isn't
+known, the card says so, reads what is live and never sends the publish again by itself.
+The events are in `state/release_card.py`, the card in `components/release_card.py`.
 
 ### Draft review
 
@@ -244,7 +268,8 @@ draft names its author and is read-only: the page offers no action for it and th
 server accepts none. The draft's card replaces the revision card and shows:
 
 - Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
-  result for the middle three and says so. Publishing stays in **Review and publish**.
+  result for Quality and Approval and says so. For your own draft, Validation and
+  Publish point to [Ready to publish?](#ready-to-publish).
 - The changes, the lines of the selected change, and what was done to the draft and when.
   **Show more** reloads the newest entries, expanding the list by 20 up to 1000.
   An item that another draft also changes says so in its row, without a name.

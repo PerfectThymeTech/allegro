@@ -266,6 +266,22 @@ def test_publish_rechecks_entitlement_at_commit_and_retains_draft(draft_api, mon
     assert batches[-1][0][1][1]["acknowledged"] is True
 
 
+def test_a_role_lost_after_the_check_refuses_check_and_publish(draft_api, monkeypatch):
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    empty = client.get(path, headers=auth).json()
+    save = command(empty, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put(path, headers=auth, json=save).status_code == 200
+    review = client.get(path + "/review", headers=auth).json()
+    audited = len(sink.documents)
+    with monkeypatch.context() as lost:
+        lost.setattr(access.authority, "authorized", lambda _: False)
+        assert publish(client, auth, review).status_code in (401, 403)
+        assert client.get(path + "/review", headers=auth).status_code in (401, 403)
+    assert len(sink.documents) == audited
+
+
 def test_later_save_invalidates_review_without_losing_newer_work(draft_api):
     client, access, sink = draft_api
     auth = headers(access)
@@ -621,7 +637,9 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
     from management_app.security import SESSION_SECONDS
     from management_app.state import configuration_editor, drafts, settings
     from management_app.state.configuration_editor import ConfigurationEditorState
+    from management_app.state.draft_review import DraftReviewState
     from management_app.state.drafts import DraftState
+    from management_app.state.release_card import ReleaseCardState
     from management_app.state.settings import SettingsState
     from tests.contract.test_status_api import RUNTIME_BODY
 
@@ -738,8 +756,18 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
         asyncio.run(draft_state.refresh())
         retained = bool(draft_state.markers)
     else:
-        asyncio.run(draft_state.review("studio", "pill"))
-        retained = not draft_state.blockers
+        review = DraftReviewState(_reflex_internal_init=True)
+        review.selected, review.own, review.live = "a" * 32, True, "R1"
+        states = {DraftState: draft_state, DraftReviewState: review}
+
+        async def review_get_state(self, owner):
+            return states.get(owner, editor)
+
+        for owner in (DraftReviewState, ReleaseCardState):
+            monkeypatch.setattr(owner, "get_state", review_get_state)
+        card = ReleaseCardState(_reflex_internal_init=True)
+        asyncio.run(drain(card.check()))
+        retained = bool(card.result and card._versions) and not card.error
     if cause == "current":
         assert retained and draft_state.markers and draft_state.revision
         return

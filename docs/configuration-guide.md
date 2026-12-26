@@ -740,8 +740,11 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
    live. Cancel to keep it. If validation prevents a discard on **Releases**,
    the draft card names each affected item and says what to fix. Correct the
    dependent edits before trying again.
-3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
-   If another tab saved first, reload the saved version and reapply only the
+3. Save or reload local edits, then choose **Review and publish**. It opens your
+   draft on **Releases**. [Ready to publish?](management-frontend.md#ready-to-publish)
+   says what is fine, what to look at and what to fix. If live moved on, choose
+   mine or live for each conflict and select **Update draft**. Confirm changed voice
+   instructions or platform rules, then select **Publish**. If another tab saved first, reload the saved version and reapply only the
    edits still needed. Do not retry an old confirmation.
 4. To read the whole draft against live, open **Releases** and select **My
    draft** above the revisions. Select a change to see its lines. **Discard
@@ -770,11 +773,14 @@ flowchart TD
     Stale -->|Yes| Update[Choose mine or live for conflicts and update]
     Update -->|Changes remain| Review
     Update -->|No changes| Empty[No outstanding draft]
-    Stale -->|No| Check[Resolve blockers and confirm sensitive edits]
-    Check --> Publish[Publish reviewed versions together]
-    Publish -->|Committed| Empty
-    Publish -->|Version conflict| Review
-    Publish -->|Outcome unknown| Recover[Reconcile the operation before retry]
+    Stale -->|No| Check{Ready to publish?}
+    Check -->|Problems| Fix[Fix the named items]
+    Fix --> Save
+    Check -->|Passed or warnings only| Confirm[Confirm changed instructions or rules]
+    Confirm --> Publish[Server checks again and publishes]
+    Publish -->|Committed| Live[New revision is live and selected]
+    Publish -->|Refused, or draft or live changed| Review
+    Publish -->|Result unknown| Recover[Read what is live, never publish again automatically]
 ```
 
 Only a committed publish consumes the reviewed draft and assigns a revision.
@@ -782,11 +788,12 @@ An audit delay is not a reason to publish again. Follow the
 [recovery procedure](runbooks/configuration-updates.md#personal-draft-recovery).
 
 **Temporarily unavailable. Reload to check saved changes, then try again.**
-appears when a save, discard, update or publish could not be accepted, for
+appears when a save or discard could not be accepted, for
 example because the store is briefly unavailable or too many recent actions
 still await their audit record. Nothing new was written by a refused action,
 but an earlier attempt may have succeeded, so reload first and check the
-changed items before you try again.
+changed items before you try again. After an update or publish with an unknown
+result, **Ready to publish?** reads what is live and says so.
 
 ## Published Browser Console
 

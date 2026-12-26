@@ -66,7 +66,8 @@ class ReleasesState(rx.State):
         yield
         try:
             self._add(await self._get("/v2/revisions"))
-            yield ReleasesState.select(self.revisions[0]["id"])
+            # Not as its own event: that could run after a draft was opened and replace it.
+            yield self.select(self.revisions[0]["id"])
         except Exception:
             self.error = "Releases unavailable"
         finally:
@@ -125,7 +126,7 @@ class ReleasesState(rx.State):
     async def load_changes(self) -> AsyncIterator[None]:
         self.detail_loading, self.detail_error = True, ""
         self._show([], "")
-        if self.comparing and self.older == self.newer:
+        if self.older == self.newer if self.comparing else not self.selected:
             self.detail_loading = False
             return
         yield

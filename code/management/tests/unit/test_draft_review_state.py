@@ -59,6 +59,7 @@ class Page:
         from management_app.state.configuration_editor import ConfigurationEditorState
         from management_app.state.draft_review import DraftReviewState
         from management_app.state.drafts import DraftState
+        from management_app.state.release_card import ReleaseCardState
         from management_app.state.releases import ReleasesState
         from management_app.state.settings import SettingsState
 
@@ -68,15 +69,25 @@ class Page:
         }
         self.requests: list[tuple[str, str]] = []
         self.commands: list[dict] = []
-        self.put = (200, {})
+        self.sent: list[dict] = []
+        self.put: tuple | Exception = (200, {})
+        self.authorize = lambda sid, token: None
         self.during = lambda path: None
 
         async def request(sid, token, method, *, path, graph=None, etag=None, headers=None):
             self.requests.append((method, path))
             if method == "PUT":
                 self.commands.append(graph)
-                status, body = self.put
-                return httpx.Response(status, json=body, request=httpx.Request(method, "http://t"))
+                self.sent.append({"etag": etag, "headers": headers})
+                if isinstance(self.put, Exception):
+                    raise self.put
+                status, body, *extra = self.put
+                return httpx.Response(
+                    status,
+                    json=body,
+                    headers=extra[0] if extra else {},
+                    request=httpx.Request(method, "http://t"),
+                )
             self.during(path)
             body = self.answers.get(path)
             return httpx.Response(
@@ -86,7 +97,8 @@ class Page:
             )
 
         services = SimpleNamespace(
-            request=request, guard=SimpleNamespace(authorize=lambda sid, token: None)
+            request=request,
+            guard=SimpleNamespace(authorize=lambda sid, token: self.authorize(sid, token)),
         )
         monkeypatch.setattr(drafts, "personal_drafts", lambda services: host)
         self.studio = SimpleNamespace(dirty=False, busy=False)
@@ -101,12 +113,13 @@ class Page:
         }
 
         async def get_state(state, owner):
-            return self.drafts if owner is DraftState else states[owner]
+            return states[owner]
 
-        monkeypatch.setattr(DraftState, "get_state", get_state)
-        monkeypatch.setattr(DraftReviewState, "get_state", get_state)
-        self.drafts = DraftState(_reflex_internal_init=True)
-        self.state = DraftReviewState(_reflex_internal_init=True)
+        for owner in (DraftState, DraftReviewState, ReleaseCardState):
+            monkeypatch.setattr(owner, "get_state", get_state)
+            states[owner] = owner(_reflex_internal_init=True)
+        self.drafts, self.state = states[DraftState], states[DraftReviewState]
+        self.card = states[ReleaseCardState]
 
     def open(self, *keys: str, **values) -> None:
         self.answers[DETAIL] = opened(*keys, **values)
@@ -199,17 +212,15 @@ def test_publishing_updates_which_revision_the_list_calls_live(review):
     assert review.state.ended and review.releases.selected == ""
 
 
-def test_publishing_keeps_load_working_for_the_open_revision_off_the_first_page(review):
+def test_a_publication_elsewhere_keeps_load_working_for_the_open_revision_off_the_first_page(
+    review,
+):
     first_page = [
         {"id": f"revision-{number}", "number": number, "live": number == 23}
         for number in range(23, 3, -1)
     ]
     review.releases.revisions = [*first_page, LIVE | {"live": False}, EARLIER]
     review.at(EARLIER)
-    review.drafts._page = "releases"
-    review.drafts._review = dict(VIEW)
-    review.drafts.ready = review.drafts.reviewing = True
-    review.put = (200, {"publishedRevision": 24})
     published = {"id": "revision-24", "number": 24, "live": True}
     first_page = [published, first_page[0] | {"live": False}, *first_page[1:-1]]
     review.answers |= {
@@ -218,8 +229,6 @@ def test_publishing_keeps_load_working_for_the_open_revision_off_the_first_page(
         "/v2/revisions": {"revisions": first_page, "next": 5},
     }
 
-    event = asyncio.run(review.drafts.apply_review())
-    assert event == type(review.state).refresh
     asyncio.run(drain(review.state.refresh()))
     assert review.releases.revisions == first_page
     assert review.releases.selected == EARLIER["id"] and review.releases.revision == EARLIER
@@ -227,7 +236,7 @@ def test_publishing_keeps_load_working_for_the_open_revision_off_the_first_page(
     review.answers |= {"/draft/v1/drafts": {"drafts": [MINE]}, DETAIL: opened("agents:one")}
     review.load()
 
-    assert review.commands == [VIEW | {"action": "publish"}, load_command(replace=False)]
+    assert review.commands == [load_command(replace=False)]
     assert review.state.selected == MINE["id"]
     assert review.state.status == "R2 loaded into your draft. Live is unchanged."
 

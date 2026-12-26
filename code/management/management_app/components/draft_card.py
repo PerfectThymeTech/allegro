@@ -16,14 +16,21 @@ from management_app.theme import var
 
 STEPS = (
     ("Changes", "Read each change below."),
-    ("Validation", "Not available here yet. Publishing still checks the draft."),
+    (
+        "Validation",
+        rx.cond(
+            DraftReviewState.own,
+            "See Ready to publish? on this page.",
+            "Only the author can check this draft.",
+        ),
+    ),
     ("Quality", "Not available yet."),
     ("Approval", "Not available yet."),
     (
         "Publish",
         rx.cond(
             DraftReviewState.own,
-            "Use Review and publish at the top of the page.",
+            "Use Ready to publish? on this page.",
             "Only the author can publish this draft.",
         ),
     ),
@@ -235,7 +242,7 @@ def load_button() -> rx.Component:
 
 
 def revision_result() -> rx.Component:
-    """On a revision's card: why it wasn't loaded, or that the user's draft was discarded."""
+    """On a revision's card: why it wasn't loaded, or what became of the user's draft."""
     return cast(
         rx.Component,
         rx.el.p(
@@ -246,6 +253,12 @@ def revision_result() -> rx.Component:
                 (DraftReviewState.discarded != "")
                 & (DraftReviewState.discarded == ReleasesState.selected),
                 "Draft discarded.",
+                "",
+            ),
+            rx.cond(
+                (DraftReviewState.published != "")
+                & (DraftReviewState.published == ReleasesState.selected),
+                DraftReviewState.outcome,
                 "",
             ),
             # The draft's card has the same id: only one of the two cards is on the page.
@@ -269,6 +282,9 @@ def draft_card() -> rx.Component:
             card(
                 rx.el.p(
                     DraftReviewState.ended,
+                    rx.cond(
+                        (DraftReviewState.ended != "") & (DraftReviewState.status != ""), " ", ""
+                    ),
                     DraftReviewState.status,
                     id=STATUS,
                     role="status",
