@@ -1,8 +1,8 @@
 ---
 feature: 126-evaluation-runs
 issue: 126
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — specified from issue #126; scope compared with the issue, #119, #118 and PR #182 at f5f116c
+- 2026-12-26 — clarify round 1: 5 question(s) posted as P126-1
