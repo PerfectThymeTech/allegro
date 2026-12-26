@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-26
 ---
 
@@ -72,3 +72,5 @@ on the human's behalf.
 - 2026-12-26 — converged after 1 pass(es); tests green
 - 2026-12-26 — review round 1: 5 applied, 0 rejected, 1 escalated
 - 2026-12-26 — Review round 1: the new audit identity (1), malformed version (3), stale archive (1), and document size (2) cases failed before the respective fixes. Matching patch: uv run --locked pytest -q tests/integration/test_evaluation.py tests/unit/test_azure_clients.py passed (54 tests). Escalated missing human Q1-Q4 answers under Constitution XI; the Q9 approval is not a record of those answers.
+- 2026-12-26 — review round 2: 1 applied, 0 rejected, 1 escalated
+- 2026-12-26 — T002 storage integrity: the stored item kind mismatch case failed before the fix (1 failed, 8 passed in the selected test). Matching patch: uv run --locked pytest -q -p no:cacheprovider tests/integration/test_evaluation.py tests/unit/test_evaluation_models.py tests/unit/test_azure_clients.py passed (78 tests); targeted Ruff lint and format checks and management mypy passed. No design changes. The ledger readiness finding remains escalated: Q9 records plan approval and privacy deferral, not the human Q1-Q4 answers Constitution XI requires.

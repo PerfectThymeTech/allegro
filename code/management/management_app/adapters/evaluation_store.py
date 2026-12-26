@@ -163,6 +163,8 @@ class EvaluationStore:
             item, etag = _parse(Item, document), document["_etag"]
             if item.id != item_id or not isinstance(etag, str) or not etag:
                 raise ValueError("invalid_item")
+            if not item_id.startswith(f"{item.kind}-"):
+                raise ValueError("invalid_item_kind")
             return item, etag
 
         return await self._guarded(read)

@@ -175,6 +175,7 @@ def test_storage_that_fails_or_does_not_answer_is_unavailable(monkeypatch, fault
         ("item", {"recordType": "evaluation-item-v2"}),
         ("item", {"latestVersion": 0}),
         ("item", {"_etag": ""}),
+        ("item", {"kind": "dataset"}),
         ("version", {"id": f"{ITEM_IDS['judge']}-v2"}),
         ("version", {"kind": "dataset", "content": DATASET}),
         ("version", {"content": DATASET}),
