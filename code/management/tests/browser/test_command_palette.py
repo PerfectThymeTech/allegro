@@ -516,6 +516,9 @@ def test_every_shortcut_in_help_works(browser: Browser, palette_host, theme):
             expect(settings).to_be_visible()
             page.keyboard.press("Escape")
             expect(settings).to_be_hidden()
+            # New nodes hide the cards until they are measured, and a hidden card can't be focused.
+            expect(card).not_to_have_attribute("aria-label", re.compile("selected$"))
+            expect(card).to_be_visible()
     finally:
         context.close()
 
