@@ -1,7 +1,7 @@
 ---
 feature: 153-channels-service-health
 issue: 153
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -53,3 +53,6 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q4 (F1, MEDIUM): one task phase per user story — the size check needs unambiguous phases
 - 2026-12-26 — agent decision Q5 (F2, LOW): T002 checks Overview for secrets and full URLs — SC-002 names both places
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-26 — approved for implementation by @marvinbuss's account: Q6: A for the design at 9015ade2, including agent decisions Q4 and Q5 (https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8086687833), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personally; excludes merge and turning on v2
+- 2026-12-26 — scope reassessed before T001: issue #153, the design approved at 9015ade2 and main at 10c898c compared; scope and impacts unchanged. The approval adds an integration duty: whichever of this PR and #360 merges second also loads health when Service opens through /channels?section=service, with a test; #360 is not merged
+- 2026-12-26 — implement session: T001–T003 and converge, as the approval reply asks for all tasks; the time budget still applies

@@ -2,7 +2,7 @@
 feature: 153-channels-service-health
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval: #153
@@ -10,6 +10,11 @@ status: open
 Review the [specification](spec.md), [plan](plan.md) and [three tasks](tasks.md)
 at `9015ade2`. The [three clarify answers](spec.md#clarifications) did not grant
 approval.
+
+**Answered:** Q6: A, for the design at `9015ade2`, including Q4 and Q5
+([reply](https://github.com/PerfectThymeTech/allegro/pull/361#issuecomment-8086687833)), decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personally by @marvinbuss. It
+does not cover merging or turning on the v2 shell.
 
 ## Q6: Implementation approval
 
