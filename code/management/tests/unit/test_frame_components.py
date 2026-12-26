@@ -302,8 +302,9 @@ def test_every_page_renders_inside_the_frame(page):
 def test_editor_pages_gain_no_empty_child_without_personal_drafts():
     from management_app.pages.community_agent import community_agent_content
     from management_app.pages.settings import settings_content
+    from management_app.pages.studio import studio_content
 
-    for content in (community_agent_content, settings_content):
+    for content in (community_agent_content, settings_content, studio_content):
         assert "{'contents': 'null'}" not in str(content().render())
 
 
@@ -505,6 +506,18 @@ def test_candidate_header_slots_and_flush_content():
     assert flush.count("caller-content-flush") == default.count("caller-content-flush") + 1
 
 
+def test_only_the_v2_studio_page_uses_the_studio_canvas():
+    from management_app.management_app import export_app
+    from management_app.page_registry import LEGACY, V2
+
+    legacy = export_app(registry=LEGACY)._unevaluated_pages["communities"].component()
+    studio = export_app(registry=V2)._unevaluated_pages["studio"].component()
+    assert "CallerStudioCanvas" not in str(legacy.render())
+    assert "caller-content-flush" not in str(legacy.render())
+    assert "CallerStudioCanvas" in str(studio.render())
+    assert "caller-content-flush" in str(studio.render())
+
+
 def test_the_management_api_is_titled_allegro_management():
     from management_app.health import create_health_api
     from management_app.settings import Settings
@@ -568,3 +581,33 @@ def test_theme_toggle_sits_directly_before_the_profile_trigger():
     assert "CallerSessionGate" in children[index] and '"allowed"' in children[index]
     assert "open-profile" in children[index + 1]
     assert all("open-profile" not in child for child in children[: index + 1])
+
+
+def test_a_fault_in_the_v2_canvas_data_cannot_reach_the_legacy_editor(
+    monkeypatch, configuration_graph
+):
+    import reflex as rx
+
+    from management_app.pages.studio import StudioState
+    from management_app.services import graph_view
+    from management_app.state.configuration_editor import ConfigurationEditorState
+    from management_app.state.editor_draft import EditorDraft
+
+    def values(cls):
+        root = rx.State(_reflex_internal_init=True)
+        state = root.get_substate(cls.get_full_name().split("."))
+        state._draft = EditorDraft.from_revision(configuration_graph, '"etag-one"')
+        state.authorized = True
+        return state
+
+    studio = values(StudioState)
+    assert all(node["data"]["card"] for node in studio.studio_nodes) and studio.studio_paths
+    assert not {"studio_nodes", "studio_paths"} & set(ConfigurationEditorState.computed_vars)
+
+    def broken(graph):
+        raise RuntimeError("synthetic")
+
+    monkeypatch.setattr(graph_view, "cards", broken)
+    monkeypatch.setattr(graph_view, "paths", broken)
+    legacy = values(ConfigurationEditorState)
+    assert legacy.graph_nodes and legacy.graph_edges

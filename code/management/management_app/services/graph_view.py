@@ -89,20 +89,24 @@ def unreachable(graph: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def _has_usable_entry(community: Mapping[str, Any], agents: Mapping[str, Document]) -> bool:
+    entry = agents.get(community["entryAgentId"])
+    return (
+        entry is not None
+        and entry["role"] == "ordinary"
+        and entry["communityId"] == community["communityId"]
+        and entry["enabled"] is True
+    )
+
+
 def invalid(graph: Mapping[str, Any]) -> list[str]:
     """Enabled custom communities whose entry agent is missing, foreign or disabled."""
     agents = _agents(graph)
-    result = []
-    for community in graph["communities"]:
-        entry = agents.get(community["entryAgentId"])
-        if community["enabled"] is True and (
-            entry is None
-            or entry["role"] != "ordinary"
-            or entry["communityId"] != community["communityId"]
-            or entry["enabled"] is not True
-        ):
-            result.append(community["communityId"])
-    return result
+    return [
+        community["communityId"]
+        for community in graph["communities"]
+        if community["enabled"] is True and not _has_usable_entry(community, agents)
+    ]
 
 
 def project(graph: Mapping[str, Any]) -> Document:
@@ -189,6 +193,65 @@ def project(graph: Mapping[str, Any]) -> Document:
         if edge["sourceAgentId"] in agents and edge["targetAgentId"] in agents
     ]
     return {"communities": communities, "links": links, "handovers": handovers, "errors": errors}
+
+
+def cards(graph: Mapping[str, Any]) -> dict[str, dict[str, Document]]:
+    """What the Agent Studio cards add to `project`, by community and by agent identifier."""
+    agents = _agents(graph)
+    communities: dict[str, Document] = {}
+    members: dict[str, Document] = {}
+    groups = project(graph)["communities"]
+    for community in groups:
+        states = [
+            state
+            for state, applies in (
+                ("default", community["fixed"]),
+                ("unreachable", community.get("unreachable")),
+                ("invalid", not community["fixed"] and not _has_usable_entry(community, agents)),
+                ("disabled", not community["enabled"]),
+            )
+            if applies
+        ]
+        dim = "unreachable" in states or "disabled" in states
+        card: Document = {"states": states, "dim": dim}
+        if community["communityId"] == "default-routing":
+            card["routes"] = sum(
+                row["enabled"] is True and row["routable"] is True and not row.get("invalid")
+                for row in groups
+            )
+        communities[community["communityId"]] = card
+        for identifier in community["agentIds"]:
+            agent = agents[identifier]
+            members[identifier] = {
+                "states": [] if agent["enabled"] else ["disabled"],
+                "dim": dim or not agent["enabled"],
+                "entry": identifier == community["entryAgentId"],
+                "voice": bool(agent.get("voiceAddition")),
+                "text": bool(agent.get("textAddition")),
+                "tools": len({row["toolId"] for row in agent["capabilityAssignments"]}),
+            }
+    return {"communities": communities, "agents": members}
+
+
+def paths(graph: Mapping[str, Any]) -> list[Document]:
+    """Every link and handover of `project`, plus the paths by which callers reach Goodbye."""
+    view = project(graph)
+    shown = {community["communityId"] for community in view["communities"]}
+    goodbye = [
+        {
+            "id": "goodbye-" + identifier,
+            "source": identifier,
+            "target": "default-goodbye",
+            "kind": "goodbye",
+        }
+        for identifier in (
+            row["communityId"]
+            for row in view["communities"]
+            if not row["fixed"] or row["communityId"] == "default-routing"
+        )
+        if "default-goodbye" in shown
+    ]
+    return [*view["links"], *view["handovers"], *goodbye]
 
 
 def check_community_change(graph: Mapping[str, Any], community_id: str) -> Refusal | None:

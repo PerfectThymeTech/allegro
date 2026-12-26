@@ -135,3 +135,102 @@ def test_deleting_a_connected_community_names_the_connections(graph_v2):
 
     assert connections_touching(graph_v2, "community-beta") == ["alpha to beta"]
     assert connections_touching(graph_v2, "missing") == []
+
+
+def test_cards_show_entry_additions_tools_and_the_number_of_routes(capability_graph):
+    from management_app.services.graph_view import cards
+
+    graph = capability_graph
+    graph["agents"][3].update(voiceAddition="Speak slowly", textAddition="")
+    graph["communities"][1]["enabled"] = False
+    result = cards(graph)
+    assert result["agents"]["agent-alpha"] == {
+        "states": [],
+        "dim": False,
+        "entry": True,
+        "voice": True,
+        "text": False,
+        "tools": 1,
+    }
+    assert result["agents"]["agent-routing"]["tools"] == 0
+    assert result["communities"]["default-routing"] == {
+        "states": ["default"],
+        "dim": False,
+        "routes": 1,
+    }
+    assert "routes" not in result["communities"]["default-welcome"]
+
+
+@pytest.mark.parametrize(
+    "kind, field, value",
+    [
+        ("agents", "enabled", False),
+        ("agents", "communityId", "community-beta"),
+        ("communities", "entryAgentId", "agent-goodbye"),
+        ("communities", "entryAgentId", "missing"),
+    ],
+)
+def test_routing_count_requires_a_usable_entry(configuration_graph, kind, field, value):
+    from management_app.services.graph_view import cards
+
+    graph = configuration_graph
+    row = graph[kind][3 if kind == "agents" else 0]
+    original = row[field]
+    row[field] = value
+    assert cards(graph)["communities"]["default-routing"]["routes"] == 1
+    row[field] = original
+    assert cards(graph)["communities"]["default-routing"]["routes"] == 2
+
+
+def test_cards_keep_every_state_and_dim_what_no_caller_reaches(graph_v2):
+    from management_app.services.graph_view import cards
+
+    graph_v2["agents"][3]["enabled"] = False
+    graph_v2["communities"][1]["enabled"] = False
+    result = cards(graph_v2)
+    alpha = result["communities"]["community-alpha"]
+    assert alpha == {"states": ["unreachable", "invalid"], "dim": True}
+    assert result["communities"]["community-beta"] == {"states": ["disabled"], "dim": True}
+    assert result["agents"]["agent-alpha"]["states"] == ["disabled"]
+    peer = result["agents"]["agent-alpha-peer"]
+    assert (peer["states"], peer["dim"], peer["entry"]) == ([], True, False)
+
+
+@pytest.mark.parametrize("entry_id", ["missing", "agent-beta", "agent-alpha"])
+def test_disabled_cards_show_invalid_entries_without_changing_legacy_flags(
+    configuration_graph, entry_id
+):
+    from management_app.services.graph_view import cards, invalid, project
+
+    graph = configuration_graph
+    graph["communities"][0].update(enabled=False, entryAgentId=entry_id)
+    graph["agents"][3]["enabled"] = False
+    alpha = next(
+        row for row in project(graph)["communities"] if row["communityId"] == "community-alpha"
+    )
+
+    assert invalid(graph) == []
+    assert not alpha["invalid"] and not alpha["unreachable"]
+    assert cards(graph)["communities"]["community-alpha"] == {
+        "states": ["invalid", "disabled"],
+        "dim": True,
+    }
+
+
+def test_paths_name_five_kinds_and_only_they_lead_to_goodbye(graph_v2):
+    from management_app.services.graph_view import paths, project
+
+    found = {(path["kind"], path["source"], path["target"]) for path in paths(graph_v2)}
+    assert found == {
+        ("fixed", "default-welcome", "default-routing"),
+        ("routing", "default-routing", "community-alpha"),
+        ("routing", "default-routing", "community-beta"),
+        ("connection", "community-alpha", "community-beta"),
+        ("handover", "agent-alpha", "agent-alpha-peer"),
+        ("goodbye", "default-routing", "default-goodbye"),
+        ("goodbye", "community-alpha", "default-goodbye"),
+        ("goodbye", "community-beta", "default-goodbye"),
+    }
+    assert not any(link["target"] == "default-goodbye" for link in project(graph_v2)["links"])
+    graph_v2["agents"] = [agent for agent in graph_v2["agents"] if agent["role"] != "goodbye"]
+    assert not any(path["kind"] == "goodbye" for path in paths(graph_v2))

@@ -109,6 +109,291 @@ not fail the cases after it. The speech cases use "Mute input" and "Mute output"
 
 Markers: `quick` (fast tier) and `browser` (needs prepared Chromium). `--strict-markers` is on.
 
+## Foundation CI history replay
+
+Run `uv run --project code/tools --locked python -m pytest code/tools/tests/test_ci_delivery.py`
+to replay synthetic provider responses offline. `ci_delivery.normalize_run` takes a run,
+job pages keyed by attempt and optional earlier attempt details. It counts each execution ID
+once, even when a retry carries earlier results. Queue time starts at **job** creation, not
+workflow creation. Missing clocks stay unavailable; a cancelled run can have no jobs.
+
+Supply the reviewed workflow blob and event inventory for the tested commit. An unknown
+revision is not evidence of a smaller suite. For a pull request, the source head alone
+does not identify the tested merge commit. These fixtures do not establish a live baseline.
+
+**Offline verification only.** The reader requires a supplied source of responses.
+Direct command-line use exits with `offline source required` before accessing
+credentials or the network. The [disabled increment](../specs/226-ci-delivery-latency/plan.md#disabled-increment-proposal-x-and-xi)
+has no live adapter. The following options apply to injected replay in tests only.
+
+Use a completed UTC interval of at most seven days, excluding the end. Add `--run ID`
+for a single run, `--format json` for the complete records or `--boundary UTC` for
+before/after demand. Exit 1 means missing history (including a quota stop); 2 means
+invalid arguments. The reader never starts tests. Scheduled collection is not wired.
+An injected response over 8 MiB in compact ASCII-escaped JSON is rejected before use
+or caching and leaves a gap.
+In offline artifact replay, missing or malformed provenance fails with
+`Rejected reporting archive` before archive contents are read. See the
+[slice recovery rules](../specs/226-ci-delivery-latency/contracts/delivery.md#incremental-collection).
+
+Compare like workflow versions, suites, platforms, event classes and cache states.
+Historical Windows results stay with their original suite. For the independent
+Windows workflow from [#253](https://github.com/PerfectThymeTech/allegro/pull/253)
+use `--windows` to read only its history, separating nightly and manual runs.
+These observations are diagnostic, never evidence for routine validation. Unknown inventories
+and samples below 30 comparable completed runs remain provisional. Parallel jobs add
+runner-minutes, not elapsed latency. Cancelled minutes are observed cost, not necessarily
+recoverable waste. A missing independent result is not replaced by Project latency.
+
+Use `code/tools/tests/test_ci_observe.py` with the same pytest command to exercise
+`ci_observe.Recorder` and the `delivery-v1` notice format. The recorder uses monotonic
+milliseconds and accepts aggregate passed, failed and skipped counts. It never needs
+test names or output. A notice is limited to 4,096 ASCII bytes and 32 phases. The
+reader joins it by check ID and validates the run, attempt, job, OS and candidate.
+Missing or invalid notices leave provider timings intact, not a zero count or a cache
+miss. A recording or write error must not change the measured command's exit status.
+
+Normal producers do not load the observer. Neither `CI_DELIVERY_DIR` nor
+`CI_DELIVERY_COUNTS` enables it. Tests supply private temporary sinks and
+explicitly register a counter for setup skips, calls and teardown errors. Only the
+three totals cross the process boundary. `ci_observe.read_phases` reads the numbered
+delivery records, not #223 browser profiles. Delete the directory after use.
+
+### Reading a delivery timeline
+
+```mermaid
+sequenceDiagram
+    participant F as Foundation run
+    participant J as Required job
+    participant R as Runner
+    participant P as Project checks
+    F->>J: Job created after scheduling delay
+    Note over J,R: Queue from job creation to runner start
+    J->>R: Start execution
+    R->>R: Prepare and check
+    R->>R: Test or build, scan and clean up
+    R-->>J: Job completed
+    J-->>P: Result for this dependency
+    Note over F,P: Project latency from run creation to aggregate completion
+    P-->>F: Project result, not the last independent signal
+```
+
+For an offline diagnosis, select one run with `--run` in the supplied replay.
+Read **Queue** and **Execution** for the same event, workflow blob, platform
+and cache state. Then check **Phases** and the run outcome. For example,
+fixture 101's first Ubuntu attempt waited 1,347 s and ran for 1,036 s.
+The dependency audit failed after tests. In JSON, inspect `attempts` for
+missing jobs, `observation_reason` for interrupted cleanup and `exclusion`
+for a missing required signal. A cancelled run with no jobs still counts as
+a start. A retry may add cost without adding a comparable run.
+
+The [reviewed inventories](../specs/226-ci-delivery-latency/contracts/delivery.md#candidate-inventory)
+separate the original two-platform suite, Ubuntu-only validation and the
+current five dependencies including **Candidate package history**. Compare
+journey timings separately before and after [#284](https://github.com/PerfectThymeTech/allegro/pull/284):
+the required jobs stayed the same, but the setup steps changed. Keep the
+all-ref report and separate `--windows` replays out of candidate evidence.
+`Project checks` requires five successes today; named checkout receipts are
+future work. Never infer a smaller suite from missing records.
+
+Replay uses half-open UTC windows. A quota stop or missing page leaves a
+gap, not a zero, and the discovered run keeps its identity and creation
+time (and its outcome when settled by the cutoff). Runs from completed
+discovery pages stay, once per ID, but their SDD joins wait until the whole
+window is rediscovered: a missing page may hold the next occurrence.
+Supply prior slices to resume at the first unresolved
+run. `pending_signals` distinguishes interrupted independent-check reads
+from missing job data. A retry known to start after the cutoff cannot
+replace frozen results. If a Foundation retry spans the cutoff or its start
+is unknown, the run is unfinished rather than falling back to an earlier
+result, and required-result latency is unavailable. Earlier attempts already
+verified in a prior slice still count toward demand and first failure.
+For SDD gates, the attempt current at the cutoff supplies the result
+and job membership. Reject malformed slices (including duplicate step
+identities), expired slices (14 days), unexpected origins and mismatched
+workflows. The tests neither upload slices nor schedule reports. Keep only
+sanitized evidence, not raw responses, logs, credentials or caller content.
+
+**Rollback:** remove the offline modules and their test-only injection
+together, discard temporary test outputs and repeat the base command
+comparison in the [verification guide](../specs/226-ci-delivery-latency/quickstart.md#offline-checks-first).
+There is no runtime setting to reset, migration, scheduled work or remote
+data to remove. Any change to ordinary validation blocks rollout.
+
+### Candidate identity and offline checks
+
+**Current behavior.** [Foundation CI](../.github/workflows/ci.yml) already
+triggers on `ready_for_review`, even when the PR head is unchanged. A PR
+tests the merge commit, not just the source head. A merge group tests its
+group commit; a push to `main` tests the pushed commit. For a validated
+manual dispatch, application jobs use the selected head while candidate
+history checks its resolved PR test merge. The current five-result guard
+does not verify individual checkout receipts. Concurrency is still grouped
+by ref with cancellation enabled.
+
+`Project checks` reports the application aggregate only. For PRs and merge
+groups, **Last required** uses the last applicable result across Project,
+Harness, Dependency review and SDD gates. A `main` push has the first three,
+not SDD. Manual runs are diagnostic. Only `success`, `failure` and `timed_out`
+run conclusions are eligible for Project and required-result latency. Other
+outcomes still retain observed runner demand and first-failure evidence.
+A completed failure is a timing signal, not a pass. A missing, ambiguous,
+stale, skipped or cancelled signal leaves required latency unavailable;
+never substitute the Project timestamp.
+Keep earlier attempts in runner cost, counting each execution ID once.
+Do not borrow required results from an earlier attempt or a later event
+on the same head. For dispatch, `checkout` records the observed SHA per
+job: the selected head for ordinary jobs and the resolved test merge for
+candidate history. These observations are not validation receipts.
+
+**Proposed W3 (candidate validation).** The [receipt replay](../code/tools/tests/test_ci_delivery.py)
+requires a fresh full run for every ready transition, including a second
+transition on the same head. Each required job and OS must have one success
+and one full terminal receipt matching the workflow revision, event, action,
+draft state, run, attempt and expected checkout. Missing, duplicate, partial,
+failed or mismatched evidence identifies a slot and reason. A carried rerun
+result, draft-only pass, profile, notice, separate Windows run or repository
+history report cannot fill a missing slot. These tests publish no check.
+
+**Proposed W4 (supersession).** W3 must isolate validation runs first.
+A separate trusted default-branch controller would use provider metadata,
+never PR code, caches, artifacts or notices. The [offline decision](../code/tools/scripts/ci_cancel.py)
+only compares two supplied snapshots. Both must prove distinct first-attempt
+Foundation runs for the same open PR and source, a current trigger and an
+active older target. A changed head needs PR membership and strict ancestry.
+On the same head the complete timeline must put the latest ready transition
+strictly between the runs. Ties, incomplete evidence, stale notifications or
+any change on recheck mean **no target**: allow overlap rather than lose a
+required result. No `main`, group or manual run is eligible. No writer,
+credential or workflow is connected to this decision.
+
+Use the [offline pytest commands](../specs/226-ci-delivery-latency/quickstart.md#offline-checks-first)
+for delivery/observation and policy/static checks. The [integration register](../specs/226-ci-delivery-latency/plan.md#integration-register)
+assigns live evidence to separate changes; passing replay does not activate them.
+
+### Offline draft impact map
+
+`impact-v1` describes proposed coverage, **not** a test runner or a gate.
+The [change-set fixtures](../code/tools/tests/test_ci_impact.py) exercise
+the [impact contract](../specs/226-ci-delivery-latency/contracts/delivery.md#draft-prediction)
+without a checkout or network request. Replay them from the repository root:
+
+```sh
+uv run --project code/tools --locked python -m pytest -q code/tools/tests/test_ci_impact.py
+```
+
+| Single area after exclusions | Predicted buckets | Existing command and fixture coverage |
+| --- | --- | --- |
+| Backend Python source or tests | `quick`, `journey`, `images` | `ci.py quick` includes unit and application contract cases; `ci.py e2e` exercises the cross-app journey; `test_images.py` builds, scans and smoke-tests the images. |
+| Management Python source, tests or recognized assets | `quick`, `browser`, `journey`, `images` | As above, plus the complete [owned-host browser fixtures](#management-browser-suites) in `ci.py test`, including the controls and display galleries. |
+| `code/e2e/tests/` Python only | `journey` | `ci.py e2e` uses [controlled ports and doubles](#in-process-end-to-end-journey). |
+| Terraform source and mock tests, environment `.tfvars.json` data or identity tests | `terraform` | `validate_environment.py`, `check_terraform_structure.py`, `verify_terraform.py check` and `run_pester.py` cover environment files, mock providers, scans and identity fixtures. |
+| Backend or management Dockerfiles alone | `images` | `test_images.py` and `audit_dependencies.py --images` cover [actual-image smoke and scans](#actual-image-smoke-scans). |
+| Markdown under `docs/` alone | `docs` | `verify_docs.py` checks links and renders Mermaid. |
+
+These names refer to the locked scripts under `code/tools/scripts/` in
+[Foundation CI](../.github/workflows/ci.yml). Count contracts inside `quick`
+once, not as a second invocation. Keep preparation, source checks, harness,
+dependency checks, mandatory scans and gates fixed in every comparison.
+Applicable candidate history stays mandatory even for docs-only changes.
+
+Use `full` for an incomplete or empty set, unsafe path, dependency or lock,
+configuration or control file, shared input, unknown file type or mixed
+areas. Exclusions apply **inside** mapped roots too: for example,
+`conftest.py`, provider settings and Terraform backend configuration are not ordinary
+test or Terraform source. Consider deletions and both sides of renames.
+Any fallback wins over a narrower match. Keep only the version, buckets
+and a fixed reason code, never input paths.
+
+For [the #230 validation catalog](https://github.com/PerfectThymeTech/allegro/issues/230),
+these buckets identify fixture families, not reusable proof. Bind actual
+results to source, tested revision, platform, environment and selection.
+Keep regressions, publication simulations and required manual checks;
+denied, skipped or stale evidence cannot become a pass. Confirm catalog
+alignment with its owner before W5. No live producer, skip or enforcement
+switch is part of this map.
+
+### Reading the offline shadow comparison
+
+Use the [delivery replay tests](../code/tools/tests/test_ci_delivery.py)
+with `-k shadow` to inspect the synthetic cases. `ci_impact.predict`
+checks that the event, both PR snapshots and every supplied diff page
+describe the same merge-base-to-head change. A changed base or head,
+restricted fork, truncation, missing page or duplicate path on either side
+of a rename (even across pages) selects `full`.
+No diff is fetched. A full fallback is a prediction; an absent producer
+is not. A producer that ran without a selection is a reporting defect.
+
+Pass the offline observations to `ci_delivery.report` as `shadow`, keyed
+by run ID and attempt. Each record binds the head, base, tested commit and
+workflow blob to the producer state, selection and per-execution spans.
+Supply disjoint leaf intervals in milliseconds from job start and their
+failure counts. Keep setup, audits and candidate history fixed. Do not
+add inclusive parent steps, contract subsets or nested profiles again.
+
+The **Shadow comparison** follows the phase tables. Compare actual and
+projected runner minutes within the same inventory and cache cohort. Only
+measured omitted intervals reduce projected cost. First failure keeps the
+observed queue and job start; only earlier omitted work in the same job
+can bring it forward. A miss is **any** failure in an omitted bucket,
+even if a selected test also failed. `would miss` means no failure survived.
+For example, the combined docs-only fixture misses two quick failures even
+though candidate history still fails at 19 seconds in both views.
+
+Check the compared/start counts and exclusions before interpreting a match.
+Missing outcomes, cancellations and overlapping spans leave history visible
+but cannot establish savings or agreement. Missing required signals also
+exclude a comparison; a skipped dispatch-only repository-history job on a PR
+does not. Keep integration work fixed and report unmatched failures without
+guessing a saving or exposing unrecognized labels. Historical required Windows
+legs count; separate nightly and manual Windows runs never do. Fixture
+results do not establish pilot coverage or justify changing validation.
+
+**Rollback and handoff:** A missed failure or lost required signal invalidates
+the recommendation. Keep full execution now; if a future
+[#241 rollout](https://github.com/PerfectThymeTech/allegro/issues/241)
+reduces work, immediately restore the full suite and require fresh complete
+results. CI maintainers must reconcile the discrepancy and review the
+[separate integration evidence](../specs/226-ci-delivery-latency/plan.md#integration-register)
+and #232 baseline before reconsidering enforcement. This report never
+authorizes selection, cancellation or activation.
+
+### Checkpoint batching handoff to #232
+
+**Before first activation**, CI maintainers must record [two separate
+proofs on #232](https://github.com/PerfectThymeTech/allegro/issues/232#issuecomment-7847005214):
+independent comparison of real sanitized history for the same UTC window
+and cutoff (separate scheduled and manual Windows observations from
+Foundation), and a maintainer locating queue, phases and outcome for a
+recent completed run in at most 120 seconds. Both remain pending. Offline
+fixtures cannot qualify either. The [procedure](../specs/226-ci-delivery-latency/quickstart.md#before-first-activation)
+does not authorize live collection. Merging disabled tools does not enable them.
+
+After the separate integrations and operational approvals, CI maintainers
+must record all three checks in [#232](https://github.com/PerfectThymeTech/allegro/issues/232)
+before considering [#241](https://github.com/PerfectThymeTech/allegro/issues/241):
+
+1. Verify that the weekly schedule actually ran. Compare its results with
+   the on-demand report for the same retained history, UTC window and
+   cutoff, including retries, late arrivals, exclusions and gaps.
+2. Require at least **30 comparable completed organic runs per event class**
+   (PR, merge group and `main`). Separate draft and ready events, workflow
+   revisions, platforms, suite variants and cache states. A retry is not
+   a new sample. Do not fill gaps with manual dispatches, Windows diagnostics
+   or fixtures. Report sample sizes and keep smaller cohorts provisional.
+3. Pin the confirmed upstream batching adoption time. Match workloads on
+   either side and record dates, starts per day and per PR, runner-minutes
+   per day, cancelled share, coverage, missed failures and exclusions.
+   Compare median and p95 queue, execution, first failure and last required
+   result times, keeping Project latency separate. The initial targets
+   (cancelled share below 15% and median last signal below 30 minutes)
+   are not pass conditions or proof of recoverable savings.
+
+For this offline increment, run the delivery replay tests with
+`-k "demand_denominators or shadow_aggregates or quota_recovery"`.
+These check the calculations only. Do not dispatch benchmarks. Any
+discrepancy, lost signal or missed failure keeps full validation in place.
+
 ## Offline management comparison
 
 Use already collected evidence only. Put two validated v1 profile files and a
@@ -315,6 +600,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_shell.py` | Login page without a session |
 | `test_frame.py` | Legacy and [synthetic INT v2](management-frontend.md#console-v2-candidate): five bookmarks, exact sign-in returns, public HTML and URL privacy, role denials, Profile, sign-out, expiry, renewal, rollback and keyboard navigation in both themes across the sidebar, rail and 360 px Menu |
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
+| `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer and keyboard-only editing in both themes |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_console_formatting.py` | [Synthetic Test Lab](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
