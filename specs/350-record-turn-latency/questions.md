@@ -2,7 +2,7 @@
 feature: 350-record-turn-latency
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Open questions: approval

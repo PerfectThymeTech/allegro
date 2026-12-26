@@ -1,7 +1,7 @@
 ---
 feature: 350-record-turn-latency
 issue: 350
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2026-12-26 — analyze pass 1 at 87c6a9b: no findings; 12 of 12 requirements, 5 of 5 success criteria and 6 of 6 constrained fields have tasks; 8 tasks in 4 phases, no size limit exceeded
 - 2026-12-26 — analyze passed after 1 pass(es); waiting for approval (Q6)
 - 2026-12-26 — proposed deferral (Constitution X), effective only with the approval: the independent privacy design review of waiting times in conversation records moves to https://github.com/PerfectThymeTech/allegro/issues/287, before recording is first switched on. Rationale: recording is off in every environment, so nothing is collected, stored or returned. Planned proof: T003, T004 and T008 show no write and unchanged 503 answers while recording is absent, off or misconfigured, also after upgrade and rollback, and that no environment file switches recording on. Owners: the independent privacy owner reviews; the owner of the activation decision in #287 tracks it. Undo: revert the pull request. Not covered: the reviews of this pull request. #287 doesn't mention this review yet
+- 2026-12-26 — Q6 answered A at https://github.com/PerfectThymeTech/allegro/pull/410#issuecomment-8106154374: spec, plan and tasks at 87c6a9b are approved for implementation, including agent decisions Q4 and Q5. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 and posted from the account of marvinbuss, as principle XI allows since version 8.1.0. Not a personal decision of marvinbuss. Merging and switching recording on are not covered
+- 2026-12-26 — deferral accepted with the same approval and decided the same way: the independent privacy design review moves to https://github.com/PerfectThymeTech/allegro/issues/287 and must be done before recording is first switched on. The approver adds the entry there
+- 2026-12-26 — check of the tasks changed by the approval comment: after each task the quick mode of ci.py and the changed test files; the complete test run happens in CI on the finished work. The same comment asks for as many tasks as the session allows, so the limit of one phase for each session does not apply
