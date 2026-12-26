@@ -346,6 +346,36 @@ the draft. The browser first warns about unsaved changes. Without the tester rol
 unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
+### Inspector (console v2)
+
+The inspector exists only in the v2 shell, which every environment leaves off by default. Select an
+agent to see its name, its role and community, and an on/off switch at the top. Below them, labels
+show **Changed in draft**, the number of tools and handovers, and in words whether the agent is
+disabled or its community is disabled, invalid or unreachable. A pre-defined agent can't be switched
+off; the inspector says why. **Delete agent**, next to the switch, asks for confirmation.
+
+| Tab | Holds |
+|---|---|
+| Instructions | Name, community, prompt, additions and **Restore default** |
+| Handovers | The agent's handovers |
+| Tools | The agent's tools |
+| History | The published revisions that changed the agent |
+
+The open tab stays open when you select another agent, and text you typed survives a change of tab.
+
+- **Changed in draft** stays until the change is published or undone. It covers the agent's or
+  community's own settings and tools, not a changed handover or connection alone.
+- **History** lists revisions newest first, with number, date (UTC) and editor, and marks the one
+  that created the agent. **Show older** adds ten more. A revision that changed only the agent's
+  handovers isn't listed. To see what a revision changed, open
+  [Releases](#view-and-compare-revisions-console-v2).
+- The line at the bottom says when the agent was last published, by whom and in which revision, or
+  **Not published yet**.
+
+A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
+the setting, so a disabled or invalid community can carry it too. A default community shows
+**Fixed** and has no switch or tabs.
+
 ## Settings Page
 
 Open **Settings** (`/settings`); it needs the editor role. It groups the service settings by topic:
@@ -382,9 +412,49 @@ voice, idle timeout and reply length limit, or **unknown** if they were not stor
 remain in the draft. Hidden edits to those settings do not trigger **Changed** badges on the fields
 or their sections until the service recovers and the draft values are shown again.
 
+The play button on a voice card plays a short sample of that voice, and **Stop** ends it. Playing a
+sample doesn't choose the voice; press anywhere else on the card for that. "Sample unavailable"
+means that the voice has no sample or that it can't be played. The voice can still be chosen and
+published.
+
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
 values outside the limits (rule `conversation_limit`); until the runtime status has been read, only
 an unchanged voice is accepted. The runtime refuses a revision whose settings break the same rules.
+
+### Creating the voice samples
+
+This is for maintainers with access to the Azure voice deployment. A script has every voice of the
+catalog say one fixed greeting in its language and saves each clip in
+`code/management/management_app/voice_samples/`. Each voice uses a short, billed voice session. The
+script sends only the greeting, its own reading instruction and silence, never a prompt, caller text
+or setting. Create the clips again when the voice model changes, and add the new ones when a voice
+joins the catalog. A new language first needs a greeting in the script.
+
+1. Prepare the runtime's environment as in [development setup](development-setup.md) and sign in
+   with an Azure identity that has the **Cognitive Services OpenAI User** role on the account, for
+   example with `az login`.
+2. Set `CALLER_LIVE_ENDPOINT` to the `https` address of Allegro's Azure voice account, and set
+   `CALLER_APPROVED_HOSTS` to the runtime's comma-separated list of approved hostnames. The script
+   stops before sign-in if the endpoint's exact hostname is not on the list or the list is missing.
+3. Run the script from the repository root. On Windows, use `code/backend/.venv/Scripts/python.exe`.
+   Add `--voice marin` for a single voice and repeat the option for more.
+
+   ```text
+   code/backend/.venv/bin/python code/tools/scripts/create_voice_samples.py
+   ```
+
+4. If a clip fails, is silent or is longer than 8 seconds, the script names the voice, keeps its
+   earlier clip and ends with an error. Run it again for those voices.
+5. Listen to every clip. The voice model holds a conversation and may not read the greeting word for
+   word. Delete a clip that says anything else or sounds wrong, and create that voice again. Have
+   someone who speaks the language check the greeting.
+6. Add the clips you listened to in a pull request. They ship with the next release of the
+   management app.
+
+An account with a private endpoint, such as the one of `int`, is reachable only from its own network.
+There, run the script on a machine in that network, or with its owner's approval inside the runtime
+container: copy the script to `/tmp`, run it with `/app/.venv/bin/python` and
+`--output /tmp/voice_samples`, then copy the clips out before the container restarts.
 
 ### Voice and text behavior (schema 2.2.0)
 
@@ -647,7 +717,9 @@ reads: nothing on the page publishes, restores or changes a revision.
 - **Compare revisions** shows the changes between any two revisions in the list, from **From** to
   **To**. **Close** returns to the selected revision.
 
-To go back to earlier values, enter them in the draft and publish a new revision.
+To go back to earlier values, enter them in the draft and publish a new revision. Only the
+disposable host can [load an earlier revision](#personal-drafts-in-the-disposable-host) into a
+draft for you.
 
 ## Personal drafts in the disposable host
 
@@ -658,19 +730,42 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
 1. In Agent Studio or Channels, choose **Save draft**. The first accepted save
    pins the live base. Later saves replace only the edited section. Sign in as
    the same editor in the same environment to resume from either page while
-   the fixture exists. Unsaved typing does not follow you.
+   the fixture exists. Unsaved typing does not follow you. Every editor of the
+   environment can read your saved draft, including its prompts, but only you
+   can change, discard, replace or publish it. Your sign-in name is stored with
+   the draft, shown to those editors and deleted with the draft.
 2. Check the changed items. Editing a target again updates its entry; saving
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing
-   live. Cancel to keep it. If a dependency prevents discard, correct the
-   dependent edit first.
+   live. Cancel to keep it. If validation prevents a discard on **Releases**,
+   the draft card names the affected paths and rules. Correct the dependent
+   edits before trying again.
 3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
    If another tab saved first, reload the saved version and reapply only the
    edits still needed. Do not retry an old confirmation.
+4. To read the whole draft against live, open **Releases** and select **My
+   draft** above the revisions. Select a change to see its lines. **Discard
+   this change** and **Discard whole draft** ask first and never change live.
+   After the whole draft is gone, the live revision is selected. An item that
+   another editor's draft also changes says so.
+   Other editors' drafts follow yours, read-only and with their author.
+   See [Draft review](management-frontend.md#draft-review).
+5. To go back to an earlier revision, select it on **Releases** and choose
+   **Load into my draft**. If you already have a draft, confirm that it is
+   replaced: it can't be brought back. Then review and publish the draft as
+   usual. Loading never changes live. A revision that doesn't pass today's
+   validation isn't loaded; the page says why and your draft stays as it is.
 
 ```mermaid
 flowchart TD
     Save[Save one section] --> Review[Review the combined draft]
+    Load[Load an earlier revision] --> Exists{Draft exists?}
+    Exists -->|No| Valid{Passes today's validation?}
+    Exists -->|Yes| Replace{Replace it?}
+    Replace -->|Confirm| Valid
+    Replace -->|Cancel| Kept[Nothing changes]
+    Valid -->|Yes| Review
+    Valid -->|No| Kept
     Review --> Stale{Live base changed?}
     Stale -->|Yes| Update[Choose mine or live for conflicts and update]
     Update -->|Changes remain| Review

@@ -122,6 +122,13 @@ previous revision is missing, it answers 503 instead of comparing with an older 
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
+Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
+also needs editor access and exists only in v2. The clips are the files
+`management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an
+unknown voice, including when the directory is absent. If the directory can't be listed, the
+route returns 503, but Channels still opens with the cards showing "Sample unavailable". See the
+[contract](../specs/152-channels-voice-samples/contracts/voice-samples.md).
+
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
@@ -153,8 +160,33 @@ page as one row each for the conversation service, the text model and the voice 
 | Unreachable | It did not answer |
 | Not checked | The conversation service is unreachable, so the model was not asked |
 
-The page never refreshes by itself. **Refresh** runs one new check; a failure clears the rows
-and offers **Retry**. The header and the card load separately, so one can fail without the other.
+The header and this card never refresh by themselves. **Refresh** runs one new check; a failure
+clears the rows and offers **Retry**. The header and the cards load separately, so one can fail
+without the others.
+
+The **Live now** card (`components/live_now.py`) shows how many conversations are running, how
+many are voice and text, and the three that have run longest. Tests count too. It refreshes
+every 5 seconds while the browser tab is visible and once when the tab becomes visible again;
+the elapsed times keep counting in the browser. All browsers share one result per management
+process (`LiveNowServices` in `state/live_now.py`), which reads the conversation service at most
+once every 5 seconds. See [what the browser receives](security.md#threats-and-controls).
+
+| State | What the card shows |
+|---|---|
+| Loading | **Loading**, for at most 10 seconds |
+| Running | The counts and rows, with the time of the last update. They stay for up to 30 seconds while refreshes fail |
+| Nothing running | 0 and **No conversations right now.** |
+| Unavailable | **Live data unavailable** with **Retry**: the first read failed, or the last values are older than 30 seconds |
+
+While conversations are running, the **Overview** link in the sidebar shows the same number on
+every page, for example "3 live", also in its accessible name ("Overview, 3 live"). On other
+pages it refreshes every 30 seconds and keeps its last value for up to 40 seconds. It
+takes the place of any other badge on that link, and disappears when nothing is running or the
+number isn't available.
+
+A row says **Unknown agent** or **Unknown community** when the published configuration no longer
+has it, and **Default** when the conversation has no community. If the names can't be read, the
+refresh counts as failed.
 
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
@@ -185,6 +217,60 @@ communities warn; invalid ones block. Confirm changes to voice instructions or
 platform rules before **Publish draft**. Check the announced revision and
 audit status. Cancel or press Escape to leave without applying choices; focus
 returns to the trigger or the result when the controls disappear.
+
+### Draft review
+
+The same disposable host serves two read-only endpoints for the Releases page. No
+deployed composition mounts them. The
+[contract](../specs/154-release-draft-review/contracts/draft-review.md) has the full answers.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /draft/v1/drafts` | One row for each open draft of the host: your own first, then other editors', newest first |
+| `GET /draft/v1/drafts/{id}` | One draft: its changed items compared with live now, whether live moved on, overlaps, and its newest history entries (20 by default; `?history=N` requests 20–1000) |
+
+Each changed item is one change, even if several of its fields differ; a line
+names each field. If live moved on, the preview preserves fields changed only in
+live and shows the draft's value where both changed the same field. A draft that
+isn't open answers only `published`, `discarded` or `gone`. Reading never writes,
+so an expired draft is left for its author's next request or for storage expiry
+to remove. Neither answer contains a version:
+only `GET /draft/v1` gives an author what they need to change their own draft.
+
+On **Releases**, **My draft** sits above the revisions, followed by other editors'
+drafts, and the live revision stays selected until you choose a draft. The **Drafts**
+section says **Loading drafts** while it reads and **No drafts** if none are saved. A colleague's
+draft names its author and is read-only: the page offers no action for it and the
+server accepts none. The draft's card replaces the revision card and shows:
+
+- Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
+  result for the middle three and says so. Publishing stays in **Review and publish**.
+- The changes, the lines of the selected change, and what was done to the draft and when.
+  **Show more** reloads the newest entries, expanding the list by 20 up to 1000.
+  An item that another draft also changes says so in its row, without a name.
+- A notice when live moved on, or when the check for other drafts failed.
+  When these notices change after **Refresh**, screen readers announce them.
+
+Discarding asks for confirmation and uses the version that was read before the
+changes on screen. If the draft or live changed since then, nothing is discarded
+and the card shows the draft as it is now. Save or reload unsaved edits on the
+editing pages first. After you discard the whole draft or its last change, the live
+revision is selected and its card says that the draft was discarded. When the draft
+was published or discarded elsewhere, the card says which and offers the live
+revision. **Refresh** reads the draft again; the page doesn't poll. If drafts can't
+be read, including when a draft or history scan exceeds its limit, retry the
+failed read. The revision list still works.
+
+An earlier revision's card has **Load into my draft**. It puts that revision's content
+into your draft and opens the draft; live stays unchanged. If publishing refreshes the
+list while an earlier revision stays open, you can still load it from its card.
+If you have a draft, the page
+asks before replacing it, with the version read before the question, so a draft or live
+revision that changes meanwhile is never overwritten. When nothing was loaded, the
+revision's card says why.
+
+`releases_content(personal=True)` adds all of this, and only `draft_page()` in
+`state/drafts.py` sets it. Other hosts render the page without drafts.
 
 ## Components
 
@@ -582,6 +668,30 @@ bar, which always shows the loaded draft. For editors, each visit reads the live
 background (`StudioCountState`); Agent Studio reads it after its own load and again when that
 revision changes. A failed read only leaves out the number.
 
+### Agent Studio inspector (v2)
+
+Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form. The
+[configuration guide](configuration-guide.md#inspector-console-v2) describes it for editors.
+
+| Module | Holds |
+|---|---|
+| `__init__.py` | Header, tabs and bottom line for agents and communities |
+| `instructions.py`, `handovers.py`, `tools.py`, `history.py` | One agent tab each, so that a tab can be replaced on its own |
+| `community.py` | The community tabs |
+| `state/inspector.py` | Open tabs, header text and labels |
+| `state/agent_history.py` | The history rows of the selected agent |
+
+The controls call the actions of the configuration editor, and the rules stay in
+`services/graph_view.py`. **Changed in draft** compares the item with the revision the editor
+loaded. All tabs stay mounted, which keeps typed text when the tab changes.
+
+`GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
+it. It follows `publication.agentStamps`, which record an agent's own settings and tools but not its
+handovers. Each call checks editor access and returns up to ten revision numbers, dates and editor
+names, never prompt text or account IDs; pass its `next` as `before` for older ones. If a revision
+is missing, it answers 503 instead of a partial history. See the
+[contract](../specs/150-studio-inspector-tabs/contracts/agent-history.md).
+
 ## Settings Page
 
 The voice drop-down is built from the runtime's catalog in the status response, grouped by
@@ -608,6 +718,16 @@ every detail of the Status page: service host, region, deployment, last check, l
 the conversation service is unreachable, its last success. The check runs when Service opens.
 **Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
 settings. The values that the deployment sets are no longer listed separately.
+
+Each voice card has a play button (`components/voice_sample.py`) beside the voice choice, not inside
+it, so both work by keyboard and screen reader. It plays the voice's clip from
+`/v2/voices/{voice}/sample` and turns into Stop. One sample plays at a time on the page. It stops
+when another one starts, its card disappears or the editor leaves the page. Nothing plays by itself,
+and playing never changes the chosen voice. A voice without a clip shows "Sample unavailable" and a
+disabled button as soon as the page opens. A clip that can't be played shows the text after the
+press, and the button can be pressed again. `SettingsState` reads which voices have a clip each
+time Channels loads, also after **Retry** and a reload. The legacy Settings page shares this state
+but never looks for clips.
 
 ## Test Page Endings
 
@@ -674,7 +794,8 @@ test keeps its recovery notice, not a reusable conversation. See the
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`) and its Live now
+card and badge (`test_live_now.py`), the Settings page
 (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run

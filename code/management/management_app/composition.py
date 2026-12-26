@@ -39,6 +39,7 @@ from management_app.adapters.configuration_repository import (
     SyntheticBinding,
     SyntheticPartition,
 )
+from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
@@ -54,14 +55,17 @@ from management_app.adapters.record_client import RecordClient
 from management_app.adapters.runtime_status_client import RuntimeStatusClient
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
+from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
+from management_app.api.draft_review import create_router as draft_review_router
 from management_app.api.drafts import create_router as draft_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
+from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
@@ -85,6 +89,7 @@ from management_app.services.bootstrap import bootstrap
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
@@ -93,6 +98,7 @@ from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 
@@ -191,6 +197,7 @@ def compose_synthetic_drafts(
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
     api.include_router(draft_router(DraftService(access, repository, audit)))
+    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository))))
     return SyntheticDrafts(DraftEventGuard(access=access), recovery)
 
 
@@ -590,6 +597,10 @@ async def compose_management(
                 api.include_router(
                     releases_router(repository=repository, identity=identity, audit=audit)
                 )
+                api.include_router(
+                    agent_history_router(repository=repository, identity=identity, audit=audit)
+                )
+                api.include_router(voice_samples_router(identity=identity, audit=audit))
             api.include_router(
                 runtime_router(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
@@ -643,6 +654,12 @@ async def compose_management(
                     guard=editor.guard,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
+                )
+                api.state.live_now_services = LiveNowServices(
+                    authorize=api.state.overview_services.authorize,
+                    live=record_client.live if record_client is not None else None,
+                    read_active=repository.read_active,
+                    telemetry=telemetry,
                 )
             if request.tests is not None and signer is not None and startup.test_relay is not None:
                 from management_app.api.test_sessions import create_router as test_router
