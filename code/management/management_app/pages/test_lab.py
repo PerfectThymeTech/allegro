@@ -372,7 +372,7 @@ def _conversation() -> rx.Component:
             authorized=Console.authorized,
             on_begin=lambda mode: [Console.begin(mode), Session.load()],
             on_control=lambda encoded: [Console.update_control(encoded), Session.follow()],
-            voice=Session.picked,
+            voice=Session.choice,
             restarts=Session.restarts,
             names=Session.names,
         ),

@@ -197,7 +197,9 @@ def greeting_reply(conversation="conversation-1", text="Synthetic greeting"):
     )
 
 
-def run_text_session(handler, texts, *, validate=None, idle_seconds=None, opening=None):
+def run_text_session(
+    handler, texts, *, validate=None, idle_seconds=None, opening=None, announce=False
+):
     from management_app.adapters.backend_connection import TurnPermits
     from management_app.adapters.test_session_client import TestSessionClient
     from management_app.adapters.text_relay import ActiveRevision
@@ -237,6 +239,7 @@ def run_text_session(handler, texts, *, validate=None, idle_seconds=None, openin
         permits=TurnPermits(signer, lambda: clock[0]),
         active_revision=revision,
         http_transport=httpx.MockTransport(dispatch),
+        announce_conversation=announce,
     )
 
     async def scenario():
@@ -356,7 +359,6 @@ def test_text_session_relays_each_turn_as_a_public_post_and_keeps_only_the_conve
 
     assert [value["type"] for value in browser.displayed] == [
         "ready",
-        "conversation.started",
         "text.delta",
         "text.completed",
         "text.delta",
@@ -365,7 +367,7 @@ def test_text_session_relays_each_turn_as_a_public_post_and_keeps_only_the_conve
         "text.completed",
         "ended",
     ]
-    assert browser.displayed[2]["messageId"] == "greeting-1"
+    assert browser.displayed[1]["messageId"] == "greeting-1"
     ready = browser.displayed[0]
     assert ready["mode"] == "text" and ready["revisionId"] == "published-fixture"
     assert ready["revisionNumber"] == 7 and ready["agentId"] == "welcome"
@@ -405,14 +407,13 @@ def test_the_open_request_comes_first_and_an_early_message_is_answered_right_aft
     assert order == ["open", "Early question"]
     shown = [(value["type"], value.get("text")) for value in browser.displayed[1:-1]]
     assert shown == [
-        ("conversation.started", None),
         ("text.delta", "Hello and welcome!"),
         ("text.completed", ""),
         ("text.delta", "Synthetic answer"),
         ("text.completed", ""),
     ]
     # The greeting is relayed unchanged, with the backend's message id.
-    assert browser.displayed[2] == browser.displayed[2] | {
+    assert browser.displayed[1] == browser.displayed[1] | {
         "type": "text.delta",
         "messageId": "greeting-1",
         "text": "Hello and welcome!",
@@ -432,16 +433,29 @@ def test_a_failed_open_request_is_reported_and_later_turns_still_run():
     browser, requests, _tokens = run_text_session(handler, ["Question"], opening=opening)
 
     kinds = [value["type"] for value in browser.displayed]
-    assert kinds == [
-        "ready",
-        "error",
-        "conversation.started",
-        "text.delta",
-        "text.completed",
-        "ended",
-    ]
+    assert kinds == ["ready", "error", "text.delta", "text.completed", "ended"]
     assert browser.displayed[1]["reason"] == "manager_busy"
     assert set(json.loads(requests[0].content)) == {"permit", "requestId", "text"}
+
+
+def test_only_test_lab_is_told_the_conversation_once():
+    async def handler(request):
+        return reply()
+
+    def shown(announce):
+        browser, requests, _tokens = run_text_session(handler, ["One", "Two"], announce=announce)
+        # Both turns continue the conversation of the greeting, announced or not.
+        bodies = [json.loads(request.content) for request in requests]
+        assert [body["conversationId"] for body in bodies] == ["conversation-1"] * 2
+        return browser.displayed
+
+    today, lab = shown(False), shown(True)
+    assert "conversation" not in json.dumps(today)
+    kinds = [value["type"] for value in lab]
+    assert kinds[:3] == ["ready", "conversation.started", "text.delta"]
+    assert lab[1]["conversationId"] == "conversation-1"
+    del kinds[1]
+    assert kinds == [value["type"] for value in today]
 
 
 def test_a_completed_markdown_reply_is_followed_by_one_formatted_tree():
@@ -573,9 +587,7 @@ def test_each_turn_uses_a_fresh_permit_that_never_reaches_the_browser():
     shown = json.dumps(browser.displayed)
     assert all(permit not in shown for permit in permits)
     assert "synthetic-ticket-permit" not in shown and "synthetic-workload-token" not in shown
-    # The browser gets the conversation's id once, and nothing else about it.
-    started = [value for value in browser.displayed if "conversation" in value["type"]]
-    assert [value["conversationId"] for value in started] == ["conversation-1"]
+    assert all("conversation" not in value["type"] for value in browser.displayed)
 
 
 @pytest.mark.parametrize(
@@ -645,17 +657,9 @@ def test_error_event_after_the_stream_started_is_relayed_with_its_public_code():
     browser, _requests, _tokens = run_text_session(handler, ["Question"])
 
     kinds = [value["type"] for value in browser.displayed]
-    assert kinds == [
-        "ready",
-        "conversation.started",
-        "text.delta",
-        "text.completed",
-        "text.delta",
-        "error",
-        "ended",
-    ]
-    assert browser.displayed[5]["code"] == "upstream_unavailable"
-    assert browser.displayed[5]["reason"] == "history_unavailable"
+    assert kinds == ["ready", "text.delta", "text.completed", "text.delta", "error", "ended"]
+    assert browser.displayed[4]["code"] == "upstream_unavailable"
+    assert browser.displayed[4]["reason"] == "history_unavailable"
 
 
 @pytest.mark.parametrize(

@@ -565,6 +565,7 @@ async def compose_management(
                     permits=TurnPermits(signer, lambda: datetime.now(UTC)),
                     active_revision=active_revision,
                     http_transport=resolved.tests.transport,
+                    announce_conversation=registry.v2,
                 )
             gateway = CapabilityGateway(
                 repository=repository,
@@ -692,7 +693,11 @@ async def compose_management(
                             if resolved.recordings is not None and status_client is not None
                             else None
                         ),
-                        fetch_voices=status_client.fetch if status_client is not None else None,
+                        fetch_voices=(
+                            status_client.fetch
+                            if registry.v2 and status_client is not None
+                            else None
+                        ),
                     )
                 )
             api.state.management_identity = identity

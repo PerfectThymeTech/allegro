@@ -18,7 +18,7 @@ public endpoint changes.
 | Unknown voice | 422 `invalid_test_request` | Refuses the permit |
 | `voice` with text mode, or `null` | 422 | Refuses the permit |
 | Same request id, other voice | 409 `test_request_conflict` | Not reached |
-| Catalog can't be read | 503 `test_unavailable` | Not reached |
+| Catalog can't be read in time, or Console v2 is off (no read) | 503 `test_unavailable` | Not reached |
 | Changed, reused or expired permit | Refused, as today | Refused, as today |
 
 Compatibility: a permit without a voice has exactly today's bytes and works with

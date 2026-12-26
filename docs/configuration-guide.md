@@ -792,7 +792,9 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   applies only to your own voice sessions, until you change it or leave or reload
   the page. It is never saved, and callers keep the published voice. Editors see
   which voice is published; other testers see **Published voice**. To go back, pick
-  the published voice again. During a voice session, **Restart** ends the session;
+  the published voice again. While the voices can't be read, the page says so and new
+  tests use the published voice; your choice applies again when they can. If your voice
+  is no longer in the list, the page drops the choice and says so. During a voice session, **Restart** ends the session;
   press the mic to start the next one with the new voice. **Cancel** keeps both.
   The button is disabled while a session starts or stops, and says why.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape

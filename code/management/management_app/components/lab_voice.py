@@ -95,7 +95,7 @@ def voice_picker() -> rx.Component:
                 disabled=Session.voice_disabled != "",
             ),
             rx.el.span(
-                Session.voice_disabled,
+                Session.voice_note,
                 id="test-voice-reason",
                 color=var("fg-muted"),
                 font_size=var("fs-12"),

@@ -11,13 +11,13 @@ from dataclasses import dataclass, field
 from typing import Any, NamedTuple, TypedDict, cast
 
 import reflex as rx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI
 from reflex.event import EventSpec
 from reflex_base.registry import RegistrationContext
 
 from management_app.reflex_security import ReflexEventGuard
 from management_app.state.settings import voice_cards
-from management_app.state.test_console import TestConsoleState
+from management_app.state.test_console import TestConsoleState, require_tester
 
 READ_SECONDS = 10
 # Not a voice id: a colon is outside the pattern of `VoiceId`.
@@ -133,24 +133,9 @@ class LabServices:
     fetch_status: Callable[[], Awaitable[dict[str, Any]]] | None = field(default=None, repr=False)
 
     def editor(self, sid: str, token: str) -> bool:
-        """Whether the signed-in user is an editor; refuses anyone who may not test."""
-        identity = self.guard.identity
-        headers = self.guard.request_headers(sid, token, mutation=False)
-        request = Request(
-            {
-                "type": "http",
-                "headers": [
-                    (name.lower().encode("ascii"), value.encode("ascii"))
-                    for name, value in headers.items()
-                ],
-            }
-        )
-        roles = identity.browser_session(request, mutation=False).principal.roles
-        if identity.policy.manager_role in roles:
-            return True
-        if self.test_role is None or self.test_role not in roles:
-            raise HTTPException(403, "permission_denied")
-        return False
+        """Whether the signed-in tester is also an editor; refuses anyone who may not test."""
+        session = require_tester(self.guard, sid, token, test_role=self.test_role)
+        return self.guard.identity.policy.manager_role in session.principal.roles
 
     async def _status(self) -> dict[str, Any] | None:
         if self.fetch_status is None:
@@ -207,9 +192,11 @@ class LabServices:
 class TestSessionState(TestConsoleState):
     voices: list[VoiceGroup] = []
     own_voice: str = ""
-    # The voice picked for this test, or nothing for the voice of the published revision.
+    # The voice the person picked, or nothing for the voice of the published revision.
     picked: str = ""
     voice_problem: str = "Reading the voices…"
+    # The list no longer has the picked voice, so the choice was dropped.
+    voice_gone: bool = False
     restart_open: bool = False
     # Counts confirmed restarts; the page's script stops the session once for each.
     restarts: int = 0
@@ -242,12 +229,24 @@ class TestSessionState(TestConsoleState):
         )
 
     @rx.var
+    def choice(self) -> str:
+        """The picked voice as the next test uses it: not while the list can't be read, because
+        the service can't check a voice then and would refuse the test."""
+        return self.picked if self._find(self.picked) else ""
+
+    def _shown(self) -> str:
+        # A session that began while the list couldn't be read keeps the published voice.
+        if self.mode == "speech" and self.status in {"starting", "ready"}:
+            return self.metadata.get("voice") or ""
+        return self.choice
+
+    @rx.var
     def voice_value(self) -> str:
-        return self.picked or self.own_voice or PUBLISHED
+        return self._shown() or self.own_voice or PUBLISHED
 
     @rx.var
     def voice_name(self) -> str:
-        voice = self._find(self.picked or self.own_voice)
+        voice = self._find(self._shown() or self.own_voice)
         return voice["name"] if voice else "Published voice"
 
     @rx.var
@@ -260,6 +259,11 @@ class TestSessionState(TestConsoleState):
         return self.voice_problem
 
     @rx.var
+    def voice_note(self) -> str:
+        gone = "The chosen voice is no longer available. Tests use the published voice."
+        return self.voice_disabled or (gone if self.voice_gone else "")
+
+    @rx.var
     def facts(self) -> SessionFacts:
         """The running or ended test; before one, what the next one will use."""
         revision_id = self.metadata.get("revisionId") or ""
@@ -269,7 +273,7 @@ class TestSessionState(TestConsoleState):
             revision, picked = f"Revision {self.metadata['revisionNumber']}", self._run_voice
             kept = VOICE_KEPT if self.mode == "speech" else TEXT_KEPT
         else:
-            own, picked = self._next, self.picked
+            own, picked = self._next, self.choice
             revision_id, revision = own.revision_id, own.revision or "Nothing published"
             kept = f"Text: {TEXT_KEPT} Voice: {VOICE_KEPT}"
         voice = self._find(picked)
@@ -301,9 +305,8 @@ class TestSessionState(TestConsoleState):
         self._run = view.run or self._run
         self.voices = view.voices or []
         self.own_voice = view.own_voice
-        if self._find(self.picked) is None or self.picked == self.own_voice:
-            # Without a catalog the service can't check a voice, and would refuse the test.
-            self.picked = ""
+        if self.picked and self.voices and self._find(self.picked) is None:
+            self.picked, self.voice_gone = "", True
         if not view.published:
             self.voice_problem = "No published revision could be read."
         elif not self.voices:
@@ -312,14 +315,14 @@ class TestSessionState(TestConsoleState):
             self.voice_problem = ""
 
     def _clear(self) -> None:
-        self.restart_open = False
+        self.restart_open = self.voice_gone = False
         self._pending = self.picked = ""
         self._apply(LabView(editor=False))
 
     @rx.event
     def enter(self) -> EventSpec:
         self.picked = self._pending = self._run_session = self._run_voice = ""
-        self.restart_open = False
+        self.restart_open = self.voice_gone = False
         self._run = None
         return cast(EventSpec, TestSessionState.load())
 
@@ -358,7 +361,7 @@ class TestSessionState(TestConsoleState):
         if started:
             self._run_session, self._run = test, None
             self._run_voice = (
-                self.metadata.get("voice") or "" if self.mode == "speech" else self.picked
+                self.metadata.get("voice") or "" if self.mode == "speech" else self.choice
             )
         if started or self.status == "ended" or editor != self._editor:
             return cast(EventSpec, TestSessionState.load())
@@ -381,7 +384,7 @@ class TestSessionState(TestConsoleState):
                 self._pending = voice
                 self.restart_open = True
                 return None
-        self.picked = voice
+        self.picked, self.voice_gone = voice, False
         if self.status == "ready":
             self._run_voice = voice
         return None
@@ -391,7 +394,7 @@ class TestSessionState(TestConsoleState):
         if not self.restart_open:
             return
         self.restart_open = False
-        self.picked = self._pending
+        self.picked, self.voice_gone = self._pending, False
         self.restarts += 1
 
     @rx.event

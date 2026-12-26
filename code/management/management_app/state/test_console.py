@@ -18,6 +18,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.models.test_session import ConsoleSnapshot, Mode
 from management_app.reflex_security import ReflexEventGuard
+from management_app.security import ServerSession
 
 # The status row the Test page shows when the service ended a voice test after its goodbye, by
 # `ended` code (feature 008, FR-022). The snapshot carries the code; the row is page text only.
@@ -137,6 +138,28 @@ def handover_rule_notices(settings: dict[str, Any]) -> list[str]:
     return []
 
 
+def require_tester(
+    guard: ReflexEventGuard, sid: str, token: str, *, test_role: str | None
+) -> ServerSession:
+    """The signed-in session behind one page event; refuses anyone who may not run a test."""
+    headers = guard.request_headers(sid, token, mutation=True)
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "scheme": "https",
+            "path": "/test",
+            "query_string": b"",
+            "headers": [
+                (name.lower().encode("ascii"), value.encode("ascii"))
+                for name, value in headers.items()
+            ],
+            "server": ("console-control", 443),
+        }
+    )
+    return guard.identity.require_test_manager(request, mutation=True, test_role=test_role or "")
+
+
 @dataclass(frozen=True, slots=True)
 class ConsoleServices:
     guard: ReflexEventGuard = field(repr=False)
@@ -147,22 +170,7 @@ class ConsoleServices:
     )
 
     def authorize(self, sid: str, token: str) -> None:
-        headers = self.guard.request_headers(sid, token, mutation=True)
-        request = Request(
-            {
-                "type": "http",
-                "method": "GET",
-                "scheme": "https",
-                "path": "/test",
-                "query_string": b"",
-                "headers": [
-                    (name.lower().encode("ascii"), value.encode("ascii"))
-                    for name, value in headers.items()
-                ],
-                "server": ("console-control", 443),
-            }
-        )
-        self.guard.identity.require_test_manager(request, mutation=True, test_role=self.test_role)
+        require_tester(self.guard, sid, token, test_role=self.test_role)
 
 
 class TestConsoleState(rx.State):

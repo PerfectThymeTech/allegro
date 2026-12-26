@@ -255,11 +255,14 @@ class TextRelay:
         skew: float,
         transport: httpx.AsyncBaseTransport | None = None,
         telemetry: Telemetry | None = None,
+        announce_conversation: bool = False,
     ) -> None:
         self._origin, self._audience, self._credential = origin, audience, credential
         self._permits, self._active_revision = permits, active_revision
         self._utc_now, self._skew = utc_now, skew
         self._transport, self._telemetry = transport, telemetry
+        # Only Test Lab of Console v2 shows the conversation's id; today's page isn't told.
+        self._announce_conversation = announce_conversation
 
     async def run(
         self,
@@ -348,7 +351,7 @@ class TextRelay:
             async with aclosing(turn_events):
                 async for kind, data in turn_events:
                     if kind == "conversation":
-                        if conversation_id is None:
+                        if conversation_id is None and self._announce_conversation:
                             await send(
                                 "conversation.started", conversationId=data["conversationId"]
                             )

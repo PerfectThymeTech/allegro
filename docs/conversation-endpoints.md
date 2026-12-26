@@ -133,7 +133,7 @@ sequenceDiagram
     R->>W: greeting request (4 s)
     W-->>R: greeting text, or timeout
     R-->>M: conversation, text.delta (greeting or fallback), text.completed
-    M-->>B: conversation.started, text.delta, text.completed
+    M-->>B: conversation.started (Console v2 only), text.delta, text.completed
     B->>M: text.submit
     M->>R: POST text + conversationId
     R-->>M: progress*, text.delta*, text.completed
@@ -733,8 +733,9 @@ single-use, slot and revision checks first. This is not a `settings` option.
 The same request accepts an optional `voice`, for speech only. Management checks the id
 against the catalog of `GET /management/status` before it signs the permit's
 `voice` claim; without `voice` it doesn't read the catalog. A voice
-outside the catalog, `null` or a voice on a text test returns `422`, an unreadable catalog
-`503`, and the same request ID with another voice `409`. The choice is never saved.
+outside the catalog, `null` or a voice on a text test returns `422`, a catalog that can't be
+read in time `503`, and the same request ID with another voice `409`. With Console v2 off, any
+voice returns `503` and nothing is read. The choice is never saved.
 
 With no claim, `ready` is unchanged. A requested recording adds
 `"recording":{"active":true,"id":"<id>"}` if reserved, or `"recording":{"active":false}`

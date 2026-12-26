@@ -522,6 +522,7 @@ test_relay = (
         permits=TurnPermits(test_signer, lambda: datetime.now(UTC)),
         active_revision=fixture_revision,
         http_transport=FixtureRuntimeTransport(),
+        announce_conversation=registry.v2,
     )
     if fixture.get("runtime_port")
     else None
@@ -538,7 +539,7 @@ api.include_router(
         monotonic=time.monotonic,
         max_clock_skew_seconds=0.1,
         relay=test_relay,
-        fetch_voices=lambda: fixture_status(),
+        fetch_voices=(lambda: fixture_status()) if registry.v2 else None,
     )
 )
 # The runtime status double: "up", "voice-down" or "down"; switching it expires the cache.

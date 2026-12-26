@@ -752,11 +752,14 @@ flowchart TD
 
 **Voice** in the header is `components/lab_voice.py` with the state in
 `state/test_session.py`. `LabServices` reads the published revision and the voice
-catalog on the server when the page opens, when a test begins and after it ends. An
-editor gets the name of the published voice and its mark in the list. A tester without
+catalog on the server when the page opens, when a test begins and after it ends. It
+first applies the rule of the test itself (`require_tester`), so whoever may not test
+gets nothing. An editor gets the name of the published voice and its mark in the list. A tester without
 the editor role gets neither, only “Published voice” as the first entry. The choice
-lives in the page's state until it is changed or the page is left or reloaded. The
-browser sends it with the next voice ticket, and the server
+lives in the page's state until it is changed or the page is left or reloaded. A
+refresh keeps it, also when that voice becomes the published one. While the catalog
+can't be read it isn't used, and it is dropped with a message only when a readable
+catalog no longer has the voice. The browser sends it with the next voice ticket, and the server
 [signs it into the start permit](conversation-endpoints.md). It never reaches the
 configuration, another session or a caller. A confirmed restart ends the session
 once; the next one needs a fresh press of the microphone.

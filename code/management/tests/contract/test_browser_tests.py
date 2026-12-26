@@ -145,10 +145,7 @@ def test_owned_manager_relay_enforces_stable_actor_and_five_occupied_slots(edito
                     text = await begin(actors[1], mode="text")
                     opened = await message_of(text, "ready")
                     assert opened["mode"] == "text" and opened["agentId"] == "agent-welcome"
-                    # The conversation's id comes once, before the greeting of the open request.
-                    started = json.loads(await asyncio.wait_for(text.recv(), 10))
-                    assert started["type"] == "conversation.started" and started["conversationId"]
-                    assert set(started) - set(opened) == {"conversationId"}
+                    # The open request brings the greeting as the first reply.
                     greeting = []
                     while True:
                         value = json.loads(await asyncio.wait_for(text.recv(), 10))
@@ -804,6 +801,29 @@ def test_ticket_with_a_voice_needs_a_readable_catalog(ticket_api):
     )
     assert response.status_code == 503 and "private" not in response.text
     assert response.json()["code"] == "test_unavailable"
+
+
+@pytest.mark.parametrize(
+    "catalog_seconds,request_seconds,status,code",
+    [(0.05, 10, 503, "test_unavailable"), (5, 0.2, 504, "test_deadline_exceeded")],
+)
+def test_a_slow_catalog_and_the_limit_of_the_request_are_told_apart(
+    ticket_api, monkeypatch, catalog_seconds, request_seconds, status, code
+):
+    client, identity, ticket, *_ = ticket_api
+
+    async def slow():
+        await asyncio.sleep(3)
+        pytest.fail("a limit must end the read")
+
+    limit = asyncio.timeout_at
+    monkeypatch.setattr("management_app.api.test_sessions.STATUS_SECONDS", catalog_seconds)
+    monkeypatch.setattr(asyncio, "timeout_at", lambda when: limit(when - 10 + request_seconds))
+    client.app.state.fetch_voices.side_effect = slow
+    path, headers = "/v1/console/tickets", browser_headers(identity, ticket)
+    body = {"mode": "speech", "requestId": "slow-catalog", "voice": "marin"}
+    response = client.post(path, json=body, headers=headers)
+    assert (response.status_code, response.json()["code"]) == (status, code)
 
 
 def test_console_socket_refuses_a_permit_with_a_changed_voice(ticket_api):

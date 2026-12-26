@@ -224,8 +224,10 @@ CONTROL_CODE = r"""
                 "agentId", "expiresAt", "idleExpiresAt", "generation"]
                 .map(key => [key, value[key]]));
             if (this.voice) this.snapshot.voice = this.voice;
-            // A voice session is its conversation. Text gets the id with its first turn.
-            if (this.mode === "speech") this.snapshot.conversationId = value.sessionId;
+            // Only Test Lab shows the id: a voice session is its conversation, and text gets
+            // the id with its first turn.
+            if (this.events.voice && this.mode === "speech")
+                this.snapshot.conversationId = value.sessionId;
             this.budget.reset(value.generation); this.report("ready", null, "active");
             this.write("revision", "R" + value.revisionNumber + " / " + value.revisionId);
             this.write("agent", value.agentId); this.write("community", "Global");

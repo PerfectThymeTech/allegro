@@ -211,8 +211,12 @@ def create_router(
                 if control.voice is not None:
                     if fetch_voices is None:
                         raise HTTPException(503, "test_unavailable")
-                    async with asyncio.timeout(STATUS_SECONDS):
-                        catalog = (await fetch_voices())["supportedVoices"]
+                    try:
+                        async with asyncio.timeout(STATUS_SECONDS):
+                            catalog = (await fetch_voices())["supportedVoices"]
+                    except TimeoutError:
+                        # Only the catalog was too slow; 504 is for the limit of the request.
+                        raise HTTPException(503, "test_unavailable") from None
                     if control.voice not in {voice["id"] for voice in catalog}:
                         raise HTTPException(422, "invalid_test_request")
                 now, _budget = remaining(started, started_tick)
