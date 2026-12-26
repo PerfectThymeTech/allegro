@@ -10,7 +10,7 @@ Commands and expected results are in [quickstart](quickstart.md).
 Independent test: the page lists the last 24 hours with 0, 3 and 1,050 conversations and
 recovers from a failed read.
 
-- [X] T001 [US1] Add the service and page state in `management_app/state/conversations.py`:
+- [ ] T001 [US1] Add the service and page state in `management_app/state/conversations.py`:
   role check, rows and number for one fixed period, names per starting revision, paging to
   1,000 rows, one load at a time, **Retry**, and **Clear filters** to the last 30 days, per
   [Reads](plan.md#reads) and `data-model.md` `Row.Start`, `Row.Channel`, `Row.Length`,
@@ -28,7 +28,7 @@ recovers from a failed read.
   Check: `uv run --no-sync python -m pytest -q tests/unit/test_conversations_state.py
   tests/unit/test_overview_state.py tests/unit/test_observability.py` passes; the new cases
   fail before the change.
-- [X] T002 [US1] Add `management_app/pages/conversations.py` with the privacy line, table,
+- [ ] T002 [US1] Add `management_app/pages/conversations.py` with the privacy line, table,
   number, **Show 50 more**, **Clear filters**, **Retry**, the limit text and the states of
   `data-model.md` *Page state*, and bind it for editors and testers before Releases in
   `management_app/page_registry.py` (FR-001 to FR-004, FR-008, FR-010, FR-011, FR-014).
@@ -84,3 +84,10 @@ Independent test: **Open conversations** on the Live now card opens the page.
 T002 needs T001, T003 needs T001, and T004 needs T002 and T003. T005 comes last because the
 card may arrive on `main` in the meantime. No task runs in parallel: they share the state
 and page modules. US1 alone is already useful.
+
+## Phase 4: Convergence
+
+- [ ] T006 Add the `conversations.read` event with its fields to the table of *Frontend and
+  Status Events* in `docs/runbooks/monitoring.md` and say when to read it, per Constitution
+  VII (missing). Check: `ci.py check` passes and the fields match
+  `management_app/observability.py`. Record the result in the ledger history.

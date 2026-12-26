@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -78,3 +78,5 @@ on the human's behalf.
 - 2026-12-26 — converge preparation, not a pass: CodeQL reports 0 alerts. The management tests without the browser cases give 3349 passed and 11 failed when run directly. The same 11 fail on a clean main at 38435e8, mostly because the generated web workspace is missing, so they need ci.py test.
 - 2026-12-26 — paused in converge after pass 0: session time budget. Next is the first full pass including ci.py test.
 - 2026-12-26 — resumed: converge pass 1 (full). Scope reassessed: the issue text, the design approved at af9d035 and the full diff against main at 38435e8 agree and are unchanged since the implementation finished.
+- 2026-12-26 — converge pass 1 (full, initial) not converged, next repair: compared all 63 keys at 37d08c1 on base 38435e8 with approval a0fdbfc and the design at af9d035. ci.py check passes with 1941 passed and 9 skipped; the backend and management halves of ci.py test were still running. Gaps, all MEDIUM and in scope: Show 50 more can start a record read beside another one of the same tab (plan Reads, reopens T001); docs/security.md leaves out community names, tool names and revision numbers that testers newly see (plan Access change, reopens T002); docs/runbooks/monitoring.md does not list the conversations.read event (constitution VII, new task T006). The page was not compared with the images again; that is left for the final pass.
+- 2026-12-26 — implement session: T001–T002 (Phase 1), repairs of converge pass 1; the tasks changed only by two ticks and the added T006, so the approval stays
