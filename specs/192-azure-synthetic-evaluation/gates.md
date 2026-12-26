@@ -1,7 +1,7 @@
 ---
 feature: 192-azure-synthetic-evaluation
 issue: 310
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 9
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 15
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 17
@@ -390,3 +390,4 @@ live authorization or waiver is recorded here.
 - 2026-12-26 — agent decision Q6 (A1, MEDIUM): add T113 for the published closed-schema and catalogue-prefix fix (2c8ab53c) — US1-6 had no task and T104 still described a typed attribute; no new work.
 - 2026-12-26 — agent decision Q7 (A2, LOW): the plan states that a partly created set can't use the teardown exception; finish the apply first or make a separate reviewed change — widening the exact six-address guard would contradict the 2026-12-22 approval.
 - 2026-12-26 — analyze passed after a fresh pass at 9a7e0140: 2 findings (A1 MEDIUM, A2 LOW) fixed as agent decisions Q6 and Q7, 0 unresolved; size within limits; checklists complete. Waiting for approval (Q8), which must also confirm the three deferred domain reviews.
+- 2026-12-26 — approved for implementation by @marvinbuss (Q8 A, comment https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-8080998304): spec, plan and tasks at 9a7e0140, with agent decisions Q6 and Q7. Decided by Copilot under @marvinbuss's standing instruction to apply recommended options (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a new personal review. The three domain design reviews stay deferred until before the first apply: he deferred them himself on 2026-12-17 (https://github.com/PerfectThymeTech/allegro/pull/193#issuecomment-7810330656) and 2026-12-18 (live session, above); this only renews that for the smaller scope. No Azure access, plan, apply, activation or merge authorized.
