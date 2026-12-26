@@ -16,7 +16,7 @@ converge: converged
 converge_passes: 3
 converge_gap_passes: 1
 review_rounds: 21
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Gate ledger: 129-per-user-drafts
@@ -53,7 +53,8 @@ revision-specific [shared-writer race results](quickstart.md#maintenance-races)
 and [disabled parity comparisons](quickstart.md#disabled-parity-matrix) (T013)
 to this ledger or PR #290. Cover defaults, absent/invalid settings and every
 environment through upgrade and rollback, zero extra operations or live effects,
-and teardown. This proof is pending. CI, independent PR reviews and publication
+and teardown. The results for a070dde5 are in the 2026-12-26 entries under
+[History](#history). CI, independent PR reviews and publication
 checks remain mandatory.
 
 **Explicitly deferred independent design reviews:** identity/security (revocation and
@@ -193,3 +194,8 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-25 — review round 20: 0 applied, 0 rejected, 1 escalated (triage round limit reached; E5057504570, FR-002 / T005 in-flight expiry)
 - 2026-12-26 — review fix after converge pass 3: 3b4b276f checks the draft deadline again before both read endpoints return saved content (5057504570, FR-002); save, publish and recovery already check it after their last read
 - 2026-12-25 — review round 21: 0 applied, 0 rejected, 2 escalated (triage round limit reached; E5057652835, FR-001/FR-002 fractional draft expiry; E5057652840, SC-005 exact-candidate merge evidence)
+- 2026-12-26 — review fixes after converge pass 3: a0491b63 keeps a synthetic draft until its exact deadline, with no rounding to whole seconds, in both stores (5057652835, FR-001/FR-002), and makes the revision metadata read fail closed for a document that isn't a committed revision (5057659012, T018). 523bf677 and a070dde5 remove an empty extra child that the frame and both editor pages rendered with drafts off, found by the comparison below (SC-005). All restore existing requirements, so pass 3 stays valid
+- 2026-12-26 — Merge evidence, shared-writer races (T005/T009), tested at a070dde5: 34 tests passed, 0 failed. 12 of them are test_maintenance_and_draft_commands_share_one_marker: default prompt maintenance against first save, update and publish, in both commit orders, on both synthetic stores. The others cover initialization, duplicate seed, marker loss, the disabled trace across restarts and the absence of a shipped opt-in
+- 2026-12-26 — Merge evidence, disabled parity (T013), method: the shipped entry points of base 132a6ee6 (merge base with main) and candidate a070dde5 ran in separate processes on the same in-memory stores, base, then candidate (upgrade), then base (rollback), without cleanup, plus the candidate on a fresh store. 12 cases: environment {default, int} x UI {legacy, v2} x drafts setting {absent, malformed, attempted opt-in}. int is the only environment in code/infra/environments. Sources of both trees matched their commits by hash. Compared: startup refusals (58 invalid or missing settings per case), fingerprints, rendered pages, states and handlers, routes, responses including denials and conflicts, ordered store and audit calls, stored field names, tasks and closed clients
+- 2026-12-26 — Merge evidence, disabled parity (T013), result: 0 differences for upgrade, rollback, the fresh store and between the three settings. Each step made the same 35 operations (25 reads, 3 batches, 7 audit writes) and no marker read, so 0 extra operations. Draft routes answered 404 to reads and 403 to writes, and no background task ran. After rollback the base read and published the candidate's revisions without repair. 23 of main's own test files run against the candidate: 809 passed, 5 failed only because the local .web/postcss.config.js was missing; the same 5 fail on main without it and pass on both versions with it
+- 2026-12-26 — Merge evidence, limits and teardown: the runs used in-memory doubles, not a live account. code/infra, code/backend, live.py, settings.py, start.py and the management lock are unchanged against 132a6ee6. The one shipped difference with drafts off is two optional properties in the frame's JavaScript that keep the old behavior when unset. All temporary trees, stores and the comparison driver were deleted. Only this ledger changed after a070dde5; a later code change needs a new comparison or proof that it doesn't affect these results
