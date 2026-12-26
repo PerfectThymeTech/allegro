@@ -6,6 +6,7 @@ import os
 import secrets
 import ssl
 import time
+import wave
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -24,6 +25,7 @@ from reflex.config import get_config
 from starlette.responses import JSONResponse, RedirectResponse
 
 import management_app.security as management_security
+import management_app.state.settings as settings_state
 from management_app.adapters.audit_repository import LocalAuditRepository
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.configuration_repository import (
@@ -37,6 +39,8 @@ from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
+from management_app.api.voice_samples import clips
+from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
@@ -76,6 +80,11 @@ if fixture["mode"] != "local" or settings.mode != "local":
 def unavailable_badge(principal: Principal) -> None:
     raise RuntimeError("fixture_badge_unavailable")
 
+
+# No clips until a test asks for them, as in the app before the clips are added.
+SAMPLES = fixture_path.with_name("voice-samples")
+SAMPLES.mkdir(exist_ok=True)
+settings_state.clips = lambda: clips(SAMPLES)
 
 registry = RELEASE
 display = None
@@ -262,6 +271,31 @@ if registry.v2:
             audit=AuditService(repository=LocalAuditRepository()),
         )
     )
+    api.include_router(
+        voice_samples_router(
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+            folder=SAMPLES,
+        )
+    )
+
+
+@api.get("/_test/voice-samples/{mode}")
+def fixture_voice_samples(mode: str):
+    """Synthetic clips: two that outlast every wait, a short and a damaged one. Nuri has none."""
+    if mode not in {"on", "off"}:
+        raise HTTPException(400, "unknown_fixture_samples")
+    for path in SAMPLES.glob("*.wav"):
+        path.unlink()
+    if mode == "on":
+        for voice, seconds in {"marin": 60, "quartz": 60, "brise": 0.3}.items():
+            with wave.open(str(SAMPLES / f"{voice}.wav"), "wb") as clip:
+                clip.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+                clip.writeframes(bytes(int(seconds * 8000) * 2))
+        (SAMPLES / "vesper.wav").write_bytes(b"not a clip")
+    return {"mode": mode}
+
+
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
 
@@ -283,7 +317,10 @@ async def fixture_faults(request, call_next):
 async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
     known = {"/v2/configuration", "/v1/status", "live-revision"}
     # Past the ten seconds after which the pages give up.
-    if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
+    if (
+        not (path in known or path.startswith(("/v2/revisions", "/v2/voices/")))
+        or not 0 <= delay <= 12
+    ):
         raise HTTPException(400, "unknown_fixture_fault")
     if delay == 0 and not fail and not nothing:
         faults.pop(path, None)

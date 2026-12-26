@@ -122,6 +122,13 @@ previous revision is missing, it answers 503 instead of comparing with an older 
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
+Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
+also needs editor access and exists only in v2. The clips are the files
+`management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an
+unknown voice, including when the directory is absent. If the directory can't be listed, the
+route returns 503, but Channels still opens with the cards showing "Sample unavailable". See the
+[contract](../specs/152-channels-voice-samples/contracts/voice-samples.md).
+
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
@@ -574,6 +581,16 @@ every detail of the Status page: service host, region, deployment, last check, l
 the conversation service is unreachable, its last success. The check runs when Service opens.
 **Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
 settings. The values that the deployment sets are no longer listed separately.
+
+Each voice card has a play button (`components/voice_sample.py`) beside the voice choice, not inside
+it, so both work by keyboard and screen reader. It plays the voice's clip from
+`/v2/voices/{voice}/sample` and turns into Stop. One sample plays at a time on the page. It stops
+when another one starts, its card disappears or the editor leaves the page. Nothing plays by itself,
+and playing never changes the chosen voice. A voice without a clip shows "Sample unavailable" and a
+disabled button as soon as the page opens. A clip that can't be played shows the text after the
+press, and the button can be pressed again. `SettingsState` reads which voices have a clip each
+time Channels loads, also after **Retry** and a reload. The legacy Settings page shares this state
+but never looks for clips.
 
 ## Test Page Endings
 

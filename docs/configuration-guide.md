@@ -374,9 +374,49 @@ voice, idle timeout and reply length limit, or **unknown** if they were not stor
 remain in the draft. Hidden edits to those settings do not trigger **Changed** badges on the fields
 or their sections until the service recovers and the draft values are shown again.
 
+The play button on a voice card plays a short sample of that voice, and **Stop** ends it. Playing a
+sample doesn't choose the voice; press anywhere else on the card for that. "Sample unavailable"
+means that the voice has no sample or that it can't be played. The voice can still be chosen and
+published.
+
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
 values outside the limits (rule `conversation_limit`); until the runtime status has been read, only
 an unchanged voice is accepted. The runtime refuses a revision whose settings break the same rules.
+
+### Creating the voice samples
+
+This is for maintainers with access to the Azure voice deployment. A script has every voice of the
+catalog say one fixed greeting in its language and saves each clip in
+`code/management/management_app/voice_samples/`. Each voice uses a short, billed voice session. The
+script sends only the greeting, its own reading instruction and silence, never a prompt, caller text
+or setting. Create the clips again when the voice model changes, and add the new ones when a voice
+joins the catalog. A new language first needs a greeting in the script.
+
+1. Prepare the runtime's environment as in [development setup](development-setup.md) and sign in
+   with an Azure identity that has the **Cognitive Services OpenAI User** role on the account, for
+   example with `az login`.
+2. Set `CALLER_LIVE_ENDPOINT` to the `https` address of Allegro's Azure voice account, and set
+   `CALLER_APPROVED_HOSTS` to the runtime's comma-separated list of approved hostnames. The script
+   stops before sign-in if the endpoint's exact hostname is not on the list or the list is missing.
+3. Run the script from the repository root. On Windows, use `code/backend/.venv/Scripts/python.exe`.
+   Add `--voice marin` for a single voice and repeat the option for more.
+
+   ```text
+   code/backend/.venv/bin/python code/tools/scripts/create_voice_samples.py
+   ```
+
+4. If a clip fails, is silent or is longer than 8 seconds, the script names the voice, keeps its
+   earlier clip and ends with an error. Run it again for those voices.
+5. Listen to every clip. The voice model holds a conversation and may not read the greeting word for
+   word. Delete a clip that says anything else or sounds wrong, and create that voice again. Have
+   someone who speaks the language check the greeting.
+6. Add the clips you listened to in a pull request. They ship with the next release of the
+   management app.
+
+An account with a private endpoint, such as the one of `int`, is reachable only from its own network.
+There, run the script on a machine in that network, or with its owner's approval inside the runtime
+container: copy the script to `/tmp`, run it with `/app/.venv/bin/python` and
+`--output /tmp/voice_samples`, then copy the clips out before the container restarts.
 
 ### Voice and text behavior (schema 2.2.0)
 
