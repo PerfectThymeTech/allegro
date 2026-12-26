@@ -195,6 +195,22 @@ def _test(registry: Registry) -> Binding:
     return test_console_content, TestConsoleState.enter_view
 
 
+def _datasets(registry: Registry) -> Binding:
+    from management_app.pages.datasets import datasets_content
+    from management_app.state.datasets import DatasetsState
+
+    return datasets_content, DatasetsState.load
+
+
+def _datasets_badge(principal: Principal) -> Badge | None:
+    from management_app.state.datasets import dataset_count
+
+    count = dataset_count()
+    if count is None:
+        return None
+    return Badge(str(count), "default", f"{count} dataset{'' if count == 1 else 's'}")
+
+
 def _status(registry: Registry) -> Binding:
     from management_app.pages.status import status_content
     from management_app.state.status import StatusState
@@ -252,6 +268,17 @@ V2 = Registry(
             description="Run text and voice tests against the published configuration.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "datasets",
+            "/datasets",
+            "Datasets",
+            "TEST",
+            "i-dataset",
+            "either",
+            bind=_datasets,
+            description="Read the made-up test cases that versions are compared with.",
+            badge_provider=_datasets_badge,
         ),
         Page(
             "releases",
