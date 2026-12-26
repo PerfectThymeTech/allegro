@@ -280,7 +280,9 @@ Discarding asks for confirmation and uses the version that was read before the
 changes on screen. If the draft or live changed since then, nothing is discarded
 and the card shows the draft as it is now. Save or reload unsaved edits on the
 editing pages first. After you discard the whole draft or its last change, the live
-revision is selected and its card says that the draft was discarded. When the draft
+revision is selected and its card says that the draft was discarded. The revision list
+is read again first; if that fails, the draft's card says so and offers **Retry**, and
+no revision is selected until the list was read. When the draft
 was published or discarded elsewhere, the card says which and offers the live
 revision. **Refresh** reads the draft again; the page doesn't poll. If drafts can't
 be read, including when a draft or history scan exceeds its limit, retry the

@@ -370,6 +370,24 @@ def test_discarding_the_whole_draft_or_its_last_change_selects_live(review, targ
     assert review.state.discarded == "revision-new" and review.state.status == ""
 
 
+def test_after_a_discard_live_is_selected_only_once_the_list_was_read(review):
+    review.open("agents:one")
+    review.answers |= {DETAIL: {"state": "discarded"}, "/draft/v1/drafts": {"drafts": []}}
+    review.discard("all")
+    for _ in range(2):
+        # The revision that the page still lists as live may be an old one.
+        assert review.releases.selected == "" and review.state.discarded == ""
+        assert "discarded" in review.state.ended and review.state.unread
+        asyncio.run(drain(review.state.select_live()))
+    published = [LIVE | {"id": "revision-new", "number": 4}, LIVE | {"live": False}, EARLIER]
+    review.answers["/v2/revisions"] = {"revisions": published, "next": None}
+    asyncio.run(drain(review.state.select_live()))
+    assert review.releases.selected == review.state.discarded == "revision-new"
+    assert review.state.ended == review.state.unread == ""
+    # The draft was discarded once.
+    assert len(review.commands) == 1
+
+
 def test_unsaved_edits_stop_a_discard(review):
     review.open("agents:one")
     for editor in (review.studio, review.settings):

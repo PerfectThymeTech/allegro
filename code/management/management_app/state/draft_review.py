@@ -60,6 +60,8 @@ class DraftReviewState(rx.State):
     status: str = ""
     # The live revision that was selected because the user discarded their whole draft.
     discarded: str = ""
+    # Why live isn't selected yet after a discard. The page offers to read the list again.
+    unread: str = ""
     # The revision that was selected because the user published it, and what that means.
     published: str = ""
     outcome: str = ""
@@ -130,6 +132,7 @@ class DraftReviewState(rx.State):
         self.draft, self._view, self._saved, self._changes = {}, {}, {}, []
         self.changes, self.lines, self.history = [], [], []
         self.selected_change = self.live = self.moved = self.overlap = self.ended = ""
+        self.unread = ""
         self.more, self.history_error = False, ""
 
     async def _read(self) -> None:
@@ -342,17 +345,38 @@ class DraftReviewState(rx.State):
         self.status, self.busy = "" if self.ended else status, False
         # Discarding the last change ends the draft too.
         if done and (target == "all" or self.ended == ENDED["discarded"]):
-            await self._read_revisions()
-            await self._select("", own=False)
-            releases = await self.get_state(ReleasesState)
-            self.discarded = releases.revisions[0]["id"]
-            yield releases.select(self.discarded)
+            async for event in self._select_live():
+                yield event
         yield DraftState.refresh
         if self.own:
             yield ReleaseCardState.check
         if not self.changes:
             # The button that opened the confirmation is gone.
             yield rx.set_focus(STATUS)
+
+    async def _select_live(self) -> AsyncIterator[Any]:
+        """After a discard. Without a fresh list, what it calls live may be an old revision."""
+        if await self._read_revisions():
+            await self._select("", own=False)
+            releases = await self.get_state(ReleasesState)
+            self.discarded = releases.revisions[0]["id"]
+            yield releases.select(self.discarded)
+        else:
+            self._clear()
+            self.detail_error, self.ended = "", ENDED["discarded"]
+            self.unread = "The revision list couldn't be read"
+
+    @rx.event
+    async def select_live(self) -> AsyncIterator[Any]:
+        """Read the revision list again after a discard."""
+        if not self.unread or self.busy:
+            return
+        self.busy = True
+        yield
+        async for event in self._select_live():
+            yield event
+        self.busy = False
+        yield rx.set_focus(STATUS)
 
     @rx.event
     async def ask_load(self, revision_id: str) -> AsyncIterator[Any]:

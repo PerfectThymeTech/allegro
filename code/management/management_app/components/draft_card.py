@@ -294,7 +294,16 @@ def draft_card() -> rx.Component:
                 ),
                 rx.cond(
                     DraftReviewState.ended != "",
-                    button("Show live revision", on_click=cast(Any, DraftReviewState.show_live)),
+                    rx.cond(
+                        DraftReviewState.unread != "",
+                        error_state(
+                            cast(rx.Var[str], DraftReviewState.unread),
+                            on_retry=DraftReviewState.select_live,
+                        ),
+                        button(
+                            "Show live revision", on_click=cast(Any, DraftReviewState.show_live)
+                        ),
+                    ),
                 ),
                 page_content(
                     loading=cast(rx.Var[bool], DraftReviewState.loading),
