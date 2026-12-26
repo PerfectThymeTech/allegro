@@ -4,7 +4,7 @@ issue: 154
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -37,6 +37,25 @@ on the human's behalf.
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 | `review_rounds` | Rounds of automated review triage on the pull request (decisions are in the PR's triage summary comments) |
 
+## Enhanced review decision — proposed
+
+**Constitution X:** not granted until a person approves the design.
+
+- **Rationale:** the change is a reversible pre-production increment that works
+  only in the disposable test host of #129.
+- **Why it is inactive everywhere:** only the synthetic composition mounts draft
+  routes. No setting, environment variable or Terraform value turns them on.
+- **How to undo it:** revert the change and destroy the test host.
+- **Deferred reviews:** identity and security (editors read colleagues' drafts,
+  only the author changes them) and data and privacy (unpublished prompts and
+  sign-in names visible to other editors; replaces 129 FR-003).
+- **Owner and activation issue:** the Console drafts owner, in
+  [#298](https://github.com/PerfectThymeTech/allegro/issues/298), before drafts
+  are first activated or any affected live operation, whichever comes first.
+- **Planned proof before merge (not deferred):** tests that every deployed
+  composition serves none of the new routes and keeps today's Releases page,
+  with settings absent and invalid. Pull request reviews are not deferred.
+
 ## Accepted risks
 
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
@@ -53,3 +72,4 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q9 (clarify): Show more reaches history beyond 20 entries — the issue says the newest 20 show first
 - 2026-12-26 — agent decision Q10 (clarify): refuse to load while an editor page has unsaved edits — discarding already does this
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions (agent decisions Q8-Q10)
+- 2026-12-26 — plan created or updated
