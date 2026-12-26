@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -69,3 +69,6 @@ on the human's behalf.
 - 2026-12-26 — resumed: T005, complete ci.py check and ci.py test, then converge
 - 2026-12-26 — scope reassessed: issue #162 and the design at d1433346 are unchanged, the full diff stays inside the plan; main merged (#353, #367, #393) without conflicts, only the guides were changed on both sides
 - 2026-12-26 — T005: the first complete management run found a defect of this feature that the selected tests of earlier sessions had missed: the names of faded agents used a plain font weight and not the design token. Corrected; the typography guard failed before and passes now. ci.py check passes on the corrected code. The backend half of ci.py test passed with 1962 tests on the merge of main, before this one-line change of the management app; the management half is running
+- 2026-12-26 — T005 done: ci.py check passes on the corrected code and both halves of ci.py test pass. The halves ran side by side as separate runs, not as one command: backend 1962 passed on the merge of main b090188, management 4075 passed on the corrected code, with a browser. An earlier management run without a browser does not count. Both themes were compared with the images of #162 in the session before
+- 2026-12-26 — scope reassessed against the final diff: issue #162 and the design at d1433346 are unchanged, only checkboxes changed in the tasks; browser only, no new dependency, endpoint, setting or server state; the Add menu, the graph and the legacy editor test are untouched
+- 2026-12-26 — implementation complete
