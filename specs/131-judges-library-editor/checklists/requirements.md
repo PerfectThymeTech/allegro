@@ -13,17 +13,17 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
-- [ ] Scope is bounded, with dependencies and assumptions identified
+- [x] Scope is bounded, with dependencies and assumptions identified
 
 ## Feature Readiness
 
-- [ ] Every functional requirement has acceptance criteria or a success criterion
+- [x] Every functional requirement has acceptance criteria or a success criterion
 - [x] User scenarios cover the primary flows
 
 ## Notes
 
-- The unchecked items wait for clarify round 1: the source of the model name, the
-  first instructions of a new judge, the starter texts and the unsure setting.
+- Clarify round 1 settled the open items: the model name, the first instructions,
+  the starter texts, the count and the unsure setting.

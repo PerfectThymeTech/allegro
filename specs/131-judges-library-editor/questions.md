@@ -2,7 +2,7 @@
 feature: 131-judges-library-editor
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P131-C1
 ---
 
@@ -153,4 +153,11 @@ None.
 
 ## Settled
 
-None.
+All seven were [answered in one comment](https://github.com/PerfectThymeTech/allegro/pull/357#issuecomment-8085818593)
+from @marvinbuss's account on 2026-12-26, for presentation `P131-C1` at `4b66fb1`.
+The Copilot app posted it under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+
+- Q1: A. Q2: B. Q3: A. Q5: A. Q6: A. Q7: A.
+- Q4: "badge_provider, as Datasets". No change to the app's startup or the sign-in
+  data; the count is the last number the app read.

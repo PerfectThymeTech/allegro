@@ -1,9 +1,9 @@
 ---
 feature: 131-judges-library-editor
 issue: 131
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,6 @@ on the human's behalf.
 
 - 2026-12-26 — scope: high-risk (intent, interaction, privacy); new feature, compared with issue 131 and specs/119
 - 2026-12-26 — clarify round 1: 7 question(s) posted
+- 2026-12-26 — resumed: ingested clarify answers for P131-C1; scope compared with issue 131, 119 and the full diff, unchanged
+- 2026-12-26 — clarify round 1: 7 answered, 0 deferred (posted by the Copilot app from @marvinbuss's account under his standing instruction in issue 176)
+- 2026-12-26 — agent decision Q8 (LOW): the starter set adds nothing while the model name can't be read — no half set is left behind

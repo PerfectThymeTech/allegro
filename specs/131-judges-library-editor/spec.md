@@ -33,6 +33,35 @@
 
 Acceptance scenarios: new cases for reading, editing, gating, creating and archiving judges, refused saves, roles and the missing setting, listed under the user stories below.
 
+## Clarifications
+
+### Session 2026-12-26
+
+Round 1, presentation `P131-C1`, [answered from @marvinbuss's account](https://github.com/PerfectThymeTech/allegro/pull/357#issuecomment-8085818593).
+The Copilot app posted it under his standing instruction to apply recommended
+options.
+
+- Q: How should the Judges page be arranged? → A: List on the left, editor on the
+  right, as in the images. #139 and #157 add their column later. (Q1)
+- Q: Does this page need its own diagram? → A: No, text is enough. (Q2)
+- Q: Which model name should a new judge get and show? → A: The text model the
+  agents already use, as the Status page shows it. (Q3)
+- Q: May this pull request also change shared files for the count and the model
+  name? → A: No. The count uses the page's existing badge, like Datasets, and
+  shows the last number the app read. (Q4)
+- Q: What instructions should a new judge that asks a model start with? → A: A
+  short general text, saved as version 1. (Q5)
+- Q: Are the starter texts and settings right? → A: Yes, with at most 2
+  handovers. (Q6)
+- Q: Should the switch for unsure verdicts already be here? → A: No, #157 adds it.
+  New judges are stored with the setting on. (Q7)
+- Q: What does the starter set do when the model name can't be read? → A: It adds
+  nothing and says why, so no half set is left behind. (agent decision Q8)
+
+Visual decision: list on the left, editor on the right (Q1). A reader sees the name and gate first, then the instructions or the rule, then the details and the threshold. On a narrow screen the editor is below the list.
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Read how conversations are scored (Priority: P1)
@@ -116,6 +145,8 @@ and archive another.
 
 - The evaluation setting is missing: the page says that judges aren't set up
   here, and the navigation entry has no count.
+- The model name can't be read: rule-based checks can still be created. A judge
+  that asks a model and the starter set are refused, and nothing is added.
 - A link names an archived or unknown judge: the page says so and shows the list.
 - Someone archives the judge that is being edited: saving is refused and the
   typed text stays.
@@ -138,15 +169,17 @@ and archive another.
 - **FR-002 Setting**: Without the evaluation setting of #119, say that judges
   aren't set up here.
 - **FR-003 Navigation**: Show a Judges entry with the number of judges that
-  aren't archived.
+  aren't archived, as the app last read it. It updates when someone opens or
+  changes Judges, and there is no number until then.
 - **FR-004 List**: Show each judge's name, type and "Gate" or "Advisory",
   and how many gate a release. Select the first judge, or the one in the link.
 - **FR-005 Model judge**: Show and edit instructions, scale (pass or fail, or 1 to
   5), what it reads (transcript, trace, case), where it applies (datasets,
   callers or both) and channels (voice, text or both). On the 1 to 5 scale, a
   score of 4 or more passes, and the page says so.
-- **FR-006 Model name**: Show the model that is configured for this environment as
-  text.
+- **FR-006 Model name**: Show the judge's model as text. A new judge gets the text
+  model that the agents use, as the Status page names it, and keeps that name. If
+  it can't be read, refuse to create a judge that asks a model and say why.
 - **FR-007 Rule-based checks**: Show the rule instead. **Correct handover** passes
   with at most a chosen number of handovers, from 0 to 10. **Tool use** passes
   when only assigned tools were called and no call failed.
@@ -161,6 +194,9 @@ and archive another.
   meantime. Say so, keep the typed text and offer to load the current version.
 - **FR-011 Unsaved changes**: Mark them, and ask before anything discards them.
 - **FR-012 New judge**: Ask for a type and a name, and create an advisory judge.
+  One that asks a model starts with "Pass if the agent did what this judge checks.
+  Fail otherwise. Describe here exactly what counts as a pass." Store every new
+  judge so that unsure verdicts go to people, without a switch for it here.
 - **FR-013 Starter set**: Offer it to editors only while there are no judges, and
   add the five advisory judges of story 4.
 - **FR-014 Archive**: Offer it in the judge's menu. The confirmation says that it
@@ -175,7 +211,7 @@ and archive another.
 - **FR-018 Documentation**: Describe the page, its roles and the gate rule in the
   maintained documentation.
 
-### Starter set (proposed, see question Q6)
+### Starter set
 
 All five are advisory and apply to datasets and callers on both channels.
 
@@ -218,8 +254,8 @@ All five are advisory and apply to datasets and callers on both channels.
 - The list is sorted by name, so a judge keeps its place after a save.
 - A link opens the judge for people who are signed in. After a sign-in on the way,
   Judges opens with the first judge.
-- The count is read when the console loads and after a change on this page. It
-  doesn't follow other people's changes live.
+- The count next to Judges can be older than the list: it stands still until
+  someone opens or changes Judges, and it is empty after the app restarts.
 - Names don't have to be unique, as in #119.
 - The evaluation setting stays off in every environment. The privacy review and
   switching it on belong to #273.
