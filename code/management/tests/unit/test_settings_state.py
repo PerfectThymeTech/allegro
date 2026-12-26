@@ -1,6 +1,13 @@
 """Settings page shaping: voice labels and groups, range checks, and what gets published."""
 
-from management_app.state.settings import check, chosen, voice_groups, voice_label
+import asyncio
+
+import httpx
+import pytest
+
+from management_app.page_registry import LEGACY, V2
+from management_app.services.default_prompts import SHIPPED
+from management_app.state.settings import SettingsState, check, chosen, voice_groups, voice_label
 
 VOICES = [
     {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
@@ -50,6 +57,22 @@ def test_out_of_range_values_name_the_allowed_range() -> None:
     assert check(good | {"voice": "cove"}, voices, 1024) == {
         "voice": "Choose a voice from the list."
     }
+
+
+def test_digits_that_are_no_number_are_refused_without_breaking_the_shared_state() -> None:
+    """Both Settings pages compute the slider value from what is typed."""
+    for text in ("\u00b2", "9" * 5000):
+        typed = {"voice": "quartz", "maxOutputTokens": text, "idleTimeoutSeconds": text}
+        assert set(check(typed, {"quartz"}, 1024)) == {"maxOutputTokens", "idleTimeoutSeconds"}
+        assert changes({}, maxOutputTokens=text) == {"maxOutputTokens"}
+    state = SettingsState(_reflex_internal_init=True, read_only=False)
+    state.idle = "60"
+    assert state.idle_seconds == 60
+    state.idle = "00030"
+    assert state.idle_seconds == 30
+    for text in ("", "\u00b2", "1.5", "121", "9" * 5000):
+        state.idle = text
+        assert state.idle_seconds == 0
 
 
 def test_only_values_that_differ_from_the_defaults_are_published() -> None:
@@ -122,3 +145,168 @@ def test_quiet_handover_switch_is_on_by_default_and_stores_only_a_choice() -> No
     assert with_quiet({"voice": "marin"}, False) == {"voice": "marin", "quietHandover": False}
     assert with_quiet({"voice": "marin", "quietHandover": False}, None) == {"voice": "marin"}
     assert with_quiet({}, True) == {"quietHandover": True}
+
+
+def test_voice_cards_show_only_known_details_and_mark_the_default() -> None:
+    from management_app.state.settings import voice_cards
+
+    cards = voice_cards(VOICES, "marin")
+    assert [(card["id"], card["details"], card["default"]) for card in cards] == [
+        ("marin", "", True),
+        ("quartz", "Australian, Feminine", False),
+        ("nuri", "Feminine", False),
+    ]
+
+
+def changes(stored: dict, defaults: dict = DEFAULTS, **edits: object) -> set[str]:
+    """The settings marked as changed after editing what the page loaded from `stored`."""
+    from management_app.state.settings import changed_fields, stored_quiet, text_overrides
+
+    fields = ("voice", "maxOutputTokens", "idleTimeoutSeconds")
+    values = {field: str(stored.get(field, defaults[field])) for field in fields}
+    texts = text_overrides(stored)
+    marks = changed_fields(
+        values | {key: str(edits[key]) for key in fields if key in edits},
+        texts | {key: edits[key] for key in texts if key in edits},
+        edits.get("quietHandover", stored_quiet(stored)),
+        bool(edits.get("announceAgentChanges", stored.get("announceAgentChanges"))),
+        stored,
+        defaults,
+    )
+    assert len(marks) == 10
+    return {field for field, changed in marks.items() if changed}
+
+
+def test_a_setting_is_changed_until_it_is_back_to_its_live_value() -> None:
+    stored = {"voice": "quartz", "textGlobalPrompt": "Live", "quietHandover": False}
+    assert changes(stored) == set()
+    assert changes({"voice": "cove"}) == set()
+    assert changes(stored, voice="marin", idleTimeoutSeconds=60) == {
+        "voice",
+        "idleTimeoutSeconds",
+    }
+    assert changes(stored, voice="quartz", idleTimeoutSeconds=120) == set()
+    assert changes(stored, maxOutputTokens=" 01024", idleTimeoutSeconds="0120") == set()
+    assert changes(stored, textGlobalPrompt=None, voicePlatformRules="") == {
+        "textGlobalPrompt",
+        "voicePlatformRules",
+    }
+    assert changes({}, quietHandover=True, textGlobalPrompt=SHIPPED["textGlobalPrompt"]) == set()
+    assert changes(stored, quietHandover=None, announceAgentChanges=True) == {
+        "quietHandover",
+        "announceAgentChanges",
+    }
+
+
+def test_unknown_defaults_are_never_a_change() -> None:
+    unknown = {"voice": "", "maxOutputTokens": "", "idleTimeoutSeconds": ""}
+    assert changes({}, unknown) == set()
+    assert changes({"idleTimeoutSeconds": 60}, unknown) == set()
+
+
+def test_a_refusal_opens_the_first_section_with_an_error() -> None:
+    from management_app.state.settings import section_with_error
+
+    assert section_with_error({"textGlobalPrompt": "Too long."}) == "text"
+    assert section_with_error({"maxOutputTokens": "No.", "voicePlatformRules": "No."}) == "voice"
+    assert section_with_error({}) == ""
+
+
+def mock_settings_load(monkeypatch, stored):
+    runtime = {
+        "defaults": DEFAULTS,
+        "limits": {"maxOutputTokens": 1024},
+        "supportedVoices": VOICES,
+        "text": {"endpointHost": "fixture.invalid", "deployment": "text"},
+        "voice": {"model": "voice", "region": "test"},
+    }
+    status = {"status": runtime}
+
+    async def get(_state, path):
+        if path == "/v2/configuration":
+            return httpx.Response(200, json={"conversationSettings": stored}, headers={"ETag": "1"})
+        assert path == "/v1/status"
+        return httpx.Response(200, json=status)
+
+    monkeypatch.setattr(SettingsState, "_get", get)
+    monkeypatch.setattr(SettingsState, "_services", lambda _state: None)
+    monkeypatch.setattr("management_app.state.settings.personal_drafts", lambda _services: False)
+    return status
+
+
+async def drain(events) -> None:
+    async for _ in events:
+        pass
+
+
+def test_only_v2_channels_route_entry_resets_the_section_and_keeps_the_draft(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {})
+    state = SettingsState(_reflex_internal_init=True)
+    channels_entry = next(page.bind(V2)[1] for page in V2.pages if page.route == "/channels")
+    legacy_entry = next(page.bind(LEGACY)[1] for page in LEGACY.pages if page.route == "/settings")
+
+    async def scenario() -> None:
+        await drain(channels_entry.fn(state))
+        SettingsState.set_section.fn(state, "text")
+        SettingsState.set_max_tokens.fn(state, "512")
+        await drain(SettingsState.reload.fn(state))
+        assert state.section == "text"
+        await drain(legacy_entry.fn(state))
+        assert state.section == "text"
+        await drain(channels_entry.fn(state))
+        assert state.section == "voice"
+        assert state.max_tokens == "512" and state.dirty
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("stored", "outage"),
+    [
+        ({}, ("unknown", 0, "unknown")),
+        (
+            {"voice": "quartz", "idleTimeoutSeconds": 60, "maxOutputTokens": 512},
+            ("quartz", 60, "512"),
+        ),
+    ],
+)
+def test_read_only_channels_show_only_stored_service_values_without_losing_draft(
+    monkeypatch, stored, outage
+) -> None:
+    status = mock_settings_load(monkeypatch, stored)
+    runtime = status["status"]
+    state = SettingsState(_reflex_internal_init=True)
+
+    async def scenario() -> None:
+        await drain(SettingsState.enter_channels.fn(state))
+        SettingsState.set_text.fn(state, "voiceGlobalPrompt", "Unpublished prompt")
+        if stored:
+            SettingsState.set_voice.fn(state, "nuri")
+            SettingsState.set_idle.fn(state, "75")
+            SettingsState.set_max_tokens.fn(state, "700")
+        status["status"] = None
+        await drain(SettingsState.enter_channels.fn(state))
+        assert state.read_only
+        assert (state.voice_name, state.idle_seconds) == outage[:2]
+        assert state.reply_limit == outage[2]
+        assert not state.changed["voice"]
+        assert not state.changed["idleTimeoutSeconds"]
+        assert not state.changed["maxOutputTokens"]
+        assert not state.changed_sections["text"]
+        assert state.texts["voiceGlobalPrompt"] == "Unpublished prompt"
+        assert state.changed["voiceGlobalPrompt"]
+        assert state.dirty
+
+        status["status"] = runtime
+        await drain(SettingsState.enter_channels.fn(state))
+        assert not state.read_only
+        assert state.voice_name == ("Nuri" if stored else "Marin")
+        assert state.idle_seconds == (75 if stored else 120)
+        assert state.reply_limit == ("700" if stored else "1024")
+        assert state.changed["voice"] == bool(stored)
+        assert state.changed["idleTimeoutSeconds"] == bool(stored)
+        assert state.changed["maxOutputTokens"] == bool(stored)
+        assert state.changed_sections["text"] == bool(stored)
+        assert state.texts["voiceGlobalPrompt"] == "Unpublished prompt"
+
+    asyncio.run(scenario())
