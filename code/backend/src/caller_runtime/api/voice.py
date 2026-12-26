@@ -775,6 +775,13 @@ def create_router(
             if session is not None:
                 session.fence()
 
+        def end_record(reason: EndReason) -> None:
+            if session is not None:
+                # An answered turn counts however the call ends.
+                session.timing.finish()
+            if observer:
+                observer.end(reason)
+
         async def refuse(error: Exception) -> None:
             """Send one `error` message and close with the code assigned to that error."""
             public: PublicError = public_error_for(error)
@@ -1350,8 +1357,7 @@ def create_router(
                     finished.result()
                 if reader not in completed:
                     raise AdmissionError("terminal")
-            if observer:
-                observer.end(cast(EndReason, ended_code))
+            end_record(cast(EndReason, ended_code))
             stopped.set()
             background = (tasks | greeters) - {writer, reader}
             # A second cancel would interrupt the cleanup of work that the stop already cancelled.
@@ -1411,12 +1417,10 @@ def create_router(
                     and error.args[:1] == ("playback_credit_exhausted",)
                     else None,
                 )
-            if observer:
-                observer.end(cast(EndReason, public_error_for(error).code))
+            end_record(cast(EndReason, public_error_for(error).code))
             await refuse(error)
         finally:
-            if observer:
-                observer.end("lost_client")
+            end_record("lost_client")
             terminate_local()
             stopped.set()
             release_pre_auth()

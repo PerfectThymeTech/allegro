@@ -38,6 +38,8 @@ from tests.contract.test_voice_endpoint import (
 from tests.contract.test_voice_endpoint import (
     text_execution_case as text_execution_case,
 )
+from tests.integration.test_turn_timing import clock as clock
+from tests.integration.test_turn_timing import reply
 from tests.integration.test_voice_session_end import (
     GOODBYE,
     caller_says,
@@ -50,6 +52,7 @@ from tests.integration.test_voice_session_end import (
 from tests.integration.test_voice_wait_feedback import commentary, delegate
 from tests.record_doubles import RecordStore
 from tests.unit.test_record_model import START
+from tests.unit.test_record_writer import waits
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
@@ -386,6 +389,27 @@ def test_browser_disconnect_or_handler_cancellation_finalizes_once(endpoint):
     wait_for(lambda: len(endpoint.records._versions.get(key, [])) == 2)
     final = endpoint.records._container.records[key]
     assert (final["endReason"], final["outcome"]) == ("lost_client", "error")
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+@pytest.mark.parametrize("ending", ["stop", "lost_client", "failure"])
+def test_the_last_answered_turn_counts_however_the_call_ends(endpoint, clock, ending):
+    endpoint.controls["clarity"] = True
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        key = browser.ready["sessionId"]
+        settle(endpoint)
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        reply(endpoint, clock, 0, 1000)
+        if ending != "lost_client":
+            browser.command({"type": "stop" if ending == "stop" else "unsupported"})
+            assert browser.until_ended()[-1]["type"] == ("ended" if ending == "stop" else "error")
+    wait_for(lambda: len(endpoint.records._versions.get(key, [])) == 2)
+    final = endpoint.records._container.records[key]
+    assert final["status"] == "ended" and waits(final) == {"audible": (1, 0)}
+    assert (final["endReason"] == "stopped") is (ending == "stop")
+    assert (final["endReason"] == "lost_client") is (ending == "lost_client")
 
 
 @pytest.mark.parametrize(

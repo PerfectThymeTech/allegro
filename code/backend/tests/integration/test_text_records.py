@@ -40,7 +40,7 @@ from tests.contract.test_text_endpoint import (
 )
 from tests.doubles import parse_sse
 from tests.record_doubles import RecordStore
-from tests.unit.test_record_writer import start, worker
+from tests.unit.test_record_writer import start, waits, worker
 
 
 @pytest.fixture
@@ -105,6 +105,30 @@ def test_routed_answer_and_goodbye_have_distinct_outcomes(endpoint):
     endpoint.client.portal.call(endpoint.runtime.records.flush)
     assert len(endpoint.records._versions[goodbye]) == 2
     assert endpoint.runtime.records.counts["late"] == 1
+
+
+@pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)
+def test_reply_time_counts_answered_turns_but_no_greeting_or_failure(endpoint):
+    records = endpoint.records._container.records
+
+    def flushed(response):
+        key = identifier(response)
+        endpoint.client.portal.call(endpoint.runtime.records.flush)
+        return key
+
+    greeted = flushed(open_conversation(endpoint, 1))
+    assert "latency" not in records[greeted]
+    writes = len(endpoint.records._versions[greeted])
+    # The conversation goes on; its greeting never becomes a turn.
+    endpoint.clock.advance(1)
+    assert flushed(endpoint.post(2, conversationId=greeted)) == greeted
+    assert waits(records[greeted]) == {"reply": (1, 0)}
+    assert len(endpoint.records._versions[greeted]) == 2 * writes
+    endpoint.clock.advance(1)
+    endpoint.controls["oversized"] = True
+    assert flushed(endpoint.post(3, conversationId=greeted)) == greeted
+    assert records[greeted]["failedTurns"]
+    assert waits(records[greeted]) == {"reply": (1, 0)}
 
 
 @pytest.mark.parametrize("endpoint", [RecordStore()], indirect=True)

@@ -64,3 +64,4 @@ as a person's answer or approval.
 - 2026-12-26 — T001: 13 histogram tests pass; the module was missing before; the largest error is 9.41 percent and both kinds full take 874 bytes
 - 2026-12-26 — T001 was committed as c70d8d6 with the generic message of the push tool; pushed history stays as it is
 - 2026-12-26 — T002: the changed test files pass; the largest record with both kinds full stays within 32 KiB; an old document keeps its exact form
+- 2026-12-26 — T003 done: completed turns are counted in the turn timing and travel with the existing record writes; the named check passes with 239 tests, ruff and mypy are clean; tests failed first because nothing was counted
