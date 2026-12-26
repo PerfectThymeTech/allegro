@@ -41,7 +41,7 @@ class Container:
                     return
 
     async def read_item(self, *, item, partition_key, initial_headers):
-        assert initial_headers == {"x-ms-consistency-level": "Session"}
+        assert initial_headers == {"x-ms-consistency-level": "Strong"}
         if self.offline:
             raise TimeoutError("private-store-detail")
         if (partition_key, item) not in self.documents:

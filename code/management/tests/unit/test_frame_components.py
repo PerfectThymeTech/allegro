@@ -131,9 +131,9 @@ def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
         ("channels", "/channels", "BUILD", "Channels"),
         ("test", "/test", "TEST", "Test Lab"),
         ("releases", "/releases", "OPERATE", "Releases"),
-        ("status", "/status", "OPERATE", "Status"),
     ]
     assert V2.redirects == {
+        "/status": "/",
         "/communities": "/studio",
         "/configuration": "/studio",
         "/configuration/communities/[community_id]": "/studio",
@@ -188,12 +188,12 @@ def test_one_new_entry_extends_only_its_registry():
 @pytest.mark.parametrize(
     "editor,tester,switch,expected",
     [
-        (True, True, False, ["overview", "studio", "channels", "test", "releases", "status"]),
-        (True, True, True, ["overview", "studio", "channels", "test", "releases", "status"]),
-        (True, False, False, ["overview", "studio", "channels", "releases", "status"]),
-        (True, False, True, ["overview", "studio", "channels", "releases", "status"]),
-        (False, True, False, ["overview", "status"]),
-        (False, True, True, ["overview", "test", "status"]),
+        (True, True, False, ["overview", "studio", "channels", "test", "releases"]),
+        (True, True, True, ["overview", "studio", "channels", "test", "releases"]),
+        (True, False, False, ["overview", "studio", "channels", "releases"]),
+        (True, False, True, ["overview", "studio", "channels", "releases"]),
+        (False, True, False, ["overview"]),
+        (False, True, True, ["overview", "test"]),
         (False, False, False, []),
         (False, False, True, []),
     ],
@@ -436,7 +436,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
         < rendered.index("TEST")
         < rendered.index("OPERATE")
     )
-    assert rendered.count("CallerNavLink") == 6 and rendered.count("current:true") == 1
+    assert rendered.count("CallerNavLink") == 5 and rendered.count("current:true") == 1
     for page in V2.pages:
         assert f'page:"{page.id}"' in rendered and f'route:"{page.route}"' in rendered
         if page.route != "/":
@@ -446,9 +446,7 @@ def test_candidate_groups_and_overview_cards_follow_the_registry():
     assert "accessibleText" in code and "aria-current" in code
 
 
-@pytest.mark.parametrize(
-    "page_id", ["overview", "studio", "channels", "test", "releases", "status"]
-)
+@pytest.mark.parametrize("page_id", ["overview", "studio", "channels", "test", "releases"])
 def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     import reflex as rx
 
