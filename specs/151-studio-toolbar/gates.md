@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 3
+review_rounds: 4
 updated: 2026-12-26
 ---
 
@@ -86,3 +86,6 @@ on the human's behalf.
 - 2026-12-26 — open CI risk: test_editing_with_the_keyboard_only (from #319, not changed here) failed the native checks on 3db51b1, before these fixes. Here it failed 2 of 24 runs beside the full suite, on the focus return after closing the inspector, and passed 8 of 8 alone and 32 of 32 in a later run under CPU load. Cause unknown and not compared with main; test left unchanged. No gate reopened, converge stays valid
 - 2026-12-26 — review round 2: 0 applied, 5 rejected, 0 escalated
 - 2026-12-26 — review round 3: 1 applied, 0 rejected, 0 escalated; maintainer decision E5060022857. FR-008/T004: the overlap regression failed on the starting code; all 65 Studio toolbar unit cases passed on the fix, including older success and timeout. Management mypy and touched-file Ruff checks passed.
+- 2026-12-26 — merge queue fix (https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8093756984): merged main (#361 took Status out of the v2 navigation) without conflicts; the keyboard journey and the unit test of the navigation count now use Releases instead of Status. Tests only; spec, plan and tasks unchanged, so no gate reopens. test_studio.py, test_frame.py and test_studio_toolbar.py: 122 passed; ci.py check exit 0
+- 2026-12-26 — review round 4: 0 applied, 1 rejected, 0 escalated; maintainer decision E5060736703 declined restarting implementation. Existing approval chronology and gate decisions unchanged.
+- 2026-12-26 — merged main on request (https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8096262670): #377, #348 and, because main had moved on, the harness upgrade #375. One conflict, in test_studio.py, where both sides had added a test: both kept. The Agent Studio canvas keeps the measured card sizes of #377, and Test agent still ends at /test. No new behavior; spec, plan and tasks unchanged, so no gate reopens. Agent Studio, frame and Test Lab browser tests with the toolbar, frame and entrypoint tests: 310 passed; test_editing_with_the_keyboard_only: 60 of 60 runs passed beside ci.py check; ci.py check exit 0

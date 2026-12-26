@@ -150,7 +150,7 @@ function useCallerGraphView(nodes, edges, actor, type) {
     }, [edges, shaped]);
     const [localNodes, setLocalNodes, changeNodes] = useNodesState(shaped);
     useEffect(() => {
-        // Without its measured size a node is hidden for one frame and can lose the focus.
+        // React Flow hides a node without its measured size, and a hidden node loses the focus.
         setLocalNodes(current => {
             const sizes = new Map(current.map(node => [node.id, node.measured]));
             return shaped.map(node => ({...node, measured: sizes.get(node.id)}));

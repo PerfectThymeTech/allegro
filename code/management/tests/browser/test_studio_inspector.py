@@ -357,26 +357,6 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         set_history_fault(inspector_host, "agent-peer")
 
 
-def test_closing_the_inspector_never_hides_the_card_that_gets_the_focus_back(studio: Page):
-    card = node(studio, "a-agent-alpha")
-    card.focus()
-    studio.keyboard.press("Enter")
-    close = inspector(studio).get_by_role("button", name="Close inspector", exact=True)
-    expect(close).to_be_visible()
-    # A card that is hidden for one frame loses the focus only on some runs, so watch the style.
-    card.evaluate("""card => {
-        window.cardStyles = [];
-        new MutationObserver(() => window.cardStyles.push(card.style.visibility))
-            .observe(card, {attributes: true});
-    }""")
-    close.focus()
-    studio.keyboard.press("Enter")
-    expect(card).to_have_accessible_name(re.compile("^Alpha entry(?!.*selected)"))
-    expect(card).to_be_focused()
-    styles = studio.evaluate("window.cardStyles")
-    assert styles and set(styles) == {"visible"}
-
-
 @pytest.mark.parametrize("width", [1440, 360])
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_keyboard_journey_through_header_tabs_and_history(

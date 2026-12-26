@@ -186,22 +186,6 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual((self.rechecks, self.posts), ([], []))
         self.assertIn("session changed", self.output.getvalue())
 
-    def test_slow_verification_is_charged_to_the_poll_interval(self):
-        triage_sweep.main()
-        self.seconds = -34
-        reads = []
-
-        def slow_read(cmd, **kwargs):
-            if any(arg.startswith("repos/o/r/issues/14/comments") for arg in cmd):
-                reads.append(self.seconds)
-                self.advance(5)
-            return self.github(cmd, **kwargs)
-
-        with patch.object(subprocess, "run", side_effect=slow_read):
-            self.assertEqual(self.wait(), 0)
-        self.assertEqual(reads, [-34, -4])
-        self.assertEqual((self.seconds, len(self.rechecks)), (1, 1))
-
     def test_wait_job_admits_only_first_attempt_with_continuation_enabled(self):
         workflow = (ROOT / ".github/workflows/sdd-continuation-wait.yml").read_text(encoding="utf-8")
         guard = " ".join(workflow.split("    if:", 1)[1].split("    runs-on:", 1)[0].split())

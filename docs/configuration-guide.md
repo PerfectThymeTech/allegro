@@ -725,19 +725,22 @@ unsaved draft are not routing authority: every new test refreshes the current pu
 starts its global Welcome/Routing flow and displays the runtime's pinned revision and agent.
 Use Text or Speech explicitly. Text shares the configured backend without microphone or Live.
 
-### Test Lab conversation (local fixture only)
+### Test Lab conversation (Console v2)
 
-The shipped console uses **Start published test** and **Stop test**. Stop clears
-the thread. The following controls exist only in the [synthetic Test Lab
-fixture](testing.md#test-lab-verification), not in `int` or a plain v2 shell.
-Use synthetic content only. The server requires both editor and tester roles,
+Today's console uses **Start published test** and **Stop test**. Stop clears
+the thread. The following controls belong to the [Test Lab
+page](management-frontend.md#test-lab-page) of Console v2, which is off in every
+environment, including `int`. Until the reviews in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) are done, open it
+only in the local test host with synthetic content.
+The server requires both editor and tester roles,
 or tester alone when `TESTER_ONLY_TESTS` permits it.
 
 - **Text:** Type in Message and press Enter. Shift+Enter adds a line; Space
   inserts a space. The first nonblank message (up to 4 KiB in UTF-8) starts
   Text and sends once the session is live.
 - **Voice:** Check **Audio devices** and the recording disclosure, if offered,
-  before pressing the mic. The simulated choice starts off each time. Permission
+  before pressing the mic. The recording choice starts off each time. Permission
   denial leaves Text available. Outside interactive controls, Space invokes
   the available mic action. During Voice, **Mute microphone** stops capture;
   **Mute replies** silences playback without hiding transcripts.
@@ -751,7 +754,8 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   or a closed socket does not prove the slot is free.
 
 The bar shows elapsed time since admission and the current agent, using
-**Agent** when no name is authorized. Trace and Session are empty tabs.
+**Agent** for everyone until [#142](https://github.com/PerfectThymeTech/allegro/issues/142)
+adds names. Trace and Session are empty tabs.
 Starting fresh, leaving, hiding the page or losing access clears the local
 view. This does not change owner-only Text history (30 days after the last
 turn) or session-only Voice transcripts. Waveforms use temporary levels, not
@@ -773,8 +777,8 @@ locks during startup and the call. “This session is recorded.” means the bac
 the request at start, not that storage succeeded. Otherwise the line says “This session is
 not recorded.” Permission failure, stopping, disconnecting or changing modes clears the
 choice. Reloads and other tabs never inherit it. If availability cannot be verified, the
-control stays hidden and you can still make an unrecorded call. The Test Lab fixture
-simulates this choice without activating recording.
+control stays hidden and you can still make an unrecorded call. The Test Lab page
+offers the same choice and activates nothing. Browser tests simulate it.
 
 The central voice backend, not the browser, enforces availability for **all** authorized test
 clients. Terraform's `app_environment.recordings` binds `account_name` and `enabled` (default

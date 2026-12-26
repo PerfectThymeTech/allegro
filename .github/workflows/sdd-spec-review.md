@@ -230,7 +230,7 @@ jobs:
           [ -n "${review}" ] || exit 0
           inline="$(gh api "${pull}/reviews/$(jq -r .id <<<"${review}")/comments" --jq length)"
           [ "${inline}" = 0 ] || exit 0
-          # A re-review links the open thread that already covers a finding.
+          # A re-review links the open thread that already covers a finding, by any of its comments.
           open="$(gh api graphql --paginate -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -F pr="${PR}" -f query='
             query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
               repository(owner: $owner, name: $name) { pullRequest(number: $pr) {
@@ -238,6 +238,8 @@ jobs:
                   pageInfo { hasNextPage endCursor }
                   nodes { isResolved comments(first: 1) { nodes { databaseId } } } } } } }' \
             --jq '.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | "r\(.comments.nodes[0].databaseId)"')"
+          comments="$(gh api --paginate "${pull}/comments?per_page=100" --jq '.[] | "r\(.in_reply_to_id // .id) r\(.id)"')"
+          open="$(awk 'NR == FNR { open[$1]; next } $1 in open { print $2 }' <(echo "${open}") - <<<"${comments}")"
           body="$(jq -r --arg open "${open}" '
             ($open | split("\n") | map(select(. != ""))) as $open
             | [.body | split("\n### ")[] | select(startswith("Findings")) | splits("\n(?=[0-9]+\\. )")][1:] as $findings
@@ -333,7 +335,10 @@ its reviews, comments, and labels.
    (`create_pull_request_review_comment`) on the affected line for every
    finding that needs a change, because the SDD review triage processes
    review threads. If an open thread already covers a finding, link that thread
-   in the finding instead. Then call `submit_pull_request_review` with `COMMENT`,
+   in the finding instead. If a maintainer already answered a finding with
+   `triage: reject` in its thread, open or resolved, and the code it concerns
+   hasn't changed since, the decision stands: don't report the finding again or
+   count it in the verdict. Then call `submit_pull_request_review` with `COMMENT`,
    also when a finding is BLOCKING: the verdict line in the body and the label
    below say whether changes are needed. (GitHub refuses `REQUEST_CHANGES`
    from this workflow when the repository limits code reviews.) The inline

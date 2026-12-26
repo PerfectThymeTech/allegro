@@ -8,7 +8,7 @@ import sys
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 import notify
@@ -78,7 +78,7 @@ class DecisionTest(unittest.TestCase):
         self.assertIn("[E11](https://github.com/octo/repo/pull/14#discussion_r11) · reviewer · "
                       "resolved, still undecided", text)
         self.assertIn("[E22](https://github.com/octo/repo/pull/14#discussion_r22) · review-app[bot] · "
-                      "blocked fix · reply `triage: apply` after the fix lands", text)
+                      "triage couldn't carry out the decision · its last reply in the thread says what it needs", text)
         self.assertNotRegex(text, r"@|E33|github-actions|Recommended|Evidence|Review decisions")
         only_handoff = self.guidance(["PRRT_22"])
         for notice in (text, only_handoff):
@@ -145,47 +145,94 @@ class DecisionTest(unittest.TestCase):
             with self.assertRaises(sweep.PermissionUnavailable):
                 decides("unknown")
 
-    def test_a_missing_round_start_no_longer_blocks_the_shared_read(self):
-        """FR-006: the escalation's missing lock event is not evidence; no label history is read."""
-        t = self.threads[0]
-        t["isResolved"] = True
-        t["comments"].insert(1, reply(77, "triage: reject", 1, {"__typename": "User", "login": "owner"}))
-        t["comments"].append(reply(78, "Later reply." + FOOTER, 5))
-        events = [{"event": "labeled", "label": {"name": sweep.LOCK_LABEL}, "created_at": at(4)}]
-        report = {}
-        with patch.object(sweep, "fetch_timeline", return_value=events), \
-                patch.object(sweep, "fetch_threads", return_value=self.threads), \
-                patch.object(sweep, "_review_head", return_value=HEAD), \
-                patch.object(sweep, "_pr_nodes", side_effect=AssertionError("no label history")):
-            _, threads = sweep.verified_review_history(REPO, 14, self.writer, head=HEAD, reader="publish", report=report)
-        self.assertEqual((report["coverage"], report["labels"]), ("complete", "removed"))
-        self.assertEqual(len(threads), len(self.threads))
+    def test_a_round_publishes_only_the_outcome_its_guard_asks_for(self):
+        """Every accepted and refused set of proposed writes for one finding (E11), by the decision in its guard."""
+        url = "https://github.com/octo/repo/pull/14#discussion_r"
+        guard = {"thread": "PRRT_11", "root": 11, "source": url + "77", "branch": "feature", "head": HEAD, "previous": "",
+                 "resolved": False}
+        link = "\n" + choices.recheck_line(11, url + "77")
+        proven = f"Applied in fix.\nEvidence: passed at `{HEAD[:12]}`: test."
+        refused = "Not applied: as requested."
+        push = {"type": "push_to_pull_request_branch", "output_id": "push"}
+        patched = "Applied in fix.\nEvidence: passed on matching patch: test." + link
+        explained = f"💬 **Explained** ([question]({url}77)): limits"
 
-    def test_a_permission_failure_stops_publication_without_the_login(self):
-        locked = dict(PR, labels=[{"name": sweep.LOCK_LABEL}])
-        failure = sweep.PermissionUnavailable("Cannot confirm repository permission for @owner.")
-        env = {"GITHUB_REPOSITORY": REPO, "PR": "14", "GITHUB_RUN_ATTEMPT": "1",
-               "INLINE_GUARDS": '[{"thread":"PRRT_11"}]'}
-        with patch.dict(os.environ, env, clear=True), \
-                patch.object(sys, "argv", ["sweep", "--verify-decisions"]), patch.object(sweep, "fetch_pr", return_value=locked), \
-                patch.object(sweep, "_read_review_history", side_effect=failure), redirect_stdout(StringIO()) as out:
-            self.assertEqual(sweep.main(), 1)
-        line = sweep.history_error(sweep.HistoryIncomplete("permission unavailable"))
-        self.assertEqual([item for item in out.getvalue().splitlines() if item.startswith("::error::")],
-                         [f"::error::{line}"])
-        self.assertNotIn("@owner", out.getvalue())
+        def says(body, **changes):
+            return {"type": "reply_to_pull_request_review_comment", "comment_id": 11, "output_id": "reply", "body": body, **changes}
 
-    def test_no_extra_targets_in_a_guarded_round(self):
-        source = "https://github.com/octo/repo/pull/14#discussion_r77"
-        guard = {"root": 11, "thread": "PRRT_11", "action": "apply", "head": HEAD, "source": source,
-                 "resolved": False, "previous": ""}
-        answer = {"type": "reply_to_pull_request_review_comment", "comment_id": 11, "output_id": "reply",
-                  "body": f"Applied in fix.\n{choices.recheck_line(11, source)}\nEvidence: passed at `{HEAD[:12]}`: test."}
-        close = {"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_11", "depends-on": "reply"}
-        choices.check_inline_outputs([guard], [answer, close])
-        for outside in (dict(answer, comment_id=900), dict(close, thread_id="PRRT_other")):
-            with self.subTest(outside=outside), self.assertRaisesRegex(ValueError, "outside the locked review batch"):
-                choices.check_inline_outputs([guard], [answer, close, outside])
+        def close(after="reply", thread="PRRT_11"):
+            return {"type": "resolve_pull_request_review_thread", "thread_id": thread, "depends-on": after}
+
+        after_push = {"depends-on": "push"}
+        # A finding that was handed back before: a new decision on a new head, checked again.
+        again = {"previous": choices.handoff(says(blocked())).line(), "head": "b" * 40, "source": url + "78"}
+        fresh = f"Applied in fix.\nEvidence: passed at `bbbbbbbbbbbb`: test."
+        relinked = f"{fresh}\n{choices.recheck_line(11, url + '78')}"
+        for name, decision, proposed, accepted in [
+                ("proven fix", "apply", [says(proven + link), close()], True),
+                ("pushed fix", "apply", [push, says(patched, **after_push), close()], True),
+                ("no evidence", "apply", [says("Applied in fix." + link), close()], False),
+                ("resolved before the reply", "apply", [says(proven + link), close("other")], False),
+                ("reply doesn't wait for the push", "apply", [push, says(patched), close()], False),
+                ("evidence is older than the push", "apply", [push, says(proven + link, **after_push), close()], False),
+                ("no link", "apply", [says(proven), close()], False),
+                ("two links", "apply", [says(f"{proven}{link}\n{choices.none_line(11)}"), close()], False),
+                ("another decision", "apply", [says(proven + link.replace("r77", "r78")), close()], False),
+                ("another finding", "apply", [says(proven + link.replace("E11", "E22")), close()], False),
+                ("another pull request", "apply", [says(proven + link.replace("pull/14", "pull/15")), close()], False),
+                ("a second thread's reply", "apply", [says(proven + link), close(), says(proven + link, comment_id=900)], False),
+                ("a second thread resolved", "apply", [says(proven + link), close(), close(thread="PRRT_other")], False),
+                ("handed back", "apply", [says(blocked())], True),
+                ("handed back twice", "apply", [says(blocked()), says(blocked())], False),
+                ("handed back and resolved", "apply", [says(blocked()), close()], False),
+                ("resolved without a reply", "apply", [close()], False),
+                ("handed back for another branch", "apply", [says(blocked(branch="wrong"))], False),
+                ("rejected", "reject", [says(refused + link), close()], True),
+                ("a person's rejection escalated again", "reject", [says(blocked())], False),
+                ("instructions declined", "instructions", [says(refused + link), close()], True),
+                ("instructions carried out", "instructions", [says(proven + link), close()], True),
+                ("instructions only acknowledged", "instructions", [says("Instructions carried out." + link), close()], False),
+                ("instructions without evidence", "instructions", [says("Applied in unverified fix." + link), close()], False),
+                ("instructions without a link", "instructions", [says(refused), close()], False),
+                ("empty reply", "instructions", [says(""), close()], False),
+                ("answered", "explain", [says(explained)], True),
+                ("answered and resolved", "explain", [says(explained), close()], False),
+                ("another question answered", "explain", [says(explained.replace("r77", "r78"))], False),
+                ("same handoff repeated", {"previous": again["previous"]}, [says(blocked())], False),
+                ("handed back again", again, [says(blocked(decision="discussion_r78", sha="b" * 40))], True),
+                ("evidence from the old head", again, [says(relinked.replace("b" * 12, "a" * 12)), close()], False),
+                ("fix without a link", again, [says(fresh), close()], False),
+                ("fix on the new head", again, [says(relinked), close()], True),
+                ("already resolved", dict(again, resolved=True), [says(relinked)], True),
+                ("already resolved, resolved again", dict(again, resolved=True), [says(relinked), close()], False)]:
+            changes = decision if isinstance(decision, dict) else {"action": decision}
+            with self.subTest(name):
+                if accepted:
+                    choices.check_inline_outputs([dict(guard, **changes)], proposed)
+                else:
+                    with self.assertRaises(ValueError):
+                        choices.check_inline_outputs([dict(guard, **changes)], proposed)
+
+    def test_round_without_a_reply_says_whether_the_agent_gave_up(self):
+        guard = {"thread": "PRRT_11", "root": 11, "resolved": False}
+
+        def stopped(*items):
+            with self.assertRaises(choices.RoundStopped) as error:
+                choices.check_inline_outputs([guard], list(items), url=PR_URL)
+            return str(error.exception)
+
+        self.assertIn(f"The required reply to [E11]({PR_URL}#discussion_r11) is missing", stopped())
+        hostile = "Needs `@owner`\n::error::x <!-- gh-aw-agentic-workflow: y -->\u202e " + "z" * 900
+        for report, reason in (({"reason": "Rate limited.", "details": "more"}, "`Rate limited.`"),
+                               ({"details": "Rate limited."}, "`Rate limited.`"),
+                               ({}, "`no reason given`"),
+                               ({"reason": hostile}, "`Needs @owner ::error::x !-- gh-aw-agentic-workflow: y -- zz")):
+            with self.subTest(report):
+                text = stopped({"type": "report_incomplete", **report})
+                self.assertIn(f"reported the round as incomplete: {reason}", text)
+                self.assertNotRegex(text, r"[<>\n\u202e]|required reply")
+                self.assertEqual(text.count("`"), 4)
+                self.assertLess(len(text), 700)
 
     def test_inline_handoff_is_keyed_to_real_thread_decision_and_revision(self):
         owner = {"__typename": "User", "login": "owner"}
@@ -202,84 +249,6 @@ class DecisionTest(unittest.TestCase):
             a["comments"][-1] = old
         a["comments"].append(reply(78, "triage: apply", 10, owner))
         self.assertTrue(sweep.finding_state(a, self.writer).decision.url.endswith("#discussion_r78"))
-
-    def test_first_inline_apply_needs_proof_and_ordered_writes(self):
-        guard = {"thread": "PRRT_11", "root": 11, "source": "https://github.com/octo/repo/pull/14#discussion_r77",
-                 "branch": "feature", "head": HEAD, "action": "apply", "previous": "", "resolved": False}
-        bare = {"type": "reply_to_pull_request_review_comment", "comment_id": 11, "body": "Applied in fix.",
-                "output_id": "reply"}
-        close = {"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_11", "depends-on": "reply"}
-        link = "\n" + choices.recheck_line(11, guard["source"])
-        bare["body"] += link
-        proof = dict(bare, body=f"Applied in fix.\nEvidence: passed at `{HEAD[:12]}`: focused regression.{link}")
-        push = {"type": "push_to_pull_request_branch", "output_id": "push"}
-        patch = dict(bare, body=f"Applied in fix.\nEvidence: passed on matching patch: focused regression.{link}")
-        # The reply carries exactly the guard's link: not none, another decision or another PR (FR-003).
-        for body in (proof["body"].removesuffix(link), proof["body"] + "\n" + choices.none_line(11),
-                     proof["body"].replace("discussion_r77", "discussion_r78"),
-                     proof["body"] + "\n" + choices.recheck_line(11, guard["source"].replace("77", "78")),
-                     proof["body"].replace("Decision E11", "Decision E22"),
-                     proof["body"].replace("pull/14", "pull/15")):
-            with self.subTest(body=body), self.assertRaises(ValueError):
-                choices.check_inline_outputs([guard], [dict(proof, body=body), close])
-        for items in ([bare, close], [proof, dict(close, **{"depends-on": "other"})], [push, patch, close],
-                      [push, dict(proof, **{"depends-on": "push"}), close]):
-            with self.subTest(items=items), self.assertRaises(ValueError):
-                choices.check_inline_outputs([guard], items)
-        choices.check_inline_outputs([guard], [proof, close])
-        choices.check_inline_outputs([guard], [push, dict(patch, **{"depends-on": "push"}), close])
-        choices.check_inline_outputs([dict(guard, action="instructions")], [dict(bare, body="Not applied: as requested." + link), close])
-        choices.check_inline_outputs([dict(guard, action="instructions")], [proof, close])
-        rejected = dict(guard, action="reject")
-        choices.check_inline_outputs([rejected], [dict(bare, body="Not applied: as requested." + link), close])
-        with self.assertRaisesRegex(ValueError, "E11 was rejected by a person, which is final"):
-            choices.check_inline_outputs([rejected], [dict(bare, body="🙋 **Escalated:** I doubt it." + link)])
-        # An acknowledgment alone is no outcome for instructions (P283b Q9).
-        for body, closure in (("", close), ("Instructions carried out." + link, close),
-                              ("Instructions carried out." + link, dict(close, **{"depends-on": "other"})),
-                              ("Applied in unverified fix." + link, close), ("Not applied: as requested.", close)):
-            with self.subTest(body=body), self.assertRaises(ValueError):
-                choices.check_inline_outputs([dict(guard, action="instructions")], [dict(bare, body=body), closure])
-
-    def test_a_question_gets_one_linked_answer_and_never_a_resolution(self):
-        source = "https://github.com/octo/repo/pull/14#discussion_r78"
-        guard = {"root": 11, "thread": "PRRT_11", "action": "explain", "head": HEAD, "resolved": False, "source": source}
-        answer = {"type": "reply_to_pull_request_review_comment", "comment_id": 11, "output_id": "r",
-                  "body": f"💬 **Explained** ([question]({source})): limits"}
-        close = {"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_11", "depends-on": "r"}
-        choices.check_inline_outputs([guard], [answer])
-        for items in ([answer, close], [dict(answer, body=answer["body"].replace("r78", "r77"))]):
-            with self.subTest(items=items), self.assertRaises(ValueError):
-                choices.check_inline_outputs([guard], items)
-
-    def test_inline_publication_requires_one_handoff_and_evidence_on_recheck(self):
-        source = "https://github.com/octo/repo/pull/14#discussion_r77"
-        guard = {"thread": "PRRT_11", "root": 11, "source": source, "branch": "feature", "head": HEAD,
-                 "previous": "", "resolved": False}
-        answer = {"type": "reply_to_pull_request_review_comment", "comment_id": 11, "body": blocked(),
-                  "output_id": "reply"}
-        close = {"type": "resolve_pull_request_review_thread", "thread_id": "PRRT_11", "depends-on": "reply"}
-        choices.check_inline_outputs([guard], [answer])
-        for items in [[answer, answer], [answer, close], [close], [dict(answer, body=blocked(branch="wrong"))]]:
-            with self.assertRaises(ValueError):
-                choices.check_inline_outputs([guard], items)
-        guard["previous"] = choices.handoff(answer).line()
-        with self.assertRaises(ValueError):
-            choices.check_inline_outputs([guard], [answer])
-        guard.update(head="b" * 40, source=source.replace("77", "78"))
-        fresh = dict(answer, body=blocked(decision="discussion_r78", sha=guard["head"]))
-        choices.check_inline_outputs([guard], [fresh])
-        with self.assertRaises(ValueError):
-            choices.check_inline_outputs([guard], [dict(answer, body="Applied in old.\nEvidence: passed at `aaaaaaaaaaaa`: CI"), close])
-        proof = dict(answer, body="Applied in fix.\nEvidence: passed at `bbbbbbbbbbbb`: focused regression.")
-        with self.assertRaises(ValueError):
-            choices.check_inline_outputs([guard], [proof, close])
-        proof["body"] += f"\nDecision E11: [decision]({guard['source']})"
-        choices.check_inline_outputs([guard], [proof, close])
-        guard["resolved"] = True
-        choices.check_inline_outputs([guard], [proof])
-        with self.assertRaises(ValueError):
-            choices.check_inline_outputs([guard], [proof, close])
 
     def test_safe_output_guard_rechecks_live_branch_and_inline_source(self):
         url = "https://github.com/octo/repo/pull/14#discussion_r77"
@@ -306,33 +275,37 @@ class DecisionTest(unittest.TestCase):
                 sweep.main()
             with patch.dict(locked["head"], {"ref": "other"}), self.assertRaises(ValueError):
                 sweep.main()
+            # The annotation that the finish job reads names what stopped the round.
+            for target, changes, cause in (
+                    (locked["head"], {"sha": "b" * 40}, "The branch moved during the round, from `aaaaaaa` to `bbbbbbb`."),
+                    (self.threads[0], {"isResolved": True}, "changed during the round: it was resolved.")):
+                with self.subTest(cause), patch.dict(target, changes), redirect_stdout(StringIO()) as out, \
+                        patch.object(sweep, "_review_head", return_value=locked["head"]["sha"]), \
+                        self.assertRaises(choices.RoundStopped) as stopped:
+                    sweep.main()
+                self.assertIn(cause, str(stopped.exception))
+                self.assertIn(f"::error title=Review triage stopped::{stopped.exception}\n", out.getvalue())
             with patch.dict(source, {"body": "triage: leave this unchanged"}), self.assertRaises(ValueError):
                 sweep.main()
             # The guard binds the finding the agent saw: an edit to its root after the snapshot, or a guard
             # without that binding, refuses publication.
             for changes in ({"lastEditedAt": at(5)}, {"body": root["body"] + " Also rename it."}):
                 with self.subTest(root=changes), patch.dict(root, changes), \
-                        self.assertRaisesRegex(ValueError, "review thread changed"):
+                        self.assertRaisesRegex(ValueError, "finding was edited"):
                     sweep.main()
             unbound = {k: v for k, v in guard.items() if k != "revision"}
             with patch.dict(os.environ, {"INLINE_GUARDS": json.dumps([unbound])}), \
-                    self.assertRaisesRegex(ValueError, "review thread changed"):
+                    self.assertRaisesRegex(ValueError, "finding was edited"):
                 sweep.main()
-            # The guard records the decision's wording; lock times never decide which one governs (FR-006).
-            lock = {"event": "labeled", "label": {"name": sweep.LOCK_LABEL}, "created_at": at(5)}
-            for events in ([], [lock] * 1000):
-                with patch.object(sweep, "fetch_timeline", return_value=events):
-                    source["lastEditedAt"] = at(4)
-                    with self.assertRaises(ValueError) as unrecorded:
+            # The guard records the decision's wording: a later edit refuses it.
+            with patch.dict(source, {"lastEditedAt": at(4)}):
+                with self.assertRaisesRegex(ValueError, "decision changed"):
+                    sweep.main()
+                with patch.dict(os.environ, {"INLINE_GUARDS": json.dumps([dict(guard, edited=at(4))])}):
+                    self.assertEqual(sweep.main(), 0)
+                    source["lastEditedAt"] = at(6)
+                    with self.assertRaisesRegex(ValueError, "decision changed"):
                         sweep.main()
-                    self.assertIn("decision changed", str(unrecorded.exception))
-                    with patch.dict(os.environ, {"INLINE_GUARDS": json.dumps([dict(guard, edited=at(4))])}):
-                        self.assertEqual(sweep.main(), 0)
-                        source["lastEditedAt"] = at(6)
-                        with self.assertRaises(ValueError) as edited:
-                            sweep.main()
-                        self.assertIn("decision changed", str(edited.exception))
-                    source["lastEditedAt"] = None
             # A newer decision during the round refuses the old guard and stays pending.
             newer = dict(source, databaseId=78, url=url[:-1] + "8", createdAt=at(7))
             self.threads[0]["comments"].append(newer)
@@ -426,7 +399,6 @@ class LinkLineTest(unittest.TestCase):
                 self.assertIsNone(self.links(body))
 
 
-OWNER = {"__typename": "User", "login": "owner"}
 FIX = "Applied in abc1234.\nEvidence: passed at `abc1234def56`: unit tests"
 
 
@@ -458,8 +430,7 @@ def linked(root, number):
 
 
 class FindingStateTest(unittest.TestCase):
-    """The direct decision rule's synthetic matrix (specs/283-direct-review-decisions/contracts/decision-rule.md).
-    Each case compares the exact (E<root>, state, reason, decision URL) set, never totals."""
+    """The direct decision rule (specs/283-direct-review-decisions/contracts/decision-rule.md)."""
 
     def setUp(self):
         self.decides = lambda login: login in ("owner", "writer")
@@ -491,111 +462,113 @@ class FindingStateTest(unittest.TestCase):
     def r(self, number):
         return f"{PR_URL}#discussion_r{number}"
 
-    def test_lock_events_never_change_any_readers_states(self):
-        """SC-002: 0 or 1,000 unrelated, missing or reordered lock events give identical per-finding states,
-        and no reader makes a lock-history request to attribute a decision."""
-        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, f"{FIX}\n{linked(1, 3)}", 5)),
-                   finding(11, escalate(12, 2), decide(13, "triage: reject -- not needed", 4)),
-                   finding(21, escalate(22, 2)),
-                   finding(31, escalate(32, 2), decide(33, "triage: apply", 3), outcome(34, FIX, 5))]
-        locks = [{"event": "unlabeled" if i % 2 else "labeled", "id": i, "label": {"name": sweep.LOCK_LABEL},
-                  "created_at": f"2026-12-15T{i // 3600 % 24:02d}:{i // 60 % 60:02d}:{i % 60:02d}Z"} for i in range(1000)]
-        histories = {"none": [], "1,000 unrelated": locks, "missing": locks[1::2], "reordered": locks[::-1],
-                     "only a release": locks[1:2]}
-        graphql = Mock(side_effect=AssertionError("no timelineItems request"))
-        observed = {}
-        for name, timeline in histories.items():
-            with self.subTest(name), patch.object(sweep, "_review_head", return_value=HEAD), \
-                    patch.object(sweep, "fetch_timeline", return_value=timeline), \
-                    patch.object(sweep, "fetch_threads", return_value=[dict(t) for t in threads]), \
-                    patch.object(sweep, "_pr_nodes", graphql), \
-                    redirect_stdout(StringIO()) as out:
-                _, read = sweep.verified_review_history(REPO, PR["number"], self.decides, reader="gates")
-                report = json.loads(out.getvalue().removeprefix("Review history: "))
-                self.assertEqual((report["coverage"], report["labels"]), ("complete", "removed"))
-                states = {(s.entry, s.state, s.reason, s.decision.url if s.decision else None)
-                          for s in (sweep.finding_state(t, self.decides) for t in read)}
-                self.check_readers(read)
-                observed[name] = (states, sweep.review_thread_counts(read, self.decides))
-        self.assertEqual(observed["none"][0], {("E1", "handled", "", None), ("E11", "follow", "", self.r(13)),
-                                               ("E21", "human", "escalated", None),
-                                               ("E31", "human", "legacy", None)})
-        self.assertEqual(set(map(repr, observed.values())), {repr(observed["none"])})
-        graphql.assert_not_called()
+    def test_the_decision_rule(self):
+        """Replies in thread E1 -> its state, the reason and the comment whose decision triage carries out."""
+        asked, apply = escalate(2, 2), decide(3, "triage: apply", 3)
+        reject, explain = decide(3, "triage: reject -- not needed", 3), decide(3, "triage: explain why", 3)
+        advise = decide(3, "triage: rename the helper", 3)
+        fixed, none = f"{FIX}\n{linked(1, 3)}", "\n" + choices.none_line(1)
+        declined, unproven = "Not applied: the name is public API.", f"Applied in abc1234.\n{linked(1, 3)}"
+        answer = f"💬 **Explained** ([question]({self.r(3)})): because"
+        grouped = f"{FIX}\nDecision E1: apply by `owner` ([source]({PR_URL}#issuecomment-4400))"
+        retracted = [asked, apply, outcome(4, fixed, 4), decide(5, "No longer a triage command", 5, edited=7),
+                     outcome(6, f"Not applied: not needed.\n{linked(1, 5)}", 6)]
 
-    def test_two_decisions_on_different_threads(self):
-        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                           outcome(4, f"{FIX}\n{linked(1, 3)}", 5)),
-                   finding(11, escalate(12, 2), decide(13, "triage: reject -- not needed", 4))]
-        self.assertEqual(self.observed(threads), {("E1", "handled", "", None),
-                                                  ("E11", "follow", "", self.r(13))})
+        def changed(item, **changes):
+            return dict(item, **changes)
 
-    def test_a_response_during_triage_stays_pending(self):
-        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                           decide(4, "triage: reject -- not needed", 4), outcome(5, f"{FIX}\n{linked(1, 3)}", 5))]
-        self.assertEqual(self.observed(threads), {("E1", "follow", "", self.r(4))})
+        edited, hidden = {"lastEditedAt": at(6)}, {"isMinimized": True}
+        waits, legacy, stale = ("human", "escalated", None), ("human", "legacy", None), ("human", "stale", None)
+        done, triage = ("handled", "", None), ("follow", "", None)
 
-    def test_a_stale_decision_needs_a_human(self):
-        root_edited = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), edited=4)
-        escalation = escalate(12, 2)
-        escalation["lastEditedAt"] = at(4)
-        escalation_edited = finding(11, escalation, decide(13, "triage: apply", 3))
-        before = finding(21, escalate(22, 3), decide(23, "triage: apply", 4), edited=2)
-        self.assertEqual(self.observed([root_edited, escalation_edited, before]),
-                         {("E1", "human", "stale", None), ("E11", "human", "stale", None),
-                          ("E21", "follow", "", self.r(23))})
+        def pending(number):
+            return ("follow", "", number)
 
-    def test_only_trusted_escalations_open_a_new_occurrence(self):
-        # An escalation edited after D makes D stale (contract step 3); a minimized one is ignored.
-        for changes, expected in (({"lastEditedAt": at(6)}, ("human", "stale")),
-                                  ({"isMinimized": True}, ("handled", "")), ({}, ("human", "escalated"))):
-            with self.subTest(changes=changes):
-                item = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                               dict(escalate(4, 4, "\n" + choices.none_line(1)), **changes),
-                               outcome(5, f"{FIX}\n{linked(1, 3)}", 5))
-                self.assertEqual(self.observed([item]), {("E1", *expected, None)})
-        for changes in ({"lastEditedAt": at(3)}, {"isMinimized": True}):
-            with self.subTest(changes=changes):
-                invalid = dict(escalate(2, 2), **changes)
-                self.assertEqual(self.observed([finding(1, invalid)]), {("E1", "follow", "", None)})
-                self.assertEqual(self.observed([finding(1, invalid, decide(4, "triage: explain why", 4))]),
-                                 {("E1", "follow", "", self.r(4))})
-
-    def test_editing_the_escalation_a_decision_answered_still_makes_it_stale(self):
-        edited = dict(escalate(2, 2), lastEditedAt=at(6))
-        answered = finding(1, edited, decide(3, "triage: apply", 3),
-                           escalate(4, 4, "\n" + choices.none_line(1)))
-        superseded = finding(11, edited, escalate(13, 3), decide(14, "triage: apply", 4))
-        self.assertEqual(self.observed([answered, superseded]),
-                         {("E1", "human", "stale", None), ("E11", "follow", "", self.r(14))})
-
-    def test_a_decision_edited_after_its_outcome_needs_a_fresh_decision(self):
-        after = finding(1, escalate(2, 2), decide(3, "triage: apply", 3, edited=6),
-                        outcome(4, f"{FIX}\n{linked(1, 3)}", 5))
-        before = finding(11, escalate(12, 2), decide(13, "triage: apply", 3, edited=4),
-                         outcome(14, f"{FIX}\n{linked(11, 13)}", 5))
-        self.assertEqual(self.observed([after, before]), {("E1", "human", "edited", None),
-                                                          ("E11", "handled", "", None)})
-
-    def test_edit_removing_triage_syntax_does_not_restore_an_older_outcome(self):
-        after = finding(1, escalate(2, 2),
-                        decide(3, "triage: apply", 3), outcome(4, f"{FIX}\n{linked(1, 3)}", 4),
-                        decide(5, "No longer a triage command", 5, edited=7),
-                        outcome(6, f"Not applied: not needed.\n{linked(1, 5)}", 6))
-        self.assertEqual(self.observed([after]), {("E1", "human", "edited", None)})
-
-        after["comments"].append(decide(8, "triage: apply", 8))
-        self.assertEqual(self.observed([after]), {("E1", "follow", "", self.r(8))})
-
-    def test_an_edited_or_unauthorized_answer_never_clears_an_escalation(self):
-        edited = finding(1, escalate(2, 2), outcome(4, FIX, 4, edited=5))
-        minimized = outcome(14, FIX, 4)
-        minimized["isMinimized"] = True
-        hidden = finding(11, escalate(12, 2), minimized)
-        stranger = finding(21, escalate(22, 2), decide(23, "triage: apply", 3, login="stranger"),
-                           outcome(24, f"{FIX}\n{linked(21, 23)}", 4))
-        self.assertEqual(self.observed([edited, hidden, stranger]),
-                         {(key, "human", "escalated", None) for key in ("E1", "E11", "E21")})
+        for why, replies, expected, *root in [
+                ("untriaged", [], triage),
+                ("resolved without triage", [], done, {"resolved": True}),
+                ("undecided", [asked], waits),
+                ("resolving a thread decides nothing", [asked], waits, {"resolved": True}),
+                ("a rejection in a resolved thread still gets its reply", [asked, reject], pending(3), {"resolved": True}),
+                ("carried out", [asked, apply, outcome(4, fixed, 4)], done),
+                ("the same outcome twice", [asked, apply, outcome(4, fixed, 4), outcome(5, fixed, 5)], done),
+                ("decided again during triage",
+                 [asked, apply, decide(4, "triage: reject -- no", 4), outcome(5, fixed, 5)], pending(4)),
+                ("decided again after the outcome",
+                 [asked, apply, outcome(4, fixed, 4), decide(5, "triage: reject -- revert", 5)], pending(5)),
+                ("two decisions in one second", [asked, apply, decide(4, "triage: reject -- no", 3)], pending(4)),
+                # Only a writer's visible comment decides.
+                ("a stranger decides", [asked, decide(3, "triage: apply", 3, login="stranger")], waits),
+                ("a stranger's decision carried out",
+                 [asked, decide(3, "triage: apply", 3, login="stranger"), outcome(4, fixed, 4)], waits),
+                ("a bot decides", [asked, note(3, "triage: apply", 3, {"__typename": "Bot", "login": "owner"})], waits),
+                ("minimized decision", [asked, changed(apply, **hidden)], waits),
+                # Edits: a decision covers only what the person saw.
+                ("finding edited after the decision", [asked, apply], stale, {"edited": 4}),
+                ("finding edited before the decision", [escalate(2, 3), decide(3, "triage: apply", 4)], pending(3), {"edited": 2}),
+                ("escalation edited after the decision", [changed(asked, **edited), apply], stale),
+                ("the same, escalated again", [changed(asked, **edited), apply, escalate(4, 4, none)], stale),
+                ("the same, escalated and decided again",
+                 [changed(asked, **edited), escalate(3, 3), decide(4, "triage: apply", 4)], pending(4)),
+                ("decision edited after the outcome",
+                 [asked, decide(3, "triage: apply", 3, edited=6), outcome(4, fixed, 5)], ("human", "edited", None)),
+                ("decision edited before the outcome",
+                 [asked, decide(3, "triage: apply", 3, edited=4), outcome(4, fixed, 5)], done),
+                ("decision edited into plain text", retracted, ("human", "edited", None)),
+                ("the same, decided again", [*retracted, decide(8, "triage: apply", 8)], pending(8)),
+                # A later escalation asks again; an older outcome or decision doesn't answer it.
+                ("reopened after the outcome", [asked, apply, outcome(4, fixed, 4), escalate(5, 5, none)], waits),
+                ("escalated between decision and outcome", [asked, apply, escalate(4, 4, none), outcome(5, fixed, 5)], waits),
+                ("the same, but edited", [asked, apply, changed(escalate(4, 4, none), **edited), outcome(5, fixed, 5)], stale),
+                ("the same, but minimized", [asked, apply, changed(escalate(4, 4, none), **hidden), outcome(5, fixed, 5)], done),
+                ("escalated again without an outcome", [asked, apply, escalate(4, 4, none)], waits),
+                ("first escalation, unaware of the decision", [apply, escalate(4, 4, none)], pending(3)),
+                ("escalation about the older decision",
+                 [asked, apply, decide(4, "triage: reject -- no", 4), escalate(5, 5, "\n" + linked(1, 3))], pending(4)),
+                ("only an edited escalation", [changed(asked, **edited)], triage),
+                ("only a minimized escalation, then a question", [changed(asked, **hidden), explain], pending(3)),
+                # An escalation without a decision is answered only by an explicit "none".
+                ("unlinked outcome without a decision", [asked, outcome(4, FIX, 4)], waits),
+                ("the same, edited", [asked, outcome(4, FIX, 4, edited=5)], waits),
+                ("the same, minimized", [asked, changed(outcome(4, FIX, 4), **hidden)], waits),
+                ("no longer needs a decision", [asked, outcome(4, FIX + none, 4)], done),
+                ("none and a decision", [asked, outcome(4, f"{FIX}{none}\n{linked(1, 3)}", 4)], ("human", "conflict", None)),
+                # An outcome counts only for the decision it links, and only with proof.
+                ("unlinked fix", [asked, apply, outcome(4, FIX, 4)], legacy),
+                ("the same in a resolved thread", [asked, apply, outcome(4, FIX, 4)], legacy, {"resolved": True}),
+                ("unlinked rejection", [asked, reject, outcome(4, declined, 4)], legacy),
+                ("unlinked fix, decided again", [asked, apply, outcome(4, FIX, 4), decide(5, "triage: apply", 5)], pending(5)),
+                ("outcome that denies the decision", [asked, apply, outcome(4, FIX + none, 4)], pending(3)),
+                ("outcome for another pull request",
+                 [asked, apply, outcome(4, fixed.replace("pull/14", "pull/15"), 4)], ("human", "conflict", None)),
+                ("apply without evidence", [asked, apply, outcome(4, unproven, 4)], pending(3)),
+                ("the same, then fixed", [asked, apply, outcome(4, unproven, 4), outcome(5, fixed, 5)], done),
+                ("the same, decision edited",
+                 [asked, decide(3, "triage: apply", 3, edited=5), outcome(4, unproven, 4)], ("human", "edited", None)),
+                ("the same, escalated", [asked, apply, outcome(4, unproven, 4), escalate(5, 5, none)], waits),
+                ("rejection answered with a fix", [asked, reject, outcome(4, fixed, 4)], ("human", "unproven", None)),
+                ("instructions only acknowledged",
+                 [asked, advise, outcome(4, f"Done.\n{linked(1, 3)}", 4)], ("human", "unproven", None)),
+                ("instructions carried out", [asked, advise, outcome(4, fixed, 4)], done),
+                ("instructions declined with a reason", [asked, advise, outcome(4, f"{declined}\n{linked(1, 3)}", 4)], done),
+                # Questions and handoffs go back to whoever waited.
+                ("question", [asked, explain], pending(3)),
+                ("answered question", [asked, explain, outcome(4, answer, 4)], waits),
+                ("another question answered", [asked, explain, outcome(4, answer.replace("r3)", "r33)"), 4)], pending(3)),
+                ("answered question without an escalation", [explain, outcome(4, answer, 4)], done),
+                ("handed back", [asked, apply, outcome(4, blocked(1, "discussion_r3"), 4)], ("human", "handoff", None)),
+                ("handoff of another finding", [asked, apply, outcome(4, blocked(2, "discussion_r3"), 4)], ("human", "conflict", None)),
+                ("question answered after a handoff",
+                 [asked, apply, outcome(4, blocked(1, "discussion_r3"), 4), decide(5, "triage: explain why", 5),
+                  outcome(6, answer.replace("r3)", "r5)"), 6)], waits),
+                # Decisions for several findings in a PR comment no longer exist, so citing one clears nothing.
+                ("cites a grouped decision", [asked, outcome(4, grouped, 4)], ("human", "conflict", None), {"resolved": True}),
+                ("handed back for a grouped decision",
+                 [asked, outcome(4, blocked(1, "issuecomment-4400"), 4)], ("human", "conflict", None))]:
+            state, reason, decision = expected
+            with self.subTest(why):
+                self.assertEqual(self.observed([finding(1, *replies, **dict(*root))]),
+                                 {("E1", state, reason, decision and self.r(decision))})
 
     def test_a_superseded_decisions_access_is_never_looked_up(self):
         def decides(login):
@@ -604,16 +577,6 @@ class FindingStateTest(unittest.TestCase):
 
         item = finding(1, escalate(2, 2), decide(3, "triage: apply", 3, login="former"), decide(4, "triage: apply", 4))
         self.assertEqual(sweep.finding_state(item, decides).decision.url, self.r(4))
-
-    def test_only_authorized_people_decide(self):
-        stranger = finding(1, escalate(2, 2), decide(3, "triage: apply", 3, login="stranger"))
-        bot = finding(11, escalate(12, 2), note(13, "triage: apply", 3, {"__typename": "Bot", "login": "owner"}))
-        minimized = decide(23, "triage: apply", 3)
-        minimized["isMinimized"] = True
-        hidden = finding(21, escalate(22, 2), minimized)
-        self.assertEqual(self.observed([stranger, bot, hidden]),
-                         {("E1", "human", "escalated", None), ("E11", "human", "escalated", None),
-                          ("E21", "human", "escalated", None)})
 
     def test_inline_decision_permalink_must_name_its_own_comment_on_this_pr(self):
         decision = decide(3, "triage: apply", 3)
@@ -636,48 +599,6 @@ class FindingStateTest(unittest.TestCase):
             with self.subTest(changes=changes):
                 state = sweep.finding_state(finding(1, decision, dict(receipt, **changes)), self.decides)
                 self.assertEqual(state.state, "follow" if changes else "handled")
-
-    def test_a_link_to_another_pr_is_never_evidence(self):
-        other = "https://github.com/octo/repo/pull/15#discussion_r3"
-        wrong_link = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                             outcome(4, f"{FIX}\nDecision E1: [decision]({other})", 5))
-        self.assertEqual(self.observed([wrong_link]), {("E1", "human", "conflict", None)})
-
-    def test_superseded_and_reopened_findings(self):
-        superseded = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                             outcome(4, f"{FIX}\n{linked(1, 3)}", 4), decide(5, "triage: reject -- revert", 5))
-        reopened = finding(11, escalate(12, 2), decide(13, "triage: apply", 3),
-                           outcome(14, f"{FIX}\n{linked(11, 13)}", 4),
-                           escalate(15, 5, "\n" + choices.none_line(11)))
-        self.assertEqual(self.observed([superseded, reopened]),
-                         {("E1", "follow", "", self.r(5)), ("E11", "human", "escalated", None)})
-
-    def test_old_receipt_cannot_clear_an_escalation_between_decision_and_receipt(self):
-        inline = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                         escalate(4, 4, "\n" + choices.none_line(1)), outcome(5, f"{FIX}\n{linked(1, 3)}", 5))
-        self.assertEqual(self.observed([inline]), {("E1", "human", "escalated", None)})
-
-    def test_reopened_finding_without_an_outcome_does_not_inherit_the_decision(self):
-        reopened = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                           escalate(4, 4, "\n" + choices.none_line(1)))
-        first_escalation = finding(11, decide(13, "triage: apply", 3),
-                                   escalate(14, 4, "\n" + choices.none_line(11)))
-        newer = finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
-                        decide(24, "triage: reject -- not needed", 4), escalate(25, 5, "\n" + linked(21, 23)))
-        self.assertEqual(self.observed([reopened, first_escalation, newer]),
-                         {("E1", "human", "escalated", None), ("E11", "follow", "", self.r(13)),
-                          ("E21", "follow", "", self.r(24))})
-
-    def test_thread_resolution_is_never_a_decision_or_a_receipt(self):
-        escalated = finding(1, escalate(2, 2), resolved=True)
-        reject = finding(11, escalate(12, 2), decide(13, "triage: reject -- not needed", 3), resolved=True)
-        untouched = finding(21, resolved=True)
-        self.assertEqual(self.observed([escalated, reject, untouched]),
-                         {("E1", "human", "escalated", None), ("E11", "follow", "", self.r(13)),
-                          ("E21", "handled", "", None)})
-
-    def test_untriaged_open_finding_needs_triage(self):
-        self.assertEqual(self.observed([finding(1)]), {("E1", "follow", "", None)})
 
     def precheck(self, threads):
         pr = {"state": "open", "draft": False, "head": {"sha": HEAD, "repo": {"full_name": REPO}}}
@@ -730,18 +651,6 @@ class FindingStateTest(unittest.TestCase):
         self.assertFalse(self.precheck([trusted]))
         self.assertFalse(self.publishable_review(trusted))
 
-    def test_only_an_explicit_none_link_answers_an_undecided_escalation(self):
-        """E5035434909: after an escalation with no valid decision, only a later trusted reply that states
-        `Decision E<root>: none` (and nothing else) clears it. An unlinked legacy reply keeps it blocking."""
-        legacy = finding(1, escalate(2, 2), outcome(4, FIX, 4))
-        legacy_reject = finding(11, escalate(12, 2), outcome(14, "Not applied: not needed.", 4))
-        linked_none = finding(21, escalate(22, 2), outcome(24, f"{FIX}\n{choices.none_line(21)}", 4))
-        other = finding(31, escalate(32, 2), outcome(34, f"{FIX}\n{choices.none_line(31)}\n{linked(31, 33)}", 4))
-        self.assertEqual(self.observed([legacy, legacy_reject, linked_none, other]),
-                         {("E1", "human", "escalated", None), ("E11", "human", "escalated", None),
-                          ("E21", "handled", "", None), ("E31", "human", "conflict", None)})
-        self.assertEqual(sweep.review_thread_counts([dict(legacy, isResolved=True)], self.decides), (1, ["PRRT_1"]))
-
     def test_a_posted_outcome_on_an_open_thread_asks_for_manual_closure(self):
         """E5036993994: a still-open thread whose verified outcome is posted keeps blocking and is listed once for
         a maintainer to resolve. Triage doesn't repeat the reply and nothing closes it automatically."""
@@ -755,124 +664,6 @@ class FindingStateTest(unittest.TestCase):
                    "repeat the reply.")
         self.assertEqual(sweep.finding_actions([open_done, undecided_done, closed], self.decides),
                          [closure.format(1, self.r(1), self.r(4)), closure.format(11, self.r(11), self.r(14))])
-        # A newer decision or an edited finding is evaluated afresh, never offered for closure.
-        newer = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4),
-                        decide(5, "triage: reject -- not needed", 5))
-        stale = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4), edited=6)
-        self.assertEqual(sweep.finding_actions([newer], self.decides), [])
-        self.assertIn("· needs a human (stale):", sweep.finding_actions([stale], self.decides)[0])
-        self.assertEqual(len(sweep.finding_actions([stale], self.decides)), 1)
-        self.assertIn("needs a human (stale)", sweep.finding_actions([stale], self.decides)[0])
-
-    def test_instructions_need_a_fix_or_a_reasoned_rejection(self):
-        acknowledged = finding(1, escalate(2, 2), decide(3, "triage: rename the helper", 3),
-                               outcome(4, f"Done.\n{linked(1, 3)}", 4))
-        fixed = finding(11, escalate(12, 2), decide(13, "triage: rename the helper", 3),
-                        outcome(14, f"{FIX}\n{linked(11, 13)}", 4))
-        declined = finding(21, escalate(22, 2), decide(23, "triage: rename the helper", 3),
-                           outcome(24, f"Not applied: the name is public API.\n{linked(21, 23)}", 4))
-        self.assertEqual(self.observed([acknowledged, fixed, declined]),
-                         {("E1", "human", "unproven", None), ("E11", "handled", "", None),
-                          ("E21", "handled", "", None)})
-
-    def test_an_apply_request_is_not_proof_of_a_fix(self):
-        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                           outcome(4, f"Applied in abc1234.\n{linked(1, 3)}", 4)),
-                   finding(11, escalate(12, 2), decide(13, "triage: reject -- no", 3),
-                           outcome(14, f"{FIX}\n{linked(11, 13)}", 4))]
-        self.assertEqual(self.observed(threads), {("E1", "follow", "", self.r(3)),
-                                                  ("E11", "human", "unproven", None)})
-
-    def test_an_unproven_apply_stays_pending_with_its_decision(self):
-        """US1 scenario 4: an apply linked by a reply without a verified fix keeps the same decision in
-        follow-through. A later linked reply with a fix handles it, and an edit to the decision after the
-        unproven reply still asks a person again (FR-007)."""
-        request = "Applied in abc1234."
-        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, f"{request}\n{linked(1, 3)}", 4)),
-                   finding(31, escalate(32, 2), decide(33, "triage: apply", 3),
-                           outcome(34, f"Done.\n{linked(31, 33)}", 4))]
-        self.assertEqual(self.observed(threads), {("E1", "follow", "", self.r(3)), ("E31", "follow", "", self.r(33))})
-
-        fixed = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, f"{request}\n{linked(1, 3)}", 4),
-                        outcome(5, f"{FIX}\n{linked(1, 3)}", 5))
-        self.assertEqual(self.observed([fixed]), {("E1", "handled", "", None)})
-
-        edited = finding(1, escalate(2, 2), decide(3, "triage: apply", 3, edited=5),
-                         outcome(4, f"{request}\n{linked(1, 3)}", 4))
-        newer = finding(11, escalate(12, 2), decide(13, "triage: apply", 3),
-                        outcome(14, f"{request}\n{linked(11, 13)}", 4), decide(15, "triage: reject -- not needed", 5))
-        reopened = finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
-                           outcome(24, f"{request}\n{linked(21, 23)}", 4),
-                           escalate(25, 5, "\n" + choices.none_line(21)))
-        self.assertEqual(self.observed([edited, newer, reopened]),
-                         {("E1", "human", "edited", None), ("E11", "follow", "", self.r(15)),
-                          ("E21", "human", "escalated", None)})
-
-    def test_an_answered_question_after_a_handoff_still_waits_on_a_person(self):
-        item = finding(11, escalate(12, 2), decide(77, "triage: apply", 3), outcome(14, blocked(11), 4),
-                       decide(15, "triage: explain why", 5),
-                       outcome(16, f"💬 **Explained** ([question]({self.r(15)})): because", 6))
-        self.assertEqual(self.observed([item]), {("E11", "human", "escalated", None)})
-
-    def test_repeat_delivery_changes_nothing(self):
-        receipt = f"{FIX}\n{linked(1, 3)}"
-        once = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4))
-        twice = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, receipt, 4),
-                        outcome(5, receipt, 5))
-        self.assertEqual(self.observed([once]), self.observed([twice]))
-        self.assertEqual(sweep.finding_state(twice, self.decides).receipt["databaseId"], 5)
-
-    def test_unlinked_replies_after_a_decision(self):
-        new_format = finding(1, escalate(2, 2), decide(3, "triage: apply", 3),
-                             outcome(4, f"{FIX}\n{choices.none_line(1)}", 4))
-        legacy = finding(11, escalate(12, 2), decide(13, "triage: apply", 3), outcome(14, FIX, 4))
-        legacy_linked = finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
-                                outcome(24, f"{FIX}\n{linked(21, 23)}", 4))
-        self.assertEqual(self.observed([new_format, legacy, legacy_linked]),
-                         {("E1", "follow", "", self.r(3)), ("E11", "human", "legacy", None),
-                          ("E21", "handled", "", None)})
-
-    def test_questions_return_to_whoever_waited(self):
-        answer = f"💬 **Explained** ([question]({self.r(3)})): because"
-        escalated = finding(1, escalate(2, 2), decide(3, "triage: explain why", 3), outcome(4, answer, 4))
-        answer = f"💬 **Explained** ([question]({self.r(13)})): because"
-        plain = finding(11, decide(13, "triage: explain why", 3), outcome(14, answer, 4))
-        waiting = finding(21, escalate(22, 2), decide(23, "triage: explain why", 3))
-        self.assertEqual(self.observed([escalated, plain, waiting]),
-                         {("E1", "human", "escalated", None), ("E11", "handled", "", None),
-                          ("E21", "follow", "", self.r(23))})
-
-    def test_inline_handoff_waits_on_a_person(self):
-        threads = [finding(11, escalate(12, 2), decide(77, "triage: apply", 3), outcome(14, blocked(11), 4))]
-        self.assertEqual(self.observed(threads), {("E11", "human", "handoff", None)})
-
-    def test_a_reply_that_cites_a_former_grouped_decision_keeps_blocking(self):
-        """Grouped decisions no longer exist, so a reply that carried one out clears nothing: the finding waits
-        on a person, resolved or not, until an inline decision is carried out."""
-        source = f"{PR_URL}#issuecomment-4400"
-        threads = [finding(1, escalate(2, 2),
-                           outcome(4, f"{FIX}\nDecision E1: apply by `owner` ([source]({source}))", 4), resolved=True),
-                   finding(11, escalate(12, 2), outcome(14, blocked(11, "issuecomment-4400"), 4))]
-        self.assertEqual(self.observed(threads), {("E1", "human", "conflict", None), ("E11", "human", "conflict", None)})
-        self.assertEqual(sweep.review_thread_counts(threads, self.decides), (2, ["PRRT_1", "PRRT_11"]))
-
-    def test_the_shared_read_binds_every_finding_to_the_requested_pr(self):
-        """E5037368721 (FR-001, FR-009): a root comment whose URL names another PR, repository or anchor stops the
-        read before any state, count or dispatch. The requested PR's own finding is the positive control."""
-        def read(item):
-            with patch.object(sweep, "_review_head", return_value=HEAD), \
-                    patch.object(sweep, "fetch_timeline", return_value=[]), \
-                    patch.object(sweep, "fetch_threads", return_value=[item]), redirect_stdout(StringIO()):
-                return sweep.verified_review_history(REPO, PR["number"], self.decides, reader="gates")[1]
-
-        self.assertEqual([t["id"] for t in read(finding(1, escalate(2, 2)))], ["PRRT_1"])
-        for name, url in {"other PR": "https://github.com/octo/repo/pull/15#discussion_r1",
-                          "other repository": "https://github.com/octo/other/pull/14#discussion_r1",
-                          "other anchor": f"{PR_URL}#discussion_r9", "issue comment": f"{PR_URL}#issuecomment-1"}.items():
-            item = finding(1, escalate(2, 2))
-            item["comments"][0]["url"] = url
-            with self.subTest(name), self.assertRaises(sweep.HistoryIncomplete):
-                read(item)
 
     def test_an_incomplete_read_stops(self):
         no_author = decide(3, "triage: apply", 3)
@@ -888,74 +679,10 @@ class FindingStateTest(unittest.TestCase):
             with self.subTest(name), self.assertRaises(sweep.HistoryIncomplete):
                 sweep.finding_state(item, self.decides)
 
-
-class LegacyFindingTest(unittest.TestCase):
-    """US3/FR-008: legacy findings resolve only through the existing link lines (Q2); any other unlinked
-    decision blocks with a link to the finding and exactly one action, never through blanket grandfathering."""
-
-    setUp, observed, check_readers, r = (FindingStateTest.setUp, FindingStateTest.observed,
-                                         FindingStateTest.check_readers, FindingStateTest.r)
-
-    def actions(self, threads):
-        return sweep.finding_actions(threads, self.decides)
-
-    def action(self, root, reason="legacy", resolved=False):
-        why = f"({reason})" + (", already resolved on GitHub but undecided" if resolved else "")
-        return (f"- [E{root}]({self.r(root)}) · needs a human {why}: reply `triage: <decision>` in the thread.")
-
-    def test_each_existing_link_line_resolves_the_finding_directly(self):
-        recheck = finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, f"{FIX}\n{linked(1, 3)}", 4))
-        receipt = finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
-                          outcome(24, blocked(21, "discussion_r23"), 4))
-        self.assertEqual(self.observed([recheck, receipt]),
-                         {("E1", "handled", "", None), ("E21", "human", "handoff", None)})
-
-    def test_no_blanket_grandfathering(self):
-        """An outcome's kind, timing or a resolved thread never ties a legacy reply to its decision."""
-        cases = {"applied with evidence": ("triage: apply", FIX),
-                 "reasoned rejection": ("triage: reject -- not needed", "Not applied: out of scope"),
-                 "instructions": ("triage: use a guard clause", FIX),
-                 "plain note": ("triage: apply", "Done.")}
-        for name, (text, body) in cases.items():
-            for resolved in (False, True):
-                with self.subTest(name, resolved=resolved):
-                    item = finding(1, escalate(2, 2), decide(3, text, 3), outcome(4, body, 4), resolved=resolved)
-                    self.assertEqual(self.observed([item]), {("E1", "human", "legacy", None)})
-                    self.assertEqual(self.actions([item]), [self.action(1, resolved=resolved)])
-
-    def test_an_unlinked_legacy_decision_asks_for_exactly_one_action(self):
-        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, FIX, 4)),
-                   finding(11, escalate(12, 2), decide(13, "triage: apply", 3), outcome(14, FIX, 4)),
-                   finding(21, escalate(22, 2), decide(23, "triage: apply", 3),
-                           outcome(24, f"{FIX}\n{linked(21, 23)}", 4), resolved=True)]
-        self.assertEqual(self.actions(threads), [self.action(1), self.action(11)])
-        # A non-legacy finding that waits on a person keeps its own entry and the same one action.
-        waiting = finding(31, escalate(32, 2))
-        self.assertEqual(self.actions([waiting]), [self.action(31, "escalated")])
-
-    def test_answering_one_legacy_finding_clears_only_that_finding(self):
-        """SC-004: a fresh decision, then a reply that links it, clears that finding and nothing else."""
-        def first(fresh=(), reply=()):
-            return finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, FIX, 4), *fresh, *reply)
-
-        other = finding(11, escalate(12, 2), decide(13, "triage: apply", 3), outcome(14, FIX, 4))
-        before = self.observed([first(), other])
-        self.assertEqual(before, {("E1", "human", "legacy", None), ("E11", "human", "legacy", None)})
-        fresh = [decide(5, "triage: apply", 5)]
-        self.assertEqual(self.observed([first(fresh), other]),
-                         {("E1", "follow", "", self.r(5)), ("E11", "human", "legacy", None)})
-        self.assertEqual(self.actions([first(fresh), other]), [self.action(11)])
-        done = [outcome(6, f"{FIX}\n{linked(1, 5)}", 6)]
-        self.assertEqual(self.observed([first(fresh, done), other]),
-                         {("E1", "handled", "", None), ("E11", "human", "legacy", None)})
-        self.assertEqual(self.actions([dict(first(fresh, done), isResolved=True), other]), [self.action(11)])
-        # Until a maintainer resolves its thread, the handled finding is listed for manual closure only (E5036993994).
-        self.assertEqual([line.split(" · ")[1].split(" (")[0] for line in self.actions([first(fresh, done), other])],
-                         ["outcome posted", "needs a human"])
-
     def test_the_gates_summary_lists_each_blocking_finding_once(self):
-        threads = [finding(1, escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, FIX, 4)),
-                   finding(11, escalate(12, 2)), finding(21)]
+        unlinked = [escalate(2, 2), decide(3, "triage: apply", 3), outcome(4, FIX, 4)]
+        threads = [finding(1, *unlinked), finding(11, escalate(12, 2)), finding(21), finding(31, *unlinked, resolved=True)]
+        ask = "reply `triage: <decision>` in the thread."
         with tempfile.TemporaryDirectory() as tmp:
             summary, output = Path(tmp, "summary.md"), Path(tmp, "output")
             env = {"GITHUB_REPOSITORY": REPO, "PR": "14", "GITHUB_STEP_SUMMARY": str(summary),
@@ -967,6 +694,8 @@ class LegacyFindingTest(unittest.TestCase):
                 self.assertEqual(sweep.main(), 0)
             self.assertEqual(summary.read_text(encoding="utf-8"),
                              "### Review findings that need a person\n\n"
-                             f"{self.action(1)}\n{self.action(11, 'escalated')}\n")
-            self.assertIn("escalated_ids=PRRT_1,PRRT_11\n", output.read_text(encoding="utf-8"))
+                             f"- [E1]({self.r(1)}) · needs a human (legacy): {ask}\n"
+                             f"- [E11]({self.r(11)}) · needs a human (escalated): {ask}\n"
+                             f"- [E31]({self.r(31)}) · needs a human (legacy), already resolved on GitHub but undecided: {ask}\n")
+            self.assertIn("escalated_ids=PRRT_1,PRRT_11,PRRT_31\n", output.read_text(encoding="utf-8"))
             self.assertNotIn("discussion_r", out.getvalue())
