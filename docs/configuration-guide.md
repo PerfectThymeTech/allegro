@@ -399,6 +399,10 @@ open it.
   the layers. The voice frontend doesn't count. If voice or text is over 36 KiB, a warning names it,
   also when the other mode is selected.
 - **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
+- **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
+- **Handover description** isn't part of the instructions. Colleagues in the same community read it
+  to decide on a handover. Routing and other communities read the community's routing description
+  instead. Pre-defined agents have no such field.
 
 The [limits and the order](#voice-and-text-behavior-schema-220) are the same as on the legacy page.
 

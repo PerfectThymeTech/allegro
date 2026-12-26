@@ -79,7 +79,7 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     assert fields.evaluate_all("fields => fields.map(field => field.labels[0].textContent)") == [
         "Name",
         "Community",
-        "Description (used to choose handover destinations)",
+        "Handover description",
     ]
     handovers = open_tab(studio, "Handovers")
     expect(handovers.get_by_role("button", name="Remove relationship")).to_have_count(1)

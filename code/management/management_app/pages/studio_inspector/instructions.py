@@ -15,6 +15,8 @@ from reflex.vars.object import ObjectVar
 from reflex.vars.sequence import ArrayVar
 
 from management_app.components import Choice, button, chip, icon, inline_notice, segmented
+from management_app.components.studio_menu import test_agent
+from management_app.models.configuration import DESCRIPTION_LIMIT
 from management_app.pages.agents import EDIT_AGENT, RESTORE_PROMPT, agent_fields
 from management_app.services.default_prompts import (
     ADDITION_LIMIT,
@@ -36,6 +38,7 @@ MODE_CHOICES: Final = (
 )
 ADDITION, ADD = "prompt-stack-addition", "prompt-stack-add"
 PREVIEW: Final = "prompt-stack-preview"
+DESCRIPTION: Final = "prompt-stack-description"
 COPY: Final = rx.Var(
     "(async (text) => { try { await navigator.clipboard.writeText(text); return true; } "
     "catch { return false; } })"
@@ -62,9 +65,10 @@ button.prompt-layer-row:focus-visible {{ outline: 2px solid {var("focus")}; outl
 .prompt-stack-total {{ display: flex; flex-wrap: wrap; justify-content: space-between;
   gap: 4px 12px; margin: 0; font-size: {var("fs-13")}; }}
 .prompt-stack-actions, .prompt-layer-actions {{ display: flex; flex-wrap: wrap; gap: 8px; }}
+.handover-description {{ display: grid; gap: 6px; }}
 .prompt-preview textarea {{ margin: 16px 0; }}
-.prompt-layer textarea, .prompt-preview textarea {{ box-sizing: border-box; width: 100%;
-  padding: 10px; resize: vertical;
+.prompt-layer textarea, .prompt-preview textarea, .handover-description textarea {{
+  box-sizing: border-box; width: 100%; padding: 10px; resize: vertical;
   font-family: {var("mono")}; font-size: {var("fs-12")}; line-height: 1.5; color: {var("fg-2")};
   background: {var("code-bg")}; border: 1px solid {var("control-line")};
   border-radius: {var("r-8")}; }}
@@ -87,6 +91,14 @@ class Layer(TypedDict):
     mark: str
     addable: bool
     restorable: bool
+
+
+class Description(TypedDict):
+    text: str
+    limit: str
+    over: str
+    invalid: bool
+    entry: bool
 
 
 def _bytes(text: str) -> int:
@@ -180,20 +192,19 @@ class PromptStackState(Editor):
             "restorable": False,
         }
 
+    def _invalid(self, agent: Document, field: str) -> bool:
+        agents = [row["agentId"] for row in cast(Any, self._draft).graph["agents"]]
+        return f"agents[{agents.index(agent['agentId'])}].{field}" in self.errors
+
     def _own_layer(self, agent: Document, key: str, name: str, text: str) -> Layer:
         field = "prompt" if key == "prompt" else self.stack_mode + "Addition"
         limit, over = _limited(text, PROMPT_LIMIT if key == "prompt" else ADDITION_LIMIT)
-        index = next(
-            number
-            for number, row in enumerate(cast(Any, self._draft).graph["agents"])
-            if row["agentId"] == agent["agentId"]
-        )
         layer = self._layer(key, name, text)
         layer |= {
             "field": field,
             "limit": limit,
             "over": over,
-            "invalid": f"agents[{index}].{field}" in self.errors,
+            "invalid": self._invalid(agent, field),
         }
         if key == "prompt":
             layer["restorable"] = agent["role"] != "ordinary"
@@ -227,6 +238,25 @@ class PromptStackState(Editor):
             if key in shared
             else self._own_layer(agent, key, own[key], text)
             for key, text in layers(self._settings, agent, MODES[self.stack_mode]).items()
+        ]
+
+    @rx.var(cache=False)
+    def handover_description(self) -> list[Description]:
+        """The description of an ordinary agent; a pre-defined agent has none."""
+        agent = self._stack_source()
+        if agent is None or agent["role"] != "ordinary":
+            return []
+        text = agent.get("description") or ""
+        limit, over = _limited(text, DESCRIPTION_LIMIT)
+        communities = cast(Any, self._draft).graph["communities"]
+        return [
+            {
+                "text": text,
+                "limit": limit,
+                "over": over,
+                "invalid": self._invalid(agent, "description"),
+                "entry": any(c["entryAgentId"] == agent["agentId"] for c in communities),
+            }
         ]
 
     @rx.var(cache=False)
@@ -308,6 +338,40 @@ def _shared(layer: ObjectVar[Layer], *, kind: str = "shared") -> rx.Component:
     )
 
 
+def _text_field(
+    identifier: Any, text: Any, field: Any, invalid: Any, *, rows: int, described_by: Any = ""
+) -> rx.Component:
+    """Send an edit after a pause in typing or on leaving the field, not for each key press."""
+    agent_id = Editor.selected_agent_row["agentId"].to(str)
+    return cast(
+        rx.Component,
+        rx.debounce_input(
+            rx.el.textarea(
+                id=identifier,
+                value=text,
+                on_change=EDIT_AGENT(agent_id, field),
+                rows=rows,
+                aria_invalid=invalid,
+                aria_describedby=identifier + "-limit" + described_by,
+            ),
+            debounce_timeout=500,
+            force_notify_on_blur=True,
+        ),
+    )
+
+
+def _problems(over: Any, invalid: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.fragment(
+            rx.cond(over != "", rx.el.p(over, class_name="prompt-layer-note", data_over="true")),
+            rx.cond(
+                invalid, rx.el.p("Invalid value", class_name="prompt-layer-note", data_over="true")
+            ),
+        ),
+    )
+
+
 def _own(layer: ObjectVar[Layer]) -> rx.Component:
     agent: ObjectVar[dict[str, Any]] = Editor.selected_agent_row
     agent_id = agent["agentId"].to(str)
@@ -329,18 +393,7 @@ def _own(layer: ObjectVar[Layer]) -> rx.Component:
     )
     editor = rx.fragment(
         rx.el.label(layer["name"], html_for=identifier, class_name="allegro-sr-only"),
-        rx.debounce_input(
-            rx.el.textarea(
-                id=identifier,
-                value=layer["text"],
-                on_change=EDIT_AGENT(agent_id, layer["field"].to(str)),
-                rows=7,
-                aria_invalid=layer["invalid"],
-                aria_describedby=identifier + "-limit",
-            ),
-            debounce_timeout=500,
-            force_notify_on_blur=True,
-        ),
+        _text_field(identifier, layer["text"], layer["field"].to(str), layer["invalid"], rows=7),
         rx.el.p(layer["limit"], id=identifier + "-limit", class_name="prompt-layer-note"),
         rx.cond(
             layer["field"] != "prompt",
@@ -362,14 +415,7 @@ def _own(layer: ObjectVar[Layer]) -> rx.Component:
         rx.fragment(
             rx.cond(layer["addable"], addable, _toggle(layer)),
             rx.cond(layer["open"], editor),
-            rx.cond(
-                layer["over"] != "",
-                rx.el.p(layer["over"], class_name="prompt-layer-note", data_over="true"),
-            ),
-            rx.cond(
-                layer["invalid"],
-                rx.el.p("Invalid value", class_name="prompt-layer-note", data_over="true"),
-            ),
+            _problems(layer["over"], layer["invalid"]),
             rx.cond(
                 layer["restorable"],
                 rx.el.div(
@@ -464,6 +510,7 @@ def _total() -> rx.Component:
                     element_id=PREVIEW,
                     on_click=STATE.set_preview(True),
                 ),
+                test_agent("Try in Test Lab", reason_id="prompt-stack-test-reason"),
                 class_name="prompt-stack-actions",
             ),
             _preview(),
@@ -509,9 +556,47 @@ def prompt_stack() -> rx.Component:
     )
 
 
-def instructions_tab() -> rx.Component:
-    fields = agent_fields(Editor.selected_agent_row)
+def _handover_description(row: ObjectVar[Description]) -> rx.Component:
     return cast(
         rx.Component,
-        rx.vstack(fields[0], prompt_stack(), fields[4], align="stretch", spacing="4"),
+        rx.el.div(
+            rx.el.label("Handover description", html_for=DESCRIPTION),
+            _text_field(
+                DESCRIPTION,
+                row["text"],
+                "description",
+                row["invalid"],
+                rows=3,
+                described_by=" " + DESCRIPTION + "-readers",
+            ),
+            rx.el.p(row["limit"], id=DESCRIPTION + "-limit", class_name="prompt-layer-note"),
+            _problems(row["over"], row["invalid"]),
+            rx.el.p(
+                "Read by colleagues in the same community to decide on a handover.",
+                rx.cond(
+                    row["entry"],
+                    " Routing and other communities read the community's routing description "
+                    "instead.",
+                    "",
+                ),
+                id=DESCRIPTION + "-readers",
+                class_name="prompt-layer-note",
+            ),
+            class_name="handover-description",
+        ),
+    )
+
+
+def instructions_tab() -> rx.Component:
+    fields = agent_fields(Editor.selected_agent_row)
+    description = cast("ArrayVar[list[Description]]", STATE.handover_description)
+    return cast(
+        rx.Component,
+        rx.vstack(
+            fields[0],
+            prompt_stack(),
+            rx.foreach(description, _handover_description),
+            align="stretch",
+            spacing="4",
+        ),
     )

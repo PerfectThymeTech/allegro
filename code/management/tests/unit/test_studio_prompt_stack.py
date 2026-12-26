@@ -1,9 +1,12 @@
 """The prompt stack of the Instructions tab: what it shows, counts, marks and refuses."""
 
 import copy
+import re
+from collections import Counter
 
 import pytest
 
+from management_app.models.configuration import DESCRIPTION_LIMIT
 from management_app.pages.studio_inspector.instructions import (
     MODES,
     PROMPT_LIMIT,
@@ -221,3 +224,30 @@ def test_the_preview_closes_for_another_agent_and_without_the_editor_role(stack)
     EVENTS.set_preview.fn(state, True)
     state.parent_state.authorized = False
     assert state.preview_text == state.stack_total == state.over_limit == ""
+
+
+@pytest.mark.parametrize(
+    ("agent", "entry"), [("agent-peer", False), ("agent-alpha", True), ("agent-welcome", None)]
+)
+def test_the_handover_description_is_only_for_ordinary_agents(stack, agent, entry):
+    state = stack(agent)
+    if entry is None:
+        assert state.handover_description == []
+        return
+    edit(state, "edit_agent", agent, "description", "d" * (DESCRIPTION_LIMIT + 1))
+    (row,) = state.handover_description
+    assert row["entry"] == entry
+    assert row["limit"] == "1,025 of 1,024 bytes" and row["over"]
+    edit(state, "edit_agent", agent, "description", "d" * DESCRIPTION_LIMIT)
+    assert not state.handover_description[0]["over"]
+    state.parent_state.authorized = False
+    assert state.handover_description == []
+
+
+def test_try_in_test_lab_opens_it_or_says_which_role_is_missing():
+    from management_app.pages.studio import studio_content
+
+    page = str(studio_content().render())
+    assert page.count("Try in Test Lab") == 2  # one with the role, one without
+    reasons = Counter(re.findall(r'id:"([a-z-]*test-reason)"', page))
+    assert reasons == {"studio-test-reason": 1, "prompt-stack-test-reason": 1}
