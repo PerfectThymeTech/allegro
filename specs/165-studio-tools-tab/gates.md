@@ -1,13 +1,13 @@
 ---
 feature: 165-studio-tools-tab
 issue: 165
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 5
+analyze: passed
+analyze_passes: 6
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -80,3 +80,6 @@ as a person's answer or approval.
 - 2026-12-26 — scope reassessed on resume: issue #165 is unchanged; main merged (#365, #399 with constitution 8.1.0); the branch holds feature artifacts only; Q21 narrows two changes to v2, no new impact; clarify, plan and tasks reopened for the spec change
 - 2026-12-26 — Q21 applied with one switch, EditorServices.v2: FR-004, FR-014, plan, research, data, quickstart, T001 and T004
 - 2026-12-26 — clarify scan after the spec change: no new question; plan and tasks rechecked against the changed spec
+- 2026-12-26 — analyze pass 6 at 8739f7a8: complete rescan, also read by an independent critic: no findings; F12 is resolved by Q21
+- 2026-12-26 — analyze passed after 6 pass(es); waiting for approval
+- 2026-12-26 — implementation approval asked as Q22, with the deferred review of the endpoint (#297) and all agent decisions
