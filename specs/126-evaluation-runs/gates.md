@@ -1,13 +1,13 @@
 ---
 feature: 126-evaluation-runs
 issue: 126
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q9 (F1-F5, MEDIUM): correct references, phase names, permits and the diagram in plan, tasks and quickstart — the documents must agree; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
 - 2026-12-26 — agent decision Q10 (F6, LOW): cancelling a run that already stopped changes nothing — its running items already end; spec rescanned, no open questions; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
 - 2026-12-26 — agent decision Q11 (F7-F9, MEDIUM): check before every attempt, send nothing while the run can't be stored, and try again only on a 503 of the gateway — no turn starts after a cancel or twice; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+- 2026-12-26 — analyze passed after 2 pass(es) at c5a2f7a, no findings left; waiting for approval
+- 2026-12-26 — approval question Q12 posted as P126-2
