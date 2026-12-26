@@ -852,3 +852,300 @@ def test_unsafe_hook_destination_is_not_modified(repository, unsafe):
             assert prior.read_bytes() == b"#!/bin/sh\nexit 17\n"
     finally:
         hooks.chmod(0o755)
+
+
+AGENT_HOOKS = ".git/copilot-hooks"
+
+
+def agent_redirect(repository: Path, setup_listeners: bool) -> Path:
+    """Mirror a cloud session: setup guards `.git/hooks`, the agent then redirects hooks to
+    listeners that invoke the original hooks, and session start guards those listeners."""
+    setup = repository / ".git/hooks"
+    if setup_listeners:
+        listener(setup / "pre-commit", "echo setup >> .git/commits")
+        listener(setup / "pre-push", "cat >> .git/received")
+    install(repository)
+    run(repository, "git", "config", "core.hooksPath", AGENT_HOOKS)
+    agent = repository / AGENT_HOOKS
+    listener(agent / "pre-commit", "echo pre-commit >> .git/agent\nexec .git/hooks/pre-commit")
+    listener(
+        agent / "pre-push",
+        'test "$1" = origin && test "$2" = "$(git remote get-url origin)" || exit 42\n'
+        'echo pre-push >> .git/agent\nexec .git/hooks/pre-push "$@"',
+    )
+    install(repository)
+    run(repository, sys.executable, str(INSTALLER), "verify")
+    return setup
+
+
+def agent_calls(repository: Path) -> list[str]:
+    calls = repository / ".git/agent"
+    return calls.read_text().split() if calls.exists() else []
+
+
+@pytest.mark.parametrize("setup_listeners", [False, True])
+def test_agent_redirect_runs_session_and_setup_guards(repository, setup_listeners):
+    agent_redirect(repository, setup_listeners)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    run(repository, "git", "push", "origin", "main")
+    head = oid(repository)
+    assert agent_calls(repository) == ["pre-commit", "pre-push"]
+    assert oid(repository.parent / "receiver.git", "main") == head
+    if setup_listeners:
+        # The outgoing updates reach the original listener through both guards.
+        assert (repository / ".git/commits").read_text() == "setup\n"
+        assert (repository / ".git/received").read_bytes() == (
+            f"refs/heads/main {head} refs/heads/main {'0' * len(head)}\n".encode()
+        )
+
+
+def test_setup_guard_checks_its_own_input_when_an_agent_listener_invokes_it(repository):
+    introduction = reverted(repository)
+    agent_redirect(repository, setup_listeners=False)
+    url = run(repository, "git", "remote", "get-url", "origin").stdout.strip()
+    head = oid(repository)
+    zero = "0" * len(head)
+    clean = f"refs/heads/clean {oid(repository, 'HEAD~2')} refs/heads/clean {zero}\n"
+    run(repository, "sh", ".git/hooks/pre-push", "origin", url, stdin=clean)
+    update = f"refs/heads/main {head} refs/heads/main {zero}\n"
+    result = run(repository, "sh", ".git/hooks/pre-push", "origin", url, stdin=update, expected=1)
+    assert "publication_history_contains_private_origin" in result.stderr
+    assert introduction in result.stderr
+    run(repository, "sh", ".git/hooks/pre-commit")
+    (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+    run(repository, "git", "add", str(LOCK))
+    result = run(repository, "sh", ".git/hooks/pre-commit", expected=1)
+    assert "publication_index_contains_private_origin" in result.stderr
+    assert not agent_calls(repository)
+
+
+def test_agent_redirect_blocks_private_origins_at_both_entry_points(repository):
+    introduction = reverted(repository)
+    agent_redirect(repository, setup_listeners=False)
+    head = oid(repository)
+    (repository / LOCK).write_text(PRIVATE, encoding="utf-8")
+    run(repository, "git", "add", str(LOCK))
+    # The setup guard's diagnostic is redacted with the listener's output, but its failure stops
+    # the commit before the session guard's own index check.
+    result = run(repository, "git", "commit", "-m", "Blocked", expected=1)
+    assert "publication_hooks_unavailable" in result.stderr
+    assert oid(repository) == head and agent_calls(repository) == ["pre-commit"]
+    run(repository, "git", "reset", "--hard", "--quiet")
+    result = run(repository, "git", "push", "origin", "main", expected=1)
+    assert "publication_history_contains_private_origin" in result.stderr
+    assert introduction in result.stderr
+    # The session guard checks every update before the agent listener sees it.
+    assert agent_calls(repository) == ["pre-commit"]
+    assert not run(repository, "git", "ls-remote", "origin").stdout
+
+
+@pytest.mark.parametrize("hook", ["pre-commit", "pre-push"])
+def test_agent_redirect_propagates_setup_listener_failure(repository, hook):
+    setup = agent_redirect(repository, setup_listeners=True)
+    listener(setup / f"{hook}.before-publication", "echo registry=hidden >&2\nexit 23")
+    url = run(repository, "git", "remote", "get-url", "origin").stdout.strip()
+    arguments = ("--", "origin", url) if hook == "pre-push" else ()
+    result = run(repository, "git", "hook", "run", hook, *arguments, expected=23)
+    assert "publication_hooks_unavailable" in result.stderr
+    head = oid(repository)
+    if hook == "pre-commit":
+        run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
+        assert oid(repository) == head
+    else:
+        run(repository, "git", "push", "origin", "main", expected=1)
+        assert not run(repository, "git", "ls-remote", "origin").stdout
+    assert agent_calls(repository) == [hook, hook]
+
+
+@pytest.mark.parametrize("directory", [".git/hooks", AGENT_HOOKS])
+def test_earlier_or_broken_guard_in_the_chain_fails_closed(repository, directory):
+    agent_redirect(repository, setup_listeners=True)
+    wrapper = repository / directory / "pre-commit"
+    owner = Path(directory).name
+    current = wrapper.read_bytes()
+    # Wrappers installed before the guard named their directory.
+    earlier = current.replace(f" {owner} chain ".encode(), b" chain ")
+    assert earlier != current
+    wrapper.write_bytes(earlier)
+    result = run(repository, sys.executable, str(INSTALLER), "verify", expected=1)
+    assert "publication_hooks_unavailable" in result.stderr
+    run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
+    install(repository)
+    assert wrapper.read_bytes() == current
+    run(repository, "git", "commit", "--allow-empty", "-m", "Clean")
+    (repository / directory / "pre-push.before-publication").unlink()
+    for command in ("install", "verify"):
+        result = run(repository, sys.executable, str(INSTALLER), command, expected=1)
+        assert "publication_hooks_unavailable" in result.stderr
+    run(repository, "git", "push", "origin", "main", expected=1)
+    assert not run(repository, "git", "ls-remote", "origin").stdout
+
+
+def test_partially_guarded_setup_hooks_fail_closed(repository):
+    setup = agent_redirect(repository, setup_listeners=False)
+    (setup / "pre-push").unlink()
+    for command in ("install", "verify"):
+        result = run(repository, sys.executable, str(INSTALLER), command, expected=1)
+        assert "publication_hooks_unavailable" in result.stderr
+    head = oid(repository)
+    run(repository, "git", "commit", "--allow-empty", "-m", "Blocked", expected=1)
+    assert oid(repository) == head
+
+
+@pytest.fixture
+def installer(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / GUARD.parent))
+    import publication_hooks
+
+    return publication_hooks
+
+
+@pytest.fixture(params=["stale", "listener"])
+def hooks(request, installer, tmp_path) -> Path:
+    """Hooks that installation must replace: earlier guards, or listeners it must preserve."""
+    directory = tmp_path / "hooks"
+    for name in ("pre-commit", "pre-push"):
+        path = directory / name
+        listener(path, f"echo {name} listener")
+        if request.param == "stale":
+            # Wrappers installed before the guard named their directory are stale.
+            path.write_bytes(installer.wrapper(path).replace(b" hooks alone ", b" alone "))
+    return directory
+
+
+def before_replacing(monkeypatch, installer, act):
+    """Run act once, immediately before the call that replaces a hook."""
+    pending = [act]
+
+    def early(call):
+        def wrapped(*args, **kwargs):
+            if pending:
+                pending.pop()()
+            return call(*args, **kwargs)
+
+        return wrapped
+
+    # Path.replace is covered so that a return to checking and then replacing fails here.
+    monkeypatch.setattr(Path, "replace", early(Path.replace))
+    for name in ("claim", "exchange"):
+        call = getattr(installer, name, None)
+        monkeypatch.setattr(installer, name, early(call), raising=False)
+    return pending
+
+
+def write_hook(path: Path, content: bytes, in_place: bool = False):
+    if in_place:
+        path.write_bytes(content)
+        return
+    staged = path.with_name("staged")
+    staged.write_bytes(content)
+    staged.chmod(0o755)
+    os.replace(staged, path)
+
+
+@pytest.mark.parametrize("change", ["listener", "copy", "edited", "removed"])
+@pytest.mark.parametrize("moment", ["inspected", "replacing"])
+def test_install_keeps_a_hook_changed_by_a_concurrent_writer(
+    monkeypatch, installer, hooks, moment, change
+):
+    raced = hooks / "pre-commit"
+    untouched = (hooks / "pre-push").read_bytes()
+    replacement = raced.read_bytes() if change == "copy" else b"#!/bin/sh\nexit 17\n"
+
+    def write():
+        if change == "removed":
+            raced.unlink()
+        else:
+            write_hook(raced, replacement, in_place=change == "edited")
+
+    if moment == "inspected":
+        inspect_hook = installer.inspect_hook
+
+        def after_inspection(path):
+            result = inspect_hook(path)
+            if path == raced:
+                write()
+            return result
+
+        monkeypatch.setattr(installer, "inspect_hook", after_inspection)
+    else:
+        pending = before_replacing(monkeypatch, installer, write)
+    with pytest.raises((OSError, ValueError)):
+        installer.install(hooks)
+    assert moment == "inspected" or not pending
+    assert (hooks / "pre-push").read_bytes() == untouched
+    names = ["pre-commit", "pre-push"]
+    if change == "removed":
+        names.remove("pre-commit")
+    else:
+        assert raced.read_bytes() == replacement
+    assert sorted(entry.name for entry in hooks.iterdir()) == names
+
+
+def test_install_keeps_a_write_through_an_open_handle(installer, hooks):
+    raced = hooks / "pre-commit"
+    with raced.open("ab", buffering=0) as writer:
+        try:
+            installer.install(hooks)
+        except OSError, ValueError:
+            assert not installer.listener(raced).exists()
+        writer.write(b"exit 17\n")
+    # The write lands in the hook itself or, once that is preserved, in the listener that runs.
+    prior = installer.listener(raced)
+    assert (prior if prior.exists() else raced).read_bytes().endswith(b"exit 17\n")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows locks other writers out instead")
+def test_install_restores_the_newest_of_several_concurrent_hooks(
+    monkeypatch, installer, hooks, capsys
+):
+    raced = hooks / "pre-commit"
+    first, newest = b"#!/bin/sh\nexit 17\n", b"#!/bin/sh\nexit 18\n"
+    writes = [first, newest]
+    exchange = installer.exchange
+
+    def race(*names):
+        if writes:
+            write_hook(raced, writes.pop(0))
+        exchange(*names)
+
+    monkeypatch.setattr(installer, "exchange", race)
+    with pytest.raises(ValueError):
+        installer.install(hooks)
+    assert raced.read_bytes() == newest
+    [kept] = hooks.glob("pre-commit.publication-*")
+    assert kept.read_bytes() == first and kept.name in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Linux exchanges the hook instead of locking it")
+def test_install_locks_other_writers_out_while_rewriting(monkeypatch, installer, hooks):
+    raced = hooks / "pre-commit"
+    claim = installer.claim
+    refused = []
+
+    def claimed(path):
+        handle = claim(path)
+        for in_place in (True, False):
+            with pytest.raises(PermissionError):
+                write_hook(path, b"lost", in_place)
+            refused.append(path)
+        with pytest.raises(PermissionError):
+            path.unlink()
+        path.with_name("staged").unlink()
+        return handle
+
+    monkeypatch.setattr(installer, "claim", claimed)
+    installer.install(hooks)
+    assert raced in refused and raced.read_bytes() == installer.wrapper(raced)
+
+
+def test_install_changes_nothing_without_a_safe_primitive(monkeypatch, installer, hooks):
+    before = {entry.name: entry.read_bytes() for entry in hooks.iterdir()}
+
+    def unsupported(*args):
+        raise OSError("unsupported")
+
+    monkeypatch.setattr(installer, "claim" if os.name == "nt" else "exchange", unsupported)
+    with pytest.raises(OSError):
+        installer.install(hooks)
+    assert {entry.name: entry.read_bytes() for entry in hooks.iterdir()} == before
