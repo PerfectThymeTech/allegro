@@ -114,7 +114,7 @@ function StudioNode({id, data, selected}) {
 }
 const studioNodeTypes = {studio: StudioNode};
 const studioFit = {
-    padding: {top: "144px", right: "24px", bottom: "24px", left: "24px"}, maxZoom: 1
+    padding: {top: "144px", right: "24px", bottom: "72px", left: "24px"}, maxZoom: 1
 };
 const studioEdge = (edge, nodes) => {
     const line = studioLines[edge.data.kind];
@@ -168,7 +168,7 @@ function StudioLegend() {
                         strokeLinecap: key === "goodbye" ? "round" : "butt"})),
                 line.name))));
 }
-function CallerStudioCanvas({nodes, edges, actor, lens, onLink, onPick}) {
+function StudioView({nodes, edges, actor, lens, outlineOpen, onOutline, onLink, onPick}) {
     const {resolvedColorMode} = useContext(ColorModeContext);
     const [localNodes, shownEdges, changed] = useCallerGraphView(nodes, edges, actor, "studio");
     // A change of the view draws no node or line again.
@@ -180,9 +180,23 @@ function CallerStudioCanvas({nodes, edges, actor, lens, onLink, onPick}) {
     }, [named, shownEdges]);
     const [area, setArea] = useState(null);
     const [flow, setFlow] = useState(null);
+    const outlineButton = useStudioOutline(outlineOpen, onOutline);
+    // Everything fits again after a change of the size, until the editor zooms or moves.
+    const moved = useRef(false);
+    const act = name => {
+        if (!flow) return;
+        const level = studioLevel(flow.getZoom());
+        const next = name === "full" ? 100 : studioZoom(level, name === "in" ? 10 : -10);
+        if (name !== "fit" && next === level) return;
+        moved.current = true;
+        if (name === "fit") flow.fitView(studioFit);
+        else flow.zoomTo(next / 100);
+    };
     useEffect(() => {
         if (!area || !flow) return;
-        const observer = new ResizeObserver(() => flow.fitView(studioFit));
+        const observer = new ResizeObserver(() => {
+            if (!moved.current) flow.fitView(studioFit);
+        });
         observer.observe(area);
         return () => observer.disconnect();
     }, [area, flow]);
@@ -191,15 +205,24 @@ function CallerStudioCanvas({nodes, edges, actor, lens, onLink, onPick}) {
         role: "region", "aria-label": "Community and agent canvas", className: "studio-canvas",
         "data-testid": "studio-canvas", "data-lens": lens, tabIndex: -1, ref: setArea,
         onKeyDown: event => {
+            const action = studioKey(event);
+            if (action) {
+                event.preventDefault();
+                act(action);
+                return;
+            }
             if (!["Enter", " "].includes(event.key) ||
                 !event.target.classList.contains("react-flow__node")) return;
             event.preventDefault();
             pick(event.target.dataset.id);
         }
-    }, createElement(ReactFlow, {
+    }, createElement(StudioToolbar, {onAct: act, outlineOpen, onOutline, outlineButton}),
+    createElement(ReactFlow, {
         nodes: named, edges: lines,
         onNodesChange: changed, nodeTypes: studioNodeTypes,
-        onInit: setFlow, fitView: true, fitViewOptions: studioFit, minZoom: 0.2, maxZoom: 2,
+        onInit: setFlow, minZoom: 0.2, maxZoom: 2,
+        // Only the editor's own moves come with an event.
+        onMove: event => { if (event) moved.current = true; },
         colorMode: resolvedColorMode === "dark" ? "dark" : "light",
         deleteKeyCode: null, multiSelectionKeyCode: null,
         elementsSelectable: false, edgesFocusable: false,
@@ -212,9 +235,11 @@ function CallerStudioCanvas({nodes, edges, actor, lens, onLink, onPick}) {
             if (onLink && callerNodeId.test(source) && callerNodeId.test(target) &&
                 source !== target) onLink(source, target);
         }
-    }, createElement(Background, {gap: 24, size: 1, color: "var(--grid-dot)"}),
-       createElement(Controls, {showInteractive: false})),
+    }, createElement(Background, {gap: 24, size: 1, color: "var(--grid-dot)"})),
        createElement(StudioLegend), createElement(StudioLensAnnouncer, {lens, nodes}));
+}
+function CallerStudioCanvas(props) {
+    return createElement(ReactFlowProvider, null, createElement(StudioView, props));
 }
 """
 
@@ -355,10 +380,16 @@ class StudioCanvas(ConfigurationGraph):
 
     tag = "CallerStudioCanvas"
     lens: rx.Var[str]
+    outline_open: rx.Var[bool]
+    on_outline: rx.Var[Any]
 
     def add_imports(self) -> ImportDict:
         imports = super().add_imports()
-        return imports | {"react": [*imports["react"], ImportVar(tag="useRef")]}
+        flow = next(name for name in imports if name.startswith("@xyflow/react@"))
+        return imports | {
+            flow: [*imports[flow], ImportVar(tag="ReactFlowProvider"), ImportVar(tag="useStore")],
+            "react": [*imports["react"], ImportVar(tag="useRef")],
+        }
 
     def add_custom_code(self) -> list[str]:
         return [STUDIO_CODE + VIEW_CODE]

@@ -1,8 +1,8 @@
 """Agent Studio at `/studio` in the v2 console: the canvas with the settings beside it.
 
-The page fills the window below the top bar. The studio bar holds the status and the actions, the
-outline opens at the left of the canvas and the inspector shows the settings of the selected
-item, or Tools when nothing is selected. New items come from the Add menu
+The page fills the window below the top bar. The studio bar holds the view, the status and the
+actions. The outline opens from the toolbar at the left of the canvas and the inspector shows the
+settings of the selected item, or Tools when nothing is selected. New items come from the Add menu
 (`components/studio_menu.py`). All panels, rules and events are those of the legacy page
 (`community_agent.py`).
 """
@@ -76,7 +76,6 @@ class StudioState(Editor):
     The legacy console never imports this module, so a fault here can't reach its editor.
     """
 
-    outline_open: bool = False
     drawer_open: bool = False
 
     @rx.var(cache=False)
@@ -115,10 +114,6 @@ class StudioState(Editor):
         return rows
 
     @rx.event
-    def toggle_outline(self) -> None:
-        self.outline_open = not self.outline_open
-
-    @rx.event
     def open_drawer(self) -> None:
         self.drawer_open = True
 
@@ -137,13 +132,6 @@ def _bar(lens: Any, *, personal: bool = False) -> rx.Component:
             rx.heading("Agent Studio", size="5"),
             rx.cond(Editor.authorized, view_control(lens)),
             draft_status(),
-            rx.button(
-                rx.icon("list-tree", size=16),
-                "Outline",
-                variant="outline",
-                aria_expanded=StudioState.outline_open,
-                on_click=StudioState.toggle_outline,
-            ),
             rx.button(
                 rx.icon("wrench", size=16),
                 "Tools",
@@ -189,7 +177,7 @@ def _inspector() -> rx.Component:
 
 
 def studio_content(*, personal: bool = False) -> rx.Component:
-    lens = rx.client_state("structure")
+    lens, outline_open = rx.client_state("structure"), rx.client_state(False)
     return cast(
         rx.Component,
         rx.el.div(
@@ -219,7 +207,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                         rx.el.div(
                             rx.el.div(
                                 rx.cond(
-                                    StudioState.outline_open,
+                                    outline_open.value,
                                     rx.el.div(outline(), class_name="studio-outline"),
                                 ),
                                 rx.el.div(
@@ -228,6 +216,8 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                                         edges=StudioState.studio_paths,
                                         actor=Editor.actor_ref,
                                         lens=lens.value,
+                                        outline_open=outline_open.value,
+                                        on_outline=outline_open.set,
                                         on_link=Editor.link,
                                         on_pick=Editor.pick,
                                     ),

@@ -96,7 +96,7 @@ def inspector(page: Page) -> Locator:
 
 
 def show_outline(page: Page) -> None:
-    page.get_by_role("button", name="Outline", exact=True).click()
+    page.get_by_role("button", name="Show outline", exact=True).click()
 
 
 def test_items_and_paths_are_told_apart_by_text_icon_or_line(studio: Page):
@@ -581,3 +581,138 @@ def test_each_change_of_the_view_is_announced_once_with_all_agents(lenses: Page)
         "Text view: 2 of 7 agents have a text addition.",
         "Structure view",
     ]
+
+
+def tool(page: Page, name: str) -> Locator:
+    return page.get_by_role("group", name="Canvas", exact=True).get_by_role(
+        "button", name=name, exact=True
+    )
+
+
+def level(page: Page) -> int:
+    return int(page.get_by_test_id("studio-zoom-level").inner_text().removesuffix("%"))
+
+
+def placed(page: Page) -> list[float]:
+    """The position and the zoom that the browser draws."""
+    return page.locator(".react-flow__viewport").evaluate(
+        "item => { const m = new DOMMatrix(getComputedStyle(item).transform);"
+        " return [m.e, m.f, m.a].map(value => Math.round(value * 1000) / 1000); }"
+    )
+
+
+def everything_fits(page: Page) -> bool:
+    return page.get_by_test_id("studio-canvas").evaluate(
+        """canvas => { const area = canvas.getBoundingClientRect();
+            return [...canvas.querySelectorAll(".react-flow__node")].every(node => {
+                const box = node.getBoundingClientRect();
+                return box.left >= area.left && box.right <= area.right &&
+                    box.top >= area.top && box.bottom <= area.bottom; }); }"""
+    )
+
+
+def test_zoom_moves_in_steps_and_stops_at_its_limits(studio: Page):
+    expect(studio.locator(".react-flow__controls")).to_have_count(0)
+    zoom_in, zoom_out = tool(studio, "Zoom in"), tool(studio, "Zoom out")
+    start = level(studio)
+    assert 20 <= start <= 100
+    assert everything_fits(studio)
+    zoom_in.click()
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text(f"{start + 10}%")
+    for button, limit, other in ((zoom_in, 200, zoom_out), (zoom_out, 20, zoom_in)):
+        button.focus()
+        for _step in range(20):
+            studio.keyboard.press("Enter")
+        expect(studio.get_by_test_id("studio-zoom-level")).to_have_text(f"{limit}%")
+        expect(button).to_be_disabled()
+        expect(button).to_be_focused()
+        expect(other).to_be_enabled()
+        kept = placed(studio)
+        studio.keyboard.press("Enter")
+        assert placed(studio) == kept
+        assert kept[2] == limit / 100
+    tool(studio, "Fit to screen").click()
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text(f"{start}%")
+    assert everything_fits(studio)
+
+
+def test_keys_work_on_the_canvas_and_nowhere_else(studio: Page):
+    shown = studio.get_by_test_id("studio-zoom-level")
+    start = level(studio)
+    canvas = studio.get_by_test_id("studio-canvas")
+    box = canvas.bounding_box()
+    assert box is not None
+    studio.mouse.click(box["x"] + 6, box["y"] + box["height"] / 2)
+    for key, expected in (("+", start + 10), ("-", start), ("0", 100), ("f", start)):
+        studio.keyboard.press(key)
+        expect(shown).to_have_text(f"{expected}%")
+    card = node(studio, "a-agent-alpha")
+    card.focus()
+    studio.keyboard.press("0")
+    expect(shown).to_have_text("100%")
+
+    card.press("Enter")
+    field = inspector(studio).get_by_label("Voice addition", exact=False)
+    kept = placed(studio)
+    field.fill("")
+    field.press_sequentially("+-0f")
+    expect(field).to_have_value("+-0f")
+    inspector(studio).get_by_role("button", name="Close inspector", exact=True).focus()
+    for key in "+-0f":
+        studio.keyboard.press(key)
+    assert placed(studio) == kept
+
+
+def test_escape_closes_the_outline_and_returns_the_focus(studio: Page):
+    button = tool(studio, "Show outline")
+    panel = studio.locator(".studio-outline")
+    expect(button).to_have_attribute("aria-expanded", "false")
+    expect(panel).to_have_count(0)
+    button.press("Enter")
+    expect(button).to_have_attribute("aria-expanded", "true")
+    expect(panel).to_be_visible()
+    canvas = studio.get_by_test_id("studio-canvas").bounding_box()
+    shown = panel.bounding_box()
+    assert canvas and shown and shown["x"] + shown["width"] <= canvas["x"] + 1
+    button.press("Escape")
+    expect(panel).to_be_visible()
+    outline(studio, "Routing (Default)").press("Escape")
+    expect(panel).to_have_count(0)
+    expect(button).to_be_focused()
+    expect(button).to_have_attribute("aria-expanded", "false")
+
+
+@pytest.mark.parametrize("change", ["Zoom in", "wheel", "drag"])
+def test_a_new_canvas_size_fits_only_until_the_editor_moves(studio: Page, change: str):
+    canvas = studio.get_by_test_id("studio-canvas")
+    fitted = placed(studio)
+    tool(studio, "Show outline").click()
+    expect(studio.locator(".studio-outline")).to_be_visible()
+    studio.wait_for_timeout(200)
+    assert placed(studio) != fitted
+    assert everything_fits(studio)
+    box = canvas.bounding_box()
+    assert box is not None
+    x, y = box["x"] + 6, box["y"] + box["height"] / 2
+    fitted = placed(studio)
+    if change == "wheel":
+        studio.mouse.move(x, y)
+        studio.mouse.wheel(0, -200)
+    elif change == "drag":
+        studio.mouse.move(x, y)
+        studio.mouse.down()
+        studio.mouse.move(x + 60, y + 40, steps=4)
+        studio.mouse.up()
+    else:
+        tool(studio, change).click()
+    studio.wait_for_timeout(200)
+    moved = placed(studio)
+    assert moved != fitted
+    width = box["width"]
+    tool(studio, "Show outline").click()
+    expect(studio.locator(".studio-outline")).to_have_count(0)
+    studio.wait_for_function(
+        "width => document.querySelector('.studio-canvas').clientWidth > width", arg=width
+    )
+    studio.wait_for_timeout(200)
+    assert placed(studio) == moved

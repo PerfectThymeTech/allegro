@@ -1,8 +1,9 @@
 """How an editor looks at the Agent Studio canvas of the v2 console.
 
-The Structure, Voice and Text view fades the agents without that addition. Everything here runs in
-the browser: the chosen view never reaches the server, a draft or a log. `studio.py` holds the
-canvas and `pages/studio.py` places the control in the studio bar.
+The Structure, Voice and Text view fades the agents without that addition. The toolbar and the keys
+change the zoom and open the outline. Everything here runs in the browser: no view setting reaches
+the server, a draft or a log. `studio.py` holds the canvas and `pages/studio.py` places the view
+control in the studio bar.
 """
 
 from typing import Any, cast
@@ -35,6 +36,62 @@ function StudioLensAnnouncer({lens, nodes}) {
         className: "allegro-sr-only", "aria-live": "polite", "data-testid": "studio-view-announcer"
     }, text);
 }
+const studioLevel = zoom => Math.round(zoom * 100);
+const studioZoom = (level, step) => Math.min(200, Math.max(20, level + step));
+const studioKeys = {"+": "in", "-": "out", "0": "full", f: "fit", F: "fit"};
+const studioKey = event => {
+    if (event.defaultPrevented || event.nativeEvent?.isComposing ||
+        event.ctrlKey || event.altKey || event.metaKey ||
+        event.target.closest("input, textarea, select, [contenteditable]")) return null;
+    return studioKeys[event.key] || null;
+};
+const studioTools = {
+    outline: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01",
+    out: "M5 12h14", in: "M12 5v14M5 12h14",
+    fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"
+};
+function StudioToolbar({onAct, outlineOpen, onOutline, outlineButton}) {
+    const level = useStore(state => studioLevel(state.transform[2]));
+    const tool = (name, label, props) => createElement("button", {
+        type: "button", "aria-label": label, title: label, onClick: () => onAct(name), ...props
+    }, createElement("svg", {
+        viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": true, fill: "none",
+        stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round"
+    }, createElement("path", {d: studioTools[name]})));
+    // A button at its limit keeps the focus, so it is marked and not removed from use.
+    const zoom = (name, label, key, limit) => tool(name, label, {
+        "aria-disabled": level === limit, "aria-keyshortcuts": key,
+        "aria-describedby": "studio-zoom-level"
+    });
+    return createElement("div", {
+        role: "group", "aria-label": "Canvas", className: "studio-toolbar"
+    },
+        tool("outline", "Show outline", {
+            ref: outlineButton, "aria-expanded": !!outlineOpen,
+            onClick: () => onOutline(!outlineOpen)
+        }),
+        zoom("out", "Zoom out", "-", 20),
+        createElement("span", {
+            id: "studio-zoom-level", "data-testid": "studio-zoom-level"
+        }, level + "%"),
+        zoom("in", "Zoom in", "+", 200),
+        tool("fit", "Fit to screen", {"aria-keyshortcuts": "F"}));
+}
+function useStudioOutline(open, onOutline) {
+    const button = useRef(null);
+    useEffect(() => {
+        if (!open) return;
+        const close = event => {
+            if (event.key !== "Escape" || event.defaultPrevented ||
+                !event.target.closest(".studio-outline")) return;
+            button.current?.focus();
+            onOutline(false);
+        };
+        document.addEventListener("keydown", close);
+        return () => document.removeEventListener("keydown", close);
+    }, [open]);
+    return button;
+}
 """
 
 
@@ -52,6 +109,18 @@ VIEW_CSS = f"""
   background: none; color: {var("fg-muted")}; border-color: {var("line-strong")}; }}
 .studio-canvas[data-lens] .studio-card[data-selected="true"] {{
   border-color: {var("voice")}; box-shadow: 0 0 0 2px {var("voice")}; }}
+.studio-toolbar {{ position: absolute; bottom: 12px; left: 12px; z-index: 5; display: flex;
+  flex-wrap: wrap; align-items: center; max-width: calc(100% - 24px); box-sizing: border-box;
+  padding: 4px; border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
+  background: {var("surface")}; color: {var("fg-2")}; font-size: {var("fs-12-5")}; }}
+.studio-toolbar button {{ display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: {var("r-6")}; background: none; color: inherit; cursor: pointer; }}
+.studio-toolbar button:hover {{ background: {var("hover")}; }}
+.studio-toolbar button[aria-expanded="true"] {{ background: {var("voice-soft")};
+  color: {var("voice-ink")}; }}
+.studio-toolbar button[aria-disabled="true"] {{ color: {var("fg-muted")}; opacity: .5;
+  background: none; cursor: default; }}
+.studio-toolbar span {{ min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }}
 @media (forced-colors: active) {{ {_faded(" strong")} {{ color: GrayText; }} }}
 """
 

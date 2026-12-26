@@ -59,3 +59,4 @@ on the human's behalf.
 - 2026-12-26 — scope reassessed: issue #162 and the design at d1433346 are unchanged, main merged (#362, Channels); the approval adds working instructions inside the plan: leave studio_menu.py alone, make the 200 ms checks robust on a busy runner
 - 2026-12-26 — implement session: T001 to T005 and converge, as far as the time budget allows; the approval comment asks for this instead of one phase per session
 - 2026-12-26 — T001: scope unchanged against the issue and the approved design; the view tests failed without the control and pass with it (4 of 4), lint and format are clean; the full suite runs on a copy of the pushed commit
+- 2026-12-26 — T002: scope unchanged; toolbar, keys and outline pass their 2 unit and 7 browser tests, and the Studio, shell, drafts and unchanged legacy editor tests pass (63 in total); the sign-in test opens the outline again because it now starts closed on each visit (FR-007)

@@ -561,6 +561,24 @@ agent keeps its full marking. Every agent works in both channels, so a faded age
 restriction. A polite live region announces each change once with the number of agents, including those
 in collapsed communities.
 
+The toolbar at the bottom left of the canvas offers Show outline, Zoom out, the zoom level, Zoom in
+and Fit to screen. Each step changes the level by 10 percentage points between 20 and 200 percent. A
+button at its limit is marked as disabled but keeps the focus. Fit to screen never goes above 100
+percent. Esc in the outline closes it and returns the focus to its button.
+
+These keys work while the focus is on the canvas, one of its cards or the toolbar. They do nothing in
+a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
+
+| Key | Action |
+|------|------|
+| `+` | Zoom in by 10 percentage points |
+| `-` | Zoom out by 10 percentage points |
+| `0` | Go to 100 percent |
+| `F` | Fit everything to the screen |
+
+Until the editor zooms or moves the canvas, everything fits again whenever the canvas changes its
+size, for example when the outline opens. After that the zoom and the position stay.
+
 #### Layout and focus
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
