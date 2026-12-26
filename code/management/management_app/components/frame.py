@@ -27,10 +27,12 @@ from management_app.components.control_styles import control_styles
 from management_app.components.controls import count_badge_classes
 from management_app.components.icons import IconName
 from management_app.components.icons import icon as design_icon
+from management_app.components.live_now import LIVE_CODE, live_timer
 from management_app.components.states import error_state, loading_state
 from management_app.components.theme_toggle import theme_toggle
 from management_app.page_registry import DRAFT_BADGE_PAGE, RELEASE, BadgeVariant, Page, Registry
 from management_app.security import PAGE_ROUTES
+from management_app.state.live_now import LiveNow, LiveNowState
 from management_app.theme import BREAKPOINT_RAIL_PX, NARROW_BREAKPOINT_PX, SIDEBAR_WIDTH, var
 
 SIDEBAR = tuple((page.id, page.label, page.icon) for page in RELEASE.pages)
@@ -283,11 +285,15 @@ NAV_CODE = (
     f"const callerBadgeClasses = {json.dumps(BADGE_CLASSES)};"
     + """
 function CallerNavLink({page, route, label, current, children, draftRevision,
-    warningCount}) {
+    warningCount, live}) {
     const session = useCallerSession();
+    // Other pages refresh every 30 seconds, so there the badge outlives one interval.
+    const limit = current ? 30 : 40;
+    const running = useCallerLive(live, limit).phase === "running" && live.total + " live";
     if (!session?.pages.includes(page)) return null;
     const badge = draftRevision
         ? {text: draftRevision, variant: "draft", accessibleText: "Draft " + draftRevision}
+        : running ? {text: running, variant: "live", accessibleText: running}
         : warningCount
         ? {text: String(warningCount), variant: "warn", accessibleText: warningCount +
             (warningCount === 1 ? " community with warnings" : " communities with warnings")}
@@ -530,13 +536,17 @@ class NavLink(_TooltipComponent):
     label: rx.Var[str]
     current: rx.Var[bool]
     draft_revision: rx.Var[str]
+    live: rx.Var[LiveNow]
     warning_count: rx.Var[int]
 
     def add_imports(self) -> ImportDict:
-        return {"react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)]}
+        return {
+            "react": [ImportVar(tag="useRef")],
+            "react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)],
+        }
 
     def add_custom_code(self) -> list[str]:
-        return [NAV_CODE]
+        return [LIVE_CODE, NAV_CODE]
 
 
 class SessionGate(_FrameComponent):
@@ -707,6 +717,7 @@ def _shell_sidebar(
                 label=page.label,
                 current=page.id == current,
                 draft_revision=revision if page.id == DRAFT_BADGE_PAGE else None,
+                live=LiveNowState.live if page.id == "overview" else None,
                 warning_count=StudioCountState.affected_count if page.id == "studio" else None,
             )
             for page in pages
@@ -876,6 +887,7 @@ def frame(
                         role="main",
                     ),
                     session_warning(current.route),
+                    live_timer(5 if page == "overview" else 30) if registry.v2 else None,
                     class_name="caller-frame caller-shell" if registry.v2 else "caller-frame",
                 ),
                 page=page,

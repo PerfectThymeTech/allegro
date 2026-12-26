@@ -52,6 +52,7 @@ def test_an_editor_and_a_tester_read_exactly_two_values_and_nobody_else(monkeypa
     expected = (document["revisionNumber"], any(c["enabled"] for c in document["communities"]))
     for role in (EDITOR, TESTER):
         assert asyncio.run(services.live_revision(*connect(state, role))) == expected
+        assert services.authorize(*connect(state, role)) is (role == EDITOR)
     for roles in ((), ("Caller.Runtime",)):
         with pytest.raises(HTTPException) as refused:
             asyncio.run(services.live_revision(*connect(state, *roles)))
