@@ -1,7 +1,7 @@
 ---
 feature: 141-test-lab-turn-trace
 issue: 141
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,8 @@ as a person's answer or approval.
 - 2026-12-26 — analyze pass 2 at 5f73cab7: no findings; all 13 requirements have tasks, no evidence missing, size within limits
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-26 — approval question posted at 5f73cab7 (Q9 approval, Q10 review deferral)
+- 2026-12-26 — approved for implementation by @marvinbuss
+- 2026-12-26 — Q9 approved at 5f73cab7 with agent decisions Q5 to Q8, in pull request comment 8106153420. Decided by Copilot under the standing instruction in issue 176 comment 8077649685 and posted from the account of marvinbuss, as principle XI allows since version 8.1.0; not a personal decision of his. Merging and switching v2 on are not covered
+- 2026-12-26 — Q10 decided the same way: both independent design reviews, security and privacy and management page owner, are deferred to issue 299, due before v2 is first switched on or any affected live work. Rationale: v2 is off in every environment. Planned proof: no environment, default or image selects v2, and the legacy test page tests pass. Undo: revert the commits. Owner: marvinbuss. Pull request reviews are not deferred
+- 2026-12-26 — scope compared before T001: issue text, approved design and diff are unchanged; main is still fee27dbf and has nothing new to merge. The reply sets the checks per task: quick checks, the changed test files and the browser tests of the page; the full suite runs in CI on the finished work
+- 2026-12-26 — implement session: T001 to T002 (Phase 1: US1 - See at once how a turn went)

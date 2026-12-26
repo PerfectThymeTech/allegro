@@ -2,10 +2,14 @@
 feature: 141-test-lab-turn-trace
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval: #141
+
+**Answered:** Q9: approve, Q10: A, in [this reply](https://github.com/PerfectThymeTech/allegro/pull/409#issuecomment-8106153420).
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+of @marvinbuss and posted from his account, not as his personal decision.
 
 Two decisions. Answer both in one pull request comment, for example
 `@copilot Q9: approve, Q10: A`. Implementation starts once Q9 is approved
