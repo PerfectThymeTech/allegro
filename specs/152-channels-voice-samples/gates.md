@@ -1,7 +1,7 @@
 ---
 feature: 152-channels-voice-samples
 issue: 152
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -62,3 +62,4 @@ on the human's behalf.
 - 2026-12-26 — tasks created or updated
 - 2026-12-26 — analyze pass 2: complete fresh scan, 0 findings
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-26 — approval requested as Q12 for the design at a99f2b5; clarify round 1 as asked and answered is in questions.md at a99f2b5
