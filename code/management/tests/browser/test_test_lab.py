@@ -2,6 +2,7 @@
 
 import json
 import re
+from contextlib import contextmanager
 
 import pytest
 from playwright.sync_api import Error, expect
@@ -459,6 +460,7 @@ def install_synthetic_microphone(page):
                 media.socket = this;
                 if (value instanceof ArrayBuffer) media.frames++;
                 else media.commands.push(JSON.parse(value).type);
+                if (media.held) return media.held.push(() => send.call(this, value));
             }
             return send.call(this, value);
         };
@@ -477,6 +479,23 @@ def install_synthetic_microphone(page):
             track.stop = () => { stop(); oscillator.stop(); void source.close(); media.stopped++; };
             return destination.stream;
         };
+    }""")
+
+
+@contextmanager
+def empty_socket(page):
+    """Hold outgoing messages, in order, so a real key press meets an empty console socket.
+
+    The page ends a voice test whose microphone is switched with data still queued there: it
+    cannot recall it. A frame leaves every 20 ms, so waiting for an empty queue is not enough.
+    """
+    page.evaluate("media.held = []")
+    page.wait_for_function("media.socket.bufferedAmount === 0")
+    yield
+    page.evaluate("""() => {
+        const held = media.held;
+        media.held = null;
+        for (const deliver of held) deliver();
     }""")
 
 
@@ -694,8 +713,28 @@ def test_lab_window_focus_reloads_only_for_another_user(voice_page, lab_host, vo
     )
 
     def refocus():
-        with page.expect_response("**/auth/session"):
-            page.evaluate("window.dispatchEvent(new Event('focus'))")
+        # The page compares the users in the task that reads the answer, so the next task knows.
+        reloads = page.evaluate("""async () => {
+            let reloads = 0;
+            const count = () => reloads++;
+            navigation.addEventListener('navigate', count);
+            const nativeFetch = window.fetch;
+            const used = new Promise(resolve => {
+                window.fetch = async (url, init) => {
+                    const response = await nativeFetch(url, init);
+                    const json = response.json.bind(response);
+                    response.json = () => { const value = json(); resolve(value); return value; };
+                    return response;
+                };
+            });
+            window.dispatchEvent(new Event('focus'));
+            window.fetch = nativeFetch;
+            await used;
+            await new Promise(resolve => setTimeout(resolve));
+            navigation.removeEventListener('navigate', count);
+            return reloads;
+        }""")
+        assert reloads == 0
 
     status, thread = page.locator("#test-status"), page.locator("#test-messages")
     message = page.get_by_label("Message", exact=True)
@@ -711,8 +750,9 @@ def test_lab_window_focus_reloads_only_for_another_user(voice_page, lab_host, vo
         page.wait_for_function("media.frames > 0")
         mute = page.locator("#test-mute")
         tab_to(page, mute)
-        page.keyboard.press("Space")
-        expect(mute).to_have_attribute("aria-pressed", "true")
+        with empty_socket(page):
+            page.keyboard.press("Space")
+            expect(mute).to_have_attribute("aria-pressed", "true")
     else:
         expect(thread).to_contain_text("Synthetic shared reply")
     refocus()
@@ -781,8 +821,9 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
     thread = page.get_by_role("region", name="Conversation")
     thread.dispatch_event("keydown", {"key": " ", "repeat": True})
     expect(mic).to_have_attribute("aria-pressed", "false")
-    thread.press("Space")
-    expect(mic).to_have_attribute("aria-pressed", "true")
+    with empty_socket(page):
+        thread.press("Space")
+        expect(mic).to_have_attribute("aria-pressed", "true")
     expect(mute).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("media.track.enabled && media.gain.gain.value === 0")
     output.press("Space")
@@ -864,6 +905,20 @@ def test_lab_voice_deadline_ignores_blank_status_audio_and_handover(voice_clock)
     assert page.evaluate("spoken") == ["Agent: First reply", "Agent: Later"]
     assert clip.last.inner_text() == "0.2 s"
     assert clip.last.locator('[aria-hidden="true"]').count() == 0
+
+
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_lab_turn_timing_shows_nothing_and_the_conversation_goes_on(voice_clock, mode):
+    page = voice_clock
+    page.evaluate("mode => { lab.mode = mode; }", mode)
+    page.evaluate("receive('turn.timing', {timing: {mode: 'speech', totalMs: 900}})")
+    assert page.locator("#test-messages").inner_text() == ""
+    assert page.evaluate("lab.terminal") is False
+    if mode == "speech":
+        page.evaluate("words('assistant', 'Next', 100, 600)")
+    else:
+        page.evaluate("receive('text.completed', {messageId: 'message-1', text: 'Next'})")
+    assert "Next" in page.locator("#test-messages").inner_text()
 
 
 @pytest.mark.parametrize("gap", [1000, 1500])

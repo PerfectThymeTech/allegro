@@ -78,6 +78,8 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 uv run --project code/tools --locked python code/tools/scripts/ci.py test
 ```
 
+`ci.py test` runs both applications; `--only backend` or `--only management` runs one.
+
 ## Security
 
 Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md),

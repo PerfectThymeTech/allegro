@@ -18,7 +18,7 @@ import json
 import math
 import re
 import secrets
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -33,7 +33,7 @@ from management_app.adapters.backend_connection import (
     correlation_for,
 )
 from management_app.adapters.relay_frames import RelayLimit, parse_control
-from management_app.models.test_session import StartPermit, utc
+from management_app.models.test_session import StartPermit, utc, valid_turn_timing
 from management_app.observability import Telemetry
 from management_app.security import ServerSession
 from management_app.services.formatted_text import to_tree
@@ -159,12 +159,15 @@ async def send_turn(
     credential: Any,
     permits: TurnPermits,
     transport: httpx.AsyncBaseTransport | None = None,
+    settings: Mapping[str, Any] | None = None,
+    telemetry: Telemetry | None = None,
     current: Callable[[], object] = lambda: None,
 ) -> AsyncGenerator[tuple[str, dict[str, Any]]]:
     """Send one turn and yield its checked events; without a text it opens a conversation.
 
     `current` raises when the caller may no longer go on. It runs before the request and before
-    each event. An error of the backend raises `TurnFailure`.
+    each event. An error of the backend raises `TurnFailure`. `settings` asks the backend for more,
+    such as `turn.timing`; an invalid timing is dropped and reported to `telemetry`.
     """
     current()
     token = await credential.get_token(f"api://{audience}/.default")
@@ -179,6 +182,7 @@ async def send_turn(
         request_id=claims.request_id,
         text=text,
         conversation_id=conversation_id,
+        settings=settings,
         correlation_id=correlation_id,
     )
     del token, signed
@@ -225,6 +229,20 @@ async def send_turn(
                             raise PermissionError("test_reply_limit")
                 elif kind == "agent.changed":
                     valid = isinstance(data, dict) and set(data) == {"agentId", "communityId"}
+                elif kind == "turn.timing" and settings and settings["turnTiming"]:
+                    valid = True
+                    if not (
+                        isinstance(data, dict)
+                        and set(data) == {"timing"}
+                        and valid_turn_timing(data["timing"], "text")
+                    ):
+                        if telemetry is not None:
+                            telemetry.diagnostic(
+                                "test.turn_timing.dropped",
+                                mode="text",
+                                correlation_id=correlation_id,
+                            )
+                        continue
                 elif kind == "history.condensed":
                     # Older parts were condensed before this answer (feature 007).
                     valid = data == {}
@@ -255,11 +273,13 @@ class TextRelay:
         skew: float,
         transport: httpx.AsyncBaseTransport | None = None,
         telemetry: Telemetry | None = None,
+        turn_timing: bool = False,
     ) -> None:
         self._origin, self._audience, self._credential = origin, audience, credential
         self._permits, self._active_revision = permits, active_revision
         self._utc_now, self._skew = utc_now, skew
         self._transport, self._telemetry = transport, telemetry
+        self._settings = {"turnTiming": True} if turn_timing else None
 
     async def run(
         self,
@@ -343,6 +363,8 @@ class TextRelay:
                 credential=self._credential,
                 permits=self._permits,
                 transport=self._transport,
+                settings=self._settings,
+                telemetry=self._telemetry,
                 current=current,
             )
             async with aclosing(turn_events):

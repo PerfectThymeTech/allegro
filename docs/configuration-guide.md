@@ -206,8 +206,9 @@ The pending management console cannot select a revision, agent, provider URL or 
 
 One test per stable tenant/actor applies across cookies, modes, tabs and devices; uncertain
 cleanup occupies one of five slots. Startup has the original signed ten-second deadline,
-then new accepted work has its own immutable ten seconds including queue/model/tool/transfer
-time, at most eight steps and no retries. Initial startup expiry is not a later-session timer.
+then new accepted work has its own immutable budget (20 seconds for text; for voice
+`speech_work_seconds`, 30 by default) including queue/model/tool/transfer time, at most eight
+steps and no retries. Initial startup expiry is not a later-session timer.
 Only accepted user text or verified input speech resets 120-second idle; lifetime stays 600
 seconds and earlier login/security expiry wins. Stop requires no surviving business/login
 permission and uses the separate bounded cleanup path.
@@ -377,6 +378,36 @@ in the draft only. All rules above apply unchanged. **Test agent** opens the
 the draft. The browser first warns about unsaved changes. Without the tester role the button is
 unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
+
+### Inspector (console v2)
+
+The inspector exists only in the v2 shell, which every environment leaves off by default. Select an
+agent to see its name, its role and community, and an on/off switch at the top. Below them, labels
+show **Changed in draft**, the number of tools and handovers, and in words whether the agent is
+disabled or its community is disabled, invalid or unreachable. A pre-defined agent can't be switched
+off; the inspector says why. **Delete agent**, next to the switch, asks for confirmation.
+
+| Tab | Holds |
+|---|---|
+| Instructions | Name, community, prompt, additions and **Restore default** |
+| Handovers | The agent's handovers |
+| Tools | The agent's tools |
+| History | The published revisions that changed the agent |
+
+The open tab stays open when you select another agent, and text you typed survives a change of tab.
+
+- **Changed in draft** stays until the change is published or undone. It covers the agent's or
+  community's own settings and tools, not a changed handover or connection alone.
+- **History** lists revisions newest first, with number, date (UTC) and editor, and marks the one
+  that created the agent. **Show older** adds ten more. A revision that changed only the agent's
+  handovers isn't listed. To see what a revision changed, open
+  [Releases](#view-and-compare-revisions-console-v2).
+- The line at the bottom says when the agent was last published, by whom and in which revision, or
+  **Not published yet**.
+
+A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
+the setting, so a disabled or invalid community can carry it too. A default community shows
+**Fixed** and has no switch or tabs.
 
 ## Settings Page
 
