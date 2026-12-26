@@ -373,7 +373,9 @@ class DraftRepository:
         self,
         view: DraftView,
         operation: str,
-        action: Literal["draft.save", "draft.discard", "draft.update", "draft.publish"],
+        action: Literal[
+            "draft.save", "draft.discard", "draft.update", "draft.load", "draft.publish"
+        ],
         revision_id: str,
         now: datetime,
     ) -> DraftReceipt:
@@ -470,7 +472,7 @@ class DraftRepository:
         view: DraftView,
         graph: Document,
         operation: str,
-        action: Literal["draft.save", "draft.discard", "draft.update"],
+        action: Literal["draft.save", "draft.discard", "draft.update", "draft.load"],
         *,
         recheck: Callable[[DraftScope], None] | None = None,
     ) -> DraftReceipt:

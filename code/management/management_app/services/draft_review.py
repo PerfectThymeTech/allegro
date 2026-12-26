@@ -20,6 +20,7 @@ ACTIONS: Final = {
     "draft.save": "Saved",
     "draft.discard": "Discarded",
     "draft.update": "Updated",
+    "draft.load": "Loaded",
     "draft.publish": "Published",
 }
 
