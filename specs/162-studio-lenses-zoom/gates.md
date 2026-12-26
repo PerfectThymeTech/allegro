@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-26
@@ -72,3 +72,5 @@ on the human's behalf.
 - 2026-12-26 — T005 done: ci.py check passes on the corrected code and both halves of ci.py test pass. The halves ran side by side as separate runs, not as one command: backend 1962 passed on the merge of main b090188, management 4075 passed on the corrected code, with a browser. An earlier management run without a browser does not count. Both themes were compared with the images of #162 in the session before
 - 2026-12-26 — scope reassessed against the final diff: issue #162 and the design at d1433346 are unchanged, only checkboxes changed in the tasks; browser only, no new dependency, endpoint, setting or server state; the Add menu, the graph and the legacy editor test are untouched
 - 2026-12-26 — implementation complete
+- 2026-12-26 — converge prepared, no pass recorded: reading the requirements, scenarios, plan and constitution against the diff found no gap, but the pass needs fresh complete runs on the final commit. Next session: install Chromium for the management environment first, merge main, then start ci.py check, the backend half and the management half side by side at once; they took about 3, 15 and 21 minutes. The CodeQL run of this session timed out; the last result without alerts is from the session before, ahead of the font weight correction
+- 2026-12-26 — paused in converge after pass 0: session time budget, the fresh complete runs do not fit
