@@ -52,7 +52,7 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         assert reads() == count
 
     # A new host clock outdates what the other theme's run left behind.
-    fixture_call(host, "/_test/overview-kpis", passed=60)
+    fixture_call(host, "/_test/overview-kpis", passed=60, running=0)
     fixture_call(host, "/_test/fault", path="overview-kpis")
     context, page = signed_in(browser, host)
     try:
@@ -81,7 +81,10 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(hour).to_be_visible()
         expect(hour).not_to_contain_text("vs.")
         expect(resolved).not_to_contain_text("%")
+        expect(hour.get_by_text("6", exact=True)).to_be_visible()
         expect(hour).to_contain_text(re.compile(r"No change\s*vs\. previous hour"))
+        expect(resolved.get_by_text("75%", exact=True)).to_be_visible()
+        expect(resolved).to_contain_text(re.compile(r"up 25 pts, better\s*vs\. previous hour"))
         expect(choice(page, "1 h")).to_be_focused()
         expect(choice(page, "1 h")).to_have_attribute("aria-pressed", "true")
         expect(announced).to_contain_text("Conversations, last hour: 6, No change")
@@ -93,11 +96,15 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         page.get_by_role("link", name=re.compile("^Overview")).press("Enter")
         expect(hour).to_contain_text("vs. previous hour")
 
-        # A visible page refreshes silently and drops the old text, a hidden one waits.
+        # A visible page refreshes silently, shows a new conversation and drops the old text. A
+        # hidden one waits.
+        expect(hour.get_by_text("6", exact=True)).to_be_visible()
         before = reads()
-        fixture_call(host, "/_test/overview-kpis", passed=60)
+        fixture_call(host, "/_test/overview-kpis", passed=60, running=1)
         page.clock.fast_forward(61_000)
         expect_reads(before + 2)
+        expect(hour.get_by_text("7", exact=True)).to_be_visible()
+        expect(hour).to_contain_text(re.compile(r"up 17%\s*vs\. previous hour"))
         expect(announced).to_have_count(0)
         page.evaluate(HIDDEN, True)
         fixture_call(host, "/_test/overview-kpis", passed=60)
@@ -125,14 +132,17 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(retry).to_be_focused()
         fixture_call(host, "/_test/fault", path="overview-kpis")
         page.clock.fast_forward(61_000)
-        expect(week).to_contain_text("No conversations in this period")
+        expect(week.get_by_text("45", exact=True)).to_be_visible()
+        expect(week).to_contain_text(re.compile(r"down 10%\s*vs\. previous 7 days"))
+        expect(resolved.get_by_text("85%", exact=True)).to_be_visible()
+        expect(resolved).to_contain_text(re.compile(r"up 5 pts, better\s*vs\. previous 7 days"))
         expect(resolved).to_be_focused()
 
         fixture_call(host, "/_test/fault", path="overview-kpis", fail=True)
         fixture_call(host, "/_test/overview-kpis", passed=60)
         page.clock.fast_forward(61_000)
         tab_to(page, week.get_by_role("button", name="Retry", exact=True))
-        fixture_call(host, "/_test/fault", path="overview-kpis")
+        fixture_call(host, "/_test/fault", path="overview-kpis", nothing=True)
         page.keyboard.press("Enter")
         expect(week).to_contain_text("No conversations in this period")
         expect(week).to_be_focused()

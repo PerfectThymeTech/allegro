@@ -401,7 +401,7 @@ if registry.v2:
     # Started, ended and resolved per interval, for the period and for the one before it.
     # Only the first interval of the earlier period has any.
     kpi_rows = {
-        "5m": ([(1, 1, 1), (), (2, 2, 1), (), (3, 1, 1)], (6, 4, 3)),
+        "5m": ([(1, 1, 1), (), (2, 2, 1), (), (3, 1, 1)], (6, 4, 2)),
         "hour": (
             [
                 (2, 2, 1),
@@ -416,9 +416,13 @@ if registry.v2:
             ],
             (31, 30, 25),
         ),
-        "day": ([], (7, 5, 4)),
+        "day": (
+            [(8, 8, 7), (6, 6, 5), (), (9, 9, 8), (7, 6, 5), (10, 8, 7), (5, 3, 2)],
+            (50, 40, 32),
+        ),
     }
-    kpi_clock = {"passed": 0.0, "reads": 0}
+    # `running` conversations of the last hour started after the rows above.
+    kpi_clock = {"passed": 0.0, "reads": 0, "running": 0}
 
     async def overview_counts(params):
         kpi_clock["reads"] += 1
@@ -427,6 +431,10 @@ if registry.v2:
         if fault.get("fail"):
             raise RuntimeError("fixture_failure")
         current, earlier = kpi_rows[params["bucket"]]
+        if fault.get("nothing"):
+            current = []
+        elif params["bucket"] == "5m":
+            current = [*current, (kpi_clock["running"],)]
         # Only the current period of a range reaches up to now.
         ends_now = datetime.fromisoformat(params["to"]) == NOON
         return answer(params, *(current if ends_now else [earlier]))
@@ -440,8 +448,10 @@ if registry.v2:
     )
 
     @api.get("/_test/overview-kpis")
-    async def fixture_overview_kpis(passed: float = 0):
+    async def fixture_overview_kpis(passed: float = 0, running: int | None = None):
         kpi_clock["passed"] += passed
+        if running is not None:
+            kpi_clock["running"] = running
         return {"reads": kpi_clock["reads"]}
 
 
