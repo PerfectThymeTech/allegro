@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q7 (F3, MEDIUM): name the main threat and the planned proof of the disabled increment exception — constitution X asks for both
 - 2026-12-26 — agent decision Q8 (F4, LOW): state that the last published line is for agents, add the unit test command and test closing after deletion — wording and coverage only
 - 2026-12-26 — plan and tasks updated after analyze pass 1
+- 2026-12-26 — analyze pass 2 at cb22bc7: no findings
+- 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
