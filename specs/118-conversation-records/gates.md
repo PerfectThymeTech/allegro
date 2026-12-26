@@ -1,7 +1,7 @@
 ---
 feature: 118-conversation-records
 issue: 118
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 8
 plan: done
@@ -234,3 +234,4 @@ on the human's behalf.
 - 2026-12-26 — approval prompt Q9 republished under the standard heading; whole-suite T065 measurements added to research R10; spec, plan and tasks unchanged
 - 2026-12-26 — approved for implementation by @marvinbuss: Q9 A for spec, plan and tasks at 78b19e4; decided by Copilot under the standing instruction in #176 (issuecomment-8077649685), not a new personal review (https://github.com/PerfectThymeTech/allegro/pull/182#issuecomment-8080998926); excludes switching recording on, live actions and the merge
 - 2026-12-26 — Scope reassessed before T065: issue #118, spec, plan and tasks are unchanged since 78b19e4 and the diff has no source change yet. The R10 change stays inside T065. implement session: T065
+- 2026-12-26 — blocked on T065 after the fix (8e83901): it stays open until hosted Linux and Windows pass, and a person must start Windows validation for this branch. The full backend suite passes locally when run alone (highest turn median 1.55 ms; docs/capacity.md). The converge pass was not run because T065 is still open

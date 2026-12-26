@@ -186,6 +186,38 @@ The methodology and stored format are unchanged. The results below are kept as r
 the dated results before 2026-12-21 were judged against the earlier 1 ms/turn limit. First
 activation also needs production-representative evidence against both budgets.
 
+**T065 after releasing completed model runs (local Linux, 2026-12-26): not yet qualified.**
+Revision `8e83901` frees each completed model run at once instead of leaving it to the
+garbage collector, whose pauses landed inside measured turns
+([cause and comparison](../specs/118-conversation-records/research.md#r10-release-finished-model-runs)).
+Five local runs used a shared four-CPU Linux host with CPython 3.15.2:
+
+| Run | Result | Highest turn median (ms) | Turn pairs above 3 ms |
+|---|---|---:|---|
+| Full backend suite, nothing else running | Passed | 1.5485 | 0 of 25 |
+| T065 only, whole suite collected, two runs | Passed | 1.9099 | 1 of 50 (4.6129, full queue) |
+| T065 only | Passed | 1.6963 | 1 of 25 (6.2192, delayed) |
+| Full backend suite while other checks ran | Failed: delayed, failed and full queue | 17.1385 | Not counted |
+
+The failed run shared the host with a security scan and other commands, and its pairs ranged
+from -26.7 to 59.8 ms. The same suite passed once it ran alone, so run T065 on an otherwise
+idle host. This doesn't qualify T065: hosted Linux and Windows still have to pass. The table
+shows the full suite running alone. Values are enabled minus disabled p95 in seed order,
+with spread equal to maximum minus minimum.
+
+| Mode / path | Paired differences (ms) | Median (ms) | Spread (ms) |
+|---|---|---:|---:|
+| Healthy / turn | 1.2697, 1.5539, 1.0982, 2.2046, 1.5485 | 1.5485 | 1.1065 |
+| Healthy / frame | -0.0030, -0.0035, -0.0072, -0.0096, 0.0038 | -0.0035 | 0.0134 |
+| Delayed 3 s / turn | 1.8993, 1.5451, 1.1154, 1.5193, 1.7008 | 1.5451 | 0.7838 |
+| Delayed 3 s / frame | -0.0041, 0.0077, 0.0009, 0.0076, -0.0088 | 0.0009 | 0.0165 |
+| Failed / turn | 1.8649, 1.6982, 1.0007, 1.2710, 1.5259 | 1.5259 | 0.8642 |
+| Failed / frame | 0.0024, -0.0039, -0.0028, -0.0033, 0.0029 | -0.0028 | 0.0067 |
+| Recovering / turn | 1.9242, 1.5982, 1.4204, 0.7997, 1.4234 | 1.4234 | 1.1245 |
+| Recovering / frame | 0.0023, 0.0016, 0.0090, 0.0115, 0.0092 | 0.0090 | 0.0098 |
+| Full queue / turn | 1.1328, 1.5368, 1.6387, 1.9410, 1.4435 | 1.5368 | 0.8082 |
+| Full queue / frame | 0.0077, 0.0123, 0.0093, 0.0158, 0.0099 | 0.0099 | 0.0081 |
+
 **T065, 2026-12-18: not qualified.** The [Ubuntu baseline at `7077972`](https://github.com/PerfectThymeTech/allegro/actions/runs/50301363257/job/155155907933)
 missed all five turn limits. The Windows candidate freezes accumulated answer/work
 facts at each snapshot, reuses unchanged facts and avoids scanning unexpired
