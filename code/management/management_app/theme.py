@@ -377,6 +377,13 @@ def _text_pairs() -> tuple[ContrastPair, ...]:
         pairs += _on(f"{family}-ink", SURFACES, "text")
     for foreground in ("fg", "agent-ink", "warn-ink", "danger-ink"):
         pairs += _on(foreground, NODE_FILLS, "text")
+    # Agent Studio: names and chips on its cards and group frames.
+    studio = NODE_FILLS + CANVAS[1:2]
+    for foreground in ("fg", "fg-2", "fg-muted"):
+        pairs += _on(foreground, studio, "text")
+    for family in ("voice", "text", "agent", "tool", "warn", "danger"):
+        for fill, over in studio:
+            pairs.append(ContrastPair(f"{family}-ink", f"{family}-soft", (fill, *over)))
     pairs += [ContrastPair("on-btn", "btn"), ContrastPair("toast-fg", "toast-bg")]
     pairs += [
         ContrastPair("bg", "fg"),
@@ -408,7 +415,9 @@ def _graphic_pairs() -> tuple[ContrastPair, ...]:
             pairs.append(
                 ContrastPair(f"{family}-ink", f"{family}-soft", (surface, *over), "graphic")
             )
-    pairs += _on("node-line", CANVAS + (("surface-2", ()), ("surface-3", ())), "graphic")
+    pairs += _on(
+        "node-line", NODE_FILLS[:1] + CANVAS + (("surface-2", ()), ("surface-3", ())), "graphic"
+    )
     for foreground in ("edge", "edge-soft"):
         pairs += _on(foreground, SURFACES + CANVAS[1:], "graphic")
     pairs += [
