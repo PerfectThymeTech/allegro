@@ -13,13 +13,14 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal, Protocol
+from typing import Protocol
 
 from azure.core.credentials import AccessToken
 
+from caller_runtime.adapters.record_repository import LastCall, Model
 from caller_runtime.observability import Telemetry
+from caller_runtime.services.record_writer import RecordWriter
 
-Model = Literal["text", "voice"]
 SCOPE = "https://ai.azure.com/.default"
 CACHE_SECONDS = 60
 PROBE_SECONDS = 2
@@ -66,14 +67,25 @@ class StatusProbe:
         self._utc_now, self._monotonic, self._connect = utc_now, monotonic, connect
         self._results: dict[Model, _Result] = {}
         self._locks: dict[Model, asyncio.Lock] = {}
-        self._calls: dict[Model, tuple[str, datetime]] = {}
+        self._calls: dict[Model, LastCall] = {}
+        self.writer: RecordWriter | None = None
 
     def record_call(self, model: Model, success: bool) -> None:
-        self._calls[model] = ("success" if success else "failure", self._utc_now())
+        call = LastCall(self._utc_now(), "success" if success else "failure")
+        previous = self._calls.get(model)
+        if previous is not None and call <= previous:
+            return
+        self._calls[model] = call
+        if self.writer is not None:
+            self.writer.record_call(model, call)
 
-    def last_call(self, model: Model) -> tuple[str | None, str | None]:
-        outcome = self._calls.get(model)
-        return (outcome[0], instant(outcome[1])) if outcome else (None, None)
+    def last_call(
+        self, model: Model, committed: LastCall | None = None
+    ) -> tuple[str | None, str | None]:
+        call = self._calls.get(model)
+        if committed is not None and (call is None or committed > call):
+            call = committed
+        return (call.outcome, instant(call.at)) if call else (None, None)
 
     async def check(self, model: Model) -> tuple[bool, str | None]:
         cached = self._results.get(model)

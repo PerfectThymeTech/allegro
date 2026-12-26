@@ -45,6 +45,19 @@ variable "call_session_ttl" {
   type        = number
 }
 
+variable "records_enabled" {
+  description = "Opt into conversation metadata storage, the history projection and its scoped runtime role."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "records_principal_id" {
+  description = "Runtime managed identity object ID for the dedicated record container role."
+  type        = string
+  nullable    = false
+}
+
 variable "evaluation_storage" {
   description = "Add three empty evaluation containers without TTL or data roles."
   type        = bool
@@ -65,7 +78,7 @@ variable "data_roles" {
         for c in role.containers : contains(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"], c)
       ])
     ])
-    error_message = "A data role may name only the five application containers."
+    error_message = "A data role may name only the five application containers, not conversation-records."
   }
 }
 

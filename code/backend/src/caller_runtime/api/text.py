@@ -26,7 +26,7 @@ from caller_runtime.api.connection import (
     verify_permit,
 )
 from caller_runtime.domain.conversation import Identifier, Metadata, StartPermit
-from caller_runtime.services.text_conversation import TurnResult
+from caller_runtime.services.text_conversation import TurnRecording, TurnResult
 
 PATH = "/v1/conversations/text"
 MAX_REQUEST_BYTES = 16 * 1024
@@ -44,6 +44,7 @@ class TextService(Protocol):
         *,
         text: str | None,
         conversation_id: str | None,
+        recording: TurnRecording,
         emit: Callable[[dict[str, Any]], Awaitable[None]],
     ) -> TurnResult: ...
 
@@ -169,6 +170,7 @@ def create_router(
         finished = asyncio.Event()
         gone = False
         outcome: list[PublicError] = []
+        recording = TurnRecording()
 
         async def emit(event: dict[str, Any]) -> None:
             if gone:
@@ -181,7 +183,11 @@ def create_router(
         async def run() -> None:
             try:
                 await service.run(
-                    permit, text=payload.text, conversation_id=payload.conversation_id, emit=emit
+                    permit,
+                    text=payload.text,
+                    conversation_id=payload.conversation_id,
+                    emit=emit,
+                    recording=recording,
                 )
             except asyncio.CancelledError:
                 raise
@@ -197,7 +203,11 @@ def create_router(
 
         task = asyncio.create_task(run())
         task.add_done_callback(lambda _task: release())
-        first = await events.get()
+        try:
+            first = await events.get()
+        except asyncio.CancelledError:
+            recording.disconnect()
+            raise
         if first is None and outcome:
             return failure(outcome[0])
 
@@ -214,6 +224,8 @@ def create_router(
                     yield error_frame(outcome[0])
             finally:
                 gone = True
+                if not finished.is_set():
+                    recording.disconnect()
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers=STREAM_HEADERS)
 

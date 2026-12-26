@@ -24,7 +24,15 @@ from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.configuration import RevisionSnapshot
 from caller_runtime.domain.conversation import AttemptIntent, TestSlot, WorkBudget
 from caller_runtime.domain.ports import CredentialPort
-from caller_runtime.services.admission import SettlementObserver, TestAdmissionService
+from caller_runtime.services.admission import (
+    AdmissionError,
+    SettlementObserver,
+    TestAdmissionService,
+)
+
+
+class CapabilityTimeout(RuntimeError):
+    """Keep the public failure unchanged while distinguishing a tool deadline."""
 
 
 def reject_constant(value: str) -> Any:
@@ -230,6 +238,9 @@ class ConversationCapabilityClient:
                 if status in {401, 403, 413, 422}:
                     await self._settle(intent, "denied-" + uuid4().hex)
                     raise PermissionError("capability_not_allowed")
+                if status == 504:
+                    # Management's gateway deadline; the attempt stays unsettled, so no replay.
+                    raise TimeoutError("capability_gateway_deadline")
                 if status != 200:
                     raise RuntimeError("capability_outcome_unknown")
                 result = json.loads(
@@ -263,5 +274,11 @@ class ConversationCapabilityClient:
                 return dict(result["result"])
         except PermissionError:
             raise
+        except TimeoutError, httpx.TimeoutException:
+            raise CapabilityTimeout("capability_unavailable") from None
+        except AdmissionError as error:
+            if error.code == "work_deadline_exceeded":
+                raise CapabilityTimeout("capability_unavailable") from None
+            raise RuntimeError("capability_unavailable") from None
         except Exception:
             raise RuntimeError("capability_unavailable") from None

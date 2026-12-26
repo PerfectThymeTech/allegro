@@ -56,6 +56,9 @@ def runtime_options(live: LiveSettings) -> RuntimeOptions:
             voice=live.live_voice,
             max_clock_skew_seconds=float(live.max_clock_skew_seconds),
             text_history_ttl_seconds=live.text_history_ttl_seconds,
+            records_enabled=live.records_enabled,
+            record_production_ttl_seconds=live.record_production_ttl_seconds,
+            record_test_ttl_seconds=live.record_test_ttl_seconds,
             transcription_wait_seconds=live.transcription_wait_seconds,
             reasoning_effort=live.reasoning_effort,
             voice_delegation_updates=live.voice_delegation_updates,
@@ -128,6 +131,7 @@ def build_live_runtime(
         ),
         owner_id=settings.instance_id,
         container_factory=clients.container,
+        history_scripts=clients.history_scripts,
         credential_factory=clients.credential,
         workload_identity=identity,
         verification_keys={
