@@ -589,7 +589,8 @@ when another one starts, its card disappears or the editor leaves the page. Noth
 and playing never changes the chosen voice. A voice without a clip shows "Sample unavailable" and a
 disabled button as soon as the page opens. A clip that can't be played shows the text after the
 press, and the button can be pressed again. `SettingsState` reads which voices have a clip each
-time the page loads.
+time Channels loads, also after **Retry** and a reload. The legacy Settings page shares this state
+but never looks for clips.
 
 ## Test Page Endings
 

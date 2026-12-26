@@ -259,6 +259,8 @@ class SettingsState(rx.State):
     _revision: Document = {}
     _etag: str = ""
     _defaults: Document = {}
+    # Set by the v2 Channels page, the only one with voice samples; Retry and reload keep it.
+    _find_samples: bool = False
 
     def _services(self) -> EditorServices:
         api = RegistrationContext.ensure_context().app.api_transformer
@@ -360,7 +362,7 @@ class SettingsState(rx.State):
 
     @rx.event
     async def enter_channels(self) -> AsyncIterator[None]:
-        self.section = "voice"
+        self.section, self._find_samples = "voice", True
         async for _update in cast(EventHandler, SettingsState.load).fn(self):
             yield
 
@@ -378,11 +380,13 @@ class SettingsState(rx.State):
             status = await self._get("/v1/status")
             if status.status_code != 200:
                 raise ValueError("status_unavailable")
-            try:
-                samples = await asyncio.to_thread(clips)
-            except OSError:
-                # Keep Channels editable and show that the samples are unavailable.
-                samples = {}
+            samples: Container[str] = ()
+            if self._find_samples:
+                try:
+                    samples = await asyncio.to_thread(clips)
+                except OSError:
+                    # Keep Channels editable and show that the samples are unavailable.
+                    samples = ()
             saved = None
             if personal:
                 from management_app.state.drafts import DraftState

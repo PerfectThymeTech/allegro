@@ -260,6 +260,30 @@ def test_only_v2_channels_route_entry_resets_the_section_and_keeps_the_draft(mon
     asyncio.run(scenario())
 
 
+def test_only_v2_channels_looks_for_voice_samples(monkeypatch) -> None:
+    mock_settings_load(monkeypatch, {})
+    lookups = []
+    monkeypatch.setattr(
+        "management_app.state.settings.clips", lambda: lookups.append("clips") or {"quartz": None}
+    )
+
+    async def lookups_after_each_load(registry, route) -> list[int]:
+        """Entry, Retry and the Reload button, on the state of one console."""
+        entry = next(page.bind(registry)[1] for page in registry.pages if page.route == route)
+        state, counts = SettingsState(_reflex_internal_init=True), []
+        lookups.clear()
+        for event in (entry, SettingsState.load, SettingsState.reload):
+            await drain(event.fn(state))
+            assert not state.error
+            shown = [card["id"] for card in state.voices if card["sample"]]
+            assert shown == (["quartz"] if registry is V2 else [])
+            counts.append(len(lookups))
+        return counts
+
+    assert asyncio.run(lookups_after_each_load(LEGACY, "/settings")) == [0, 0, 0]
+    assert asyncio.run(lookups_after_each_load(V2, "/channels")) == [1, 2, 3]
+
+
 def test_channels_stays_editable_when_the_sample_folder_cannot_be_listed(
     monkeypatch, tmp_path
 ) -> None:
