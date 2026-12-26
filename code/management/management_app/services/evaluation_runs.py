@@ -669,7 +669,7 @@ class EvaluationTask:
     async def _attempt(self, talk: _Talk, text: str | None) -> list[str] | None:
         """Send a turn once; None when the runtime was full or out of reach."""
         texts: dict[str, list[str]] = {}
-        begun = False
+        begun = complete = False
         try:
             async with asyncio.timeout(max(min(TURN_LIMIT + 5, talk.left), 0)):
                 turn = self._send(
@@ -691,8 +691,9 @@ class EvaluationTask:
                             talk.conversation = data["conversationId"]
                         elif kind in {"text.delta", "text.completed"}:
                             texts.setdefault(data["messageId"], []).append(data["text"])
-            if talk.conversation is None:
-                raise ValueError("missing_conversation")
+                            complete = kind == "text.completed"
+            if talk.conversation is None or not complete:
+                raise ValueError("incomplete_turn")
         except Exception as error:
             if not begun and _can_wait(error, talk):
                 return None

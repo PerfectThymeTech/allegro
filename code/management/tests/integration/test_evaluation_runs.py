@@ -767,6 +767,16 @@ def test_a_run_stops_when_no_item_could_start_for_an_hour():
             "conversation_broke",
         ),
         (1, sse(("text.delta", {"messageId": "a", "text": "b"})), "conversation_broke"),
+        # A stream that just ends without `text.completed` was cut off.
+        (
+            1,
+            sse(
+                ("conversation", {"conversationId": "conversation-1"}),
+                ("text.delta", {"messageId": "made-up-1", "text": "made-up"}),
+            ),
+            "conversation_broke",
+        ),
+        (2, sse(("conversation", {"conversationId": "conversation-1"})), "conversation_broke"),
     ],
 )
 def test_an_item_that_broke_fails_and_is_not_repeated(at, broken, reason):
