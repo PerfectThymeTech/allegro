@@ -2,9 +2,9 @@
 feature: 125-turn-timing-telemetry
 issue: 125
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -47,3 +47,9 @@ on the human's behalf.
 - 2026-12-26 — spec changed by the answers to clarify round 1 (P125-C1 at 4af5ca0b); plan and later gates stay pending
 - 2026-12-26 — clarify Q1 to Q5: A. Copilot decided them under @marvinbuss's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted them [from his account](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632); they aren't his personal decisions
 - 2026-12-26 — clarify round 1: 5 answered, 0 deferred
+- 2026-12-26 — agent decision Q6 (FR-004): voice events nest agents and tool calls inside the agents phase — #141 shows tool times for voice too, and the three main phases still add up
+- 2026-12-26 — agent decision Q7 (FR-009): each tool call says completed or failed — #141 names failed calls and has no other source
+- 2026-12-26 — agent decision Q8 (FR-007): an undelegated turn without a known end of sentence counts from the arrival of the caller's last words, marked estimated — it has no delegation to count from
+- 2026-12-26 — agent decision Q9 (FR-008): a spoken request to clarify is an answer, the failure line isn't — the caller hears a reply in the first case and an apology in the second
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated. High-risk track (new public event about a conversation). Review deferral to #299 is only proposed; it needs an explicit decision at approval. Open point: the issue's caller-stops mapping is late by the recorded clock drift (research R5).

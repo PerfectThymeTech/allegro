@@ -58,6 +58,10 @@ They aren't his personal decisions. Presentation: P125-C1 at `4af5ca0b`.
 - Q5: What happens when a turn fails, runs out of time or loses its client before the answer? → A: No event, but a log entry with the result "failed" and the durations so far (FR-002, FR-014).
 - Note on asking for timing: The console asks only in Console v2, because only #141 shows the values. Today's console sends and receives exactly what it does now, so the event stays off until v2 is switched on (FR-013, SC-006).
 - Note on SC-003: A short measurement of the added work in the existing test setup is enough. No new load test and no repeated capacity rounds.
+- Q6: Does a voice event show the agents and tool calls with their times too? → Yes, inside the "agents" phase. The three main phases still add up. #141 shows tool times for both kinds of turn (FR-004) (agent decision Q6).
+- Q7: How does the event show that a tool call failed? → Each tool call says whether it completed or failed, without the reason. #141 names failed calls and gets them only from this event (FR-009) (agent decision Q7).
+- Q8: From when does an undelegated turn count if the end of the caller's sentence isn't known? → From the moment the caller's last words reached the runtime, marked `estimated`. There is no delegation to count from (FR-007) (agent decision Q8).
+- Q9: Is the voice request to clarify an unclear question an answer? → Yes. The turn completes with no agents and no steps. The spoken line after a failure isn't an answer, so that turn stays failed (FR-008) (agent decision Q9).
 
 Diagram decision: required
 
@@ -177,7 +181,8 @@ and compare the event with the configured limits.
   milliseconds. Its reply time MUST run from the request to `text.completed`.
 - **FR-004**: The event of a delegated voice turn MUST hold "end of turn",
   "agents" and "speech starts", which add up to the time from caller stops to
-  first audio.
+  first audio. The agents that ran and their tool calls MUST be inside
+  "agents", each with start and duration.
 - **FR-005**: The event of an undelegated voice turn MUST hold "end of turn"
   and "speech starts" and say that the turn wasn't delegated. "End of turn"
   MUST end when the runtime receives the first audible audio of the answer
@@ -186,12 +191,15 @@ and compare the event with the configured limits.
 - **FR-006**: A turn whose answer hadn't started when the caller spoke again
   MUST be marked `interrupted` and MUST NOT have a time to first audio.
 - **FR-007**: If the end of the caller's sentence isn't known, the time MUST
-  count from the delegation and be marked `estimated`.
-- **FR-008**: A filler phrase or wait remark MUST NOT count as the first audio
-  of the answer.
+  count from the delegation and be marked `estimated`. An undelegated turn
+  MUST then count from the moment the caller's last words reached the runtime.
+- **FR-008**: A filler phrase, a wait remark or the spoken line after a failure
+  MUST NOT count as the first audio of the answer. A request to clarify an
+  unclear question counts as an answer.
 - **FR-009**: The event MUST hold the agents in order, the handovers with
   their result, the time used and allowed, and the model steps used and
-  allowed. Allowed values MUST be the limits in force for that turn.
+  allowed. Each tool call MUST say whether it completed or failed. Allowed
+  values MUST be the limits in force for that turn.
 - **FR-010**: The event MUST name agents and tools only by id and MUST NOT
   hold what was said, prompts, tool arguments or tool results.
 - **FR-011**: The event MUST have at most 32 phases and 4 KiB.
