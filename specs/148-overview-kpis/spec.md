@@ -49,7 +49,7 @@ These are not personal decisions of @marvinbuss.
 
 Visual decision: the range sits on the right of the page header; each card shows, from top to bottom, label, large value, change with its comparison, and a line across its width. Reading order: header, range, then for each card label, value and change ([Q1](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495)).
 
-Diagram decision: not required ([Q2](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8088888495)).
+Diagram decision: not required
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -185,6 +185,8 @@ Acceptance scenarios: new cases for the time range
 - Live now (#147) is built in parallel. Until it is on the page, the two cards
   start the first row; afterwards they sit to its right.
 - Console v2 stays off by default; nothing here activates or deploys it.
+- Testers newly see these figures. The independent security review of that access is
+  deferred to #297 and MUST be done before Console v2 is switched on.
 - Out of scope: traffic and routing (#161), latency (#149), Live now (#147), release
   and attention (#173), the advisor share (#171), other time zones (#168), the
   "Illustrative data" label, and the range in the page address.
