@@ -41,6 +41,34 @@ flowchart LR
 The report has no path back to a gate. Keep the existing dispatch
 trigger intact; no dispatch is needed for this feature.
 
+## Evidence
+
+Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, interface, data, access, security", "required": ["spec", "ledger", "scope", "expected outcome", "visual decision", "acceptance scenarios", "plan", "rationale", "checks", "research", "data model", "quickstart", "flow", "layout", "reading order", "accessible use", "contract", "compatibility", "integrity", "transition", "impact", "rollout", "success and failure checks", "recovery", "diagram", "diagram index", "tasks", "current scope"]}
+
+Rationale: An offline reader over supplied history separates queueing from execution without adding load or risk to the checks it measures. [Research](research.md) records the rejected alternatives. Live collection, receipts, cancellation and draft selection each need their own reviewed PR.
+
+Checks: The [offline quickstart commands](quickstart.md#offline-checks-first): pytest on `test_ci_delivery.py`, `test_ci_observe.py`, `test_ci_policy.py`, `test_ci_impact.py` and `test_static_checks.py`, then `check_action_pins.py`, `ci.py check` and `verify_docs.py`.
+
+Flow: The Summary flowchart shows the eventual path from GitHub events through Foundation CI and `Project checks` to the read-only report. In #236 only supplied files enter the reader, and nothing flows back to a gate.
+
+Layout: The Markdown report has one section per event class and workflow revision with a job table, followed by the phase table, the optional shadow comparison and the run and gap lists. JSON carries the same data.
+
+Reading order: Queue and execution time per event class come first, with the last required result, runner minutes and cancelled share. Phases by job, the shadow comparison, individual runs and gaps follow.
+
+Accessible use: The report is plain Markdown with header rows and uses words, not color, for provisional, unavailable and incomplete figures. The text under "Reading a delivery timeline" in [the testing guide](../../docs/testing.md#reading-a-delivery-timeline) explains the diagram without needing to see it.
+
+Diagram: The Summary flowchart shows the integrations. The Mermaid timeline in [the testing guide](../../docs/testing.md#reading-a-delivery-timeline) shows the measured intervals from run creation to `Project checks`.
+
+Diagram index: The timeline has its own heading, "Reading a delivery timeline", in [the testing guide](../../docs/testing.md#reading-a-delivery-timeline), next to the commands it explains. [The process guide](../../docs/process.md) links the harness diagrams only, so it needs no entry.
+
+Impact: Merging #236 affects only maintainers who run the offline tools. Workflows, triggers, permissions, required checks, test selection, runner demand and API use stay the same.
+
+Rollout: Merge the tools inactive. Separate PRs W1 to W5 in the integration register add live use, each with its own approval. The four deferred reviews and both #232 proofs come before the first activation.
+
+Success and failure checks: Fixture replays must match known totals and give the same weekly and on-demand figures. Missing, oversized, malformed or ambiguous evidence must become a visible gap or exclusion, a full selection or no cancellation, never a pass.
+
+Recovery: Remove the four `ci_*.py` modules, their tests and their section of the testing guide. No migration, remote state, schedule or setting needs undoing. A later integration is rolled back by disabling its own workflow.
+
 ## Technical Context
 
 Python 3.14 in the locked tools environment, standard library for the
@@ -60,7 +88,7 @@ Pre-design and post-design checks against [the constitution](../../.specify/memo
 | I, IV–VI, VIII, XVII–XVIII | Existing delivery platform only; no runtime, model, UI, infra or live workloads. |
 | II, VII, XV | No privileged PR code, secrets, log ingestion or caller data. Validate hostile observations, pin actions to verified release SHAs with version comments, preserve audits and scans. |
 | III, IX | Test each interface before wiring it; maintain `docs/testing.md` with interval diagram, commands, limitations and rollback. No reduction in required coverage. |
-| X–XI, XIII–XIV, XVI | Enhanced: candidate trust, cancellation authority and runner/API cost. Under v6 the changed commitments and all four review deferrals require renewed explicit approval. No shared defaults, generated assets or rule changes. |
+| X–XI, XIII–XIV, XVI | Enhanced: candidate trust, cancellation authority and runner/API cost. Under v8.0.0 the changed commitments and all four review deferrals require renewed explicit approval. No shared defaults, generated assets or rule changes. |
 
 **Ownership and approval.** CI maintainers own the inactive tools, offline
 tests and documentation in #236. No workflow edits, new permissions,

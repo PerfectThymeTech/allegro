@@ -32,5 +32,5 @@
 ## Notes
 
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`
-- Three `[NEEDS CLARIFICATION]` markers (FR-008, FR-010, FR-016) are the first questions of clarify round 1.
+- Clarify round 1 answered the three original `[NEEDS CLARIFICATION]` markers (FR-008, FR-010, FR-016). None remain.
 - The spec names CI check names and suite parts (`Project checks`, `ci.py quick`) because the issue's acceptance criteria name them; they are the domain vocabulary of this feature, not technology choices.

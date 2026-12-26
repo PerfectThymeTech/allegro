@@ -5,6 +5,10 @@ Rebuild from bounded history windows or validated [temporary slices](contracts/d
 with an explicit observation cutoff. No permanent store. Retention gaps
 are reported, never interpolated.
 
+Integrity: Each record has the key listed below. Repeated reads are deduplicated by provider ID, stored timings must match a fresh reduction, and invalid, conflicting or duplicate evidence becomes a visible gap or exclusion.
+
+Transition: Each run keeps the job inventory of the workflow file it ran with, so earlier results stay valid when `ci.yml` changes. An unregistered file stays visible but outside baselines. There is no permanent store to migrate, and sanitized slices expire after 14 days.
+
 ## Identity and lifecycle
 
 The constrained field groups in row order are `Run.candidate`,

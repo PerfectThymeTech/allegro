@@ -10,6 +10,8 @@ The live reader below belongs to W2; producer wiring belongs to W1. Workflow
 triggers, summaries, writes, gate enforcement and live selection below are
 obligations of later integrations, not capabilities activated by this PR.
 
+Compatibility: This is version 1 with no existing consumers, and it changes no current command, check or format. Readers reject unknown versions and fields. Inventories registered for earlier workflow files keep their meaning.
+
 ## Maintainer reader
 
 `python3 code/tools/scripts/ci_delivery.py --from <UTC> --until <UTC> [--run <id>] [--format markdown|json] [--windows]`

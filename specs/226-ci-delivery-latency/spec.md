@@ -99,6 +99,10 @@ before first activation. Offline replay cannot satisfy either proof.
 
 ## User Scenarios & Testing *(mandatory)*
 
+Acceptance scenarios: User Stories 1 to 4 below give Given/When/Then scenarios for reports, merge candidates, the impact map and shadow comparison. US1 scenarios 5 to 8 and US2 scenarios 6 to 10 cover recovery, isolation and rollback, ambiguous cancellation evidence and changed inventories.
+
+Visual decision: In [clarify round 1, Q5](https://github.com/PerfectThymeTech/allegro/pull/236#issuecomment-7778232173), @marvinbuss chose a table per event class comparing queue and execution time first, then phases by job, then the shadow comparison. The testing documentation adds a timeline of the measured intervals.
+
 ### User Story 1 - See where CI time goes (Priority: P1)
 
 A maintainer opens the delivery report for a period and sees, separately for
