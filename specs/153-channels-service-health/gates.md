@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 2
-converge_gap_passes: 2
+converge_passes: 3
+converge_gap_passes: 3
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -71,3 +71,5 @@ on the human's behalf.
 - 2026-12-26 — resumed: converge pass 2 (final, full)
 - 2026-12-26 — converge pass 2 (full, final) on b0a31ab with main 38435e83: issue, approved design and full diff compared, scope unchanged; all 44 keys compared, no gap found in the code; ci.py check 1941 passed and 9 skipped, unit and contract 2831, composition 73, packaged image 6, browser 173 passed and 1 failed: test_candidate_denied_destination_and_overview timed out after 30 s on the signed-out redirect from /settings to /channels, before any line T002 changed; next=investigate, so the pass doesn't count as clean
 - 2026-12-26 — investigated the pass 2 timeout: 13 of 13 repeats of that test passed on the same code, 10 of them under load; the failure happened while three browser suites, the unit suite and an image build shared 4 cores. Cause not proven; a comparison run on main stopped at workspace setup and shows nothing. Pass 3 repeats every check in full with the browser files one after another
+- 2026-12-26 — converge pass 3 (full, final) on 8af9f84 with main 38435e83: issue, approved design and full diff compared, scope unchanged; all 44 keys compared, no gap found in the code; ci.py check, unit and contract 2831, composition 73, packaged image 6 passed; browser 173 passed and 1 failed: test_rollback_restores_the_legacy_bookmark_and_permissions timed out after 30 s waiting for the session request of the legacy /settings page, another test than in pass 2; next=investigate, so the pass doesn't count as clean
+- 2026-12-26 — investigated the frame timeouts: the frame suite alone passed 3 of 3 times on this branch (40 tests) and 2 of 2 on main 38435e83 (38 tests), run side by side; starting 72 containers next to one run of each didn't cause a stall. Both failures came from full passes, where unit tests and an image build run at the same time. Cause not proven; pass 4 repeats every check with request logging, and main runs the same suite under the same load
