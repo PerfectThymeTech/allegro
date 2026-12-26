@@ -2,7 +2,7 @@
 feature: 125-turn-timing-telemetry
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P125-C1
 ---
 
@@ -10,17 +10,10 @@ presentation_id: P125-C1
 
 Presentation ID: **P125-C1**, for the [specification](spec.md) at `4af5ca0b`.
 
-The agent paused because these decisions need a person. Add one comment on the
-pull request that starts with `@copilot` and names the presentation ID. To
-accept every recommendation:
-
-```text
-@copilot P125-C1 Q1: A, Q2: A, Q3: A, Q4: A, Q5: A
-```
-
-You can answer some or all of them. Questions you leave out stay open.
-`Q2: yes` also accepts a recommendation, and a short answer may have up to
-five words. In a live session, answer in the chat with the same ID.
+All five questions are answered: [Q1: A, Q2: A, Q3: A, Q4: A, Q5: A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632)
+on 2026-12-26. Copilot decided this under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted it from his account. It isn't a personal decision by him.
 
 ## Ready
 
@@ -38,6 +31,8 @@ Why it matters: The diagrams are where a reader learns what each duration covers
 | B | One combined diagram with branches for the three kinds of turn |
 | C | No diagram is required: a table of phases is enough |
 | Short | Provide a different short answer (5 words) |
+
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), three small sequence diagrams. Text below them explains interrupted and estimated turns.
 
 Depends on: none. Covers: [FR-016](spec.md#functional-requirements).
 Scope: Documentation of turn timing. Premises: The issue asks for one sequence diagram for each kind of turn. Consequences: Sets the diagram decision for the documentation.
@@ -57,6 +52,8 @@ Why it matters: The voice service doesn't say when it decided to answer, so the 
 | C | No border: show the whole wait as "end of turn" and "speech starts" as zero |
 | Short | Provide a different short answer (5 words) |
 
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), the first audible audio of the answer that the runtime receives from the voice service.
+
 Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
 Scope: Voice turns answered without the agents. Premises: The runtime sees no signal for the moment the voice service decides to answer. Consequences: Changes how the wait is divided, not its total.
 
@@ -74,6 +71,8 @@ Why it matters: The voice service may speak a short remark first and delegate af
 | B | When the answer has been silent for two seconds: faster, but a late delegation makes it wrong |
 | C | At the first audio of the answer: immediate, but remarks before a delegation are often counted as answers |
 | Short | Provide a different short answer (5 words) |
+
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), when the caller speaks again or the test ends.
 
 Depends on: none. Covers: [FR-005](spec.md#functional-requirements).
 Scope: Voice turns answered without the agents. Premises: At most one event is sent per turn; A remark can come before a delegation. Consequences: Decides how soon and how reliably the console shows an undelegated turn.
@@ -93,6 +92,8 @@ Why it matters: They come from agents too, but the caller didn't ask anything, s
 | C | Yes: both, marked as greeting or goodbye |
 | Short | Provide a different short answer (5 words) |
 
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), neither the greeting nor the goodbye gets an event or a log entry.
+
 Depends on: none. Covers: [FR-001, FR-002, FR-014](spec.md#functional-requirements).
 Scope: Greeting and goodbye in text and voice. Premises: The greeting and the goodbye are written without a question from the caller. Consequences: Decides which answers count in later statistics.
 
@@ -110,6 +111,8 @@ Why it matters: The issue defines the event for completed and interrupted turns 
 | B | Neither an event nor a log entry |
 | C | Both, marked as failed (#141 would have to change) |
 | Short | Provide a different short answer (5 words) |
+
+**Answer:** [A](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632), no event, but a log entry with the result "failed" and the durations so far.
 
 Depends on: none. Covers: [FR-002, FR-014](spec.md#functional-requirements).
 Scope: Turns that end without an answer and weren't interrupted by the caller. Premises: #141 shows no timing for a failed turn. Consequences: Decides whether failed turns are visible in the console, the log or neither.

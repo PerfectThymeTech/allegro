@@ -42,6 +42,25 @@ builds on the conversation records of #118.
    "irreversible": {"value": "no", "fact": "Nothing is stored, so the feature can be removed without a migration."}}}
 ```
 
+## Clarifications
+
+### Session 2026-12-26
+
+Copilot decided the answers to Q1 to Q5 and the two notes below under
+@marvinbuss's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted them [from his account](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632).
+They aren't his personal decisions. Presentation: P125-C1 at `4af5ca0b`.
+
+- Q1: Should the documentation have three sequence diagrams, one for each kind of turn? → A: Yes, three small ones. Text below them explains interrupted and estimated turns (FR-016).
+- Q2: Which moment ends "end of turn" and begins "speech starts" in a voice turn answered without the agents? → A: The runtime receives the first audible audio of the answer from the voice service (FR-005).
+- Q3: When is a voice turn final as answered without the agents? → A: When the caller speaks again or the test ends (FR-005).
+- Q4: Do the greeting and the goodbye count as turns? → A: No. Neither gets an event or a log entry (FR-001, FR-002, FR-014).
+- Q5: What happens when a turn fails, runs out of time or loses its client before the answer? → A: No event, but a log entry with the result "failed" and the durations so far (FR-002, FR-014).
+- Note on asking for timing: The console asks only in Console v2, because only #141 shows the values. Today's console sends and receives exactly what it does now, so the event stays off until v2 is switched on (FR-013, SC-006).
+- Note on SC-003: A short measurement of the added work in the existing test setup is enough. No new load test and no repeated capacity rounds.
+
+Diagram decision: required
+
 ## User Scenarios & Testing *(mandatory)*
 
 Acceptance scenarios: the numbered cases under the three user stories cover text turns, voice turns, limits, compatibility and invalid events.
@@ -69,6 +88,9 @@ the test agents and the tool.
    **Then** it gets no such event and everything else is unchanged.
 4. **Given** the console receives a timing event it can't validate, **Then**
    it drops and logs the event, and the conversation goes on.
+5. **Given** the console runs without Console v2, **When** a tester runs a
+   text or voice test, **Then** it doesn't ask for timing, and its messages
+   are the same as today.
 
 ---
 
@@ -91,7 +113,8 @@ of sentence.
    answer starts, **Then** the event holds "end of turn", "agents" and "speech
    starts", and their sum is the time from caller stops to first audio.
 2. **Given** a voice turn answered without the agents, **Then** the event
-   holds "end of turn" and "speech starts" and says it wasn't delegated.
+   holds "end of turn" and "speech starts" and says it wasn't delegated. The
+   event comes when the caller speaks again or the test ends.
 3. **Given** the caller speaks again before the answer starts, **Then** the
    turn is marked `interrupted` and has no time to first audio.
 4. **Given** the end of the caller's sentence isn't known, **Then** the time
@@ -131,17 +154,23 @@ and compare the event with the configured limits.
   itself before it delegates isn't the answer to an undelegated turn.
 - **Undelegated turn**: it has no agents, handovers or model steps, so those
   lists are empty and the used values are zero.
-- **Greeting, goodbye, failed turns**: open for clarification.
+- **Greeting and goodbye**: they aren't turns, so they get no event and no log
+  entry.
+- **Failed turns**: a turn that fails, runs out of time or loses its client
+  before the answer gets no event, only a log entry with the result "failed".
+- **New console, older runtime**: the older runtime refuses the request for
+  timing, so the test doesn't start. The runtime must be updated first.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
 - **FR-001**: The runtime MUST time every text and voice turn, whether or not
-  the client asked for timing.
+  the client asked for timing. The greeting and the goodbye aren't turns.
 - **FR-002**: For a client that asked, the runtime MUST send exactly one
   `turn.timing` event for each completed text turn, after the last
-  `text.delta` and before `text.completed`.
+  `text.delta` and before `text.completed`. A failed turn MUST NOT get an
+  event.
 - **FR-003**: The event of a text turn MUST hold the phases message received,
   delegated to agents, one per agent that ran with its tool calls inside, and
   reply streamed, in this order, each with start and duration in
@@ -150,8 +179,10 @@ and compare the event with the configured limits.
   "agents" and "speech starts", which add up to the time from caller stops to
   first audio.
 - **FR-005**: The event of an undelegated voice turn MUST hold "end of turn"
-  and "speech starts" and say that the turn wasn't delegated. At most one
-  event MUST be sent per voice turn.
+  and "speech starts" and say that the turn wasn't delegated. "End of turn"
+  MUST end when the runtime receives the first audible audio of the answer
+  from the voice service. The event MUST be sent when the caller speaks again
+  or the test ends. At most one event MUST be sent per voice turn.
 - **FR-006**: A turn whose answer hadn't started when the caller spoke again
   MUST be marked `interrupted` and MUST NOT have a time to first audio.
 - **FR-007**: If the end of the caller's sentence isn't known, the time MUST
@@ -167,18 +198,24 @@ and compare the event with the configured limits.
 - **FR-012**: A client that didn't ask for timing MUST NOT get the event, and
   its other messages MUST stay unchanged. Asking for timing MUST be possible
   on both endpoints.
-- **FR-013**: The console MUST ask for timing, pass valid events on to the
-  browser, and drop and log an event it can't validate without ending the
-  conversation. The log entry MUST NOT hold the rejected values.
+- **FR-013**: The console MUST ask for timing only while Console v2 is
+  switched on. It MUST then pass valid events on to the browser, and drop and
+  log an event it can't validate without ending the conversation. The log
+  entry MUST NOT hold the rejected values. Without Console v2, the console
+  MUST send and receive exactly what it does today.
 - **FR-014**: When a turn ends, the runtime MUST log one `test.turn` event with
-  the mode, whether the turn was delegated, and the durations, without
-  content.
+  the mode, whether the turn was delegated, the result and the durations,
+  without content. A failed turn MUST be logged with the result "failed" and
+  the durations so far.
 - **FR-015**: Measuring MUST use a clock that can't jump and values in memory,
   and MUST NOT read or write storage or the network on the audio or streaming
   path.
-- **FR-016**: The documentation MUST describe the event with one sequence
-  diagram for each kind of turn, describe the log event, and correct the
-  outdated ten-second budget.
+- **FR-016**: The documentation MUST describe the event with three sequence
+  diagrams, one each for a text turn, a delegated voice turn and an
+  undelegated voice turn, and explain interrupted and estimated turns in text
+  below them. It MUST describe the log event, say that the runtime is updated
+  before a console that asks for timing, and correct the outdated ten-second
+  budget.
 
 ### Key Entities
 
@@ -201,11 +238,14 @@ and compare the event with the configured limits.
 - **SC-002**: For every delegated voice turn with an answer, the phases add up
   to the time from caller stops to first audio, within 3 ms of rounding.
 - **SC-003**: Timing adds at most 3 ms per turn and 0.1 ms per audio frame at
-  the 95th percentile, checked with the existing load test of #118.
+  the 95th percentile, checked with a short measurement of the added work in
+  the existing test setup of #118.
 - **SC-004**: In the privacy test, no timing event or log entry contains any
   of the planted caller words, prompts, tool arguments or tool results.
 - **SC-005**: Clients that don't ask for timing receive the same messages as
   before in the existing endpoint tests.
+- **SC-006**: Tests show that no text or voice test asks for timing while
+  Console v2 is off, in every environment configuration.
 
 ## Assumptions
 
@@ -217,7 +257,8 @@ and compare the event with the configured limits.
   the voice service reports it.
 - Caller speech that gets neither an answer nor a delegation isn't a turn of its
   own. What the caller says next continues the same turn.
-- The plan picks how a client asks for timing on each endpoint.
+- The plan picks how a client asks for timing on each endpoint. The signed
+  start permit stays unchanged.
 
 ## Out of Scope
 

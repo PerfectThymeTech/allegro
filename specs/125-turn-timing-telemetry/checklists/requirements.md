@@ -33,6 +33,6 @@
 
 - Event and flag names come from the issue's acceptance criteria. How a client
   asks for timing is left to the plan.
-- Four behaviors go to the first clarify round: the split of an undelegated
-  turn, when it counts as undelegated, greetings and goodbyes, and failed
-  turns. The fifth question covers the documentation diagrams.
+- Clarify round 1 settled the split of an undelegated turn, when it counts as
+  undelegated, greetings and goodbyes, failed turns, and the diagrams.
+  Checked again on 2026-12-26 after the answers: all items still hold.

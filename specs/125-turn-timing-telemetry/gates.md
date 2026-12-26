@@ -1,9 +1,9 @@
 ---
 feature: 125-turn-timing-telemetry
 issue: 125
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — clarify round 1: 5 question(s) posted (P125-C1)
+- 2026-12-26 — spec changed by the answers to clarify round 1 (P125-C1 at 4af5ca0b); plan and later gates stay pending
+- 2026-12-26 — clarify Q1 to Q5: A. Copilot decided them under @marvinbuss's [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted them [from his account](https://github.com/PerfectThymeTech/allegro/pull/364#issuecomment-8088887632); they aren't his personal decisions
+- 2026-12-26 — clarify round 1: 5 answered, 0 deferred
