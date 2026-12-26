@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -112,3 +112,5 @@ on the human's behalf.
 - 2026-12-26 — implement session: T006–T007 (Phases 4 and 5, at @marvinbuss's request in comment 8090138639)
 - 2026-12-26 — T006 evidence: three new state tests failed first (no name on a row, no other-draft notice, colleague's row missing), then passed; 3394 management tests outside the browser suite, the 10 Releases and draft browser tests and ci.py check (1941 passed, 9 skipped) pass. Save draft says it on Agent Studio, the older community page, Settings and also Channels, because FR-003 covers every Save draft button and Channels has one too
 - 2026-12-26 — T007 evidence: the keyboard journey passes in both themes with the contrast and axe checks, stacked cards at 1100 px and no overflow at 320 px. It found one defect: after publishing from Releases the list still called the old revision live; a state test and the journey failed first, then passed. It covers the published-draft bug from T003: with that bug put back it fails, because Discard whole draft is still there. Against the issue's images, all five steps now share one row and the discard buttons use the small button font. 3395 management tests outside the browser suite, 12 browser tests (this journey, Releases and drafts) and ci.py check (1941 passed, 9 skipped) pass
+- 2026-12-26 — scope comparison: issue #154, the approved design at 7675677 and the full diff to a295022 agree. Spec and plan are unchanged and tasks.md differs only in its ticks. The live revision fix in T007 is inside FR-008 and FR-011. No new impact; all evidence obligations stay (high-risk)
+- 2026-12-26 — implementation complete
