@@ -48,6 +48,29 @@ must cover the resulting revision, and its findings must be resolved, before
 the first apply ([deferral record](gates.md#proposed-review-deferral)).
 Each apply still needs its own authorization.
 
+## Evidence scope
+
+These facts select the evidence for this increment
+([evidence by scope](../../docs/process.md#evidence-by-scope)).
+
+```sdd-scope
+{"repair": false,
+ "expected": "With a valid synthetic_evaluation object the int plan adds exactly the six private evaluation resources; without it nothing changes, and removing it plans the deletion of exactly those six.",
+ "source": null,
+ "impact": {
+  "internalOnly": {"value": "no", "fact": "Adds an optional Terraform input, an output for #252 and Azure resources."},
+  "intentChanged": {"value": "yes", "fact": "FR-001 to FR-025 of this spec add behavior that main doesn't have."},
+  "interaction": {"value": "no", "fact": "No UI, prompt or call path changes."},
+  "interface": {"value": "yes", "fact": "New optional app_environment.synthetic_evaluation input, evaluation_services output and one more accepted plan shape in the delivery."},
+  "data": {"value": "yes", "fact": "Enabling adds six addresses to the Terraform state and removing the object deletes them. No application data is read or stored."},
+  "access": {"value": "no", "fact": "No identity, role assignment, key or secret is created. #252 adds its own access."},
+  "security": {"value": "yes", "fact": "Adds two network-isolated accounts with private endpoints and a narrow exception to the delivery's deletion guard."},
+  "privacy": {"value": "no", "fact": "No caller, evaluation or personal data is processed, and the increment makes no model or Language call."},
+  "breaking": {"value": "no", "fact": "The input is optional and absent in every environment, and existing plans and outputs are unchanged."},
+  "destructive": {"value": "yes", "fact": "Removing the object deletes both accounts, the deployment, both endpoints and the evidence record in a reviewed plan."},
+  "irreversible": {"value": "no", "fact": "The accounts hold no data in this increment, and adding the object again with current evidence creates the services anew."}}}
+```
+
 ## Clarifications
 
 ### Session 2026-12-22
@@ -220,6 +243,8 @@ replace the platform-proof holds, not the normal provisioning checks.
 
 ## User Scenarios & Testing *(mandatory)*
 
+Acceptance scenarios: US1 1-6, US2 1-6 and US3 1-3 below cover every changed behavior.
+
 ### User Story 1 - Provision the private evaluation services (Priority: P1)
 
 A platform owner adds a reviewed `synthetic_evaluation` object with current
@@ -254,6 +279,9 @@ apply the configuration with and without the object.
    environment other than `int` in Sweden Central, **When** the configuration
    is validated, **Then** it is rejected before any plan. A 63-character
    label is accepted and a 64-character label is rejected.
+6. **Given** an object or evidence item with a missing, unknown or wrongly
+   typed attribute, **When** the configuration is validated, **Then** it is
+   rejected instead of the attribute being dropped or converted.
 
 ### User Story 2 - Block provisioning without current evidence (Priority: P1)
 
@@ -342,8 +370,10 @@ Numbers are kept from the full #192 specification. Requirements marked
   accepted only for `int` in Sweden Central. Model and Language account names
   MUST each be one lowercase DNS label of at most 63 characters, distinct from
   each other and from the runtime model account, and MUST be rejected during
-  configuration validation, before any plan. Building and offline testing
-  MUST NOT need credentials or Azure access.
+  configuration validation, before any plan. A missing, unknown or wrongly
+  typed attribute, at any level, MUST be rejected the same way
+  ([decision](#session-2026-12-21)). Building and offline testing MUST NOT
+  need credentials or Azure access.
 - **FR-002**: The services MUST reuse the existing resource group, private
   endpoint subnet, private DNS zones and private endpoint module. This
   increment is the sole owner of the two accounts and the deployment. It
@@ -449,7 +479,7 @@ apply only to a separately authorized apply.
 - **SC-004**: Removing the object plans the deletion of exactly those
   resources. The delivery accepts that plan and blocks 100 % of tested
   plans that delete any other resource.
-- **SC-005**: Every validation boundary of US1 scenario 5 is covered by a
+- **SC-005**: Every validation boundary of US1 scenarios 5 and 6 is covered by a
   test that accepts the valid case and rejects the invalid one.
 - **SC-006**: The repository checks and the Terraform tests pass without
   credentials or network access to Azure.
