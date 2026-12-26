@@ -13,11 +13,20 @@ import copy
 import hashlib
 import json
 import re
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 from uuid import uuid4
 
-from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
+from azure.cosmos.exceptions import (
+    CosmosBatchOperationError,
+    CosmosHttpResponseError,
+    CosmosResourceNotFoundError,
+)
 
 from management_app.models.configuration import (
     ActiveConfiguration,
@@ -31,7 +40,12 @@ from management_app.models.permissions import (
     PermissionConflict,
     RevocationRequest,
 )
-from management_app.services.audit import AuditRecord, revocation_record, validate_retention
+from management_app.services.audit import (
+    AuditRecord,
+    publication_record,
+    revocation_record,
+    validate_retention,
+)
 from management_app.services.configuration_publication import (
     ConfigurationRejected as ConfigurationRejected,
 )
@@ -39,6 +53,7 @@ from management_app.services.configuration_publication import (
     publication as publication,
 )
 from management_app.services.configuration_validation import (
+    BATCH_LIMIT,
     GRAPH_FIELDS,
     SNAPSHOT_LIMIT,
     ConfigurationValidator,
@@ -286,6 +301,9 @@ class CosmosConfigurationRepository:
                 return None
             raise
 
+    async def _revision_item(self, identifier: str) -> Document | None:
+        return await self._read(identifier)
+
     async def _active(self) -> Publication | None:
         pointer = await self._read("active")
         if pointer is None:
@@ -296,7 +314,7 @@ class CosmosConfigurationRepository:
             if key not in COSMOS_METADATA or key == "_etag"
         }
         active = ActiveConfiguration.model_validate_json(encoded(clean))
-        document = await self._read(active.revision_id)
+        document = await self._revision_item(active.revision_id)
         if document is None:
             raise ValueError("invalid_active_revision")
         snapshot = verified_revision(document)
@@ -335,7 +353,7 @@ class CosmosConfigurationRepository:
     async def read_revision(self, revision_id: str) -> Document | None:
         try:
             async with asyncio.timeout(5):
-                document = await self._read(revision_id)
+                document = await self._revision_item(revision_id)
                 return verified_revision(document) if document is not None else None
         except Exception:
             raise RuntimeError("configuration_store_unavailable") from None
@@ -443,6 +461,11 @@ class CosmosConfigurationRepository:
         except Exception:
             raise RuntimeError("security_audit_unavailable") from None
 
+    async def _publication_batch(self, operations: list[BatchOperation]) -> list[Document]:
+        return await self.container.execute_item_batch(
+            batch_operations=operations, partition_key="default", retry_write=0
+        )
+
     async def initialize(self, payload: Document, *, actor_id: str) -> Publication:
         try:
             async with asyncio.timeout(5):
@@ -458,9 +481,7 @@ class CosmosConfigurationRepository:
                     ("create", (authority,)),
                 ]
                 try:
-                    responses = await self.container.execute_item_batch(
-                        batch_operations=operations, partition_key="default", retry_write=0
-                    )
+                    responses = await self._publication_batch(operations)
                 except CosmosBatchOperationError as error:
                     if error.status_code != 409:
                         raise
@@ -502,18 +523,335 @@ class CosmosConfigurationRepository:
                         ),
                     ]
                     try:
-                        responses = await self.container.execute_item_batch(
-                            batch_operations=operations, partition_key="default", retry_write=0
-                        )
+                        responses = await self._publication_batch(operations)
                     except CosmosBatchOperationError as error:
                         if error.status_code == 412 and error.error_index == 2:
                             continue
-                        if error.status_code == 412 and error.error_index == 1:
+                        if (error.status_code == 412 and error.error_index == 1) or (
+                            # 404: storage expiry or another tab removed a draft item first.
+                            error.status_code in (404, 409, 412)
+                            and 3 <= error.error_index < len(operations)
+                        ):
                             return None
                         raise
                     return copy.deepcopy(snapshot), str(responses[1]["eTag"])
                 raise ValueError("authority_conflict_exhausted")
-        except ConfigurationRejected:
+        except ConfigurationRejected, DraftCapacityExceeded:
             raise
         except Exception:
             raise RuntimeError("configuration_store_unavailable") from None
+
+
+MARKER = "draft-publication-v1"
+COMMAND_PREFIX = "draft-command-v1-"
+PENDING_CAPACITY = 24
+REVISION_ID = re.compile(r"^revision-[0-9a-f]{32}$")
+
+
+class DraftCapacityExceeded(Exception):
+    """The disposable partition already holds `PENDING_CAPACITY` unexpired receipts.
+
+    Not a `RuntimeError`, so the store-unavailable masking handlers never absorb it.
+    """
+
+
+@dataclass(frozen=True)
+class PendingEntry:
+    """Metadata-only index entry: owner digest, operation ID and stored audit deadline."""
+
+    owner: str
+    operation: str
+    deadline: float
+
+
+@dataclass(frozen=True, eq=False, slots=True)
+class SyntheticBinding:
+    """One disposable host's environment, compared by object identity and never by value.
+
+    The fixture that owns a host creates one and gives the same object to its authority,
+    partition and audit sink. The draft builder accepts only that exact object in all three,
+    so two hosts that reuse an `environment_ref` string still never compose.
+    """
+
+    environment_ref: str
+
+
+@dataclass
+class SyntheticPartition:
+    """Disposable, single-partition local storage. Never wraps a client or live container."""
+
+    items: dict[str, Document] = field(default_factory=dict, repr=False)
+    clock: Callable[[], float] = field(default=time.time, repr=False)
+    # The disposable environment this partition belongs to; the draft host must match it.
+    binding: SyntheticBinding | None = None
+    guarded: bool = field(default=False, init=False)
+    initialized: bool = field(default=False, init=False)
+    setup: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
+    _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False)
+    version_key: bytes = field(default_factory=lambda: uuid4().bytes, init=False, repr=False)
+    pending_receipts: dict[str, OrderedDict[str, float]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    # Approved deadline of each stored draft (with its overlap stamps) and receipt.
+    _deadlines: dict[str, float] = field(default_factory=dict, init=False, repr=False)
+
+    @property
+    def environment_ref(self) -> str | None:
+        return None if self.binding is None else self.binding.environment_ref
+
+    async def read_item(
+        self, *, item: str, partition_key: str, initial_headers: dict[str, str]
+    ) -> Document:
+        if item not in self.items:
+            raise CosmosResourceNotFoundError(status_code=404)  # type: ignore[no-untyped-call]
+        return copy.deepcopy(self.items[item])
+
+    def _prune(self) -> int:
+        """Drop index entries at or past their deadline (`floor` cutoff, as receipts expire).
+
+        Also models storage expiry: deletes drafts and receipts by the deadline recorded when
+        they were written, without reading them. Every batch and host pass runs this, so an
+        inactive or revoked owner's records go without an owner read. A draft keeps its exact
+        deadline, as owner reads do.
+        """
+        now = self.clock()
+        for key in [
+            key
+            for key, deadline in self._deadlines.items()
+            if (int(deadline) if key.startswith(COMMAND_PREFIX) else deadline) <= now
+        ]:
+            del self._deadlines[key]
+            self.items.pop(key, None)
+        removed = 0
+        for owner in list(self.pending_receipts):
+            pending = self.pending_receipts[owner]
+            for key in [key for key, deadline in pending.items() if int(deadline) <= now]:
+                del pending[key]
+                removed += 1
+            if not pending:
+                del self.pending_receipts[owner]
+        return removed
+
+    async def pending_count(self) -> int:
+        async with self._lock:
+            self._prune()
+            return sum(len(pending) for pending in self.pending_receipts.values())
+
+    async def pending_snapshot(self, limit: int = PENDING_CAPACITY) -> list[PendingEntry]:
+        async with self._lock:
+            self._prune()
+            entries = [
+                PendingEntry(owner, key.removeprefix(COMMAND_PREFIX), deadline)
+                for owner, pending in self.pending_receipts.items()
+                for key, deadline in pending.items()
+            ]
+        entries.sort(key=lambda entry: (entry.deadline, entry.operation))
+        return entries[: max(limit, 0)]
+
+    def _admit(self, batch_operations: list[BatchOperation]) -> None:
+        """Refuse a new receipt at capacity; every `_batch` calls this after its preconditions.
+
+        Runs under `_lock` after `_prune`, so the check and the index update cannot interleave.
+        """
+        if any(
+            action == "create" and str(args[0].get("id", "")).startswith(COMMAND_PREFIX)
+            for action, args, *_ in batch_operations
+        ) and (sum(len(pending) for pending in self.pending_receipts.values()) >= PENDING_CAPACITY):
+            raise DraftCapacityExceeded
+
+    async def revision_metadata(self, identifier: str) -> Document | None:
+        """Committed revision metadata only; never fetches or validates the configuration graph."""
+        if not isinstance(identifier, str) or not REVISION_ID.fullmatch(identifier):
+            return None
+        item = self.items.get(identifier)
+        if not isinstance(item, dict) or item.get("id") != identifier:
+            return None
+        # Fields every committed revision has; anything else must not become an audit record.
+        number = item.get("revisionNumber")
+        if item.get("organizationId") != "default" or type(number) is not int or number < 1:
+            return None
+        metadata = {key: item.get(key) for key in ("id", "createdAt", "createdBy")}
+        if not all(isinstance(value, str) for value in metadata.values()):
+            return None
+        try:
+            publication_record(metadata)
+        except KeyError, TypeError, ValueError:
+            return None
+        return metadata
+
+    async def execute_item_batch(
+        self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
+    ) -> list[Document]:
+        async with self._lock:
+            self._prune()
+            ids = {
+                args[0]["id"] if action == "create" else args[0]
+                for action, args, *_ in batch_operations
+            }
+            if self.guarded and "active" in ids and MARKER not in ids:
+                raise RuntimeError("unguarded_publication")
+            results = await self._batch(
+                batch_operations=batch_operations,
+                partition_key=partition_key,
+                retry_write=retry_write,
+            )
+            # Model a metadata-only pending index under the same lock as the synthetic batch.
+            for key in ids:
+                item = self.items.get(key)
+                if item is None:
+                    self._deadlines.pop(key, None)
+                elif item.get("kind") == "draft-v1":
+                    self._deadlines[key] = datetime.fromisoformat(item["expires"]).timestamp()
+                elif key.startswith(COMMAND_PREFIX):
+                    self._deadlines[key] = datetime.fromisoformat(
+                        item["receipt"]["audit_deadline"]
+                    ).timestamp()
+                    pending = self.pending_receipts.setdefault(item["owner"], OrderedDict())
+                    if item.get("acknowledged"):
+                        pending.pop(key, None)
+                        if not pending:
+                            del self.pending_receipts[item["owner"]]
+                    else:
+                        pending[key] = self._deadlines[key]
+            return results
+
+    async def _batch(
+        self, *, batch_operations: list[BatchOperation], partition_key: str, retry_write: int
+    ) -> list[Document]:
+        candidate = self.items.copy()
+        results: list[Document] = []
+        for index, operation in enumerate(batch_operations):
+            action, args, *options = operation
+            key = args[0]["id"] if action == "create" else args[0]
+            current = candidate.get(key)
+            if action == "create":
+                conflict, status = current is not None, 409
+            else:
+                conflict = current is None or current["_etag"] != options[0]["if_match_etag"]
+                status = 404 if current is None else 412
+            if conflict:
+                raise CosmosBatchOperationError(  # type: ignore[no-untyped-call]
+                    error_index=index,
+                    headers={},
+                    status_code=status,
+                    message="conflict",
+                )
+            if action == "delete":
+                del candidate[key]
+                results.append({"statusCode": 204})
+            else:
+                etag = f'"local-{uuid4().hex}"'
+                candidate[key] = copy.deepcopy(args[-1]) | {"_etag": etag}
+                results.append({"eTag": etag, "resourceBody": copy.deepcopy(candidate[key])})
+        self._admit(batch_operations)
+        self.items = candidate
+        return results
+
+
+def marker(revision_id: str) -> Document:
+    return {"id": MARKER, "organizationId": "default", "revisionId": revision_id}
+
+
+class GuardedConfigurationRepository(CosmosConfigurationRepository):
+    """Only the disposable host's publishers participate in the shared marker protocol."""
+
+    container: SyntheticPartition
+
+    def __init__(self, container: SyntheticPartition, validator: ConfigurationValidator):
+        if not isinstance(container, SyntheticPartition):
+            raise ValueError("synthetic_partition_required")
+        super().__init__(container=container, validator=validator)
+        container.guarded = True
+        self._observed: ContextVar[tuple[str, str] | None] = ContextVar("observed", default=None)
+        self._consume: ContextVar[Callable[[Document], list[BatchOperation]] | None] = ContextVar(
+            "consume", default=None
+        )
+
+    async def publish_reviewed(
+        self,
+        graph: Document,
+        *,
+        actor_id: str,
+        if_match: str,
+        marker_tag: str,
+        consume: Callable[[Document], list[BatchOperation]],
+    ) -> Publication | None:
+        # Preserve the original conditions across authority-only retries.
+        observed = self._observed.set((if_match, marker_tag))
+        pending = self._consume.set(consume)
+        try:
+            return await self.publish(graph, if_match=if_match, actor_id=actor_id)
+        finally:
+            self._consume.reset(pending)
+            self._observed.reset(observed)
+
+    async def _revision_item(self, identifier: str) -> Document | None:
+        if not re.fullmatch(r"revision-[0-9a-f]{32}", identifier):
+            return None
+        item = await self._read(identifier)
+        if item is not None and item.get("id") != identifier:
+            raise ValueError("invalid_revision")
+        return item
+
+    async def observe(self) -> tuple[Publication, str]:
+        document = await self._read(MARKER)
+        current = await super().read_active()
+        if not document or not current or not self.container.initialized:
+            raise RuntimeError("publication_marker_unavailable")
+        etag = document.get("_etag")
+        if (
+            not isinstance(etag, str)
+            or not re.fullmatch(r'"[^"]+"', etag)
+            or document != marker(current[0]["id"]) | {"_etag": etag}
+        ):
+            raise RuntimeError("publication_marker_invalid")
+        return current, etag
+
+    async def read_active(self) -> Publication:
+        self._observed.set(None)
+        current, tag = await self.observe()
+        self._observed.set((current[1], tag))
+        return current
+
+    async def seed(self) -> Publication:
+        async with self.container.setup:
+            if not self.container.initialized:
+                current = await super().read_active()
+                if current is None:
+                    raise RuntimeError("configuration_not_initialized")
+                await super()._publication_batch([("create", (marker(current[0]["id"]),))])
+                self.container.initialized = True
+            return await self.read_active()
+
+    async def initialize(self, payload: Document, *, actor_id: str) -> Publication:
+        async with self.container.setup:
+            if not self.container.initialized:
+                if await super().read_active() is not None:
+                    raise RuntimeError("publication_marker_seed_required")
+                await super().initialize(payload, actor_id=actor_id)
+                self.container.initialized = True
+            return await self.read_active()
+
+    async def _publication_batch(self, operations: list[BatchOperation]) -> list[Document]:
+        snapshot = operations[0][1][0]
+        value = marker(snapshot["id"])
+        if operations[1][0] == "create":
+            operations.append(("create", (value,)))
+        else:
+            observed = self._observed.get()
+            pointer = operations[1]
+            if not observed or len(pointer) != 3 or pointer[2]["if_match_etag"] != observed[0]:
+                raise RuntimeError("publication_read_required")
+            operations.append(("replace", (MARKER, value), {"if_match_etag": observed[1]}))
+            consume = self._consume.get()
+            if consume is not None:
+                operations.extend(consume(snapshot))
+        if len(encoded(operations)) + 4096 >= BATCH_LIMIT:
+            raise ConfigurationRejected(
+                [
+                    self.validator.detector.issue(
+                        "configuration", "publication_too_large", "batch_bytes"
+                    )
+                ]
+            )
+        return await super()._publication_batch(operations)

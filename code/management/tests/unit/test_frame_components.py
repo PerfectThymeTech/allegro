@@ -295,6 +295,16 @@ def test_every_page_renders_inside_the_frame(page):
     component = frame(page, lambda: rx.text("content"))
     rendered = str(component.render())
     assert "CallerSessionGate" in rendered and "CallerSessionProbe" in rendered
+    # Without personal drafts, the page must not gain an empty child.
+    assert "{'contents': 'null'}, {'name': 'CallerLeaveNotice'" not in rendered
+
+
+def test_editor_pages_gain_no_empty_child_without_personal_drafts():
+    from management_app.pages.community_agent import community_agent_content
+    from management_app.pages.settings import settings_content
+
+    for content in (community_agent_content, settings_content):
+        assert "{'contents': 'null'}" not in str(content().render())
 
 
 def test_unknown_page_is_refused():

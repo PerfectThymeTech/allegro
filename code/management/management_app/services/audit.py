@@ -12,9 +12,9 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Annotated, Literal, Protocol
+from typing import TYPE_CHECKING, Annotated, Literal, Protocol, Self
 
-from pydantic import Field, StringConstraints, field_validator
+from pydantic import ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from management_app.models.capabilities import ConfigurationModel, Identifier
 from management_app.models.permissions import PermissionAuthority
@@ -50,6 +50,51 @@ class AuditRecord(ConfigurationModel):
         return value.astimezone(UTC)
 
 
+Guid = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$")]
+
+
+class DraftReceipt(ConfigurationModel):
+    """Immutable metadata committed with the command, never the user's draft or diff."""
+
+    model_config = ConfigDict(revalidate_instances="always")
+
+    kind: Literal["draft-receipt-v1"] = "draft-receipt-v1"
+    operation_id: Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{32}$")]
+    actor_ref: Guid
+    expected_version: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+    action: Literal["draft.save", "draft.discard", "draft.update", "draft.publish"]
+    timestamp: datetime
+    outcome: Literal["success", "denied", "error"]
+    correlation_id: Guid
+    revision_id: Annotated[str, StringConstraints(pattern=r"^revision-[0-9a-f]{32}$")]
+    audit_deadline: datetime
+
+    @field_validator("timestamp", "audit_deadline")
+    @classmethod
+    def utc_time(cls, value: datetime) -> datetime:
+        return AuditRecord.aware_timestamp(value)
+
+    @model_validator(mode="after")
+    def check_identity(self) -> Self:
+        # A retry cannot select a different day partition by changing the timestamp.
+        if not self.operation_id.startswith(self.timestamp.date().isoformat() + "-"):
+            raise ValueError("draft_audit_partition_mismatch")
+        if self.audit_deadline <= self.timestamp:
+            raise ValueError("draft_audit_invalid_deadline")
+        return self
+
+    @property
+    def audit_id(self) -> str:
+        return "audit-draft-" + self.operation_id
+
+    def remaining_ttl(self, now: float, retention_seconds: int) -> int:
+        lifetime = (self.audit_deadline - self.timestamp).total_seconds()
+        remaining = int(self.audit_deadline.timestamp()) - int(now)
+        if lifetime > retention_seconds or now < self.timestamp.timestamp() or remaining <= 0:
+            raise ValueError("draft_audit_outside_retention")
+        return remaining
+
+
 class AuditRepository(Protocol):
     async def append(self, record: AuditRecord) -> bool: ...
 
@@ -57,6 +102,23 @@ class AuditRepository(Protocol):
 def validate_retention(seconds: int) -> None:
     if type(seconds) is not int or not 3600 <= seconds <= 2147483647:
         raise ValueError("reviewed_audit_retention_required")
+
+
+def publication_record(committed_revision: Document) -> AuditRecord:
+    try:
+        revision_id = committed_revision["id"]
+        return AuditRecord(
+            id="audit-" + revision_id,
+            timestamp=datetime.fromisoformat(committed_revision["createdAt"]),
+            action="configuration.publish",
+            outcome="success",
+            actor_ref=committed_revision["createdBy"],
+            revision_id=revision_id,
+            correlation_id=revision_id,
+            reason_code="revision_committed",
+        )
+    except KeyError, TypeError, ValueError:
+        raise ValueError("invalid_committed_revision_metadata") from None
 
 
 def revocation_record(authority: Document) -> AuditRecord:
@@ -87,21 +149,7 @@ class AuditService:
             raise RuntimeError("audit_store_unavailable") from None
 
     async def recover_publication(self, committed_revision: Document) -> bool:
-        try:
-            revision_id = committed_revision["id"]
-            record = AuditRecord(
-                id="audit-" + revision_id,
-                timestamp=datetime.fromisoformat(committed_revision["createdAt"]),
-                action="configuration.publish",
-                outcome="success",
-                actor_ref=committed_revision["createdBy"],
-                revision_id=revision_id,
-                correlation_id=revision_id,
-                reason_code="revision_committed",
-            )
-        except KeyError, TypeError, ValueError:
-            raise ValueError("invalid_committed_revision_metadata") from None
-        return await self.record(record)
+        return await self.record(publication_record(committed_revision))
 
     async def recover_security(self, committed_record: Document) -> bool:
         try:

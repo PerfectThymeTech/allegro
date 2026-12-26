@@ -79,6 +79,8 @@ FINAL_EVIDENCE_LINE = (
     r'|"(?:ordinal|run|attempt|pass)":(?:\d+|null)'
     rf"|{_TEXT}(?::(?=[\[{{]))?|[\[\]{{}},])++$"
 )
+# `gates.py` requires the source's commit SHA in the `sdd-scope` JSON of `specs/<feature>/spec.md`.
+SPEC_REVISION_LINE = rf' *"revision": *{_SHA},?'
 EXCLUDED_LINES = (
     REVIEWED_FINGERPRINT_LINE,
     GH_AW_SECRET_NAMES_LINE,
@@ -138,13 +140,17 @@ def _input_maps_are_scoped(record: object, path: tuple[str | int, ...] = ()) -> 
 
 def is_gate_evidence(filename: str, line: str) -> bool:
     final_evidence = re.fullmatch(FINAL_EVIDENCE_LINE, line)
-    if not final_evidence and not re.fullmatch(SCOPE_EVIDENCE_LINE, line):
+    if final_evidence or re.fullmatch(SCOPE_EVIDENCE_LINE, line):
+        document = "gates.md"
+    elif re.fullmatch(SPEC_REVISION_LINE, line):
+        document = "spec.md"
+    else:
         return False
     path = Path(os.path.abspath(filename))
     if not path.is_relative_to(_ROOT):
         return False
     parts = path.relative_to(_ROOT).parts
-    if len(parts) != 3 or parts[0] != "specs" or parts[-1] != "gates.md":
+    if len(parts) != 3 or parts[0] != "specs" or parts[-1] != document:
         return False
     if not re.fullmatch(r"[0-9]{3,}-[a-z0-9]+(?:-[a-z0-9]+)*", parts[1]):
         return False
