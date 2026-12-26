@@ -1,13 +1,13 @@
 ---
 feature: 329-voice-stop-race
 issue: 329
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 0
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,4 @@ on the human's behalf.
 - 2026-12-26 — implement session: T001-T005 (phases 1 and 2). The approval comment asks for all five tasks and one converge pass, so this session goes past the usual one-phase limit.
 - 2026-12-26 — reset before T001; no code was written. Once a design is approved, gates.py expects the reason 'Previously approved full design' in the plan's Evidence line, so the approved plan failed with 'missing evidence: plan', here and in the CI check run locally. Only that reason string in plan.md changed. A plan change reopens tasks, analyze and approval; the approval of 3ea1b240 no longer applies.
 - 2026-12-26 — correction: the implement session logged above did not start; the evidence check stopped it before T001.
+- 2026-12-26 — analyze passed after 3 pass(es) at 80e5b8d6: no findings; FR-001 to FR-003 and SC-001 to SC-003 covered by T001-T005. Against 3ea1b240 only the reason string in the plan's Evidence line differs. In a throwaway clone with placeholder edits, a fresh approval then passed every evidence check up to finished implementation. Waiting for approval (Q3).
