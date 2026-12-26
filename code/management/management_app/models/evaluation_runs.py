@@ -41,6 +41,11 @@ class DatasetRef(_Stored):
     version: int = Field(ge=1)
 
 
+class LiveRevision(_Stored):
+    id: Identifier
+    number: int = Field(ge=1)
+
+
 class RunItem(_Stored):
     """One conversation; `position` counts within the run and `case` within the dataset, from 0."""
 

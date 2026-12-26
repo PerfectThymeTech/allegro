@@ -63,3 +63,4 @@ on the human's behalf.
 - 2026-12-26 — resumed: T001; main with #182 (38435e8) merged, so T005 and T006 no longer wait. Scope compared: issue #126 and the approved design at c5a2f7a are unchanged and the branch has no code yet; every evidence item stays
 - 2026-12-26 — implement session: T001–T002 (Phase 1: User Story 1 — Start and read runs)
 - 2026-12-26 — T001 done: scope unchanged against c5a2f7a. The new tests failed first (the store module was missing). Now 27 tests pass in test_evaluation_runs.py and test_azure_clients.py; ruff and mypy are clean
+- 2026-12-26 — T002 done: scope unchanged against c5a2f7a. The new tests failed first (the service module was missing). Now 26 tests pass in test_evaluation_runs.py; ruff and mypy are clean. All management tests without the browser: 3339 pass, 11 fail because this checkout has no generated .web folder; the same 11 fail at d8b9c73, before T001
