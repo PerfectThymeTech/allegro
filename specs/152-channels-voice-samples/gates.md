@@ -1,7 +1,7 @@
 ---
 feature: 152-channels-voice-samples
 issue: 152
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,5 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — spec created from issue #152 (no comments with decisions); the image shows play buttons on the voice cards
+- 2026-12-26 — scope compared with issue #152 at 1f866bb: unchanged; standard evidence
+- 2026-12-26 — clarify round 1: 5 question(s) posted (C152-1)
