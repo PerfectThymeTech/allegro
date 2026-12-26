@@ -80,5 +80,5 @@ Scope, premises and consequences: documentation of this page only.
 ## Record
 
 ```json
-{"presentation": {"gate": "clarify", "revision": "REVISION", "presentation_id": "P346-1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}}
+{"presentation": {"gate": "clarify", "revision": "39936cd0", "presentation_id": "P346-1", "ready_ids": ["Q1", "Q2", "Q3"], "prior_ids": []}}
 ```
