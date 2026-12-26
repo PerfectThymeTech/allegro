@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -63,3 +63,4 @@ on the human's behalf.
 - 2026-12-26 — approved for implementation (Q7: A) at 811c024e: spec, plan and T001-T003, including agent decisions Q5 and Q6. Posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/367#issuecomment-8089402173 and decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); not a personal decision by him. It covers neither merging nor switching v2 on
 - 2026-12-26 — deferral granted with Q7 (constitution X, disabled increment exception), decided by Copilot under the same standing instruction, not a personal decision by marvinbuss: the independent security review of tester access to the published names of agents and communities in use moves to https://github.com/PerfectThymeTech/allegro/issues/297. Owner: marvinbuss. Due before v2 is first switched on. Inactive state, undo and planned proof are as in the proposal above
 - 2026-12-26 — scope reassessed at the resume: issue 147, its linked authority and the design are unchanged since 811c024e; main has nothing new and the diff holds only this feature's artifacts. No gate reopens
+- 2026-12-26 — implement session: T001–T003 (Phase 1: US1 and US2 — See what is running)
