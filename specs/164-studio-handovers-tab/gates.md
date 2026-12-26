@@ -66,3 +66,5 @@ as a person's answer or approval.
 - 2026-12-26 — T001 checked: the quick suite passed on commit f7b09aa, backend 1583 tests and the management half run separately because the worktree first lacked its environment
 - 2026-12-26 — T002 checked: 97 unit and Studio browser tests passed including the unchanged legacy editor tests; its quick run on the merge with main is still running
 - 2026-12-26 — T003 checked: 49 unit tests and 39 Studio browser tests passed; its quick run starts with this commit
+- 2026-12-26 — scope reassessment before T004: issue 164, the approved design at 720351f and the full diff with T001 to T003 unchanged in scope; connections of the agent's community follow
+- 2026-12-26 — T004 checked: 72 unit and Studio browser tests passed; its quick run starts with this commit

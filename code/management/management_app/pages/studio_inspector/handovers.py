@@ -24,6 +24,12 @@ from management_app.theme import var
 # For each kind of row that is an edge of the graph: its list, its ID and its two ends.
 _EDGES: Final = {
     "peer": ("relationships", "relationshipId", "sourceAgentId", "targetAgentId"),
+    "direct": (
+        "communityConnections",
+        "connectionId",
+        "sourceCommunityId",
+        "targetCommunityId",
+    ),
 }
 
 _ACTION: Final = {
@@ -111,6 +117,7 @@ class HandoversState(Editor):
                 else ("community" if row["removable"] else "fixed"),
                 "detail": _detail(row),
                 "blocked": row["blocked"][:1].lower() + row["blocked"][1:],
+                "warning": self._warning(row),
             }
             for row in self._rows()
         ]
@@ -127,6 +134,14 @@ class HandoversState(Editor):
             ),
             {},
         )
+
+    def _warning(self, row: Document) -> str:
+        """What removing a row takes away beyond the selected agent; then a dialog asks first."""
+        if row["kind"] != "direct" or self._draft is None:
+            return ""
+        own = self._source()["communityId"]
+        names = {item["communityId"]: item["name"] for item in self._draft.graph["communities"]}
+        return f"Every agent of {names[own] or own} loses this handover, not only this one."
 
     def _offer(self, targets: list[Document]) -> list[dict[str, str]]:
         needle = self.needle.strip().casefold()
@@ -158,9 +173,28 @@ class HandoversState(Editor):
         )
 
     @rx.var(cache=False)
+    def other_communities(self) -> list[dict[str, str]]:
+        """Custom communities that the community of the selected agent isn't connected to."""
+        source = self._source()
+        if not source or self._draft is None:
+            return []
+        known = {row["communityId"] for row in self._rows() if row["kind"] == "direct"}
+        return self._offer(
+            [
+                {
+                    "id": item["communityId"],
+                    "name": item["name"] or item["communityId"],
+                    "enabled": item["enabled"],
+                }
+                for item in self._draft.graph["communities"]
+                if item["communityId"] not in known | {source["communityId"]}
+            ]
+        )
+
+    @rx.var(cache=False)
     def unmatched(self) -> str:
         """Why the list offers nothing, or an empty text."""
-        if self.colleagues:
+        if self.colleagues or self.other_communities:
             return ""
         return "No target matches this filter." if self.needle.strip() else "No target is left."
 
@@ -237,11 +271,20 @@ class HandoversState(Editor):
         if self.limit:
             self._refuse_change(self.limit)
             return
-        if not self._attempt(Editor.add_relationship, {"target": identifier}):
+        if kind == "peer":
+            source, end = self.selected_agent_id, "agentId"
+            accepted = self._attempt(Editor.add_relationship, {"target": identifier})
+        else:
+            # The community of the agent, whichever community is selected.
+            source, end = self._source().get("communityId", ""), "communityId"
+            accepted = self._attempt(Editor.link, "c-" + source, "c-" + identifier)
+        if not accepted:
             return
-        self._restore(kind, self.selected_agent_id, identifier)
+        self._restore(kind, source, identifier)
         rows = self._rows()
-        place = next(at for at, row in enumerate(rows) if row["agentId"] == identifier)
+        place = next(
+            at for at, row in enumerate(rows) if (row["kind"], row[end]) == (kind, identifier)
+        )
         self._moved(place, "Added a handover to " + rows[place]["name"] + ".")
 
     @rx.event
@@ -257,7 +300,10 @@ class HandoversState(Editor):
         edge = copy.deepcopy(next(edge for edge in edges if edge[key] == identifier))
         known = self._order.get(collection, [])
         order = known + [edge[key] for edge in edges if edge[key] not in known]
-        if not self._attempt(Editor.delete_relationship, identifier):
+        peer = row["kind"] == "peer"
+        if not self._attempt(
+            Editor.delete_relationship if peer else Editor.delete_community_connection, identifier
+        ):
             return
         self._removed = self._removed | {(row["kind"], edge[source], edge[target]): edge}
         self._order = self._order | {collection: order}
@@ -273,16 +319,44 @@ class HandoversState(Editor):
 
 
 def _remove_button(row: ObjectVar[dict[str, Any]]) -> rx.Component:
+    """The bin of a row, with a dialog first when more than this agent loses the handover."""
     label = "Remove handover to " + row["name"].to(str)
+    remove = cast(EventHandler, HandoversState.remove)(row["id"].to(str))
+
+    def bin_button(**options: Any) -> rx.Component:
+        return cast(
+            rx.Component,
+            rx.icon_button(
+                rx.icon("trash-2", size=16),
+                aria_label=label,
+                title=label,
+                variant="ghost",
+                color_scheme="red",
+                **options,
+            ),
+        )
+
     return cast(
         rx.Component,
-        rx.icon_button(
-            rx.icon("trash-2", size=16),
-            aria_label=label,
-            title=label,
-            variant="ghost",
-            color_scheme="red",
-            on_click=cast(EventHandler, HandoversState.remove)(row["id"].to(str)),
+        rx.cond(
+            row["warning"].to(str) != "",
+            rx.alert_dialog.root(
+                rx.alert_dialog.trigger(bin_button()),
+                rx.alert_dialog.content(
+                    rx.alert_dialog.title(label + "?"),
+                    rx.alert_dialog.description(row["warning"].to(str)),
+                    rx.flex(
+                        rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                        rx.alert_dialog.action(
+                            rx.button("Remove handover", color_scheme="red", on_click=remove)
+                        ),
+                        justify="end",
+                        gap="10px",
+                        margin_top="20px",
+                    ),
+                ),
+            ),
+            bin_button(on_click=remove),
         ),
     )
 
@@ -313,7 +387,7 @@ def _row(row: ObjectVar[dict[str, Any]]) -> rx.Component:
                     "agent",
                     list_row("i-bot", name, detail, tone="agent", right=_remove_button(row)),
                 ),
-                ("community", list_row("i-layers", name, detail)),
+                ("community", list_row("i-layers", name, detail, right=_remove_button(row))),
                 list_row(
                     "i-handover", name, detail, right=chip("Locked", size="sm", icon="i-lock")
                 ),
@@ -342,7 +416,7 @@ def _target(kind: str, row: ObjectVar[dict[str, str]]) -> rx.Component:
     )
 
 
-def _group(kind: str, title: str, targets: Any, note: Any = None) -> rx.Component:
+def _group(kind: str, title: str, targets: Any, note: Any = "") -> rx.Component:
     identifier = "handover-targets-" + kind
     return cast(
         rx.Component,
@@ -350,7 +424,7 @@ def _group(kind: str, title: str, targets: Any, note: Any = None) -> rx.Componen
             targets.length() > 0,
             rx.el.div(
                 rx.el.strong(title, id=identifier, font_size=var("fs-13")),
-                note,
+                rx.el.p(note, margin="0", color=var("fg-muted"), font_size=var("fs-12")),
                 rx.el.ul(
                     rx.foreach(targets, lambda row: _target(kind, row)),
                     list_style="none",
@@ -405,6 +479,12 @@ def _add_control() -> rx.Component:
                         on_change=cast(EventHandler, state.search),
                     ),
                     _group("peer", "Same community", cast(Any, state.colleagues)),
+                    _group(
+                        "direct",
+                        "Other communities",
+                        cast(Any, state.other_communities),
+                        "The connection applies to every agent of this agent's community.",
+                    ),
                     rx.el.p(state.unmatched, role="status", margin="0", color=var("fg-muted")),
                     aria_label="Add a handover target",
                     width="320px",

@@ -208,6 +208,49 @@ def test_removing_and_adding_again_gives_the_same_draft_also_after_a_save(tab, b
     assert draft(state) == before
 
 
+def test_a_connection_belongs_to_the_community_of_the_agent(tab):
+    state = tab("agent-peer")
+    # A selection from the graph may name another community than the one of the agent.
+    state.parent_state.selected_community_id = "community-beta"
+    before = draft(state)
+    assert [row["name"] for row in state.other_communities] == ["beta"]
+    add(state, "direct", "community-beta")
+    (added,) = draft(state)["communityConnections"][1:]
+    assert (added["sourceCommunityId"], added["targetCommunityId"]) == (
+        "community-alpha",
+        "community-beta",
+    )
+    assert (state.place, state.said) == (0, "Added a handover to beta.")
+    state.parent_state.selected_agent_id = "agent-alpha"
+    assert "beta" in [row["name"] for row in state.handovers]
+    assert not state.other_communities
+
+    remove(state, "gamma")
+    assert [(row["name"], row["note"]) for row in state.other_communities] == [
+        ("gamma", "Disabled, not offered to callers")
+    ]
+    remove(state, "beta")
+    add(state, "direct", "community-gamma")
+    assert draft(state) == before
+    add(state, "direct", "community-gamma")
+    assert state.refusal and draft(state) == before
+
+
+def test_removing_a_connection_warns_that_every_agent_loses_it(tab):
+    state = tab()
+    row = next(row for row in state.handovers if row["name"] == "gamma")
+    assert "Every agent of alpha loses this handover" in row["warning"]
+    assert not next(row for row in state.handovers if row["name"] == "Peer")["warning"]
+
+
+def test_the_limit_also_applies_to_connections(tab, monkeypatch):
+    state = tab()
+    monkeypatch.setattr(handovers, "MAX_LINKS", 2)
+    before = draft(state)
+    add(state, "direct", "community-beta")
+    assert state.refusal == state.limit and draft(state) == before
+
+
 def test_a_refused_change_shows_its_message_until_another_agent_is_selected(tab):
     state = tab()
     before, shown = draft(state), state.handovers

@@ -28,7 +28,7 @@ Independent test: with the keyboard only, add a colleague through the filter, th
 
 Independent test: add a connection from one agent, see it on a colleague, and remove it there.
 
-- [ ] T004 [US3] Add the group **Other communities** with its note, and removal of a connection with its dialog, to `code/management/management_app/pages/studio_inspector/handovers.py` (FR-005, FR-007–008, FR-011). First extend `code/management/tests/unit/test_handover_rows.py`: the connection belongs to the agent's community and shows on a colleague, cancelling changes nothing, the limit applies, and removing and adding again gives the same draft. Describe it in `docs/configuration-guide.md`.
+- [X] T004 [US3] Add the group **Other communities** with its note, and removal of a connection with its dialog, to `code/management/management_app/pages/studio_inspector/handovers.py` (FR-005, FR-007–008, FR-011). First extend `code/management/tests/unit/test_handover_rows.py`: the connection belongs to the agent's community and shows on a colleague, cancelling changes nothing, the limit applies, and removing and adding again gives the same draft. Describe it in `docs/configuration-guide.md`.
   Check: `ci.py quick` and `ci.py test` pass.
 
 ## Phase 4: US4 — choose where Routing leads (P2)

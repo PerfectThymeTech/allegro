@@ -106,7 +106,7 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(handovers).to_have_text("Goodbye hands over to no one.")
 
 
-def test_a_colleague_is_added_and_removed_and_the_focus_follows(studio: Page):
+def test_handovers_are_added_and_removed_and_the_focus_follows(studio: Page):
     node(studio, "a-agent-alpha").click()
     handovers = open_tab(studio, "Handovers")
     rows = handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem")
@@ -128,6 +128,13 @@ def test_a_colleague_is_added_and_removed_and_the_focus_follows(studio: Page):
     expect(rows).to_have_count(4)
     expect(rows.first).to_contain_text("Third")
     expect(rows.first).to_be_focused()
+
+    handovers.get_by_role("button", name=ADD_TARGET, exact=True).click()
+    others = targets.get_by_role("group", name="Other communities", exact=True)
+    expect(others).to_contain_text("applies to every agent")
+    others.get_by_role("button", name="beta", exact=True).click()
+    expect(rows.nth(1)).to_contain_text("beta")
+    expect(rows.nth(1)).to_be_focused()
 
 
 def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):

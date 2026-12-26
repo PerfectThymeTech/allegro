@@ -413,7 +413,9 @@ is there.
 - The number at the top counts the handovers you can remove, offered or not. Handovers *to* the
   agent are listed at the colleague that has them.
 - **Add a handover target** opens a list with a filter. It offers only allowed targets: colleagues in
-  the same community that aren't in the list yet. The bin removes a handover, and a refused change
+  the same community that aren't in the list yet, and other communities. A connection to another
+  community applies to every agent of the agent's community, so removing it asks first. The bin
+  removes a handover, and a refused change
   shows its reason in the tab. At 1,000 handovers and connections in total, nothing can be added.
 - Routing lists the communities it leads to. Welcome hands over to Routing automatically after the
   greeting, and Goodbye hands over to no one.
