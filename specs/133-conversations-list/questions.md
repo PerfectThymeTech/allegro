@@ -2,10 +2,10 @@
 feature: 133-conversations-list
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
-# Open question: implementation approval
+# Answered question: implementation approval
 
 The third analysis of the [spec](https://github.com/PerfectThymeTech/allegro/blob/af9d035/specs/133-conversations-list/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/af9d035/specs/133-conversations-list/plan.md) and
 [tasks](https://github.com/PerfectThymeTech/allegro/blob/af9d035/specs/133-conversations-list/tasks.md) at af9d035 found nothing left to fix. Answer in one comment on
@@ -21,6 +21,10 @@ Why it matters: implementation starts once you approve. The constitution (XI) as
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name a decision to overturn) |
+
+**Answer:** A, with Q5 to Q12 and with Q1 to Q4 as answered. The [answer](https://github.com/PerfectThymeTech/allegro/pull/366#issuecomment-8089636382) came from @marvinbuss's
+account. Copilot decided it under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); it isn't his personal decision.
+It doesn't cover merging or switching v2 on.
 
 ## Earlier decisions
 

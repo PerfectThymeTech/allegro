@@ -1,7 +1,7 @@
 ---
 feature: 133-conversations-list
 issue: 133
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -64,3 +64,7 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q12 (F2, MEDIUM): T002 also adds the page to the testers' navigation that test_live_tester_access.py expects - it can't pass unchanged; its refusals of the configuration stay as they are
 - 2026-12-26 — analyze passed after 3 pass(es) at af9d035; waiting for approval
 - 2026-12-26 — approval question Q13 posted; it asks a person to confirm Q1-Q4, the constitution X deferral and agent decisions Q5-Q12
+- 2026-12-26 — scope reassessed on resume: issue 133 unchanged, main still at 38435e8, spec, plan and tasks unchanged since af9d035, the diff holds only this directory; no added impact, so the high-risk evidence stays
+- 2026-12-26 — approved to implement (Q13 A) for the design at af9d035 with agent decisions Q5 to Q12; Q1 to Q4 stay as answered: https://github.com/PerfectThymeTech/allegro/pull/366#issuecomment-8089636382. Posted from the marvinbuss account; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision by marvinbuss. Does not cover merging or switching v2 on
+- 2026-12-26 — disabled increment exception (constitution X) confirmed with Q13: the independent security review of what testers newly see is deferred to issue 297 and must be finished before v2 is first switched on or used live. Same attribution as the approval
+- 2026-12-26 — implement session: T001–T005, then converge (all phases in one session, as the approval asks)
