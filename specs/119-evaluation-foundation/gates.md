@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 4
+review_rounds: 5
 updated: 2026-12-26
 ---
 
@@ -79,3 +79,4 @@ on the human's behalf.
 - 2026-12-26 — Fixes for the three code findings escalated in review round 3 (5058237962, 5058237963, 5058237969), as recommended by triage; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). Stored items are checked against their kind and summary format in lists and single reads, a local start refuses an invalid evaluation setting, and the tool-use judge has a test. The item and setting cases failed before the fixes (22 failed); 182 targeted tests, ruff and mypy pass. No design change.
 - 2026-12-26 — review round 4: 2 applied, 2 rejected, 1 escalated
 - 2026-12-26 — Rechecked the landed 6a9905a3 fixes at e3b76c7b3189: the targeted item and judge regressions passed (39 tests); the local-startup assertion command was denied, and merge-checkout CI does not substitute for a branch-head result. Recorded the two maintainer rejections without changing approval or clarification status.
+- 2026-12-26 — review round 5: 0 applied, 1 rejected, 0 escalated
