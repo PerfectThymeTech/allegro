@@ -1,11 +1,31 @@
 ---
 feature: 226-ci-delivery-latency
 gate: analyze
-round: 11
-status: answered
+round: 12
+status: open
 ---
 
 # Design decisions and approval
+
+## Q13: Implementation approval
+
+**Question:** Do you approve the spec, plan, and tasks for implementation at 63c33d53, and defer these four independent design reviews until before first activation or any affected live operation, whichever comes first: CI/check policy (#262, #265), Actions security (#264), runner/API cost (#266) and affected producers (#263)? Both #232 proofs stay required before first activation. Approving also confirms these agent decisions: the evidence labels added to the spec, plan, data model and contract (they summarize the existing design); the constitution reference updated from v6 to 8.0.0 (the deferral rules still apply); and the checklist note corrected to say that round 1 answered its three markers.
+
+Why it matters: the harness 2.0.0 upgrade reopened the gates. Requirements,
+design decisions and tasks are the same as in Q12, and all 31 tasks are done.
+Once you approve, the agent rechecks the implementation and runs the one full
+converge pass that the upgrade requires. Clarify round 5 and analyze pass 12
+found nothing open, and no checklist item is unchecked.
+
+**Recommended:** A. The tools stay disabled, so the deferred reviews are only needed before live use. This approves no activation, live operation or merge.
+
+Design: [spec, plan and tasks at `63c33d53`](https://github.com/PerfectThymeTech/allegro/tree/63c33d53d8d59e65464920767fd2c2c0457a7ede/specs/226-ci-delivery-latency)
+and [the four deferrals](gates.md#proposed-review-deferrals).
+
+| Option | Reply on #236 |
+| --- | --- |
+| A | `@copilot Q13: A. I approve the spec, plan and tasks at 63c33d53, and defer the CI/check policy, Actions security, runner/API cost and affected producer design reviews until before first activation or any affected live operation, whichever comes first. Both #232 proofs stay required before first activation.` |
+| B | `@copilot Q13: B` with the changes you want, the agent decision to overturn, or the reviews you require before approval. |
 
 ## Answered question: analysis pass 11
 
