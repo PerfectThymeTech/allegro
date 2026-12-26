@@ -236,6 +236,7 @@ def _rule() -> rx.Component:
 def _gate_switch() -> rx.Component:
     draft = cast(Any, JudgesState.draft)
     asks_a_model, gate = draft["type"].to(str) == "model", draft["gate"].to(bool)
+    reason_id = "judge-gate-reason"
     return cast(
         rx.Component,
         rx.el.div(
@@ -246,8 +247,9 @@ def _gate_switch() -> rx.Component:
                 show_state=True,
                 # A gate that is on already can still be switched off.
                 disabled=asks_a_model & ~gate,
+                described_by=rx.cond(asks_a_model, reason_id, None),
             ),
-            rx.cond(asks_a_model, rx.el.p(UNCHECKED, style=MUTED)),
+            rx.cond(asks_a_model, rx.el.p(UNCHECKED, id=reason_id, style=MUTED)),
             style=GROUP,
         ),
     )

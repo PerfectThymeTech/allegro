@@ -155,9 +155,10 @@ control that opened it, or to **New judge** after that control is gone.
 
 A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
 conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
-gate at once. A judge that asks a model can't gate until it is checked against people; the page
-says so, and the evaluation module refuses the save. The gate and the threshold are part of the judge, so
-changing them also stores a version. Judges only store this rule; nothing computes it yet.
+gate at once. A judge that asks a model can't gate until it is checked against people. The switch
+is described by that explanation, and the evaluation module refuses the save. The gate and the
+threshold are part of the judge, so changing them also stores a version. Judges only store this
+rule; nothing computes it yet.
 
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and

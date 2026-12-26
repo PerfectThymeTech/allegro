@@ -323,12 +323,14 @@ def switch(
     on_change: EventType[bool],
     show_state: bool = False,
     disabled: Flag = False,
+    described_by: str | rx.Var[str | None] | None = None,
 ) -> rx.Component:
     _require_text(name)
     if not isinstance(checked, (bool, rx.Var)):
         raise ValueError("Expected a boolean switch state")
     control = rx.switch(
         aria_label=name,
+        aria_describedby=described_by,
         checked=checked,
         on_change=on_change,
         disabled=disabled,

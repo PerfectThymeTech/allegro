@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 2
 converge_gap_passes: 1
-review_rounds: 0
+review_rounds: 1
 updated: 2026-12-26
 ---
 
@@ -98,3 +98,5 @@ on the human's behalf.
 - 2026-12-26 — review fixes from comment 8090700825, each test seen failing first: 453526a EvaluationService.save refuses the gate for a judge that asks a model, and stored versions stay readable; f356121 a null or non-string deployment is no model name; 1454565 a link to an archived judge is explained in an empty library; 647453d the focus returns when a dialog closes. No change to spec.md, plan.md or tasks.md, so no gate reopens
 - 2026-12-26 — found while checking the review fixes: test_live_tester_access.py still expected a tester's session without the Judges page. It already failed at 97dbe8f, because the earlier checks ran unit and contract tests but not all integration tests. The expected list now has Judges, as FR-001 and the spec's tester scenarios ask
 - 2026-12-26 — checks for the review fixes, all local: management unit, contract and integration pass; judges and frame browser tests 42 pass; ci.py check exit 0 (1941 passed, 9 skipped); CodeQL: no alerts. A throwaway browser test with slowed storage, not committed, confirmed the focus after create, archive, discard and an emptied list. The image tests can't run here
+- 2026-12-26 — review round 1: 1 applied, 8 rejected, 0 escalated
+- 2026-12-26 — FR-017/SC-007/T005 review correction: the release-gate switch describes the visible model-judge reason. The focused render regression failed without aria-describedby and passed on the matching patch (10 selected tests passed); management mypy and Ruff passed. No approved artifact or gate decision changed.

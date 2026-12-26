@@ -489,6 +489,23 @@ def test_v2_frame_uses_session_text_and_current_page_metadata(page_id):
     assert "innerHTML" not in code
 
 
+def test_judges_gate_switch_uses_the_visible_reason_as_its_description():
+    import reflex as rx
+
+    from management_app.pages.judges import _gate_switch
+
+    label, reason = _gate_switch().render()["children"]
+    control, *_ = label["children"]
+    (branches,) = reason["children"]
+    (paragraph,) = branches["true_value"]["children"]
+    reason_id = "judge-gate-reason"
+    condition = rx.Var(branches["cond_state"]).to(bool)
+    description = rx.cond(condition, reason_id, None)
+    assert f'"aria-describedby":{description!s}' in control["props"]
+    assert f'id:"{reason_id}"' in paragraph["props"]
+    assert reason_id not in str(branches["false_value"])
+
+
 def test_candidate_header_slots_and_flush_content():
     import reflex as rx
 
