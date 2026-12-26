@@ -151,7 +151,7 @@ class StatusState(rx.State):
         return services
 
     def _show_health(self, body: Document) -> None:
-        # Only the Overview shows these rows, so they must not take the Status page down.
+        # Overview and Channels show these rows, so they must not take the Status page down.
         try:
             self.health = health_rows(body)
             self.checked_at = self.health[0]["instant"]
