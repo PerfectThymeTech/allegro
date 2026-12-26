@@ -256,6 +256,12 @@ def test_failure_expiry_and_retry_by_keyboard(live, theme, width):
         page.get_by_test_id("theme-toggle").click()
     expect_theme(page, theme)
     expect(rows(page)).to_have_count(3)
+    # On a tablet the rows follow the counts, although both would fit side by side.
+    page.set_viewport_size({"width": 700, "height": 900})
+    counts = card(page).get_by_text(re.compile(r"^\d+ voice · \d+ text$")).bounding_box()
+    first = rows(page).first.bounding_box()
+    assert counts and first and first["y"] >= counts["y"] + counts["height"]
+    page.set_viewport_size({"width": width, "height": 900})
     assert page.evaluate(
         "document.documentElement.scrollWidth <= document.documentElement.clientWidth"
     )

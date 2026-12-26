@@ -250,6 +250,7 @@ def _running() -> rx.Component:
             display="flex",
             flex_wrap="wrap",
             gap=var("sp-16"),
+            style={"@media (max-width: 768px)": {"& > div, & > ul": {"flex_basis": "100%"}}},
         ),
     )
 
