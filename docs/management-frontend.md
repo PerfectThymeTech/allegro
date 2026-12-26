@@ -97,7 +97,9 @@ composes another registry.
 | Ungrouped | Overview `/` | Dashboard access, [own content](#overview) | `/status` |
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
-| TEST | Test Lab `/test` | Test | `/configuration/test` |
+| TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
+| TEST | Datasets `/datasets` | None; editors and testers | — |
+| TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
 | OPERATE | Conversations `/conversations` | None; editors and testers, [own content](#conversations) | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 
@@ -123,6 +125,14 @@ previous revision is missing, it answers 503 instead of comparing with an older 
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
+Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
+endpoint. `state/datasets.py` holds the rows and the selection, saves changes and opens versions, and
+`pages/datasets.py` shows them.
+The address names the selected dataset. Because `returnTo` carries no query, the browser tab keeps
+a linked dataset's ID, and nothing else, until sign-in is done. The navigation shows the number of
+datasets that the app read last, and no number before the first read. Without the evaluation
+setting, the page says that datasets aren't set up.
+
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
@@ -135,6 +145,47 @@ groups and links. From 768 to 1180 px, focus or hover over a rail icon for its n
 The tenant hides before the environment and page on narrow screens. Open the account menu
 with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
 Escape closes the menu or profile and restores focus.
+
+### Judges
+
+A judge scores a test conversation. Editors and testers see every judge; only editors can change
+one. The server checks the role on each read and change. `/judges?judge=<id>` opens one judge;
+without a link the first one opens. An archived or unknown judge is named as such.
+
+The page calls the [evaluation module](architecture.md#evaluation-module) directly and adds no
+API. `state/judges.py` holds the list, the selection and the typed text, on the server.
+Without the [setting](configuration-guide.md#evaluation-storage) the page says that judges aren't
+set up here and reads nothing.
+
+An editor changes the instructions or the rule, the scale, what the judge reads, where it
+applies and its channels. On the 1 to 5 scale a score of 4 or more counts as passed. Every save
+stores the next version, and a message names it. If someone else saved or archived the judge in
+the meantime, nothing is stored, the typed text stays, and **Load current version** shows what is
+stored now. A refusal names the field and the problem, never the text. The page asks before
+unsaved changes are lost: on another judge, on **Load current version**, on another page of the
+console, and on closing or reloading the tab. When a dialog closes, the focus returns to the
+control that opened it, or to **New judge** after that control is gone.
+
+A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
+conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
+gate at once. A judge that asks a model can't gate until it is checked against people. The switch
+is described by that explanation, and the evaluation module refuses the save. The gate and the
+threshold are part of the judge, so changing them also stores a version. Judges only store this
+rule; nothing computes it yet.
+
+**New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
+**Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
+policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest
+and offers **Add the missing ones**. A new judge keeps its ID while its dialog is open, and a missing
+one until it is added, so a retry can't add it twice. A judge that asks a model stores the
+name of the text model that the agents use, read from the Status answer. Without that name neither
+such a judge nor the starter set is added. There can be 50 judges.
+
+**Archive** in the judge's menu removes it from the list and the count after a question. It can't be
+undone, and simulated callers may still use the judge. Its versions stay stored.
+
+The number in the navigation is the last one this app process read. It is empty after a restart
+until someone opens Judges, and can differ between replicas.
 
 ### Overview
 
@@ -570,44 +621,10 @@ community with an unusable entry agent shows both **Invalid** and **Disabled** i
 this does not change publishing validation.
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
-below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
+below that it is a drawer that opens for a selection or with **Add and tools**. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
-
-The **Add** menu (`components/studio_menu.py`) offers Community, Agent, Handover, Community
-connection and Routing link, each in a dialog that calls the editor action of the legacy form.
-`StudioMenuState` closes the dialog only when the action changed the draft and otherwise shows the
-message of the refused rule in it. An entry that can't be used now stays focusable and gives its
-reason; activating it leaves the menu open. The limits come from the `ConfigurationGraph` model.
-After a save, the new community or agent, the source of a handover or connection, or the community
-linked from Routing is selected.
-
-The **warnings bar** below the canvas (`components/studio_warnings.py`) has one line per kind of
-problem in the unsaved changes, and is absent without problems. It uses the rules of
-`services/graph_view.py` and the routing description that publishing requires:
-
-| Line, in this order | Blocks publishing | Actions |
-|------|------|------|
-| A pre-defined agent is missing | Yes | None |
-| Enabled communities without an enabled entry agent | Yes | **Open** selects the community |
-| Communities without a routing description, disabled ones included | Yes | **Open** selects the community |
-| Enabled communities that no caller can reach | No | **Add handover from Routing** makes them routable; **Disable** disables them |
-
-A community without an enabled entry agent is also unreachable, but only its entry agent line names
-it. A fix calls the editor actions of the legacy page for the named communities that still have the
-problem, and changes only the draft. A separate, visually hidden live region repeats the lines for
-screen readers. It stays in the page while the bar is empty and hidden, so that the first problem
-can be announced too. When a fix removes its line, the focus moves to the first remaining action, or
-to the canvas.
-
-The Agent Studio link in the navigation shows the **number of affected communities**, also in its
-accessible name; a community with several problems counts once. Every page, Agent Studio included, counts the
-draft while it has unsaved changes, and otherwise the live revision. A saved
-[personal draft](#personal-draft-controls) doesn't count, so the number can differ from the warnings
-bar, which always shows the loaded draft. For editors, each visit reads the live revision once in the
-background (`StudioCountState`); Agent Studio reads it after its own load and again when that
-revision changes. A failed read only leaves out the number.
 
 ## Settings Page
 
@@ -652,11 +669,16 @@ The conversation stays until the next start or a mode change. A test that failed
 and "You can start a new test in a few seconds.", because the runtime frees a failed test's slot
 within 30 seconds. The rows come from `SERVER_END_ROWS` in `management_app/state/test_console.py`.
 
-### Test Lab fixture lifecycle
+### Test Lab page
 
-Only the isolated editor double substitutes the [Test Lab conversation](configuration-guide.md#test-lab-conversation-local-fixture-only)
-on a copy of `V2`. Export and serving use the same copy. The shipped page,
-the plain v2 binding and the shared `LiveAudio` engine stay unchanged.
+Console v2 shows the [Test Lab conversation](configuration-guide.md#test-lab-conversation-console-v2)
+at `/test`. `_test` in `management_app/page_registry.py` binds `pages/test_lab.py`
+only when `registry.v2`; today's console keeps `pages/test_console.py`. Both pages
+share the `LiveAudio` engine, `TestConsoleState` and the same server checks. The page's own
+browser code is `components/lab_audio_js.py`. Console v2 is off in every
+environment, so no one sees this page yet. The two independent reviews in
+[#299](https://github.com/PerfectThymeTech/allegro/issues/299) come before it is
+switched on.
 
 ```mermaid
 flowchart TD
@@ -676,7 +698,9 @@ flowchart TD
 One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
-bubbles and announcements say “Agent”, never an ID. A handover updates
+bubbles and announcements say “Agent”, never an ID. The page gets no names
+yet, so everyone sees “Agent” until
+[#142](https://github.com/PerfectThymeTech/allegro/issues/142). A handover updates
 **Now with** and turns an unfinished reply's earlier name neutral, without a
 handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
@@ -688,15 +712,16 @@ Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements
 and unfinished words. A cached return reloads rather than resuming. A failed
 test keeps its recovery notice, not a reusable conversation. See the
-[fixture checks and rollback](testing.md#test-lab-verification).
+[checks and rollback](testing.md#test-lab-verification).
 
 ## Tests
 
 The browser suites under `code/management/tests/browser/` cover the frame (`test_frame.py`), the
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
-the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`),
-the v2 Conversations page (`test_conversations.py`), the Settings page
-(`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
+the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), the Settings page
+(`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
+page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
+the v2 Conversations page (`test_conversations.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

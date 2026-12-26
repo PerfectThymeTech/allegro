@@ -637,8 +637,7 @@ async def compose_management(
                     read_active=repository.read_active,
                 )
                 api.state.conversations_services = ConversationsServices(
-                    guard=editor.guard,
-                    test_role=request.tests.test_role if request.tests is not None else None,
+                    authorize=api.state.overview_services.authorize,
                     records=api.state.record_client,
                     read_revision=repository.read_revision,
                     read_active=repository.read_active,

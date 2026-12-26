@@ -65,8 +65,7 @@ class Tab:
 
     def serve(self, records):
         self.services = ConversationsServices(
-            guard=self.app.conversations_services.guard,
-            test_role=TESTER,
+            authorize=self.app.conversations_services.authorize,
             records=records,
             read_revision=self.read_revision,
             read_active=self.read_active,

@@ -2,9 +2,8 @@
 
 The page fills the window below the top bar. The studio bar holds the status and the actions, the
 outline opens at the left of the canvas and the inspector shows the settings of the selected
-item, or Tools when nothing is selected. New items come from the Add menu
-(`components/studio_menu.py`). All panels, rules and events are those of the legacy page
-(`community_agent.py`).
+item, or "Add a community" and Tools when nothing is selected. All panels, rules and events are
+those of the legacy page (`community_agent.py`).
 """
 
 from typing import Any, cast
@@ -14,15 +13,10 @@ import reflex as rx
 from management_app.components.configuration_graph import ConfigurationLeaveGuard, Interval
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
-from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu, test_agent
-from management_app.components.studio_warnings import (
-    WARNINGS_CSS,
-    warnings_announcer,
-    warnings_bar,
-)
 from management_app.pages.community_agent import (
     NOTICE_SECONDS,
     OUTLINE_CSS,
+    add_community_form,
     draft_status,
     message_lines,
     outline,
@@ -48,6 +42,7 @@ PAGE_CSS = f"""
 .studio-messages:not(:has(> :not(:empty))) {{ display: none; }}
 .studio-body {{ position: relative; flex: 1; min-height: 0; display: flex; }}
 .studio-background {{ flex: 1; min-width: 0; display: flex; }}
+.studio-background > .studio-canvas {{ flex: 1; }}
 .studio-outline {{ width: 240px; flex: none; overflow-y: auto; padding: 14px 12px;
   border-right: 1px solid {var("line")}; background: {var("surface")}; }}
 .studio-outline li {{ list-style: none; overflow-wrap: anywhere; }}
@@ -143,14 +138,12 @@ def _bar(*, personal: bool = False) -> rx.Component:
                 on_click=StudioState.toggle_outline,
             ),
             rx.button(
-                rx.icon("wrench", size=16),
-                "Tools",
+                rx.icon("plus", size=16),
+                "Add and tools",
                 variant="outline",
                 class_name="studio-narrow",
                 on_click=StudioState.open_drawer,
             ),
-            rx.cond(Editor.authorized, rx.fragment(add_menu(), add_dialogs())),
-            test_agent(),
             *publish_actions(personal=personal),
             class_name="studio-bar",
         ),
@@ -177,7 +170,7 @@ def _inspector() -> rx.Component:
             rx.cond(
                 Editor.selection_kind != "",
                 settings_panel(),
-                tools(),
+                rx.vstack(add_community_form(), tools(), width="100%", spacing="5"),
             ),
             open=StudioState.drawer_open | (Editor.selection_kind != ""),
             selection=rx.Var.create(f"{Editor.selected_community_id}/{Editor.selected_agent_id}"),
@@ -190,13 +183,12 @@ def studio_content(*, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
-            rx.el.style(CANVAS_CSS + PAGE_CSS + OUTLINE_CSS + MENU_CSS + WARNINGS_CSS),
+            rx.el.style(CANVAS_CSS + PAGE_CSS + OUTLINE_CSS),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
             None
             if personal
             else Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
             _bar(personal=personal),
-            warnings_announcer(),
             page_content(
                 loading=cast(rx.Var[bool], Editor.loading),
                 error=rx.cond(Editor.authorized, "", Editor.error),
@@ -219,16 +211,12 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                                     StudioState.outline_open,
                                     rx.el.div(outline(), class_name="studio-outline"),
                                 ),
-                                rx.el.div(
-                                    StudioCanvas.create(
-                                        nodes=StudioState.studio_nodes,
-                                        edges=StudioState.studio_paths,
-                                        actor=Editor.actor_ref,
-                                        on_link=Editor.link,
-                                        on_pick=Editor.pick,
-                                    ),
-                                    warnings_bar(),
-                                    class_name="studio-main",
+                                StudioCanvas.create(
+                                    nodes=StudioState.studio_nodes,
+                                    edges=StudioState.studio_paths,
+                                    actor=Editor.actor_ref,
+                                    on_link=Editor.link,
+                                    on_pick=Editor.pick,
                                 ),
                                 class_name="studio-background",
                             ),

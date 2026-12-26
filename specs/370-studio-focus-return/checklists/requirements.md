@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Agent Studio toolbar and reachability
+# Specification Quality Checklist: Focus returns to the card when the Studio inspector closes
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-26

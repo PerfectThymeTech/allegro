@@ -15,8 +15,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.adapters.record_client import RecordClient
 from management_app.observability import Telemetry
-from management_app.reflex_security import ReflexEventGuard
-from management_app.state.overview import READ_SECONDS, authorize_reader
+from management_app.state.overview import READ_SECONDS
 
 Document = dict[str, Any]
 Names = Mapping[str, tuple[str, str]]
@@ -183,8 +182,7 @@ def _numbered(labels: Iterable[str]) -> list[Option]:
 class ConversationsServices:
     """Checks the role on every read and returns names, never ids or content."""
 
-    guard: ReflexEventGuard = field(repr=False)
-    test_role: str | None
+    authorize: Callable[[str, str], object] = field(repr=False)
     records: RecordClient | None = field(repr=False)
     read_revision: Callable[[str], Awaitable[Document | None]] = field(repr=False)
     read_active: Callable[[], Awaitable[tuple[Document, str] | None]] = field(repr=False)
@@ -246,7 +244,7 @@ class ConversationsServices:
         first: int = 0,
         size: int = PAGE_ROWS,
     ) -> Page:
-        authorize_reader(self.guard, self.test_role, sid, token)
+        self.authorize(sid, token)
 
         async def read(records: RecordClient) -> Page:
             params = {**query.period, **query.filters, "pageSize": str(size)}
@@ -264,7 +262,7 @@ class ConversationsServices:
         return await self._measured(query, read, lambda page: len(page.rows))
 
     async def number(self, sid: str, token: str, query: Query) -> Number:
-        authorize_reader(self.guard, self.test_role, sid, token)
+        self.authorize(sid, token)
 
         async def read(records: RecordClient) -> Number:
             answer = await records.aggregates({**query.period, **query.filters, "bucket": "hour"})
@@ -274,7 +272,7 @@ class ConversationsServices:
 
     async def offer(self, sid: str, token: str) -> Offer:
         """The published revision's names, and the newest revisions by number."""
-        authorize_reader(self.guard, self.test_role, sid, token)
+        self.authorize(sid, token)
         async with asyncio.timeout(READ_SECONDS):
             active = await self.read_active()
         if active is None:

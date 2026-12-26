@@ -1,0 +1,280 @@
+"""The Judges page in a real browser: a tester reads, an editor changes, nothing typed is lost."""
+
+import pytest
+from axe_playwright_python.sync_playwright import Axe
+from playwright.sync_api import Browser, Locator, Page, expect
+
+from tests.browser.test_display import _check_visual_contrast
+from tests.browser.test_releases import DISPLAY, client
+
+pytestmark = pytest.mark.browser
+
+USER = "releases-one"
+TASK_SUCCESS = f"judge-{1:032x}"
+
+
+@pytest.fixture(scope="module")
+def judges_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(), identities=(USER,), mode="local", shell_v2=DISPLAY
+    ) as host:
+        yield host
+
+
+def judges(host: dict, mode: str) -> None:
+    with client(host) as api:
+        api.get("/_test/judges/" + mode).raise_for_status()
+
+
+def open_judges(browser: Browser, host: dict, *, roles: str = "editor", link: str = "", **options):
+    context = browser.new_context(ignore_https_errors=True, locale="en-US", **options)
+    login = host["management"] + "/_test/login/" + USER
+    assert context.request.get(login, params={"roles": roles, "target": "/judges"}).ok
+    page = context.new_page()
+    page.goto(host["ui"] + "/judges" + (f"?judge={link}" if link else ""))
+    return context, page
+
+
+def rows(page: Page):
+    return page.get_by_role("list", name="Judges", exact=True).get_by_role("button")
+
+
+def editor(page: Page):
+    return page.get_by_role("region", name="Judge", exact=True)
+
+
+def check_accessible(page: Page, context: str = "#caller-content") -> None:
+    result = Axe().run(
+        page,
+        context=context,
+        options={"runOnly": ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]},
+    )
+    assert result.violations_count == 0, result.generate_report()
+
+
+def test_a_tester_opens_a_link_and_only_reads(browser: Browser, judges_host):
+    judges(judges_host, "missing")
+    context, page = open_judges(browser, judges_host, roles="tester")
+    try:
+        expect(page.get_by_text("Judges aren't set up here", exact=True)).to_be_visible()
+        link = page.get_by_test_id("nav-judges")
+        expect(link.locator(".allegro-badge")).to_have_count(0)
+
+        judges(judges_host, "empty")
+        page.goto(judges_host["ui"] + "/judges?judge=" + TASK_SUCCESS)
+        expect(page.get_by_text("No judges yet", exact=True)).to_be_visible()
+        gone = page.get_by_text("This judge doesn't exist or was archived.", exact=True)
+        expect(gone).to_be_visible()
+
+        judges(judges_host, "some")
+        page.goto(judges_host["ui"] + "/judges?judge=" + TASK_SUCCESS)
+        expect(rows(page)).to_have_count(3)
+        expect(editor(page).get_by_role("heading", level=2)).to_have_text("Task success")
+        expect(editor(page)).to_contain_text("Was the goal of the caller met?")
+        expect(editor(page).get_by_role("textbox")).to_have_count(0)
+        expect(editor(page).get_by_role("button")).to_have_count(0)
+        expect(link.locator(".allegro-badge")).to_have_text("3")
+
+        rows(page).filter(has_text="Correct handover").click()
+        expect(editor(page)).to_contain_text("Passes with at most 1 handover.")
+        expect(page).to_have_url(judges_host["ui"] + f"/judges?judge=judge-{2:032x}")
+        check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
+
+        judges(judges_host, "fail")
+        page.reload()
+        retry = page.get_by_role("button", name="Retry", exact=True)
+        expect(retry).to_be_visible()
+        judges(judges_host, "work")
+        retry.click()
+        expect(editor(page)).to_contain_text("Correct handover")
+    finally:
+        context.close()
+
+
+def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
+    browser: Browser, judges_host
+):
+    judges(judges_host, "some")
+    context, page = open_judges(browser, judges_host)
+    answers: list[bool] = []
+    asked: list[str] = []
+
+    def answer(dialog) -> None:
+        asked.append(dialog.type)
+        dialog.accept() if answers.pop(0) else dialog.dismiss()
+
+    page.on("dialog", answer)
+    try:
+        # A sign-in opens the first judge by name; a link then opens its own.
+        expect(editor(page).get_by_role("heading", level=2)).to_have_text("Correct handover")
+        page.goto(judges_host["ui"] + "/judges?judge=" + TASK_SUCCESS)
+        text = page.get_by_role("textbox", name="Instructions", exact=True)
+        save = page.get_by_role("button", name="Save", exact=True)
+        expect(text).to_have_value("Was the goal of the caller met?")
+        expect(save).to_be_disabled()
+        gate = page.get_by_role("switch", name="Can block a release")
+        expect(gate).to_be_disabled()
+        expect(editor(page)).to_contain_text("Not checked against people yet")
+        text.fill("Pass when the caller got a new card.")
+        page.get_by_role("group", name="Scale").get_by_role("button", name="1 to 5").click()
+        expect(editor(page)).to_contain_text("a score of 4 or more counts as passed")
+        check_accessible(page)
+        save.click()
+        expect(page.get_by_role("status")).to_contain_text("Version 2 of Task success is stored.")
+        expect(save).to_be_disabled()
+
+        text.fill("My own words.")
+        expect(page.get_by_text("Unsaved changes", exact=True)).to_be_visible()
+        judges(judges_host, "change")
+        save.click()
+        refusal = editor(page).get_by_role("alert")
+        expect(refusal).to_contain_text("changed in the meantime")
+        expect(text).to_have_value("My own words.")
+
+        question = page.get_by_role("alertdialog")
+        rows(page).filter(has_text="Tool use").click()
+        question.get_by_role("button", name="Keep editing").click()
+        expect(question).to_be_hidden()
+        expect(rows(page).filter(has_text="Tool use")).to_be_focused()
+        expect(text).to_have_value("My own words.")
+
+        answers[:] = [False]
+        with page.expect_event("dialog"):
+            page.get_by_test_id("nav-studio").click()
+        expect(text).to_have_value("My own words.")
+        assert asked == ["confirm"] and "/judges" in page.url
+
+        refusal.get_by_role("button", name="Load current version").click()
+        question.get_by_role("button", name="Discard changes").click()
+        expect(text).to_have_value("Pass when the caller got a new card.")
+        expect(editor(page)).to_contain_text("Version 3")
+        expect(rows(page).filter(has_text="Task success")).to_be_focused()
+
+        text.fill("Typed again.")
+        expect(save).to_be_enabled()
+        rows(page).filter(has_text="Tool use").click()
+        question.get_by_role("button", name="Discard changes").click()
+        expect(editor(page)).to_contain_text("no call failed")
+        page.get_by_role("group", name="Channels").get_by_role("button", name="Voice").click()
+        expect(save).to_be_enabled()
+        gate.click()
+        page.get_by_role("slider", name="Pass rate").press("ArrowLeft")
+        expect(editor(page)).to_contain_text("fewer than 94% of conversations pass")
+        check_accessible(page)
+        save.click()
+        expect(rows(page).filter(has_text="Tool use")).to_contain_text("Gate")
+        page.get_by_role("group", name="Channels").get_by_role("button", name="Text").click()
+        expect(save).to_be_enabled()
+        answers[:] = [True]
+        with page.expect_event("dialog"):
+            page.get_by_test_id("nav-studio").click()
+        expect(page).not_to_have_url(judges_host["ui"] + f"/judges?judge=judge-{3:032x}")
+        assert asked == ["confirm", "confirm"]
+    finally:
+        context.close()
+
+
+def reach(page: Page, target: Locator) -> Locator:
+    """Move to a control with the Tab key only."""
+    expect(target).to_be_visible()
+    for _ in range(60):
+        if target.evaluate("element => element === document.activeElement"):
+            return target
+        page.keyboard.press("Tab")
+    raise AssertionError("The Tab key never reached the control.")
+
+
+@pytest.mark.parametrize(("theme", "width"), [("light", 1280), ("dark", 320)])
+def test_an_editor_builds_a_library_with_the_keyboard_only(
+    browser: Browser, judges_host, theme, width
+):
+    judges(judges_host, "empty")
+    context, page = open_judges(
+        browser, judges_host, color_scheme=theme, viewport={"width": width, "height": 800}
+    )
+
+    def button(name: str) -> Locator:
+        return page.get_by_role("button", name=name, exact=True)
+
+    def check() -> None:
+        # A message and the top bar can cover a part of the page.
+        expect(page.locator(".allegro-toast")).to_have_count(0, timeout=10_000)
+        page.evaluate("scrollTo(0, 0)")
+        check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    try:
+        expect(button("Add starter set")).to_be_visible()
+        check()
+        reach(page, button("Add starter set")).press("Enter")
+        expect(rows(page)).to_have_count(5)
+        expect(rows(page).filter(has_text="Advisory")).to_have_count(5)
+        check()
+
+        reach(page, button("New judge")).press("Enter")
+        dialog = page.get_by_role("dialog", name="New judge")
+        expect(dialog).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(button("New judge")).to_be_focused()
+        page.keyboard.press("Enter")
+        reach(page, dialog.get_by_role("button", name="Add judge")).press("Enter")
+        expect(dialog.get_by_role("alert")).to_contain_text("Name can't be empty")
+        check_accessible(page, "[role=dialog]")
+        reach(page, dialog.get_by_role("textbox", name="Name"))
+        page.keyboard.type("Made-up politeness")
+        reach(page, dialog.get_by_role("button", name="Add judge")).press("Enter")
+        expect(dialog).to_be_hidden()
+        heading = editor(page).get_by_role("heading", level=2)
+        expect(heading).to_have_text("Made-up politeness")
+        expect(rows(page)).to_have_count(6)
+        expect(button("New judge")).to_be_focused()
+        expect(editor(page)).to_contain_text("gpt-fixture-text")
+
+        reach(page, page.get_by_role("textbox", name="Instructions", exact=True))
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("Pass if the agent stays polite.")
+        expect(button("Save")).to_be_enabled()
+        reach(page, button("Save")).press("Enter")
+        expect(editor(page)).to_contain_text("Version 2")
+        check()
+
+        more = reach(page, button("More for this judge"))
+        question = page.get_by_role("alertdialog", name="Archive Made-up politeness?")
+        for keep in (True, False):
+            page.keyboard.press("Enter")
+            expect(page.get_by_role("menuitem", name="Archive")).to_be_focused()
+            page.keyboard.press("Enter")
+            expect(question).to_be_visible()
+            if keep:
+                page.keyboard.press("Escape")
+                expect(more).to_be_focused()
+        reach(page, question.get_by_role("button", name="Archive judge")).press("Enter")
+        expect(rows(page)).to_have_count(5)
+        expect(heading).to_have_text("Correct handover")
+        expect(button("New judge")).to_be_focused()
+        expect(page.get_by_test_id("nav-judges").locator(".allegro-badge")).to_have_text("5")
+
+        gate = page.get_by_role("switch", name="Can block a release")
+        rate = page.get_by_role("slider", name="Pass rate")
+        reach(page, gate)
+        page.keyboard.press("Space")
+        expect(gate).to_be_checked()
+        reach(page, rate)
+        before = int(rate.input_value())
+        page.keyboard.press("ArrowLeft")
+        expect(rate).to_have_value(str(before - 1))
+        expect(editor(page)).to_contain_text(f"fewer than {before - 1}% of conversations pass")
+        reach(page, button("Save")).press("Enter")
+        expect(editor(page)).to_contain_text("Version 2")
+        page.reload()
+        expect(heading).to_have_text("Correct handover")
+        expect(gate).to_be_checked()
+        expect(rate).to_have_value(str(before - 1))
+        expect(rows(page).filter(has_text="Correct handover")).to_contain_text("Gate")
+        check()
+    finally:
+        context.close()
