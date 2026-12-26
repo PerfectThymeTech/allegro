@@ -72,3 +72,4 @@ on the human's behalf.
 - 2026-12-26 — T002 scope check: unchanged; the task covers the approved page, its registration, tests and guides only
 - 2026-12-26 — T002 first run: tests/browser/test_datasets.py failed because /datasets answered 404 before the page existed
 - 2026-12-26 — T002 done: the browser journey passes, including the open point of the design: a trace showed that the linked ID is stored while signed out, put back before the router reads the address and then deleted. Registry, frame, session and composition tests, the management quick suite and ci.py check (1941 passed, 9 skipped) pass; the legacy registry is unchanged. The container image test was updated but not run here
+- 2026-12-26 — paused after T002: Phase 1 done
