@@ -545,8 +545,9 @@ The **Add** menu (`components/studio_menu.py`) offers Community, Agent, Handover
 connection and Routing link, each in a dialog that calls the editor action of the legacy form.
 `StudioMenuState` closes the dialog only when the action changed the draft and otherwise shows the
 message of the refused rule in it. An entry that can't be used now stays focusable and gives its
-reason. The limits come from the `ConfigurationGraph` model. After a save, the new community or
-agent, the source of a handover or connection, or the community linked from Routing is selected.
+reason; activating it leaves the menu open. The limits come from the `ConfigurationGraph` model.
+After a save, the new community or agent, the source of a handover or connection, or the community
+linked from Routing is selected.
 
 The **warnings bar** below the canvas (`components/studio_warnings.py`) has one line per kind of
 problem in the unsaved changes, and is absent without problems. It uses the rules of

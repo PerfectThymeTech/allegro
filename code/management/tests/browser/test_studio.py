@@ -266,6 +266,19 @@ def test_adding_refusing_fixing_and_counting_with_the_keyboard_only(studio: Page
             expect(dialog).to_be_hidden()
             expect(add).to_be_focused()
             expect(status(studio)).to_have_text("")
+            keys.press("Enter")
+            blocked = studio.get_by_role("menuitem", name="Agent Select a custom community first.")
+            keys.press("ArrowDown")
+            expect(blocked).to_be_focused()
+            for key in ("Enter", "Space"):
+                keys.press(key)
+                # A round trip to the server would close the menu or open a dialog by now.
+                studio.wait_for_timeout(300)
+                expect(blocked).to_be_focused()
+                expect(blocked.get_by_text("Select a custom community first.")).to_be_visible()
+                expect(studio.get_by_role("dialog")).to_have_count(0)
+            keys.press("Escape")
+            expect(add).to_be_focused()
     for text in ("Invoices", "Desk", "Help"):
         keys.press("Tab")
         keys.type(text)

@@ -148,18 +148,21 @@ class StudioMenuState(Editor):
 def _entry(row: ObjectVar[dict[str, str]]) -> rx.Component:
     return cast(
         rx.Component,
-        rx.dropdown_menu.item(
-            rx.el.span(
+        rx.cond(
+            row["reason"] == "",
+            rx.dropdown_menu.item(
                 row["label"],
-                rx.cond(
-                    row["reason"] != "",
-                    rx.el.span(row["reason"], class_name="studio-add-reason"),
-                ),
+                on_select=cast(EventHandler, StudioMenuState.open_add)(row["kind"]),
+                class_name="studio-add-item",
             ),
-            # Radix skips a disabled item with the keyboard, which would hide its reason.
-            aria_disabled=row["reason"] != "",
-            on_select=cast(EventHandler, StudioMenuState.open_add)(row["kind"]),
-            class_name="studio-add-item",
+            rx.dropdown_menu.item(
+                rx.el.span(row["label"], rx.el.span(row["reason"], class_name="studio-add-reason")),
+                # Radix skips a disabled item with the keyboard, which would hide its reason.
+                aria_disabled=True,
+                # Without a selection the menu stays open, so that the reason can be read.
+                on_select=rx.prevent_default,
+                class_name="studio-add-item",
+            ),
         ),
     )
 
