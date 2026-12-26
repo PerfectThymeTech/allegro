@@ -11,7 +11,7 @@ from tests.browser.test_theme import contrast
 
 pytestmark = pytest.mark.browser
 
-USERS = tuple(f"channels-{number}" for number in range(1, 15))
+USERS = tuple(f"channels-{number}" for number in range(1, 19))
 DISPLAY = {
     "code": "INT",
     "name": "Synthetic test",
@@ -37,6 +37,7 @@ def service(channels_host):
         api.get("/_test/status/up").raise_for_status()
         yield channels_host
         api.get("/_test/status/up").raise_for_status()
+        api.get("/_test/voice-samples/off").raise_for_status()
 
 
 @pytest.fixture
@@ -131,6 +132,147 @@ def test_voice_cards_filter_by_language_and_mark_changes(channels: Page) -> None
     expect(section(page, "Voice")).to_have_accessible_name("Voice Changed")
     page.locator("label", has=marin).click()
     expect(changes(page)).to_have_count(0)
+
+
+# Keeps every player the page creates, so that a test can tell which ones sound.
+RECORD_PLAYERS = """
+window.players = [];
+const Original = window.Audio;
+window.Audio = function (url) {
+  const player = new Original(url);
+  window.players.push({player, voice: url.split('/').at(-2)});
+  return player;
+};
+"""
+
+
+def samples(page: Page, host: dict) -> None:
+    """Adds the synthetic clips and records the players from the next load on."""
+    with client(host, USERS[0]) as api:
+        api.get("/_test/voice-samples/on").raise_for_status()
+    page.add_init_script(RECORD_PLAYERS)
+
+
+def fault(host: dict, voice: str, **options: str) -> None:
+    with client(host, USERS[0]) as api:
+        api.get(
+            "/_test/fault", params={"path": f"/v2/voices/{voice}/sample", **options}
+        ).raise_for_status()
+
+
+def sample(page: Page, action: str, name: str):
+    return page.get_by_role("button", name=f"{action} sample of {name}", exact=True)
+
+
+def voice_card(page: Page, name: str):
+    return page.locator(".allegro-voice", has=page.get_by_role("radio", name=name))
+
+
+def sounding(page: Page, *voices: str) -> None:
+    """Waits until exactly these voices sound; with none, every player is stopped."""
+    page.wait_for_function(
+        """voices => {
+          const active = players.filter(({player}) => !player.paused);
+          return active.every(({player}) => player.currentTime > 0)
+            && JSON.stringify(active.map(({voice}) => voice)) === JSON.stringify(voices);
+        }""",
+        arg=list(voices),
+    )
+
+
+@pytest.mark.parametrize("theme", ["dark", "light"])
+def test_samples_are_compared_by_keyboard(channels: Page, service, theme: str) -> None:
+    """One sample at a time, stopped on purpose or by leaving, and the chosen voice stays."""
+    page = channels
+    samples(page, service)
+    use_theme(page, theme)
+    expect(sample(page, "Play", "Marin")).to_be_enabled()
+    assert page.evaluate("players.length") == 0
+    missing = voice_card(page, "Nuri").get_by_text("Sample unavailable", exact=True)
+    expect(missing).to_be_visible()
+    expect(sample(page, "Play", "Nuri")).to_be_disabled()
+    assert contrast(*missing.evaluate(PAINTED, "color")) >= 4.5
+    assert contrast(*sample(page, "Play", "Marin").evaluate(PAINTED, "color")) >= 3
+
+    tab_to(page, sample(page, "Play", "Marin"))
+    page.keyboard.press("Enter")
+    expect(sample(page, "Stop", "Marin")).to_be_focused()
+    sounding(page, "marin")
+    tab_to(page, sample(page, "Play", "Quartz"))
+    page.keyboard.press("Space")
+    expect(sample(page, "Play", "Marin")).to_be_visible()
+    sounding(page, "quartz")
+    page.keyboard.press("Enter")
+    expect(sample(page, "Play", "Quartz")).to_be_focused()
+    sounding(page)
+
+    # The first clip still loads when the second one starts, and must stay silent.
+    fault(service, "marin", delay="1")
+    tab_to(page, sample(page, "Play", "Marin"), "Shift+Tab")
+    page.keyboard.press("Enter")
+    tab_to(page, sample(page, "Play", "Quartz"))
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(1300)
+    fault(service, "marin")
+    sounding(page, "quartz")
+    expect(sample(page, "Play", "Marin")).to_be_visible()
+
+    german = group(page, "Filter voices by language").get_by_role("button", name="German")
+    tab_to(page, german, "Shift+Tab")
+    page.keyboard.press("Enter")
+    expect(sample(page, "Stop", "Quartz")).to_have_count(0)
+    sounding(page)
+    group(page, "Filter voices by language").get_by_role("button", name="All").press("Enter")
+    sample(page, "Play", "Brise").press("Enter")
+    expect(sample(page, "Play", "Brise")).to_be_focused()
+    sounding(page)
+
+    sample(page, "Play", "Quartz").press("Enter")
+    sounding(page, "quartz")
+    section(page, "Text").press("Enter")
+    expect(section(page, "Text")).to_have_attribute("aria-current", "true")
+    sounding(page)
+    section(page, "Voice").press("Enter")
+    expect(page.get_by_text("Sample unavailable", exact=True)).to_have_count(1)
+    expect(page.get_by_role("radio", name="Marin")).to_be_checked()
+    expect(changes(page)).to_have_count(0)
+    sample(page, "Play", "Quartz").press("Enter")
+    sounding(page, "quartz")
+    page.get_by_test_id("nav-overview").press("Enter")
+    expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+    sounding(page)
+
+
+def test_a_sample_that_fails_can_be_played_again(channels: Page, service) -> None:
+    page = channels
+    samples(page, service)
+    page.reload()
+    fault(service, "quartz", fail="true")
+    for name in ("Quartz", "Vesper"):
+        unavailable = voice_card(page, name).get_by_role("status")
+        expect(unavailable).to_have_text("")
+        sample(page, "Play", name).press("Enter")
+        expect(unavailable).to_have_text("Sample unavailable")
+        expect(sample(page, "Play", name)).to_be_focused()
+        sounding(page)
+    fault(service, "quartz")
+    sample(page, "Play", "Quartz").press("Enter")
+    sounding(page, "quartz")
+    expect(voice_card(page, "Quartz").get_by_role("status")).to_have_text("")
+
+
+def test_a_voice_is_chosen_and_published_without_any_sample(channels: Page, service) -> None:
+    page = channels
+    expect(page.get_by_text("Sample unavailable", exact=True)).to_have_count(5)
+    for name in ("Marin", "Quartz", "Vesper", "Nuri", "Brise"):
+        expect(sample(page, "Play", name)).to_be_disabled()
+    for name, stored in (("Quartz", "quartz"), ("Marin", None)):
+        page.locator("label", has=page.get_by_role("radio", name=name)).click()
+        expect(page.get_by_test_id("channels-voice-name")).to_have_text(f"Selected: {name}")
+        publish(page)
+        expect(changes(page)).to_have_count(0)
+        published(page)
+        assert settings(service).get("voice") == stored
 
 
 def test_only_voice_explains_the_order_of_the_instruction_layers(channels: Page) -> None:
@@ -387,9 +529,10 @@ def test_every_section_is_readable_and_fits_in_both_themes(channels: Page, theme
     """SC-003: marks and the selected card stand out, and nothing scrolls sideways."""
     page = channels
     use_theme(page, theme)
-    card = page.locator("label", has=page.get_by_role("radio", name="Brise"))
-    card.click()
-    expect(page.get_by_role("radio", name="Brise")).to_be_checked()
+    brise = page.get_by_role("radio", name="Brise")
+    card = page.locator(".allegro-voice", has=brise)
+    page.locator("label", has=brise).click()
+    expect(brise).to_be_checked()
     page.wait_for_timeout(300)
     mark = changes(group(page, "Voice"))
     assert contrast(*mark.evaluate(PAINTED, "color")) >= 4.5

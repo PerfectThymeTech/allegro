@@ -367,6 +367,11 @@ voice, idle timeout and reply length limit, or **unknown** if they were not stor
 remain in the draft. Hidden edits to those settings do not trigger **Changed** badges on the fields
 or their sections until the service recovers and the draft values are shown again.
 
+The play button on a voice card plays a short sample of that voice, and **Stop** ends it. Playing a
+sample doesn't choose the voice; press anywhere else on the card for that. "Sample unavailable"
+means that the voice has no sample or that it can't be played. The voice can still be chosen and
+published.
+
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
 values outside the limits (rule `conversation_limit`); until the runtime status has been read, only
 an unchanged voice is accepted. The runtime refuses a revision whose settings break the same rules.

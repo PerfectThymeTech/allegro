@@ -68,3 +68,4 @@ on the human's behalf.
 - 2026-12-26 — resumed: T001; scope compared with issue 152, the approved design at a99f2b5, main at 38435e8 and the branch diff (feature artifacts only): unchanged, standard evidence
 - 2026-12-26 — implement session: T001–T002 (Phase 1: US1 and US2)
 - 2026-12-26 — T001 done: 13 of 14 new or extended checks failed first (no module, no route; the v2-off case already passed), then all 47 API and composition tests and ci.py check passed
+- 2026-12-26 — T002 done: unit and browser tests written first and failed for the expected reason (no samples argument; no play button or text). Now 57 unit, contract and browser tests pass (Channels, Settings, drafts) and ci.py check passes (1941 passed, 9 skipped). Removing stop-on-start or the stop on leaving makes a browser test fail; the second needed longer test clips (60 s), because the 8 s clip ended by itself. Scope compared with a99f2b5: unchanged

@@ -566,6 +566,15 @@ differs from the live revision, and the section that holds it. A refused publica
 first section with an error. Voice shows the catalog as cards with a language filter, which never
 changes the chosen voice, and explains what each model receives in a voice turn.
 
+Each voice card has a play button (`components/voice_sample.py`) beside the voice choice, not inside
+it, so both work by keyboard and screen reader. It plays the voice's clip from
+`/v2/voices/{voice}/sample` and turns into Stop. One sample plays at a time on the page. It stops
+when another one starts, its card disappears or the editor leaves the page. Nothing plays by itself,
+and playing never changes the chosen voice. A voice without a clip shows "Sample unavailable" and a
+disabled button as soon as the page opens. A clip that can't be played shows the text after the
+press, and the button can be pressed again. `SettingsState` reads which voices have a clip each
+time the page loads.
+
 ## Test Page Endings
 
 In the shipped console, **Stop test** clears the conversation. A voice call the service ended after a goodbye

@@ -147,14 +147,14 @@ def test_quiet_handover_switch_is_on_by_default_and_stores_only_a_choice() -> No
     assert with_quiet({}, True) == {"quietHandover": True}
 
 
-def test_voice_cards_show_only_known_details_and_mark_the_default() -> None:
+def test_voice_cards_show_only_known_details_and_mark_the_default_and_the_samples() -> None:
     from management_app.state.settings import voice_cards
 
-    cards = voice_cards(VOICES, "marin")
-    assert [(card["id"], card["details"], card["default"]) for card in cards] == [
-        ("marin", "", True),
-        ("quartz", "Australian, Feminine", False),
-        ("nuri", "Feminine", False),
+    cards = voice_cards(VOICES, "marin", {"quartz", "retired"})
+    assert [(card["id"], card["details"], card["default"], card["sample"]) for card in cards] == [
+        ("marin", "", True, False),
+        ("quartz", "Australian, Feminine", False, True),
+        ("nuri", "Feminine", False, False),
     ]
 
 
