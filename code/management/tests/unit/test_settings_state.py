@@ -1,9 +1,11 @@
 """Settings page shaping: voice labels and groups, range checks, and what gets published."""
 
 import asyncio
+import dataclasses
 
 import httpx
 import pytest
+from reflex.istate.data import ReflexURL
 
 from management_app.page_registry import LEGACY, V2
 from management_app.services.default_prompts import SHIPPED
@@ -258,6 +260,19 @@ def test_only_v2_channels_route_entry_resets_the_section_and_keeps_the_draft(mon
         assert state.max_tokens == "512" and state.dirty
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("query", "section"), [("?section=text", "text"), ("?section=other", "voice"), ("", "voice")]
+)
+def test_channels_opens_the_section_named_in_the_address(monkeypatch, query, section) -> None:
+    mock_settings_load(monkeypatch, {})
+    state = SettingsState(_reflex_internal_init=True)
+    url = ReflexURL("https://console.invalid/channels" + query)
+    state.router = dataclasses.replace(state.router, url=url)
+    state.section = "handovers"
+    asyncio.run(drain(SettingsState.enter_channels.fn(state)))
+    assert state.section == section
 
 
 def test_only_v2_channels_looks_for_voice_samples(monkeypatch) -> None:

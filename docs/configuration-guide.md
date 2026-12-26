@@ -356,7 +356,7 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 
 | Tab | Holds |
 |---|---|
-| Instructions | Name, community, prompt, additions and **Restore default** |
+| Instructions | Name, community, the [prompt stack](#prompt-stack-console-v2) and the description |
 | Handovers | The agent's handovers |
 | Tools | The agent's tools |
 | History | The published revisions that changed the agent |
@@ -375,6 +375,28 @@ The open tab stays open when you select another agent, and text you typed surviv
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
 the setting, so a disabled or invalid community can carry it too. A default community shows
 **Fixed** and has no switch or tabs.
+
+### Prompt stack (console v2)
+
+The Instructions tab shows every text the agent receives, from top to bottom, with its size. Switch
+between **Voice** and **Text**; the choice stays when you select another agent. Select a layer to
+open it.
+
+| Layer | Where you change it |
+|---|---|
+| Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
+| Platform rules, with the rule added by **Announce agent changes** | Channels |
+| Global prompt | Channels |
+| Agent prompt | Here. **Restore default** resets a pre-defined agent |
+| Voice or text addition | Here, with **Add** and **Remove** |
+
+- **Set in Channels** opens the section that holds the text. Your unsaved Studio changes stay.
+- A layer without text says **empty**, and the agent doesn't receive it.
+- **New** and **Changed** compare an addition with the loaded version.
+- A text over its own limit says so. It stays in the draft, but publishing refuses it.
+- Shared layers show the version the Studio has loaded, not unsaved changes in Channels.
+
+The [limits and the order](#voice-and-text-behavior-schema-220) are the same as on the legacy page.
 
 ## Settings Page
 

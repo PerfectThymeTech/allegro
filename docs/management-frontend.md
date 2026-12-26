@@ -685,6 +685,13 @@ The controls call the actions of the configuration editor, and the rules stay in
 `services/graph_view.py`. **Changed in draft** compares the item with the revision the editor
 loaded. All tabs stay mounted, which keeps typed text when the tab changes.
 
+**Prompt stack.** The Instructions tab lists the layers of `default_prompts.layers`, which `compose`
+joins for publishing and which a contract test compares with the runtime. The page never puts the
+text together itself. Shared layers come from the settings of the loaded revision, or of the saved
+draft where personal drafts are on. A closed layer sends only its size to the browser, and typed
+text is sent after 500 ms without typing or when the field loses the focus. The selected mode and the
+open layer (`PromptStackState`) aren't stored.
+
 `GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
 it. It follows `publication.agentStamps`, which record an agent's own settings and tools but not its
 handovers. Each call checks editor access and returns up to ten revision numbers, dates and editor

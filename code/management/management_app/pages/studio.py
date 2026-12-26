@@ -29,6 +29,7 @@ from management_app.pages.community_agent import (
     publish_actions,
 )
 from management_app.pages.studio_inspector import INSPECTOR_CSS, selected_item
+from management_app.pages.studio_inspector.instructions import STACK_CSS
 from management_app.pages.tools import tools
 from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
@@ -191,7 +192,13 @@ def studio_content(*, personal: bool = False) -> rx.Component:
         rx.Component,
         rx.el.div(
             rx.el.style(
-                CANVAS_CSS + PAGE_CSS + INSPECTOR_CSS + OUTLINE_CSS + MENU_CSS + WARNINGS_CSS
+                CANVAS_CSS
+                + PAGE_CSS
+                + INSPECTOR_CSS
+                + OUTLINE_CSS
+                + MENU_CSS
+                + WARNINGS_CSS
+                + STACK_CSS
             ),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
             None

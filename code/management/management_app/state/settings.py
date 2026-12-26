@@ -362,7 +362,10 @@ class SettingsState(rx.State):
 
     @rx.event
     async def enter_channels(self) -> AsyncIterator[None]:
-        self.section, self._find_samples = "voice", True
+        """Open the section named in the address, for example `?section=text`, or Voice."""
+        section = self.router.url.query_parameters.get("section", "")
+        self.section = section if section in SECTION_FIELDS else "voice"
+        self._find_samples = True
         async for _update in cast(EventHandler, SettingsState.load).fn(self):
             yield
 
