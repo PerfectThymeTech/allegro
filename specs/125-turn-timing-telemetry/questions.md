@@ -1,125 +1,44 @@
 ---
 feature: 125-turn-timing-telemetry
 gate: analyze
-round: 3
-status: answered
-presentation_id: P125-A3
+round: 4
+status: open
 ---
 
-# Open questions: analyze pass 3
+# Open questions: approval
 
-Presentation ID: **P125-A3**, for the [plan](plan.md) and [tasks](tasks.md) at `33a0d197`.
-
-One decision is open. Answer on the pull request with one comment:
+The analysis of the [spec](spec.md), [plan](plan.md) and [tasks](tasks.md) at
+`97bfc083` is clean. Only your approval is missing. Approve with one comment
+on the pull request:
 
 ```text
-@copilot P125-A3 Q10: A
+@copilot approve, and defer the event's independent security and privacy reviews to #299
 ```
 
-This isn't the approval to implement. That question follows once this one is
-settled. The answers of round 1 (P125-C1) are in the
-[specification](spec.md#clarifications).
+To ask for changes instead, describe them or name the decision to change, for
+example `@copilot Q17: B, Q11: <your choice>`.
 
-### Analysis scan
+## Q17: Implementation approval
 
-```json
-{"revision": "33a0d197", "pass": 3, "finding_ids": ["F1"]}
-```
+**Question:** Do you approve the spec, plan and tasks at `97bfc083` for implementation, and defer the independent security and privacy reviews of the `turn.timing` event to #299, to be done before Console v2 is switched on? The `test.turn` log entry isn't part of the deferral: it starts with the next runtime deployment. Approving also confirms these agent decisions: Q6: voice events show agents and tool calls with their times inside "agents" (#141 needs them); Q7: each tool call says completed or failed, without the reason (#141 names failed calls); Q8: an undelegated turn without a known end of sentence counts from the arrival of the caller's last words and is marked `estimated` (it has no delegation to count from); Q9: a spoken request to clarify is an answer, the spoken line after a failure isn't (only the first is a reply); Q11: an event that is too large drops tool calls first, then handovers, never agents (agents always fit); Q12: a client lost after an undelegated answer gives a completed log entry and no event (the answer had started); Q13: until T008, handovers are empty and limits are 0 (each push says what its event holds); Q14: caller words with neither an answer nor a delegation aren't a turn of their own (the next words continue it); Q15: late words of the same sentence belong to the turn in which they were spoken (one sentence is one turn); Q16: only words that the runtime accepts as caller speech place the timeline (a stray position would shift later waits).
 
-## Ready
+Why it matters: Implementation starts automatically once you approve. All checklist items are checked.
 
-## Q10: When the caller stopped
-
-**Question:** How should the runtime work out when the caller stopped speaking in a voice turn? (FR-004, FR-007, F1)
-
-Why it matters: Your issue decided this formula: time of the first audio frame plus the end of the last transcript. Measurements noted in `api/voice.py` show that the voice service's clock starts about one second early and later runs up to 3.7 s ahead. The caller would then seem to stop too late, often after the delegation. Many voice turns would show an "end of turn" near zero and be marked `estimated`. I derived this from those notes and haven't measured it on real turns.
-
-**Recommended:** Option A: It keeps your definition of caller stops and needs no new data. It only avoids the clock error that your issue's formula would bring in.
+**Recommended:** Option A: The analysis found nothing open, and the event stays off until Console v2 is switched on.
 
 | Option | Description |
 | --- | --- |
-| A | From the voice service's own timeline, placed on the runtime's clock by the message that arrived with the least delay |
-| B | As written in the issue: first audio frame plus the end of the transcript |
-| C | The moment the caller's last words arrive at the runtime |
-| Short | Provide a different short answer (10 words) |
+| A | Approve and defer both reviews of the event to #299: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-- **A** can still show too short a wait for an undelegated turn before the first delegation. The documentation will say so. It assumes that a delegation arrives soon after the moment it refers to.
-- **B** is the simplest, but has the error described above.
-- **C** is up to about 3 s late, because words arrive late.
+**What the deferral means:** the event stays off because the console asks for
+it only in Console v2, which is off by default. Tests prove this before merge.
+To undo it, select the legacy console. The [plan](plan.md#review-deferral) has
+the reasons, proof and owners. Reviews of this pull request aren't deferred.
 
-Depends on: none. Covers: [FR-004, FR-007](spec.md#functional-requirements); F1 (HIGH), [research R5](research.md#r5-when-the-caller-stopped).
-Scope: Voice turns, delegated and undelegated. Premises: The issue decided the mapping that observed_speech uses; Measurements recorded in api/voice.py show that this clock starts about one second early and runs ahead; Transcripts and delegations carry positions on the same voice-service timeline. Consequences: Decides how exact the voice waits are and how many turns are marked estimated.
+**One thing for you to do:** #299 has no entry for these two reviews and the
+check of the voice timeline yet. An agent can't edit issues here, so please
+add one.
 
-## Blocked
-
-None.
-
-## Settled
-
-None in this pass. Agent decisions Q6 to Q9 and Q11 to Q14 are in the
-[ledger](gates.md) and will be listed again in the approval question.
-
-## Presentation record
-
-Agents use this frozen record to match replies. You don't need to read it.
-
-```json
-{
- "presentation": {
-  "gate": "analyze",
-  "revision": "33a0d197",
-  "presentation_id": "P125-A3",
-  "ready_ids": [
-   "Q10"
-  ],
-  "prior_ids": [
-   "P125-C1"
-  ]
- },
- "choices": [
-  {
-   "feature": "125-turn-timing-telemetry",
-   "id": "Q10",
-   "question": "How should the runtime work out when the caller stopped speaking in a voice turn?",
-   "decision": "caller-stops-mapping",
-   "scope": "Voice turns, delegated and undelegated",
-   "premises": [
-    "The issue decided the mapping that observed_speech uses",
-    "Measurements recorded in api/voice.py show that this clock starts about one second early and runs ahead",
-    "Transcripts and delegations carry positions on the same voice-service timeline"
-   ],
-   "consequences": "Decides how exact the voice waits are and how many turns are marked estimated",
-   "prerequisites": [],
-   "options": {
-    "A": "From the voice service's own timeline, placed on the runtime's clock by the message that arrived with the least delay",
-    "B": "As written in the issue: first audio frame plus the end of the transcript",
-    "C": "The moment the caller's last words arrive at the runtime",
-    "Short": "Provide a different short answer (10 words)"
-   },
-   "recommendation": "A",
-   "rationale": "It keeps your definition of caller stops and needs no new data. It only avoids the clock error that your issue's formula would bring in.",
-   "requirements": [
-    "spec.md#functional-requirements"
-   ],
-   "findings": [
-    {
-     "revision": "33a0d197",
-     "pass": 3,
-     "id": "F1",
-     "severity": "HIGH",
-     "location": "research.md R5; spec.md FR-004, FR-007, Key Entities",
-     "summary": "The issue's mapping of caller stops is late by the recorded clock drift, so many voice turns would only be estimated.",
-     "source": "research.md#r5-when-the-caller-stopped"
-    }
-   ],
-   "evidence": [],
-   "presented": {
-    "gate": "analyze",
-    "revision": "33a0d197",
-    "presentation_id": "P125-A3",
-    "status": "ready"
-   }
-  }
- ]
-}
-```
+Earlier answers and decisions are in the
+[specification](spec.md#clarifications) and the [ledger](gates.md).

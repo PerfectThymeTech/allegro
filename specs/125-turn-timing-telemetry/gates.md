@@ -1,13 +1,13 @@
 ---
 feature: 125-turn-timing-telemetry
 issue: 125
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 4
+analyze: passed
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -71,3 +71,7 @@ on the human's behalf.
 - 2026-12-26 — tasks updated: T001, T005, T006 and T011 cover Q10 and Q15; still 12 tasks with the same ids.
 - 2026-12-26 — analyze pass 4 at 8876d204: F1 is fixed by Q10. F6 LOW new: the timeline rule did not exclude transcripts that the runtime rejects. 16/16 FR and 6/6 SC map to 12 tasks.
 - 2026-12-26 — agent decision Q16 (F6, LOW): only words that the runtime accepts as caller speech place the timeline — one stray position would shift every later wait
+- 2026-12-26 — analyze pass 5 at 97bfc083: no findings. F6 is fixed. 16/16 FR and 6/6 SC map to 12 tasks.
+- 2026-12-26 — analyze passed after 5 pass(es); waiting for approval
+- 2026-12-26 — proposed deferral (Constitution X), effective only with the approval: independent security and privacy design reviews of the turn.timing event move to #299, before Console v2 is switched on. Rationale: the console asks for the event only in v2, which is off by default. Planned proof: T004, T007 and T012 show that nothing asks while v2 is absent, legacy, invalid or switched back, and that no environment file selects v2. Owners: the independent security and privacy owners review; the Test Lab page owner tracks both decisions in #299. Undo: select the legacy console. Not covered: the test.turn log entry, which starts with the next runtime deployment, and the reviews of this pull request.
+- 2026-12-26 — asked Q17 (implementation approval) for the design at 97bfc083
