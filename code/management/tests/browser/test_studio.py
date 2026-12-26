@@ -187,6 +187,28 @@ def tab_to(page: Page, target: Locator, key: str = "Tab") -> None:
     raise AssertionError("The keyboard does not reach the item")
 
 
+def test_only_usable_link_handles_appear_on_hover_and_keyboard_focus(studio: Page):
+    card = node(studio, "a-agent-alpha")
+    handles = card.locator(".react-flow__handle:not(.studio-anchor)")
+    anchors = card.locator(".studio-anchor")
+    expect(handles).to_have_count(2)
+    expect(anchors).to_have_count(4)
+
+    def shown(opacity: str) -> None:
+        for handle in handles.all():
+            expect(handle).to_have_css("opacity", opacity)
+        for anchor in anchors.all():
+            expect(anchor).to_have_css("opacity", "0")
+
+    shown("0")
+    card.hover()
+    shown("1")
+    studio.mouse.move(0, 0)
+    shown("0")
+    tab_to(studio, card)
+    shown("1")
+
+
 @pytest.mark.parametrize("width", [1440, 800])
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_editing_with_the_keyboard_only(studio: Page, width: int, theme: str):

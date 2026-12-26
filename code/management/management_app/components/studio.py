@@ -307,11 +307,11 @@ CANVAS_CSS = (
 .studio-chip svg {{ flex: none; }}
 .studio-chip[data-tone="none"] {{ border-style: dashed; color: {var("fg-muted")}; }}
 .studio-canvas .react-flow__handle {{ width: 10px; height: 10px; opacity: 0; }}
-.studio-canvas .react-flow__node:hover > .studio-group > .react-flow__handle,
-.studio-canvas .react-flow__node:hover > .studio-card > .react-flow__handle,
-.studio-canvas .react-flow__node:focus-visible .react-flow__handle,
-.studio-canvas:has(.connectingfrom) .react-flow__handle {{ opacity: 1; }}
-.studio-canvas .react-flow__handle.studio-anchor {{ opacity: 0; pointer-events: none; }}
+.studio-canvas .react-flow__node:hover > .studio-group > .react-flow__handle:not(.studio-anchor),
+.studio-canvas .react-flow__node:hover > .studio-card > .react-flow__handle:not(.studio-anchor),
+.studio-canvas .react-flow__node:focus-visible .react-flow__handle:not(.studio-anchor),
+.studio-canvas:has(.connectingfrom) .react-flow__handle:not(.studio-anchor) {{ opacity: 1; }}
+.studio-canvas .studio-anchor {{ pointer-events: none; }}
 .studio-canvas .react-flow__edge-text {{ font-size: {var("fs-11")}; }}
 .studio-legend {{ position: absolute; top: 12px; right: 12px; z-index: 5;
   max-width: min(480px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: auto;
