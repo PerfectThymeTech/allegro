@@ -3,6 +3,8 @@
 This is runtime-only metadata. Neither the public 1.0.0 projection nor the
 chat request, stream, error or completion contract changes.
 
+Compatibility: missing order fields are valid older data and existing callers see no change, but older strict readers cannot read documents that carry the new fields, so they are drained before recording is enabled.
+
 **Off mode:** no new admission order, saved order, goodbye marker or
 projection call. A normal conditional save of extended history preserves
 its existing markers. Keep the same caller-visible result, history writes,

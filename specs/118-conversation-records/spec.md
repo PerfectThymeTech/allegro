@@ -105,6 +105,8 @@ consume it later, and #125 adds per-turn timing to the record.
 
 ## User Scenarios & Testing *(mandatory)*
 
+Acceptance scenarios: the numbered cases under the seven user stories below cover recording, reads, aggregates, live status, last calls and store failures; FR-036 and SC-011 cover recording switched off.
+
 The seven stories describe enabled behavior, tested offline. This increment
 must remain inactive at merge. An operator upgrading with no setting, an
 off setting or an invalid setting must not inadvertently start recording.

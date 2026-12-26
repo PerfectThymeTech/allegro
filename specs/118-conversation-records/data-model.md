@@ -84,6 +84,10 @@ never touch TTL. No linkage that renews history or evaluation data.
 
 ## Lifecycle and concurrency
 
+Integrity: every record write is conditional on the stored version, repeated updates count once, a committed goodbye never changes, and a write that cannot be proved safe is counted as one loss.
+
+Transition: stored history and admission documents without order fields stay valid and mean no tracked order; new fields are written only while recording is on, and compatible readers must run everywhere before that.
+
 Internal state includes `running` (false between turns), `idleSeconds`, next
 UTC `dueAt`, UTC `activeSince`, `sumPreviousActiveMs` (sum of previous
 **active** spans, initially zero), and outcome facts below. Keep one bounded
