@@ -66,6 +66,9 @@ python3 tooling/ci/check_action_pins.py
 gh aw compile --validate --no-check-update   # gh-aw version: GH_AW_VERSION in .github/workflows/ci.yml
 ```
 
+On Windows, put Git Bash first on `PATH` and set `PYTHONUTF8=1`; four harness
+tests also need Developer Mode to create symlinks. CI on Linux decides.
+
 Application checks (the `Project checks` job runs the full set; see
 [development setup](docs/development-setup.md)):
 
