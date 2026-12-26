@@ -182,13 +182,13 @@ def assert_no_display_labels(page: Page) -> None:
 
 def test_candidate_public_pages_and_login_returns(browser: Browser, candidate_host):
     origin = candidate_host["ui"]
-    canonical = ("/", "/studio", "/channels", "/test", "/releases", "/status")
+    canonical = ("/", "/studio", "/channels", "/test", "/releases")
     with browser.new_context(ignore_https_errors=True) as context:
         for path in (*canonical, "/login"):
             response = context.request.get(origin + path)
             assert response.ok and "text/html" in response.headers["content-type"]
             assert_no_display_values(unescape(response.text()))
-        for path in (*canonical, "/settings", "/studio/", "/test?old=1", "/status#old"):
+        for path in (*canonical, "/settings", "/studio/", "/test?old=1", "/status"):
             started = context.request.get(
                 origin + "/auth/login", params={"returnTo": path}, max_redirects=0
             )
@@ -247,7 +247,6 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             ("channels", "Channels", "Channels"),
             ("test", "Test Lab", "Test"),
             ("releases", "Releases", "Releases"),
-            ("status", "Status", "Status"),
         ):
             link = page.get_by_test_id("nav-" + key)
             link.click()
@@ -296,11 +295,31 @@ def test_candidate_denied_destination_and_overview(browser: Browser, candidate_h
         expect(page.get_by_role("heading", name="Channels")).to_have_count(0)
         assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
         nav = page.get_by_role("navigation", name="Main")
-        expect(nav.locator(".caller-nav-group")).to_have_text(["OPERATE"])
-        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Status"])
+        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview"])
+        expect(nav.locator(".caller-nav-group")).to_have_count(0)
         page.get_by_test_id("nav-overview").click()
         expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
         expect(page.get_by_role("group", name="Service health", exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize("roles", ["editor", "tester"])
+def test_candidate_status_bookmark_opens_overview(browser: Browser, candidate_host, roles):
+    """SC-002 and SC-003: before and after sign-in, with every state and no secret or full URL."""
+    with browser.new_context(ignore_https_errors=True) as context:
+        answer_identity_provider(context, candidate_host, "frame-one:" + roles)
+        page = context.new_page()
+        for signed_out in (True, False):
+            page.goto(candidate_host["ui"] + "/status")
+            if signed_out:
+                page.get_by_role("link", name="Sign in", exact=True).click()
+            expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
+            assert urlsplit(page.url).path == "/"
+            health = page.get_by_role("group", name="Service health", exact=True)
+            expect(health.locator(".allegro-chip")).to_have_text(["Healthy"] * 3)
+            expect(page.get_by_test_id("nav-status")).to_have_count(0)
+        shown = page.get_by_role("main").inner_text().lower()
+        for secret in ("token", "secret", "password", "https://", "bearer"):
+            assert secret not in shown
 
 
 def test_candidate_expiry_clears_display_and_title(browser: Browser, candidate_host):
@@ -537,12 +556,12 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         page.set_viewport_size({"width": 360, "height": 640})
         expect(menu).to_be_focused()
         page.keyboard.press("Space")
-        tab_to(page, page.get_by_test_id("nav-status"))
+        tab_to(page, page.get_by_test_id("nav-releases"))
         page.keyboard.press("Enter")
-        expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
         expect(nav).to_be_hidden()
         expect(main).to_be_focused()
-        expect(banner.locator("[aria-current]")).to_have_text("Status")
+        expect(banner.locator("[aria-current]")).to_have_text("Releases")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.set_viewport_size({"width": 360, "height": 300})
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
