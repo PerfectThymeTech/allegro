@@ -2,7 +2,7 @@
 feature: 164-studio-handovers-tab
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -24,3 +24,8 @@ Why it matters: implementation starts automatically once you approve. Q5 is a li
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
 Earlier decisions: [clarify answers P164-C1](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981), recorded in the [spec](spec.md#clarifications) and applied in `f725898`.
+
+**Answer:** A, for the design at `720351f`, posted from @marvinbuss's account on
+2026-12-26 ([comment](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104373880)).
+Copilot decided it under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+it isn't his personal decision. It includes Q5 to Q7, but not merging or switching v2 on.

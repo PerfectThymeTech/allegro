@@ -1,7 +1,7 @@
 ---
 feature: 164-studio-handovers-tab
 issue: 164
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2026-12-26 — analyze pass 1: 3 finding(s) (2 MEDIUM, 1 LOW), all fixed in tasks.md as agent decisions Q6 and Q7
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-26 — approval requested as Q8 for the design at 720351f
+- 2026-12-26 — approved for implementation: Q8 A for the design at 720351f including Q5 to Q7 (https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104373880), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss; not a personal decision; merging and switching v2 on are not covered
+- 2026-12-26 — scope reassessed: issue 164, both answer comments, the approved design at 720351f and the diff (feature artifacts only) match; main has nothing new; scope unchanged
+- 2026-12-26 — implement session: T001 to T006 as the session allows, by maintainer direction in the approval comment; checks per task are the quick suite, the changed test files and the Studio browser tests
