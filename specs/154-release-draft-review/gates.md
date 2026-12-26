@@ -11,10 +11,10 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -114,3 +114,7 @@ on the human's behalf.
 - 2026-12-26 — T007 evidence: the keyboard journey passes in both themes with the contrast and axe checks, stacked cards at 1100 px and no overflow at 320 px. It found one defect: after publishing from Releases the list still called the old revision live; a state test and the journey failed first, then passed. It covers the published-draft bug from T003: with that bug put back it fails, because Discard whole draft is still there. Against the issue's images, all five steps now share one row and the discard buttons use the small button font. 3395 management tests outside the browser suite, 12 browser tests (this journey, Releases and drafts) and ci.py check (1941 passed, 9 skipped) pass
 - 2026-12-26 — scope comparison: issue #154, the approved design at 7675677 and the full diff to a295022 agree. Spec and plan are unchanged and tasks.md differs only in its ticks. The live revision fix in T007 is inside FR-008 and FR-011. No new impact; all evidence obligations stay (high-risk)
 - 2026-12-26 — implementation complete
+- 2026-12-26 — converge pass 1 (full, initial; next=repair): head 43355186, tree 5b238695, base 38435e83, approval f178002a. All 60 keys compared (12 FR, 10 acceptance, 5 SC, 6 plan, 7 tasks, 15 constitution, 5 test groups); 2 open gaps, both in scope and matched to T003. Gap 1 (HIGH, partial, US1/AC4): after the author discards the whole draft, live is not selected; discard() in state/draft_review.py leaves the ended message and Show live revision. Gap 2 (LOW, partial, FR-008 with its edge case): when a colleague's draft changes the same item, only one notice at the top names it; the item itself is not marked
+- 2026-12-26 — converge pass 1 checks (local): ci.py check exit 0 and verify_docs.py passed (470 documents, 130 diagrams) at 43355186; 3395 management tests outside the browser suite passed at a295022, which differs only in this ledger. The full browser suite was stopped unfinished after about 14 minutes, so it counts as unavailable; the 12 journey, Releases and draft browser tests passed for T007. A first ci.py check run failed only because the tree changed while it ran; the rerun passed
+- 2026-12-26 — T003 reopened for the two gaps. Repair: first a failing state test each, then select live after the author's own whole-draft discard (a draft that ended elsewhere keeps its message) and mark the shared item. The next full pass needs the complete browser suite, run alone
+- 2026-12-26 — paused in converge after pass 1: T003 repairs wait for a fresh session
