@@ -60,3 +60,4 @@ on the human's behalf.
 - 2026-12-26 — scope reassessed: issue #151, the design at 59ac40b8 and origin/main are unchanged; the approval adds two working instructions (merge main before T004, count read stays in the background), both inside the plan
 - 2026-12-26 — implement session: T001–T001 (Phase 1: US1 — add from one menu)
 - 2026-12-26 — T001 done: Add menu with five dialogs; 32 unit tests pass and mutations of closing, selection and unavailable entries fail them; ci.py test passes (backend 1154, management with the unchanged legacy editor tests); menu, refusal and focus return seen in Chromium in both themes at 1440, 800 and 360 px
+- 2026-12-26 — paused after T001: Phase 1 done, one phase per session; next T002
