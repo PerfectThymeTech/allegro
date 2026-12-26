@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,4 @@ on the human's behalf.
 - 2026-12-26 — clarify rescan after round 1: no open question; clarify passed
 - 2026-12-26 — plan created
 - 2026-12-26 — tasks created: 3 tasks in one phase
+- 2026-12-26 — analyze pass 1: 2 findings, both settled by the agent: phases follow the user stories so review size can be measured (MEDIUM); T002 checks Overview for secrets and full URLs, SC-002 (LOW)
