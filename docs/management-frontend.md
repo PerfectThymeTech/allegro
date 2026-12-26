@@ -556,6 +556,11 @@ the focus and pauses interaction with the canvas and outline, while the studio b
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
 
+`/studio?agent=<agentId>` opens Agent Studio with that agent selected and keeps unpublished
+edits. An unknown agent selects nothing and shows "Item unavailable". The page removes the
+parameter from the address once it has used it: a reconnect loads the page again, and a parameter
+left there would undo a later selection. A signed-out user lands on the page without the selection.
+
 ## Settings Page
 
 The voice drop-down is built from the runtime's catalog in the status response, grouped by

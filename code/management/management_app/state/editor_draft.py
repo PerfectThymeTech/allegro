@@ -18,7 +18,9 @@ from typing import Any, Self
 from uuid import uuid4
 
 import httpx
+import reflex as rx
 from fastapi import FastAPI
+from reflex.event import EventSpec
 
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.configuration import SCHEMA_VERSION, GraphPosition
@@ -37,6 +39,21 @@ DRAFT_UNAVAILABLE = "Temporarily unavailable. Reload to check saved changes, the
 
 def personal_drafts(services: object) -> bool:
     return isinstance(services, EditorServices) and isinstance(services.guard, DraftEventGuard)
+
+
+def forget_parameter(route: str, name: str) -> EventSpec:
+    """Remove a used query parameter from the address, unless the user has left the page.
+
+    A reconnect loads the page again. A parameter still there would undo a later selection.
+    """
+    page, parameter = json.dumps(route), json.dumps(name)
+    return rx.call_script(
+        f"""if (location.pathname.replace(/\\/$/, "") === {page}) {{
+            const address = new URL(location.href);
+            address.searchParams.delete({parameter});
+            history.replaceState(history.state, "", address);
+        }}"""
+    )
 
 
 @dataclass(frozen=True, slots=True)
