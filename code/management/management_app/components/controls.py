@@ -110,10 +110,24 @@ def button(
     disabled: Flag = False,
     busy: Flag = False,
     pressed: Flag | None = None,
+    element_id: str | None = None,
 ) -> rx.Component:
-    """Render a non-submit action or a link to an owner-provided local path."""
+    """Render a non-submit action or a link to an owner-provided local path.
+
+    Set `element_id` when an event handler must return the focus here with `rx.set_focus`.
+    """
     return _action(
-        label, on_click, href, variant, size, icon, disabled, busy, icon_only=False, pressed=pressed
+        label,
+        on_click,
+        href,
+        variant,
+        size,
+        icon,
+        disabled,
+        busy,
+        icon_only=False,
+        pressed=pressed,
+        element_id=element_id,
     )
 
 
@@ -144,6 +158,7 @@ def _action(
     *,
     icon_only: bool,
     pressed: Flag | None = None,
+    element_id: str | None = None,
 ) -> rx.Component:
     _require_text(name)
     if (on_click is None) == (href is None):
@@ -179,6 +194,8 @@ def _action(
         "aria_busy": busy,
         "tab_index": rx.cond(unavailable, -1, 0),
     }
+    if element_id is not None:
+        props["id"] = element_id
     if href is not None:
         if (
             not href.startswith("/")

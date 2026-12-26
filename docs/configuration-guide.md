@@ -4,7 +4,8 @@
 
 Management owns one organization, `default`. Authorized managers share its complete active
 configuration; there is no customer/tenant selector, organization-creation workflow, draft
-approval, scheduling, explicit rollback screen or agent playground. Runtime reads management
+approval, scheduling, explicit rollback screen or agent playground. The console v2 shell can
+[show and compare published revisions](#view-and-compare-revisions-console-v2). Runtime reads management
 APIs, never its private Cosmos containers. Relationships configure handover permissions, not
 which same-community peers an ordinary agent can discover.
 
@@ -597,6 +598,21 @@ database item.
 Successful publication returns 200 with `X-Audit-Status: recorded` or `pending`. Pending means
 the graph is already committed: retain its returned revision ID and recover metadata audit,
 not the graph write. See the [configuration runbook](runbooks/configuration.md).
+
+### View and compare revisions (console v2)
+
+**Releases** (`/releases`) exists only in the [console v2 shell](management-frontend.md#console-v2-candidate),
+which every environment leaves off by default. It needs the same access as editing. It only
+reads: nothing on the page publishes, restores or changes a revision.
+
+- The list starts with the live revision, newest first, with its number, title, time and author.
+  **Load more** adds older revisions.
+- Select a revision to see what it changed since the previous one. Select a change to see its
+  lines, marked as added or removed. The first revision has nothing to compare with.
+- **Compare revisions** shows the changes between any two revisions in the list, from **From** to
+  **To**. **Close** returns to the selected revision.
+
+To go back to earlier values, enter them in the draft and publish a new revision.
 
 ## Personal drafts in the disposable host
 

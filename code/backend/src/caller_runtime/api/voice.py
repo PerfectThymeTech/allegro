@@ -1250,7 +1250,11 @@ def create_router(
             tasks.add(asyncio.create_task(browser_alive()))
             completed, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             ended_code = "stopped"
-            if ending in completed and not ending.cancelled() and ending.exception() is None:
+            if reader in completed and not reader.cancelled() and reader.exception() is None:
+                # The reader returns only after a handled stop. The stop fences the call, so
+                # another task may fail or finish with it: that is an effect, not the result.
+                pass
+            elif ending in completed and not ending.cancelled() and ending.exception() is None:
                 # The service ended the call after its goodbye.
                 ended_code = ending.result().code
             else:

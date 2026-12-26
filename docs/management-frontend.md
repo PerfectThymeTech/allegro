@@ -98,6 +98,7 @@ composes another registry.
 | BUILD | Agent Studio `/studio` | Community and Agent | `/communities`, `/configuration`, `/configuration/communities/[community_id]` |
 | BUILD | Channels `/channels` | Settings | `/settings` |
 | TEST | Test Lab `/test` | Test | `/configuration/test` |
+| OPERATE | Releases `/releases` | None; editors only | — |
 | OPERATE | Status `/status` | Status | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
@@ -110,6 +111,13 @@ Successful session reads and extensions in v2 add `environmentCode`, `environmen
 for permitted links only. An empty or failed result leaves the link usable without a badge.
 These values do not belong in exported HTML, login, URLs or
 [page-view events](runbooks/monitoring.md#frontend-and-status-events).
+
+Releases uses two read-only endpoints that only the v2 shell mounts. `GET /v2/revisions` returns
+20 revisions a page, the live one first; pass its `next` as `before` for older ones.
+`GET /v2/revisions/{id}/changes` compares a revision with the previous one, or with `against`. If the
+previous revision is missing, it answers 503 instead of comparing with an older one.
+Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
+`services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
@@ -191,8 +199,13 @@ inputs and feedback, see [Actions and form controls](#actions-and-form-controls)
   visible value or missing-data text. Its segments and optional target are decorative.
 - `row_group` is a list. Use `list_row` for information and an optional right slot, `check_row`
   for a named status, and `selectable_row` for a separately tabbable button with `aria-pressed`.
+  It takes an icon name or your own mark, such as a number. Set `auto_focus` on a row that the
+  user just asked for.
   Use `new_row` for creation. Do not nest actions inside buttons. `facts` is a definition list;
   values can include chips and Copy buttons.
+- Show a comparison with `change_row` (one selectable change with its kind and line counts) and
+  `line_comparison` (numbered lines). Added and removed lines have a sign and spoken text, not
+  only a colour.
 - Use `icon` and `icon_tile` with design names, not supplied SVG or URLs. Icons are decorative:
   name the containing control when it has no text. Use `fallback_icon` only for missing drawings.
 
@@ -381,7 +394,7 @@ mounted control or its owner. Changing theme should not reset an edit.
 
 | Factory | Owner inputs and variants | Keyboard and focus |
 |---|---|---|
-| `button`, `icon_button` | Supply either `on_click` or a local `href` (a link). Use `default`, `primary`, `ghost` or `danger`, with optional `sm` or `wide` size. A toggle button can pass `pressed`; links cannot. Icon-only buttons take a name and icon, not `wide`. | Enter activates either; Space activates a button. Hover or focus shows the icon's name; Escape dismisses the tooltip. Disabled and busy actions skip Tab and reject activation. An action becoming busy keeps focus and width, shows a spinner and announces “Working”. |
+| `button`, `icon_button` | Supply either `on_click` or a local `href` (a link). Use `default`, `primary`, `ghost` or `danger`, with optional `sm` or `wide` size. A toggle button can pass `pressed`; links cannot. Pass `element_id` to return focus to a button. Icon-only buttons take a name and icon, not `wide`. | Enter activates either; Space activates a button. Hover or focus shows the icon's name; Escape dismisses the tooltip. Disabled and busy actions skip Tab and reject activation. An action becoming busy keeps focus and width, shows a spinner and announces “Working”. |
 | `segmented` | Name the group and supply choices, optionally with icons. | Tab to an enabled option. Enter or Space makes it the only pressed option. |
 | `tabs` | Name the list and supply choices and panels. | Only the selected tab is a Tab stop. Left/Right wrap and select, skipping disabled tabs. Home/End select the first/last enabled tab. Tab enters its panel. |
 | `switch` | Supply a boolean and optionally `show_state=True` for On/Off. | Space toggles the named switch without moving focus. |
