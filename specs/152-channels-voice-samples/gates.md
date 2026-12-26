@@ -4,8 +4,8 @@ issue: 152
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -52,3 +52,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q7: a failed sample keeps its play button usable — a brief network problem should not need a page reload
 - 2026-12-26 — secret scan failure on 7b5ef03 fixed: questions.md now names the revision with 7 characters
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
+- 2026-12-26 — tasks created or updated
