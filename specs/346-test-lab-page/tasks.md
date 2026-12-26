@@ -57,7 +57,8 @@ combination and compare the result with today's.
   the page with the images in #346 in both themes, and prove that no environment
   shows it (FR-005, FR-006, SC-003, SC-004). Put the screenshots in the pull request
   and the result in ledger history (`gates.py log`).
-  Check: every listed comparison matches; a mismatch blocks the merge.
+  Check: every comparison matches, apart from the differences step 3 lists; any
+  other mismatch blocks the merge.
 
 ## Dependencies
 
