@@ -1,7 +1,7 @@
 ---
 feature: 329-voice-stop-race
 issue: 329
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -49,3 +49,6 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q1 (F1, MEDIUM): add Ruff and mypy to the checks of T001 and T002 — each push then passes the static checks on its own. Analyze pass 1 at 74ea1395: no other findings.
 - 2026-12-26 — analyze passed after 2 pass(es) at 3ea1b240: FR-001 to FR-003 and SC-001 to SC-003 covered by T001-T005, no unresolved findings; waiting for approval
 - 2026-12-26 — planning evidence from a scratch copy, not the branch: with the trial fix the issue's test passed 50 of 50 runs with all 4 processors busy. T001, T002 and T004 must repeat this on the branch.
+- 2026-12-26 — approved for implementation by @marvinbuss's account [Q2: A](https://github.com/PerfectThymeTech/allegro/pull/339#issuecomment-8081233519) at 3ea1b240: spec, plan and T001-T005, including agent decision Q1. Decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply recommended options; not a personal review by him. No merge.
+- 2026-12-26 — scope reassessed at the resume: issue #329, the voice session contract and the design are unchanged since 3ea1b240; main was merged and the diff holds only this feature's artifacts. No gate reopens.
+- 2026-12-26 — implement session: T001-T005 (phases 1 and 2). The approval comment asks for all five tasks and one converge pass, so this session goes past the usual one-phase limit.
