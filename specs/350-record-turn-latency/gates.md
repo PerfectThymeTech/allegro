@@ -12,7 +12,7 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: done
-converge: pending
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-26
@@ -73,3 +73,4 @@ as a person's answer or approval.
 - 2026-12-26 — T008 inactivity: records_enabled is false in the int environment and no other file in code/infra/environments sets it; with recording off or misconfigured no store call happens
 - 2026-12-26 — T008 not run here: the whole ci.py test. The approval in PR comment 8106154374 lets ci.py quick and the changed test files count as the check of the tasks and leaves the whole run to CI on the finished work
 - 2026-12-26 — implementation complete: T001 to T008
+- 2026-12-26 — converge pass 1 started; scope compared again with issue 350, the approved design at 87c6a9b and the whole diff: unchanged, all approved evidence kept
