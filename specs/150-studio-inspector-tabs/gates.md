@@ -11,8 +11,8 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -92,3 +92,5 @@ on the human's behalf.
 - 2026-12-26 — scope reassessed before T006 push: test only, matches the approved task; issue, design and obligations unchanged
 - 2026-12-26 — T007 evidence: both guides describe the inspector as v2 only; statements checked against the modules, state and endpoint; ci.py check passes including the documentation check
 - 2026-12-26 — scope reassessed before T007 push: text of the two approved guides only, no new diagram (Q2); issue, design and obligations unchanged
+- 2026-12-26 — scope reassessed against the full diff: issue #150, the approved design at cb22bc7 and the code match; three small shared edits beyond the two named ones are recorded above (switch description, empty state, split community form); no new rule, storage, setting or dependency; scope unchanged
+- 2026-12-26 — implementation complete
