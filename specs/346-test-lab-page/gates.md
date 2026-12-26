@@ -4,8 +4,8 @@ issue: 346
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -48,3 +48,5 @@ on the human's behalf.
 - 2026-12-26 — clarify round 1: 3 answered, 0 deferred (P346-1, comment 8083566006)
 - 2026-12-26 — scope recheck: issue #346 unchanged; #142 now owns agent names for editors; standard track kept
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
+- 2026-12-26 — tasks created or updated
