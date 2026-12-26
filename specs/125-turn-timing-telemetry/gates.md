@@ -11,8 +11,8 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 review_rounds: 0
@@ -102,3 +102,7 @@ on the human's behalf.
 - 2026-12-26 — paused after the first T012 run: session time budget; next session runs the full test command first and alone, it needs more than 14 minutes for the backend and then the management tests
 - 2026-12-26 — resumed: T012 management tests, then the converge pass
 - 2026-12-26 — scope comparison on resume: issue text and acceptance criteria unchanged; spec, plan, contracts, data model, research and constitution equal the design approved at 97bfc083; tasks.md differs in ticks only; main has nothing new and 371 is still open. No escalation
+- 2026-12-26 — T012 management tests on 3120961: the first full run failed in one test, test_editing_with_the_keyboard_only in the studio browser tests, and passed all others; alone that test failed once in five runs. It is the known intermittent failure of issue 370, seen on main as well, and this feature changes no studio code. The second full run passed completely
+- 2026-12-26 — T012 backend tests: the result on 119becf, 1979 passed and 1 failed, and the comparison with the base stand as the result by the direction in PR comment 8091547591; issue 369 tracks that latency test. The full test command as one run has therefore not passed. A further run on 3120961 next to the management tests gave 1979 passed and 1 failed, the delayed case of the same test with a median of 3.002 ms against 3 ms
+- 2026-12-26 — T012 on 3120961: the check, frontend, e2e and docs commands passed; no environment file selects v2
+- 2026-12-26 — implementation complete
