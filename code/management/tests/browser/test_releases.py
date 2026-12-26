@@ -160,9 +160,9 @@ def tab_to(page: Page, target) -> None:
     raise AssertionError("not reachable with Tab")
 
 
-def check_axe(page: Page) -> None:
+def check_axe(page: Page, context: str = "#caller-content") -> None:
     wcag = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
-    result = Axe().run(page, context="#caller-content", options={"runOnly": wcag})
+    result = Axe().run(page, context=context, options={"runOnly": wcag})
     assert result.response["passes"] and not result.violations_count, result.generate_report()
 
 

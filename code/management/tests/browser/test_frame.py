@@ -182,7 +182,7 @@ def assert_no_display_labels(page: Page) -> None:
 
 def test_candidate_public_pages_and_login_returns(browser: Browser, candidate_host):
     origin = candidate_host["ui"]
-    canonical = ("/", "/studio", "/channels", "/test", "/releases")
+    canonical = ("/", "/studio", "/channels", "/test", "/datasets", "/releases")
     with browser.new_context(ignore_https_errors=True) as context:
         for path in (*canonical, "/login"):
             response = context.request.get(origin + path)
@@ -246,6 +246,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             ("studio", "Agent Studio", "Agent Studio"),
             ("channels", "Channels", "Channels"),
             ("test", "Test Lab", "Test Lab"),
+            ("datasets", "Datasets", "Datasets"),
             ("releases", "Releases", "Releases"),
         ):
             link = page.get_by_test_id("nav-" + key)
@@ -295,8 +296,8 @@ def test_candidate_denied_destination_and_overview(browser: Browser, candidate_h
         expect(page.get_by_role("heading", name="Channels")).to_have_count(0)
         assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
         nav = page.get_by_role("navigation", name="Main")
-        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview"])
-        expect(nav.locator(".caller-nav-group")).to_have_count(0)
+        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Datasets"])
+        expect(nav.locator(".caller-nav-group")).to_have_text(["TEST"])
         page.get_by_test_id("nav-overview").click()
         expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
         expect(page.get_by_role("group", name="Service health", exact=True)).to_be_visible()
@@ -471,7 +472,7 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         page.keyboard.press("Enter")
         expect(main).to_be_focused()
         page.keyboard.press("Tab")
-        expect(page.get_by_role("button", name="Refresh", exact=True)).to_be_focused()
+        expect(page.get_by_role("button", name="1 h", exact=True)).to_be_focused()
         page.reload(wait_until="networkidle")
         for target in (
             skip,
@@ -511,6 +512,9 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         pill = page.locator(".caller-environment-pill")
         expect(pill).to_be_focused()
         expect(page.get_by_role("tooltip")).to_contain_text(DISPLAY["description"])
+        page.keyboard.press("Tab")
+        expect(banner.get_by_role("button", name="Search or jump to")).to_be_focused()
+        expect_ring(page)
         page.keyboard.press("Tab")
         expect(page.get_by_test_id("theme-toggle")).to_be_focused()
         page.keyboard.press("Enter")

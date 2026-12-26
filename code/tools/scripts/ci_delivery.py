@@ -52,6 +52,8 @@ STEPS = {
     "Prepare real frontend and Chromium": "frontend",
     "Prepare frontend and browser tools": "frontend",
     "Test both applications and responsive shell": "test",
+    "Test the management console and responsive shell": "test",
+    "Test the conversation runtime": "test",
     "Prove starter assertion failure and restoration": "probe",
     "Validate documentation and render Mermaid": "docs",
     "Audit hashed Python and resolved frontend dependencies": "audit",

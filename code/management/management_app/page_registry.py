@@ -158,7 +158,7 @@ def _studio(registry: Registry) -> Binding:
     if registry.v2:
         from management_app.pages.studio import studio_content
 
-        return studio_content, ConfigurationEditorState.enter_view
+        return studio_content, ConfigurationEditorState.enter_studio
     return community_agent_content, ConfigurationEditorState.enter_view
 
 
@@ -193,6 +193,22 @@ def _test(registry: Registry) -> Binding:
     from management_app.pages.test_console import test_console_content
 
     return test_console_content, TestConsoleState.enter_view
+
+
+def _datasets(registry: Registry) -> Binding:
+    from management_app.pages.datasets import datasets_content
+    from management_app.state.datasets import DatasetsState
+
+    return datasets_content, DatasetsState.load
+
+
+def _datasets_badge(principal: Principal) -> Badge | None:
+    from management_app.state.datasets import dataset_count
+
+    count = dataset_count()
+    if count is None:
+        return None
+    return Badge(str(count), "default", f"{count} dataset{'' if count == 1 else 's'}")
 
 
 def _status(registry: Registry) -> Binding:
@@ -252,6 +268,17 @@ V2 = Registry(
             description="Run text and voice tests against the published configuration.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
+        ),
+        Page(
+            "datasets",
+            "/datasets",
+            "Datasets",
+            "TEST",
+            "i-dataset",
+            "either",
+            bind=_datasets,
+            description="Read the made-up test cases that versions are compared with.",
+            badge_provider=_datasets_badge,
         ),
         Page(
             "releases",

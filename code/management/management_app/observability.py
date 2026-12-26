@@ -48,8 +48,11 @@ TEST_MEASUREMENTS = {
     )
 }
 TEST_MODES = frozenset({"text", "speech"})
-# Warning-level events that name why a test failed: class names and WebSocket close codes.
-DIAGNOSTICS = {"test.relay.failure": frozenset({"received_close", "sent_close", "browser_close"})}
+# Warning-level events about a test: class names and WebSocket close codes, never content.
+DIAGNOSTICS = {
+    "test.relay.failure": frozenset({"received_close", "sent_close", "browser_close"}),
+    "test.turn_timing.dropped": frozenset(),
+}
 DIAGNOSTIC_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 LIBRARY_LOGGERS = ("azure", "httpx", "httpcore")
 TEST_PHASES = frozenset({"starting", "ready", "active", "ending", "terminal", "cleanup_pending"})
@@ -145,6 +148,11 @@ UI_EVENTS: dict[str, dict[str, frozenset[str]]] = {
         "outcome": frozenset({"success", "failure"}),
         "text": REACHABILITY,
         "voice": REACHABILITY,
+    },
+    "overview.kpis": {
+        "range": frozenset({"1h", "24h", "7d"}),
+        "outcome": frozenset({"success", "failure"}),
+        "duration": frozenset({"under_1s", "1s_to_5s", "over_5s"}),
     },
 }
 VALUES = {
