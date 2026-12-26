@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -69,3 +69,7 @@ as a person's answer or approval.
 - 2026-12-26 — T005 done: buckets and totals return p50, p95 and p99 on request; two cases failed first because totals had no latency; named checks passed with 77 tests, and the seven-day read passed its existing limits with timing in all 16,800 records
 - 2026-12-26 — T006 done: the console record client asks for latency on every read and checks it strictly; against the unchanged client two cases failed, for the missing header and the unknown field; named check passed with 156 tests, lint, format and types clean
 - 2026-12-26 — T007 done: docs/conversation-endpoints.md describes the header, the values, which turns count, the accuracy, the release order and going back. verify_docs.py passed with 589 documents and 134 rendered diagrams
+- 2026-12-26 — T008 done: ci.py check passed on the finished code, with 1,939 tools tests; ci.py quick passed on the T006 commit, with 1,691 backend tests and the management quick tests; the inactivity and feature tests passed with 384, the voice endpoint tests with 287 and the console record client tests with 100
+- 2026-12-26 — T008 inactivity: records_enabled is false in the int environment and no other file in code/infra/environments sets it; with recording off or misconfigured no store call happens
+- 2026-12-26 — T008 not run here: the whole ci.py test. The approval in PR comment 8106154374 lets ci.py quick and the changed test files count as the check of the tasks and leaves the whole run to CI on the finished work
+- 2026-12-26 — implementation complete: T001 to T008
