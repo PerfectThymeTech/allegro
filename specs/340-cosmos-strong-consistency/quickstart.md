@@ -10,16 +10,27 @@ Run from the repository root after the usual
    ```
 
    Expected: every module test passes, including
-   `account_supports_the_strong_reads_applications_request`. With `Session` in
-   `main.tf`, that run fails. Add `--no-scan` if Docker is unavailable.
+   `account_supports_the_strong_reads_applications_request`. Add `--no-scan` if
+   Docker is unavailable.
+
+   This check doesn't name a failing test. To see the name, run the module's tests
+   with the prepared Terraform (mocked provider, no credentials):
+
+   ```bash
+   code/tools/test-results/terraform/1.17.2/terraform -chdir=code/infra/terraform/modules/data-store test
+   ```
+
+   Expected: with `Session` in `main.tf`, only that run fails.
 
 2. **Recording-audit reader** (SC-003):
 
    ```bash
-   uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_recording_audit.py tests/integration/test_recording_erasure.py tests/contract/test_recordings.py
+   uv run --project code/tools --no-sync python code/tools/scripts/ci.py test
    ```
 
-   Expected: all pass. With the original reader, the read tests fail.
+   Expected: all pass. With the original reader, recording tests fail and are named.
+   This runs every suite in a disposable project. Don't run management pytest in
+   the tracked one ([testing](../../docs/testing.md#running-management-tests)).
 
 3. **Texts** (SC-002): search `docs/` and `code/infra/` for "Session consistency".
    Expected: no text describes the account that way.
