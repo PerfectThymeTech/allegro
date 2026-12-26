@@ -34,7 +34,7 @@ class OverviewServices:
     test_role: str | None
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
 
-    def _authorize(self, sid: str, token: str) -> bool:
+    def authorize(self, sid: str, token: str) -> bool:
         identity = self.guard.identity
         headers = self.guard.request_headers(sid, token, mutation=False)
         request = Request(
@@ -53,7 +53,7 @@ class OverviewServices:
         return editor
 
     async def live_revision(self, sid: str, token: str) -> LiveRevision:
-        self._authorize(sid, token)
+        self.authorize(sid, token)
         async with asyncio.timeout(READ_SECONDS):
             publication = await self.read_active()
         if publication is None:
@@ -66,7 +66,7 @@ class OverviewServices:
 
     async def dataset_agents(self, sid: str, token: str, expected: set[str]) -> DatasetAgents:
         """Return only missing stored names for testers; editors also get the available choices."""
-        editor = self._authorize(sid, token)
+        editor = self.authorize(sid, token)
         if not editor and not expected:
             return DatasetAgents([], set())
         async with asyncio.timeout(AGENT_READ_SECONDS):

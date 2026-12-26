@@ -60,7 +60,9 @@ sequenceDiagram
   or per voice session. It carries the manager identity, the mode (`text` or `speech`) and the
   admission deadline, and is valid for at most 30 seconds. A text request carries it in the JSON
   body; a voice session sends it in the first WebSocket message. A permit of the other mode is
-  refused with `forbidden` and reason `mode_mismatch`.
+  refused with `forbidden` and reason `mode_mismatch`. A text permit of an evaluation run also
+  carries `origin: "quality_run"`, which marks the conversation record and gives no rights. Any
+  other value, `null` or the field in a voice permit makes the permit invalid.
 - **Slots.** Each text request and each voice session takes one admission slot, and a manager has
   at most one in flight. The slot is released only after cleanup has been verified, so a refused
   or failed request never leaves capacity occupied. When all slots are in use the next request
@@ -650,7 +652,9 @@ plus `status`, `lastCheckpointAt`, entry agent, first community, start `revision
 number) and `revisionsUsed` (start and up to seven most recently used others). `id` is the
 text `conversationId` or the ready voice session id. Admission fixes `origin`: `console_test`
 for Test Lab, `production` for a future client, or `simulated_caller` / `quality_run` for
-evaluation. Only the latter two may include opaque `runId` and `itemId`. There is no owner field.
+evaluation. It takes `quality_run` from the signed start permit of an evaluation run; a permit
+without `origin` means `console_test`. Only `simulated_caller` and `quality_run` may include opaque
+`runId` and `itemId`; the runs of the management console don't send them. There is no owner field.
 
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start

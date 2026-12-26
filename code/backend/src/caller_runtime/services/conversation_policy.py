@@ -24,7 +24,12 @@ from caller_runtime.domain.conversation import TestSlot, WorkBudget
 from caller_runtime.domain.records import ToolOutcome
 from caller_runtime.domain.shared_history import Handover, HandoverReason
 from caller_runtime.domain.visibility import CommunityVisibility
-from caller_runtime.services.admission import AdmissionError, TestAdmissionService
+from caller_runtime.services.admission import (
+    CONSOLE_TEST,
+    AdmissionError,
+    RecordSource,
+    TestAdmissionService,
+)
 from caller_runtime.services.handover_rules import (
     Destination,
     HandoverPath,
@@ -49,6 +54,7 @@ class ConversationPolicy:
         slot: TestSlot,
         snapshot: RevisionSnapshot,
         admission: TestAdmissionService,
+        source: RecordSource = CONSOLE_TEST,
     ) -> None:
         if (
             slot.revision_id != snapshot.revision_id
@@ -57,6 +63,7 @@ class ConversationPolicy:
         ):
             raise ValueError("conversation_revision_mismatch")
         self.slot, self.snapshot, self.admission = slot, snapshot, admission
+        self.source = source
         graph = snapshot.for_runtime()
         self.visibility = CommunityVisibility(graph)
         self._agents: dict[str, dict[str, Any]] = {
@@ -76,7 +83,7 @@ class ConversationPolicy:
                 "text" if self.slot.mode == "text" else "voice",
                 new=new,
                 restoring=not new,
-                source=self.admission.record_source,
+                source=self.source,
                 agent=self.active_agent_id,
                 revision_id=self.slot.revision_id,
                 number=self.snapshot.revision_number,

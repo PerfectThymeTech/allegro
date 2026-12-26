@@ -551,7 +551,12 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
             ) as client:
                 assert (await client.get("/v2/configuration")).status_code == 401
                 manager = {"Authorization": "Bearer " + signed(composition_key)}
-                for path in ("/draft/v1", "/draft/v1/review"):
+                for path in (
+                    "/draft/v1",
+                    "/draft/v1/review",
+                    "/draft/v1/drafts",
+                    "/draft/v1/drafts/" + "0" * 32,
+                ):
                     assert (await client.get(path, headers=manager)).status_code == 404
                 current = await client.get("/v2/configuration", headers=manager)
                 assert current.status_code == 200
@@ -796,7 +801,11 @@ def test_only_the_v2_shell_serves_the_revision_history(composition_case, name, m
         )
     )
     paths = set(application.api.openapi()["paths"])
-    served = {"/v2/revisions", "/v2/revisions/{revision_id}/changes"}
+    served = {
+        "/v2/revisions",
+        "/v2/revisions/{revision_id}/changes",
+        "/v2/voices/{voice}/sample",
+    }
     assert served & paths == (served if mounted else set())
 
 
