@@ -2,16 +2,16 @@
 feature: 166-release-publish-card
 gate: analyze
 round: 1
-status: open
+status: answered
 ---
 
 # Open question: approval
 
 Reply in a pull request comment: `@copilot Q9: A` or `@copilot approve`.
 To change something, answer `Q9: B` and describe it, or name the decision
-to overturn. The clarify answers are in the [specification](https://github.com/PerfectThymeTech/allegro/blob/b2bde4890ef7490e14c6333d786b718d4f3258b4/specs/166-release-publish-card/spec.md#clarifications).
+to overturn. The clarify answers are in the [specification](https://github.com/PerfectThymeTech/allegro/blob/b2bde48/specs/166-release-publish-card/spec.md#clarifications).
 
-The scan of this [design](https://github.com/PerfectThymeTech/allegro/blob/b2bde4890ef7490e14c6333d786b718d4f3258b4/specs/166-release-publish-card/plan.md) (analyze pass 1) had no findings: every
+The scan of this [design](https://github.com/PerfectThymeTech/allegro/blob/b2bde48/specs/166-release-publish-card/plan.md) (analyze pass 1) had no findings: every
 requirement has a task, and 6 tasks in 3 phases are within the review limits.
 
 ## Q9: Implementation approval
@@ -27,9 +27,15 @@ Why it matters: implementation starts automatically once you approve. A publishe
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
 
+**Answer:** A, approved in [this comment](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103493981),
+decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+It covers Q5 to Q8 and the deferral of the reviews to #298, but not merging or
+switching on drafts or v2.
+
 ## Not part of this approval
 
 Revisions published from a draft show "Author not recorded", because today's
 draft publish doesn't pass the editor's name on. This was so before this feature,
-and the design leaves it as it is, because it would store a name. Say so if it
-should be fixed here.
+and it stays as it is in this pull request (same comment), because it would store
+a name.

@@ -1,7 +1,7 @@
 ---
 feature: 166-release-publish-card
 issue: 166
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -38,7 +38,8 @@ as a person's answer or approval.
 
 ## Enhanced review decision — proposed
 
-**Constitution X:** proposed for the approval; not granted yet. It follows
+**Constitution X:** granted with the [approval](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103493981),
+decided by Copilot under the standing instruction. It follows
 [P166-C1 Q3 A](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637).
 
 - **Rationale:** the change is a reversible pre-production increment that works
@@ -80,3 +81,7 @@ as a person's answer or approval.
 - 2026-12-26 — analyze passed after 1 pass(es) on b2bde48 (scan: no findings; size 6 tasks, 3 story phases, largest 3); waiting for approval
 - 2026-12-26 — approval question posted as Q9
 - 2026-12-26 — merged main (5b75ffb, #354): its agent history exposes no note and reads live through the same check; design unchanged
+- 2026-12-26 — approval Q9: A in PR 401 comment 8103493981, decided by Copilot under the standing instruction (issue 176 comment 8077649685), not a personal decision of the maintainer; covers the design at b2bde48, Q5 to Q8 and the deferral of the reviews to issue 298; excludes merging and switching on drafts or v2
+- 2026-12-26 — scope compared before T001: issue 166 unchanged, spec, plan and tasks unchanged since b2bde48, no code yet, main has nothing new; impacts unchanged (high-risk)
+- 2026-12-26 — CI run 52008882930 failed on a full commit SHA in questions.md, which the offline secret scan reads as a secret; links use the short SHA now
+- 2026-12-26 — implement session: T001 to T006 as far as the time budget allows, as asked in the approval comment, which goes beyond one phase per session
