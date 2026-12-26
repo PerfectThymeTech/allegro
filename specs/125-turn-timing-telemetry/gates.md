@@ -92,3 +92,6 @@ on the human's behalf.
 - 2026-12-26 — T010: on an idle machine the turn timing test and the five paired latency tests pass. Median added p95 over five pairs is -0.19 ms per text turn and -0.003 ms per caller frame, with limits of 3 and 0.1 ms. A voice turn adds 0.004 ms and an answer frame 0.017 ms at p95. The four failures logged before did not repeat, so they came from the load on the machine. The limits can fail on a busy machine
 - 2026-12-26 — T011: verify_docs passes with 470 documents and 133 rendered diagrams. CodeQL reports no Python alerts
 - 2026-12-26 — paused after T011: session time budget
+- 2026-12-26 — resumed: T012, full checks (Phase 5)
+- 2026-12-26 — scope comparison on resume: issue acceptance criteria, approved design at 97bfc083 and current artifacts agree. Since the approval tasks.md differs in ticks only. main has nothing new. No escalation
+- 2026-12-26 — two gaps found while reading the finished change, both inside the approved scope. SC-001: the phase tests allowed 50 ms below and 200 ms above the set delays; they now run on a test clock and allow 50 ms either way. An added error of 100 ms in the measurement fails two of them, which the old tolerance would have let through. FR-016: the configuration guide still named the old ten-second budget and now names the current ones. 21 tests of the file and verify_docs pass

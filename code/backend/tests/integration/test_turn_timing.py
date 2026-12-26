@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from caller_runtime.services import turn_timing
 from tests.contract.test_text_endpoint import PATH, WORKLOAD
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
@@ -50,39 +51,75 @@ def turns(telemetry):
     return [event for event in telemetry.events if event["event"] == "test.turn"]
 
 
-def slow_model(adapter, seconds):
-    """Every model request takes `seconds` longer."""
+def slow_model(adapter, clock, seconds):
+    """Every model request takes `seconds`."""
     original = adapter._transport.handler
 
     async def handler(request):
-        await asyncio.sleep(seconds)
+        clock.advance(seconds)
         return await original(request)
 
     adapter._transport.handler = handler
 
 
 class SlowTool:
-    def __init__(self, seconds):
-        self.seconds = seconds
+    def __init__(self, clock, seconds):
+        self.clock, self.seconds = clock, seconds
 
     async def execute(self, **request):
-        await asyncio.sleep(self.seconds)
+        self.clock.advance(self.seconds)
         return {"name": "Synthetic result"}
 
 
+class Clock:
+    """Time that passes only when a test says so, so a loaded machine can't change a delay."""
+
+    def __init__(self):
+        self.now, self.moments = 1000.0, []
+
+    def advance(self, seconds):
+        self.now += seconds
+
+    def recorded(self, moment, action, *values):
+        """Do something and wait until the runtime recorded it, before time goes on."""
+        seen = self.moments.count(moment)
+        action(*values)
+        wait_for(lambda: self.moments.count(moment) > seen)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(turn_timing, "loop_time", lambda: clock.now)
+
+    def spy(name):
+        original = getattr(turn_timing.TurnTiming, name)
+
+        def record(self, *values, **options):
+            result = original(self, *values, **options)
+            clock.moments.append(name)
+            return result
+
+        monkeypatch.setattr(turn_timing.TurnTiming, name, record)
+
+    for name in ("caller_words", "audio_received", "audio_sent"):
+        spy(name)
+    return clock
+
+
 def near(phase, start_ms, duration_ms):
-    """A loaded machine is late, never early."""
+    """Whether a phase is within 50 ms of the delays that were set (SC-001)."""
     measured = ((phase["startMs"], start_ms), (phase["durationMs"], duration_ms))
-    return all(-50 <= value - expected <= 200 for value, expected in measured)
+    return all(abs(value - expected) <= 50 for value, expected in measured)
 
 
 @pytest.mark.anyio
-async def test_a_text_turn_shows_each_agent_with_its_tool_calls(text_execution_case):
+async def test_a_text_turn_shows_each_agent_with_its_tool_calls(text_execution_case, clock):
     from caller_runtime.observability import Telemetry
 
     setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
     controller = await setup()
-    # The first model request of a process also builds the client, so it isn't measured.
+    # A first turn shows the tools that the model is offered.
     await controller.submit_text("text-0", "Synthetic first question")
     await controller.process_next(emit=emit)
     messages.clear()
@@ -92,10 +129,10 @@ async def test_a_text_turn_shows_each_agent_with_its_tool_calls(text_execution_c
         (LOOKUP, {"inputs": {}}),
         (handoff_to(requests[0], "b-peer"), {}),
     ]
-    slow_model(adapter, 0.1)
-    controller.capability_client = SlowTool(0.2)
+    slow_model(adapter, clock, 0.1)
+    controller.capability_client = SlowTool(clock, 0.2)
     controller.timing.asked = True
-    controller.timing.text_received(asyncio.get_running_loop().time() - 0.3)
+    controller.timing.text_received(clock.now - 0.3)
     await controller.submit_text("text-1", "Synthetic user question")
     while await controller.process_next(emit=emit):
         pass
@@ -115,7 +152,7 @@ async def test_a_text_turn_shows_each_agent_with_its_tool_calls(text_execution_c
     assert near(received, 0, 300) and near(delegated, 300, 0)
     assert near(first, 300, 400) and near(second, 700, 100)
     assert near(tool, 400, 200) and tool["ok"] is True
-    assert near(reply, 800, 0) and 750 <= timing["totalMs"] <= 1000
+    assert near(reply, 800, 0) and 750 <= timing["totalMs"] <= 850
     assert timing["messageId"] == messages[-1]["messageId"]
     assert timing["delegated"] and not timing["interrupted"] and not timing["estimated"]
     await controller.close()
@@ -226,11 +263,11 @@ def sound(endpoint):
     provider_event(endpoint, {"type": "session.output_audio.delta", "delta": pcm})
 
 
-def answered(endpoint, provider, delegation_id, text=ANSWER):
+def answered(endpoint, provider, delegation_id, text=ANSWER, sleep=time.sleep):
     """The answer is written and goes to the voice service, which starts to speak 0.3 s later."""
     release_model(endpoint)
     wait_for(lambda: text in commentary(provider, delegation_id))
-    time.sleep(0.3)
+    sleep(0.3)
     sound(endpoint)
     time.sleep(0.1)
 
@@ -276,24 +313,24 @@ def main_phases(timing):
 
 @pytest.mark.parametrize("asked", [True, False])
 def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the_answer(
-    voice_endpoint, asked
+    voice_endpoint, clock, asked
 ):
     endpoint = voice_endpoint
 
     def scenario(browser, provider):
-        words(endpoint, 0, 1000)
-        time.sleep(0.3)
+        clock.recorded("caller_words", words, endpoint, 0, 1000)
+        clock.advance(0.3)
         delegate(endpoint, "delegation-1", 1300)
-        time.sleep(0.1)
+        wait_for(endpoint.entered.is_set)
+        clock.advance(0.1)
         # The rest of the sentence arrives after the delegation.
-        words(endpoint, 1000, 1200)
+        clock.recorded("caller_words", words, endpoint, 1000, 1200)
         # Not caller speech: far ahead of the audio this session forwarded.
         words(endpoint, 50000, 60000)
-        wait_for(endpoint.entered.is_set)
         # A remark while the agents work is not the answer.
-        sound(endpoint)
-        time.sleep(0.3)
-        answered(endpoint, provider, "delegation-1")
+        clock.recorded("audio_sent", sound, endpoint)
+        clock.advance(0.3)
+        answered(endpoint, provider, "delegation-1", sleep=clock.advance)
 
     events, entries = voice_test(endpoint, scenario, asked=asked)
     (entry,) = entries
@@ -311,8 +348,8 @@ def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the
         "speech_starts",
     ]
     # The sentence ended 0.2 s after its first words arrived; the delegation came 0.1 s later.
-    assert near(end_of_turn, 0, 100) and near(speech_starts, speech_starts["startMs"], 300)
-    assert agents["durationMs"] >= 400
+    assert near(end_of_turn, 0, 100) and near(agents, 100, 400) and near(speech_starts, 500, 300)
+    assert near(timing["phases"][2], 100, 400)
     assert timing["delegated"] and not timing["interrupted"] and not timing["estimated"]
     assert timing["messageId"] is None
 
@@ -397,16 +434,22 @@ def reply(endpoint, start_ms, end_ms):
 
 
 @pytest.mark.parametrize("ending", ["next words", "stop", "goodbye"])
-def test_an_undelegated_voice_turn_is_sent_when_it_is_final(voice_endpoint, admission_case, ending):
+def test_an_undelegated_voice_turn_is_sent_when_it_is_final(
+    voice_endpoint, admission_case, clock, ending
+):
     endpoint = voice_endpoint
     endpoint.controls["goodbye"] = GOODBYE
 
     def scenario(browser, provider):
         release_model(endpoint)
         settle(endpoint)
-        reply(endpoint, 0, 1000)
+        clock.recorded("caller_words", words, endpoint, 0, 1000)
+        clock.advance(0.3)
+        clock.recorded("audio_sent", sound, endpoint)
+        clock.advance(0.1)
         # The last words of the same sentence arrive after the answer started.
-        words(endpoint, 1000, 1100)
+        clock.recorded("caller_words", words, endpoint, 1000, 1100)
+        clock.advance(0.1)
         time.sleep(0.1)
         assert not turns(endpoint.client.app.state.telemetry)
         if ending == "next words":
@@ -426,7 +469,7 @@ def test_an_undelegated_voice_turn_is_sent_when_it_is_final(voice_endpoint, admi
     (timing,), (entry,) = timings(events), entries
     end_of_turn, speech_starts = main_phases(timing)
     assert [phase["kind"] for phase in timing["phases"]] == ["end_of_turn", "speech_starts"]
-    assert near(end_of_turn, 0, 200) and speech_starts["durationMs"] <= 50
+    assert near(end_of_turn, 0, 200) and near(speech_starts, 200, 0)
     assert not (timing["delegated"] or timing["interrupted"] or timing["estimated"])
     assert (entry["reason_code"], entry["delegated"]) == ("completed", "false")
     order = [event.get("fragment", event["type"]) for event in events]
