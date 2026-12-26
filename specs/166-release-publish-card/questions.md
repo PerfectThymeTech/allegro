@@ -2,20 +2,20 @@
 feature: 166-release-publish-card
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P166-C1
 ---
 
-# Open questions: clarify round 1
+# Questions: clarify round 1
 
-Four decisions are needed before planning. Read the [specification](https://github.com/PerfectThymeTech/allegro/blob/6fc0de53fbc62bbd80923868837b6f4f00c3f609/specs/166-release-publish-card/spec.md)
-first; what the issue already decided isn't asked again.
+These questions were asked about this [version of the specification](https://github.com/PerfectThymeTech/allegro/blob/6fc0de53fbc62bbd80923868837b6f4f00c3f609/specs/166-release-publish-card/spec.md).
 
-Answer with one pull request comment, for example
-`@copilot P166-C1 Q1: A, Q2: yes, Q3: A, Q4: B`. `yes` accepts the recommendation.
-Questions that you leave out stay open. In a live agent session, answer in chat.
+All four are answered with option A in [this comment](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637), decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not as personal decisions of @marvinbuss.
 
 ## Ready
+
+None.
 
 ## Q1: Layout of the card
 
@@ -90,7 +90,12 @@ Consequences: A changes two messages from #154 and the guide text about them; no
 
 ## Settled
 
-Nothing yet.
+| Item | Answer | Source |
+| --- | --- | --- |
+| Q1 | A: third column; below the review when narrow | [P166-C1](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637) |
+| Q2 | A: update the existing flow | [P166-C1](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637) |
+| Q3 | A: test host only; security and privacy reviews in #298 | [P166-C1](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637) |
+| Q4 | A: same sentences for refused discards and loads | [P166-C1](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637) |
 
 ## Presentation record
 

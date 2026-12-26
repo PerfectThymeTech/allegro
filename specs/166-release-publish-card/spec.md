@@ -39,6 +39,26 @@ replaces the dialog.
 
 Acceptance scenarios: publish with and without a note; blocked, warned and passed drafts; live moved on; note refused; sensitive change confirmed; draft or live changed in between; unknown result; non-editor refused; revision list not readable after a discard.
 
+Visual decision: While the user's own draft is selected, Releases has three columns: revision list, review, and this card on the right. The card reads from top to bottom: result, problems, warnings, passed checks, update or confirmation, release note, publish button with its first reason. On narrow windows the card moves below the review ([P166-C1 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637)).
+Diagram decision: required
+
+## Clarifications
+
+### Session 2026-12-26
+
+[Answers P166-C1](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637), decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). They were posted from @marvinbuss's account and are not
+his personal decisions.
+
+- Q1: Where is the card and how does it read? → A: third column on the right, as
+  in the image; below the review when the window is too narrow.
+- Q2: Is a diagram needed? → A: yes, update the existing draft flow in the
+  configuration guide. No second diagram.
+- Q3: Where does it work after the merge? → A: only in the test host. The
+  independent security and privacy reviews of the note and the publish path move
+  to #298 and must be finished before drafts are switched on.
+- Q4: Do refused discards and loads use the same sentences? → A: yes.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See what to fix and publish (Priority: P1)
@@ -98,7 +118,10 @@ An editor whose draft is based on an older revision updates it on the same page.
 - The draft or live changes after the check: nothing is published, the typed note
   stays and the card checks again. A changed check needs a new confirmation.
 - The result of a publish is unknown: the card says so and doesn't publish again
-  by itself. If the draft turns out to be published, the page shows the revision.
+  by itself. The page reads what is live: a published draft shows its revision, and
+  an open draft is checked again.
+- The editor loses the role after the check: the server refuses the publish and
+  nothing is published.
 - The check can't be read: the card says so, offers **Retry** and doesn't look passed.
 - Overlapping drafts can't be checked: a warning, as today.
 - A note with only spaces or blank lines counts as no note.
@@ -112,7 +135,8 @@ An editor whose draft is based on an older revision updates it on the same page.
 ### Functional Requirements
 
 - **FR-001 Card**: Show **Ready to publish?** only for the user's own draft on
-  Releases, with the review of #154. Leave out quality gate and approval. The
+  Releases, as a third column to the right of the review of #154, or below it on
+  narrow windows. Leave out quality gate and approval. The
   steps Validation and Publish no longer say that they aren't available here.
 - **FR-002 Checks**: Show one overall result, then problems, warnings and passed
   checks. The result says "Passed", or counts the warnings or problems. List only
@@ -121,7 +145,7 @@ An editor whose draft is based on an older revision updates it on the same page.
 - **FR-003 Wording**: One place turns every validation issue into a sentence that
   names the item and says what to fix. Rules without their own sentence get a
   general one that still names the item. Never show rule names, paths, internal
-  IDs or refused text.
+  IDs or refused text. Refused discards and loads on Releases use the same sentences.
 - **FR-004 When to check**: Check when the draft is opened and after each change
   on the page. The server checks everything again when it publishes; the card is
   only a preview. Add no validation rules.
@@ -137,9 +161,11 @@ An editor whose draft is based on an older revision updates it on the same page.
 - **FR-008 Note privacy**: The note never appears in logs, audit records or the
   configuration that the runtime reads, and changes neither configuration hash.
 - **FR-009 Publish**: Publish only the draft and live versions that were checked.
+  The server checks role, draft version and live version again at that moment;
+  what the browser shows is never the reason to allow it.
   Require today's confirmation for voice instructions and platform rules. If the
-  button can't be used, show the first reason next to it. Never publish twice by
-  itself after an unknown result.
+  button can't be used, show the first reason next to it. After an
+  unknown result, never publish again by itself: read what is live and say so.
 - **FR-010 After publishing**: Select the new live revision, say which
   conversations use it, and say when the audit record is still pending.
 - **FR-011 Entry**: **Review and publish** and the draft pill in the top bar open
@@ -151,8 +177,10 @@ An editor whose draft is based on an older revision updates it on the same page.
 - **FR-014 Use and reading**: Only in v2. Everything works by keyboard and screen
   reader, in both themes and on narrow screens, and meets WCAG 2.2 AA. Color is
   never the only signal.
-- **FR-015 Going back**: The documentation says what to do before returning to an
-  older console, because that console can't read a revision that has a note.
+- **FR-015 Older and newer revisions**: Revisions without a note stay readable. The
+  documentation says what to do before returning to an older console, which can't
+  read a revision that has a note. Followed, it keeps the older console's
+  Releases page usable; only the details of revisions with a note are missing.
 
 ### Key Entities
 
@@ -178,6 +206,8 @@ An editor whose draft is based on an older revision updates it on the same page.
 ## Assumptions
 
 - #154 is merged. This feature uses its review, step list and test host.
+- Only the test host serves personal drafts, so every environment keeps today's
+  Releases page until #298 switches drafts on.
 - The issue already decided to reuse the existing review, publish and update
   operations, without a new endpoint or a second validation.
 - Out of scope, with owners: approval by a second person (#355), quality gate

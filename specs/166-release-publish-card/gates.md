@@ -1,9 +1,9 @@
 ---
 feature: 166-release-publish-card
 issue: 166
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,6 @@ as a person's answer or approval.
 
 - 2026-12-26 — specification written from issue #166
 - 2026-12-26 — clarify round 1: 4 question(s) posted (P166-C1)
+- 2026-12-26 — resumed: clarify round 1 answers P166-C1 (https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637)
+- 2026-12-26 — scope compared: issue #166 unchanged, no approved design yet, impacts unchanged (high-risk); the answers narrow reach to the test host and add no impact
+- 2026-12-26 — clarify round 1: 4 answered, 0 deferred (Q1 to Q4: A), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personal decisions of @marvinbuss
