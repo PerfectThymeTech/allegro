@@ -15,6 +15,7 @@ from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpRespons
 from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints, TypeAdapter
 from pydantic.alias_generators import to_camel
 
+from management_app.adapters.audit_repository import AuditContainer
 from management_app.adapters.configuration_repository import (
     COSMOS_METADATA,
     BatchOperation,
@@ -95,10 +96,6 @@ class ControlContainer(Protocol):
     ) -> Sequence[Document]: ...
 
 
-class RecordContainer(Protocol):
-    async def create_item(self, *, body: Document, retry_write: int) -> Document: ...
-
-
 def _document(stored: Item | Version) -> Document:
     return stored.model_dump(mode="json", by_alias=True) | {"organizationId": PARTITION}
 
@@ -110,7 +107,7 @@ def _parse[Model: _Stored](model: type[Model], document: Document) -> Model:
 
 
 class EvaluationStore:
-    def __init__(self, control: ControlContainer, audit: RecordContainer) -> None:
+    def __init__(self, control: ControlContainer, audit: AuditContainer) -> None:
         self._control, self._audit = control, audit
         self.metrics: ManagementMetrics | None = None
 
@@ -218,10 +215,11 @@ class EvaluationStore:
         moment = item.changed_at.astimezone(UTC)
         name = "archived" if item.archived else f"v{item.latest_version}"
         saved = "create" if item.latest_version == 1 else "save"
+        identifier, day_bucket = f"{item.id}-{name}", moment.date().isoformat()
         body: Document = {
-            "id": f"{item.id}-{name}",
+            "id": identifier,
             "recordType": "evaluation-audit-v1",
-            "dayBucket": moment.date().isoformat(),
+            "dayBucket": day_bucket,
             "action": "archive" if item.archived else saved,
             "kind": item.kind,
             "itemId": item.id,
@@ -236,5 +234,13 @@ class EvaluationStore:
             except CosmosHttpResponseError as error:
                 if error.status_code != 409:
                     raise
+                stored = await self._audit.read_item(
+                    item=identifier,
+                    partition_key=day_bucket,
+                    initial_headers={"x-ms-consistency-level": "Session"},
+                )
+                clean = {key: value for key, value in stored.items() if key not in COSMOS_METADATA}
+                if encoded(clean) != encoded(body):
+                    raise ValueError("audit_identity_conflict") from None
 
         await self._guarded(write)

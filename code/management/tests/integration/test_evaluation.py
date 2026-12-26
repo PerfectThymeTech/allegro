@@ -121,6 +121,23 @@ def test_a_storage_failure_is_counted_once_without_details():
     asyncio.run(scenario())
 
 
+def test_an_existing_audit_record_must_match_the_change():
+    async def scenario():
+        audit = AuditDouble()
+        store = EvaluationStore(ControlDouble(), audit)
+        item, _ = documents("judge", JUDGE)
+        await store.record(item)
+        (record,) = audit.documents.values()
+        record["_etag"] = '"made-up"'
+        await store.record(item)
+        record["actorId"] = "different-editor"
+        with pytest.raises(EvaluationRefused, match="^unavailable$"):
+            await store.record(item)
+        assert record["actorId"] == "different-editor"
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("fault", ["failing", "hanging"])
 def test_storage_that_fails_or_does_not_answer_is_unavailable(monkeypatch, fault):
     monkeypatch.setattr(store_module, "TIMEOUT_SECONDS", 0.02)
@@ -361,7 +378,11 @@ def test_a_missing_audit_record_is_written_before_the_next_change(evaluation):
         audit.create_item, audit.failing = original, False
         assert not (await service.archive(EDITOR, "judge", JUDGE_ID, 2)).audit_pending
         assert [record["action"] for record in audit.documents.values()][2:] == ["archive"]
-        assert len(audit.calls) == calls + 4
+        assert audit.calls[calls:] == [
+            f"create {JUDGE_ID}-v2",
+            f"read {JUDGE_ID}-v2",
+            *[f"create {JUDGE_ID}-archived"] * 3,
+        ]
 
     asyncio.run(scenario())
 

@@ -164,6 +164,16 @@ class ControlDouble(_Double):
 class AuditDouble(_Double):
     """`evaluation-audit`: records are only ever created."""
 
+    async def read_item(
+        self, *, item: str, partition_key: str, initial_headers: dict[str, str]
+    ) -> dict[str, Any]:
+        assert initial_headers == {"x-ms-consistency-level": "Session"}
+        await self._call(f"read {item}")
+        key = partition_key, item
+        if key not in self.documents:
+            raise CosmosHttpResponseError(status_code=404, message=PRIVATE)
+        return json.loads(json.dumps(self.documents[key]))
+
     async def create_item(self, *, body: dict[str, Any], retry_write: int) -> dict[str, Any]:
         assert retry_write == 0
         await self._call(f"create {body['id']}")
