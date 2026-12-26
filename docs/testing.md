@@ -630,7 +630,7 @@ or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in
 ### Test Lab verification
 
 Use the [prepared management runner](#running-management-tests) and the
-[check matrix](../specs/132-test-lab-conversation/quickstart.md). Run
+[product validation](../specs/346-test-lab-page/quickstart.md). Run
 `frontend`, `quick`, `check` and `test` sequentially. The local editor double
 serves the [product page](management-frontend.md#test-lab-page) when it runs Console v2.
 Use synthetic identities, fake media and the local runtime double. Do not

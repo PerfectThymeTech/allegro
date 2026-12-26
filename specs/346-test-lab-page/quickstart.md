@@ -2,6 +2,10 @@
 
 Use the [prepared environments](../../docs/development-setup.md#frontend-and-browser-preparation)
 from the repository root. Use synthetic content and fake media only.
+Reuse the behavior and accessibility cases in the
+[#132 check matrix](../132-test-lab-conversation/quickstart.md#test-lab-fixture-verification)
+against the product page, without the historical fixture opt-in or its package
+expectations. The recording-availability exception is documented in [FR-003](spec.md#functional-requirements).
 
 1. `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
    passes, and so does the same command with `check`.
@@ -15,7 +19,10 @@ from the repository root. Use synthetic content and fake media only.
    after a trial revert:
    - no environment file, Terraform default or image selects v2;
    - with no selection, `/test` is today's test page;
-   - an invalid selection stops the start.
+   - an invalid selection stops the start;
+   - compare the built management wheels, image inputs, routes and compiled
+     assets. The candidate wheel contains the Lab code, but only its matched
+     Console v2 export shows the Lab. The default and restored `/test` stay legacy.
 
    Also show that `management_app/api/`, `code/infra/` and the shared test
-   console files have no changes. Record the result in the ledger.
+   console files have no changes. Record the revisions and results in the ledger.
