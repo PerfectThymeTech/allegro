@@ -2,7 +2,7 @@
 
 import pytest
 from axe_playwright_python.sync_playwright import Axe
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Locator, Page, expect
 
 from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_releases import DISPLAY, client
@@ -45,10 +45,10 @@ def editor(page: Page):
     return page.get_by_role("region", name="Judge", exact=True)
 
 
-def check_accessible(page: Page) -> None:
+def check_accessible(page: Page, context: str = "#caller-content") -> None:
     result = Axe().run(
         page,
-        context="#caller-content",
+        context=context,
         options={"runOnly": ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]},
     )
     assert result.violations_count == 0, result.generate_report()
@@ -164,5 +164,77 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
             page.get_by_test_id("nav-studio").click()
         expect(page).not_to_have_url(judges_host["ui"] + f"/judges?judge=judge-{3:032x}")
         assert asked == ["confirm", "confirm"]
+    finally:
+        context.close()
+
+
+def reach(page: Page, target: Locator) -> Locator:
+    """Move to a control with the Tab key only."""
+    expect(target).to_be_visible()
+    for _ in range(60):
+        if target.evaluate("element => element === document.activeElement"):
+            return target
+        page.keyboard.press("Tab")
+    raise AssertionError("The Tab key never reached the control.")
+
+
+@pytest.mark.parametrize(("theme", "width"), [("light", 1280), ("dark", 320)])
+def test_an_editor_builds_a_library_with_the_keyboard_only(
+    browser: Browser, judges_host, theme, width
+):
+    judges(judges_host, "empty")
+    context, page = open_judges(
+        browser, judges_host, color_scheme=theme, viewport={"width": width, "height": 800}
+    )
+
+    def button(name: str) -> Locator:
+        return page.get_by_role("button", name=name, exact=True)
+
+    def check() -> None:
+        # A message and the top bar can cover a part of the page.
+        expect(page.locator(".allegro-toast")).to_have_count(0, timeout=10_000)
+        page.evaluate("scrollTo(0, 0)")
+        check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    try:
+        expect(button("Add starter set")).to_be_visible()
+        check()
+        reach(page, button("Add starter set")).press("Enter")
+        expect(rows(page)).to_have_count(5)
+        expect(rows(page).filter(has_text="Advisory")).to_have_count(5)
+        check()
+
+        reach(page, button("New judge")).press("Enter")
+        dialog = page.get_by_role("dialog", name="New judge")
+        reach(page, dialog.get_by_role("button", name="Add judge")).press("Enter")
+        expect(dialog.get_by_role("alert")).to_contain_text("Name can't be empty")
+        check_accessible(page, "[role=dialog]")
+        reach(page, dialog.get_by_role("textbox", name="Name"))
+        page.keyboard.type("Made-up politeness")
+        reach(page, dialog.get_by_role("button", name="Add judge")).press("Enter")
+        expect(dialog).to_be_hidden()
+        heading = editor(page).get_by_role("heading", level=2)
+        expect(heading).to_have_text("Made-up politeness")
+        expect(rows(page)).to_have_count(6)
+        expect(editor(page)).to_contain_text("gpt-fixture-text")
+
+        reach(page, page.get_by_role("textbox", name="Instructions", exact=True))
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("Pass if the agent stays polite.")
+        expect(button("Save")).to_be_enabled()
+        reach(page, button("Save")).press("Enter")
+        expect(editor(page)).to_contain_text("Version 2")
+        check()
+
+        reach(page, button("More for this judge")).press("Enter")
+        expect(page.get_by_role("menuitem", name="Archive")).to_be_focused()
+        page.keyboard.press("Enter")
+        question = page.get_by_role("alertdialog", name="Archive Made-up politeness?")
+        reach(page, question.get_by_role("button", name="Archive judge")).press("Enter")
+        expect(rows(page)).to_have_count(5)
+        expect(heading).to_have_text("Correct handover")
+        expect(page.get_by_test_id("nav-judges").locator(".allegro-badge")).to_have_text("5")
     finally:
         context.close()

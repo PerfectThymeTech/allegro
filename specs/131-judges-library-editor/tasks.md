@@ -41,7 +41,7 @@ Merge `main` before T001 and before the last push, because #358 changes
   - Describe adding, the starter set and archiving in `docs/management-frontend.md` (FR-018).
 
   Check: the quickstart state and browser tests and `ci.py check` pass.
-- [ ] T005 Finish the one browser journey in `code/management/tests/browser/test_judges.py` (FR-017, SC-007): with the keyboard only, from an empty list through the starter set, a new judge, a change and archiving, in both themes and at 320 px, with the existing axe and contrast checks. Fix what it finds in `code/management/management_app/pages/judges.py`, and complete the test's row in `docs/testing.md`. Collect the proof that the page is off everywhere (constitution X) and record it with `gates.py log`.
+- [X] T005 Finish the one browser journey in `code/management/tests/browser/test_judges.py` (FR-017, SC-007): with the keyboard only, from an empty list through the starter set, a new judge, a change and archiving, in both themes and at 320 px, with the existing axe and contrast checks. Fix what it finds in `code/management/management_app/pages/judges.py`, and complete the test's row in `docs/testing.md`. Collect the proof that the page is off everywhere (constitution X) and record it with `gates.py log`.
   Check: the quickstart browser tests and `ci.py check` pass; look at the page in both themes. `code/tools/tests/test_application_settings_contract.py` still finds the evaluation setting in no Terraform file, `git diff origin/main -- code/infra` is empty, and the legacy console has no Judges page.
 
 ## Dependencies and order

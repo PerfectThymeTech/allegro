@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -77,3 +77,7 @@ on the human's behalf.
 - 2026-12-26 — implement session: T004–T005 (Phase 2)
 - 2026-12-26 — scope before T004: unchanged against the issue, the approval of 8d0ed95 and the full diff; 12 new state tests fail because the T004 handlers don't exist yet
 - 2026-12-26 — T004 done: 34 state tests and both browser tests pass, also ci.py check; full unit and contract run: 2857 pass, 10 fail for the missing .web/postcss.config.js in this sandbox, the same ten as in the last session
+- 2026-12-26 — scope for T005: issue 131, comments 8088026680 and 8088823039, the approved design at 8d0ed95 and the full diff to main at 38435e8 compared; unchanged
+- 2026-12-26 — T005 done: the keyboard journey passes in light at 1280 px and in dark at 320 px with the axe and contrast checks; it needed no change to the page. All 4 browser tests and ci.py check pass; unit and contract run: 2857 pass, the same 10 fail for the missing .web/postcss.config.js in this sandbox
+- 2026-12-26 — off everywhere (constitution X): CALLER_EVALUATION_STORAGE is in no file under code/infra or .github, and test_application_settings_contract.py passes with that rule; the diff to main in code/infra is empty; the released legacy console has no judges page. int.tfvars.json names an evaluation storage account, already on main, but nothing passes it to the application
+- 2026-12-26 — implementation complete
