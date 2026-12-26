@@ -40,6 +40,7 @@ _ACTION: Final = {
     "background": "none",
     "color": var("fg"),
     "cursor": "pointer",
+    "font_size": var("fs-13"),
     "text_align": "start",
     "overflow_wrap": "anywhere",
     "&:hover": {"background": var("hover")},
@@ -144,7 +145,7 @@ class HandoversState(Editor):
             return f"Routing no longer leads callers of any agent to {row['name']}."
         own = self._source()["communityId"]
         names = {item["communityId"]: item["name"] for item in self._draft.graph["communities"]}
-        return f"Every agent of {names[own] or own} loses this handover, not only this one."
+        return f"Every agent of {names[own] or own} loses this handover."
 
     def _offer(self, targets: list[Document]) -> list[dict[str, str]]:
         needle = self.needle.strip().casefold()
@@ -488,6 +489,7 @@ def _add_control() -> rx.Component:
                         width="100%",
                         min_height="32px",
                         padding=var("sp-8"),
+                        font_size=var("fs-13"),
                         border=f"1px solid {var('line-strong')}",
                         border_radius=var("r-10"),
                         background=var("surface"),

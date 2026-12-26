@@ -72,3 +72,7 @@ as a person's answer or approval.
 - 2026-12-26 — T002 quick run on commit 7e2fa1f: backend 1664 tests passed, one management test failed, test_editor_pages_gain_no_empty_child_without_personal_drafts; the community row rendered an empty child without a control; fixed by T004 in commit 57db06a, where the test finds none
 - 2026-12-26 — T003 quick run stopped: commit 3094e5b has the same empty child, so its result was known; the run on T004 and the one on the final code replace it
 - 2026-12-26 — T005 checked: 55 unit tests and the Studio browser tests passed; the quick run on the final code covers it
+- 2026-12-26 — scope reassessment before T006: issue 164, the approved design at 720351f and the full diff with T001 to T005 unchanged in scope; the keyboard journey, the testing guide and the comparison with the image follow
+- 2026-12-26 — T006: the row tests, the inspector journeys and the Studio browser tests pass together with a temporary screenshot run, 76 in total; the keyboard journey passes in both themes, wide and in the narrow drawer
+- 2026-12-26 — T006: compared both themes with the image in issue 164; the add button and the list used larger text than the rows and now match them, and the connection dialog says what the spec asks; the rest differs only in the decided details such as the text label Locked
+- 2026-12-26 — the quick run on the T004 commit was stopped a third of the way through because later commits replace it; quick runs on the finished work instead

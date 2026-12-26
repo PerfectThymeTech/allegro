@@ -394,6 +394,57 @@ def test_a_slow_history_holds_nothing_up_and_never_replaces_a_later_one(
         set_history_fault(inspector_host, "agent-peer")
 
 
+def _keyboard_handovers(page: Page, handovers: Locator) -> None:
+    """Add and remove handovers of Peer with the keyboard; the draft ends as it began."""
+    keys, rows = page.keyboard, handovers.get_by_role("listitem")
+    opener = handovers.get_by_role("button", name=ADD_TARGET, exact=True)
+    targets = page.get_by_role("dialog", name=ADD_TARGET, exact=True)
+    dialog = page.get_by_role("alertdialog")
+
+    def add_target(text: str, name: str) -> None:
+        keyboard_reach(page, opener)
+        keys.press("Enter")
+        expect(targets.get_by_role("searchbox")).to_be_focused()
+        keys.type(text)
+        choices = targets.get_by_role("group").get_by_role("button")
+        expect(choices).to_have_count(1)
+        _check_visual_contrast(targets)
+        check_axe(page)
+        keyboard_reach(page, choices)
+        keys.press("Enter")
+        expect(targets).to_have_count(0)
+        expect(rows.filter(has_text=name).first).to_be_focused()
+
+    expect(rows).to_have_count(3)
+    add_target("alpha", "Alpha entry")
+    keyboard_reach(page, handovers.get_by_role("button", name="Remove handover to Alpha entry"))
+    keys.press("Enter")
+    expect(rows).to_have_count(3)
+    expect(rows.first).to_be_focused()
+
+    keyboard_reach(page, opener)
+    keys.press("Enter")
+    expect(targets.get_by_role("searchbox")).to_be_focused()
+    keys.press("Escape")
+    expect(targets).to_have_count(0)
+    expect(opener).to_be_focused()
+
+    remove = handovers.get_by_role("button", name="Remove handover to gamma", exact=True)
+    keyboard_reach(page, remove)
+    keys.press("Enter")
+    expect(dialog).to_contain_text("Every agent of alpha loses this handover")
+    keys.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(remove).to_be_focused()
+    keys.press("Enter")
+    check_axe(page)
+    keyboard_reach(page, dialog.get_by_role("button", name="Remove handover", exact=True))
+    keys.press("Enter")
+    expect(rows).to_have_count(2)
+    expect(rows.first).to_be_focused()
+    add_target("gamma", "gamma")
+
+
 @pytest.mark.parametrize("width", [1440, 360])
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_keyboard_journey_through_header_tabs_and_history(
@@ -438,8 +489,11 @@ def test_keyboard_journey_through_header_tabs_and_history(
         keys.type("Typed by keyboard. ")
         check()
         keyboard_reach(page, tab(page, "Instructions"))
-        next_tab("Handovers")
+        handovers = next_tab("Handovers")
         check()
+        _keyboard_handovers(page, handovers)
+        check()
+        keyboard_reach(page, tab(page, "Handovers"))
         next_tab("Tools")
         check()
         history = next_tab("History")
