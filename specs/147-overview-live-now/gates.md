@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-26
 ---
 
@@ -89,3 +89,4 @@ on the human's behalf.
 - 2026-12-26 — took the merge of 351 out again with a revert of 85358e8 in a84f38a, because 351 left the merge queue and lands later under another commit. This replaces the entry above for 351; 361 stays merged. The sidebar keeps only the Live now badge. The badge tests still open Releases, restored in 5658168. The diff to main holds only files of this feature. Passed after the revert: all management unit tests, and the browser tests of Live now, Overview, frame and studio. No requirement, plan or task changed, so no gate reopens
 - 2026-12-26 — test fix f4945de: the tests of Live now no longer depend on the speed of the machine. CI run 51953912207 failed in test_values_that_expire_between_two_requests_are_unavailable; under full load the unchanged file failed in test_failure_expiry_and_retry_by_keyboard for the same reason. The fixture's clock now moves only with later, and the browser's clock is paused from the start and moves only by explicit steps. No page code changed. Passed: the file 10 times in a row with every processor busy, the Overview and frame browser tests (47), and ci.py check. main had not moved, so nothing was merged. No requirement, plan or task changed, so no gate reopens
 - 2026-12-26 — review round 1: 0 applied, 7 rejected, 0 escalated
+- 2026-12-26 — review round 2: 0 applied, 0 rejected, 1 escalated; FR-009 tablet layout fix needs the authenticated management browser regression on the original branch
