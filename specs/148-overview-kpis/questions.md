@@ -1,66 +1,32 @@
 ---
 feature: 148-overview-kpis
 gate: analyze
-round: 2
-status: answered
-presentation_id: P148-2
+round: 4
+status: open
 ---
 
-# Open questions: analyze round 2
+# Implementation approval: #148
 
-**Answered:** Q8 option A in [this reply](https://github.com/PerfectThymeTech/allegro/pull/365#issuecomment-8089426582), decided by Copilot under the
-standing instruction.
+Analyze pass 4 found nothing at design revision `6a5a7ce`, also in an independent review.
+Answer with one pull request comment: `@copilot approve`, or `@copilot` and the changes
+you want.
 
-One decision needs a human before implementation can be approved. Answer it from any
-device (GitHub web, GitHub Mobile, VS Code, Copilot CLI, or the Copilot app):
+## Q15: Implementation approval
 
-- **On the pull request**, add one comment that starts with `@copilot`, for
-  example: `@copilot P148-2 Q8: A`.
-- **In a live agent session**, answer in chat when the agent asks.
+**Question:** Do you approve the spec, plan, and tasks for implementation? Approving also confirms these agent decisions: Q5: read one range after the other (three at once would exceed the runtime's limit of four record reads); Q6: refresh at once when the page becomes visible with old figures (the spec asks for it); Q7: time the refresh by the age of the kept result (a fixed timer could take longer than two minutes); Q9: look for Service health's Retry inside its section in the existing test (the cards add their own); Q10: name the existing tests that prove v2 is off (the constitution asks for proof); Q11: a refused user sees "Metrics unavailable" without figures (the design didn't say); Q12: connect the reader to the v2 app in T001 (CI refuses a module that nothing imports); Q13: give the browser test controlled figures and failures (its test app has no records); Q14: document that records must be kept at least 14 days (the 7-day comparison looks back that far).
 
-`Q8: yes` or `Q8: recommended` accepts the recommendation. A short answer may have up
-to ten words. Write `accept Q8: <reason>` to accept the finding as a known risk.
+Why it matters: implementation starts automatically once you approve.
 
-The question refers to the design at revision `6e2db9f`. The answers to Q1-Q4 are in
-the [specification](spec.md#clarifications); the agent decisions Q5-Q11 are in the
-[ledger](gates.md#history).
+- **New access:** in Console v2, editors and testers see how many conversations took
+  place and what share was resolved. This makes the change high-risk.
+- **Deferred review:** approving also accepts that the independent security review of
+  this access moves to #297, to be done before Console v2 is switched on. Until then v2
+  stays off by default.
 
-### Analysis scan
-
-```json
-{"revision": "6e2db9f", "pass": 2, "finding_ids": ["F8"]}
-```
-
-## Presentation
-
-```json
-{"gate": "analyze", "revision": "6e2db9f", "presentation_id": "P148-2", "ready_ids": ["Q8"], "prior_ids": ["P148-1"]}
-```
-
-## Ready
-
-## Q8: Text of the line
-
-**Question:** What should a screen reader say about the small line in each card, now that the lowest and highest interval alone don't tell a rising line from a falling one (reappeared after remediation)? (F8, MEDIUM)
-
-Why it matters: someone who can't see the line should still learn which way the trend went.
-
-**Recommended:** Option A: It says which way the trend went and stays one short sentence.
+Review the [design at 6a5a7ce](https://github.com/PerfectThymeTech/allegro/tree/6a5a7ce/specs/148-overview-kpis).
+Earlier answers and all agent decisions are in the [ledger](gates.md#history).
 
 | Option | Description |
 | --- | --- |
-| A | First, last, lowest and highest interval, for example "Per hour: first 2, last 9, lowest 0, highest 14". |
-| B | The value of every interval, up to 24 numbers per card. |
-| C | Accept as a known risk: keep only the lowest and highest interval. |
-| Short | Your own resolution (10 words or fewer) |
-
-Depends on: none. Covers: [FR-006 and FR-011](spec.md#functional-requirements); [F8, MEDIUM](data-model.md#figures).
-Scope: Text of the line in both cards. Premises: Agent decision Q8 chose the lowest and highest interval; A rising and a falling line can have the same lowest and highest interval. Consequences: Changes one sentence each in the plan, the research and the display data.
-
-## Blocked
-
-None. Approval to implement is a separate question after the next clean pass.
-
-## Settled
-
-None in this round.
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |

@@ -1,13 +1,13 @@
 ---
 feature: 148-overview-kpis
 issue: 148
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -69,3 +69,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q13 (F10, MEDIUM): give the browser fixture controlled aggregate answers and a fault for them in T003 — it has no conversation records, so the cards could never show figures or a recovery there
 - 2026-12-26 — agent decision Q14 (F11, MEDIUM): state that records must be kept at least 14 days for the 7-day comparison, in the record runbook and the page docs — 30 and 90 days are defaults, and a shorter setting would understate earlier figures; int uses the defaults
 - 2026-12-26 — design updated for Q12-Q14 in the plan, research and tasks; tasks rechecked
+- 2026-12-26 — analyze passed after 4 pass(es); pass 4 at 6a5a7ce, with an independent review, has no findings; waiting for approval
+- 2026-12-26 — approval question posted as Q15 for the design at 6a5a7ce; it includes agent decisions Q5-Q7 and Q9-Q14 and the deferred security review
