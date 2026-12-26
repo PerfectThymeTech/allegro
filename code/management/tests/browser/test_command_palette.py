@@ -16,6 +16,12 @@ pytestmark = pytest.mark.browser
 USERS = ("palette-one", "palette-two")
 NAME = "Search or jump to"
 TYPED = "zq7-private"
+RECORD_RETRY = """() => {
+    window.__retryShown = false;
+    new MutationObserver(() => {
+        window.__retryShown ||= Boolean(document.querySelector(".caller-palette-retry"));
+    }).observe(document.body, {childList: true, subtree: true});
+}"""
 DIALOG_KEYS = ["Ctrl K", "↑", "↓", "Enter", "Esc"]
 
 
@@ -192,8 +198,15 @@ def test_a_failed_read_keeps_the_pages_and_offers_retry(browser: Browser, palett
                 page.keyboard.press("Enter")
                 expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
 
+                # The earlier failure stays hidden while the next load runs.
+                slow = {**path, "fail": True, "delay": 1.5}
+                api.get("/_test/fault", params=slow).raise_for_status()
+                page.evaluate(RECORD_RETRY)
                 open_dialog(page)
                 page.keyboard.type("bill")
+                expect(dialog.get_by_text("Loading results").first).to_be_visible()
+                page.wait_for_timeout(500)
+                assert not page.evaluate("window.__retryShown")
                 expect(dialog.get_by_text("No results for “bill”")).to_be_visible()
                 expect(retry).to_be_visible()
             finally:
