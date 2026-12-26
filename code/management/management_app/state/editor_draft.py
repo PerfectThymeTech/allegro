@@ -13,6 +13,7 @@ import copy
 import json
 import math
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Self
 from uuid import uuid4
 
@@ -21,14 +22,21 @@ from fastapi import FastAPI
 
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.configuration import SCHEMA_VERSION, GraphPosition
-from management_app.reflex_security import ReflexEventGuard
+from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.services.configuration_validation import (
     GRAPH_FIELDS,
     relationship_rule,
     required_relationship_pairs,
 )
+from management_app.services.draft_changes import Change, compare
 
 Document = dict[str, Any]
+# One text for any draft 503: true for a capacity refusal and an uncertain commit alike.
+DRAFT_UNAVAILABLE = "Temporarily unavailable. Reload to check saved changes, then try again."
+
+
+def personal_drafts(services: object) -> bool:
+    return isinstance(services, EditorServices) and isinstance(services.guard, DraftEventGuard)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +96,9 @@ class EditorDraft:
             labels={agent["agentId"]: agent["name"] for agent in revision["agents"]},
             reviewed=reviewed if reviewed is not None else ApprovedCapabilities(),
         )
+
+    def changes(self, base: Document, *, actor: str, now: datetime) -> list[Change]:
+        return compare(base | {"conversationSettings": {}}, self.graph, actor=actor, now=now)
 
     def _agent(self, identifier: str) -> Document:
         agents: list[Document] = self.graph["agents"]

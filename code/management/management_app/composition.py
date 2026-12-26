@@ -12,7 +12,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -22,14 +22,23 @@ import reflex as rx
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPublicKey
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from starlette.routing import Mount
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from management_app.adapters.audit_repository import AuditContainer, CosmosAuditRepository
+from management_app.adapters.audit_repository import (
+    AuditContainer,
+    CosmosAuditRepository,
+    DisposableAuditSink,
+    DraftAuditRepository,
+)
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.configuration_repository import (
     ContainerPort,
     CosmosConfigurationRepository,
+    SyntheticBinding,
+    SyntheticPartition,
 )
+from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.mcp import McpTransport
 from management_app.adapters.public_tools import (
     PublicReadTransport,
@@ -43,6 +52,7 @@ from management_app.adapters.test_session_client import TestSessionClient, Workl
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
+from management_app.api.drafts import create_router as draft_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
 from management_app.api.runtime_configuration import create_router as runtime_router
@@ -52,8 +62,9 @@ from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, Registry
-from management_app.reflex_security import ReflexEventGuard
+from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.security import (
+    DraftAccess,
     EntraPolicy,
     IdentityService,
     OidcFlow,
@@ -69,12 +80,111 @@ from management_app.services.bootstrap import bootstrap
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.drafts import DraftService
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
+
+if TYPE_CHECKING:
+    from management_app.services.draft_recovery import (
+        DraftRecovery,
+        RecoveryClock,
+        RecoveryParameters,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SyntheticDrafts:
+    """The disposable host's event guard and its recovery task, built but never started."""
+
+    guard: DraftEventGuard
+    recovery: DraftRecovery
+
+
+DRAFT_NAMESPACE = "/draft/v1"
+
+
+def _claims_draft_namespace(route: object) -> bool:
+    """A route at or beneath the draft namespace, the shared editor route, or a mount covering it.
+
+    Included routers are walked through their flattened routes; an unreadable route fails closed.
+    """
+    contexts = getattr(route, "effective_route_contexts", None)
+    if callable(contexts):
+        low = getattr(route, "effective_low_priority_routes", None)
+        nested = [*contexts(), *(low() if callable(low) else ())]
+        return any(
+            _claims_path(getattr(item, "path", None), isinstance(item.original_route, Mount))
+            if hasattr(item, "original_route")
+            else _claims_draft_namespace(item)
+            for item in nested
+        )
+    return _claims_path(getattr(route, "path", None), isinstance(route, Mount))
+
+
+def _claims_path(path: object, mount: bool) -> bool:
+    if not isinstance(path, str):
+        return True
+    if path in {"/v2/configuration", DRAFT_NAMESPACE} or path.startswith(DRAFT_NAMESPACE + "/"):
+        return True
+    if mount:
+        prefix = path.rstrip("/")
+        return not prefix or DRAFT_NAMESPACE.startswith(prefix + "/")
+    return False
+
+
+def compose_synthetic_drafts(
+    api: FastAPI,
+    access: DraftAccess,
+    repository: DraftRepository,
+    sink: AuditContainer,
+    clock: RecoveryClock,
+    *,
+    parameters: RecoveryParameters | None = None,
+) -> SyntheticDrafts:
+    """Only the owned test fixture supplies a disposable partition, sink and synthetic authority.
+
+    The recovery task takes its environment and tenant from `access`, never from a caller, and
+    is returned unstarted: the fixture that owns the loop starts and stops it.
+    """
+    partition = getattr(getattr(repository, "writer", None), "container", None)
+    binding = partition.binding if isinstance(partition, SyntheticPartition) else None
+    if (
+        not isinstance(repository, DraftRepository)
+        or not isinstance(access, DraftAccess)
+        or not isinstance(partition, SyntheticPartition)
+        # One fixture-owned binding, compared by identity, ties authority, partition and sink
+        # to a single disposable host; a matching `environment_ref` string alone is not enough.
+        or not isinstance(binding, SyntheticBinding)
+        or binding.environment_ref != access.environment_ref
+        or getattr(access.authority, "binding", None) is not binding
+        or not isinstance(sink, DisposableAuditSink)
+        or sink.binding is not binding
+        or not callable(getattr(sink, "create_item", None))
+        or not callable(getattr(sink, "read_item", None))
+        or any(_claims_draft_namespace(route) for route in api.routes)
+    ):
+        raise ValueError("isolated_draft_host_required")
+    # Imported here so that live composition never loads the recovery task.
+    from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
+
+    audit = DraftAuditRepository(
+        container=sink, retention_seconds=repository.audit_seconds, clock=repository.clock
+    )
+    recovery = DraftRecovery(
+        repository=repository,
+        audit=audit,
+        clock=clock,
+        environment_ref=access.environment_ref,
+        tenant_id=access.identity.policy.tenant_id,
+        parameters=RecoveryParameters() if parameters is None else parameters,
+    )
+    api.include_router(draft_router(DraftService(access, repository, audit)))
+    return SyntheticDrafts(DraftEventGuard(access=access), recovery)
 
 
 class ManagementTestRequest(BaseModel):
@@ -502,6 +612,12 @@ async def compose_management(
             editor = EditorServices(
                 api=api, guard=ReflexEventGuard(identity=identity), reviewed=resolved.reviewed
             )
+            if registry.v2:
+                api.state.overview_services = OverviewServices(
+                    guard=editor.guard,
+                    test_role=request.tests.test_role if request.tests is not None else None,
+                    read_active=repository.read_active,
+                )
             if request.tests is not None and signer is not None and startup.test_relay is not None:
                 from management_app.api.test_sessions import create_router as test_router
 

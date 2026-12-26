@@ -49,6 +49,7 @@ addopts = "-ra --strict-markers --disable-socket --allow-hosts=127.0.0.1,::1 --a
 markers = [
   "browser: requires prepared Chromium and local application processes",
   "quick: fast unit and contract tests with no process, browser or build setup",
+  "teardown_pending: the test deliberately leaves an FR-009 receipt pending or undeliverable at draft teardown",
 ]
 
 [tool.mypy]

@@ -20,7 +20,7 @@ from management_app.components.configuration_graph import (
     ConfigurationLeaveGuard,
     Interval,
 )
-from management_app.components.frame import frame, page_content
+from management_app.components.frame import frame, page_content, saved_changes
 from management_app.pages.agents import agent_row
 from management_app.pages.communities import community_connection_row, community_row
 from management_app.pages.relationships import relationship_row
@@ -252,8 +252,8 @@ def settings_panel() -> rx.Component:
     )
 
 
-def publish_actions() -> tuple[rx.Component, rx.Component]:
-    """The buttons that reload the published revision and publish the draft."""
+def publish_actions(*, personal: bool = False) -> tuple[rx.Component, rx.Component]:
+    """The buttons that reload and publish the draft, or save it with personal drafts."""
     return (
         rx.alert_dialog.root(
             rx.alert_dialog.trigger(
@@ -265,8 +265,14 @@ def publish_actions() -> tuple[rx.Component, rx.Component]:
                 )
             ),
             rx.alert_dialog.content(
-                rx.alert_dialog.title("Discard unpublished changes?"),
-                rx.alert_dialog.description("Reload the latest published revision."),
+                rx.alert_dialog.title(
+                    "Discard unsaved edits?" if personal else "Discard unpublished changes?"
+                ),
+                rx.alert_dialog.description(
+                    "Reload your saved draft."
+                    if personal
+                    else "Reload the latest published revision."
+                ),
                 rx.flex(
                     rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
                     rx.alert_dialog.action(rx.button("Reload", on_click=Editor.load)),
@@ -276,7 +282,9 @@ def publish_actions() -> tuple[rx.Component, rx.Component]:
                 ),
             ),
         ),
-        rx.alert_dialog.root(
+        rx.button("Save draft", on_click=Editor.save, disabled=Editor.busy | ~Editor.dirty)
+        if personal
+        else rx.alert_dialog.root(
             rx.alert_dialog.trigger(
                 rx.button(
                     rx.icon("upload", size=16),
@@ -303,13 +311,13 @@ def publish_actions() -> tuple[rx.Component, rx.Component]:
     )
 
 
-def _publish_bar() -> rx.Component:
+def _publish_bar(*, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.flex(
             rx.heading("Community and Agent", size="7"),
             rx.spacer(),
-            *publish_actions(),
+            *publish_actions(personal=personal),
             align="center",
             wrap="wrap",
             gap="14px",
@@ -413,14 +421,16 @@ def add_community_form() -> rx.Component:
     )
 
 
-def community_agent_content() -> rx.Component:
+def community_agent_content(*, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.box(
             rx.el.style(NODE_CSS + OUTLINE_CSS),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
-            Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
-            _publish_bar(),
+            None
+            if personal
+            else Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
+            _publish_bar(personal=personal),
             page_content(
                 loading=cast(rx.Var[bool], Editor.loading),
                 error=rx.cond(Editor.authorized, "", Editor.error),
@@ -429,6 +439,11 @@ def community_agent_content() -> rx.Component:
                     Editor.authorized,
                     rx.vstack(
                         _messages(),
+                        *(
+                            (saved_changes("studio", Editor.busy | Editor.dirty),)
+                            if personal
+                            else ()
+                        ),
                         ConfigurationGraph.create(
                             nodes=Editor.graph_nodes,
                             edges=Editor.graph_edges,

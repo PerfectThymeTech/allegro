@@ -111,6 +111,15 @@ def unique_object(pairs: list[tuple[str, Any]]) -> Document:
     return document
 
 
+def publication_condition(request: Request) -> str:
+    values = request.headers.getlist("if-match")
+    if not values:
+        raise HTTPException(428, "precondition_required")
+    if len(values) != 1 or not ETAG.fullmatch(values[0]):
+        raise HTTPException(422, "invalid_configuration_condition")
+    return values[0]
+
+
 async def read_graph(request: Request) -> Document:
     body = bytearray()
     async for chunk in request.stream():
@@ -229,11 +238,7 @@ def create_router(
                 actor = await identity.require_manager(request)
                 if request.query_params:
                     raise HTTPException(422, "unsupported_configuration_parameters")
-                values = request.headers.getlist("if-match")
-                if not values:
-                    raise HTTPException(428, "precondition_required")
-                if len(values) != 1 or not ETAG.fullmatch(values[0]):
-                    raise HTTPException(422, "invalid_configuration_condition")
+                if_match = publication_condition(request)
                 payload = await read_graph(request)
                 issues = validator.validate(payload, publishing=True)
                 if issues:
@@ -249,7 +254,7 @@ def create_router(
                         raise ConfigurationRejected(unconfirmed)
                 published = await repository.publish(
                     payload,
-                    if_match=values[0],
+                    if_match=if_match,
                     actor_id=actor,
                     actor_name=getattr(identity, "display_name", lambda _request: "")(request),
                 )

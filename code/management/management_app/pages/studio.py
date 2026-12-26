@@ -11,7 +11,7 @@ from typing import Any, cast
 import reflex as rx
 
 from management_app.components.configuration_graph import ConfigurationLeaveGuard, Interval
-from management_app.components.frame import page_content
+from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
 from management_app.pages.community_agent import (
     NOTICE_SECONDS,
@@ -39,7 +39,7 @@ PAGE_CSS = f"""
 .studio-bar > [role="status"] {{ flex: 1; min-width: 0; }}
 .studio-messages {{ display: grid; gap: 6px; padding: 8px 16px; max-height: 30%; overflow: auto;
   border-bottom: 1px solid {var("line")}; }}
-.studio-messages:empty {{ display: none; }}
+.studio-messages:not(:has(> :not(:empty))) {{ display: none; }}
 .studio-body {{ position: relative; flex: 1; min-height: 0; display: flex; }}
 .studio-background {{ flex: 1; min-width: 0; display: flex; }}
 .studio-background > .studio-canvas {{ flex: 1; }}
@@ -124,7 +124,7 @@ class StudioState(Editor):
 CLOSE_INSPECTOR = [StudioState.close_drawer, Editor.close_community]
 
 
-def _bar() -> rx.Component:
+def _bar(*, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
@@ -144,7 +144,7 @@ def _bar() -> rx.Component:
                 class_name="studio-narrow",
                 on_click=StudioState.open_drawer,
             ),
-            *publish_actions(),
+            *publish_actions(personal=personal),
             class_name="studio-bar",
         ),
     )
@@ -179,14 +179,16 @@ def _inspector() -> rx.Component:
     )
 
 
-def studio_content() -> rx.Component:
+def studio_content(*, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
             rx.el.style(CANVAS_CSS + PAGE_CSS + OUTLINE_CSS),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
-            Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
-            _bar(),
+            None
+            if personal
+            else Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
+            _bar(personal=personal),
             page_content(
                 loading=cast(rx.Var[bool], Editor.loading),
                 error=rx.cond(Editor.authorized, "", Editor.error),
@@ -194,7 +196,15 @@ def studio_content() -> rx.Component:
                 content=rx.cond(
                     Editor.authorized,
                     rx.fragment(
-                        rx.el.div(*message_lines(), class_name="studio-messages"),
+                        rx.el.div(
+                            *message_lines(),
+                            *(
+                                (saved_changes("studio", Editor.busy | Editor.dirty),)
+                                if personal
+                                else ()
+                            ),
+                            class_name="studio-messages",
+                        ),
                         rx.el.div(
                             rx.el.div(
                                 rx.cond(

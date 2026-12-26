@@ -18,6 +18,35 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from management_app.health import lifecycle
 
 
+def test_synthetic_draft_environments_isolate_storage_authority_and_time(
+    draft_environments, validator, configuration_graph
+):
+    from management_app.adapters.configuration_repository import CosmosConfigurationRepository
+
+    first, second = draft_environments
+    owner, peer = first.owners
+    assert first.environment_ref != second.environment_ref
+    assert owner.actor_id != peer.actor_id
+    assert first.authorized(owner) and second.authorized(owner)
+    assert not first.authorized(replace(owner, tenant_id=str(uuid4())))
+    first.revoke(owner)
+    assert not first.authorized(owner) and first.authorized(peer) and second.authorized(owner)
+    first.advance(timedelta(minutes=5))
+    assert first.clock() == second.clock() + 300
+
+    async def scenario():
+        def repository(environment):
+            return CosmosConfigurationRepository(
+                container=environment.container, validator=validator
+            )
+
+        saved = await repository(first).initialize(configuration_graph, actor_id=peer.actor_id)
+        assert await repository(first).read_active() == saved
+        assert await repository(second).read_active() is None
+
+    asyncio.run(scenario())
+
+
 def test_owned_editor_fixture_requires_normal_manager_cookie(editor_test_app):
     async def scenario():
         async with (
@@ -466,8 +495,10 @@ def business_graph(current, template):
 
 
 def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_runtime_contract(
-    composition_case, composition_key, capability_graph
+    composition_case, composition_key, capability_graph, monkeypatch
 ):
+    from azure.cosmos.aio import CosmosClient
+
     from management_app.health import lifecycle
     from management_app.management_app import create_managed_app
     from tests.unit.test_security import RUNTIME_AUDIENCE, RUNTIME_CLIENT, signed
@@ -476,20 +507,43 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
         composition_case
     )
 
+    def reject_client(*args, **kwargs):
+        pytest.fail("ordinary_composition_must_use_only_injected_storage")
+
+    monkeypatch.setattr(CosmosClient, "__init__", reject_client)
+
     async def exercise():
         application = await create_managed_app(
             settings, request=request, resources=resources, authority=authority
         )
         api = application.api
         assert effects.index("authorize") < effects.index("resources")
-        paths = set(api.openapi()["paths"])
-        assert {
+        # Reflex may add its fallback page during compilation.
+        assert set(application.reflex_app._unevaluated_pages) - {"404"} == {
+            "index",
+            "login",
+            "communities",
+            "test",
+            "status",
+            "settings",
+            "configuration",
+            "configuration/communities/[community_id]",
+            "configuration/test",
+        }
+        assert set(api.openapi()["paths"]) == {
+            "/healthz",
+            "/readyz",
+            "/auth/login",
+            "/auth/callback",
+            "/auth/session",
+            "/auth/session/extend",
+            "/auth/logout",
+            "/v1/status",
             "/v2/configuration",
             "/v2/runtime/configuration",
             "/v1/runtime/capabilities/execute",
-            "/auth/login",
-        } <= paths
-        assert not any(path.startswith("/_test") for path in paths)
+            "/v1/security/revocations",
+        }
         assert api.state.editor_services.guard.identity is api.state.management_identity
         async with lifecycle(api, settings):
             async with httpx.AsyncClient(
@@ -497,6 +551,8 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
             ) as client:
                 assert (await client.get("/v2/configuration")).status_code == 401
                 manager = {"Authorization": "Bearer " + signed(composition_key)}
+                for path in ("/draft/v1", "/draft/v1/review"):
+                    assert (await client.get(path, headers=manager)).status_code == 404
                 current = await client.get("/v2/configuration", headers=manager)
                 assert current.status_code == 200
                 graph = business_graph(current.json(), capability_graph)
@@ -516,6 +572,16 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
                 assert (
                     await client.get("/v2/configuration", headers=manager)
                 ).json() == saved.json()
+                assert set(container.items) == {
+                    current.json()["id"],
+                    saved.json()["id"],
+                    "active",
+                    "security-authority",
+                }
+                assert [[op[0] for op in batch] for batch in container.batches] == [
+                    ["create", "create", "create"],
+                    ["create", "replace", "replace"],
+                ]
                 assert (
                     await client.get("/v2/runtime/configuration", headers=manager)
                 ).status_code == 401

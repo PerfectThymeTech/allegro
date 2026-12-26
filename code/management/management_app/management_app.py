@@ -43,6 +43,7 @@ def create_app(
 ) -> rx.App:
     from management_app.components.frame import frame, redirect_page
     from management_app.pages.login import login_page
+    from management_app.state.editor_draft import personal_drafts
 
     configuration = settings or Settings()
     api = editor.api if editor is not None else create_health_api(configuration, dependencies)
@@ -52,6 +53,9 @@ def create_app(
     pages = selected.pages if editor is not None else selected.pages[:1]
     # State imports must register in the base context before the fork.
     bindings = [(page, page.bind(selected)) for page in pages]
+    personal = personal_drafts(editor)
+    if personal:
+        from management_app.state.drafts import draft_page
 
     registration = RegistrationContext.ensure_context()
     context: AbstractContextManager[object]
@@ -70,14 +74,27 @@ def create_app(
         application.app_wraps[(5, "Overlay")] = _signed_in_overlay
         application.register_lifespan_task(lifecycle, api=api, settings=configuration)
         for page, (content, on_load) in bindings:
+            if personal:
+                content = draft_page(content)
             application.add_page(
-                partial(frame, page.id, content, registry=selected, flush=page.flush),
+                partial(
+                    frame,
+                    page.id,
+                    content,
+                    registry=selected,
+                    flush=page.flush,
+                    personal=personal,
+                ),
                 route=page.route,
                 title="Allegro Console" if selected.v2 else f"{page.title} | Allegro",
                 on_load=on_load,
             )
             if page.route == "/":
-                application.add_page(login_page, route="/login", title="Sign in | Allegro")
+                application.add_page(
+                    partial(login_page, personal=True) if personal else login_page,
+                    route="/login",
+                    title="Sign in | Allegro",
+                )
         if editor is not None:
             for old, new in selected.redirects.items():
                 application.add_page(redirect_page(new), route=old, title="Allegro")

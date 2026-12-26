@@ -18,6 +18,7 @@ Binding = tuple[Callable[[], "rx.Component"], Any]
 BadgeVariant = Literal["default", "live", "warn", "ok", "draft"]
 
 COMMUNITY_BOOKMARK = "/configuration/communities/[community_id]"
+DRAFT_BADGE_PAGE = "releases"
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,11 @@ class Registry:
 
 
 def _overview(registry: Registry) -> Binding:
+    if registry.v2:
+        from management_app.pages.overview import overview_content
+
+        return overview_content, None
+
     from management_app.pages.dashboard import dashboard_content
 
     return lambda: dashboard_content(registry), None

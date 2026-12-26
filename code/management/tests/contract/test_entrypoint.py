@@ -1,7 +1,10 @@
 """The management entrypoint: local mode unchanged, live mode composes at lifespan startup."""
 
 import asyncio
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, Mock
@@ -17,7 +20,8 @@ from management_app.live import (
     reviewed_fingerprint,
 )
 from management_app.management_app import create_app_from_environment, export_app
-from management_app.page_registry import LEGACY, V2
+from management_app.page_registry import LEGACY, RELEASE, V2
+from management_app.reflex_security import ReflexEventGuard
 from management_app.settings import Settings, StartupError
 from tests.unit.test_live_settings import DISPLAY, INT_SHELL, complete, load
 
@@ -25,6 +29,71 @@ from tests.unit.test_live_settings import DISPLAY, INT_SHELL, complete, load
 UNBOUND_FINGERPRINT = (
     "93cc5fbeb3642c585463dcb8634d6c944832c9ec28ba5b7ada230f2cb9d24177"  # pragma: allowlist secret
 )
+
+# Non-secret management inputs from int.tfvars.json. Keep endpoints and identities synthetic.
+PROFILES = [
+    pytest.param({}, id="default"),
+    pytest.param(
+        {
+            "CALLER_MANAGER_ROLE": "Configuration.Manager",
+            "CALLER_TEST_ROLE": "Configuration.Tester",
+            "CALLER_RUNTIME_ROLE": "Runtime.Caller",
+            "CALLER_AUDIT_RETENTION_SECONDS": "86400",
+            "CALLER_ENVIRONMENT_CODE": "INT",
+        },
+        id="int",
+    ),
+]
+
+
+@pytest.mark.parametrize("profile", PROFILES)
+@pytest.mark.parametrize("registry", [RELEASE, V2], ids=["release", "v2"])
+@pytest.mark.parametrize("flag", [None, "malformed", "true"])
+def test_no_environment_switch_for_personal_drafts(monkeypatch, profile, registry, flag):
+    values = complete() | (DISPLAY if registry.v2 else {}) | profile
+    expected = fingerprint_of(values, registry=registry)
+    if flag is not None:
+        values.update(CALLER_PERSONAL_DRAFTS=flag, CALLER_DRAFTS_ENABLED=flag)
+    settings = load(monkeypatch, values | {"CALLER_REVIEWED_FINGERPRINT": expected})
+    settings.require_fingerprint(reviewed_fingerprint(settings.live(registry=registry)))
+    assert fingerprint_of(values, registry=registry) == expected
+    exported = export_app(registry=registry)
+    assert type(exported.api_transformer.state.editor_services.guard) is ReflexEventGuard
+    editors = {"studio", "channels"} if registry.v2 else {"communities", "settings"}
+    assert editors <= exported._unevaluated_pages.keys()
+    assert not any("draft" in path for path in exported._unevaluated_pages)
+
+    for invalid, reason in [("", "settings_missing"), ("bad", "settings_invalid")]:
+        broken = load(monkeypatch, values | {"CALLER_AUDIT_RETENTION_SECONDS": invalid})
+        with pytest.raises(StartupError, match=reason):
+            broken.live(registry=registry)
+
+
+def test_shipped_entry_points_never_load_personal_drafts() -> None:
+    """Regression 12: shipped builds never load draft state or FR-009 recovery.
+
+    A fresh process, because other tests in this one load both modules.
+    """
+    script = (
+        "import sys\n"
+        "import management_app.live, management_app.start\n"
+        "from management_app.management_app import export_app\n"
+        "from management_app.page_registry import RELEASE, V2\n"
+        "for registry in (RELEASE, V2):\n"
+        "    export_app(registry=registry)\n"
+        "assert 'management_app.services.draft_recovery' not in sys.modules\n"
+        "assert 'management_app.state.drafts' not in sys.modules\n"
+        "print('ok')\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=Path(__file__).parents[2],
+        env=os.environ | {"CALLER_PERSONAL_DRAFTS": "true", "CALLER_DRAFTS_ENABLED": "true"},
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0 and result.stdout.strip().endswith("ok"), result.stderr[-2000:]
 
 
 class Managed:

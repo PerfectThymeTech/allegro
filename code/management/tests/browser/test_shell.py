@@ -1,7 +1,12 @@
 """The exported frontend without a session: the login page at every width, nothing else."""
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Browser, Page, expect
+
+from tests.browser.test_configuration_editor import publish
+from tests.browser.test_frame import DISPLAY, draft_outline
+from tests.browser.test_settings_page import client
+from tests.conftest import configuration_graph_document
 
 pytestmark = pytest.mark.browser
 
@@ -10,6 +15,53 @@ def test_candidate_host_never_accepts_live_mode(editor_host_factory):
     with pytest.raises(ValueError, match="test_identity_live_mode_prohibited"):
         with editor_host_factory(graph={}, identities=(), mode="live", shell_v2={}):
             pytest.fail("live fixture started")
+
+
+@pytest.mark.parametrize("display", [None, DISPLAY], ids=["release", "v2"])
+def test_editors_still_publish_separately(browser: Browser, editor_host_factory, display):
+    user = "shell-editor"
+    with (
+        editor_host_factory(
+            graph=configuration_graph_document(), identities=(user,), mode="local", shell_v2=display
+        ) as host,
+        client(host, user) as api,
+    ):
+        api.get("/_test/status/up").raise_for_status()
+        before = api.get("/v2/configuration").json()["revisionNumber"]
+        with browser.new_context(ignore_https_errors=True) as context:
+            context.add_cookies(host["sessions"][user])
+            page = context.new_page()
+            requests = []
+            page.on(
+                "request",
+                lambda request: requests.append(request.url) if "/draft/" in request.url else None,
+            )
+            page.goto(host["ui"] + ("/studio" if display else "/communities"))
+            personal = page.locator("#draft-pill, #draft-action, #draft-result")
+            if display:
+                page.get_by_role("button", name="Outline", exact=True).click()
+            draft_outline(page, "alpha").click()
+            page.get_by_role("group", name="Community alpha", exact=True).get_by_label(
+                "Name", exact=True
+            ).fill("Edited alpha")
+            expect(page.get_by_test_id("editor-status")).to_have_text("Unsaved")
+            expect(personal).to_have_count(0)
+            publish(page)
+            page.goto(host["ui"] + ("/channels" if display else "/settings"))
+            page.get_by_label("Idle timeout (seconds)", exact=True).fill("60")
+            expect(personal).to_have_count(0)
+            page.get_by_role("button", name="Publish settings", exact=True).click()
+            expect(page.get_by_test_id("settings-status")).to_contain_text("Published revision")
+            active = api.get("/v2/configuration").json()
+            assert active["revisionNumber"] == before + 2
+            assert active["communities"][0]["name"] == "Edited alpha"
+            assert active["conversationSettings"]["idleTimeoutSeconds"] == 60
+            context.clear_cookies()
+            page.goto(host["ui"] + "/login?expired=1")
+            expect(page.get_by_role("alert")).to_have_text(
+                "Your session ended. Unpublished changes were discarded."
+            )
+            assert requests == []
 
 
 @pytest.mark.parametrize("width", [360, 768, 1440])

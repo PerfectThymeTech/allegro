@@ -58,6 +58,7 @@ from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
+from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from tests.conftest import capability_graph_document
 from tests.gallery import gallery
@@ -87,6 +88,16 @@ if fixture.get("shell_v2") is not None:
     registry = replace(
         V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
     )
+    if fixture.get("synthetic_drafts") is True:
+        releases = replace(
+            V2.pages[0],
+            id="releases",
+            route="/releases",
+            label="Releases",
+            access="editor",
+            legacy=None,
+        )
+        registry = replace(registry, pages=(*registry.pages, releases))
 
 test_lab = fixture.get("test_lab", False)
 if not isinstance(test_lab, bool):
@@ -188,17 +199,67 @@ validator = ConfigurationValidator(
     approved_destination_refs=frozenset({"fixture-public-endpoint"}),
     reviewed=reviewed,
 )
-repository = LocalConfigurationRepository(validator=validator)
-guard = ReflexEventGuard(identity=identity)
 api = create_health_api(settings)
-api.include_router(
-    create_router(
-        repository=repository,
-        identity=identity,
-        validator=validator,
-        audit=AuditService(repository=LocalAuditRepository()),
+if fixture.get("synthetic_drafts") is True:
+    from management_app.adapters.audit_repository import DisposableAuditSink
+    from management_app.adapters.configuration_repository import (
+        GuardedConfigurationRepository,
+        SyntheticBinding,
+        SyntheticPartition,
     )
-)
+    from management_app.adapters.draft_repository import DraftRepository
+    from management_app.composition import compose_synthetic_drafts
+    from management_app.security import DraftAccess
+    from management_app.services.draft_recovery import SystemClock
+    from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
+
+    binding = SyntheticBinding(fixture_namespace.hex)
+
+    class FixtureAuthority:
+        environment_ref = binding.environment_ref
+        editors = {
+            str(uuid5(fixture_namespace, "manager/" + name)) for name in fixture["identities"]
+        }
+
+        def __init__(self):
+            self.binding = binding
+
+        def authorized(self, principal):
+            return principal.actor_id in self.editors
+
+        def bind_revocation(self, listener):
+            # The browser fixture never revokes; revocation proof stays in-process.
+            pass
+
+    class FixtureAudit(AuditContainerDouble, DisposableAuditSink):
+        async def create_item(self, *, body, retry_write):
+            result = await super().create_item(body=body, retry_write=retry_write)
+            self.documents[body["id"]]["_ts"] = int(time.time())
+            return result
+
+    partition = SyntheticPartition(binding=binding)
+    sink = FixtureAudit()
+    sink.binding = binding
+    repository = GuardedConfigurationRepository(partition, validator)
+    # The browser host never starts recovery; the system clock only satisfies the builder.
+    guard = compose_synthetic_drafts(
+        api,
+        DraftAccess(identity, FixtureAuthority()),
+        DraftRepository(repository, time.time, 3600, 86400),
+        sink,
+        SystemClock(),
+    ).guard
+else:
+    repository = LocalConfigurationRepository(validator=validator)
+    guard = ReflexEventGuard(identity=identity)
+    api.include_router(
+        create_router(
+            repository=repository,
+            identity=identity,
+            validator=validator,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
 test_telemetry = Telemetry("management", "local", registry=registry)
 api.include_router(
     create_auth_router(
@@ -211,11 +272,14 @@ api.include_router(
     )
 )
 faults: dict[str, dict[str, float]] = {}
+overview_reads: list[str] = []
 
 
 @api.middleware("http")
 async def fixture_faults(request, call_next):
     # Delayed or failing responses for the page loading and error states.
+    if request.url.path == "/v1/status":
+        overview_reads.append(request.url.path)
     fault = faults.get(request.url.path)
     if fault and request.method == "GET":
         await asyncio.sleep(fault.get("delay", 0))
@@ -247,14 +311,21 @@ if test_lab:
 
 
 @api.get("/_test/fault")
-async def fixture_fault(path: str, delay: float = 0, fail: bool = False):
-    if path not in {"/v2/configuration", "/v1/status"} or not 0 <= delay <= 10:
+async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
+    known = {"/v2/configuration", "/v1/status", "live-revision"}
+    # Past the ten seconds after which the pages give up.
+    if path not in known or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not fail:
+    if delay == 0 and not fail and not nothing:
         faults.pop(path, None)
     else:
-        faults[path] = {"delay": delay, "fail": float(fail)}
+        faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
     return {"faults": faults}
+
+
+@api.get("/_test/overview-reads")
+async def fixture_overview_reads():
+    return {"count": len(overview_reads)}
 
 
 @api.get("/_test/tester-only/{enabled}")
@@ -288,6 +359,26 @@ async def active_settings():
 api.state.test_console_services = ConsoleServices(
     guard=guard, test_role=test_role, active_settings=active_settings
 )
+
+
+async def overview_revision():
+    # The Overview reads in process, so the HTTP faults above cannot reach it.
+    overview_reads.append("live-revision")
+    fault = faults.get("live-revision", {})
+    await asyncio.sleep(fault.get("delay", 0))
+    if fault.get("fail"):
+        raise RuntimeError("fixture_failure")
+    publication = await repository.read_active()
+    if publication is None or not fault.get("nothing"):
+        return publication
+    disabled = [item | {"enabled": False} for item in publication[0]["communities"]]
+    return publication[0] | {"communities": disabled}, publication[1]
+
+
+if registry.v2:
+    api.state.overview_services = OverviewServices(
+        guard=guard, test_role=test_role, read_active=overview_revision
+    )
 
 
 class FixtureWorkload:
@@ -565,6 +656,9 @@ async def seed_editor():
                 runtime_process.kill()
                 await runtime_process.wait()
         test_telemetry.close()
+        if fixture.get("synthetic_drafts") is True:
+            partition.items.clear()
+            sink.documents.clear()
 
 
 app.register_lifespan_task(seed_editor)
