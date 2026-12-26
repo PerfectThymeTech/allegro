@@ -82,7 +82,7 @@ SCHEMAS = {
             "converge": {"pending", "in-progress", "converged"},
         },
         "ints": {"clarify_rounds", "analyze_passes", "accepted_risks", "converge_passes",
-                 "converge_gap_passes", "review_rounds"},
+                 "converge_gap_passes"},
         "defaults": {
             "feature": "",
             "issue": "none",
@@ -100,7 +100,6 @@ SCHEMAS = {
             "converge": "pending",
             "converge_passes": "0",
             "converge_gap_passes": "0",
-            "review_rounds": "0",
             "updated": "",
         },
         "labels": {
@@ -126,7 +125,7 @@ SCHEMAS = {
             "verdict": {"pending", "go", "needs-clarification", "kill"},
             "approval": {"pending", "approved"},
         },
-        "ints": {"clarify_rounds", "review_rounds"},
+        "ints": {"clarify_rounds"},
         "defaults": {
             "kind": "assess",
             "assessment": "",
@@ -141,7 +140,6 @@ SCHEMAS = {
             "clarify_rounds": "0",
             "approval": "pending",
             "approved_by": "",
-            "review_rounds": "0",
             "updated": "",
         },
         "labels": {
@@ -1510,8 +1508,6 @@ def render_status(feature_dir: Path, data: dict[str, str], body: str = "") -> st
             ("Implement", data.get("implement"), _progress_note(feature_dir)),
             ("Converge loop", data.get("converge"), f"{data.get('converge_passes')} pass(es)"),
         ]
-    if data.get("review_rounds", "0") not in ("", "0"):
-        rows.append(("Review triage", "", f"{data.get('review_rounds')} round(s); see the PR summary comments"))
     issue = data.get("issue", "none")
     name = data.get(SCHEMAS[kind]["name_key"]) or feature_dir.name
     out = [

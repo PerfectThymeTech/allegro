@@ -25,7 +25,7 @@ picture, open the [overview](diagrams/overview.md),
 | [8. Review](#8-review-by-separate-agents-then-automated-triage) | Mark ready, **decide escalations** | Review, fix or reject findings |
 | [9. Merge](#9-merge) | **Merge when ready** | Test again in the merge queue |
 
-Whenever something waits on you, a 🔔 comment mentions you
+Whenever something waits on you, the pull request's 🔔 comment mentions you
 ([notifications](setup.md#notifications)) and the issue and pull request get
 the label `sdd:needs-input`.
 
@@ -97,6 +97,10 @@ list changed in the meantime, the agent asks again instead of guessing.
 | `Q3: 15 minutes` | Your own short answer |
 | `defer Q4: <reason>` | Decide later. Not possible for scope, security, data, acceptance, and visual structure |
 | `accept Q5: <reason>` | Accept a LOW or MEDIUM analyze finding as a known risk |
+
+An agent can post your answers, approvals and `triage:` decisions from your
+account if the comment says that you decided or gave a standing instruction.
+[Who decided](../REVIEW.md#who-decided) says what counts.
 
 You can answer some questions now and the rest later. **Blocked** questions
 wait for another answer first, and **Settled** ones need no reply.
@@ -192,16 +196,20 @@ and decides, following its [rubric](../.github/agents/review-triager.agent.md):
 | Decision | When | Result |
 | --- | --- | --- |
 | ✅ **Apply** | A real defect whose fix stays inside the approved design | Triage pushes the fix and resolves the thread |
+| ✅ **Already fixed** | The fix is on the branch, and a check of the pull request passed | Triage cites both and resolves the thread |
 | ❎ **Reject** | An agent's comment is wrong, outdated, or only about style | Triage replies with evidence and resolves the thread |
-| 📌 **Follow up** | An agent's finding is minor, and triage already pushed two batches of fixes | Triage lists it in the round summary and resolves the thread |
+| 📌 **Follow up** | An agent's finding is minor, and triage already pushed two rounds of fixes in a row | Triage lists it in the round summary and resolves the thread |
 | 🙋 **Escalate** | The fix would change the design, the scope, or security; the comment is unclear; or triage disagrees with a person | The thread stays open for you, with options and a recommendation |
 
-After two rounds, triage makes no more fixes on its own; it still carries out
-your decisions. It never submits reviews and never rejects a person's comment
-by itself.
+After two rounds of fixes in a row, triage makes no more on its own until you
+decide a finding or someone else pushes. It still carries out your decisions.
+It never submits reviews and never rejects a person's comment by itself. A
+round answers at most 30 threads. If more are left, the next one starts by
+itself.
 
 **Answer an escalation** in its own thread. A comment on the pull request
-decides nothing, and neither does resolving the thread.
+decides nothing. If nothing is left to do, for example because the finding is
+fixed, resolve the thread instead and rerun `SDD gates`.
 
 | Reply | Meaning |
 | --- | --- |
@@ -210,18 +218,13 @@ decides nothing, and neither does resolving the thread.
 | `triage: <instructions>` | Do this instead |
 | `triage: explain <question>` | Not a decision: triage answers in the thread, and it stays open |
 
-Only people with write access can decide: the account that posts the reply
-counts. When an agent posts your decision for you, the reply must say so, for
-example "Decided by @octocat" or "under @octocat's standing instruction".
-Triage can't verify that person. An agent's own recommendation doesn't count.
+[Who decided](../REVIEW.md#who-decided) says whose replies count, also when an
+agent posts your decision for you.
 
 If triage can't push a fix, for example in `.github/workflows/`, it says what
-to change. Push the change to the same branch. Triage closes the thread only
-if the newest CI run passed on exactly that commit, and the checks on a pull
-request test a merge commit instead. So wait until those have finished, start
-CI on the branch (`gh workflow run ci.yml --ref <branch>`), and when it passes,
-reply `triage: apply` with the job link in the thread. To start another round
-yourself, add `sdd:re-triage`.
+to change. Push the change to the same branch and wait until the pull request's
+checks have passed. Then reply `triage: apply` in the thread, and triage
+closes it. To start another round yourself, add `sdd:re-triage`.
 
 You can also fix findings yourself, or ask with `@copilot`.
 
@@ -321,7 +324,13 @@ smaller. Fixes from review don't undo convergence.
 | --- | --- | --- |
 | **Needs a human** | Escalated without a decision, or the reply that answered it is unclear, edited, or lacks evidence | You, in the thread |
 | **Needs follow-through** | You decided, and triage hasn't reported the result yet | Triage |
-| **Handled** | A later triage reply links your decision and shows the result | Nobody |
+| **Handled** | A later triage reply links your decision and shows the result, or the thread was resolved (see below) | Nobody |
+
+A thread also counts as handled when its own reviewer or a person with write
+access resolved it, with one exception: a `triage: apply` or
+`triage: <instructions>` in it still blocks until triage has carried it out.
+Copilot closing its own valid finding as "won't fix" doesn't count, because
+accepting a risk is a person's decision.
 
 The newest `triage:` reply counts. Triage's answer links the decision that it
 carried out, for example:
@@ -360,8 +369,8 @@ about.
 When two pull requests change the same code, merge one first. The other then
 conflicts, and GitHub runs no checks on it until that's resolved. A 🔔 tells
 you what to do: comment
-`@copilot merge main into this branch and resolve the conflicts` on Copilot's
-pull request, or resolve them yourself on your own. If no 🔔 comes,
+`@copilot merge main into this branch and resolve the conflicts`, or resolve
+them yourself. If no 🔔 comes,
 [run the scan by hand](setup.md#conflict-scans-and-recovery).
 
 After the review automation itself changes on `main`, a 🔔 asks you to select
@@ -388,7 +397,7 @@ the pull request's own copy. `SDD gates` always uses the scripts on `main`.
 
 `specs/<feature>/gates.md` is the single source of truth for a feature's
 progress, with a dated history of decisions. Agents update it with `gates.py`
-and never approve for a person. Idea assessments have
+and never approve on their own. Idea assessments have
 [their own](assessment.md#the-assessment-ledger).
 
 | Key | Values |
@@ -399,7 +408,7 @@ and never approve for a person. Idea assessments have
 | `approval`, `approved_by` | `pending` or `approved`, and the approver's login |
 | `implement` | `pending`, `in-progress`, `done` |
 | `converge` | `pending`, `in-progress`, `converged` |
-| `clarify_rounds`, `analyze_passes`, `converge_passes`, `review_rounds`, `accepted_risks` | Counts |
+| `clarify_rounds`, `analyze_passes`, `converge_passes`, `accepted_risks` | Counts |
 | `converge_gap_passes` | Passes that found gaps since your last decision about them |
 
 ### Commands
@@ -446,7 +455,6 @@ The first two run the individual stages (`/speckit-specify`,
 | Triage didn't start, or a `triage:` reply got no answer | Add `sdd:re-triage`. If the branch is behind `main`, update it first |
 | Triage escalates fixes that it couldn't verify, or was denied a command | [Allow your project's commands](setup.md#let-review-triage-run-your-checks-and-read-sources), then answer the threads |
 | Triage couldn't finish a round, or a rerun says that it found an earlier attempt's snapshot | Read the reason in triage's comment, or open the failed step. Fix what it names, then add `sdd:re-triage` instead of rerunning failed jobs |
-| Triage answered only some of the threads | One round posts at most 30 replies. Add `sdd:re-triage` for the rest |
 | `sdd:review-triage` stays on the pull request, but no triage runs | Remove the label and add `sdd:re-triage` |
 | Triage opened a `[review]` pull request into your branch | Its safety check stopped the push. Merge that pull request if the changes are right. Otherwise close it and answer the threads again |
 | Triage says *automatic push unavailable* on a test pull request | Name test branches and titles like real work. The push tool refuses those that look like experiments |
@@ -455,7 +463,7 @@ The first two run the individual stages (`/speckit-specify`,
 
 | Symptom | Fix |
 | --- | --- |
-| `SDD gates` counts a thread that is already resolved | Resolving doesn't decide an escalation. Expand the thread and reply with `triage: ...` |
+| `SDD gates` counts a thread that is already resolved | Rerun the check first, because resolving a thread doesn't start it. If it still counts the thread, [a change is open there](#how-a-decision-reaches-its-finding): expand the thread and answer it |
 | *Copilot code review required* | Select 🔄 next to Copilot under **Reviewers**. If the review took longer than 10 minutes, or you dismissed one, rerun `SDD gates` afterwards |
 | An old failed or cancelled `SDD gates` run blocks the merge box | Open that run from the merge box and rerun it, one at a time |
 | *Changes requested* stays although every finding is resolved | Wait for the reviewer's approval, or dismiss the review as a maintainer |
