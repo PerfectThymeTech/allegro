@@ -1,8 +1,8 @@
 ---
 feature: 130-datasets-page
 issue: 130
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -44,3 +44,4 @@ on the human's behalf.
 ## History
 
 - 2026-12-26 — specified from issue #130; no earlier feature directory or approved design
+- 2026-12-26 — clarify round 1: 4 question(s) posted (P130-C1)
