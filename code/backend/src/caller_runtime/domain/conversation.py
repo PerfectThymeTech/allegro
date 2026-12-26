@@ -101,6 +101,10 @@ class StartPermit(Metadata):
     nonce: Digest
     auth_expires_at: AwareTime = Field(alias="authExpiresAt")
     recording: RecordingRequest | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Only text conversations of an evaluation run carry it; without it: `console_test`.
+    origin: Literal["quality_run"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @property
     def recording_requested(self) -> bool:
@@ -120,6 +124,8 @@ class StartPermit(Metadata):
     def original_startup_budget(self) -> Self:
         if self.recording_requested and (self.mode != "speech" or self.recording is None):
             raise ValueError("invalid_recording_request")
+        if "origin" in self.model_fields_set and (self.mode != "text" or self.origin is None):
+            raise ValueError("invalid_permit_origin")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())
             or not 0 < self.expires_epoch - self.issued_epoch <= 30

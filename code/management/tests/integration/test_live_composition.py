@@ -149,13 +149,16 @@ def runtime_token(**changes: Any) -> str:
     return jwt.encode(claims, IDENTITY_KEY, algorithm="RS256", headers={"kid": "identity-key"})
 
 
-def compose(settings: Settings, credential: type = Credential, *, registry=RELEASE) -> Any:
+def compose(
+    settings: Settings, credential: type = Credential, *, registry=RELEASE, runtime=None
+) -> Any:
     return build_live_management(
         settings,
         registry=registry,
         credential_factory=credential,
         cosmos_factory=Cosmos,
         http=identity_client(),
+        test_transport=runtime,
     )
 
 
@@ -424,19 +427,24 @@ def test_reviewed_shell_profiles_are_isolated(monkeypatch):
     asyncio.run(scenario())
 
 
+def evaluation_tasks() -> list[asyncio.Task[Any]]:
+    return [task for task in asyncio.all_tasks() if task.get_name() == "evaluation-runs"]
+
+
 def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switched_off(
     monkeypatch,
 ):
     from management_app.metrics import ManagementMetrics
     from management_app.models.evaluation import EvaluationRefused
     from management_app.services.evaluation import Actor
-    from tests.evaluation_double import JUDGE, JUDGE_ID, AuditDouble, ControlDouble
+    from tests.evaluation_double import JUDGE, JUDGE_ID, AuditDouble, ControlDouble, RecordsDouble
 
-    control, audit = ControlDouble(), AuditDouble()
+    control, records, audit = ControlDouble(), RecordsDouble(), AuditDouble()
     Cosmos.shared = {
         "configuration": ContainerDouble(),
         "configuration-audit": Audit(),
         "evaluation-control": control,
+        "evaluation-records": records,
         "evaluation-audit": audit,
     }
     opened = []
@@ -460,7 +468,7 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
             return await use(getattr(managed.api.state, "evaluation", None))
 
     async def save(service):
-        assert {"evaluation-control", "evaluation-audit"} <= set(opened)
+        assert {"evaluation-control", "evaluation-records", "evaluation-audit"} <= set(opened)
         assert not (await service.save(editor, "judge", JUDGE_ID, JUDGE, 0)).audit_pending
         control.failing = True
         with pytest.raises(EvaluationRefused, match="^unavailable$"):
@@ -470,7 +478,7 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
         return await read(service)
 
     async def absent(service):
-        assert service is None
+        assert service is None and evaluation_tasks() == []
         assert not [name for name in opened if name.startswith("evaluation")]
 
     async def read(service):
@@ -480,12 +488,68 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
         await run({}, absent)
         saved = await run(EVALUATION, save)
         stored = copy.deepcopy((control.documents, audit.documents))
-        control.calls.clear()
-        audit.calls.clear()
+        for container in (control, records, audit):
+            container.calls.clear()
         await run({}, absent)
         assert (control.documents, audit.documents) == stored
-        assert not control.calls and not audit.calls
+        assert not control.calls and not records.calls and not audit.calls
         assert await run(EVALUATION, read) == saved
+
+    asyncio.run(scenario())
+
+
+def test_evaluation_runs_start_and_stop_with_the_app(monkeypatch):
+    from management_app.services.evaluation import Actor
+    from tests.evaluation_double import DATASET, AuditDouble, ControlDouble, RecordsDouble
+    from tests.unit.test_backend_connection import sse
+
+    records = RecordsDouble()
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "evaluation-control": ControlDouble(),
+        "evaluation-records": records,
+        "evaluation-audit": AuditDouble(),
+    }
+    settings = settings_for(monkeypatch, EVALUATION)
+    editor = Actor("made-up-editor-id", "Made-up Editor", editor=True, tester=False)
+    dataset, sent = f"dataset-{1:032x}", []
+
+    def runtime(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == f"{settings.runtime_endpoint}/v1/conversations/text"
+        assert request.headers["Authorization"].split() == ["Bearer", "synthetic-token"]
+        body = json.loads(request.content)
+        permit = jwt.decode(
+            body["permit"],
+            PERMIT_KEY.public_key(),
+            algorithms=["RS256"],
+            audience=settings.permit_audience,
+            issuer=settings.permit_issuer,
+        )
+        assert (permit["tenantId"], permit["origin"]) == (TENANT, "quality_run")
+        assert permit["actorId"].startswith("evaluation-")
+        sent.append(body.get("text"))
+        return sse(
+            ("conversation", {"conversationId": "conversation-1"}),
+            ("text.completed", {"messageId": "made-up-1", "text": "made-up answer"}),
+        )
+
+    async def scenario():
+        managed = await compose(settings, runtime=httpx.MockTransport(runtime))
+        assert evaluation_tasks() == []
+        state = managed.api.state
+        async with lifecycle(managed.api, settings):
+            (task,) = evaluation_tasks()
+            await state.evaluation.save(editor, "dataset", dataset, DATASET, 0)
+            await state.evaluation_runs.start(editor, [(dataset, 1)])
+            async with asyncio.timeout(10):
+                while not records.run(1)["settled"]:  # noqa: ASYNC110 - any stored state
+                    await asyncio.sleep(0.01)
+            assert records.run(1)["state"] == "finished"
+            assert sent == [None, *DATASET["cases"][0]["turns"]]
+            records.calls.clear()
+        assert task.cancelled() and evaluation_tasks() == []
+        assert Cosmos.created[-1].closed == 1 and records.calls == []
 
     asyncio.run(scenario())
 

@@ -90,14 +90,6 @@ if fixture.get("shell_v2") is not None:
         V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
     )
 
-test_lab = fixture.get("test_lab", False)
-if not isinstance(test_lab, bool):
-    raise ValueError("invalid_test_lab_opt_in")
-if test_lab:
-    from tests.lab_page import lab_registry
-
-    registry = lab_registry(registry)
-
 origin = fixture["origin"]
 fixture_namespace = uuid5(NAMESPACE_URL, fixture_path.resolve().as_uri())
 policy = EntraPolicy(
@@ -284,41 +276,36 @@ async def fixture_faults(request, call_next):
         await asyncio.sleep(fault.get("delay", 0))
         if fault.get("fail"):
             return JSONResponse({"code": "fixture_failure"}, status_code=503)
+        if fault.get("unrouted"):
+            # No publication can remove a pre-defined agent, so only the response loses it.
+            response = await call_next(request)
+            graph = json.loads(b"".join([part async for part in response.body_iterator]))
+            graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
+            return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
     return await call_next(request)
 
 
-if test_lab:
-
-    @api.middleware("http")
-    async def guard_lab_availability(request, call_next):
-        if request.url.path == "/v1/console/recording-availability":
-            try:
-                roles = identity.browser_session(request, mutation=False).principal.roles
-                if "test" not in registry.allowed_pages(
-                    editor=policy.manager_role in roles,
-                    tester=test_role in roles,
-                    tester_only_tests=management_security.TESTER_ONLY_TESTS,
-                ):
-                    raise HTTPException(403)
-            except HTTPException as error:
-                return JSONResponse(
-                    {"available": False},
-                    status_code=error.status_code,
-                    headers={"Cache-Control": "no-store"},
-                )
-        return await call_next(request)
-
-
 @api.get("/_test/fault")
-async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
+async def fixture_fault(
+    path: str,
+    delay: float = 0,
+    fail: bool = False,
+    nothing: bool = False,
+    unrouted: bool = False,
+):
     known = {"/v2/configuration", "/v1/status", "live-revision"}
     # Past the ten seconds after which the pages give up.
     if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not fail and not nothing:
+    if delay == 0 and not any((fail, nothing, unrouted)):
         faults.pop(path, None)
     else:
-        faults[path] = {"delay": delay, "fail": float(fail), "nothing": float(nothing)}
+        faults[path] = {
+            "delay": delay,
+            "fail": float(fail),
+            "nothing": float(nothing),
+            "unrouted": float(unrouted),
+        }
     return {"faults": faults}
 
 

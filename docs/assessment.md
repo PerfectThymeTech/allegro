@@ -207,7 +207,6 @@ request status block work for assessments too.
 | `verdict` | `pending`, `go`, `needs-clarification`, `kill` | Copied from `decision.md` after `decide` and each round |
 | `clarify_rounds` | count | Each answered round |
 | `approval`, `approved_by` | `pending`, `approved`; the login of the person who accepted | Your `accept`, `override`, or `park` answer |
-| `review_rounds` | count | Review triage |
 
 ## Any device
 

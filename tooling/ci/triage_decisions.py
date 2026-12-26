@@ -10,6 +10,17 @@ HANDOFF = re.compile(r"^Handoff (E[1-9][0-9]*): \[decision\]\((https://[^()\s]+#
                      r" on `([a-zA-Z0-9_./%~-]+)` at `([0-9a-f]{40})`$", re.M)
 
 
+class RoundStopped(ValueError):
+    """What stopped a round before it published anything, and what to do next. The finish job of
+    sdd-review-triage.md posts this text on the pull request."""
+
+
+def quoted(text: str, limit: int = 500) -> str:
+    """Untrusted text as one short code span: no mention, link, HTML or gh-aw marker in it is active."""
+    text = " ".join("".join(c if c.isprintable() and c not in "`<>" else " " for c in text).split())
+    return f"`{text if len(text) <= limit else text[:limit - 1].rstrip() + '…'}`"
+
+
 class Handoff(NamedTuple):
     entry: str
     source: str
@@ -154,6 +165,13 @@ def check_inline_outputs(guards: list[dict], items: list[dict], *, url: str = ""
                    and str(i.get("comment_id")) == str(guard["root"])]
         closures = [i for i in items if i["type"] == "resolve_pull_request_review_thread"
                     and i.get("thread_id") == guard["thread"]]
+        if not answers:
+            if reports := [i for i in items if i["type"] == "report_incomplete"]:
+                reason = str(reports[0].get("reason") or reports[0].get("details") or "no reason given")
+                raise RoundStopped(f"The triage agent reported the round as incomplete: {quoted(reason)}. "
+                                   "Settle that, then add `sdd:re-triage`.")
+            raise RoundStopped(f"The required reply to [{key}]({url}#discussion_r{guard['root']}) is missing from the "
+                               "agent's output. Add `sdd:re-triage` to try again.")
         if len(answers) != 1 or len(closures) > 1 or (guard["resolved"] and closures):
             raise ValueError(f"{key} needs one reply in the original thread; never resolve twice.")
         answer = answers[0]

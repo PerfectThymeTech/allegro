@@ -1,4 +1,4 @@
-"""Browser-only Test Lab bindings around the shipped engine, in the local fixture."""
+"""Browser-only bindings of the Console v2 Test Lab page around the shared audio engine."""
 
 # Reflex emits child component code before its parent's engine declaration.
 LAB_CODE = r"""
@@ -31,7 +31,7 @@ const createLabBudget = () => new class extends CallerAudioBudget {
 }();
 
 // Display names come only from data the caller is already authorized to see,
-// pinned to one revision. The fixture host supplies none, so it stays neutral.
+// pinned to one revision. The page supplies none, so the label stays neutral.
 const labNames = authorized => {
     const names = new Map();
     const revision = typeof authorized?.revisionId === "string" ? authorized.revisionId : null;
@@ -469,6 +469,7 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
             control: encoded => callbacks.current.onControl?.(encoded)
         });
         const listeners = new AbortController(), options = {signal: listeners.signal};
+        const opened = callerLoadSession();
         const input = engine.element("text");
         const action = engine.element("send-action");
         const choose = engine.element("new-action").querySelector("button");
@@ -565,9 +566,8 @@ function CallerLabAudio({authorized, onBegin, onControl}) {
             }
         }, options);
         window.addEventListener("focus", async () => {
-            const owner = callerSessionStore.value?.actor_ref;
-            const session = await callerLoadSession();
-            if (!engine.detached && (session?.actor_ref !== owner ||
+            const [owner, session] = await Promise.all([opened, callerLoadSession()]);
+            if (!engine.detached && (session?.actor_ref !== owner?.actor_ref ||
                 callerSessionStatus(session, "test") !== "allowed")) {
                 engine.leave();
                 window.location.reload();

@@ -477,24 +477,6 @@ def test_editor_build_module_override_survives_frontend_reinitialization(monkeyp
     assert not (SMOKE.ROOT / "code/management/test-results/editor-host.log").exists()
 
 
-@pytest.mark.parametrize(
-    "options",
-    [
-        {"test_lab": True},
-        {"test_lab": True, "shell_v2": {}},
-        {"test_lab": True, "shell_v2": {"code": "TST"}, "mode": "live"},
-        *({"test_lab": invalid, "shell_v2": {"code": "TST"}} for invalid in (1, "true", None)),
-    ],
-)
-def test_lab_opt_in_requires_local_v2_and_a_boolean(monkeypatch, options):
-    monkeypatch.setattr(SMOKE, "free_ports", lambda count: pytest.fail("started invalid fixture"))
-    with pytest.raises(ValueError, match="test_lab|live_mode_prohibited"):
-        with SMOKE.running_configuration_editor(
-            graph={}, identities=("one",), **({"mode": "local"} | options)
-        ):
-            pytest.fail("accepted invalid fixture")
-
-
 def test_editor_rebuilds_for_each_origin_and_discards_failed_host_state(monkeypatch, checkout):
     display = {"code": "TST", "name": "Test", "description": "Local", "tenant": "Synthetic"}
     inputs = [(1, "one"), (1, "one"), (2, "one"), (2, "two")]
@@ -505,7 +487,7 @@ def test_editor_rebuilds_for_each_origin_and_discards_failed_host_state(monkeypa
         fixture = Path(env["CALLER_EDITOR_TEST_FIXTURE"])
         root = fixture.parent
         data = json.loads(fixture.read_text())
-        assert data["test_lab"] is (data["identities"] == ["two"])
+        assert "test_lab" not in data
         web = Path(env["REFLEX_WEB_WORKDIR"])
         assert web == root / "web"
         assert data["origin"] == env["API_URL"] == f"https://127.0.0.1:{data['port']}"
@@ -554,7 +536,7 @@ def test_editor_rebuilds_for_each_origin_and_discards_failed_host_state(monkeypa
                 graph={"revision": revision},
                 identities=(identity,),
                 mode="local",
-                **({"shell_v2": display, "test_lab": True} if identity == "two" else {}),
+                **({"shell_v2": display} if identity == "two" else {}),
             ) as host:
                 assert host["ui"] == host["management"] == f"https://127.0.0.1:{12000 + 2 * i}"
                 assert host["runtime"] == f"https://127.0.0.1:{12001 + 2 * i}"
