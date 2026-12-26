@@ -29,3 +29,11 @@ REFUSED_ORIGINS = [
     {"origin": "quality_run", "mode": "speech"},
     {"origin": "quality_run", "runId": "run-1"},
 ]
+
+# The voice claim of a start permit: only a voice test may carry it.
+VOICE = {"mode": "speech", "voice": "quartz"}
+REFUSED_VOICES = [
+    {"mode": "speech", "voice": None},
+    {"mode": "text", "voice": "quartz"},
+    {"mode": "speech", "voice": "Quartz!"},
+]

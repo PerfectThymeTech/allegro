@@ -56,6 +56,21 @@ def test_any_other_origin_is_refused(change):
         verified(change)
 
 
+def test_a_voice_permit_may_name_a_catalog_voice_and_a_recording():
+    permit = verified(CONTRACT["VOICE"] | PERMITS["test_lab"])
+    assert permit.voice == "quartz" and permit.recording.source == "test_lab"
+    legacy = verified({"mode": "speech"})
+    assert legacy.voice is None and "voice" not in legacy.model_dump(by_alias=True)
+
+
+@pytest.mark.parametrize(
+    "voice", [*CONTRACT["REFUSED_VOICES"], CONTRACT["VOICE"] | {"voice": "alloy"}]
+)
+def test_any_other_voice_is_refused(voice):
+    with pytest.raises(PermissionError, match="invalid_test_permit"):
+        verified(voice)
+
+
 def public_pem() -> bytes:
     return (
         rsa.generate_private_key(public_exponent=65537, key_size=2048)

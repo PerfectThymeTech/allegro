@@ -17,7 +17,7 @@ dependency, and keep v2 off everywhere.
 **Independent test**: pick a voice, start a voice session and hear it, while the
 configuration and a second session stay unchanged.
 
-- [ ] T001 [US1] Let the runtime accept a voice in the start permit (FR-002, FR-005;
+- [X] T001 [US1] Let the runtime accept a voice in the start permit (FR-002, FR-005;
   [contract](contracts/start-permit-voice.md), data-model.md `StartPermit.voice`).
   Tests first in `code/backend/tests/`: extend `contract/test_permit_vector.py` and
   the existing permit and composition tests. The picked voice opens this session's

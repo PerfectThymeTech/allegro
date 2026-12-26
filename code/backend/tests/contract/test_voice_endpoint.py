@@ -913,6 +913,43 @@ def routable_descriptions(revision):
     ]
 
 
+def opened_voice(provider):
+    return provider.start["session"]["audio"]["output"]["voice"]
+
+
+def test_a_picked_voice_reaches_only_its_own_session(endpoint):
+    voices = []
+    for number, permit in enumerate(({}, {"voice": "quartz"}, {}), start=1):
+        with endpoint.connect() as socket:
+            socket.send_json(endpoint.message(number, permit=permit))
+            ready = socket.receive_json()
+            assert ready["type"] == "ready"
+            voices.append(opened_voice(endpoint.provider_sockets[-1]))
+            socket.send_json({"type": "stop", "sequence": 1, "sessionId": ready["sessionId"]})
+            next_event(socket, "ended")
+        wait_for(lambda: not authority_slots(endpoint))
+    assert voices[1] == "quartz" and voices[0] == voices[2] != "quartz"
+
+
+def test_refused_voice_permits_open_no_voice_connection(endpoint):
+    unknown = endpoint.message(1, permit={"voice": "alloy"})
+    changed = endpoint.message(2, permit={"voice": "quartz"})
+    header, payload, signature = changed["permit"].split(".")
+    claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    altered = json.dumps(claims | {"voice": "ripple"}, separators=(",", ":")).encode()
+    payload = base64.urlsafe_b64encode(altered).rstrip(b"=").decode()
+    changed["permit"] = ".".join((header, payload, signature))
+    expired = endpoint.message(3, permit={"voice": "quartz"})
+    for message in (unknown, changed, expired):
+        if message is expired:
+            endpoint.clock.advance(31)
+        with endpoint.connect() as socket:
+            socket.send_json(message)
+            errors, code = refusal(socket)
+        assert code == 4401 and errors[0]["reason"] == "permit_invalid"
+    assert not endpoint.provider_sockets and not authority_slots(endpoint)
+
+
 def test_live_gets_voice_instructions_with_the_static_block_when_updates_are_off(
     endpoint, runtime_revision_v2
 ):

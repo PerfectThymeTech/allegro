@@ -62,7 +62,10 @@ sequenceDiagram
   body; a voice session sends it in the first WebSocket message. A permit of the other mode is
   refused with `forbidden` and reason `mode_mismatch`. A text permit of an evaluation run also
   carries `origin: "quality_run"`, which marks the conversation record and gives no rights. Any
-  other value, `null` or the field in a voice permit makes the permit invalid.
+  other value, `null` or the field in a voice permit makes the permit invalid. A voice permit of
+  Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
+  voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
+  permit invalid. `settings` stays reserved and doesn't accept a voice.
 - **Slots.** Each text request and each voice session takes one admission slot, and a manager has
   at most one in flight. The slot is released only after cleanup has been verified, so a refused
   or failed request never leaves capacity occupied. When all slots are in use the next request
