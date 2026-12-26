@@ -6,14 +6,16 @@ import reflex as rx
 from reflex_base.constants import MemoizationDisposition, MemoizationMode
 from reflex_base.utils.imports import ImportDict, ImportVar
 
+from management_app.components.control_fields import field, text_input, textarea
 from management_app.components.control_selection import Choice, segmented
-from management_app.components.controls import chip
+from management_app.components.control_toast import toast_region
+from management_app.components.controls import button, chip
 from management_app.components.display import card, facts, page_header, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
 from management_app.components.table import TableColumn, TableRow, data_table
 from management_app.components.time_display import time_display
-from management_app.state.datasets import ALL, SOURCES, DatasetsState
+from management_app.state.datasets import ALL, CHANNELS, SOURCES, USES, DatasetsState
 from management_app.theme import var
 
 # Sign-in returns to `/datasets` without its query, so this tab remembers the linked ID until
@@ -45,6 +47,13 @@ function CallerDatasetLink({selected, count}) {
     return null;
 }
 """
+
+# The state opens the dialogs, so Radix knows no trigger to focus again.
+_RETURN_FOCUS = rx.call_function(
+    """() => document.getElementById(
+        document.getElementById("dataset-dialogs")?.dataset.focus
+    )?.focus()"""
+)
 
 
 class _DatasetLink(rx.Component):
@@ -132,7 +141,7 @@ def _agent(case: Any) -> rx.Component:
     )
 
 
-def _case(case: Any) -> rx.Component:
+def _case(case: Any, index: Any) -> rx.Component:
     turns = case["turns"].to(list[str])
     return cast(
         rx.Component,
@@ -162,12 +171,25 @@ def _case(case: Any) -> rx.Component:
                     padding_inline_start=var("sp-20"),
                     list_style="decimal",
                 ),
+                rx.cond(
+                    ~cast(Any, DatasetsState.read_only),
+                    rx.el.div(
+                        button(
+                            "Remove case",
+                            on_click=cast(Any, DatasetsState.open_removal)(index),
+                            size="sm",
+                            element_id=cast(str, "remove-case-" + case["key"].to(str)),
+                        )
+                    ),
+                ),
                 display="grid",
                 gap=var("sp-10"),
                 margin_top=var("sp-10"),
             ),
-            # Another dataset's case starts closed.
-            key=cast(Any, DatasetsState.selected).to(str) + ":" + case["key"].to(str),
+            # The cases of another dataset or version start closed.
+            key=rx.Var.create(
+                f"{DatasetsState.selected}:{cast(Any, DatasetsState.details)['version']}:{index}"
+            ),
             padding=var("sp-12"),
             border=f"1px solid {var('line')}",
             border_radius=var("r-6"),
@@ -189,7 +211,30 @@ def _loaded_details() -> rx.Component:
                 ("Used for", shown["use"].to(str)),
                 ("Version", shown["version"].to(str)),
             ),
-            section_label("Cases"),
+            rx.el.div(
+                rx.el.h3(
+                    "Cases",
+                    id="dataset-cases",
+                    tab_index=-1,
+                    margin="0",
+                    font_size=var("fs-13"),
+                    font_weight=var("fw-650"),
+                ),
+                rx.cond(
+                    ~cast(Any, DatasetsState.read_only),
+                    button(
+                        "Add case",
+                        on_click=cast(Any, DatasetsState.open_case_form),
+                        size="sm",
+                        element_id="add-case",
+                    ),
+                ),
+                display="flex",
+                flex_wrap="wrap",
+                align_items="center",
+                justify_content="space-between",
+                gap=var("sp-8"),
+            ),
             rx.cond(
                 cases.length() > 0,
                 rx.foreach(cases, _case),
@@ -252,13 +297,200 @@ def _datasets() -> rx.Component:
     )
 
 
+def _value(name: str) -> dict[str, Any]:
+    """What a text field shows; the edit ID keeps late answers from replacing newer typing."""
+    form, edits = cast(Any, DatasetsState.form), cast(Any, DatasetsState.edits)
+    return {
+        "value": rx.cond(form.contains(name), form[name], "").to(str),
+        "edit_id": rx.cond(edits.contains(name), edits[name], 0).to(int),
+        "on_change": cast(Any, DatasetsState.fill_in)(name),
+        "read_only": DatasetsState.unclear,
+    }
+
+
+def _problem(name: str) -> rx.Var[str]:
+    problems = cast(Any, DatasetsState.problems)
+    return cast(rx.Var[str], rx.cond(problems.contains(name), problems[name], "").to(str))
+
+
+def _text(name: str, label: str, hint: str = "") -> rx.Component:
+    control = text_input(**_value(name))
+    return field(f"dataset-{name}", label, control, hint=hint, error=_problem(name))
+
+
+def _paragraph(name: str, label: str, hint: str = "") -> rx.Component:
+    control = textarea(mode="prose", **_value(name))
+    return field(f"dataset-{name}", label, control, hint=hint, error=_problem(name))
+
+
+def _select(name: str, label: str, *options: rx.Component) -> rx.Component:
+    form, control_id = cast(Any, DatasetsState.form), f"dataset-{name}"
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.div(
+                rx.el.label(label, html_for=control_id),
+                class_name="allegro-label-row",
+            ),
+            rx.el.select(
+                *options,
+                id=control_id,
+                value=rx.cond(form.contains(name), form[name], "").to(str),
+                on_change=cast(Any, DatasetsState.fill_in)(name),
+                disabled=DatasetsState.unclear,
+                aria_invalid=_problem(name) != "",
+                aria_describedby=f"{control_id}-problem",
+                class_name="allegro-control allegro-select",
+                width="100%",
+            ),
+            rx.el.span(_problem(name), id=f"{control_id}-problem", class_name="allegro-error"),
+            class_name="allegro-field",
+        ),
+    )
+
+
+def _choices(labels: dict[str, str]) -> list[rx.Component]:
+    return [rx.el.option(label, value=key) for key, label in labels.items()]
+
+
+def _notice() -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.cond(
+            DatasetsState.notice != "",
+            rx.el.div(
+                inline_notice("warning", cast(rx.Var[str], DatasetsState.notice)), role="alert"
+            ),
+        ),
+    )
+
+
+def _dialog_body(save: str, *fields: rx.Component) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            *fields,
+            _notice(),
+            rx.el.div(
+                button("Cancel", on_click=cast(Any, DatasetsState.close_dialog)),
+                button(
+                    save,
+                    on_click=cast(Any, DatasetsState.save),
+                    variant="primary",
+                    busy=cast(rx.Var[bool], DatasetsState.saving),
+                ),
+                display="flex",
+                justify_content="flex-end",
+                gap=var("sp-10"),
+            ),
+            display="grid",
+            grid_template_columns="minmax(0, 1fr)",
+            gap=var("sp-14"),
+            margin_top=var("sp-14"),
+        ),
+    )
+
+
+def _form_dialog(name: str, title: str, text: str, *fields: rx.Component) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.dialog.root(
+            rx.dialog.content(
+                rx.dialog.title(title),
+                rx.dialog.description(text),
+                _dialog_body("Save", *fields),
+                max_width="520px",
+                # A stray click must not discard what was typed.
+                on_interact_outside=rx.prevent_default,
+                on_close_auto_focus=_RETURN_FOCUS,
+            ),
+            open=DatasetsState.dialog == name,
+            on_open_change=DatasetsState.close_dialog,
+        ),
+    )
+
+
+def _dialogs() -> rx.Component:
+    form = cast(Any, DatasetsState.form)
+    return cast(
+        rx.Component,
+        rx.el.div(
+            _form_dialog(
+                "dataset",
+                "New dataset",
+                "Datasets hold made-up data only. Add its cases afterwards.",
+                _text("name", "Name"),
+                _select("source", "Source", *_choices(SOURCES)),
+                _select("use", "Used for", *_choices(USES)),
+            ),
+            _form_dialog(
+                "case",
+                "Add a case",
+                "Use made-up text only, never data of real people.",
+                _text("name", "Name"),
+                _text("scenario", "Scenario"),
+                _select("channel", "Channel", *_choices(CHANNELS)),
+                _paragraph("turns", "Caller turns", "One turn per line, in order."),
+                _paragraph("outcome", "Expected outcome"),
+                _select(
+                    "agent",
+                    "Expected agent",
+                    rx.el.option("Any agent", value=""),
+                    rx.foreach(
+                        DatasetsState.agents, lambda agent: rx.el.option(agent, value=agent)
+                    ),
+                ),
+            ),
+            rx.alert_dialog.root(
+                rx.alert_dialog.content(
+                    rx.alert_dialog.title("Remove this case?"),
+                    rx.alert_dialog.description(
+                        rx.el.strong(rx.cond(form.contains("name"), form["name"], "").to(str)),
+                        " is left out of the next version. Earlier versions keep it.",
+                        overflow_wrap="anywhere",
+                    ),
+                    # An action of Radix would close the dialog before the result is known.
+                    _dialog_body("Remove"),
+                    max_width="450px",
+                    on_close_auto_focus=_RETURN_FOCUS,
+                ),
+                open=DatasetsState.dialog == "remove",
+                on_open_change=DatasetsState.close_dialog,
+            ),
+            toast_region(
+                cast(rx.Var[int], DatasetsState.result_id), cast(rx.Var[str], DatasetsState.result)
+            ),
+            id="dataset-dialogs",
+            custom_attrs={"data-focus": DatasetsState.focus_id},
+        ),
+    )
+
+
 def datasets_content() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
             _DatasetLink.create(selected=DatasetsState.selected, count=DatasetsState.count),
             page_header(
-                "Datasets", subtitle="Fixed sets of made-up test cases to compare versions with."
+                "Datasets",
+                subtitle="Fixed sets of made-up test cases to compare versions with.",
+                actions=[
+                    rx.cond(
+                        DatasetsState.can_create,
+                        button(
+                            "New dataset",
+                            on_click=cast(Any, DatasetsState.open_dataset_form),
+                            variant="primary",
+                            icon="i-plus",
+                            element_id="new-dataset",
+                        ),
+                    )
+                ],
+            ),
+            _dialogs(),
+            rx.cond(
+                DatasetsState.dialog == "",
+                rx.el.div(_notice(), style={"&:not(:empty)": {"margin_bottom": var("sp-14")}}),
             ),
             page_content(
                 loading=cast(rx.Var[bool], DatasetsState.loading),
@@ -279,7 +511,11 @@ def datasets_content() -> rx.Component:
                             empty_state(
                                 "i-dataset",
                                 "No datasets yet",
-                                "They appear here as soon as an editor creates one.",
+                                rx.cond(
+                                    DatasetsState.can_create,
+                                    "Create the first one with New dataset.",
+                                    "They appear here as soon as an editor creates one.",
+                                ),
                             ),
                             _datasets(),
                         ),

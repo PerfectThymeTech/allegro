@@ -1,4 +1,4 @@
-"""The Datasets page in a real browser: a linked dataset, sign-in and reading by keyboard."""
+"""The Datasets page in a real browser: a linked dataset, sign-in, reading and changing cases."""
 
 import re
 import ssl
@@ -28,7 +28,11 @@ def datasets_host(editor_host_factory):
         trusted = ssl.create_default_context(cafile=host["certificate"])
         with httpx.Client(verify=trusted, trust_env=False) as api:
             api.get(host["management"] + "/_test/datasets").raise_for_status()
-        yield host
+            yield host | {
+                "colleague_saves": lambda: api.get(
+                    host["management"] + "/_test/datasets/colleague"
+                ).raise_for_status()
+            }
 
 
 def details(page: Page):
@@ -66,6 +70,8 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         expect(details(page).get_by_text(case["turns"][1])).to_be_visible()
         expect(details(page)).to_contain_text("Not in the live revision")
         check_axe(page)
+        for action in ("New dataset", "Add case", "Remove case"):
+            expect(page.get_by_role("button", name=action, exact=True)).to_have_count(0)
 
         other.click()
         expect(details(page).get_by_role("heading", name=FIRST_LISTED)).to_be_visible()
@@ -75,5 +81,68 @@ def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, dataset
         page.goto(address + DATASET_ID)
         expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
         expect(page).to_have_url(re.compile(rf"/datasets/?\?dataset={DATASET_ID}$"))
+    finally:
+        context.close()
+
+
+def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host):
+    context = browser.new_context(ignore_https_errors=True, locale="en-US")
+    try:
+        answer_identity_provider(context, datasets_host, USER + ":editor")
+        page = context.new_page()
+        page.goto(datasets_host["ui"] + "/datasets?dataset=" + DATASET_ID)
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        add = page.get_by_role("button", name="Add case", exact=True)
+        expect(add).to_be_visible()
+        tab_to(page, add)
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Add a case", exact=True)
+        name = dialog.get_by_role("textbox", name="Name", exact=True)
+        turns = dialog.get_by_role("textbox", name="Caller turns", exact=True)
+        typed = {
+            name: "Lost phone",
+            dialog.get_by_role("textbox", name="Scenario", exact=True): "cards",
+            turns: "I lost my phone.\nIt had my card in it.",
+            dialog.get_by_role(
+                "textbox", name="Expected outcome", exact=True
+            ): "The card is locked",
+        }
+        for control, text in typed.items():
+            tab_to(page, control)
+            page.keyboard.type(text)
+        check_axe(page, "[role=dialog]")
+
+        # Someone else is faster, so the first save is refused, and the text stays.
+        datasets_host["colleague_saves"]()
+        save = dialog.get_by_role("button", name="Save", exact=True)
+        tab_to(page, save)
+        page.keyboard.press("Enter")
+        expect(dialog.get_by_role("alert")).to_contain_text("someone else")
+        for control, text in typed.items():
+            expect(control).to_have_value(text)
+        tab_to(page, save)
+        page.keyboard.press("Enter")
+        expect(dialog).to_have_count(0)
+        expect(page.get_by_text("Version 3 is saved.")).to_be_visible()
+        expect(add).to_be_focused()
+        names = details(page).locator("summary strong")
+        expect(names).to_have_text(["Lost card", "Colleague's case", "Lost phone"])
+
+        tab_to(page, details(page).locator("summary").last)
+        page.keyboard.press("Enter")
+        remove = page.get_by_role("button", name="Remove case", exact=True)
+        confirmation = page.get_by_role("alertdialog", name="Remove this case?", exact=True)
+        tab_to(page, remove)
+        page.keyboard.press("Enter")
+        expect(confirmation).to_contain_text("Lost phone")
+        page.keyboard.press("Escape")
+        expect(confirmation).to_have_count(0)
+        expect(remove).to_be_focused()
+        page.keyboard.press("Enter")
+        tab_to(page, confirmation.get_by_role("button", name="Remove", exact=True))
+        page.keyboard.press("Enter")
+        expect(page.get_by_text("Version 4 is saved.")).to_be_visible()
+        expect(names).to_have_text(["Lost card", "Colleague's case"])
+        expect(details(page).get_by_role("heading", name="Cases", exact=True)).to_be_focused()
     finally:
         context.close()
