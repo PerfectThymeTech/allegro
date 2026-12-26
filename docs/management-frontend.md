@@ -177,7 +177,8 @@ arguments or results, or who called. Times are in UTC.
   All agents are in the tooltip and for a screen reader. Names come from the revision that the
   conversation started with; a name that can't be found shows as "Unknown agent".
 - **The number** counts every match, not only the rows shown. "At least" and a notice appear when
-  the runtime reports that a result may be incomplete.
+  the runtime reports that a result may be incomplete. The notice also appears when no rows were
+  found; the page then says "No matching conversations found".
 - **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
   the button tries again for the same period.
 - "No conversations yet" appears only when the last 30 days hold none.

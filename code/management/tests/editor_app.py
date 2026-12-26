@@ -324,6 +324,7 @@ async def fixture_fault(
     fail: bool = False,
     nothing: bool = False,
     unrouted: bool = False,
+    incomplete: bool = False,
 ):
     known = {
         "/v2/configuration",
@@ -335,7 +336,7 @@ async def fixture_fault(
     # Past the ten seconds after which the pages give up.
     if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not any((fail, nothing, unrouted)):
+    if delay == 0 and not any((fail, nothing, unrouted, incomplete)):
         faults.pop(path, None)
     else:
         faults[path] = {
@@ -343,6 +344,7 @@ async def fixture_fault(
             "fail": float(fail),
             "nothing": float(nothing),
             "unrouted": float(unrouted),
+            "incomplete": float(incomplete),
         }
     return {"faults": faults}
 
@@ -411,6 +413,7 @@ async def conversation_reads(kind):
     fault = faults.get({"list": "conversations", "number": "conversations-number"}[kind], {})
     await asyncio.sleep(fault.get("delay", 0))
     conversations.failing = {kind} if fault.get("fail") else set()
+    conversations.incomplete = {kind} if fault.get("incomplete") else set()
 
 
 conversations.during = conversation_reads

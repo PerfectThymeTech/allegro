@@ -93,12 +93,11 @@ def choose(page: Page, name: str, label: str) -> None:
     trigger = page.get_by_role("combobox", name=f"{name}: ")
     tab_to(page, trigger)
     page.keyboard.press("Enter")
-    option = page.get_by_role("option", name=label, exact=True)
-    expect(page.locator("[role=option]:focus")).to_have_count(1)
-    for _ in range(8):
-        if option.evaluate("element => element === document.activeElement"):
-            break
+    focused = page.locator("[role=option]:focus")
+    while (current := focused.inner_text()) != label:
         page.keyboard.press("ArrowDown")
+        # The menu moves the focus a moment after the key, and drops a key pressed before that.
+        expect(focused).not_to_have_text(current)
     page.keyboard.press("Enter")
     expect(page.get_by_role("option")).to_have_count(0)
     expect(trigger).to_have_accessible_name(f"{name}: {label}")
@@ -146,6 +145,11 @@ def test_an_editor_finds_conversations_with_the_keyboard(browser: Browser, host,
         expect(page.get_by_text("No conversations match these filters")).to_be_visible()
         expect(page.get_by_text("0 conversations", exact=True)).to_be_visible()
         check_axe(page)
+        fixture_call(host, "/_test/fault", path="conversations", incomplete=True)
+        choose(page, "Outcome", "Resolved")
+        expect(page.get_by_text("No matching conversations found")).to_be_visible()
+        expect(page.get_by_text("This result may be incomplete.")).to_be_visible()
+        expect(page.get_by_text("No conversations match these filters")).to_have_count(0)
         page.set_viewport_size({"width": 320, "height": 800})
         assert page.evaluate("document.documentElement.scrollWidth") <= 320
         tab_to(page, page.get_by_role("button", name="Clear filters", exact=True))

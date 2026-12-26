@@ -293,42 +293,48 @@ def _more() -> rx.Component:
 
 
 def _results() -> Any:
-    return rx.match(
-        ConversationsState.empty,
-        (
-            "none",
-            empty_state(
-                "i-conv", "No conversations yet", "Conversations appear here once they start."
+    return rx.fragment(
+        rx.cond(
+            ConversationsState.incomplete,
+            inline_notice(
+                "info",
+                "This result may be incomplete. Some matching conversations can be missing.",
             ),
         ),
-        (
-            "no_match",
-            empty_state(
-                "i-filter",
-                "No conversations match these filters",
-                "Clear the filters to see the last 30 days.",
-                action=button(
-                    "Clear filters",
-                    on_click=cast(Any, [rx.set_focus(TABLE), ConversationsState.clear_filters]),
+        rx.match(
+            ConversationsState.empty,
+            (
+                "none",
+                empty_state(
+                    "i-conv", "No conversations yet", "Conversations appear here once they start."
                 ),
             ),
-        ),
-        rx.fragment(
-            rx.cond(
-                ConversationsState.incomplete,
-                inline_notice(
-                    "info",
-                    "This result may be incomplete. Some matching conversations can be missing.",
+            (
+                "no_match",
+                empty_state(
+                    "i-filter",
+                    rx.cond(
+                        ConversationsState.incomplete,
+                        "No matching conversations found",
+                        "No conversations match these filters",
+                    ),
+                    "Clear the filters to see the last 30 days.",
+                    action=button(
+                        "Clear filters",
+                        on_click=cast(Any, [rx.set_focus(TABLE), ConversationsState.clear_filters]),
+                    ),
                 ),
             ),
-            data_table(
-                "Conversations",
-                COLUMNS,
-                cast(rx.Var[list[Row]], ConversationsState.rows),
-                empty="",
-                render_row=_row,
+            rx.fragment(
+                data_table(
+                    "Conversations",
+                    COLUMNS,
+                    cast(rx.Var[list[Row]], ConversationsState.rows),
+                    empty="",
+                    render_row=_row,
+                ),
+                _more(),
             ),
-            _more(),
         ),
     )
 
