@@ -1,9 +1,9 @@
 ---
 feature: 151-studio-toolbar
 issue: 151
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,7 @@ on the human's behalf.
 
 - 2026-12-26 — specified from issue #151; scope compared with the issue and its images: no difference
 - 2026-12-26 — clarify round 1: 5 question(s) posted (presentation P151-C1)
+- 2026-12-26 — resumed: scope compared again with issue #151, its images and the branch: no difference
+- 2026-12-26 — clarify round 1 answered: Q1 A, Q2 B, Q3 A, Q4 A, Q5 A (P151-C1, https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8083949854, posted from @marvinbuss's account under the standing instruction in #176); spec.md updated, including the change to #136 FR-005 and FR-007
+- 2026-12-26 — clarify round 1: 5 answered, 0 deferred
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions

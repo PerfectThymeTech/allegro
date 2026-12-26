@@ -38,7 +38,29 @@ page and in the navigation, with a one-click fix for the common ones.
 }
 ```
 
-Acceptance scenarios: US1 scenarios 1-4, US2 scenarios 1-6 and US3 scenarios 1-3 below.
+Acceptance scenarios: US1 scenarios 1-5, US2 scenarios 1-6 and US3 scenarios 1-3 below.
+
+## Clarifications
+
+### Session 2026-12-26
+
+Answered in [presentation P151-C1](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8083949854), posted from @marvinbuss's
+account under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply recommended options.
+
+- Q: Should the toolbar and the warnings bar be arranged as the images in #151 show? → A: Yes, with one line per kind of problem below the canvas, those that block publishing first.
+- Q: Does the documentation need a new diagram? → A: No, the text describes it.
+- Q: Is a community without an enabled entry agent also listed as unreachable? → A: No, only for its entry agent. It appears as unreachable later if it still is.
+- Q: What is selected after adding a handover, connection or Routing link? → A: The item whose settings list the new link: the source agent, the source community, or the community that Routing now links to. Lines on the canvas stay as they are.
+- Q: Does the Add menu replace the "Add a community" form in the v2 inspector? → A: Yes. The empty inspector shows only Tools, and the "Add and tools" button on narrow windows becomes "Tools". Today's page keeps its forms.
+
+Visual decision: Add and Test agent at the right end of the toolbar, warnings bar below the canvas and left of the inspector with one line per kind of problem, message left and actions right, as in the #151 images
+
+Diagram decision: not required
+
+Change to #136: this feature replaces two approved details of
+[#136](../136-agent-studio-canvas/spec.md). Its FR-005 shows "Add a community"
+in the inspector without a selection, and its FR-007 names the button on narrow
+windows "Add and tools". FR-012 below replaces both.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -58,11 +80,15 @@ refusal, and publish.
    Community, Agent, Handover, Community connection and Routing link, and each
    opens a dialog with the fields of today's form.
 2. **Given** a completed dialog, **When** the editor saves it, **Then** the item
-   is in the unsaved changes and selected on the canvas.
+   is in the unsaved changes and selected on the canvas. For a handover,
+   connection or Routing link, the item whose settings list it is selected.
 3. **Given** a rule refuses the item, **When** the editor saves the dialog,
    **Then** the dialog stays open with its entries and shows the rule's message.
 4. **Given** an entry can't be used now, **When** the menu is open, **Then** the
    entry is disabled and says why.
+5. **Given** no selection, **When** the editor looks at the inspector, **Then**
+   it shows only Tools, and on narrow windows the button that opens it reads
+   "Tools".
 
 ### User Story 2 - See and fix problems (Priority: P1)
 
@@ -115,7 +141,10 @@ open another page and read the navigation entry, also with a screen reader.
 
 ### Edge Cases
 
-- A community has several problems: the navigation counts it once.
+- A community has several problems: the bar names it in each line that applies,
+  and the navigation counts it once.
+- An enabled community without an enabled entry agent is also unreachable: only
+  the entry agent line names it.
 - Closing a dialog without saving changes nothing and returns focus to Add.
 - The unsaved changes changed elsewhere before a fix is pressed: the fix applies
   only to communities that still have the problem.
@@ -131,21 +160,23 @@ open another page and read the navigation entry, also with a screen reader.
   the fields of today's form. A Routing link has no form today; its dialog asks
   only for a community that Routing doesn't link to yet.
 - **FR-002**: Saving a dialog MUST add the item to the editor's unsaved changes
-  under today's rules, close the dialog and select the item on the canvas. If a
-  rule refuses it, the dialog MUST stay open with its entries and show the
-  rule's message.
+  under today's rules, close the dialog and select the item on the canvas. For a
+  handover it MUST select the source agent, for a connection the source
+  community and for a Routing link the linked community. If a rule refuses it,
+  the dialog MUST stay open with its entries and show the rule's message.
 - **FR-003**: A menu entry that can't be used now MUST be disabled and say why:
   a missing selection, no possible target, or an existing limit of the
   configuration that is reached.
 - **FR-004**: Test agent MUST open the Test Lab. Without the tester role it MUST
   be disabled and say why.
 - **FR-005**: The warnings bar MUST name the enabled communities that no caller
-  can reach. "Add handover from Routing" MUST make them routable and "Disable"
-  MUST disable them, without a confirmation, in the unsaved changes only.
+  can reach, except those without an enabled entry agent. "Add handover from
+  Routing" MUST make them routable and "Disable" MUST disable them, without a confirmation, in the unsaved changes only.
 - **FR-006**: The bar MUST name each enabled community without an enabled entry
   agent and each community without a routing description, with an action that
   selects it. It MUST show a missing pre-defined agent without an action.
-- **FR-007**: Problems that block publishing MUST come first. Without problems
+- **FR-007**: The bar MUST be below the canvas with one line per kind of
+  problem. Problems that block publishing MUST come first. Without problems
   there MUST be no bar. The bar MUST follow the unsaved changes, and MUST use
   the existing rules only.
 - **FR-008**: For editors, the Agent Studio entry in the navigation MUST show
@@ -158,6 +189,9 @@ open another page and read the navigation entry, also with a screen reader.
   both themes.
 - **FR-011**: Today's page MUST keep its forms and behavior. The feature MUST
   NOT add an API, permission, stored data or validation rule.
+- **FR-012**: In v2 the Add menu MUST replace the "Add a community" form in the
+  inspector. Without a selection the inspector MUST show only Tools, and the
+  button that opens it on narrow windows MUST read "Tools".
 
 ## Success Criteria *(mandatory)*
 

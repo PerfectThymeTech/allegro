@@ -2,7 +2,7 @@
 feature: 151-studio-toolbar
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P151-C1
 ---
 
@@ -40,6 +40,8 @@ Depends on: none. Covers: [spec](spec.md#functional-requirements).
 Scope: Layout of the v2 Studio toolbar and warnings bar. Premise: The images show the layout to match, with example names and numbers.
 Consequence: Sets the visual decision for the plan.
 
+**Answer:** A: as the images show, one line per kind of problem, blocking ones first ([P151-C1](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8083949854), @marvinbuss)
+
 ## Q2: Diagram
 
 **Question:** Does the documentation need a new diagram for this feature?
@@ -58,6 +60,8 @@ Depends on: none. Covers: [spec](spec.md#user-scenarios--testing-mandatory).
 Scope: Documentation of the v2 Studio page. Premise: The flow has no branches between systems.
 Consequence: Sets the diagram decision for the plan.
 
+**Answer:** B: no new diagram ([P151-C1](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8083949854), @marvinbuss)
+
 ## Q3: Entry agent and reachability together
 
 **Question:** Should a community without an enabled entry agent be listed only for its entry agent, and not also as unreachable?
@@ -75,6 +79,8 @@ Why it matters: Such a community can't be reached either, but "Add handover from
 Depends on: none. Covers: [spec](spec.md#functional-requirements).
 Scope: Which problems the warnings bar lists for one community. Premise: Today's reachability rule needs an enabled entry agent.
 Consequence: Changes which communities the reachability message and its two actions cover; the navigation count is the same.
+
+**Answer:** A: listed only for its entry agent ([P151-C1](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8083949854), @marvinbuss)
 
 ## Q4: Selection after adding a link
 
@@ -95,6 +101,8 @@ Depends on: none. Covers: [spec](spec.md#functional-requirements).
 Scope: Selection after saving the Handover, Community connection and Routing link dialogs. Premise: Lines on the canvas can't be selected today.
 Consequence: Option C adds canvas work that the issue lists as out of scope.
 
+**Answer:** A: the item whose settings list the new link ([P151-C1](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8083949854), @marvinbuss)
+
 ## Q5: Existing Add a community form
 
 **Question:** Should the Add menu replace the "Add a community" form that the v2 inspector shows when nothing is selected?
@@ -112,6 +120,8 @@ Why it matters: #136 put the form there and left the Add menu to this issue. Kee
 Depends on: none. Covers: [spec](spec.md#functional-requirements).
 Scope: Empty state of the v2 Studio inspector and its button below 960 px. Premise: #136 FR-005 and FR-007 require the form and the button in v2.
 Consequence: Option A changes approved behavior of #136 in v2 only.
+
+**Answer:** A: the Add menu replaces the form; the narrow-window button becomes "Tools" ([P151-C1](https://github.com/PerfectThymeTech/allegro/pull/351#issuecomment-8083949854), @marvinbuss)
 
 ## Blocked
 
