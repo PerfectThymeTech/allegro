@@ -602,7 +602,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_configuration_editor.py` | Community and Agent graph, rules and refusals, settings panels, Tools section, loading and errors |
 | `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer, the leave warning of Test agent, the actions of the warnings, the navigation count after publishing, and keyboard-only editing, adding, fixing a warning and reading its count in both themes |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
-| `test_test_lab.py`, `test_test_console_formatting.py` | [Synthetic Test Lab](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
+| `test_test_lab.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
@@ -630,9 +630,9 @@ or CSS `var(--fs-14)`, and verifies that legacy type tokens keep their values in
 ### Test Lab verification
 
 Use the [prepared management runner](#running-management-tests) and the
-[fixture matrix](../specs/132-test-lab-conversation/quickstart.md). Run
-`frontend`, `quick`, `check` and `test` sequentially. Only the opted-in
-local editor double serves the [conversation fixture](management-frontend.md#test-lab-fixture-lifecycle).
+[product validation](../specs/346-test-lab-page/quickstart.md). Run
+`frontend`, `quick`, `check` and `test` sequentially. The local editor double
+serves the [product page](management-frontend.md#test-lab-page) when it runs Console v2.
 Use synthetic identities, fake media and the local runtime double. Do not
 target a deployed console or collect caller content as evidence.
 
@@ -642,12 +642,12 @@ announcement mutations and both replacement directions. Verify that a
 missing receipt blocks restart, that the private marker stays out of shell
 traffic, storage and diagnostics, and that teardown stops the owned host.
 
-For rollback, remove the fixture selection and restore the previous matched
-frontend, server, settings and reviewed fingerprint. Recheck sign-in, roles,
-the bookmark, Start, Stop and departure. Compare base, proposed and restored
-wheels, image inputs, routes, built assets and every environment, including
-`int` and a synthetic matched v2 shell. Expect the same published console or
-the same refusal, never the fixture. Repeat when the base or packaging changes.
+For rollback, restore the previous matched frontend, server, settings and
+reviewed fingerprint. Recheck sign-in, roles, the bookmark, Start, Stop and
+departure. Compare base, proposed and restored wheels, image inputs, routes,
+built assets and every environment, including `int`. With no selection expect
+today's test page, with an invalid one a refused start, never the new page.
+Only a matched Console v2 shows it. Repeat when the base or packaging changes.
 Missing evidence blocks merge; no migration or live rollback is needed.
 
 Browser tests do not verify actual speech output or physical devices. Before
@@ -656,7 +656,7 @@ and visual fit. Before first activation or any affected live work, whichever
 comes first, the page owner records both independent domain decisions,
 redacted evidence and blocker resolution against the resulting revision in
 [#299](https://github.com/PerfectThymeTech/allegro/issues/299). Neither this
-fixture nor a shell rollout authorizes that work.
+page nor a shell rollout authorizes that work.
 
 ### Shared controls gallery
 

@@ -279,10 +279,18 @@ def test_console_roles_follow_the_tester_only_switch(
     from starlette.websockets import WebSocketDisconnect
 
     from management_app import security
+    from management_app.page_registry import LEGACY, V2
     from management_app.security import Principal
 
     client, identity, _, _, clock, *_ = ticket_api
     monkeypatch.setattr(security, "TESTER_ONLY_TESTS", switch)
+    for registry in (LEGACY, V2):
+        pages = registry.allowed_pages(
+            editor="Configuration.Manager" in roles,
+            tester="Configuration.Test" in roles,
+            tester_only_tests=switch,
+        )
+        assert ("test" in pages) is allowed[switch]
     ticket = identity.sessions.issue(
         Principal("role-mix", identity.policy.tenant_id, int(clock[0].timestamp()) + 900, roles)
     )
