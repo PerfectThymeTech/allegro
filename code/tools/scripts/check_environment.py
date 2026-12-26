@@ -71,6 +71,7 @@ API_VERSIONS = {
 RUNTIME_SETTINGS = (
     "CALLER_MODE AZURE_CLIENT_ID CALLER_REVIEW_REFERENCE CALLER_COSMOS_ENDPOINT "
     "CALLER_COSMOS_DATABASE CALLER_TEXT_HISTORY_TTL_SECONDS CALLER_MANAGEMENT_ENDPOINT "
+    "CALLER_RECORDS_ENABLED CALLER_RECORD_PRODUCTION_TTL_SECONDS CALLER_RECORD_TEST_TTL_SECONDS "
     "CALLER_MANAGEMENT_AUDIENCE CALLER_TEXT_ENDPOINT CALLER_TEXT_DEPLOYMENT CALLER_LIVE_ENDPOINT "
     "CALLER_LIVE_REGION CALLER_LIVE_VOICE CALLER_APPROVED_HOSTS CALLER_MAX_INPUT_TOKENS "
     "CALLER_MAX_OUTPUT_TOKENS CALLER_AVAILABLE_LIVE_SESSIONS CALLER_MANAGER_ISSUER "
@@ -278,6 +279,18 @@ def settings_complete(context: Context) -> Check:
     environment = context.files.get("app_environment", {})
     binding = environment.get("recordings")
     application = environment.get("application", {})
+    enabled = application.get("records_enabled", False)
+    production_ttl = application.get("record_production_ttl", 7776000)
+    test_ttl = application.get("record_test_ttl", 2592000)
+    if type(enabled) is not bool or any(
+        type(ttl) is not int or not 1 <= ttl <= 2147483647 for ttl in (production_ttl, test_ttl)
+    ):
+        return failed("settings-complete", "runtime", "invalid conversation record settings")
+    metadata = {
+        "CALLER_RECORDS_ENABLED": str(enabled).lower(),
+        "CALLER_RECORD_PRODUCTION_TTL_SECONDS": str(production_ttl),
+        "CALLER_RECORD_TEST_TTL_SECONDS": str(test_ttl),
+    }
     if not valid_management_shell(application, context.environment):
         return failed("settings-complete", "management", "invalid management shell selection")
     shell_keys = {
@@ -298,7 +311,15 @@ def settings_complete(context: Context) -> Check:
             problems.append(f"{name}: missing")
             continue
         containers = resource["properties"]["template"]["containers"]
-        env = {item["name"]: item for item in containers[0].get("env", [])}
+        settings = containers[0].get("env", [])
+        env = {item["name"]: item for item in settings}
+        record_settings = [item for item in settings if item["name"] in metadata]
+        expected_records = metadata if name == "runtime" else {}
+        if len(record_settings) != len(expected_records) or any(
+            item.get("secretRef") or item.get("value") != expected_records[item["name"]]
+            for item in record_settings
+        ):
+            problems.append(f"{name}: conversation record settings do not match")
         actual = {key: env[key].get("value") for key in shell_keys & env.keys()}
         if actual != (shell if name == "management" else {}):
             problems.append(f"{name}: shell settings do not match")

@@ -35,6 +35,7 @@ WORKLOAD = {"Authorization": "Bearer synthetic-management-workload"}
 @pytest.fixture
 def endpoint(
     request,
+    endpoint_records,
     reviewed_runtime_options,
     signed_test_permit,
     admission_case,
@@ -53,6 +54,7 @@ def endpoint(
     live_service, live_repository, live_clock, template, opened = live_case
     controls["prepare"] = True
     provider_sockets = []
+    records = endpoint_records(request)
 
     class Credentials:
         async def get_token(self, scope):
@@ -78,17 +80,20 @@ def endpoint(
         return fresh
 
     async def containers(name):
+        if name == "conversation-records":
+            return records.replica("voice")
         return container
 
     options = RuntimeOptions(
         **(
             reviewed_runtime_options
+            | {"records_enabled": records is not None}
             | {"manager_issuer": assertion.issuer, "manager_audience": assertion.audience}
         )
     )
     recording = {}
     recorder = Mock()
-    if hasattr(request, "param"):
+    if isinstance(getattr(request, "param", None), tuple):
         from caller_runtime.services.recording import RecordingPolicy
 
         controls["greeting"] = "Hello"
@@ -146,6 +151,7 @@ def endpoint(
             connect=connect_socket,
             message=authenticate_message,
             provider_sockets=provider_sockets,
+            records=records,
             requests=requests,
             runtime=runtime,
             recorder=recorder,
