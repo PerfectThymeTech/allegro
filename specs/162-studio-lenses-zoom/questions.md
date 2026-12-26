@@ -2,7 +2,7 @@
 feature: 162-studio-lenses-zoom
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P162-C1
 ---
 
@@ -69,7 +69,10 @@ None.
 
 ## Settled
 
-None.
+- Q1: A, Q2: A, Q3: A, for the specification at `2f54440` ([P162-C1](https://github.com/PerfectThymeTech/allegro/pull/397#issuecomment-8100812580)). Integrated in
+  [Clarifications](spec.md#clarifications). Decided by Copilot under the
+  [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+  and posted from @marvinbuss's account; not his personal decision.
 
 ## Presentation record
 

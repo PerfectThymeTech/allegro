@@ -39,7 +39,22 @@ zoom and outline, a minimap shows the position, and the view is kept.
 }
 ```
 
-Acceptance scenarios: US1 scenarios 1-4, US2 scenarios 1-5, US3 scenarios 1-3 and US4 scenarios 1-3 below.
+Acceptance scenarios: US1 scenarios 1-4, US2 scenarios 1-5, US3 scenarios 1-3 and US4 scenarios 1-4 below.
+
+## Clarifications
+
+### Session 2026-12-26
+
+Answered in [presentation P162-C1](https://github.com/PerfectThymeTech/allegro/pull/397#issuecomment-8100812580), posted from @marvinbuss's
+account. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personally by @marvinbuss.
+
+- Q: Should the canvas look and read as in the three images of the issue, with readable agent names as the one difference? → A: Yes (Q1). Names of faded agents stay readable (FR-002).
+- Q: Does the documentation need a new diagram for this feature? → A: No, text and a table of the keys (Q2, FR-013).
+- Q: What should the canvas show when its size changes, for example when the outline opens or the window gets smaller? → A: The zoom and position the editor chose, or that were restored. Until the editor has changed something, everything fits (Q3, FR-010).
+
+Visual decision: as in the images of #162 with readable names on faded agents (Q1): view control right of the title, legend top right, toolbar bottom left, minimap bottom right; in Voice and Text the agents with an addition stand out first
+
+Diagram decision: not required
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -126,6 +141,9 @@ as another user and with a browser that can't store anything.
    and everything fits the screen.
 3. **Given** another user in the same browser, **When** they open the page,
    **Then** they get their own view.
+4. **Given** a zoom or position that the editor chose or that was restored,
+   **When** the canvas changes its size, for example because the outline opens,
+   **Then** zoom and position stay. Before that, everything fits again.
 
 ### Edge Cases
 
@@ -171,14 +189,17 @@ as another user and with a browser that can't store anything.
   minimap MUST never cover each other.
 - **FR-010**: View, zoom and position MUST be restored for the same user in the
   same browser. A first visit, or values that can't be used, MUST give Structure
-  and fit the screen. Saving many card positions MUST NOT remove them.
+  and fit the screen. Saving many card positions MUST NOT remove them. When the
+  canvas changes its size, zoom and position MUST stay once the editor has
+  changed them or they were restored; until then everything MUST fit again.
 - **FR-011**: View settings MUST stay in the browser. They MUST NOT reach the
   server, a draft or a log, and MUST NOT mark the configuration as changed.
 - **FR-012**: All controls except the minimap MUST work with the keyboard, with
   visible focus and a clear name. Both themes MUST meet WCAG 2.2 AA. With
   reduced motion nothing may be animated.
 - **FR-013**: Today's page and its graph MUST NOT change. The feature MUST NOT
-  add an API, permission or server data.
+  add an API, permission or server data. The documentation MUST describe the
+  controls in text with a table of the keys.
 
 ### Key Entities
 
