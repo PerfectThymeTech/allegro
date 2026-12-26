@@ -185,6 +185,19 @@ def test_text_that_spells_an_unset_value_is_still_a_visible_edit(
         assert [(line["kind"], line["text"]) for line in change["lines"]] == shown
 
 
+@pytest.mark.parametrize("word", ["Default", "None"])
+def test_text_that_spells_an_unset_value_is_quoted_next_to_any_other_text(
+    configuration_graph, word
+):
+    path = ("conversationSettings",)
+    literal = edited(configuration_graph, path, {"voiceInstructions": word})
+    for other, shown in (("Speak slowly", "Speak slowly"), (f'"{word}"', f'"\\"{word}\\""')):
+        (change,) = compare(
+            literal, edited(configuration_graph, path, {"voiceInstructions": other})
+        )
+        assert [line["text"] for line in change["lines"]] == [f'"{word}"', shown]
+
+
 def test_added_objects_list_their_fields_by_name(configuration_graph):
     before = copy.deepcopy(configuration_graph)
     added = before["agents"].pop(3)

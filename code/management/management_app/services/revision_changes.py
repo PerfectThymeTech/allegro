@@ -116,7 +116,7 @@ def _fields(
             # Different objects can share a name; their identifiers then tell them apart.
             removed, added = _lines(key, before, {}), _lines(key, after, {})
         if removed == added:
-            # Quotes tell text such as "Default" or "None" apart from an unset or empty value.
+            # Text with its own quotes can still read like a quoted marker.
             removed, added = (
                 [json.dumps(value)] if isinstance(value, str) else lines
                 for value, lines in ((before, removed), (after, added))
@@ -209,6 +209,9 @@ def _lines(key: str, value: Any, names: Document) -> list[str]:
         value = json.dumps(value, ensure_ascii=False, indent=2)
     elif key.endswith("Seconds"):
         value = f"{value} s"
+    elif value in ("Default", "None"):
+        # Quotes tell this text apart from an unset or empty value.
+        value = json.dumps(value)
     return str(value).split("\n")
 
 
