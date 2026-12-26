@@ -11,6 +11,7 @@ from management_app.adapters.evaluation_run_store import ANSWERS, OPEN_NUMBERS, 
 from management_app.adapters.evaluation_store import ITEMS, KINDS_IN_USE, VERSIONS
 
 JUDGE_ID = f"judge-{1:032x}"
+DATASET_ID = f"dataset-{1:032x}"
 
 CALLER: dict[str, Any] = {
     "name": "Made-up lost card",

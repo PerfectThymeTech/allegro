@@ -58,6 +58,7 @@ TEST_OPERATIONS = frozenset(
         "test.slot",
         "test.session.end",
         "test.wait",
+        "test.turn",
     }
 )
 TEST_MEASUREMENTS = {
@@ -86,6 +87,7 @@ TEST_MEASUREMENTS = {
     "test.slot": frozenset({"slot_release_seconds"}),
     "test.session.end": frozenset({"goodbye_seconds"}),
     "test.wait": frozenset({"wait_seconds"}),
+    "test.turn": frozenset({"turn_seconds"}),
     "history.store": frozenset({"store_seconds"}),
     "status.probe": frozenset({"text_probe_seconds", "voice_probe_seconds"}),
 }
@@ -149,6 +151,7 @@ TEST_REASONS = frozenset(
         "cancelled",
         "budget",
         "closing",
+        "interrupted",
     }
 )
 ROLES = frozenset({"welcome", "routing", "goodbye", "ordinary"})
@@ -188,6 +191,13 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
     "test.cleanup": {"unconfirmed": UNCONFIRMED_SETS},
     "test.session.end": {"goodbye": GOODBYES, "cancelled_wait": bool},
     "test.wait": {"remarks": WAIT_REMARKS, "first_remark_seconds": float},
+    "test.turn": {
+        "delegated": bool,
+        "estimated": bool,
+        "start_seconds": float,
+        "agents_seconds": float,
+        "answer_seconds": float,
+    },
 }
 OPERATIONS = (
     frozenset(

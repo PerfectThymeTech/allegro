@@ -125,6 +125,7 @@ def create_router(
     @router.post(PATH)
     async def text_turn(request: Request) -> Response:
         nonlocal in_flight
+        received = asyncio.get_running_loop().time()
         if request.url.scheme != "https" or request.query_params:
             return failure(public_error("insecure_transport"))
         if in_flight >= MAX_IN_FLIGHT:
@@ -155,7 +156,7 @@ def create_router(
                     raise PermissionError("invalid_test_permit")
                 if permit.mode != "text":
                     raise PermissionError("mode_mismatch")
-                parse_settings(payload.settings)
+                settings = parse_settings(payload.settings)
                 if by_actor.get(permit.actor_key, 0) >= MAX_IN_FLIGHT_PER_ACTOR:
                     raise PermissionError("work_busy")
                 actor = permit.actor_key
@@ -170,7 +171,7 @@ def create_router(
         finished = asyncio.Event()
         gone = False
         outcome: list[PublicError] = []
-        recording = TurnRecording()
+        recording = TurnRecording(received=received, turn_timing=settings.turn_timing)
 
         async def emit(event: dict[str, Any]) -> None:
             if gone:

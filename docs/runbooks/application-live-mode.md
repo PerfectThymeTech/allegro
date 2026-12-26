@@ -106,7 +106,7 @@ exclusive writers and no incident or operational hold. The tag check and push ar
    Compare **every traffic-serving management revision** with the intended revision,
    image digest, selector, display settings and review. A healthy latest revision or
    matching image alone is insufficient: the same image can serve either shell.
-2. Sign in with existing authorized roles. Check the [five destinations and bookmarks](../management-frontend.md#console-v2-candidate)
+2. Sign in with existing authorized roles. Check the [six destinations and bookmarks](../management-frontend.md#console-v2-candidate)
    against permitted navigation. Verify `/settings` redirects once to `/channels` and
    a tester without editor access sees **Role required** without settings data. Open
    read-only **Profile**. Check sign-out and session expiry separately: both clear the

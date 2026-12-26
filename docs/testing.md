@@ -189,11 +189,11 @@ a start. A retry may add cost without adding a comparable run.
 
 The [reviewed inventories](../specs/226-ci-delivery-latency/contracts/delivery.md#candidate-inventory)
 separate the original two-platform suite, Ubuntu-only validation and the
-current five dependencies including **Candidate package history**. Compare
+earlier five dependencies including **Candidate package history**. Compare
 journey timings separately before and after [#284](https://github.com/PerfectThymeTech/allegro/pull/284):
 the required jobs stayed the same, but the setup steps changed. Keep the
 all-ref report and separate `--windows` replays out of candidate evidence.
-`Project checks` requires five successes today; named checkout receipts are
+`Project checks` requires six successes today; named checkout receipts are
 future work. Never infer a smaller suite from missing records.
 
 Replay uses half-open UTC windows. A quota stop or missing page leaves a
@@ -227,7 +227,7 @@ triggers on `ready_for_review`, even when the PR head is unchanged. A PR
 tests the merge commit, not just the source head. A merge group tests its
 group commit; a push to `main` tests the pushed commit. For a validated
 manual dispatch, application jobs use the selected head while candidate
-history checks its resolved PR test merge. The current five-result guard
+history checks its resolved PR test merge. The current six-result guard
 does not verify individual checkout receipts. Concurrency is still grouped
 by ref with cancellation enabled.
 
@@ -497,7 +497,8 @@ candidate passes. The report is not a `Project checks` dependency; `Harness chec
 Mandatory Windows execution is suspended indefinitely, with no automatic expiry.
 [Foundation CI](../.github/workflows/ci.yml) keeps all Ubuntu checks on draft and ready PRs,
 merge groups, `main` pushes and its normal dispatch (target exactly one open PR head).
-`Project checks` requires success from native Ubuntu, images, Terraform, E2E and candidate history;
+The console tests (`native`) and the runtime tests, documentation and audit (`runtime`) run side by side.
+`Project checks` requires success from both, images, Terraform, E2E and candidate history;
 skips, cancellations and failures do not pass. `Harness checks`, `Dependency review` and
 `SDD gates` remain independently required. No tests, platform-specific feature acceptance
 or release evidence requirements change. Ubuntu success is not Windows evidence.
@@ -506,7 +507,7 @@ or release evidence requirements change. Ubuntu success is not Windows evidence.
 on the default branch (`main`). For a particular change, use **Actions → Windows validation
 → Run workflow** and select the branch, or run `gh workflow run windows-validation.yml --ref main`
 with the desired ref. Confirm the run's actual SHA before using its result. The separate
-`windows-2022` job runs the same locked native steps, from preparation through the dependency
+`windows-2022` job runs the same locked steps of both jobs in one, from preparation through the dependency
 audit, with its own status and concurrency group. A failure turns that run red without
 cancelling, satisfying or blocking required checks.
 
@@ -591,7 +592,7 @@ under `code/management/tests/`:
 
 The browser host selects its own registry. To check the deployed selection path separately,
 `tests/integration/test_live_composition.py` starts the management factory with a synthetic
-`INT` release, a matching review and fake Azure clients. It checks the five session pages for
+`INT` release, a matching review and fake Azure clients. It checks the six session pages for
 each role combination and the tester-only policy, denied configuration reads, anonymous
 responses and page-view telemetry. Neither suite is evidence of a live rollout.
 
@@ -603,6 +604,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_studio.py` | Agent Studio of the v2 console: item states and lines, editing and publishing beside the canvas, links, page fit, the drawer, the leave warning of Test agent, the actions of the warnings, the navigation count after publishing, and keyboard-only editing, adding, fixing a warning and reading its count in both themes |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
+| `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case and an older version, in both themes and at 320 px |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_live_now.py` | Live now on the Console v2 Overview: counts and rows with a running clock, nothing running, failed refreshes before and after 30 seconds, a hidden tab, what the browser receives, the sidebar badge on other pages, the legacy shell, and Retry by keyboard in both themes |
