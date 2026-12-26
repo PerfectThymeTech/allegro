@@ -91,3 +91,4 @@ on the human's behalf.
 - 2026-12-26 — review fix 3: a runtime test shows that two people get a slot beside three open quality_run conversations (SC-003); no limit changed, and with one slot fewer the test fails
 - 2026-12-26 — review fix 4: evaluation.run and evaluation.task carry environment, outcome, correlation_id, trace_id and span_id. The fields were added to the existing line, because the shared emitter only accepts closed sets of names, reasons and fields
 - 2026-12-26 — review fix 5: removed the two remarks in the checklist that still called Q1 to Q5 open
+- 2026-12-26 — review fixes checked on 485588f: backend full suite (1942) and management full suite passed, partly side by side; ci.py check passed; CodeQL found nothing. CI has not run on it: its jobs were cancelled in the queue. main has nothing new
