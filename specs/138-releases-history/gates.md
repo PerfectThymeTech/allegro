@@ -15,7 +15,7 @@ implement: done
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 2
+review_rounds: 3
 updated: 2026-12-26
 ---
 
@@ -82,3 +82,4 @@ on the human's behalf.
 - 2026-12-26 — approval Q10 (A) of design 8f6dd143 with agent decisions Q6 to Q9: https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8079636785. Posted from @marvinbuss's account by his Copilot project under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). He decided the substance himself on 2026-12-25 (https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8078212403): the privacy statement was wrong, the disabled increment exception applies and the independent review is deferred (#297). He was not shown the corrected files or the approval comment before it was posted
 - 2026-12-26 — implementation complete for the approved design 8f6dd143: all six tasks were already done and the correction needed no code change; the only addition is test_releases_api.py::test_reading_the_history_writes_nothing
 - 2026-12-26 — review round 2: 4 applied, 1 rejected, 0 escalated
+- 2026-12-26 — review round 3: 0 applied, 0 rejected, 2 escalated; triage round limit reached with no inline maintainer decisions. Corrected-design approval evidence and current convergence (XI/XIV), and incorrect implicit comparison when the immediate predecessor is missing (FR-003/FR-007), remain open. No approval or convergence state changed.
