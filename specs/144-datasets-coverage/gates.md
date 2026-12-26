@@ -1,9 +1,9 @@
 ---
 feature: 144-datasets-coverage
 issue: 144
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-26 — specified from issue #144; no earlier feature directory or approved design
 - 2026-12-26 — clarify round 1: 5 question(s) posted
+- 2026-12-26 — resumed: scope compared with issue #144, #176 and the full diff; unchanged, no approved design yet
+- 2026-12-26 — clarify round 1: 5 answered, 0 deferred (P144C1, PR comment 8105676313; decided by Copilot under the standing instruction in #176, not personally by @marvinbuss)

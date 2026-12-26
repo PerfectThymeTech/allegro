@@ -2,7 +2,7 @@
 feature: 144-datasets-coverage
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P144C1
 ---
 
@@ -13,6 +13,8 @@ Answer all five with one pull request comment. To accept every recommendation, w
 Questions you leave out stay open. This doesn't approve implementation yet.
 
 ## Ready
+
+All five are settled: option A each, see the [clarifications](spec.md#clarifications).
 
 ## Q1: Layout and reading order
 

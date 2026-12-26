@@ -12,8 +12,8 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] No [NEEDS CLARIFICATION] markers remain
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable and technology-agnostic
 - [x] Acceptance scenarios and edge cases are defined
 - [x] Scope is bounded, with dependencies and assumptions identified
@@ -22,7 +22,3 @@
 
 - [x] Every functional requirement has acceptance criteria or a success criterion
 - [x] User scenarios cover the primary flows
-
-## Notes
-
-- FR-003, FR-005 and FR-009 wait for Q1, Q3 and Q4 of clarify round 1.

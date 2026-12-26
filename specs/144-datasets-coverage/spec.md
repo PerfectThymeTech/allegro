@@ -37,6 +37,26 @@ scenario and source and marks the gaps. The scenario field suggests existing sce
 
 Acceptance scenarios: counts per scenario and source; what is left out; gaps; the filter; a changed case; suggestions and spelling; empty, slow and failed reads; more than 50 scenarios.
 
+## Clarifications
+
+### Session 2026-12-26
+
+Answers to round 1 (`P144C1`), posted from @marvinbuss's account in [comment 8105676313](https://github.com/PerfectThymeTech/allegro/pull/412#issuecomment-8105676313).
+Decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+not a personal decision of his.
+
+- Q: Where does the card sit, and what is the reading order (Q1)? → A: As in the image. Wide:
+  Coverage below the table on the left, details on the right. Narrow: table, details, Coverage.
+- Q: Does the documentation need a new diagram (Q2)? → A: No.
+- Q: What does the sentence say with many gaps (Q3)? → A: Up to three scenarios per source, then
+  the rest as a number.
+- Q: Which spelling is saved (Q4)? → A: The existing one; the most common if stored cases
+  differ, or the first alphabetically if tied. Cases that are already stored don't change.
+- Q: May the shared heatmap show live numbers (Q5)? → A: Yes. Its look and existing use stay the same.
+
+Visual decision: table, then details, then Coverage; within the card title and number of gaps, grid, sentence; the gaps stand out first (Q1)
+Diagram decision: not required
+
 ## User Scenarios & Testing
 
 ### User Story 1 - See where test material is thin (Priority: P1)
@@ -76,6 +96,8 @@ An editor picks an existing scenario instead of spelling it in a second way.
    scenarios, and a new one can still be typed.
 2. **Given** names that differ only in upper and lower case, **then** they count as one
    scenario, in one row and one suggestion.
+3. **Given** "Billing dispute" exists and an editor types "billing dispute", **then** the case
+   is saved as "Billing dispute".
 
 ### Edge Cases
 
@@ -96,21 +118,23 @@ An editor picks an existing scenario instead of spelling it in a second way.
 - **FR-002 Counting**: Count each case once, under its scenario and the source of its
   dataset. Use only the latest version of datasets that aren't archived and aren't used
   for judges. The source filter has no effect.
-- **FR-003 Place**: Put the card below the table.
-  [NEEDS CLARIFICATION: Q1, position next to the details and reading order]
+- **FR-003 Place**: On a wide screen, put the card below the table, with the details beside
+  both. On a narrow screen, the order is table, details, Coverage. Keyboards and screen
+  readers always follow the narrow order.
 - **FR-004 Gaps**: Mark a count of zero as a gap by more than color, and tell screen
   readers. Show the number of gaps.
-- **FR-005 Sentence**: Name the gaps in one sentence, grouped by source.
-  [NEEDS CLARIFICATION: Q3, what the sentence says when there are many gaps]
+- **FR-005 Sentence**: Name the gaps in one sentence, grouped by source. Name up to three
+  scenarios per source, in alphabetical order, then give the rest as a number.
 - **FR-006 Order**: List scenarios alphabetically. With more than 50, show the 50 with the
   most gaps, still alphabetically, and say how many more there are. The number of gaps
-  covers all scenarios.
+  and the sentence cover all scenarios.
 - **FR-007 Current**: Read the numbers when the page opens and again after each change
   made there. Offer **Retry** after a failed read.
 - **FR-008 Suggestions**: Suggest every scenario found in the latest versions of datasets
   that aren't archived, once each, and accept a new one.
-- **FR-009 Spelling**: Ignore upper and lower case when comparing scenarios.
-  [NEEDS CLARIFICATION: Q4, which spelling is saved and shown]
+- **FR-009 Spelling**: Ignore upper and lower case when comparing scenarios. Show the most
+  common spelling, or the first alphabetically if tied, and save a new case with it. Never
+  change cases that are already stored.
 - **FR-010 Private**: The card's read returns counts and scenario names only, never the
   text of cases. Scenario names never reach logs, audit records or addresses.
 - **FR-011 Reading**: The card and the suggestions work by keyboard, in both themes and at
