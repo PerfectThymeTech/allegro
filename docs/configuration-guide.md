@@ -341,7 +341,8 @@ and not available yet. A menu marks the sections with unpublished changes, the v
 idle timeout is a slider, and **Publish settings** covers the changes of all sections. A refused
 value opens its section. During a conversation service outage, Channels shows stored values for the
 voice, idle timeout and reply length limit, or **unknown** if they were not stored. Unpublished edits
-remain in the draft.
+remain in the draft. Hidden edits to those settings do not trigger **Changed** badges on the fields
+or their sections until the service recovers and the draft values are shown again.
 
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
 values outside the limits (rule `conversation_limit`); until the runtime status has been read, only

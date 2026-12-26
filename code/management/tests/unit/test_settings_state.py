@@ -279,6 +279,7 @@ def test_read_only_channels_show_only_stored_service_values_without_losing_draft
         await drain(SettingsState.enter_channels.fn(state))
         SettingsState.set_text.fn(state, "voiceGlobalPrompt", "Unpublished prompt")
         if stored:
+            SettingsState.set_voice.fn(state, "nuri")
             SettingsState.set_idle.fn(state, "75")
             SettingsState.set_max_tokens.fn(state, "700")
         status["status"] = None
@@ -286,14 +287,24 @@ def test_read_only_channels_show_only_stored_service_values_without_losing_draft
         assert state.read_only
         assert (state.voice_name, state.idle_seconds) == outage[:2]
         assert state.reply_limit == outage[2]
+        assert not state.changed["voice"]
+        assert not state.changed["idleTimeoutSeconds"]
+        assert not state.changed["maxOutputTokens"]
+        assert not state.changed_sections["text"]
         assert state.texts["voiceGlobalPrompt"] == "Unpublished prompt"
+        assert state.changed["voiceGlobalPrompt"]
         assert state.dirty
 
         status["status"] = runtime
         await drain(SettingsState.enter_channels.fn(state))
         assert not state.read_only
+        assert state.voice_name == ("Nuri" if stored else "Marin")
         assert state.idle_seconds == (75 if stored else 120)
         assert state.reply_limit == ("700" if stored else "1024")
+        assert state.changed["voice"] == bool(stored)
+        assert state.changed["idleTimeoutSeconds"] == bool(stored)
+        assert state.changed["maxOutputTokens"] == bool(stored)
+        assert state.changed_sections["text"] == bool(stored)
         assert state.texts["voiceGlobalPrompt"] == "Unpublished prompt"
 
     asyncio.run(scenario())

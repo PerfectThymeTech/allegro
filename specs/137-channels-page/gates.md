@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 1
+review_rounds: 2
 updated: 2026-12-26
 ---
 
@@ -71,3 +71,4 @@ on the human's behalf.
 - 2026-12-26 — converged after 1 pass(es); tests green
 - 2026-12-26 — review batch 1 (Copilot code review, five findings, all fixed): very long digits give the range error, numeric settings compare as numbers, a valid idle timeout with leading zeroes keeps its slider, planned Telephony is out of the tab order, the configuration guide lists it as planned; unit, channels, settings and frame tests pass (68) after merging main at 24ecca62; no spec or plan change
 - 2026-12-26 — review round 1: 2 applied, 0 rejected, 3 escalated; 95 focused unit tests passed on the combined patch, including route re-entry and outage draft regressions. Browser tests collected only; confirmation focus and explainer coverage remain open. The Principle XI chronology is unchanged and remains a merge blocker.
+- 2026-12-26 — review round 2: 1 applied, 0 rejected, 0 escalated; FR-005/FR-007: outage badges follow displayed values and the draft is retained; settings-state regression failed before the fix (1 failed, 16 passed), then all 17 passed on the matching patch; targeted Ruff and management mypy passed; no change to earlier escalations or approval chronology
