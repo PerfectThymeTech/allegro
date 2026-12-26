@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q10 (F1, MEDIUM): Retry loads again with a new period, and a failed Show 50 more keeps its period - spec and plan disagreed
 - 2026-12-26 — agent decision Q11 (E1 and U1, LOW): name the missing edge cases in the tasks, offer Retry when only the number fails, and leave out options that can't be read - wording and small gaps only
 - 2026-12-26 — plan and tasks updated after analyze pass 1; spec unchanged
+- 2026-12-26 — analyze pass 2: all findings of pass 1 resolved in the design (A1 waits for the approval answer); 1 new MEDIUM finding
+- 2026-12-26 — agent decision Q12 (F2, MEDIUM): T002 also adds the page to the testers' navigation that test_live_tester_access.py expects - it can't pass unchanged; its refusals of the configuration stay as they are
