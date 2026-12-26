@@ -116,8 +116,10 @@ def test_a_tester_sees_only_permitted_pages(browser: Browser, palette_host):
     try:
         search_button(page).click()
         dialog = jump_dialog(page)
-        expect(dialog.locator(".caller-palette-name")).to_have_text(["Overview"])
-        expect(dialog.locator(".caller-palette-kind")).to_have_text(["Page"])
+        expect(dialog.locator(".caller-palette-name")).to_have_text(
+            ["Overview", "Datasets", "Judges"]
+        )
+        expect(dialog.locator(".caller-palette-kind")).to_have_text(["Page"] * 3)
         dialog.get_by_role("option", name="Overview").click()
         expect(page.get_by_test_id("nav-overview")).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("main")).to_be_focused()
@@ -143,9 +145,9 @@ def test_pages_by_keyboard(browser: Browser, palette_host, theme):
         origin.focus()
         dialog, field = open_dialog(page)
         options = dialog.get_by_role("option")
-        # Five pages, five agents, four sections and ten settings, in one list.
-        expect(options).to_have_count(24)
-        expect(dialog.get_by_role("status")).to_have_text("24 results")
+        # Seven pages, five agents, four sections and ten settings, in one list.
+        expect(options).to_have_count(26)
+        expect(dialog.get_by_role("status")).to_have_text("26 results")
         expect_active(field, options.first)
         expect_readable(
             page, dialog.locator(".caller-palette-kind").first, "active-bg", ("surface",)
@@ -229,7 +231,7 @@ def test_a_failed_read_keeps_the_pages_and_offers_retry(browser: Browser, palett
             api.get("/_test/fault", params={**path, "fail": True}).raise_for_status()
             try:
                 dialog, field = open_dialog(page)
-                expect(dialog.get_by_role("status")).to_have_text(f"5 results. {problem}")
+                expect(dialog.get_by_role("status")).to_have_text(f"7 results. {problem}")
                 retry = dialog.get_by_role("button", name="Retry", exact=True)
                 expect_readable(page, dialog.locator(".caller-palette-problem"), "surface", ())
                 page.keyboard.type("releases")
