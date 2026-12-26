@@ -327,6 +327,57 @@ def test_failed_turn_is_logged_with_its_time_so_far_and_sends_nothing(clock, han
     assert values["answer_seconds"] == (1.0 if handed else 0.0)
 
 
+@pytest.mark.parametrize("arrival", ["before-fallback", "late", "after-fallback"])
+def test_fallback_audio_is_not_the_answer_to_the_next_words(clock, arrival):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    clock.at(2.0)
+    timing.failed("one")
+    clock.at(2.1)
+    timing.handed_over("one", fallback=True)
+    if arrival == "before-fallback":
+        words(timing, clock, 2200, 2400, arrives=2.4)
+    audio(timing, clock, 2.5, sent=2.6)
+    if arrival != "before-fallback":
+        start, end = (2200, 2400) if arrival == "late" else (2700, 2800)
+        words(timing, clock, start, end, arrives=2.8)
+    audio(timing, clock, 3.0, sent=3.1)  # The actual undelegated answer.
+    timing.finish()
+
+    (event,) = timing.take()
+    assert event["delegated"] is False
+    expected = 200 if arrival == "after-fallback" else 600
+    assert main(event) == [
+        ("end_of_turn", 0, expected),
+        ("speech_starts", expected, 100),
+    ]
+    assert [entry[:2] for entry in logged] == [("failure", "failed"), ("success", "completed")]
+
+
+def test_fallback_audio_does_not_complete_a_new_delegation(clock):
+    timing, logged = collector(clock)
+    delegate(timing, clock, 1.0, offset_ms=1000)
+    clock.at(2.0)
+    timing.failed("one")
+    clock.at(2.1)
+    timing.handed_over("one", fallback=True)
+    words(timing, clock, 2200, 2400, arrives=2.4)
+    delegate(timing, clock, 2.5, offset_ms=2500, task="two")
+    answer(timing, clock, 2.7, task="two")
+    audio(timing, clock, 2.8)
+    audio(timing, clock, 2.9)
+    assert timing.take() == []
+
+    audio(timing, clock, 3.2)
+    (event,) = timing.take()
+    assert event["delegated"] is True
+    assert main(event)[-1] == ("speech_starts", 300, 500)
+    assert [entry[:2] for entry in logged] == [
+        ("failure", "failed"),
+        ("success", "completed"),
+    ]
+
+
 def test_largest_turn_keeps_its_agents_and_stays_within_the_limits(clock):
     timing, _ = collector(clock)
     delegate(timing, clock, 1.0, offset_ms=1000)

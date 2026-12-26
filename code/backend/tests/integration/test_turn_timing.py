@@ -10,6 +10,7 @@ import time
 import pytest
 
 from caller_runtime.services import turn_timing
+from caller_runtime.services.conversation import WORK_FAILED_LINE
 from tests.contract.test_text_endpoint import PATH, WORKLOAD
 from tests.contract.test_text_endpoint import endpoint as endpoint
 from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
@@ -423,6 +424,30 @@ def test_a_failed_voice_turn_is_logged_and_sends_no_event(voice_endpoint):
     assert [(entry["outcome"], entry["reason_code"]) for entry in entries] == [
         ("failure", "failed")
     ]
+
+
+def test_a_delayed_failure_line_does_not_answer_the_next_caller_words(voice_endpoint, clock):
+    endpoint = voice_endpoint
+    endpoint.controls["stream_status"] = 503
+
+    def scenario(browser, provider):
+        clock.advance(1.0)
+        clock.recorded("caller_words", words, endpoint, 0, 1000)
+        delegate(endpoint, "delegation-1", 1000)
+        release_model(endpoint)
+        wait_for(lambda: WORK_FAILED_LINE in commentary(provider, "delegation-1"))
+
+        clock.advance(0.3)
+        clock.recorded("caller_words", words, endpoint, 1200, 1300)
+        clock.advance(0.3)
+        clock.recorded("audio_sent", sound, endpoint)  # Delayed fallback.
+        clock.advance(0.4)
+        clock.recorded("audio_sent", sound, endpoint)  # The real undelegated answer.
+
+    events, entries = voice_test(endpoint, scenario)
+    (timing,) = timings(events)
+    assert not timing["delegated"] and timing["totalMs"] == 700
+    assert [entry["reason_code"] for entry in entries] == ["failed", "completed"]
 
 
 def reply(endpoint, start_ms, end_ms):

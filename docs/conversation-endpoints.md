@@ -657,11 +657,13 @@ sequenceDiagram
   session only transcripts can place it, and they arrive late. An undelegated turn can then show
   too short a wait.
 - **No event:** a failed turn, a turn past its time limit and a turn whose client left. The
-  greeting, the goodbye and words without an answer aren't turns.
+  spoken failure line doesn't answer later caller words. The greeting, the goodbye and words
+  without an answer aren't turns.
 
 The runtime logs every turn as `test.turn`, whether or not the client asked (see
-[monitoring](runbooks/monitoring.md#turn-timing)). The console drops an event it can't validate and
-the conversation goes on.
+[monitoring](runbooks/monitoring.md#turn-timing)). If a voice turn ends after handover but before
+answer audio, `answer_seconds` records the wait up to that point. The console drops an event it
+can't validate and the conversation goes on.
 
 ## Conversation record reads
 

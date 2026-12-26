@@ -1781,23 +1781,24 @@ class ConversationExecutor:
         self._event("test.history", "success", reason="condensed", fields=size)
         await emit({"type": "history.condensed", "generation": slot.generation})
 
-    async def _tell_live(self, item: WorkItem, content: str) -> None:
-        """Best effort: give the Live model a fixed line for this delegation."""
+    async def _tell_live(self, item: WorkItem, content: str) -> bool:
+        """Try to give the Live model a fixed line; report whether it was sent."""
         if self._closing_started:
-            return
+            return False
         segment = self._speech.get(item.receipt.task_id)
         if segment is None:
-            return
+            return False
         delegation_id = item.receipt.delegation_id
         try:
             if segment.intent.generation != self.policy.slot.generation:
                 if self.speech_segments is None:
-                    return
+                    return False
                 segment, delegation_id = self.speech_segments.current, None
             async with asyncio.timeout(1):
                 await segment.append_context(delegation_id, content)
         except Exception:
-            pass
+            return False
+        return True
 
     async def process_next(self, *, emit: Callable[[dict[str, Any]], Awaitable[None]]) -> bool:
         if self._processing.locked():
@@ -1881,7 +1882,8 @@ class ConversationExecutor:
                     # The fixed line only stands in when the agent reported no final state.
                     if not progress.final_reported and item.receipt.delegation_id is not None:
                         self._progress_event("failure", "fallback_line")
-                        await self._tell_live(item, WORK_FAILED_LINE)
+                        if await self._tell_live(item, WORK_FAILED_LINE):
+                            self.timing.handed_over(item.receipt.task_id, fallback=True)
             finally:
                 # A run that returned has answered; one cancelled from outside was cancelled.
                 self.end_waits("answer" if executed else "cancelled", item.receipt.task_id)

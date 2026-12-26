@@ -48,11 +48,10 @@ class CallerWords:
 
 @dataclass(slots=True)
 class PossibleAnswer:
-    """Audible speech after caller words. `old` speech belongs to an interrupted turn."""
+    """Audible speech that could be the answer to caller words."""
 
-    received: float | None = None
+    received: float
     sent: float | None = None
-    old: bool = False
 
 
 @dataclass(slots=True)
@@ -119,6 +118,7 @@ class TurnTiming:
         self._answer: PossibleAnswer | None = None
         # Audible speech that began while no caller words were waiting: words can arrive after it.
         self._speech: PossibleAnswer | None = None
+        self._old_speech: Literal["expected", "fallback", "playing"] | None = None
         self._audible_at = float("-inf")
 
     def take(self) -> list[dict[str, Any]]:
@@ -161,8 +161,6 @@ class TurnTiming:
         turn = self._turn if task_id is None else self._current(task_id)
         if turn is not None:
             self._end(turn, "failed")
-        else:
-            self._old_answer()
 
     # Text.
 
@@ -205,11 +203,7 @@ class TurnTiming:
 
     def _after(self, start_ms: float, answer: PossibleAnswer) -> bool:
         """Whether words that begin here were spoken after this speech began."""
-        return (
-            answer.received is not None
-            and self._origin is not None
-            and self._origin + start_ms / 1000 > answer.received
-        )
+        return self._origin is not None and self._origin + start_ms / 1000 > answer.received
 
     def caller_words(self, start_ms: float, end_ms: float, *, generation: int) -> None:
         """Words the runtime accepted as caller speech, sorted by position, not by arrival."""
@@ -237,7 +231,7 @@ class TurnTiming:
         self._speech = None
         if self._answer is not None and self._after(start_ms, self._answer):
             answer, self._answer = self._answer, None
-            if not answer.old and self._caller is not None:
+            if self._caller is not None:
                 self._undelegated(answer, self._caller)
                 self._caller = None
         if self._caller is None:
@@ -260,6 +254,9 @@ class TurnTiming:
         self._place(generation, offset_ms, arrived)
         if self._turn is not None:
             self._interrupt(self._turn)
+        # A new delegation can cancel an interrupted answer, but not a sent fallback line.
+        if self._old_speech == "expected":
+            self._old_speech = None
         turn = Turn(
             task_id=task_id,
             accepted=self.clock(),
@@ -267,14 +264,17 @@ class TurnTiming:
             caller=self._caller,
             allowed=self._allowed[0] if allowed is None else allowed,
         )
-        if self._answer is not None and not self._answer.old and self._caller is not None:
+        if self._answer is not None and self._caller is not None:
             # A remark such as "one moment", unless words spoken after it still arrive.
             words = CallerWords(self._caller.end_ms, self._caller.arrived)
             turn.remark = self._answer, words
         self._turn, self._caller, self._answer, self._speech = turn, None, None, None
 
-    def handed_over(self, task_id: str) -> None:
-        """The answer goes to the voice service."""
+    def handed_over(self, task_id: str, *, fallback: bool = False) -> None:
+        """An answer or the fixed failure line goes to the voice service."""
+        if fallback:
+            self._old_answer(fallback=True)
+            return
         turn = self._current(task_id)
         if turn is None:
             self._old_answer()
@@ -289,6 +289,14 @@ class TurnTiming:
         turn = self._turn
         if self._closed:
             return now
+        if self._old_speech in ("expected", "fallback"):
+            if paused:
+                self._old_speech = "playing"
+            return now
+        if self._old_speech == "playing":
+            if not paused:
+                return now
+            self._old_speech = None
         if turn is not None:
             if turn.handed_over is not None and turn.first is None:
                 if paused:
@@ -300,8 +308,6 @@ class TurnTiming:
                 self._speech = PossibleAnswer(now)
             elif self._answer is None:
                 self._answer = PossibleAnswer(now)
-            elif self._answer.received is None:
-                self._answer.received = now
         return now
 
     def audio_sent(self, received: float) -> None:
@@ -317,10 +323,14 @@ class TurnTiming:
             if speech is not None and speech.received == received and speech.sent is None:
                 speech.sent = self.clock()
 
-    def _old_answer(self) -> None:
-        """An interrupted turn is answered after all: that speech doesn't answer newer words."""
-        if self._turn is None and self._caller is not None and self._answer is None:
-            self._answer = PossibleAnswer(old=True)
+    def _old_answer(self, *, fallback: bool = False) -> None:
+        """Speech handed over for an ended turn must not answer newer words."""
+        if self._closed:
+            return
+        if fallback:
+            self._old_speech = "fallback"
+        elif self._turn is None and self._old_speech is None:
+            self._old_speech = "expected"
 
     def _played_without_pause(self, turn: Turn) -> bool:
         """Complete a turn whose answer followed other speech without a pause, as an estimate."""
@@ -336,7 +346,7 @@ class TurnTiming:
         turn.interrupted = True
         self._end(turn, "interrupted")
         if turn.handed_over is not None:
-            self._answer = PossibleAnswer(old=True)
+            self._old_answer()
 
     def _undelegated(self, answer: PossibleAnswer, words: CallerWords) -> None:
         """The voice service answered these words itself."""
@@ -355,7 +365,7 @@ class TurnTiming:
             if not self._played_without_pause(turn):
                 self._end(turn, "failed")
         elif answer is not None and self._caller is not None:
-            if answer.sent is not None and not answer.old:
+            if answer.sent is not None:
                 self._undelegated(answer, self._caller)
         self._caller = self._answer = self._speech = None
 
