@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -66,3 +66,5 @@ on the human's behalf.
 - 2026-12-26 — approved for implementation by @marvinbuss: Q7, decided by him personally, design at a6658be4 (https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8088023425)
 - 2026-12-26 — review deferral Q8 A, decided by @marvinbuss personally (Constitution X, disabled increment; https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8088023425): the privacy and security review and the management page owner review of the product page are deferred to #299. Owners: the privacy and security reviewer, and the management page owner. Rationale: the page merges and ships in the package but no environment selects v2. Planned proof: T004 and quickstart step 4. Due before v2 is first switched on (#297) or any affected live work, whichever comes first; findings must be fixed by then. Does not cover merging or activation
 - 2026-12-26 — Q1 to Q4 confirmed by @marvinbuss personally (https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8088023425). Q5 and Q6 stay Copilot's decisions: he approved the design that contains them, but they were not listed for him one by one
+- 2026-12-26 — scope recheck after merging main (#182, #193, #320, #321, #335, #339): issue #346, #132 FR-001 to FR-009, the design approved at a6658be4 and the full diff compared; intent, scope and evidence obligations unchanged. The merge adds the v2 Channels switch next to _test, in the shape the plan uses; today's test page, live audio, test state and the test-session API are unchanged
+- 2026-12-26 — implement session: T001 to T004 and converge. @marvinbuss asked for all tasks in one session (https://github.com/PerfectThymeTech/allegro/pull/348#issuecomment-8088023425), beyond the usual one phase; the time budget still applies
