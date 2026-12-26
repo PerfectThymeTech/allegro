@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 4
+review_rounds: 5
 updated: 2026-12-26
 ---
 
@@ -108,3 +108,4 @@ on the human's behalf.
 - 2026-12-26 — review round 4: 0 applied, 2 rejected, 1 escalated; maintainer retained the existing conflict recovery and identical-content outcome rules (threads 5061418516 and 5061418520). The requested private-to-shared Overview authorization rename (thread 5061418509) exceeds the approved module boundary; git merge-file on the requested three substitutions found one signature conflict with each of #367 and #365 in both merge directions (bool vs None). No product changes.
 - 2026-12-26 — review fix (thread 5061418509) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8098522915: the shared access check in state/overview.py is now named authorize, as in #367 since 935c7e2d; its body and both callers' behavior are unchanged, and git merge-tree finds no conflict in that file; no gate reopens
 - 2026-12-26 — review fix (thread 5061755140) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8098522915: after a conflict, the notice in the dialog names the latest version and its number of cases; if that version can't be read, the notice stays as before; the state tests and the keyboard journey check it; no gate reopens
+- 2026-12-26 — review round 5: 0 applied, 2 rejected, 0 escalated; the maintainer declined further changes to the Overview authorization lookup (decision https://github.com/PerfectThymeTech/allegro/pull/358#discussion_r5061847975) and the add-case conflict notice (decision https://github.com/PerfectThymeTech/allegro/pull/358#discussion_r5061848032). No product changes in this round.
