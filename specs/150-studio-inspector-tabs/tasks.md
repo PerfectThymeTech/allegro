@@ -31,7 +31,7 @@ Independent test: publish twelve changes of one agent among others, then open Hi
 
 Independent test: select a custom, an unreachable and a default community.
 
-- [ ] T005 [US4] Show communities in the same layout (FR-001 to FR-005). First extend the two test files of T002: the labels "Routable" and "Unreachable", an accepted and a refused switch, today's controls in **Settings** and **Connections**, and a default community that says it is fixed and has no switch. Then add `code/management/management_app/pages/studio_inspector/community.py` and use it in `__init__.py`. Leave out the **Add an agent** form if #351 is merged; otherwise keep it in **Settings**.
+- [X] T005 [US4] Show communities in the same layout (FR-001 to FR-005). First extend the two test files of T002: the labels "Routable" and "Unreachable", an accepted and a refused switch, today's controls in **Settings** and **Connections**, and a default community that says it is fixed and has no switch. Then add `code/management/management_app/pages/studio_inspector/community.py` and use it in `__init__.py`. Leave out the **Add an agent** form if #351 is merged; otherwise keep it in **Settings**.
   Check: the quickstart browser tests, the T002 unit tests and `ci.py quick` pass.
 
 ## Phase 5: Journey and documentation

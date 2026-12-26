@@ -1,4 +1,4 @@
-"""What the inspector header says about the selected agent, before and after a save."""
+"""What the inspector header says about the selected item, before and after a save."""
 
 import asyncio
 import copy
@@ -78,6 +78,13 @@ def run(editor, event: str, *arguments) -> None:
 def changed(state) -> bool:
     async def read():
         return await state.agent_changed
+
+    return asyncio.run(read())
+
+
+def community_changed(state) -> bool:
+    async def read():
+        return await state.community_changed
 
     return asyncio.run(read())
 
@@ -173,6 +180,56 @@ def test_a_new_agent_is_changed_until_it_is_published(opened):
     edit(state, "add_agent", {"community": "community-alpha", "name": "New", "prompt": "Help"})
     assert state.selected_agent_id
     assert changed(state)
+
+
+@pytest.mark.parametrize(
+    ("community", "role", "words"),
+    [
+        ("community-alpha", "Custom community · 2 agents", ["Routable"]),
+        ("community-beta", "Custom community · 1 agent", ["Unreachable"]),
+        ("community-gamma", "Custom community · 1 agent", ["Routable", "Invalid", "Disabled"]),
+        ("default-goodbye", "Default community · 1 agent", []),
+    ],
+)
+def test_the_header_text_of_each_kind_of_community(opened, community, role, words):
+    state = opened()
+    state.parent_state.selected_community_id = community
+    assert state.community_role == role
+    assert state.community_states == words
+    state.parent_state.authorized = False
+    assert not any((state.community_role, state.community_states, community_changed(state)))
+
+
+def test_the_community_switch_follows_todays_rules(opened, monkeypatch):
+    # A refusal looks up the running app to record it; there is none here.
+    context = SimpleNamespace(app=SimpleNamespace(api_transformer=None))
+    monkeypatch.setattr(configuration_editor.RegistrationContext, "ensure_context", lambda: context)
+    state = opened()
+    state.parent_state.selected_community_id = "community-alpha"
+    edit(state, "set_community_enabled", "community-alpha", False)
+    assert state.community_states == ["Routable", "Disabled"]
+    before = copy.deepcopy(state._draft.graph)
+    ConfigurationEditorState.set_community_enabled.fn(state.parent_state, "default-welcome", False)
+    assert "Welcome is a default community" in state.error
+    assert state._draft.graph == before
+
+
+@pytest.mark.parametrize("personal", [False, True], ids=["publish", "personal-draft"])
+def test_a_community_is_changed_by_its_own_settings_until_published(opened, personal):
+    state = opened(personal=personal)
+    state.parent_state.selected_community_id = "community-alpha"
+    edit(state, "delete_community_connection", "alpha-gamma")
+    edit(state, "edit_agent", "agent-alpha", "prompt", "Edited")
+    edit(state, "set_routable", "community-alpha", True)
+    assert not community_changed(state)
+    edit(state, "edit_community", "community-alpha", "name", "Renamed")
+    assert community_changed(state)
+    run(state.parent_state, "save")
+    assert not state.error
+    # Without personal drafts, saving publishes.
+    assert community_changed(state) is personal
+    state.parent_state.selected_community_id = "community-beta"
+    assert not community_changed(state)
 
 
 def test_a_history_row_reads_utc_and_never_guesses_a_missing_author():

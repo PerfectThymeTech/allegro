@@ -11,6 +11,7 @@ from management_app.state.configuration_editor import ConfigurationEditorState a
 from management_app.state.editor_draft import Document
 
 AGENT_TABS: Final = ("instructions", "handovers", "tools", "history")
+COMMUNITY_TABS: Final = ("settings", "connections")
 COMMUNITY_WORDS: Final = {
     "invalid": "Community invalid",
     "unreachable": "Community unreachable",
@@ -25,6 +26,7 @@ def _count(number: int, noun: str) -> str:
 
 class InspectorState(Editor):
     agent_tab: str = AGENT_TABS[0]
+    community_tab: str = COMMUNITY_TABS[0]
 
     @rx.var(cache=False)
     def agent_role(self) -> str:
@@ -83,8 +85,37 @@ class InspectorState(Editor):
     @rx.var(cache=False)
     async def agent_changed(self) -> bool:
         """The agent's own settings or tools differ from the loaded or the published ones."""
+        return await self._differs(f"Agent:agents:{self.selected_agent_id}")
+
+    @rx.var(cache=False)
+    def community_role(self) -> str:
+        """For example "Custom community · 2 agents"."""
         graph = self._graph()
-        key = f"Agent:agents:{self.selected_agent_id}"
+        for community in graph_view.project(graph)["communities"] if graph else []:
+            if community["communityId"] == self.selected_community_id:
+                kind = "Default" if community["fixed"] else "Custom"
+                agents = _count(len(community["agentIds"]), "agent") or "No agents"
+                return f"{kind} community · {agents}"
+        return ""
+
+    @rx.var(cache=False)
+    def community_states(self) -> list[str]:
+        """Whether Routing offers a custom community, and what keeps callers out of it."""
+        graph = self._graph()
+        row = self.selected_community_row
+        if graph is None or not row:
+            return []
+        states = graph_view.cards(graph)["communities"][self.selected_community_id]["states"]
+        words = [state.capitalize() for state in COMMUNITY_WORDS if state in states]
+        return ["Routable", *words] if row["routable"] else words
+
+    @rx.var(cache=False)
+    async def community_changed(self) -> bool:
+        """The community's own settings differ; its connections and agents don't count."""
+        return await self._differs(f"Community:communities:{self.selected_community_id}")
+
+    async def _differs(self, key: str) -> bool:
+        graph = self._graph()
         current = targets(graph).get(key) if graph else None
         if current is None:
             return False
@@ -104,6 +135,11 @@ class InspectorState(Editor):
     def open_agent_tab(self, tab: str) -> None:
         if tab in AGENT_TABS:
             self.agent_tab = tab
+
+    @rx.event
+    def open_community_tab(self, tab: str) -> None:
+        if tab in COMMUNITY_TABS:
+            self.community_tab = tab
 
     @rx.event
     def delete_selected_agent(self, identifier: str) -> None:

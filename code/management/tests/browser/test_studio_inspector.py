@@ -170,6 +170,76 @@ def test_the_switch_follows_todays_rules_and_the_header_says_so(studio: Page):
     expect(panel.get_by_text(reason)).to_be_visible()
 
 
+def test_a_community_has_the_same_layout_with_todays_controls(studio: Page):
+    panel = inspector(studio)
+    toggle = panel.get_by_role("switch", name="Enabled", exact=True)
+    node(studio, "c-community-alpha").locator("strong").click()
+    expect(panel.get_by_role("heading", name="alpha", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Custom community · 3 agents", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Routable", exact=True)).to_be_visible()
+    settings = open_tab(studio, "Settings")
+    fields = settings.locator("input, select, textarea")
+    names = "fields => fields.map(field => field.labels[0]?.textContent ?? field.ariaLabel)"
+    assert fields.evaluate_all(names) == [
+        "Name",
+        "Entry agent",
+        "Description (required)",
+        "Routable from Routing",
+        "New agent name",
+        "New agent prompt",
+    ]
+    settings.get_by_label("New agent name", exact=True).fill("Not added yet")
+    connections = open_tab(studio, "Connections")
+    expect(
+        connections.get_by_role("button", name="Delete connection alpha to gamma")
+    ).to_be_visible()
+    target = connections.get_by_label("Destination community", exact=True)
+    target.select_option(label="beta")
+    open_tab(studio, "Settings")
+    expect(settings.get_by_label("New agent name", exact=True)).to_have_value("Not added yet")
+    open_tab(studio, "Connections")
+    expect(target.locator("option:checked")).to_have_text("beta")
+
+    expect(toggle).to_be_checked()
+    toggle.click()
+    expect(toggle).not_to_be_checked()
+    expect(panel.get_by_text("Disabled", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Changed in draft", exact=True)).to_be_visible()
+
+    # The open tab stays open, but the choice doesn't carry over.
+    node(studio, "c-community-beta").locator("strong").click()
+    expect(panel.get_by_text("Unreachable", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Routable", exact=True)).to_have_count(0)
+    expect(panel.get_by_text("Changed in draft", exact=True)).to_have_count(0)
+    expect(tab(studio, "Connections")).to_have_attribute("aria-selected", "true")
+    expect(target).to_have_value("")
+
+
+def test_deleting_a_community_asks_first_and_closes_the_inspector(studio: Page):
+    node(studio, "c-community-alpha").locator("strong").click()
+    delete = inspector(studio).get_by_role("button", name="Delete community", exact=True)
+    delete.click()
+    dialog = studio.get_by_role("alertdialog", name="Delete community?", exact=True)
+    expect(dialog).to_contain_text("alpha to gamma")
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
+    expect(node(studio, "c-community-alpha")).to_be_visible()
+    delete.click()
+    dialog.get_by_role("button", name="Delete community", exact=True).click()
+    expect(node(studio, "c-community-alpha")).to_have_count(0)
+    expect(inspector(studio).get_by_text("Add a community", exact=True)).to_be_visible()
+
+
+def test_a_default_community_says_it_is_fixed_and_has_no_switch(studio: Page):
+    node(studio, "c-default-goodbye").locator("strong").click()
+    panel = inspector(studio)
+    expect(panel.get_by_role("heading", name="Goodbye", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Default community · 1 agent", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Fixed", exact=True)).to_be_visible()
+    expect(panel.get_by_text(re.compile("Default communities are fixed"))).to_be_visible()
+    expect(panel.locator("input, select, textarea, [role=switch], [role=tab]")).to_have_count(0)
+    expect(panel.get_by_role("button", name="Delete community", exact=True)).to_have_count(0)
+
+
 def set_history_fault(host: dict, agent_id: str, **fault) -> None:
     with api_client(host, EDITOR) as client:
         path = f"/v2/agents/{agent_id}/revisions"

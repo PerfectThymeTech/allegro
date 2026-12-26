@@ -2,7 +2,7 @@
 
 Each tab is one function in its own module. Every control and rule is that of the legacy page.
 Closed tabs stay mounted, so input that isn't applied yet survives a tab change; each tab is
-keyed by agent, so it never carries over to another one.
+keyed by its item, so it never carries over to another one.
 """
 
 from typing import Any, cast
@@ -14,7 +14,8 @@ from reflex.vars.object import ObjectVar
 from management_app.components import Choice, chip, icon_tile, switch
 from management_app.components import tabs as tab_bar
 from management_app.pages.agents import ENABLE_AGENT, delete_control
-from management_app.pages.community_agent import settings_panel
+from management_app.pages.communities import ENABLE_COMMUNITY, delete_community_control
+from management_app.pages.studio_inspector.community import connections_tab, settings_tab
 from management_app.pages.studio_inspector.handovers import handovers_tab
 from management_app.pages.studio_inspector.history import history_tab, last_published
 from management_app.pages.studio_inspector.instructions import instructions_tab
@@ -50,6 +51,8 @@ AGENT_CHOICES = (
     Choice("history", "History"),
 )
 
+COMMUNITY_CHOICES = (Choice("settings", "Settings"), Choice("connections", "Connections"))
+
 
 def _state(word: rx.Var[str]) -> rx.Component:
     return cast(
@@ -57,7 +60,8 @@ def _state(word: rx.Var[str]) -> rx.Component:
         rx.match(
             word,
             ("Disabled", chip(word, size="sm")),
-            ("Community invalid", chip(word, variant="danger", size="sm")),
+            ("Routable", chip(word, variant="ok", size="sm")),
+            ("Invalid", "Community invalid", chip(word, variant="danger", size="sm")),
             chip(word, variant="warn", size="sm"),
         ),
     )
@@ -133,5 +137,88 @@ def _agent() -> rx.Component:
     )
 
 
+def _community() -> rx.Component:
+    community: ObjectVar[dict[str, Any]] = Editor.selected_community_row
+    identifier = community["communityId"].to(str)
+    panels = {"settings": settings_tab(), "connections": connections_tab()}
+    return cast(
+        rx.Component,
+        rx.el.section(
+            rx.el.div(
+                icon_tile("i-layers"),
+                rx.el.div(
+                    rx.heading(community["name"].to(str), size="3"),
+                    rx.text(InspectorState.community_role, size="1", color=var("fg-muted")),
+                    class_name="studio-item-title",
+                ),
+                switch(
+                    "Enabled",
+                    community["enabled"].to(bool),
+                    on_change=ENABLE_COMMUNITY(identifier),
+                ),
+                delete_community_control(community),
+                class_name="studio-item-header",
+            ),
+            rx.el.div(
+                rx.cond(
+                    InspectorState.community_changed,
+                    chip("Changed in draft", variant="draft", size="sm"),
+                ),
+                rx.foreach(InspectorState.community_states, _state),
+                class_name="studio-item-labels",
+            ),
+            tab_bar(
+                "Community settings",
+                COMMUNITY_CHOICES,
+                InspectorState.community_tab,
+                panels={key: rx.el.div(panel, key=identifier) for key, panel in panels.items()},
+                on_change=InspectorState.open_community_tab,
+                keep_mounted=True,
+            ),
+            data_testid="community-settings",
+            aria_label="Community settings",
+            class_name="studio-item",
+        ),
+    )
+
+
+def _default_community() -> rx.Component:
+    default: ObjectVar[dict[str, Any]] = Editor.selected_default
+    return cast(
+        rx.Component,
+        rx.el.section(
+            rx.el.div(
+                icon_tile("i-layers"),
+                rx.el.div(
+                    rx.heading(default["name"].to(str), size="3"),
+                    rx.text(InspectorState.community_role, size="1", color=var("fg-muted")),
+                    class_name="studio-item-title",
+                ),
+                chip("Fixed", size="sm", icon="i-lock"),
+                class_name="studio-item-header",
+            ),
+            rx.text("Entry agent: " + default["entry"].to(str)),
+            rx.cond(default["note"].to(str) != "", rx.text(default["note"].to(str))),
+            rx.text(
+                "Default communities are fixed: they cannot be renamed, deleted, changed or "
+                "given agents.",
+                color=var("fg-muted"),
+            ),
+            data_testid="default-settings",
+            aria_label="Default community settings",
+            class_name="studio-item",
+        ),
+    )
+
+
 def selected_item() -> rx.Component:
-    return cast(rx.Component, rx.cond(Editor.selection_kind == "agent", _agent(), settings_panel()))
+    return cast(
+        rx.Component,
+        rx.match(
+            Editor.selection_kind,
+            ("agent", _agent()),
+            ("community", _community()),
+            ("default", _default_community()),
+            rx.fragment(),
+        ),
+    )
