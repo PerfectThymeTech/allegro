@@ -1,13 +1,13 @@
 ---
 feature: 151-studio-toolbar
 issue: 151
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -54,3 +54,5 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 1 at ddf01f4f: F1 (MEDIUM) SC-003 has no task; F2 (LOW) two edge cases have no task; size within limits
 - 2026-12-26 — agent decision Q6 (F1, MEDIUM): T002 compares the bar with the existing publishing validation — it proves SC-003 without a new rule
 - 2026-12-26 — agent decision Q7 (F2, LOW): T003 checks the leave warning and T005 closing a dialog without saving — the planned tests cover both
+- 2026-12-26 — analyze pass 2 at 59ac40b8: no findings; FR-001 to FR-012, SC-001 to SC-004 and all edge cases covered
+- 2026-12-26 — analyze passed after 2 pass(es); waiting for approval (presentation P151-A1)
