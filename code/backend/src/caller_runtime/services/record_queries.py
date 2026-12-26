@@ -15,9 +15,11 @@ from caller_runtime.adapters.record_repository import (
     RecordRepository,
     RecordUnavailable,
 )
+from caller_runtime.domain.latency import Kind
 from caller_runtime.domain.records import Channel, Origin, Outcome, Position, Record, RecordSummary
 
 MAX_BYTES = 4 * 1024 * 1024
+KINDS: tuple[Kind, ...] = get_args(Kind)
 POSITION_FIELDS = set(Position.model_fields)
 
 BUCKETS = {
@@ -191,9 +193,16 @@ class Query:
         )
 
 
-def public_record(record: Record) -> dict[str, Any]:
+def public_record(record: Record, *, latency: bool = False) -> dict[str, Any]:
     fields = PUBLIC | TEXT if record.channels == ("text",) else PUBLIC
-    return record.model_dump(mode="json", by_alias=True, include=fields)
+    data = record.model_dump(mode="json", by_alias=True, include=fields)
+    if latency:
+        data["latency"] = {
+            kind: turns.summary(50, 95) if turns else None
+            for kind in KINDS
+            for turns in [getattr(record.latency, kind, None)]
+        }
+    return data
 
 
 @dataclass(frozen=True, slots=True)
@@ -227,7 +236,11 @@ async def live(repository: RecordRepository, utc_now: Callable[[], datetime]) ->
 
 
 async def detail(
-    repository: RecordRepository, key: str, utc_now: Callable[[], datetime]
+    repository: RecordRepository,
+    key: str,
+    utc_now: Callable[[], datetime],
+    *,
+    latency: bool = False,
 ) -> ReadResult | None:
     at = utc_now()
     try:
@@ -236,11 +249,17 @@ async def detail(
         return None
     if stored is None or utc_now() >= stored.expires_at:
         return None
-    return ReadResult(public_record(stored.record.effective(at)), stored.expires_at)
+    return ReadResult(
+        public_record(stored.record.effective(at), latency=latency), stored.expires_at
+    )
 
 
 async def page(
-    repository: RecordRepository, query: Query, utc_now: Callable[[], datetime]
+    repository: RecordRepository,
+    query: Query,
+    utc_now: Callable[[], datetime],
+    *,
+    latency: bool = False,
 ) -> ReadResult:
     at = utc_now()
     items: list[dict[str, Any]] = []
@@ -256,7 +275,7 @@ async def page(
             token = query.cursor(items[-1]["startedAt"], items[-1]["id"])
             break
         assert isinstance(record, Record)
-        items.append(public_record(record))
+        items.append(public_record(record, latency=latency))
     result = ReadResult(
         {"items": items, "continuationToken": token, "potentiallyIncomplete": incomplete}, expires
     )
