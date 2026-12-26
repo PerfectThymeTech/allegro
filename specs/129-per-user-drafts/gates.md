@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 1
-review_rounds: 21
+review_rounds: 22
 updated: 2026-12-26
 ---
 
@@ -199,3 +199,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-26 — Merge evidence, disabled parity (T013), method: the shipped entry points of base 132a6ee6 (merge base with main) and candidate a070dde5 ran in separate processes on the same in-memory stores, base, then candidate (upgrade), then base (rollback), without cleanup, plus the candidate on a fresh store. 12 cases: environment {default, int} x UI {legacy, v2} x drafts setting {absent, malformed, attempted opt-in}. int is the only environment in code/infra/environments. Sources of both trees matched their commits by hash. Compared: startup refusals (58 invalid or missing settings per case), fingerprints, rendered pages, states and handlers, routes, responses including denials and conflicts, ordered store and audit calls, stored field names, tasks and closed clients
 - 2026-12-26 — Merge evidence, disabled parity (T013), result: 0 differences for upgrade, rollback, the fresh store and between the three settings. Each step made the same 35 operations (25 reads, 3 batches, 7 audit writes) and no marker read, so 0 extra operations. Draft routes answered 404 to reads and 403 to writes, and no background task ran. After rollback the base read and published the candidate's revisions without repair. 23 of main's own test files run against the candidate: 809 passed, 5 failed only because the local .web/postcss.config.js was missing; the same 5 fail on main without it and pass on both versions with it
 - 2026-12-26 — Merge evidence, limits and teardown: the runs used in-memory doubles, not a live account. code/infra, code/backend, live.py, settings.py, start.py and the management lock are unchanged against 132a6ee6. The one shipped difference with drafts off is two optional properties in the frame's JavaScript that keep the old behavior when unset. All temporary trees, stores and the comparison driver were deleted. Only this ledger changed after a070dde5; a later code change needs a new comparison or proof that it doesn't affect these results
+- 2026-12-26 — review round 22: 0 applied, 0 rejected, 2 escalated (triage round limit reached; E5057659012, FR-009/T016 committed revision metadata; E5057659027, FR-006/T010 synthetic Releases fixture routing)
