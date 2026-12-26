@@ -1,7 +1,7 @@
 ---
 feature: 147-overview-live-now
 issue: 147
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -60,3 +60,6 @@ on the human's behalf.
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-26 — proposed deferral, not yet granted (constitution X, disabled increment exception): independent security review of tester access to the published names of agents and communities in use, to https://github.com/PerfectThymeTech/allegro/issues/297. Owner: @marvinbuss. Rationale: reversible pre-production increment that stores nothing. Inactive everywhere: v2 is off by default and needs an explicit, valid selection. Undo: turn v2 off or revert the commit. Planned proof: T001 (no service in the legacy shell), T002 and T003 (no timer, card or badge there), and the existing settings and Terraform tests. The review must be complete before v2 is first switched on; pull request reviews are not deferred
 - 2026-12-26 — approval posted as Q7 for the design at 811c024e. It also asks @marvinbuss to confirm Q1-Q4 personally, because constitution XI wants a person to answer the first clarify round
+- 2026-12-26 — approved for implementation (Q7: A) at 811c024e: spec, plan and T001-T003, including agent decisions Q5 and Q6. Posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/367#issuecomment-8089402173 and decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); not a personal decision by him. It covers neither merging nor switching v2 on
+- 2026-12-26 — deferral granted with Q7 (constitution X, disabled increment exception), decided by Copilot under the same standing instruction, not a personal decision by marvinbuss: the independent security review of tester access to the published names of agents and communities in use moves to https://github.com/PerfectThymeTech/allegro/issues/297. Owner: marvinbuss. Due before v2 is first switched on. Inactive state, undo and planned proof are as in the proposal above
+- 2026-12-26 — scope reassessed at the resume: issue 147, its linked authority and the design are unchanged since 811c024e; main has nothing new and the diff holds only this feature's artifacts. No gate reopens

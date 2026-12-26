@@ -2,7 +2,7 @@
 feature: 147-overview-live-now
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -24,6 +24,8 @@ Why it matters: testers will see the published names of the agents and communiti
 | A | Approve, confirm the decisions above and defer the security review to #297 |
 | B | Security review first: implementation waits for an independent reviewer |
 | C | Request changes (describe them, or name a decision to overturn) |
+
+**Answer:** A, on 2026-12-26 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/367#issuecomment-8089402173) from @marvinbuss's account. Copilot decided it under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); it is not a personal decision by him. It doesn't cover merging or switching v2 on.
 
 ## Earlier rounds
 
