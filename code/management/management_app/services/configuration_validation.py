@@ -22,6 +22,8 @@ from management_app.services.secret_detection import Issue, SecretDetector, fiel
 
 SNAPSHOT_LIMIT = 512 * 1024
 BATCH_LIMIT = 768 * 1024
+# The permitted actions of all tools of one agent.
+ACTION_LIMIT = 128
 GRAPH_FIELDS = frozenset(
     {
         "schemaVersion",
@@ -304,7 +306,10 @@ class ConfigurationValidator:
                 reject(path + ".communityId", rule="community_membership")
             if agent.role != "ordinary" and agent.capability_assignments:
                 reject(path + ".capabilityAssignments", rule="protected_capability")
-            if sum(len(item.permitted_action_names) for item in agent.capability_assignments) > 128:
+            if (
+                sum(len(item.permitted_action_names) for item in agent.capability_assignments)
+                > ACTION_LIMIT
+            ):
                 reject(path + ".capabilityAssignments", rule="effective_tool_count")
             seen_tools: set[str] = set()
             for assignment_index, assignment in enumerate(agent.capability_assignments):

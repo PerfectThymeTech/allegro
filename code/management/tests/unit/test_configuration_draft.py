@@ -841,6 +841,21 @@ def test_capability_removal_cleans_assignments_and_preserves_unsaved_constraints
     assert validator.validate(draft.graph) == []
 
 
+def test_only_v2_refuses_constraints_that_are_no_schema(capability_draft) -> None:
+    text = '{"type": "no-such-type"}'
+    capability_draft.add_connection("connection-one")
+    capability_draft.add_tool("tool-public")
+    capability_draft.set_action("agent-alpha", "tool-public", "lookup", True)
+    capability_draft.edit_constraints("agent-alpha", "tool-public", text)
+    # Without v2, turning off the last action still removes the tool.
+    capability_draft.set_action("agent-alpha", "tool-public", "lookup", False)
+    assert capability_draft.graph["agents"][3]["capabilityAssignments"] == []
+    capability_draft.set_action("agent-alpha", "tool-public", "lookup", True)
+    capability_draft.v2 = True
+    with pytest.raises(ValueError, match="invalid_input_constraints"):
+        capability_draft.edit_constraints("agent-alpha", "tool-public", text)
+
+
 @pytest.mark.parametrize("v2", [False, True])
 def test_only_v2_keeps_the_rows_of_a_tool_that_left_the_catalog(capability_graph, v2) -> None:
     from types import SimpleNamespace

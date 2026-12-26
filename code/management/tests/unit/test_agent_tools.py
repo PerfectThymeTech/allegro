@@ -230,3 +230,144 @@ def test_other_and_unknown_agents_have_no_rows(capability_graph):
             blocks=blocks(),
             published=set(),
         )
+
+
+@pytest.fixture
+def editor(capability_graph):
+    """The tab's state with the capability draft of the v2 page, for an authorized editor."""
+    import reflex as rx
+
+    from management_app.models.capabilities import ApprovedCapabilities
+    from management_app.state.agent_tools import AgentToolsState
+    from management_app.state.editor_draft import EditorDraft
+
+    graph = two_actions(capability_graph)
+    root = rx.State(_reflex_internal_init=True)
+    state = root.get_substate(AgentToolsState.get_full_name().split("."))
+    reviewed = ApprovedCapabilities.from_reviewed(graph)
+    draft = EditorDraft(graph, '"etag"', reviewed=reviewed, v2=True)
+    state._draft, state.authorized, state.selected_agent_id = draft, True, "agent-alpha"
+    return state
+
+
+@pytest.fixture
+def allowed(monkeypatch):
+    from management_app.state.configuration_editor import ConfigurationEditorState
+
+    monkeypatch.setattr(ConfigurationEditorState, "_services", lambda self: None)
+
+
+def change(editor, event, *arguments):
+    from management_app.state.agent_tools import AgentToolsState
+
+    return getattr(AgentToolsState, event).fn(editor, *arguments)
+
+
+def test_the_rows_follow_the_selection(editor):
+    import asyncio
+
+    editor._blocked = {"toolIds": [], "connectionIds": [], "assignments": []}
+    editor.states_agent, editor._destinations = "agent-alpha", [REF]
+    # The state wraps the draft in proxies, which the rows must see through.
+    [row] = asyncio.run(editor.agent_tool_rows)
+    assert (row["state"], row["constraints"], row["open"]) == ("Reviewed", "{}", False)
+
+    editor.selected_agent_id = editor.states_agent = ""
+    editor._blocked = {}
+    assert asyncio.run(editor.agent_tool_rows) == []
+
+
+def test_removing_a_tool_that_left_the_catalog_only_changes_this_agent(editor, allowed):
+    from management_app.models.capabilities import ApprovedCapabilities
+
+    editor._draft.reviewed = ApprovedCapabilities()
+    change(editor, "remove_tool", "tool-public")
+    assert editor._draft.graph["agents"][3]["capabilityAssignments"] == []
+    assert [tool["toolId"] for tool in editor._draft.graph["tools"]] == ["tool-public"]
+    assert editor.generation == 1
+
+
+def test_removing_a_tool_moves_the_focus_to_the_next_row(editor, allowed):
+    given = editor._draft.graph["agents"][3]["capabilityAssignments"]
+    given += [{**given[0], "toolId": "second"}, {**given[0], "toolId": "third"}]
+    for tool, focus in (("second", "third"), ("third", "tool-public")):
+        change(editor, "remove_tool", tool)
+        assert editor.focus.endswith(f":agent-tool-{focus}")
+    change(editor, "remove_tool", "tool-public")
+    assert editor.focus.endswith(":agent-tools-add")
+
+
+def test_only_published_tools_warn_and_all_while_a_personal_draft_changes_the_agent(
+    editor, monkeypatch
+):
+    import asyncio
+    from types import SimpleNamespace
+
+    from management_app.state.agent_tools import AgentToolsState
+
+    markers = []
+
+    async def drafts(self, _state):
+        return SimpleNamespace(markers=markers)
+
+    monkeypatch.setattr(AgentToolsState, "get_state", drafts)
+    assert asyncio.run(editor._published()) == set()
+    editor._loaded = {
+        "Agent:agents:agent-alpha": {"capabilityAssignments": [{"toolId": "tool-old"}]}
+    }
+    editor._personal = True
+    assert asyncio.run(editor._published()) == {"tool-old"}
+    markers.append({"key": "Agent:agents:agent-alpha"})
+    assert asyncio.run(editor._published()) == {"tool-old", "tool-public"}
+
+
+def test_refused_constraints_keep_the_previous_ones(editor, allowed):
+    before = copy.deepcopy(assignment(editor._draft.graph))
+    for text in ("no JSON", "[]", '{"type": "no-such-type"}', '{"title": "' + "x" * 4096 + '"}'):
+        change(editor, "apply_constraints", {"tool": "tool-public", "constraints": text})
+        assert editor.constraints_error
+        assert assignment(editor._draft.graph) == before
+        assert editor.generation == 0
+    # A valid schema is accepted, even when no input can meet it: each call checks its input.
+    text = '{"type": "string"}'
+    change(editor, "apply_constraints", {"tool": "tool-public", "constraints": text})
+    assert assignment(editor._draft.graph)["allowedInputConstraints"] == {"type": "string"}
+    assert not editor.constraints_error
+    assert editor.generation == 1
+
+
+def test_the_last_action_stays_and_the_limit_holds(editor, allowed):
+    change(editor, "change_action", "tool-public", "search", False)
+    assert assignment(editor._draft.graph)["permittedActionNames"] == ["lookup"]
+    change(editor, "change_action", "tool-public", "lookup", False)
+    assert assignment(editor._draft.graph)["permittedActionNames"] == ["lookup"]
+    assert "Remove the tool" in editor.action_message
+
+    full = [f"action-{number}" for number in range(127)]
+    others = editor._draft.graph["agents"][3]["capabilityAssignments"]
+    others.append({**assignment(editor._draft.graph), "toolId": "other"})
+    others[1]["permittedActionNames"] = full
+    change(editor, "change_action", "tool-public", "search", True)
+    assert assignment(editor._draft.graph)["permittedActionNames"] == ["lookup"]
+    assert "128" in editor.action_message
+
+
+@pytest.mark.parametrize(
+    ("event", "arguments"),
+    [
+        ("change_action", ("tool-public", "search", False)),
+        ("apply_constraints", ({"tool": "tool-public", "constraints": "{}"},)),
+        ("remove_tool", ("tool-public",)),
+    ],
+)
+def test_without_the_editor_role_nothing_changes(editor, monkeypatch, event, arguments):
+    from management_app.state.configuration_editor import ConfigurationEditorState
+
+    def refuse(self):
+        raise PermissionError("editor_required")
+
+    monkeypatch.setattr(ConfigurationEditorState, "_services", refuse)
+    before = copy.deepcopy(editor._draft.graph)
+    with pytest.raises(PermissionError):
+        change(editor, event, *arguments)
+    assert editor._draft.graph == before

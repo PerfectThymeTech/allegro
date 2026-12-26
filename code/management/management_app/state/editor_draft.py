@@ -25,6 +25,7 @@ from management_app.models.configuration import SCHEMA_VERSION, GraphPosition
 from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
 from management_app.services.configuration_validation import (
     GRAPH_FIELDS,
+    invalid_schema,
     relationship_rule,
     required_relationship_pairs,
 )
@@ -46,6 +47,8 @@ class EditorServices:
     reviewed: ApprovedCapabilities = field(default_factory=ApprovedCapabilities, repr=False)
     # Only the v2 composition sets it; without it the shared editor behaves as before (#165).
     v2: bool = False
+    # The names of the destinations that calls can reach, never their addresses.
+    destinations: frozenset[str] = frozenset()
 
     async def request(
         self,
@@ -472,6 +475,8 @@ class EditorDraft:
             if not isinstance(constraints, dict):
                 raise ValueError("invalid_input_constraints")
             json.dumps(constraints, allow_nan=False)
+            if self.v2 and invalid_schema(constraints):
+                raise ValueError("invalid_input_constraints")
         except ValueError, TypeError, RecursionError:
             raise ValueError("invalid_input_constraints") from None
         assignment = next(
@@ -480,6 +485,13 @@ class EditorDraft:
         if assignment is None:
             raise ValueError("assignment_required")
         assignment["allowedInputConstraints"] = constraints
+
+    def remove_assignment(self, agent_id: str, tool_id: str) -> None:
+        """Take a tool from one agent, also when it left the reviewed catalog."""
+        agent = self._agent(agent_id)
+        agent["capabilityAssignments"] = [
+            item for item in agent["capabilityAssignments"] if item["toolId"] != tool_id
+        ]
 
     def delete_tool(self, identifier: str) -> None:
         tool = self._capability("tools", "toolId", identifier)

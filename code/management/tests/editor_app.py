@@ -36,6 +36,7 @@ from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
+from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.configuration import create_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
@@ -283,6 +284,13 @@ if registry.v2:
     )
     api.include_router(
         agent_history_router(
+            repository=repository,
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
+    api.include_router(
+        agent_tools_router(
             repository=repository,
             identity=identity,
             audit=AuditService(repository=LocalAuditRepository()),
@@ -763,7 +771,13 @@ async def fixture_login(
 
 app = create_app(
     settings,
-    editor=EditorServices(api=api, guard=guard, reviewed=reviewed, v2=registry.v2),
+    editor=EditorServices(
+        api=api,
+        guard=guard,
+        reviewed=reviewed,
+        v2=registry.v2,
+        destinations=frozenset({"fixture-public-endpoint"}),
+    ),
     registry=registry,
 )
 app.add_page(gallery, route="/gallery", title="Component gallery | Allegro")

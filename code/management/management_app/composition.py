@@ -657,6 +657,7 @@ async def compose_management(
                 guard=ReflexEventGuard(identity=identity),
                 reviewed=resolved.reviewed,
                 v2=registry.v2,
+                destinations=frozenset(resolved.destinations),
             )
             if registry.v2:
                 api.state.overview_services = OverviewServices(

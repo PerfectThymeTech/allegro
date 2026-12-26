@@ -84,7 +84,9 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(handovers.get_by_label("Handover target", exact=True)).to_be_visible()
     expect(handovers.get_by_role("button", name="Add handover", exact=True)).to_be_visible()
     tools = open_tab(studio, "Tools")
-    expect(tools.get_by_role("checkbox").first).to_be_visible()
+    tool_button(studio).click()
+    expect(tools.get_by_role("checkbox", name="lookup", exact=True)).to_be_checked()
+    expect(tools.get_by_role("button", name="Remove from agent", exact=True)).to_be_visible()
     expect(tools.get_by_role("button", name="Apply constraints", exact=True)).to_be_visible()
 
     node(studio, "a-agent-welcome").click()
@@ -129,6 +131,7 @@ def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Pag
     expect(prompt).to_be_hidden()
     target.select_option(label="Third")
     open_tab(studio, "Tools")
+    tool_button(studio).click()
     applied = constraints.input_value()
     constraints.fill('{"unapplied": true}')
     open_tab(studio, "Instructions")
@@ -148,6 +151,7 @@ def test_unapplied_input_survives_a_tab_change_but_not_another_agent(studio: Pag
     node(studio, "a-agent-alpha").click()
     expect(prompt).to_have_value("Typed just before the change")
     open_tab(studio, "Tools")
+    tool_button(studio).click()
     expect(constraints).to_have_value(applied)
 
 
@@ -249,9 +253,112 @@ def test_a_default_community_says_it_is_fixed_and_has_no_switch(studio: Page):
     expect(panel.get_by_role("button", name="Delete community", exact=True)).to_have_count(0)
 
 
-def set_history_fault(host: dict, agent_id: str, **fault) -> None:
+def tool_rows(page: Page) -> Locator:
+    return inspector(page).get_by_role("list", name="Tools of this agent").get_by_role("listitem")
+
+
+def tool_button(page: Page) -> Locator:
+    return tool_rows(page).get_by_role("button", name="Public lookup")
+
+
+def tool_agent(name: str, **assignment) -> dict:
+    """An agent of its own for a test whose publication blocks a tool for good."""
+    graph = inspector_graph()
+    alpha = next(agent for agent in graph["agents"] if agent["agentId"] == "agent-alpha")
+    identifier = f"agent-{name.lower()}"
+    given = [
+        {**item, "agentId": identifier} | assignment for item in alpha["capabilityAssignments"]
+    ]
+    agent = {**graph["agents"][-1], "agentId": identifier, "name": name}
+    graph["agents"].append(agent | {"capabilityAssignments": given})
+    return graph
+
+
+def limit_tool(page: Page, constraints: str) -> None:
+    inspector(page).get_by_label("Input constraints", exact=True).fill(constraints)
+    inspector(page).get_by_role("button", name="Apply constraints", exact=True).click()
+
+
+def test_the_tools_tab_says_which_tools_an_agent_has_and_whether_they_work(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    tools = open_tab(studio, "Tools")
+    expect(tool_rows(studio)).to_have_count(1)
+    expect(tool_rows(studio)).to_contain_text(
+        re.compile("Public lookup.*read only · Reviewed connection.*Reviewed$")
+    )
+    node(studio, "a-agent-peer").click()
+    expect(tools.get_by_text("This agent has no tools yet.", exact=True)).to_be_visible()
+    node(studio, "a-agent-welcome").click()
+    expect(tools).to_have_text("Pre-defined agents can't use tools.")
+
+
+def test_unreadable_states_say_so_and_leave_editing_alone(studio: Page, inspector_host):
+    set_history_fault(inspector_host, "agent-alpha", "blocked-tools", fail=True)
+    try:
+        node(studio, "a-agent-alpha").click()
+        tools = open_tab(studio, "Tools")
+        expect(tools.get_by_role("alert")).to_contain_text("couldn't be read")
+        expect(tool_rows(studio)).to_contain_text("State unknown")
+        tool_button(studio).click()
+        limit_tool(studio, '{"type": "object"}')
+        expect(inspector(studio).get_by_text("Changed in draft", exact=True)).to_be_visible()
+        tool_button(studio).click()
+    finally:
+        set_history_fault(inspector_host, "agent-alpha", "blocked-tools")
+    tools.get_by_role("button", name="Retry", exact=True).click()
+    expect(tool_rows(studio)).to_contain_text(re.compile("Reviewed$"))
+    expect(tools.get_by_role("alert")).to_have_count(0)
+
+
+def test_a_publication_that_blocks_a_tool_shows_in_its_row(browser: Browser, inspector_host):
+    publish_graph(inspector_host, tool_agent("Spent"), EDITOR)
+    context, page = signed_in(browser, inspector_host, user=EDITOR, target="/studio")
+    try:
+        page.set_viewport_size({"width": 1440, "height": 900})
+        node(page, "a-agent-spent").click()
+        tools = open_tab(page, "Tools")
+        expect(tool_button(page)).to_contain_text(re.compile("Reviewed$"))
+        tool_button(page).click()
+        expect(tools.get_by_role("note", name="Warning")).to_contain_text("for good")
+        limit_tool(page, '{"type": "object", "maxProperties": 1}')
+        publish(page)
+        expect(tool_button(page)).to_contain_text(re.compile("Blocked$"))
+        expect(tools.get_by_text("blocked action: lookup")).to_be_visible()
+    finally:
+        context.close()
+
+
+def test_an_open_tool_refuses_the_last_action_and_invalid_constraints(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    tools = open_tab(studio, "Tools")
+    tool_button(studio).click()
+    action = tools.get_by_role("checkbox", name="lookup", exact=True)
+    action.click()
+    expect(tools.get_by_role("alert").filter(has_text="Remove the tool instead")).to_be_visible()
+    expect(action).to_be_checked()
+    expect(tools.get_by_text("Each call checks its input")).to_be_visible()
+    limits = tools.get_by_label("Input constraints", exact=True)
+    limit_tool(studio, '{"type": "no-such-type"}')
+    expect(tools.get_by_role("alert").filter(has_text="valid JSON Schema")).to_be_visible()
+    expect(limits).to_have_value('{"type": "no-such-type"}')
+    expect(inspector(studio).get_by_text("Changed in draft", exact=True)).to_have_count(0)
+    limit_tool(studio, '{"type":"object"}')
+    expect(limits).to_have_value('{"type": "object"}')
+    expect(inspector(studio).get_by_text("Changed in draft", exact=True)).to_be_visible()
+
+    # Another selection closes the row.
+    node(studio, "a-agent-third").click()
+    expect(tools.get_by_text("This agent has no tools yet.", exact=True)).to_be_visible()
+    node(studio, "a-agent-alpha").click()
+    expect(tool_button(studio)).to_have_attribute("aria-expanded", "false")
+    tool_button(studio).click()
+    tools.get_by_role("button", name="Remove from agent", exact=True).click()
+    expect(tool_rows(studio)).to_have_count(0)
+
+
+def set_history_fault(host: dict, agent_id: str, read: str = "revisions", **fault) -> None:
     with api_client(host, EDITOR) as client:
-        path = f"/v2/agents/{agent_id}/revisions"
+        path = f"/v2/agents/{agent_id}/{read}"
         assert client.get("/_test/fault", params={"path": path, **fault}).is_success
 
 
