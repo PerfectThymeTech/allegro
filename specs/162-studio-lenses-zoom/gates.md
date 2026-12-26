@@ -76,3 +76,5 @@ on the human's behalf.
 - 2026-12-26 — paused in converge after pass 0: session time budget, the fresh complete runs do not fit
 - 2026-12-26 — resumed: converge pass 1, first comparison
 - 2026-12-26 — scope reassessed: issue #162 and the design at d1433346 are unchanged, only checkboxes differ in the tasks; main has nothing new, and no code changed since T005
+- 2026-12-26 — converge pass 1 not assessed on 479036d: check and backend tests passed, management tests had 1 failure and 4074 passes. The failure is the audio offset test in test_recording_playback.py (479 instead of 480 samples), which this feature does not touch. main moved meanwhile (#354, same page), so the results are superseded and all checks run again on the merged code
+- 2026-12-26 — scope comparison after merging main with #354: the issue, the approved spec, plan and tasks and the feature's own code are unchanged. The only conflict was in the configuration guide, where both sections stay. The merge adds the new inspector, no obligation for this feature. No escalation
