@@ -624,6 +624,7 @@ class EvaluationTask:
             requestId="evaluation-" + secrets.token_hex(8),
             nonce=secrets.token_hex(32),
             authExpiresAt=now + ABANDONED_TIME,
+            origin="quality_run",
         )
 
     async def _answered(

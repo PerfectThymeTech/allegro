@@ -530,6 +530,7 @@ class Runtime:
         body = json.loads(request.content)
         permit = json.loads(body["permit"])
         assert (permit["mode"], permit["tenantId"]) == ("text", "made-up-tenant")
+        assert permit["origin"] == "quality_run", "every turn says that it belongs to a run"
         sent = SimpleNamespace(
             caller=permit["actorId"],
             conversation=body.get("conversationId"),

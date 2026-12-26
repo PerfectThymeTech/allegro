@@ -71,7 +71,7 @@ class SettlementObserver(Protocol):
 
 
 class RecordSource(Metadata):
-    """Trusted admission metadata, not part of the caller request or start permit."""
+    """Trusted admission metadata: only the signed permit can name an origin, never the caller."""
 
     origin: Origin
     run_id: Identifier | None = None
@@ -82,10 +82,16 @@ class RecordSource(Metadata):
         validate_linkage(self.origin, self.run_id, self.item_id)
         return self
 
+    @classmethod
+    def of(cls, permit: StartPermit) -> Self:
+        return cls(origin=permit.origin or CONSOLE_TEST.origin)
+
+
+CONSOLE_TEST: Final = RecordSource(origin="console_test")
+
 
 class TestAdmissionService:
     __test__ = False
-    record_source: Final = RecordSource(origin="console_test")
 
     def __init__(
         self,
