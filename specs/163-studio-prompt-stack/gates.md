@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -49,3 +49,4 @@ as a person's answer or approval.
 - 2026-12-26 — agent decision Q4: mark an addition New or Changed against the loaded version — the issue allows it, and the comparison already exists for the inspector's label
 - 2026-12-26 — clarify rescan: no questions left; clarify passed
 - 2026-12-26 — plan created
+- 2026-12-26 — tasks created
