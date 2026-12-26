@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -78,3 +78,4 @@ on the human's behalf.
 - 2026-12-26 — T006 done: live.py opens evaluation-records only with the setting, composition.py builds the run service and starts and stops the background task with the app, docs/architecture.md and docs/configuration-guide.md updated. The two wiring tests failed first (container not opened, no task running) and pass now; the entrypoint test passed from the start because issue 119 already handles that setting. Task check: 81 pass and 1 fails (test_local_mode_keeps_the_existing_shell needs a generated .web folder and fails the same without this task); ci.py check passes, after a first attempt failed in backend-types with files modified while other tests ran next to it
 - 2026-12-26 — T004 corrected before the implement gate closed: a stream that ends without text.completed was cut off (docs/conversation-endpoints.md), but its item ended as finished. Two new cases in test_evaluation_runs.py failed first; now such an item fails as conversation_broke (FR-004, FR-006). 62 tests pass there; ci.py check passes. No task, spec or plan text changed
 - 2026-12-26 — scope reassessed for the end of implementation: issue #126, the approval at c5a2f7a and the full diff against main match. spec, plan, data-model, research, quickstart and contracts are unchanged since then and tasks.md only got its six ticks, so no gate reopens and every evidence item stays
+- 2026-12-26 — implementation complete
