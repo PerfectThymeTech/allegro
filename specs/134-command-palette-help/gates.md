@@ -62,3 +62,5 @@ on the human's behalf.
 - 2026-12-26 — analyze pass 3 on the design after Q9-Q10: 1 new finding (F7, LOW), settled as an agent decision; plan changed, so tasks and analyze reopened
 - 2026-12-26 — agent decision Q11 (F7, LOW): agents follow the same rule as Agent Studio for what this tab has open, not only for unpublished edits; extends Q9 — otherwise an agent published by someone else could open as unavailable
 - 2026-12-26 — tasks rechecked against the changed plan: T004 updated, same 5 tasks
+- 2026-12-26 — correction: agent decision Q11 is withdrawn and its text removed from the design. F7 is F5 coming back after the fix chosen in Q9, so the shared policy requires a person to decide it
+- 2026-12-26 — tasks rechecked against the restored plan: T004 as after Q9, same 5 tasks

@@ -44,10 +44,9 @@ No prompt, tool or routing value changes (XVIII).
   read and a function that turns the response into results. The browser asks for
   results only if its session may open the page of at least one source; the server
   still checks every read. This feature adds one source, for Agent Studio, that
-  serves agents and settings from one read. Once the read has succeeded, the
-  agents come from the configuration this tab already has open if Agent Studio
-  would keep it, with its unpublished edits. The dialog and the page then show the
-  same agents.
+  serves agents and settings from one read. If this tab holds unpublished Agent
+  Studio edits, the agents come from those edits once the read has succeeded, so
+  the dialog and the page show the same agents.
 - **Search text** lives only in the browser component. It is never a Reflex state
   value or event argument.
 - **Setting names** move from literals in `pages/channels.py` to two maps beside
