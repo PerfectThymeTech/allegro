@@ -15,7 +15,7 @@ implement: done
 converge: converged
 converge_passes: 3
 converge_gap_passes: 1
-review_rounds: 23
+review_rounds: 24
 updated: 2026-12-26
 ---
 
@@ -201,3 +201,4 @@ owner must authorize live actions separately; #298 is not authorization.
 - 2026-12-26 — Merge evidence, limits and teardown: the runs used in-memory doubles, not a live account. code/infra, code/backend, live.py, settings.py, start.py and the management lock are unchanged against 132a6ee6. The one shipped difference with drafts off is two optional properties in the frame's JavaScript that keep the old behavior when unset. All temporary trees, stores and the comparison driver were deleted. Only this ledger changed after a070dde5; a later code change needs a new comparison or proof that it doesn't affect these results
 - 2026-12-26 — review round 22: 0 applied, 0 rejected, 2 escalated (triage round limit reached; E5057659012, FR-009/T016 committed revision metadata; E5057659027, FR-006/T010 synthetic Releases fixture routing)
 - 2026-12-26 — review round 23: 29 applied (existing fixes verified), 1 rejected, 0 escalated; 91 focused draft regression cases passed
+- 2026-12-26 — review round 24: 6 applied (existing fixes verified), 5 rejected by maintainer decision, 0 escalated; 94 focused cases passed at 65613afb; shared-writer and disabled upgrade/rollback evidence at a070dde5 carries forward because only this ledger changed
