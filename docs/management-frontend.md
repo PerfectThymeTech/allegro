@@ -195,7 +195,8 @@ Escape closes the menu or profile and restores focus.
 
 A judge scores a test conversation. Editors and testers see every judge; only editors can change
 one. The server checks the role on each read and change. `/judges?judge=<id>` opens one judge;
-without a link the first one opens. An archived or unknown judge is named as such.
+without a link the first one opens. An archived or unknown judge is named as such, also when it
+is archived while the page reads it.
 
 The page calls the [evaluation module](architecture.md#evaluation-module) directly and adds no
 API. `state/judges.py` holds the list, the selection and the typed text, on the server.
@@ -210,6 +211,11 @@ stored now. A refusal names the field and the problem, never the text. The page 
 unsaved changes are lost: on another judge, on **Load current version**, on another page of the
 console, and on closing or reloading the tab. When a dialog closes, the focus returns to the
 control that opened it, or to **New judge** after that control is gone.
+
+A save or an archive can be stored although its answer never arrives. The page then reads the judge
+once more. If the change is there, it is reported as stored, with its record still pending.
+Otherwise the page says that it couldn't be confirmed, keeps the typed text and offers **Load
+current version**. It never sends the change again by itself.
 
 A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
 conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can

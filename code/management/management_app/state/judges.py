@@ -4,7 +4,7 @@ The typed text stays in this state. No message, log or record repeats it.
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from copy import deepcopy
 from typing import Any, Literal
 
@@ -14,7 +14,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.models.evaluation import ITEM_LIMITS, EvaluationRefused, new_item_id
 from management_app.page_registry import Badge
-from management_app.services.evaluation import Actor, EvaluationService, actor_for
+from management_app.services.evaluation import Actor, Change, EvaluationService, actor_for
 
 SECONDS = 10
 TYPES = {"model": "Asks a model", "correct_handover": "Rule", "tool_use": "Rule"}
@@ -194,9 +194,43 @@ def _effect(judge: dict[str, Any]) -> str:
     return f"A release is blocked when fewer than {judge['gateThreshold']}% of conversations pass."
 
 
+class _Unconfirmed(Exception):
+    """A change was sent, but nothing says whether it is stored."""
+
+
+async def _send(change: Awaitable[Change], stored: Callable[[], Awaitable[bool]]) -> bool:
+    """Send a change once and say whether its record is pending.
+
+    Without a clear answer the change can be stored all the same, so `stored` looks it up. A
+    conflict can be the page's own earlier change.
+    """
+    refused = None
+    try:
+        async with asyncio.timeout(SECONDS):
+            return (await change).audit_pending
+    except TimeoutError:
+        pass
+    except EvaluationRefused as error:
+        if error.code not in ("unavailable", "conflict"):
+            raise
+        refused = error if error.code == "conflict" else None
+    try:
+        async with asyncio.timeout(SECONDS):
+            if await stored():
+                return True
+    except Exception as error:
+        raise _Unconfirmed from error
+    raise refused or _Unconfirmed
+
+
 def _refusal(error: Exception, done: str = "saved") -> str:
     """Why a change wasn't stored. Names a field and its problem, never the typed text."""
     prefix, kept = f"Not {done}.", " Your text is still here." if done == "saved" else ""
+    if isinstance(error, _Unconfirmed):
+        return (
+            f"It couldn't be confirmed that this judge was {done}.{kept} "
+            "Load the current version to see what is stored."
+        )
     if isinstance(error, HTTPException) and error.status_code == 401:
         return f"{prefix} Your session has ended. Sign in again.{kept}"
     if isinstance(error, EvaluationRefused):
@@ -221,11 +255,9 @@ def _refusal(error: Exception, done: str = "saved") -> str:
 
 
 def _is_outdated(error: Exception) -> bool:
-    return isinstance(error, EvaluationRefused) and error.code in {
-        "conflict",
-        "archived",
-        "not_found",
-    }
+    return isinstance(error, _Unconfirmed) or (
+        isinstance(error, EvaluationRefused) and error.code in {"conflict", "archived", "not_found"}
+    )
 
 
 # Where the focus goes when a dialog closes.
@@ -246,7 +278,7 @@ class JudgesState(rx.State):
     reset_id: int = 0
     saving: bool = False
     refusal: str = ""
-    # The stored judge is no longer the one that was opened.
+    # The stored judge is no longer the one that was opened, or may not be.
     outdated: bool = False
     message: str = ""
     message_id: int = 0
@@ -352,16 +384,19 @@ class JudgesState(rx.State):
     def _ask_to_discard(self, item_id: str) -> None:
         self.question, self._target, self._opener = "select", item_id, self._row(item_id)
 
-    async def _read_rows(self, service: EvaluationService, actor: Actor) -> None:
+    def _list(self, rows: list[dict[str, Any]]) -> None:
         global _last_read
+        self.rows = rows
+        _last_read = len(rows)
+        self.count = str(_last_read)
+
+    async def _read_rows(self, service: EvaluationService, actor: Actor) -> None:
         rows = [
             {"id": item.id, "typeLabel": TYPES[item.summary["type"]]}
             | {key: item.summary[key] for key in ("name", "type", "scale", "gate")}
             for item in await service.items(actor, "judge")
         ]
-        self.rows = sorted(rows, key=lambda row: (row["name"].casefold(), row["id"]))
-        _last_read = len(rows)
-        self.count = str(_last_read)
+        self._list(sorted(rows, key=lambda row: (row["name"].casefold(), row["id"])))
 
     async def _open(self, service: EvaluationService, actor: Actor, wanted: str) -> None:
         """Show one judge, or the first one without a wish."""
@@ -370,6 +405,11 @@ class JudgesState(rx.State):
         if item_id in known:
             found = await service.read(actor, "judge", item_id)
             self._clear()
+            if found.item.archived:
+                # Archived after the list was read.
+                self._list([row for row in self.rows if row["id"] != item_id])
+                self.unknown_link = True
+                return
             self.selected, self.version = item_id, found.info.version
             self._show(found.content)
         else:
@@ -565,9 +605,14 @@ class JudgesState(rx.State):
         yield
         try:
             actor, service = _editing(_app_state(), self.router.session)
-            async with asyncio.timeout(SECONDS):
-                change = await service.archive(actor, "judge", self.selected, self.version)
-            self._say(f"{self.saved['name']} is archived.", change.audit_pending)
+            item_id = self.selected
+
+            async def stored() -> bool:
+                return (await service.read(actor, "judge", item_id)).item.archived
+
+            change = service.archive(actor, "judge", item_id, self.version)
+            pending = await _send(change, stored)
+            self._say(f"{self.saved['name']} is archived.", pending)
             self.rows = [row for row in self.rows if row["id"] != self.selected]
             self._clear()
             self._opener = f"#{NEW_BUTTON}"
@@ -622,18 +667,21 @@ class JudgesState(rx.State):
         try:
             content = deepcopy(dict(self.draft))
             actor, service = _editing(_app_state(), self.router.session)
-            async with asyncio.timeout(SECONDS):
-                change = await service.save(actor, "judge", self.selected, content, self.version)
-            self.version, self.saved = change.item.version, content
+            item_id, number = self.selected, self.version + 1
+
+            async def stored() -> bool:
+                return (await service.read(actor, "judge", item_id, number)).content == content
+
+            change = service.save(actor, "judge", item_id, content, self.version)
+            pending = await _send(change, stored)
+            self.version, self.saved = number, content
             self.rows = [
                 row | {"scale": content["scale"], "gate": content["gate"]}
                 if row["id"] == self.selected
                 else row
                 for row in self.rows
             ]
-            self._say(
-                f"Version {self.version} of {content['name']} is stored.", change.audit_pending
-            )
+            self._say(f"Version {self.version} of {content['name']} is stored.", pending)
         except Exception as error:
             self.refusal = _refusal(error)
             self.outdated = _is_outdated(error)

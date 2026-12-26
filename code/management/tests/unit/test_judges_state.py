@@ -11,6 +11,7 @@ import reflex as rx
 from reflex.istate.data import ReflexURL, RouterData, SessionData
 
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.models.evaluation import EvaluationRefused
 from management_app.page_registry import V2
 from management_app.services import evaluation
 from management_app.services.evaluation import Actor, EvaluationService
@@ -136,6 +137,23 @@ def test_a_link_selects_its_judge_and_an_unknown_one_selects_none(library):
         assert page.selected == "" and page.saved == {} and page.unknown_link
 
 
+@pytest.mark.parametrize("link", ["", HANDOVER_ID])
+def test_a_judge_archived_between_the_two_reads_does_not_open(library, link, monkeypatch):
+    items = library.service.items
+
+    async def archived_right_after(*arguments):
+        found = await items(*arguments)
+        await library.service.archive(SOMEONE, "judge", HANDOVER_ID, 1)
+        return found
+
+    monkeypatch.setattr(library.service, "items", archived_right_after)
+    page = library.page(EDITOR, link=link)
+    assert page.status == "ready" and page.unknown_link
+    assert (page.selected, page.saved, page.draft) == ("", {}, {})
+    assert [row["id"] for row in page.rows] == [JUDGE_ID, TOOL_USE_ID]
+    assert (page.count, judges_badge(None).text) == ("2", "2")
+
+
 def test_a_failed_read_can_be_retried_and_names_no_details(library):
     library.control.failing = True
     page = library.page(TESTER)
@@ -224,13 +242,14 @@ def test_a_suspected_secret_is_refused_without_repeating_or_logging_it(library, 
 
 
 @pytest.mark.parametrize("hanging", [False, True])
-def test_a_failed_save_keeps_the_text(library, hanging, monkeypatch):
+def test_a_save_that_cannot_be_confirmed_keeps_the_text(library, hanging, monkeypatch):
     monkeypatch.setattr(judges, "SECONDS", 0.05)
     page = library.page(EDITOR, link=JUDGE_ID)
     typed(page)
     library.control.failing, library.control.hanging = not hanging, hanging
     run(page.save())
-    assert page.dirty and not page.saving and "Try again" in page.refusal
+    assert page.dirty and not page.saving and page.outdated and not page.message
+    assert page.refusal.startswith("It couldn't be confirmed that this judge was saved.")
     assert PRIVATE not in page.refusal
     run(page.load())
     assert page.status == "failed" and page.draft["rubric"] == TEXT
@@ -238,6 +257,96 @@ def test_a_failed_save_keeps_the_text(library, hanging, monkeypatch):
     run(page.load())
     run(page.save())
     assert library.version(JUDGE_ID) == 2
+
+
+def lose_the_answer(library, monkeypatch, how) -> list:
+    """End the next change without an answer. Returns the changes that were sent."""
+    commit, sent = library.service._store.commit, []
+
+    async def send(*arguments):
+        sent.append(arguments)
+        if how != "never stored":
+            await commit(*arguments)
+        if how != "audit hangs":
+            raise EvaluationRefused("unavailable")
+        library.audit.hanging = True
+        return True
+
+    monkeypatch.setattr(judges, "SECONDS", 0.05)
+    monkeypatch.setattr(library.service._store, "commit", send)
+    return sent
+
+
+@pytest.mark.parametrize("how", ["audit hangs", "answer lost"])
+def test_a_stored_save_without_an_answer_is_reported_as_saved(library, how, monkeypatch):
+    page = library.page(EDITOR, link=HANDOVER_ID)
+    page.set_gate(True)
+    sent = lose_the_answer(library, monkeypatch, how)
+    run(page.save())
+    assert len(sent) == 1 and library.version(HANDOVER_ID) == 2
+    assert (page.version, page.dirty, page.refusal, page.outdated) == (2, False, "", False)
+    assert page.message == (
+        "Version 2 of Correct handover is stored. The record of this change is still pending."
+    )
+    assert next(row for row in page.rows if row["id"] == HANDOVER_ID)["gate"]
+
+
+def test_a_save_that_was_not_stored_is_not_sent_again(library, monkeypatch):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    sent = lose_the_answer(library, monkeypatch, "never stored")
+    run(page.save())
+    assert len(sent) == 1 and library.version(JUDGE_ID) == 1
+    assert "couldn't be confirmed" in page.refusal and page.outdated and not page.message
+    assert page.draft["rubric"] == TEXT and page.version == 1
+    run(page.load_current())
+    assert page.question == "current" and page.draft["rubric"] == TEXT
+    run(page.discard())
+    assert (page.version, page.dirty, page.refusal) == (1, False, "") and len(sent) == 1
+
+
+def test_saving_again_after_an_unclear_save_finds_the_stored_version(library, monkeypatch):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    read = library.service.read
+    with monkeypatch.context() as lost:
+        lose_the_answer(library, lost, "answer lost")
+        lost.setattr(library.service, "read", _no_answer)
+        run(page.save())
+    assert "couldn't be confirmed" in page.refusal and library.service.read == read
+    run(page.save())
+    assert (page.version, page.dirty, page.refusal) == (2, False, "")
+    assert library.version(JUDGE_ID) == 2
+
+
+def test_another_editors_version_does_not_confirm_a_save(library, monkeypatch):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    library.store(JUDGE_ID, JUDGE | {"gate": False, "channels": "text"}, 1)
+    monkeypatch.setattr(library.service, "save", _no_answer)
+    run(page.save())
+    assert "couldn't be confirmed" in page.refusal and page.draft["rubric"] == TEXT and page.dirty
+
+
+async def _no_answer(*_arguments):
+    raise TimeoutError
+
+
+@pytest.mark.parametrize("how", ["audit hangs", "answer lost", "never stored"])
+def test_an_archive_without_an_answer_is_looked_up(library, how, monkeypatch):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    page.ask_archive()
+    sent = lose_the_answer(library, monkeypatch, how)
+    library.follow(page, page.archive())
+    stored = how != "never stored"
+    assert len(sent) == 1 and library.control.documents[JUDGE_ID]["archived"] is stored
+    assert (JUDGE_ID in [row["id"] for row in page.rows]) is not stored
+    if stored:
+        assert page.message.startswith("Task success is archived.") and page.refusal == ""
+        assert page.selected == HANDOVER_ID and judges_badge(None).text == "2"
+    else:
+        assert page.refusal.startswith("It couldn't be confirmed that this judge was archived.")
+        assert page.outdated and page.selected == JUDGE_ID and not page.message
 
 
 def test_a_change_whose_record_is_pending_says_so(library):

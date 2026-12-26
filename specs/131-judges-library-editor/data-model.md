@@ -41,5 +41,7 @@ The starter set uses the table in the [spec](spec.md#starter-set) on top of thes
 | `archived`, `not_found` | Nothing stored, text stays, says that the judge was archived or doesn't exist. **Load current version** then goes back to the list |
 | `invalid` | Nothing stored, text stays, the field and its problem are named without the text |
 | `limit_reached` | Nothing stored, names the limit of 50 |
-| `audit_pending` as a refusal, `unavailable`, timeout | Text stays; asks to try again |
+| `audit_pending` as a refusal | Nothing stored, text stays; asks to try again |
+| `unavailable` or timeout of a save or an archive | Reads the judge once more. The change is there: same as stored, with the record pending. Otherwise: couldn't be confirmed, text stays, **Load current version**. Never sent again automatically |
+| `unavailable` or timeout of a new judge | Says that it wasn't added; a retry uses the same ID |
 | `forbidden` | Nothing stored, says that only editors can change judges |
