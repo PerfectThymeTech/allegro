@@ -1,0 +1,630 @@
+"""The Datasets page state: who may read, what is shown, and that nothing private is logged."""
+
+import asyncio
+import copy
+import inspect
+import logging
+from datetime import UTC, datetime, timedelta
+
+import pytest
+import reflex as rx
+from azure.cosmos.exceptions import CosmosHttpResponseError
+from reflex.event import EventHandler
+from reflex.istate.data import RouterData
+
+from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.models.evaluation import EvaluationRefused, new_item_id
+from management_app.page_registry import V2
+from management_app.services.evaluation import Actor, EvaluationService
+from management_app.state import datasets as module
+from management_app.state.datasets import DatasetsState
+from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, ControlDouble
+from tests.integration.test_live_composition import (  # noqa: F401  (fixture)
+    reflex_environment,
+)
+from tests.unit.test_overview_state import EDITOR, TESTER, composed, connect
+
+COLLEAGUE = Actor(key="made-up-editor-id", name="Made-up Colleague", editor=True, tester=False)
+AGENT = "Cards"
+
+
+class Page:
+    """The page state, connected to a composed app with an in-memory dataset store."""
+
+    def __init__(self, monkeypatch, detector) -> None:
+        self.app = composed(monkeypatch, V2)
+        self.control, self.audit = ControlDouble(), AuditDouble()
+        self.now = datetime(2026, 12, 1, tzinfo=UTC)
+        self.service = EvaluationService(
+            EvaluationStore(self.control, self.audit), detector, clock=self.clock
+        )
+        # Colleagues work on another replica, which shares only the stored data.
+        self.replica = EvaluationService(
+            EvaluationStore(self.control, self.audit), detector, clock=self.clock
+        )
+        self.app.evaluation = self.service
+        monkeypatch.setattr(DatasetsState, "_app", lambda state: self.app)
+        monkeypatch.setattr(module, "_last_count", None)
+        root = rx.State(_reflex_internal_init=True, init_substates=True)
+        self.state = root.get_substate(DatasetsState.get_full_name().split("."))
+        self.root = root
+
+    def clock(self) -> datetime:
+        self.now += timedelta(minutes=1)
+        return self.now
+
+    async def store(self, name: str, source: str = "synthetic", **case: str | None) -> str:
+        content = copy.deepcopy(DATASET) | {"name": name, "source": source}
+        content["cases"][0] |= case
+        item_id = new_item_id("dataset")
+        await self.service.save(COLLEAGUE, "dataset", item_id, content, 0)
+        self.control.calls.clear()
+        return item_id
+
+    def visit(self, *roles: str, linked: str = "") -> None:
+        sid, token = connect(self.app, *roles)
+        address = f"/datasets?dataset={linked}" if linked else "/datasets"
+        self.root.router = RouterData.from_router_data(
+            {
+                "sid": sid,
+                "token": token,
+                "headers": {"origin": "https://made-up.example"},
+                "pathname": "/datasets",
+                "asPath": address,
+            }
+        )
+
+    def live(self, *names: str) -> None:
+        async def read_active():
+            return {"agents": [{"name": name} for name in names]}, '"etag"'
+
+        self.replace_live(read_active)
+
+    def replace_live(self, read_active) -> None:
+        services = self.app.overview_services
+        self.app.overview_services = type(services)(services.guard, services.test_role, read_active)
+
+    async def run(self, event) -> None:
+        """Run a handler and then everything that it queued, in order."""
+        queued = []
+        if hasattr(event, "__aiter__"):
+            async for update in event:
+                queued.extend(update if isinstance(update, list) else [update])
+        else:
+            result = await event if inspect.iscoroutine(event) else event
+            queued.extend(result if isinstance(result, list) else [result])
+        for handler in queued:
+            if isinstance(handler, EventHandler):
+                await self.run(getattr(self.state, handler.fn.__name__)())
+
+    async def open(self, *roles: str, linked: str = "") -> DatasetsState:
+        self.visit(*roles, linked=linked)
+        await self.run(self.state.load())
+        return self.state
+
+    def fill(self, **values: str) -> None:
+        for name, value in values.items():
+            self.state.fill_in(name, value, 1, 0)
+
+    async def fill_case(self, name: str = "Typed case") -> None:
+        await self.run(self.state.open_case_form())
+        self.fill(name=name, scenario="cards", turns="Hello.\n\nGoodbye.", outcome="A greeting")
+
+    async def saved(self, item_id: str, version: int | None = None) -> list[str]:
+        """The case names of a stored version."""
+        found = await self.service.read(COLLEAGUE, "dataset", item_id, version)
+        return [case["name"] for case in found.content["cases"]]
+
+    async def versions(self, item_id: str) -> int:
+        return len(await self.service.versions(COLLEAGUE, "dataset", item_id))
+
+    async def colleague_saves(self, item_id: str) -> None:
+        found = await self.replica.read(COLLEAGUE, "dataset", item_id)
+        case = found.content["cases"][0] | {"name": "Colleague's case"}
+        content = found.content | {"cases": [case, *found.content["cases"]]}
+        await self.replica.save(COLLEAGUE, "dataset", item_id, content, found.item.version)
+
+    def lose_answers(self, *, arrives: bool, then=None) -> None:
+        """Let the next write end without an answer, stored or not; reads fail as well."""
+        batch = self.control.execute_item_batch
+
+        async def lost(**arguments):
+            self.control.execute_item_batch = batch
+            if arrives:
+                await batch(**arguments)
+            if then is not None:
+                await then()
+            self.control.failing = then is None
+            raise CosmosHttpResponseError(status_code=503, message=PRIVATE)
+
+        self.control.execute_item_batch = lost
+
+    def names(self) -> list[str]:
+        return [row["name"] for row in self.state.rows]
+
+
+@pytest.fixture
+def page(monkeypatch, validator):
+    return Page(monkeypatch, validator.detector)
+
+
+@pytest.mark.parametrize("role", [EDITOR, TESTER])
+def test_an_editor_and_a_tester_read_the_newest_dataset(page, role):
+    async def scenario():
+        await page.store("Older")
+        newest = await page.store("Newer")
+        state = await page.open(role)
+        assert page.names() == ["Newer", "Older"] and state.total == "2 datasets · 2 cases"
+        assert state.selected == newest and state.details["name"] == "Newer"
+        assert state.details["cases"][0]["turns"] == DATASET["cases"][0]["turns"]
+        assert state.read_only is (role == TESTER)
+        assert module.dataset_count() == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_user_with_neither_role_gets_no_data(page):
+    async def scenario():
+        await page.store("Private")
+        state = await page.open()
+        assert (state.rows, state.details, state.agents) == ([], {}, [])
+        assert state.error and not page.control.calls and module.dataset_count() is None
+
+    asyncio.run(scenario())
+
+
+def test_a_session_that_ends_stops_reading_and_clears_the_page(page):
+    async def scenario():
+        first = await page.store("First")
+        await page.store("Second")
+        state = await page.open(EDITOR)
+        page.control.calls.clear()
+        page.app.overview_services.guard.disconnect(state.router.session.session_id)
+        await page.run(state.select(first))
+        assert (state.rows, state.details, state.selected) == ([], {}, "")
+        assert state.error and state.read_only and not page.control.calls
+
+    asyncio.run(scenario())
+
+
+def test_without_the_setting_nothing_is_read(page):
+    async def scenario():
+        del page.app.evaluation
+        state = await page.open(EDITOR)
+        assert not state.available and not state.error and not state.rows
+        assert not page.control.calls and module.dataset_count() is None
+
+    asyncio.run(scenario())
+
+
+def test_the_filter_keeps_the_selection_or_moves_it_to_the_first_row(page):
+    async def scenario():
+        chats = await page.store("Chats", "chats")
+        older = await page.store("Older synthetic")
+        newer = await page.store("Newer synthetic")
+        state = await page.open(TESTER, linked=older)
+        assert state.selected == older
+        await page.run(state.choose_source("synthetic"))
+        assert state.selected == older and state.total == "2 datasets · 2 cases"
+        await page.run(state.choose_source("chats"))
+        assert state.selected == chats and state.details["name"] == "Chats"
+        assert page.names() == ["Chats"] and state.total == "1 dataset · 1 case"
+        await page.run(state.choose_source("simulated_callers"))
+        assert (state.rows, state.selected, state.details) == ([], "", {})
+        await page.run(state.choose_source("all"))
+        assert state.selected == newer and module.dataset_count() == 3
+
+    asyncio.run(scenario())
+
+
+def test_an_unknown_link_shows_the_list_and_says_so(page):
+    async def scenario():
+        await page.store("Known")
+        state = await page.open(TESTER, linked=new_item_id("dataset"))
+        assert page.names() == ["Known"] and state.unknown_link and state.selected == ""
+        await page.run(state.select(state.rows[0]["id"]))
+        assert not state.unknown_link and state.details["name"] == "Known"
+
+    asyncio.run(scenario())
+
+
+def test_the_first_dataset_replaces_the_warning_about_an_unknown_link(page):
+    async def scenario():
+        state = await page.open(EDITOR, linked=new_item_id("dataset"))
+        assert state.unknown_link and state.count == 0
+        await page.run(state.open_dataset_form())
+        page.fill(name="New set")
+        await page.run(state.save())
+        assert state.details["name"] == "New set" and not state.unknown_link
+
+    asyncio.run(scenario())
+
+
+def test_the_last_selection_wins_over_an_earlier_one(page):
+    async def scenario():
+        first, last = await page.store("First"), await page.store("Last")
+        await page.store("Newest")
+        state = await page.open(TESTER)
+        page.control.calls.clear()
+        earlier, later = state.select(first), state.select(last)
+        await page.run(earlier)
+        await page.run(later)
+        assert state.selected == last and state.details["name"] == "Last"
+        assert f"read {first}" not in page.control.calls
+
+    asyncio.run(scenario())
+
+
+def test_a_failed_list_and_failed_details_can_be_retried(page):
+    async def scenario():
+        await page.store("Saved")
+        page.control.failing = True
+        state = await page.open(TESTER)
+        assert state.error and not state.loading and not state.rows
+        page.control.failing = False
+        await page.run(state.load())
+        assert not state.error and page.names() == ["Saved"]
+        page.control.failing = True
+        await page.run(state.load_details())
+        assert state.detail_error and not state.detail_loading and page.names() == ["Saved"]
+        page.control.failing = False
+        await page.run(state.load_details())
+        assert not state.detail_error and state.details["name"] == "Saved"
+
+    asyncio.run(scenario())
+
+
+def test_a_missing_agent_is_noted_only_when_the_live_revision_was_read(page):
+    async def unreadable():
+        raise RuntimeError(PRIVATE)
+
+    async def scenario():
+        await page.store("Saved", expectedAgent=AGENT)
+        for prepare, missing in (
+            (lambda: page.live("Other"), True),
+            (lambda: page.live("Other", AGENT), False),
+            (lambda: page.replace_live(unreadable), False),
+        ):
+            prepare()
+            state = await page.open(TESTER)
+            case = state.details["cases"][0]
+            assert (case["expectedAgent"], case["agentMissing"]) == (AGENT, missing)
+
+    asyncio.run(scenario())
+
+
+def test_only_an_editor_receives_agent_names(page):
+    async def scenario():
+        await page.store("Saved")
+        page.live("Hidden agent", AGENT)
+        assert (await page.open(EDITOR)).agents == ["Hidden agent", AGENT]
+        state = await page.open(TESTER)
+        assert state.agents == [] and "Hidden agent" not in str(page.root.dict())
+
+    asyncio.run(scenario())
+
+
+def test_a_tester_without_a_stored_agent_does_not_read_configuration(page):
+    reads = 0
+
+    async def read_active():
+        nonlocal reads
+        reads += 1
+        return {"agents": [{"name": AGENT}]}, '"etag"'
+
+    async def scenario():
+        item = await page.store("With agent", expectedAgent="Retired agent")
+        await page.store("No agent", expectedAgent=None)
+        page.replace_live(read_active)
+        state = await page.open(TESTER)
+        assert state.details["name"] == "No agent" and reads == 0
+        await page.run(state.select(item))
+        assert state.details["cases"][0]["agentMissing"] and reads == 1
+
+    asyncio.run(scenario())
+
+
+def test_each_change_saves_exactly_one_version_and_names_it(page):
+    async def scenario():
+        state = await page.open(EDITOR)
+        await page.run(state.open_dataset_form())
+        page.fill(name="New set", source="chats", use="judges")
+        await page.run(state.save())
+        created = state.selected
+        assert state.details["name"] == "New set" and state.details["version"] == 1
+        assert "Version 1" in state.result and state.dialog == "" and module.dataset_count() == 1
+
+        await page.fill_case()
+        await page.run(state.save())
+        assert "Version 2" in state.result and state.details["version"] == 2
+        assert state.details["cases"][0]["turns"] == ["Hello.", "Goodbye."]
+
+        await page.run(state.open_removal(0))
+        assert state.form["name"] == "Typed case"
+        await page.run(state.close_dialog())
+        assert await page.versions(created) == 2
+        await page.run(state.open_removal(0))
+        await page.run(state.save())
+        assert "Version 3" in state.result and state.details["cases"] == []
+        assert await page.versions(created) == 3
+        assert await page.saved(created, 2) == ["Typed case"]
+        # Nothing is open any more, so a second click saves nothing.
+        await page.run(state.save())
+        assert await page.versions(created) == 3
+
+    asyncio.run(scenario())
+
+
+def test_a_created_dataset_is_shown_although_the_filter_would_hide_it(page):
+    async def scenario():
+        await page.store("Chats", "chats")
+        state = await page.open(EDITOR)
+        await page.run(state.choose_source("chats"))
+        await page.run(state.open_dataset_form())
+        page.fill(name="New set")
+        await page.run(state.save())
+        assert state.source == "all" and state.details["name"] == "New set"
+
+    asyncio.run(scenario())
+
+
+def test_a_tester_cannot_change_anything(page):
+    async def scenario():
+        dataset = await page.store("Saved")
+        state = await page.open(TESTER)
+        for event in (state.open_dataset_form(), state.open_case_form(), state.open_removal(0)):
+            await page.run(event)
+            assert state.dialog == ""
+
+        # An editor whose role ends while the dialog is open keeps the text, but can't save it.
+        await page.open(EDITOR)
+        await page.fill_case()
+        page.visit(TESTER)
+        await page.run(state.save())
+        assert state.notice and state.form["name"] == "Typed case" and state.read_only
+        assert await page.versions(dataset) == 1
+
+    asyncio.run(scenario())
+
+
+def test_a_conflict_keeps_the_text_and_the_next_save_works(page):
+    async def scenario():
+        dataset = await page.store("Shared")
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        await page.colleague_saves(dataset)
+        await page.run(state.save())
+        assert state.dialog == "case" and state.form["name"] == "Typed case"
+        assert "Version 2 now has 2 cases. Your text is kept." in state.notice
+        assert state.details["version"] == 2 and await page.versions(dataset) == 2
+        await page.run(state.save())
+        assert state.dialog == "" and "Version 3" in state.result
+        assert await page.saved(dataset) == ["Colleague's case", "Lost card", "Typed case"]
+
+    asyncio.run(scenario())
+
+
+def test_a_conflict_names_no_version_while_the_latest_one_cannot_be_read(page, monkeypatch):
+    async def unreadable(*arguments):
+        raise EvaluationRefused("unavailable")
+
+    async def scenario():
+        dataset = await page.store("Shared")
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        await page.colleague_saves(dataset)
+        with monkeypatch.context() as patch:
+            patch.setattr(page.service, "read", unreadable)
+            await page.run(state.save())
+        assert state.dialog == "case" and state.form["name"] == "Typed case"
+        assert state.notice == (
+            "Nothing was saved, because someone else changed this dataset in the meantime. "
+            "Your text is kept. Save again to add it to the latest version."
+        )
+        await page.run(state.save())
+        assert "Version 2 now has 2 cases." in state.notice and await page.versions(dataset) == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_conflicting_removal_removes_nothing(page):
+    async def scenario():
+        dataset = await page.store("Shared")
+        state = await page.open(EDITOR)
+        await page.run(state.open_removal(0))
+        await page.colleague_saves(dataset)
+        await page.run(state.save())
+        assert state.dialog == "" and state.notice and state.details["version"] == 2
+        assert await page.saved(dataset) == ["Colleague's case", "Lost card"]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("kind", ["case", "dataset"])
+@pytest.mark.parametrize("arrives", [True, False])
+def test_an_unclear_save_can_be_repeated_without_saving_twice(page, kind, arrives):
+    async def scenario():
+        dataset = await page.store("Saved")
+        state = await page.open(EDITOR)
+        if kind == "case":
+            await page.fill_case()
+        else:
+            await page.run(state.open_dataset_form())
+            page.fill(name="New set")
+        page.lose_answers(arrives=arrives)
+        await page.run(state.save())
+        assert state.dialog == kind and state.unclear and state.notice and not state.result
+        # The next try has to send the same text, or it couldn't be recognized.
+        text = dict(state.form)
+        page.fill(name="Changed")
+        assert state.form == text
+
+        page.control.failing = False
+        await page.run(state.save())
+        assert state.dialog == "" and not state.unclear and state.result
+        if kind == "case":
+            assert await page.versions(dataset) == 2
+            assert await page.saved(dataset) == ["Lost card", "Typed case"]
+        else:
+            assert page.names() == ["New set", "Saved"] and state.details["version"] == 1
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("arrives", [True, False])
+def test_an_unclear_save_is_told_apart_from_someone_elses(page, arrives):
+    async def scenario():
+        dataset = await page.store("Shared")
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        page.lose_answers(arrives=arrives, then=lambda: page.colleague_saves(dataset))
+        await page.run(state.save())
+        if arrives:
+            assert state.dialog == "" and "Version 2" in state.result
+            assert await page.saved(dataset) == ["Colleague's case", "Lost card", "Typed case"]
+        else:
+            assert state.dialog == "case" and not state.unclear and not state.result
+            assert await page.saved(dataset) == ["Colleague's case", "Lost card"]
+
+    asyncio.run(scenario())
+
+
+def test_a_change_counts_as_saved_while_its_audit_record_is_pending(page):
+    async def scenario():
+        state = await page.open(EDITOR)
+        page.audit.failing = True
+        await page.run(state.open_dataset_form())
+        page.fill(name="New set")
+        await page.run(state.save())
+        assert state.dialog == "" and "Version 1" in state.result and "audit" in state.result
+        # The next change waits for that record and keeps the text.
+        await page.fill_case("Next case")
+        await page.run(state.save())
+        assert state.notice and state.form["name"] == "Next case"
+        assert await page.versions(state.selected) == 1
+
+    asyncio.run(scenario())
+
+
+def test_a_refused_value_names_its_field_and_keeps_the_text(page):
+    async def scenario():
+        dataset = await page.store("Saved")
+        state = await page.open(EDITOR)
+        await page.fill_case()
+        page.fill(scenario=" ", turns="Hello.\n" + "x" * 4097)
+        await page.run(state.save())
+        assert set(state.problems) == {"scenario", "turns"} and "2" in state.problems["turns"]
+        assert state.dialog == "case" and state.form["name"] == "Typed case"
+        assert await page.versions(dataset) == 1
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("role", [EDITOR, TESTER])
+def test_an_older_version_is_read_only_for_everyone(page, role):
+    async def scenario():
+        dataset = await page.store("Saved")
+        await page.colleague_saves(dataset)
+        await page.colleague_saves(dataset)
+        state = await page.open(role)
+        await page.run(state.open_versions())
+        listed = [(row["version"], row["author"], row["cases"]) for row in state.versions]
+        assert listed == [(3, COLLEAGUE.name, 3), (2, COLLEAGUE.name, 2), (1, COLLEAGUE.name, 1)]
+        assert COLLEAGUE.key not in str(page.root.dict())
+
+        await page.run(state.open_version("1"))
+        assert state.dialog == "" and state.older == 1 and state.read_only
+        assert [case["name"] for case in state.details["cases"]] == ["Lost card"]
+        for event in (state.open_case_form(), state.open_removal(0), state.save()):
+            await page.run(event)
+            assert state.dialog == ""
+        assert await page.versions(dataset) == 3
+
+        await page.run(state.show_latest())
+        assert state.older == 0 and state.details["version"] == 3
+        assert state.read_only is (role == TESTER)
+
+    asyncio.run(scenario())
+
+
+def test_the_version_list_belongs_to_the_last_selection(page):
+    async def scenario():
+        first, last = await page.store("First"), await page.store("Last")
+        await page.colleague_saves(first)
+        state = await page.open(TESTER, linked=first)
+        slow, later = state.open_versions(), state.select(last)
+        await page.run(slow)
+        await page.run(later)
+        assert state.dialog == "" and state.versions == []
+        await page.run(state.open_version("1"))
+        assert state.details["name"] == "Last" and state.older == 0
+
+        # Another dataset opens in its latest version, also from an older one.
+        await page.run(state.select(first))
+        await page.run(state.open_versions())
+        await page.run(state.open_version("1"))
+        await page.run(state.select(last))
+        await page.run(state.select(first))
+        assert state.older == 0 and state.details["version"] == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_version_that_someone_replaced_opens_read_only(page):
+    async def scenario():
+        dataset = await page.store("Saved")
+        state = await page.open(EDITOR)
+        await page.run(state.open_versions())
+        await page.colleague_saves(dataset)
+        await page.run(state.open_version("1"))
+        assert state.older == 1 and state.read_only
+        await page.run(state.show_latest())
+        assert state.details["version"] == 2 and not state.read_only
+
+    asyncio.run(scenario())
+
+
+def test_failed_versions_can_be_retried(page):
+    async def scenario():
+        dataset = await page.store("Saved")
+        await page.colleague_saves(dataset)
+        state = await page.open(EDITOR)
+        page.control.failing = True
+        await page.run(state.open_versions())
+        assert state.versions_error and not state.versions_loading and not state.versions
+        page.control.failing = False
+        await page.run(state.load_versions())
+        assert not state.versions_error and len(state.versions) == 2
+
+        page.control.failing = True
+        await page.run(state.open_version("1"))
+        assert state.detail_error and state.older == 1 and not state.detail_loading
+        page.control.failing = False
+        await page.run(state.load_details())
+        assert not state.detail_error and state.details["version"] == 1 and state.read_only
+
+    asyncio.run(scenario())
+
+
+def test_no_name_or_case_text_is_logged(page, caplog):
+    async def scenario():
+        caplog.set_level(logging.DEBUG)
+        await page.store("Private name")
+        state = await page.open(EDITOR)
+        await page.fill_case("Private case")
+        await page.run(state.save())
+        await page.run(state.open_versions())
+        await page.run(state.open_version("1"))
+        page.control.failing = True
+        await page.run(state.load_details())
+        await page.run(state.load())
+        for text in (
+            COLLEAGUE.name,
+            "Private name",
+            "Private case",
+            DATASET["cases"][0]["turns"][0],
+            PRIVATE,
+        ):
+            assert text not in caplog.text
+
+    asyncio.run(scenario())

@@ -13,6 +13,7 @@ from management_app.reflex_security import ReflexEventGuard
 
 LOADING = "Loading live revision"
 READ_SECONDS = 10
+AGENT_READ_SECONDS = 2
 
 
 class LiveRevision(NamedTuple):
@@ -20,15 +21,20 @@ class LiveRevision(NamedTuple):
     live: bool
 
 
+class DatasetAgents(NamedTuple):
+    choices: list[str]
+    missing: set[str]
+
+
 @dataclass(frozen=True, slots=True)
 class OverviewServices:
-    """Testers may not read the configuration, so nothing else from it leaves this class."""
+    """Authorize and project live configuration reads for console pages."""
 
     guard: ReflexEventGuard = field(repr=False)
     test_role: str | None
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
 
-    def _authorize(self, sid: str, token: str) -> None:
+    def authorize(self, sid: str, token: str) -> bool:
         identity = self.guard.identity
         headers = self.guard.request_headers(sid, token, mutation=False)
         request = Request(
@@ -41,13 +47,13 @@ class OverviewServices:
             }
         )
         roles = identity.browser_session(request, mutation=False).principal.roles
-        if identity.policy.manager_role not in roles and (
-            self.test_role is None or self.test_role not in roles
-        ):
+        editor = identity.policy.manager_role in roles
+        if not editor and (self.test_role is None or self.test_role not in roles):
             raise HTTPException(403, "permission_denied")
+        return editor
 
     async def live_revision(self, sid: str, token: str) -> LiveRevision:
-        self._authorize(sid, token)
+        self.authorize(sid, token)
         async with asyncio.timeout(READ_SECONDS):
             publication = await self.read_active()
         if publication is None:
@@ -57,6 +63,18 @@ class OverviewServices:
             int(document["revisionNumber"]),
             any(community["enabled"] is True for community in document["communities"]),
         )
+
+    async def dataset_agents(self, sid: str, token: str, expected: set[str]) -> DatasetAgents:
+        """Return only missing stored names for testers; editors also get the available choices."""
+        editor = self.authorize(sid, token)
+        if not editor and not expected:
+            return DatasetAgents([], set())
+        async with asyncio.timeout(AGENT_READ_SECONDS):
+            publication = await self.read_active()
+        if publication is None:
+            return DatasetAgents([], set())
+        names: list[str] = [agent["name"] for agent in publication[0]["agents"]]
+        return DatasetAgents(names if editor else [], expected.difference(names))
 
 
 class OverviewState(rx.State):

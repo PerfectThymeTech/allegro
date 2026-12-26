@@ -1,0 +1,250 @@
+"""The Datasets page in a real browser: a linked dataset, sign-in, reading and changing cases."""
+
+import re
+import ssl
+from urllib.parse import urlsplit
+
+import httpx
+import pytest
+from playwright.sync_api import Browser, Page, expect
+
+from tests.browser.test_display import _check_visual_contrast
+from tests.browser.test_frame import answer_identity_provider
+from tests.browser.test_releases import DISPLAY, check_axe, tab_to
+from tests.browser.test_theme import expect_theme
+from tests.evaluation_double import DATASET, DATASET_ID
+
+pytestmark = pytest.mark.browser
+
+USER = "datasets-one"
+FIRST_LISTED = "Made-up small talk"
+
+
+@pytest.fixture(scope="module")
+def shared_host(editor_host_factory):
+    from tests.conftest import configuration_graph_document
+
+    with editor_host_factory(
+        graph=configuration_graph_document(), identities=(USER,), mode="local", shell_v2=DISPLAY
+    ) as host:
+        trusted = ssl.create_default_context(cafile=host["certificate"])
+        with httpx.Client(verify=trusted, trust_env=False) as api:
+            fixture = host["management"] + "/_test/datasets"
+            yield host | {
+                "start_again": lambda **options: api.get(
+                    fixture, params=options
+                ).raise_for_status(),
+                "colleague_saves": lambda: api.get(fixture + "/colleague").raise_for_status(),
+            }
+
+
+@pytest.fixture
+def datasets_host(shared_host):
+    shared_host["start_again"]()
+    return shared_host
+
+
+def details(page: Page):
+    return page.get_by_role("region", name="Dataset details", exact=True)
+
+
+def check_fit(page: Page, dialog=None) -> None:
+    """Nothing is wider than the window; a dialog scrolls down but never sideways."""
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if dialog is not None:
+        # Colours are lighter and the size is smaller while the dialog opens.
+        dialog.evaluate(
+            "el => Promise.all(el.getAnimations().map(animation => animation.finished))"
+        )
+        assert dialog.evaluate("""el => {
+            const {left, right} = el.getBoundingClientRect();
+            return left >= 0 && right <= innerWidth && el.scrollWidth <= el.clientWidth;
+        }""")
+
+
+def test_a_tester_opens_a_linked_dataset_after_sign_in(browser: Browser, datasets_host):
+    context = browser.new_context(ignore_https_errors=True, locale="en-US")
+    try:
+        answer_identity_provider(context, datasets_host, USER + ":tester")
+        page = context.new_page()
+        address = datasets_host["ui"] + "/datasets?dataset="
+        page.goto(address + DATASET_ID, wait_until="networkidle")
+        expect(page.get_by_text(DATASET["name"])).to_have_count(0)
+        sign_in = page.get_by_role("link", name="Sign in", exact=True)
+        expect(sign_in).to_have_attribute("href", "/auth/login?returnTo=%2Fdatasets")
+        sign_in.click()
+
+        # The linked dataset isn't the first one, so only the remembered ID can select it.
+        expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
+        rows = page.get_by_role("grid", name="Datasets", exact=True).get_by_role("row")
+        other = rows.filter(has_text=FIRST_LISTED)
+        expect(other).to_have_attribute("aria-selected", "false")
+        assert urlsplit(page.url).query == "dataset=" + DATASET_ID
+        assert DATASET_ID not in page.evaluate("JSON.stringify(sessionStorage)")
+        expect(page.get_by_role("link", name="Datasets, 2 datasets", exact=True)).to_be_visible()
+
+        case = DATASET["cases"][0]
+        summary = details(page).locator("summary")
+        for text in (case["name"], "2 turns", case["turns"][0], case["expectedOutcome"]):
+            expect(summary).to_contain_text(text)
+        expect(details(page).get_by_text(case["turns"][1])).to_be_hidden()
+        tab_to(page, summary)
+        page.keyboard.press("Enter")
+        expect(details(page).get_by_text(case["turns"][1])).to_be_visible()
+        expect(details(page)).to_contain_text("Not in the live revision")
+        check_axe(page)
+        for action in ("New dataset", "Add case", "Remove case"):
+            expect(page.get_by_role("button", name=action, exact=True)).to_have_count(0)
+
+        other.click()
+        expect(details(page).get_by_role("heading", name=FIRST_LISTED)).to_be_visible()
+        expect(page).to_have_url(re.compile(rf"/datasets/?\?dataset=dataset-{2:032x}$"))
+
+        # A link opened in a tab that shows another dataset wins over the earlier selection.
+        page.goto(address + DATASET_ID)
+        expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
+        expect(page).to_have_url(re.compile(rf"/datasets/?\?dataset={DATASET_ID}$"))
+
+        # A source without datasets says so and names the way back to all of them.
+        source = page.get_by_role("group", name="Source", exact=True)
+        source.get_by_role("button", name="Simulated callers", exact=True).click()
+        expect(rows.filter(has_text="Choose All")).to_be_visible()
+        source.get_by_role("button", name="All", exact=True).click()
+        expect(other).to_have_attribute("aria-selected", "true")
+
+        # The link's dataset is gone, and no other one is left to pick.
+        datasets_host["start_again"](empty=True)
+        page.goto(address + DATASET_ID)
+        expect(page.get_by_text("No datasets yet", exact=True)).to_be_visible()
+        warning = page.get_by_role("note", name="Warning", exact=True)
+        expect(warning).to_have_text("The linked dataset doesn't exist.")
+        check_axe(page)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host, theme):
+    stored = [
+        {"name": "theme", "value": theme},
+        {"name": "last_compiled_theme", "value": "system"},
+    ]
+    context = browser.new_context(
+        ignore_https_errors=True,
+        locale="en-US",
+        viewport={"width": 320, "height": 800},
+        storage_state={"origins": [{"origin": datasets_host["ui"], "localStorage": stored}]},
+    )
+    try:
+        answer_identity_provider(context, datasets_host, USER + ":editor")
+        page = context.new_page()
+        page.goto(datasets_host["ui"] + "/datasets")
+        sign_in = page.get_by_role("link", name="Sign in", exact=True)
+        tab_to(page, sign_in)
+        page.keyboard.press("Enter")
+        listed = page.get_by_role("grid", name="Datasets", exact=True).locator("tbody tr")
+        expect(listed.first).to_have_attribute("aria-selected", "true")
+        expect(listed.first).to_contain_text(FIRST_LISTED)
+        expect_theme(page, theme)
+        tab_to(page, listed.first)
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
+        expect(listed.nth(1)).to_have_attribute("aria-selected", "true")
+        check_fit(page)
+        check_axe(page)
+
+        add = page.get_by_role("button", name="Add case", exact=True)
+        names = details(page).locator("summary strong")
+        cases = ["Lost card", "Colleague's case"]
+        tab_to(page, add)
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Add a case", exact=True)
+        name = dialog.get_by_role("textbox", name="Name", exact=True)
+        turns = dialog.get_by_role("textbox", name="Caller turns", exact=True)
+        typed = {
+            name: "Lost phone",
+            dialog.get_by_role("textbox", name="Scenario", exact=True): "cards",
+            turns: "I lost my phone.\nIt had my card in it.",
+            dialog.get_by_role(
+                "textbox", name="Expected outcome", exact=True
+            ): "The card is locked",
+        }
+        for control, text in typed.items():
+            tab_to(page, control)
+            page.keyboard.type(text)
+        check_fit(page, dialog)
+        check_axe(page, "[role=dialog]")
+
+        # Someone else is faster, so the first save is refused, and the text stays.
+        datasets_host["colleague_saves"]()
+        save = dialog.get_by_role("button", name="Save", exact=True)
+        tab_to(page, save)
+        page.keyboard.press("Enter")
+        expect(dialog.get_by_role("alert")).to_contain_text("Version 2 now has 2 cases.")
+        for control, text in typed.items():
+            expect(control).to_have_value(text)
+        check_fit(page, dialog)
+        tab_to(page, save)
+        page.keyboard.press("Enter")
+        expect(dialog).to_have_count(0)
+        expect(page.get_by_text("Version 3 is saved.")).to_be_visible()
+        expect(add).to_be_focused()
+        expect(names).to_have_text([*cases, "Lost phone"])
+
+        tab_to(page, details(page).locator("summary").last)
+        page.keyboard.press("Enter")
+        remove = page.get_by_role("button", name="Remove case", exact=True)
+        confirmation = page.get_by_role("alertdialog", name="Remove this case?", exact=True)
+        tab_to(page, remove)
+        page.keyboard.press("Enter")
+        expect(confirmation).to_contain_text("Lost phone")
+        check_fit(page, confirmation)
+        check_axe(page, "[role=alertdialog]")
+        page.keyboard.press("Escape")
+        expect(confirmation).to_have_count(0)
+        expect(remove).to_be_focused()
+        page.keyboard.press("Enter")
+        tab_to(page, confirmation.get_by_role("button", name="Remove", exact=True))
+        page.keyboard.press("Enter")
+        expect(page.get_by_text("Version 4 is saved.")).to_be_visible()
+        expect(names).to_have_text(cases)
+        expect(details(page).get_by_role("heading", name="Cases", exact=True)).to_be_focused()
+
+        # An older version takes the place of the details and can't be changed.
+        versions = page.get_by_role("button", name="Versions", exact=True)
+        tab_to(page, versions)
+        page.keyboard.press("Enter")
+        dialog = page.get_by_role("dialog", name="Versions", exact=True)
+        rows = dialog.get_by_role("grid", name="Versions", exact=True).locator("tbody tr")
+        expect(rows).to_have_count(4)
+        expect(rows.nth(2)).to_contain_text("Fixture colleague")
+        expect(rows.first).to_have_attribute("aria-selected", "true")
+        check_fit(page, dialog)
+        _check_visual_contrast(dialog)
+        check_axe(page, "[role=dialog]")
+        tab_to(page, rows.first)
+        page.keyboard.press("End")
+        page.keyboard.press("Enter")
+        expect(dialog).to_have_count(0)
+        back = page.get_by_role("button", name="Back to latest", exact=True)
+        expect(back).to_be_focused()
+        expect(details(page).get_by_role("note")).to_contain_text("version 1")
+        expect(names).to_have_text(["Lost card"])
+        expect(add).to_have_count(0)
+        tab_to(page, details(page).locator("summary"))
+        page.keyboard.press("Enter")
+        expect(details(page).get_by_text(DATASET["cases"][0]["turns"][1])).to_be_visible()
+        expect(remove).to_have_count(0)
+        _check_visual_contrast(details(page))
+        check_fit(page)
+        check_axe(page)
+
+        tab_to(page, back)
+        page.keyboard.press("Enter")
+        expect(back).to_have_count(0)
+        expect(versions).to_be_focused()
+        expect(names).to_have_text(cases)
+        expect(add).to_be_visible()
+    finally:
+        context.close()
