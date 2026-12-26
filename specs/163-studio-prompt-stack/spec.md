@@ -54,6 +54,7 @@ decisions.
 - Q: Does the tab also warn when only the mode that isn't selected is over the limit? → A: Yes, and it names the mode. Publishing is refused if either mode is too long ([Q3](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
 - Q: What must the stack match? → A: Exactly what the runtime puts together: same text, order and length count, from one shared rule that a test compares with the runtime. Counting sends no request for each key press ([notes for the plan](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)).
 - Q: Does an addition show that it is new or changed? → A: Yes, "New" or "Changed" compared with the loaded version, on the addition only (agent decision Q4).
+- Q: What happens when the prompt or an addition is over its own limit? → A: As today: the text stays in the draft and counts, and publishing is refused. Its size says that it is over the limit (agent decision Q5).
 
 Visual decision: One stack at a time under a Voice/Text switch, with the standard system bar under the canvas (P163-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/407#issuecomment-8104049412)). Reading order: name and community, Voice/Text switch, layers, total and warnings, handover description, Preview full prompt, Try in Test Lab.
 
@@ -139,6 +140,8 @@ unreachable, and use both parts of the bar.
   separate them. It is never calculated from the layer sizes.
 - A layer with only spaces or line breaks is left out of what the agent
   receives, so it counts as empty.
+- A prompt, addition or description over its own limit stays in the draft and
+  counts towards the total. Its size says so, because publishing refuses it.
 - An edit that is refused leaves the last accepted text in the total and the
   preview, and shows today's message.
 - The voice frontend's instructions are not part of the agent's total or preview.
@@ -155,7 +158,7 @@ unreachable, and use both parts of the bar.
 - **FR-003 Voice frontend**: Show its instructions as a locked layer above the
   voice stack, with an explanation of its role, outside the agent's total.
 - **FR-004 Editing**: Open the prompt and the addition in place with size and
-  limit. Offer **Add** and **Remove** for the addition and **Restore default**
+  limit, and say when a text is over its own limit. Offer **Add** and **Remove** for the addition and **Restore default**
   for pre-defined agents. An addition that differs from the loaded version is
   marked "New" or "Changed". Use today's rules and limits only.
 - **FR-005 Total**: Take the layers, the total and the preview from the one

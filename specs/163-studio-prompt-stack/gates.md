@@ -50,3 +50,6 @@ as a person's answer or approval.
 - 2026-12-26 — clarify rescan: no questions left; clarify passed
 - 2026-12-26 — plan created
 - 2026-12-26 — tasks created
+- 2026-12-26 — clarify, plan and tasks reopened before analysis: the spec did not say what happens to a text over its own limit
+- 2026-12-26 — agent decision Q5: a text over its own limit stays in the draft, counts and says so — this is how editing and publishing work today, and the issue rules out new rules
+- 2026-12-26 — clarify rescan: no questions left; plan, data model, research and tasks updated for Q5, with field citations and the missing test row

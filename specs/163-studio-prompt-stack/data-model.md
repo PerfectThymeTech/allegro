@@ -10,14 +10,26 @@ unsaved edits and the existing service status.
 | Above the voice stack | Voice frontend | `voiceInstructions` | No; not part of the agent's total or preview |
 | 1 | Platform rules | `voicePlatformRules` or `textPlatformRules`, plus the announce rule when **Announce agent changes** is on | No |
 | 2 | Global prompt | `voiceGlobalPrompt` or `textGlobalPrompt` | No |
-| 3 | Agent prompt | `prompt`, 16 KiB | Yes; **Restore default** for pre-defined agents |
-| 4 | Addition | `voiceAddition` or `textAddition`, 4,096 bytes | Yes; **Add** and **Remove** |
+| 3 | Agent prompt | `Agent.prompt` | Yes; **Restore default** for pre-defined agents |
+| 4 | Addition | `Agent.voiceAddition` or `Agent.textAddition` | Yes; **Add** and **Remove** |
 
 - A setting that isn't stored uses the shipped default, as today.
 - A layer's size is its UTF-8 length. A layer with only spaces or line breaks is
   "empty" and is left out of the composed text.
 - An addition is "New" when the loaded version has none and "Changed" when the
   loaded text differs. A removed addition has no mark.
+
+## Limits of the agent's own texts
+
+Existing limits, in UTF-8 bytes. A longer text stays in the draft, its size says
+that it is over the limit, and publishing refuses it.
+
+| Field | Limit |
+| --- | --- |
+| `Agent.prompt` | 16,384 |
+| `Agent.voiceAddition` | 4,096 |
+| `Agent.textAddition` | 4,096 |
+| `Agent.description` | 1,024 |
 
 ## Total and limit
 

@@ -7,6 +7,7 @@ Baseline: `cc7bc0d`; [clarify answers](spec.md#clarifications).
 | `default_prompts` returns named layers, and `compose` joins them. | The stack, total, preview and publishing check then can't differ. The result of `compose` stays byte for byte the same. |
 | A contract test compares the management rule with the runtime's `compose_instructions`. | The runtime is a separate application and can't import management code. An existing test already loads the management module this way. |
 | Sizes and the total are calculated on the server from the edit that is sent anyway. | No extra request for counting. The page's own counters would count in the browser, which could differ from the runtime. |
+| A text over its own limit stays in the draft and is marked. | Today's edit action accepts it and publishing refuses it; refusing it earlier would be a new rule. |
 | Text fields send an edit after 500 ms without typing, or when they lose focus. | Today's 200 ms can send single letters when someone types slowly. Leaving a field sends the text at once, so nothing is lost. |
 | The total is the length of the composed text, never the sum of the layers. | Blank lines between layers count, and empty layers are left out. |
 | Shared layers come from the version the Studio has loaded. | It is the version that publishing checks the agent against. |
