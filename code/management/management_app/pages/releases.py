@@ -243,6 +243,7 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
                         rx.el.p(
                             ReleasesState.note,
                             margin="0",
+                            font_size=var("fs-13"),
                             white_space="pre-wrap",
                             overflow_wrap="anywhere",
                         ),

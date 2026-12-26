@@ -10,7 +10,7 @@ from management_app.components.display import card, row_group, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import error_state, inline_notice
 from management_app.components.time_display import time_display
-from management_app.state.draft_review import LOAD, STATUS, DraftReviewState
+from management_app.state.draft_review import DRAFT, LOAD, STATUS, DraftReviewState
 from management_app.state.releases import ReleasesState
 from management_app.theme import var
 
@@ -365,6 +365,8 @@ def draft_card() -> rx.Component:
                     gap=var("sp-8"),
                 ),
             ),
+            id=DRAFT,
+            tab_index=-1,
             aria_label="Draft details",
             min_width="0",
         ),

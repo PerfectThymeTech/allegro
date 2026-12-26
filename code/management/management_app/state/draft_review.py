@@ -18,6 +18,7 @@ from management_app.state.releases import ReleasesState
 from management_app.state.settings import SettingsState
 
 STATUS = "draft-review-status"
+DRAFT = "draft-review"
 LOAD = "draft-review-load"
 PAGE = "caller-content"
 NO_AUTHOR = "Author not recorded"
@@ -235,7 +236,7 @@ class DraftReviewState(rx.State):
         async for event in self._open(next((row for row in self.rows if row["mine"]), None)):
             yield event
         # The button may be gone or on the page that was left.
-        yield rx.set_focus(STATUS if self.selected else PAGE)
+        yield rx.set_focus(DRAFT if self.selected else PAGE)
 
     @rx.event
     async def open_mine(self) -> AsyncIterator[Any]:

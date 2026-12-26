@@ -93,7 +93,7 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         expect(pill).to_have_text(f"Draft R{number}", use_inner_text=True)
         expect(action).to_be_in_viewport()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        expect(page.locator("#draft-review-status")).to_be_focused()
+        expect(page.get_by_role("region", name="Draft details", exact=True)).to_be_focused()
         tab_to(page, action)
         expect_ring(page)
         page.keyboard.press("Enter")

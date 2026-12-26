@@ -24,7 +24,7 @@ and keep edits to files that other open pull requests change to a few lines.
 
 ## Phase 3: US3 — update and publish, one journey (P2)
 
-- [ ] T006 [US3] Prove the whole page once (FR-005, FR-010, FR-011, FR-014, SC-005). Add `code/management/tests/browser/test_release_card.py`: one keyboard-only journey in both themes that opens the draft from the top bar, reads a problem and fixes it, updates the draft after live moved on, confirms, writes a two-line note, publishes and reads it in the history, with the existing contrast and axe checks and the card below the review on a narrow window. Fix what it finds in the modules from T002, T003 and T005.
+- [X] T006 [US3] Prove the whole page once (FR-005, FR-010, FR-011, FR-014, SC-005). Add `code/management/tests/browser/test_release_card.py`: one keyboard-only journey in both themes that opens the draft from the top bar, reads a problem and fixes it, updates the draft after live moved on, confirms, writes a two-line note, publishes and reads it in the history, with the existing contrast and axe checks and the card below the review on a narrow window. Fix what it finds in the modules from T002, T003 and T005.
   Check: the quickstart browser tests and `ci.py check` pass; look at the page in both themes against the issue's images.
 
 ## Dependencies and implementation strategy
