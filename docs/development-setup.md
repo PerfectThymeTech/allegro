@@ -503,8 +503,9 @@ final Git index after earlier checks, not the working files. If blocked, correct
 re-stage it. The push guard checks every outgoing update, including reverted changes, before
 passing the original arguments and input to an existing push listener. It scans the full
 history on first push. For missing history, run the indicated fetch command and retry.
-Listener output is suppressed to protect settings; run the relevant checks separately to
-diagnose a listener failure.
+Listener output is suppressed to protect settings. If a pre-commit listener fails, the guard
+reports `publication_checks_failed` and the command that shows the details; reinstalling the
+hooks doesn't help. For a failed push listener, run its checks separately.
 
 `install` never overwrites a hook that another process changes while it runs, and a hook stays
 in place throughout. Linux exchanges the old hook and the guard in one step (`renameat2`) and
@@ -547,7 +548,8 @@ where commit SHAs and digests look like secrets. A `final-reassessment` input di
 be in a recognized snapshot and include every expected key exactly once. The spec, plan, tasks,
 and constitution require 64-character file digests; implementation, tests, and configuration can
 use 40-character Git SHAs or 64-character content digests. Lines with other long values or unusual
-text are still scanned.
+text are still scanned. In `specs/<feature>/spec.md`, the scan skips only a line that holds nothing
+but the `"revision"` key and a 40-character commit SHA, which the `sdd-scope` block requires.
 
 Only Reflex's generated `reflex.lock/package.json` is exempt from whitespace checks because
 the framework rewrites it without a final newline on compilation. It remains secret-scanned;

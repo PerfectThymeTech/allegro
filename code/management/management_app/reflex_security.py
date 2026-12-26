@@ -16,10 +16,11 @@ from fastapi import HTTPException, Request
 from reflex import constants
 from reflex.app import EventNamespace
 from reflex.middleware.middleware import Middleware
+from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from management_app.security import COOKIE, IdentityService, unauthorized
+from management_app.security import COOKIE, DraftAccess, DraftScope, IdentityService, unauthorized
 
 if TYPE_CHECKING:
     from reflex.app import App
@@ -93,6 +94,51 @@ class ReflexEventGuard:
         if mutation:
             headers["X-CSRF-Token"] = self.identity.sessions.csrf_for(cookie)
         return headers
+
+
+class DraftEventGuard(ReflexEventGuard):
+    """Only the isolated editor host binds a current draft authority to socket events."""
+
+    def __init__(self, *, access: DraftAccess) -> None:
+        super().__init__(identity=access.identity)
+        self.access = access
+
+    def connect(self, sid: str, environ: dict[str, Any]) -> dict[str, Any]:
+        scope = environ.get("asgi.scope", {})
+        headers = Headers(raw=scope.get("headers", []))
+        if (
+            scope.get("scheme") not in {"https", "wss"}
+            or headers.getlist("authorization")
+            or len(headers.getlist("cookie")) != 1
+            or len(headers.getlist("origin")) != 1
+        ):
+            raise unauthorized()
+        owners = len(self._owners)
+        cleaned = super().connect(sid, environ)
+        try:
+            self.access.require_session(self._connections[sid][0])
+        except Exception:
+            token_hash = self._connections[sid][1]
+            self.disconnect(sid)
+            if len(self._owners) > owners:
+                # A denied handshake must not keep one of the bounded owner slots.
+                self._owners.pop(token_hash, None)
+            raise
+        return cleaned
+
+    def draft_scope(self, sid: str, token: str) -> DraftScope:
+        try:
+            super().authorize(sid, token)
+            return self.access.require_session(self._connections[sid][0])
+        except Exception:
+            binding = self._connections.get(sid)
+            if binding is not None and binding[1] == self.identity.sessions.digest(token):
+                # A revoked session or role must not keep holding a bounded connection slot.
+                self.disconnect(sid)
+            raise
+
+    def authorize(self, sid: str, token: str) -> str:
+        return self.draft_scope(sid, token).actor_id
 
 
 class SecureEventNamespace(EventNamespace):

@@ -218,6 +218,51 @@ def sanitize_correlation_id(value: str | None) -> str:
     return uuid4().hex
 
 
+DRAFT_REQUEST_REASONS = frozenset({"pending", "backlog", "conflict", "denied", "overload"})
+DRAFT_PASS_REASONS = frozenset(
+    {"overrun", "at_risk", "unavailable", "teardown_clean", "teardown_pending", "teardown_unknown"}
+)
+DRAFT_COUNT_LIMIT = 24
+
+
+def draft_alert(reason: str, correlation: str | None = None, *, count: int | None = None) -> None:
+    """Report synthetic audit outcomes without request fields, target IDs or exception data.
+
+    Per-receipt reasons keep a random correlation ID. Pass and teardown reasons carry none and
+    may carry only a count from 0 to 24; `teardown_clean` is the one success event.
+    """
+    if reason not in DRAFT_REQUEST_REASONS | DRAFT_PASS_REASONS:
+        raise ValueError("unsafe_draft_reason")
+    counted = reason in {"at_risk", "teardown_pending"}
+    if (count is not None or counted) and (
+        not counted or type(count) is not int or not 0 <= count <= DRAFT_COUNT_LIMIT
+    ):
+        raise ValueError("unsafe_draft_count")
+    if reason in DRAFT_PASS_REASONS and correlation is not None:
+        raise ValueError("unsafe_draft_correlation")
+    success = reason == "teardown_clean"
+    context = trace.get_current_span().get_span_context()
+    event: dict[str, object] = {
+        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "severity": "INFO" if success else "ERROR",
+        "service": "management",
+        "environment": "local",
+        "event": "draft.audit",
+        "outcome": "success" if success else "failure",
+        "reason_code": reason,
+    }
+    if reason in DRAFT_REQUEST_REASONS:
+        event["correlation_id"] = sanitize_correlation_id(correlation)
+    if count is not None:
+        event["count"] = count
+    event |= {
+        "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
+        "span_id": format(context.span_id, "016x") if context.is_valid else "",
+    }
+    logger = logging.getLogger("management.events")
+    (logger.info if success else logger.error)(json.dumps(event))
+
+
 class MemoryExporter(SpanExporter):
     def __init__(self) -> None:
         self._spans: deque[ReadableSpan] = deque(maxlen=512)
