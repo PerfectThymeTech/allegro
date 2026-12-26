@@ -1,14 +1,15 @@
 """Thin Reflex-owned xyflow bridge; graph authority remains in backend commands.
 
-`ConfigurationGraph` draws the one Community and Agent graph: community nodes hold their agent
-nodes, default and custom items differ in fill, border style, icon and label, and the entry,
-unreachable and invalid states carry their own icon and label. The browser reports only a pick
-or a drawn link back to Reflex; the server decides whether it is allowed.
+`ConfigurationGraph` draws the Community and Agent graph of the legacy console: community nodes
+hold their agent nodes, default and custom items differ in fill, border style, icon and label,
+and the entry, unreachable and invalid states carry their own icon and label. The browser
+reports only a pick or a drawn link back to Reflex; the server decides whether it is allowed.
 
 Positions and collapse state are a per-browser view, never configuration: they live in
 `localStorage` under one key per origin and actor reference, hold at most 400 node entries
 (oldest evicted first) and never mark the draft as changed. Nodes without a stored position use
-the server's deterministic, non-overlapping arrangement. `ConfigurationLeaveGuard` warns before
+the server's deterministic, non-overlapping arrangement. `useCallerGraphView` holds this view and
+is shared with the Agent Studio canvas (`studio.py`). `ConfigurationLeaveGuard` warns before
 the page unloads while edits are unpublished. `Interval` calls a Reflex event on a timer while
 the page is open.
 """
@@ -116,9 +117,7 @@ function CallerGraphNode({id, data, selected}) {
             data.count + (data.count === 1 ? " agent" : " agents")) : null,
         createElement(Handle, {type: "source", position: Position.Bottom}));
 }
-const callerNodeTypes = {caller: CallerGraphNode};
-function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, guardLeave = true}) {
-    const {resolvedColorMode} = useContext(ColorModeContext);
+function useCallerGraphView(nodes, edges, actor, type) {
     const [view, setView] = useState({});
     useEffect(() => { setView(callerReadView(actor)); }, [actor]);
     const toggle = id => {
@@ -137,7 +136,7 @@ function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, g
             const style = {...(node.style || {})};
             if (folded) style.height = 96;
             return {
-                ...node, position, style, type: "caller",
+                ...node, position, style, type,
                 hidden: !!node.parentId && collapsed.has(node.parentId),
                 data: {...node.data, collapsed: folded, onToggle: toggle}
             };
@@ -151,7 +150,6 @@ function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, g
     }, [edges, shaped]);
     const [localNodes, setLocalNodes, changeNodes] = useNodesState(shaped);
     useEffect(() => { setLocalNodes(shaped); }, [shaped, setLocalNodes]);
-    useCallerConfigurationLeaveGuard(dirty && guardLeave);
     const changed = updates => {
         changeNodes(updates);
         for (const update of updates) {
@@ -163,6 +161,13 @@ function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, g
             callerWriteView(actor, update.id, {x, y});
         }
     };
+    return [localNodes, shownEdges, changed];
+}
+const callerNodeTypes = {caller: CallerGraphNode};
+function CallerConfigurationGraph({nodes, edges, actor, dirty, onLink, onPick, guardLeave = true}) {
+    const {resolvedColorMode} = useContext(ColorModeContext);
+    const [localNodes, shownEdges, changed] = useCallerGraphView(nodes, edges, actor, "caller");
+    useCallerConfigurationLeaveGuard(dirty && guardLeave);
     return createElement("div", {
         role: "region", "aria-label": "Community and agent graph", "data-testid": "graph",
         style: {height: "520px", width: "100%", minWidth: 0, border: "1px solid var(--line)",
