@@ -819,11 +819,16 @@ the speaker changes or the session ends sooner. Later words start a new row.
 This display rule does not imply recognition finality or consent.
 
 Every ended turn shows its `turn.timing` event as a row of chips below the caller's
-message: each handover, each tool call with its duration, then “Reply in 0.9 s”. A
-refused handover and a failed tool call say so in words. The browser measures
-nothing: `components/lab_turns_js.py` matches an event to its turn by the reply's
-ID, also when it comes late, and keeps it only as long as the conversation. A turn
-that failed, or whose numbers contradict each other, has no chips. Agents and tools
+message: each handover, each tool call with its duration, then “Reply in 0.9 s” for text or
+“Audible 1.6 s” for voice. A refused handover and a failed tool call say so in words.
+Voice counts from the end of the caller's sentence to the first audio of the answer;
+above the target in `targets.py` (2.0 seconds) the chip changes color and says so.
+“About” marks an estimated time, and “Interrupted” an answer the caller cut off before
+it started. The browser measures nothing: `components/lab_turns_js.py` only matches an
+event to its turn and keeps it as long as the conversation. A text event names its
+reply and can come late. A voice event belongs to the newest turn and ends the caller's
+message, so words that follow start a new one. A turn that failed, or whose numbers
+contradict each other, has no chips. Agents and tools
 read “Agent” and “Tool”. The chips are ordinary text outside the announcements, so
 they don't interrupt a reply being read. See the
 [measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.

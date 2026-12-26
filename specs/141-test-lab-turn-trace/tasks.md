@@ -29,7 +29,7 @@ call, and compare the chips with the event.
   the samples in `pages/test_lab.py`. Agents and tools read "Agent" and "Tool" until
   T003. Describe the chips in `docs/management-frontend.md`.
   Check: `ci.py test` passes, with `tests/browser/test_test_page.py` unchanged.
-- [ ] T002 [US1] Show chips for voice turns with the target (FR-001, FR-002, FR-003,
+- [X] T002 [US1] Show chips for voice turns with the target (FR-001, FR-002, FR-003,
   FR-008). Tests first in `tests/browser/test_test_lab.py`: "Audible" with and without
   "about", 2,000 ms unmarked and 2,001 ms marked in words, a turn the voice model
   answered itself whose event comes with the next sentence, and an interrupted turn

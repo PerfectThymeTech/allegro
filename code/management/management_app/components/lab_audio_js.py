@@ -367,8 +367,11 @@ const createLabEngine = (events, authorized = null) =>
             const body = this.fragmentRow ||
                 (identifier ? this.reply.get(identifier) : thread.lastElementChild);
             if (body.parentElement === thread) this.bubble(body, speaker);
-            if (voice) this.openVoice = {...this.openVoice, speaker, body, deadline: now + 1000};
-            else if (speaker === "user") {
+            if (voice) {
+                this.openVoice = {...this.openVoice, speaker, body, deadline: now + 1000};
+                if (speaker === "user") this.turns.heard(body.closest("article"));
+                else this.turns.spoken();
+            } else if (speaker === "user") {
                 this.announce(body);
                 this.turns.asked(body.closest("article"));
             } else this.turns.answered(identifier);

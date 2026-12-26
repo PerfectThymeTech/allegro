@@ -1070,6 +1070,115 @@ def test_lab_timing_after_stop_still_counts_and_clearing_removes_it(text_clock):
     assert thread_rows(page) == ["New"]
 
 
+def voice_timing(end_of_turn=700, agents=None, speech_starts=900, **changes):
+    """A voice turn. Without agents the voice model answered itself."""
+    parts = {"end_of_turn": end_of_turn, "agents": agents, "speech_starts": speech_starts}
+    phases, start = [], 0
+    for kind, duration in parts.items():
+        if duration is not None:
+            phases.append(
+                {"kind": kind, "id": None, "startMs": start, "durationMs": duration, "ok": None}
+            )
+            start += duration
+    undelegated = {"delegated": False, "handovers": []} if agents is None else {}
+    return turn_timing("speech", **{"totalMs": start, "phases": phases, **undelegated, **changes})
+
+
+@pytest.mark.parametrize(
+    ("timing", "text", "family"),
+    [
+        (voice_timing(), "Audible 1.6 s", "voice"),
+        (voice_timing(estimated=True), "Audible about 1.6 s", "voice"),
+        (voice_timing(speech_starts=1300), "Audible 2.0 s", "voice"),
+        (voice_timing(speech_starts=1301), "Audible 2.0 s, above the 2.0 s target", "warn"),
+        (
+            voice_timing(speech_starts=1700, estimated=True),
+            "Audible about 2.4 s, above the 2.0 s target",
+            "warn",
+        ),
+    ],
+    ids=["within", "estimated", "at the target", "just above", "estimated above"],
+)
+def test_lab_voice_chip_marks_only_a_time_above_the_target(voice_clock, timing, text, family):
+    page = voice_clock
+    page.evaluate(
+        """timing => {
+        words('user', 'Where is', 0, 400); words('user', ' my invoice?', 400, 900);
+        receive('turn.timing', {timing});
+        words('assistant', 'Here', 2500, 2900);
+    }""",
+        timing,
+    )
+    assert thread_rows(page) == ["Where is my invoice?", [text], "Here"]
+    assert page.locator(f"[data-kind=turn] .allegro-family-{family}").count() == 1
+
+
+def test_lab_voice_turn_answered_by_the_voice_model_gets_its_chips_with_the_next_words(voice_clock):
+    page = voice_clock
+    page.evaluate(
+        """([itself, delegated]) => {
+        words('assistant', 'Welcome', 0, 400);
+        words('user', 'Hello', 500, 900); words('assistant', 'Hi there', 1000, 1500);
+        receive('turn.timing', {timing: itself});
+        receive('turn.timing', {timing: delegated});
+        words('user', 'My invoice', 2000, 2600);
+    }""",
+        [voice_timing(), turn_timing("speech")],
+    )
+    first = ["Welcome", "Hello", ["Audible 1.6 s"], "Hi there", "My invoice"]
+    assert thread_rows(page) == first
+    # A pause within the question starts a new message, not a new turn.
+    page.clock.run_for(1500)
+    page.evaluate(
+        """timing => {
+        words('user', 'from May', 4000, 4600);
+        receive('turn.timing', {timing});
+    }""",
+        turn_timing("speech"),
+    )
+    chips = [*HANDOVERS_AND_TOOLS, "Audible 0.9 s"]
+    assert thread_rows(page) == [*first, "from May", chips]
+
+
+def test_lab_interrupted_voice_turn_keeps_its_chips_apart_from_the_new_words(voice_clock):
+    page = voice_clock
+    interrupted = voice_timing(400, 300, None, totalMs=None, interrupted=True)
+    page.evaluate(
+        """([interrupted, answered]) => {
+        words('user', 'Cancel it', 0, 400);
+        receive('turn.timing', {timing: interrupted});
+        words('user', 'No, wait', 500, 900);
+        receive('turn.timing', {timing: answered});
+        words('assistant', 'Sure', 2500, 2900);
+    }""",
+        [interrupted, voice_timing()],
+    )
+    handovers = HANDOVERS_AND_TOOLS[:2]
+    assert thread_rows(page) == [
+        "Cancel it",
+        [*handovers, "Interrupted"],
+        "No, wait",
+        ["Audible 1.6 s"],
+        "Sure",
+    ]
+    assert page.evaluate("spoken") == ["You: Cancel it", "You: No, wait"]
+
+
+def test_lab_voice_timing_that_does_not_add_up_shows_no_chips(voice_clock):
+    page = voice_clock
+    page.evaluate(
+        """timing => {
+        receive('turn.timing', {timing});
+        words('user', 'Hello', 0, 400);
+        receive('turn.timing', {timing: {...timing, totalMs: 1601}});
+        receive('turn.timing', {timing});
+        words('user', 'Again', 500, 900);
+    }""",
+        voice_timing(),
+    )
+    assert thread_rows(page) == ["Hello", "Again"]
+
+
 @pytest.mark.parametrize("gap", [1000, 1500])
 def test_lab_late_timer_speaker_change_and_end_never_repeat(voice_clock, gap):
     page = voice_clock

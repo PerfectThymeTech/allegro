@@ -7,7 +7,7 @@ import reflex as rx
 from management_app.components.controls import ChipVariant, chip
 from management_app.theme import var
 
-_VARIANTS: tuple[ChipVariant, ...] = ("agent", "tool", "text", "warn", "danger", "default")
+_VARIANTS: tuple[ChipVariant, ...] = ("agent", "tool", "text", "voice", "warn", "danger", "default")
 
 TURN_ROW_STYLE = {
     "& [data-kind='turn']": {"padding": f"0 {var('sp-8')}"},
