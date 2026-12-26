@@ -10,7 +10,7 @@ level. See [research](research.md) for sources and rejected alternatives.
 
 Rationale: One fixed setting makes the account match the approved design. The existing language (Python 3), infrastructure tool (Terraform), storage (serverless Cosmos DB) and hosting stay; the rejected alternatives are weaker readers, a module input for the level, and a Python test that parses Terraform.
 Checks: `terraform test`, `terraform validate`, `terraform fmt` and the security scan through `verify_terraform.py check`; pytest for the recording tests; Ruff and the type and lock checks through `ci.py check`; `verify_docs.py` for links; then the full `CI` workflow on the pull request.
-Evidence: {"track": "standard", "reason": "No independent binding proof for the manual source; only an approved spec selects lightweight", "required": ["spec", "ledger", "scope", "expected outcome", "requirement link", "plan", "rationale", "checks", "research", "data model", "quickstart", "tasks", "reproducer and linked fix", "failed reproduction", "passing regression", "current scope"]}
+Evidence: {"track": "standard", "reason": "Previously approved full design", "required": ["spec", "ledger", "scope", "expected outcome", "requirement link", "plan", "rationale", "checks", "research", "data model", "quickstart", "tasks", "reproducer and linked fix", "failed reproduction", "passing regression", "current scope"]}
 
 ## Technical Context
 
