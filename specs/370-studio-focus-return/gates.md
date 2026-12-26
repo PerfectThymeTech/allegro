@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 0
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -45,3 +45,4 @@ on the human's behalf.
 
 - 2026-12-26 — clarify passed after 0 round(s): issue #370 and spec 136 (FR-006, FR-007, SC-003) settle the outcome, track, method, files and exclusions, and nothing visual is new, so no question is open. The files allowed by the issue include the canvas code that the configuration editor shares.
 - 2026-12-26 — plan created: keep each node's measured size when new canvas data arrives, in useCallerGraphView. Planning evidence from scratch copies, not the branch: with the size measurements held back, closing the inspector hid the card and lost the focus in every run without the fix (1440 and 800 pixels). With the fix the same test passed, and so did all 35 selected tests of test_studio.py and test_configuration_editor.py.
+- 2026-12-26 — tasks created: T001 failing regression, T002 fix, T003 verification under load.
