@@ -93,6 +93,7 @@ who listens to the clips in the follow-up issue should.
 - `code/management/management_app/state/settings.py`, `code/management/management_app/pages/channels.py`: which voices have a clip, and the card.
 - `code/tools/scripts/create_voice_samples.py` (new): the script.
 - `code/management/tests/contract/test_voice_samples_api.py` (new),
+  `code/management/tests/integration/test_management_composition.py`,
   `code/management/tests/unit/test_settings_state.py`,
   `code/management/tests/browser/test_channels_page.py`,
   `code/management/tests/editor_app.py`,

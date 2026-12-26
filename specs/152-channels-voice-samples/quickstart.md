@@ -4,7 +4,7 @@ Prepare once as in [development setup](../../docs/development-setup.md). Run fro
 the repository root unless a folder is named.
 
 1. Route and state, in `code/management`:
-   `uv run --no-sync python -m pytest -q tests/contract/test_voice_samples_api.py tests/unit/test_settings_state.py`
+   `uv run --no-sync python -m pytest -q tests/contract/test_voice_samples_api.py tests/integration/test_management_composition.py tests/unit/test_settings_state.py`
 2. Page journeys, in `code/management`:
    `uv run --no-sync python -m pytest -q tests/browser/test_channels_page.py tests/browser/test_settings_page.py`
 3. Script with a stand-in for the model, in `code/backend`:
