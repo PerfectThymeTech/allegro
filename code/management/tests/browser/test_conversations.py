@@ -44,6 +44,14 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
     try:
         expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
         expect(rows(page)).to_have_count(50)
+        privacy = page.get_by_text(
+            "Production transcripts are not stored. "
+            "Test transcripts stay with their owner for 30 days."
+        )
+        expect(privacy).to_be_visible()
+        above = privacy.bounding_box()
+        table = page.get_by_role("table", name="Conversations").bounding_box()
+        assert above["y"] + above["height"] <= table["y"]
         expect(rows(page).nth(0)).to_contain_text(re.compile("Text.*—.*Running"))
         expect(rows(page).nth(1)).to_contain_text("Tool timeout")
         expect(rows(page).nth(2)).to_contain_text(re.compile("Voice.*3:12.*Resolved"))
