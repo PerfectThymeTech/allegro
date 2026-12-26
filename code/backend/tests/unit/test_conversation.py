@@ -555,6 +555,8 @@ def text_execution_case(admission_case):
             if controls.get("greeting_block"):
                 entered.set()
                 await release.wait()
+                if controls.get("greeting_release_delay"):
+                    await asyncio.sleep(controls["greeting_release_delay"])
             if "greeting" not in controls or controls.get("greeting_status"):
                 return httpx2.Response(
                     controls.get("greeting_status", 400),
