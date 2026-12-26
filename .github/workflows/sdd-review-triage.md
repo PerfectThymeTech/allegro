@@ -341,6 +341,16 @@ post-steps:
       overwrite: true
       retention-days: 1
 safe-outputs:
+  # The finish job comments on the pull request when the lock or the publishing
+  # job (which also pushes) fails, so those failures need no issue too. Other
+  # failures, such as an agent crash or a used-up daily budget, still open one.
+  report-failed-jobs: false
+  report-failure-as-issue: ["!code_push_failures"]
+  # The denied job comments on the pull request with the denied commands, so a
+  # missing tool needs no issue. Don't exclude `missing_tool` above instead: an
+  # excluded category also hides a crash or timeout in the same round.
+  report-missing-tool:
+    report-as-failure: false
   steps:
     - name: Verify live decisions and handoffs before publication
       if: needs.lock.outputs.inline_guards != ''
@@ -491,7 +501,8 @@ jobs:
                       ref = line.split()[-1]
                   if synced and line == "[command]/usr/bin/git log -1 --format=%H":
                       sha = lines[i + 1].strip()
-                      if ref == head == sha:
+                      # A run started on the branch checks out the branch, not a SHA.
+                      if sha == head and ref in (head, f"refs/remotes/origin/{branch['ref']}"):
                           return "head", sha
                       if ref == f"refs/remotes/pull/{pr}/merge" and re.fullmatch("[0-9a-f]{40}", sha):
                           return "merge", sha
@@ -1071,6 +1082,7 @@ jobs:
       PUSHED_SHA: ${{ needs.safe_outputs.outputs.push_commit_sha }}
       # Whether triage pushed with GH_AW_AGENT_TOKEN, not the GITHUB_TOKEN fallback.
       AGENT_TOKEN_SET: ${{ secrets.GH_AW_AGENT_TOKEN != '' }}
+      LOCK_RESULT: ${{ needs.lock.result }}
       SAFE_OUTPUTS_RESULT: ${{ needs.safe_outputs.result }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
@@ -1082,8 +1094,25 @@ jobs:
           # A round whose safe outputs failed may have landed only part of its
           # work, often because someone pushed to the branch during the round,
           # and gh-aw rejected the push and the replies that depend on it.
-          if [ "${SAFE_OUTPUTS_RESULT}" = "failure" ]; then
-            gh pr comment "${PR}" --repo "${repo}" --body "Review triage couldn't finish this round ([run](${RUN_URL})). Check the failed step and which replies were published. If review history was incomplete, verify access and refresh the check on a stable PR head." \
+          # After a failed lock job the agent never ran. No issue reports either.
+          if [ "${LOCK_RESULT}" = "failure" ] || [ "${SAFE_OUTPUTS_RESULT}" = "failure" ]; then
+            comment="Review triage couldn't finish this round ([run](${RUN_URL})). Check the failed step and which replies were published. If review history was incomplete, verify access and refresh the check on a stable PR head."
+            # When the check before publication names the cause (RoundStopped in
+            # tooling/ci/triage_decisions.py), its error annotation replaces that
+            # advice. It can quote the agent, so it's only ever expanded as data.
+            stopped=""
+            if [ "${SAFE_OUTPUTS_RESULT}" = "failure" ]; then
+              check="$(gh api "repos/${repo}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
+                --jq '.jobs[] | select(.name == "safe_outputs") | .check_run_url | split("/") | last')" || check=""
+              if [ -n "${check}" ]; then
+                stopped="$(gh api "repos/${repo}/check-runs/${check}/annotations" \
+                  --jq 'map(select(.title == "Review triage stopped"))[0].message // empty')" || stopped=""
+              fi
+            fi
+            if [ -n "${stopped}" ]; then
+              comment="Review triage stopped this round before it published anything ([run](${RUN_URL})). ${stopped}"
+            fi
+            gh pr comment "${PR}" --repo "${repo}" --body "${comment}" \
               || echo "::warning::Couldn't comment about the failed round."
           fi
           info="$(gh pr view "${PR}" --repo "${repo}" --json state,headRefName,headRefOid,labels)"
@@ -1423,7 +1452,9 @@ How this workflow carries out your decisions:
   says whether it's 2 or more. Handle only threads with
   `needs_action: true`. Carry out the comment with `pending_decision: true`:
   the workflow chose it by the shared decision rule, which links each
-  finding to the decision that answers it, not by round times. A decision
+  finding to the decision that answers it, not by round times. It checks the
+  posting account, not the text: only a reply that isn't a decision under
+  *Who decided* (procedure step 7) is handled as described there. A decision
   also counts before triage's first reply in the thread: carry it out
   instead of deciding yourself. The thread's `decision`
   names it: `apply`, `reject`, `instructions`, or `explain`.

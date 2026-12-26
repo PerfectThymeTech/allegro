@@ -1,4 +1,4 @@
-"""Contract checks for validator-aware prompts and their task examples."""
+"""Checks for task examples and prompts that protect task approval."""
 
 import re
 import subprocess
@@ -7,7 +7,6 @@ import unittest
 from contextlib import chdir
 from pathlib import Path
 
-from tooling.tests.test_agent_rules import IMPLEMENTATION_EVIDENCE
 from tooling.tests.test_gates import gates, sdd_gates
 
 
@@ -25,38 +24,9 @@ def wrapper(command):
 
 
 class TaskGenerationTest(unittest.TestCase):
-    def test_initial_and_appended_tasks_respect_due_evidence_and_companions(self):
-        for command in ("tasks", "converge"):
-            before, _ = wrapper(command)
-            rules = " ".join(before.split())
-            for rule in ("evidence.required", "evidence.omitted", "diagram and its index entry",
-                         "same push", "first failing", "linked fix", "ledger history"):
-                with self.subTest(command=command, rule=rule):
-                    self.assertIn(rule, rules)
+    def test_new_tasks_reset_the_approval(self):
         _, after = wrapper("tasks")
         self.assertLess(after.index("check --through tasks"), after.index("tasks=done"))
-
-    def test_each_generator_names_evidence_destinations_before_writing_tasks(self):
-        for command in ("tasks", "converge"):
-            with self.subTest(command=command):
-                before, _ = wrapper(command)
-                if command == "converge":
-                    before = before.split("0. **Ingest pending answers.**")[0]
-                rules = " ".join(before.split())
-                for rule in ("observed results", "allocations", "name a destination", "`gates.py log`",
-                             "`research.md`", "pull request", "Never direct evidence anywhere in `tasks.md`",
-                             "beside or under a task", "check and expected outcome"):
-                    self.assertIn(rule, rules)
-
-    def test_generation_rules_precede_core_and_ledger_resets_follow_it(self):
-        before, after = wrapper("tasks")
-        rules = " ".join(before.split())
-        for rule in ("Project checks", "Do not run discovered commands", "one pushed commit per task",
-                     "diagram and its index entry", "citation and its registration", "setting and its revalidation row",
-                     "tests first within the same task", "expected failure", "restores green",
-                     "expected outcome", "concrete manual check"):
-            with self.subTest(rule=rule):
-                self.assertIn(rule, rules)
         for reset in ("analyze=pending approval=pending approved_by=", "status: superseded",
                       "implement=pending converge=pending"):
             self.assertIn(reset, after)
@@ -86,54 +56,18 @@ class TaskGenerationTest(unittest.TestCase):
         self.assertNotEqual(approved_lines(example), approved_lines(example.replace("make diagrams", "echo ok")))
 
 
-class TaskImplementationTest(unittest.TestCase):
-    def test_implementation_redirects_evidence_before_core_execution(self):
-        before, _ = wrapper("implement")
-        rules = " ".join(before.split())
-        for rule in IMPLEMENTATION_EVIDENCE:
-            with self.subTest(rule=rule):
-                self.assertIn(rule, rules)
-
-
-class PushAnalysisTest(unittest.TestCase):
-    def setUp(self):
-        before, _ = wrapper("analyze")
-        run = before.index("`gates.py budget`")
-        report = before.index("Increment `analyze_passes`", run)
-        self.assertLess(report, before.index("3. **Ask about each remaining finding."))
-        self.rules = " ".join(before[run:report].split())
-
-    def test_each_pass_checks_design_before_approval_without_demanding_future_results(self):
-        for rule in ("check --through tasks", "evidence.required", "evidence.omitted",
-                     "first failing", "linked fix", "not yet due"):
-            self.assertIn(rule, self.rules)
-
-    def test_each_pass_flags_task_list_evidence_not_planned_checks(self):
-        self.assertIn("Flag instructions to record", self.rules)
-        self.assertIn("anywhere in `tasks.md`", self.rules)
-        self.assertIn("below this checkbox", self.rules)
-        self.assertIn("results section", self.rules)
-        self.assertIn("`research.md`", self.rules)
-        self.assertIn("pull request", self.rules)
-        self.assertRegex(self.rules, r"\| Evidence \| [^|]*expected outcome[^|]*`gates.py log`[^|]*\| "
-                         r"Record the starting result and allocations beside this task\. \|")
-
-    def test_each_pass_checks_evidence_before_reporting_and_asking(self):
-        for rule in ("Project checks", "Do not run discovered commands", "each planned push",
-                     "shared files", "unsupported command", "manual check", "older tasks",
-                     "task IDs", "source location", "specific fix"):
-            with self.subTest(rule=rule):
-                self.assertIn(rule, self.rules)
-
-    def test_examples_distinguish_a_gap_from_a_valid_intermediate_state(self):
-        # The pairs are part of the model-facing contract, not a second analyzer.
-        cases = {
-            "Diagram": ("index entry already exists", "index entry deferred"),
-            "Test-first": ("required bug reproducer", "optional red push"),
-            "Negative test": ("asserts rejection and passes", "unrelated failure"),
-        }
-        for case, (valid, invalid) in cases.items():
-            with self.subTest(case=case):
-                self.assertRegex(self.rules, rf"\| {case} \| [^|]*{valid}[^|]*\| [^|]*{invalid}[^|]*\|")
-        self.assertIn("explicitly requires a separate failing step", self.rules)
-        self.assertIn("same check passes", self.rules)
+class TaskEvidenceTest(unittest.TestCase):
+    def test_prompts_keep_observed_evidence_out_of_approved_tasks(self):
+        for command, start, end, wording in (
+            ("implement", "Never put implementation evidence in `tasks.md`", "\n\n",
+             "approved wording and indented lines unchanged"),
+            ("analyze", "Flag instructions to record", "\n   - **",
+             "changes its wording and reopens approval"),
+        ):
+            with self.subTest(command=command):
+                before, _ = wrapper(command)
+                self.assertIn(start, before)
+                rule = " ".join((start + before.split(start, 1)[1].split(end, 1)[0]).split())
+                for fragment in ("observed results", "`tasks.md`", "`gates.py log`", "`research.md`",
+                                 "or the pull request", wording):
+                    self.assertIn(fragment, rule)

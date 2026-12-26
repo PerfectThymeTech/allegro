@@ -33,8 +33,11 @@ Commands:
       commit, and say how to resolve it. GitHub doesn't run pull_request
       workflows on a conflicted pull request, so CI and SDD gates stay silent
       until then (sdd-conflicts.yml). Incomplete scans fail with instructions
-      for running a full check manually. The workflow sets SDD_CONFLICT_DEADLINE
-      before checkout to include checkout and push settling in the same budget.
+      for running a full check manually. If GitHub still hasn't computed a
+      pull request's mergeability after the last poll, that's only a warning:
+      the next push to its head or base branch checks it again. The workflow
+      sets SDD_CONFLICT_DEADLINE before checkout to include checkout and push
+      settling in the same budget.
   harness [--number N]
       For open, mergeable pull requests from this repository into the default
       branch, drafts excluded, whose merge commit lacks a latest change
@@ -301,7 +304,7 @@ def escalation_reason(repo: str, number: int, notified: list[str], threads: list
 
         state = states.get(key)
         if state == "handoff":
-            action = "blocked fix · reply `triage: apply` after the fix lands"
+            action = "triage couldn't carry out the decision · its last reply in the thread says what it needs"
             needs_help = True
         elif state:
             action = f"{state} · **No reply needed**"
@@ -312,7 +315,7 @@ def escalation_reason(repo: str, number: int, notified: list[str], threads: list
             needs_help = True
         lines.append(f"  - {target} · {login} · {action}")
     if needs_help:
-        lines += ["", "  For undecided threads or a different decision on a blocked fix, reply in each thread with "
+        lines += ["", "  To decide, or to change a decision, reply in each thread with "
                   "`triage: apply`, `triage: reject <reason>` or `triage: <instructions>`. "
                   "Ask `triage: explain <question>` for detail without deciding"]
     return "\n".join(lines)
@@ -668,6 +671,7 @@ class ConflictScan:
         self.failed = False
         self.team = None
         self.pending: dict[str, int] = {}  # PR number → publication preparations
+        self.unknown: set[str] = set()  # PR numbers whose last read found no mergeability yet
 
     def remaining(self) -> float:
         left = self.deadline - time.monotonic()
@@ -679,6 +683,13 @@ class ConflictScan:
         self.failed = True
         target = f" for #{number}" if number else ""
         print(f"::warning::Incomplete conflict scan: {stage}{target}.")
+
+    def unresolved(self, stage: str, number: str) -> None:
+        if number in self.unknown:
+            print(f"::warning::GitHub hasn't computed yet whether #{number} can be merged. "
+                  "The next push to its head or base branch checks it again.")
+        else:
+            self.incomplete(stage, number)
 
     def pages(self, path: str) -> tuple[list[dict], bool]:
         """Keep usable discovery rows, but never trust a partial notice history."""
@@ -720,6 +731,7 @@ class ConflictScan:
 
     def current(self, number: str) -> ConflictState | None:
         """None means definitively excluded or clean. Inconclusive reads must not resolve a poll."""
+        self.unknown.discard(number)
         pr = gh_json(f"repos/{self.repo}/pulls/{number}", timeout=self.remaining())
         if not isinstance(pr, dict) or type(pr.get("number")) is not int or str(pr["number"]) != number:
             raise ValueError
@@ -731,6 +743,9 @@ class ConflictScan:
         state = pr.get("mergeable_state")
         if pr.get("mergeable") is True and state in ("clean", "blocked", "behind", "unstable", "has_hooks"):
             return None
+        if "mergeable" in pr and pr["mergeable"] is None and state == "unknown":
+            self.unknown.add(number)
+            raise ValueError
         if pr.get("mergeable") is not False or state != "dirty":
             raise ValueError
         head, base = pr["head"], pr.get("base")
@@ -783,7 +798,7 @@ class ConflictScan:
         except (subprocess.CalledProcessError, OSError, ValueError, TypeError, AttributeError):
             if self.pending[number] < 2:
                 return False
-            self.incomplete("final validation", number)
+            self.unresolved("final validation", number)
             return True
 
         try:
@@ -832,11 +847,12 @@ class ConflictScan:
                 if not self.pending or attempt == 5:
                     break
                 if self.remaining() <= 5:
-                    self.incomplete("deadline too close for another polling round")
+                    if not self.unknown.issuperset(self.pending):
+                        self.incomplete("deadline too close for another polling round")
                     break
                 time.sleep(5)
             for candidate in self.pending:
-                self.incomplete("PR read or mergeability", candidate)
+                self.unresolved("PR read or mergeability", candidate)
         except subprocess.TimeoutExpired:
             self.incomplete("deadline exhausted")
             for candidate in self.pending:
