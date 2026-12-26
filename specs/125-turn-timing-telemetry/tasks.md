@@ -43,7 +43,7 @@ never in this file. Unless a task says otherwise, the check command comes from
 
 **Independent test:** A turn with one applied and one refused handover shows both results and the configured limits.
 
-- [ ] T008 [US3] Record handovers, steps and allowed time in `code/backend/src/caller_runtime/services/conversation.py`, and name the step limit `MAX_WORK_STEPS` in `code/backend/src/caller_runtime/services/delegation.py`, with tests in `code/backend/tests/integration/test_turn_timing.py`. Cover a refused handover in both kinds of turn, a changed voice time limit, and an undelegated turn with used values of 0 (FR-009; data-model.md: `Turn.handovers`, `Turn.steps`, `Turn.allowed`).
+- [X] T008 [US3] Record handovers, steps and allowed time in `code/backend/src/caller_runtime/services/conversation.py`, and name the step limit `MAX_WORK_STEPS` in `code/backend/src/caller_runtime/services/delegation.py`, with tests in `code/backend/tests/integration/test_turn_timing.py`. Cover a refused handover in both kinds of turn, a changed voice time limit, and an undelegated turn with used values of 0 (FR-009; data-model.md: `Turn.handovers`, `Turn.steps`, `Turn.allowed`).
   Check: `uv run --directory code/backend --locked pytest tests/integration/test_turn_timing.py tests/integration/test_handover_paths.py tests/unit/test_conversation.py -q` passes; the step limit is still 8.
 
 ## Phase 5: Proof and documentation

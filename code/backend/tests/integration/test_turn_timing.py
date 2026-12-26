@@ -487,3 +487,64 @@ def test_a_greeting_and_words_without_an_answer_are_no_turns(voice_endpoint):
 
     events, entries = voice_test(endpoint, scenario)
     assert not timings(events) and not entries
+
+
+HANDOVERS = [("handover_0", {"other": "Synthetic value"}), ("handover_0", {})]
+
+
+@pytest.mark.anyio
+async def test_a_text_turn_shows_refused_and_applied_handovers_and_its_limits(text_execution_case):
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+    controller = await setup()
+    controller.timing.asked = True
+    controls["wire_actions"] = list(HANDOVERS)
+    controller.timing.text_received(asyncio.get_running_loop().time())
+    await controller.submit_text("text-1", "Synthetic user question")
+    while await controller.process_next(emit=emit):
+        pass
+
+    (timing,) = timings(messages)
+    # The refused handover leaves the first agent active, so its next step is the same run.
+    assert [phase["id"] for phase in timing["phases"] if phase["kind"] == "agent"] == [
+        "b-entry",
+        "b-peer",
+    ]
+    assert timing["handovers"] == [
+        {"from": "b-entry", "to": "b-peer", "result": "refused_graph"},
+        {"from": "b-entry", "to": "b-peer", "result": "applied"},
+    ]
+    limits = timing["limits"]
+    # Three model steps and the applied handover.
+    assert (limits["usedSteps"], limits["allowedSteps"]) == (4, 8)
+    assert limits["allowedMs"] == 20_000 and 0 <= limits["usedMs"] <= timing["totalMs"]
+    await controller.close()
+
+
+def test_voice_turns_show_handovers_and_the_configured_time_limit(voice_endpoint):
+    endpoint = voice_endpoint
+    runtime = endpoint.runtime
+    runtime.options = runtime.options.model_copy(update={"speech_work_seconds": 45})
+    endpoint.controls["wire_actions"] = [
+        ("handover_1", {"other": "Synthetic value"}),
+        ("handover_1", {}),
+    ]
+
+    def scenario(browser, provider):
+        words(endpoint, 0, 1000)
+        delegate(endpoint, "delegation-1", 1000)
+        answered(endpoint, provider, "delegation-1")
+        # The voice service answers the next words itself.
+        reply(endpoint, 3000, 3100)
+
+    events, _entries = voice_test(endpoint, scenario)
+    delegated, undelegated = timings(events)
+    assert delegated["handovers"] == [
+        {"from": "routing", "to": "b-entry", "result": "refused_graph"},
+        {"from": "routing", "to": "b-entry", "result": "applied"},
+    ]
+    # As in a text turn, and the check that the caller's words are clear.
+    assert delegated["limits"]["usedMs"] > 0 and delegated["limits"]["usedSteps"] == 5
+    assert undelegated["handovers"] == [] and undelegated["delegated"] is False
+    used = {"usedMs": 0, "usedSteps": 0}
+    assert undelegated["limits"] == used | {"allowedMs": 45_000, "allowedSteps": 8}
+    assert delegated["limits"]["allowedMs"] == 45_000

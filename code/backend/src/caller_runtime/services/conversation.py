@@ -33,6 +33,7 @@ from caller_runtime.adapters.gpt_live import GptLiveAdapter, GptLiveSession
 from caller_runtime.adapters.strict_json import unique_object
 from caller_runtime.domain.conversation import (
     SPEECH_WORK_SECONDS,
+    TEXT_WORK_SECONDS,
     Metadata,
     TestSlot,
     WorkBudget,
@@ -61,6 +62,7 @@ from caller_runtime.services.conversation_policy import (
     SpeechSegments,
 )
 from caller_runtime.services.delegation import (
+    MAX_WORK_STEPS,
     Acceptance,
     DelegationQueue,
     SpeechFragments,
@@ -253,7 +255,10 @@ class ConversationExecutor:
         # Whether each accepted voice delegation was unambiguous, reported when its item ends.
         self._delegation_ready: dict[str, bool] = {}
         # Where the time of each turn goes; the endpoint says whether the client asked for it.
-        self.timing = TurnTiming(policy.slot.mode, log=self._turn_event)
+        work_seconds = speech_work_seconds if policy.slot.mode == "speech" else TEXT_WORK_SECONDS
+        self.timing = TurnTiming(
+            policy.slot.mode, log=self._turn_event, allowed=(work_seconds, MAX_WORK_STEPS)
+        )
         self._reported_cleanup: bool | None = None
         self._closing = asyncio.Lock()
         self._cleanup_result: bool | None = None
@@ -591,7 +596,7 @@ class ConversationExecutor:
                     )
                 raise
             if not accepted.duplicate:
-                self.timing.accepted(task_id)
+                self.timing.accepted(task_id, accepted.receipt.work.allowed)
                 try:
                     await self.policy.admission.user_activity(
                         slot.session_id, slot.owner_epoch, generation=slot.generation, mode="text"
@@ -661,7 +666,11 @@ class ConversationExecutor:
             )
             if not accepted.duplicate:
                 self.timing.delegated(
-                    task_id, offset_ms=offset_ms, arrived=arrived, generation=slot.generation
+                    task_id,
+                    offset_ms=offset_ms,
+                    arrived=arrived,
+                    generation=slot.generation,
+                    allowed=accepted.receipt.work.allowed,
                 )
                 # A delegation ends the voice assistant's response before it; the caller's turn
                 # stays open, its transcript may still be catching up (FR-024).
@@ -977,6 +986,7 @@ class ConversationExecutor:
                 raise PermissionError("invalid_work_input")
             actions.called = True
             item.step(self.utc_now())
+            self.timing.used(item.receipt.task_id, item.steps)
             if self.capability_client is None:
                 raise PermissionError("capability_unavailable")
             call_id = getattr(context, "tool_call_id", None) or "call_" + uuid4().hex
@@ -1100,6 +1110,7 @@ class ConversationExecutor:
         """Apply a handoff the model requested; a refusal raises `HandoverRefused` (FR-008)."""
         text = arguments or "{}"
         community_id: str | None = None
+        moved = (item.receipt.task_id, source.active_agent_id, destination.agent_id)
         try:
             values = (
                 json.loads(text, object_pairs_hook=unique_object)
@@ -1123,6 +1134,7 @@ class ConversationExecutor:
                 raise PermissionError("stale_agent_epoch")
             actions.called = True
             item.step(self.utc_now())
+            self.timing.used(item.receipt.task_id, item.steps)
             record = await self.policy.handover(
                 destination.agent_id,
                 destination.path,
@@ -1140,6 +1152,7 @@ class ConversationExecutor:
                 destination.agent_id, destination.path, community_id=community_id, reason=reason
             )
             self._handover_event(refused)
+            self.timing.handover(*moved, reason)
             raise HandoverRefused(destination, refused, text) from None
         item.generation = self.policy.slot.generation
         item.agent_epoch = self.policy.agent_epoch
@@ -1147,6 +1160,7 @@ class ConversationExecutor:
         self._handed_on = True
         self._handover_started = (self.utc_now(), destination.path)
         self._handover_event(record)
+        self.timing.handover(*moved, "applied")
 
     def _progress_tool(
         self,
@@ -1355,6 +1369,7 @@ class ConversationExecutor:
                 else:
                     item.step(self.utc_now())
                 self.timing.step(item.receipt.task_id, slot.active_agent_id)
+                self.timing.used(item.receipt.task_id, item.steps)
                 model = self.text_adapter.model_for(slot, item.receipt.work)
                 actions = StepActions()
                 # The running item's own model input, beyond the shared history (R11).
