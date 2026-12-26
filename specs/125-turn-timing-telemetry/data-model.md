@@ -70,7 +70,8 @@ Rules that the diagram doesn't show:
 | --- | --- | --- |
 | Answer started (voice) or `text.completed` is next (text) | Yes | `success`, `completed` |
 | Caller spoke again first | Yes, `interrupted`, `totalMs` is null | `success`, `interrupted` |
-| Failure, time limit, lost client, or test ended before the answer | No | `failure`, `failed`, with durations so far |
+| Failure, time limit, lost client, or test ended after a delegation but before its answer | No | `failure`, `failed`, with durations so far |
+| Caller words with neither an answer nor a delegation | No. The next words continue the same turn. | None |
 | Undelegated answer played, then the client is lost | No, there is no connection left | `success`, `completed` |
 | Greeting or goodbye | No | None |
 | Clarification request in voice | Yes, no agents and no steps | `success`, `completed` |
