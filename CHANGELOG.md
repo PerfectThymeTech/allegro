@@ -79,6 +79,16 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   that post a `triage:` decision for a person must name that person. Open
   feature pull requests need the new `main` merged into them
   ([upgrade notes](docs/versioning.md#200-to-201)).
+- Upgraded from 2.0.1 to
+  [agentic-engineering 2.1.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.1.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)). A review
+  triage round without a fix pushes nothing, so it no longer restarts CI.
+  Each pull request has one 🔔 notice, which comes back only when something new
+  needs a person. Resolved review threads no longer need a reply each. *Who
+  decided* in `REVIEW.md` says whose answers and approvals count. The next
+  Copilot session and the conflict scans start sooner. Open feature pull
+  requests need the new `main` merged into them
+  ([upgrade notes](docs/versioning.md#201-to-210)).
 
 ### Changed (Allegro differences from the template)
 
@@ -87,6 +97,8 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
 - `.github/workflows/ci.yml` keeps Allegro's application jobs next to
   `Harness checks` and `Dependency review`. `Project checks` passes only when
   every application job passed, and the workflow also runs on `merge_group`.
+  It has no `changes` job (template since 2.1.0): the required jobs always run,
+  also when only specs changed.
 - The merge queue waits up to 60 minutes for checks (template: 30), because
   the application jobs take up to 45 minutes.
 - The catalog `bug` extension stays installed (Spec Kit sync updates it); the

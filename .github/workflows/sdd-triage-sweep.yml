@@ -17,34 +17,28 @@
 # - The triage requested a review of its own push. Requests made with the
 #   GITHUB_TOKEN start no run, so sdd-review-triage.md dispatches this workflow
 #   with `wait`.
-# - SDD gates complete on one of Copilot's branches, for automatic continuation.
+# - SDD gates find something for it to do on one of Copilot's branches: a
+#   finished session with work left, a continuation that must stop, or a
+#   Copilot thread without a triage reply. While a paused session still runs,
+#   they start sdd-continuation-wait.yml, which starts this sweep when the
+#   session ends. The end of the session can't start it directly: GitHub can
+#   hold the runs that Copilot's own session triggers for approval.
 #
 # With SDD_AUTO_CONTINUE=on, it also continues paused SDD work on Copilot's
 # pull requests (tooling/ci/auto_continue.py): when Copilot's session ended
 # with implement or converge work left, it posts one `@copilot continue` with
-# GH_AW_AGENT_TOKEN, up to 8 per approval, and a 🔔 when it stops. An eligible
-# pause while Copilot is finishing starts a separate bounded wait. It returns
-# here by dispatch, with a handoff key and fresh settings.
+# GH_AW_AGENT_TOKEN, up to 8 per approval, and a 🔔 when it stops.
 name: SDD triage sweep
 
 on:
   pull_request:
     # A Copilot review was requested; the `wait` job handles it.
     types: [review_requested]
-  workflow_run:
-    workflows: [SDD gates]
-    types: [completed]
-    branches:
-      - "copilot/**"
   workflow_dispatch:
     inputs:
       pr:
         description: Pull request number to check
         required: true
-        type: string
-      handoff:
-        description: Internal continuation recheck for one PR, revision and agent session
-        required: false
         type: string
       wait:
         description: First wait up to 10 minutes for the pull request's requested Copilot review
@@ -66,7 +60,7 @@ jobs:
         github.event.requested_reviewer.login) &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       !github.event.pull_request.draft) ||
-      (github.event_name == 'workflow_dispatch' && inputs.wait && !inputs.handoff))
+      (github.event_name == 'workflow_dispatch' && inputs.wait))
     runs-on: ubuntu-latest
     # The script waits at most 10 minutes (WAIT_SECONDS). In a private
     # repository this bills up to about 10 Actions minutes per Copilot review.
@@ -104,21 +98,18 @@ jobs:
     name: Start review triage where Copilot threads wait
     needs: wait
     # A successful wait includes the final timeout check, but not a failed or
-    # superseded one. A fork's run names no pull request.
+    # superseded one.
     if: >-
       vars.AGENTIC_WORKFLOWS == 'on' && !cancelled() && (
         needs.wait.result == 'success' ||
-        (needs.wait.result == 'skipped' && (
-          (github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0].number) ||
-          (github.event_name == 'workflow_dispatch' && !inputs.wait))))
+        (needs.wait.result == 'skipped' && github.event_name == 'workflow_dispatch' && !inputs.wait))
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # A handoff, a completed review wait and an ordinary sweep do different
-    # work, so they queue without replacing each other.
+    # Each pull request has its own queue. Every sweep reads the live state and
+    # does the same work, so a newer one replaces the waiting one.
     concurrency:
-      group: sdd-triage-sweep-pr-${{ inputs.pr || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
+      group: sdd-triage-sweep-pr-${{ inputs.pr || github.event.pull_request.number }}
       cancel-in-progress: false
-      queue: max
     permissions:
       actions: write
       contents: read
@@ -140,9 +131,7 @@ jobs:
       - name: Dispatch review triage where Copilot threads wait
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: ${{ inputs.pr || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
-          HANDOFF: ${{ inputs.handoff }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
           # Like the triage's pre-check: a blocked person's `triage:` reply never counts.
           BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
           # Automatic continuation (tooling/ci/auto_continue.py): when a Copilot
@@ -152,7 +141,4 @@ jobs:
           SDD_AUTO_CONTINUE: ${{ vars.SDD_AUTO_CONTINUE }}
           RELAY_TOKEN: ${{ secrets.GH_AW_AGENT_TOKEN }}
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
-          # Only a finished gate run starts a continuation wait. A dispatched sweep never
-          # does, so a session that never ends can't start them in a loop.
-          START_WAITER: ${{ github.event_name == 'workflow_run' }}
         run: python3 tooling/ci/triage_sweep.py

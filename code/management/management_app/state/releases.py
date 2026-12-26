@@ -104,7 +104,11 @@ class ReleasesState(rx.State):
 
     @rx.event
     def close_comparison(self) -> Any:
-        self.comparing, self.detail_loading = False, True
+        self.comparing = False
+        if not self.selected:
+            # A draft was open before the comparison.
+            return rx.set_focus(COMPARE_BUTTON)
+        self.detail_loading = True
         return [rx.set_focus(COMPARE_BUTTON), ReleasesState.load_changes]
 
     @rx.event

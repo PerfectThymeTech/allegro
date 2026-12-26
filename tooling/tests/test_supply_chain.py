@@ -170,6 +170,140 @@ class DependencyReviewTests(unittest.TestCase):
             server.server_close()
 
 
+class SpecOnlyChangesTests(unittest.TestCase):
+    """The `changes` job may skip the expensive jobs only if no code is untested."""
+
+    def setUp(self):
+        self.job = job_block("Changed files")
+        if not self.job:
+            self.skipTest("ci.yml has no 'Changed files' job")
+        for tool in ("bash", "git", "jq"):
+            if not shutil.which(tool):
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    self.fail(f"{tool} is required in CI")
+                self.skipTest(f"{tool} is not installed")
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.origin = self.tmp / "origin"
+        self.origin.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.commit("base", {"src/app.py": "1\n", "specs/001-a/spec.md": "1\n"})
+        self.git("checkout", "-q", "-b", "feature")
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+             "-c", "core.autocrlf=false", *args],
+            cwd=cwd or self.origin, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, message, files):
+        for name, content in files.items():
+            path = self.origin / name
+            if content is None:
+                path.unlink()
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def decide(self, commits=(), api_fails=False, merge=True):
+        """Run the step on a shallow checkout; `commits` are (sha, run result, `Project checks` result)."""
+        if merge:
+            self.git("checkout", "-q", "--detach", "main")
+            self.git("merge", "-q", "--no-ff", "-m", "test merge", "feature")
+        self.git("update-ref", "refs/pull/1/merge", "HEAD")
+        self.git("checkout", "-q", "feature")
+        with tempfile.TemporaryDirectory(dir=self.tmp, ignore_cleanup_errors=True) as tmp:
+            work, tools = Path(tmp, "work"), Path(tmp, "tools")
+            work.mkdir()
+            tools.mkdir()
+            self.git("init", "-q", cwd=work)
+            self.git("remote", "add", "origin", self.origin.as_uri(), cwd=work)
+            self.git("fetch", "-q", "--depth=2", "origin", "refs/pull/1/merge", cwd=work)
+            self.git("checkout", "-q", "--detach", "FETCH_HEAD", cwd=work)
+            nodes = [{"commit": {"oid": sha, "checkSuites": {"nodes": [
+                {"conclusion": "SUCCESS", "checkRuns": {"nodes": []}},
+                {"conclusion": run, "checkRuns": {"nodes": [{"conclusion": project}]}},
+            ]}}} for sha, run, project in commits]
+            Path(tmp, "response.json").write_text(json.dumps(
+                {"data": {"repository": {"pullRequest": {"commits": {"nodes": nodes}}}}}), encoding="utf-8")
+            gh = tools / "gh"
+            gh.write_text("#!/bin/bash\n" + ("exit 1\n" if api_fails else 'cat "$RESPONSE"\n'),
+                          encoding="utf-8", newline="\n")
+            gh.chmod(0o755)
+            script = Path(tmp, "step.sh")
+            script.write_text(run_script(step_block(self.job, "Compare with the base and the last green commit")),
+                              encoding="utf-8", newline="\n")
+            output = Path(tmp, "output")
+            output.touch()
+            result = subprocess.run(
+                [shutil.which("bash"), "-e", script.as_posix()], cwd=work, capture_output=True, text=True, timeout=60,
+                env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "PR": "1",
+                     "GITHUB_REPOSITORY": "octo/repo", "GITHUB_OUTPUT": output.as_posix(),
+                     "RESPONSE": Path(tmp, "response.json").as_posix()})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return output.read_text(encoding="utf-8").strip()
+
+    def test_pull_request_that_changes_only_specs_skips(self):
+        self.commit("spec", {"specs/002-b/spec.md": "1\n"})
+        self.git("checkout", "-q", "main")
+        self.commit("main moved", {"src/app.py": "2\n"})
+        self.assertEqual(self.decide(api_fails=True), "code=false")
+
+    def test_spec_push_after_a_green_commit_skips(self):
+        green = self.commit("code", {"src/app.py": "2\n"})
+        self.commit("ledger", {"specs/001-a/gates.md": "1\n"})
+        cancelled = self.commit("ledger", {"specs/001-a/gates.md": "2\n"})
+        self.commit("ledger", {"specs/001-a/gates.md": "3\n"})
+        self.assertEqual(self.decide([(green, "SUCCESS", "SUCCESS"), (cancelled, "CANCELLED", "CANCELLED")]),
+                         "code=false")
+
+    def test_only_a_green_run_that_included_project_checks_counts(self):
+        code = self.commit("code", {"src/app.py": "2\n"})
+        self.commit("ledger", {"specs/001-a/gates.md": "1\n"})
+        for run, project in (("FAILURE", "FAILURE"), ("FAILURE", "SUCCESS"), ("CANCELLED", "SUCCESS"),
+                             (None, "SUCCESS"), (None, None), ("SUCCESS", "SKIPPED")):
+            with self.subTest(run=run, project=project):
+                self.assertEqual(self.decide([(code, run, project)]), "code=true")
+
+    def test_code_after_the_green_commit_runs(self):
+        for name, files in (
+            ("edit", {"src/app.py": "3\n"}),
+            ("move into specs/", {"src/app.py": None, "specs/001-a/app.py": "2\n"}),
+            ("similar names", {"specs.py": "1\n"}),
+            ("nested specs/", {"src/specs/a.py": "1\n"}),
+        ):
+            with self.subTest(name):
+                self.git("checkout", "-q", "-B", "feature", "main")
+                green = self.commit("code", {"src/app.py": "2\n"})
+                self.commit(name, files)
+                self.commit("ledger", {"specs/001-a/gates.md": "1\n"})
+                self.assertEqual(self.decide([(green, "SUCCESS", "SUCCESS")]), "code=true")
+
+    def test_impossible_comparison_runs(self):
+        self.commit("code", {"src/app.py": "2\n"})
+        self.assertEqual(self.decide(), "code=true")
+        self.assertEqual(self.decide(api_fails=True), "code=true")
+        self.assertEqual(self.decide([("0" * 40, "SUCCESS", "SUCCESS")]), "code=true")
+        self.commit("ledger", {"specs/001-a/gates.md": "1\n"})
+        self.assertEqual(self.decide(merge=False), "code=true")
+
+    def test_dependent_jobs_run_when_the_decision_is_missing(self):
+        self.assertIn("\n    if: github.event_name == 'pull_request'\n", self.job)
+        jobs = re.findall(r"^  [\w-]+:\n(?:    .*\n|\n)+", CI.split("\njobs:\n", 1)[1], re.M)
+        users = [job for job in jobs if "needs.changes." in job]
+        self.assertTrue(users, "no job uses the decision")
+        for job in users:
+            with self.subTest(job.splitlines()[0].strip()):
+                condition = re.search(r"^    if: (.*)$", job, re.M)
+                self.assertIsNotNone(condition)
+                self.assertRegex(condition.group(1), r"!cancelled\(\)|always\(\)")
+                self.assertIn("needs.changes.outputs.code != 'false'", condition.group(1))
+
+
 class PowerShellLintTests(unittest.TestCase):
     def test_lint_step_on_fixture_scripts(self):
         if not shutil.which("pwsh"):

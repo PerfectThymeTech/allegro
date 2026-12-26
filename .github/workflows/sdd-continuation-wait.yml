@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       pr:
-        description: Pull request number from the sweep
+        description: Pull request number from SDD gates
         required: true
         type: string
       handoff:
-        description: Paused revision and session digest from the sweep
+        description: Paused revision and session digest from SDD gates
         required: true
         type: string
 

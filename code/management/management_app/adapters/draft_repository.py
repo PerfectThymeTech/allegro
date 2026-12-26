@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from time import monotonic
@@ -34,6 +34,7 @@ from management_app.services.draft_changes import compare
 
 VIEW_SECONDS = 900
 OVERLAP_SCAN_LIMIT = 1024
+OVERLAP_SCAN_SECONDS = 0.1
 
 
 # Cosmos answers 404, not 412, when a conditional replace or delete finds the item gone.
@@ -53,6 +54,8 @@ class StoredDraft(ConfigurationModel):
     organizationId: Literal["default"]
     kind: Literal["draft-v1"]
     owner: str
+    draftId: str = Field(pattern=r"^[0-9a-f]{32}$")
+    author: str = Field(max_length=256)
     namespace: str
     base_id: str = Field(pattern=r"^revision-[0-9a-f]{32}$")
     base_etag: str = Field(pattern=r'^"[^"]+"$')
@@ -68,6 +71,8 @@ class StoredCommand(ConfigurationModel):
     id: str
     organizationId: Literal["default"]
     owner: str
+    draftId: str = Field(pattern=r"^[0-9a-f]{32}$")
+    ended: bool
     receipt: DraftReceipt
     ttl: int = Field(gt=0)
     acknowledged: bool = False
@@ -84,6 +89,7 @@ class DraftView:
     graph: Document
     stamps: dict[str, datetime]
     created: datetime | None
+    draft_id: str | None
     item_tag: str | None
     owner_tag: str | None
     version: str
@@ -149,12 +155,15 @@ class DraftRepository:
             raise DraftConflict
 
     def overlaps(self, view: DraftView) -> list[str]:
-        if not view.stamps:
+        return self.overlapping(owner_key(view.scope), namespace(view.scope), view.stamps.keys())
+
+    def overlapping(self, own: str, group: str, keys: Set[str]) -> list[str]:
+        """The given items that an unexpired draft of another owner in the group also changes."""
+        if not keys:
             return []
-        own, group = owner_key(view.scope), namespace(view.scope)
         now = self.clock()
         matches: set[str] = set()
-        deadline = monotonic() + 0.1
+        deadline = monotonic() + OVERLAP_SCAN_SECONDS
         for index, item in enumerate(self.writer.container.items.values()):
             if index >= OVERLAP_SCAN_LIMIT or monotonic() >= deadline:
                 raise TimeoutError("draft_overlap_unavailable")
@@ -164,8 +173,8 @@ class DraftRepository:
                 and item["owner"] != own
                 and datetime.fromisoformat(item["expires"]).timestamp() > now
             ):
-                matches.update(view.stamps.keys() & item["stamps"].keys())
-                if len(matches) == len(view.stamps):
+                matches.update(keys & item["stamps"].keys())
+                if len(matches) == len(keys):
                     break
         return sorted(matches)
 
@@ -173,6 +182,49 @@ class DraftRepository:
         """Refuse a saved draft past its absolute deadline, however long the reads took."""
         if view.created is not None and view.created.timestamp() + self.lifetime <= self.clock():
             raise DraftConflict
+
+    def check_stored(self, item: Document, key: str, group: str) -> StoredDraft:
+        """Validate a stored draft's own fields; its expiry is the caller's decision."""
+        now = self.clock()
+        stored = StoredDraft.model_validate_json(encoded(item))
+        if (
+            stored.id != "draft-v1-" + key
+            or stored.owner != key
+            or stored.namespace != group
+            or stored.created.utcoffset() != timedelta(0)
+            or stored.expires != stored.created + timedelta(seconds=self.lifetime)
+            or stored.created.timestamp() > now
+            or stored.ttl > self.lifetime
+            or len(encoded(item)) > SNAPSHOT_LIMIT
+        ):
+            raise ValueError("invalid_draft")
+        return stored
+
+    def check_stamps(self, stored: StoredDraft) -> None:
+        now = self.clock()
+        if not stored.stamps or any(
+            s.utcoffset() != timedelta(0) or not stored.created <= s or s.timestamp() > now
+            for s in stored.stamps.values()
+        ):
+            raise ValueError("invalid_draft")
+
+    async def check_graph(
+        self, stored: StoredDraft, live: Publication
+    ) -> tuple[Document, Document]:
+        """Validate a stored draft against its base; returns the base and the draft's graph."""
+        self.check_stamps(stored)
+        base = await self.writer.read_revision(stored.base_id)
+        graph = stored.graph.model_dump(mode="json", by_alias=True)
+        if (
+            base is None
+            or (stored.base_id == live[0]["id"] and stored.base_etag != live[1])
+            or self.writer.validator.validate(graph, previous_revision=base)
+        ):
+            raise ValueError("invalid_draft")
+        changes = compare(base, graph, actor=stored.owner, now=stored.created)
+        if {c.key for c in changes} != stored.stamps.keys():
+            raise ValueError("invalid_draft")
+        return base, graph
 
     async def load(self, scope: DraftScope) -> DraftView:
         key = owner_key(scope)
@@ -205,22 +257,12 @@ class DraftRepository:
                 {},
                 None,
                 None,
+                None,
                 owner_tag,
                 self._version(key, owner_tag, None, int(now)),
             )
         try:
-            stored = StoredDraft.model_validate_json(encoded(item))
-            if (
-                stored.id != "draft-v1-" + key
-                or stored.owner != key
-                or stored.namespace != namespace(scope)
-                or stored.created.utcoffset() != timedelta(0)
-                or stored.expires != stored.created + timedelta(seconds=self.lifetime)
-                or stored.created.timestamp() > now
-                or stored.ttl > self.lifetime
-                or len(encoded(item)) > SNAPSHOT_LIMIT
-            ):
-                raise ValueError
+            stored = self.check_stored(item, key, namespace(scope))
             if stored.expires.timestamp() <= now:
                 try:
                     await self.writer.container.execute_item_batch(
@@ -233,24 +275,7 @@ class DraftRepository:
                     if error.status_code not in CONFLICTS:
                         raise RuntimeError("draft_store_unavailable") from None
                 raise DraftConflict
-            base = await self.writer.read_revision(stored.base_id)
-            graph = stored.graph.model_dump(mode="json", by_alias=True)
-            if (
-                base is None
-                or (stored.base_id == live[0]["id"] and stored.base_etag != live[1])
-                or self.writer.validator.validate(graph, previous_revision=base)
-            ):
-                raise ValueError
-            changes = compare(base, graph, actor=scope.actor_id, now=stored.created)
-            if (
-                not changes
-                or {c.key for c in changes} != stored.stamps.keys()
-                or any(
-                    s.utcoffset() != timedelta(0) or not stored.created <= s or s.timestamp() > now
-                    for s in stored.stamps.values()
-                )
-            ):
-                raise ValueError
+            base, graph = await self.check_graph(stored, live)
         except ValueError, TypeError, KeyError:
             raise RuntimeError("invalid_draft") from None
         return DraftView(
@@ -262,6 +287,7 @@ class DraftRepository:
             graph,
             stored.stamps,
             stored.created,
+            stored.draftId,
             stored.etag,
             owner_tag,
             self._version(key, owner_tag, stored.etag, int(now)),
@@ -348,7 +374,9 @@ class DraftRepository:
         self,
         view: DraftView,
         operation: str,
-        action: Literal["draft.save", "draft.discard", "draft.update", "draft.publish"],
+        action: Literal[
+            "draft.save", "draft.discard", "draft.update", "draft.load", "draft.publish"
+        ],
         revision_id: str,
         now: datetime,
     ) -> DraftReceipt:
@@ -385,6 +413,8 @@ class DraftRepository:
             "id": COMMAND_PREFIX + receipt.operation_id,
             "organizationId": "default",
             "owner": key,
+            "draftId": view.draft_id if item is None else item["draftId"],
+            "ended": item is None,
             "receipt": receipt.model_dump(mode="json"),
             "ttl": self.audit_seconds,
         }
@@ -443,7 +473,7 @@ class DraftRepository:
         view: DraftView,
         graph: Document,
         operation: str,
-        action: Literal["draft.save", "draft.discard", "draft.update"],
+        action: Literal["draft.save", "draft.discard", "draft.update", "draft.load"],
         *,
         recheck: Callable[[DraftScope], None] | None = None,
     ) -> DraftReceipt:
@@ -477,6 +507,8 @@ class DraftRepository:
                 "organizationId": "default",
                 "kind": "draft-v1",
                 "owner": key,
+                "draftId": view.draft_id or uuid4().hex,
+                "author": scope.author,
                 "namespace": namespace(scope),
                 "base_id": view.base["id"],
                 "base_etag": view.base_etag,
