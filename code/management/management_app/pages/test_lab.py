@@ -17,6 +17,7 @@ from management_app.components.live_audio import LiveAudio, recording_controls
 from management_app.components.states import empty_state, inline_notice
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
 from management_app.state.test_console import TestConsoleState as Console
+from management_app.state.test_session import AgentNames
 from management_app.state.test_session import TestSessionState as Session
 from management_app.theme import var
 
@@ -25,6 +26,7 @@ class LabAudio(LiveAudio):
     tag = "CallerLabAudio"
     voice: rx.Var[str]
     restarts: rx.Var[int]
+    names: rx.Var[AgentNames]
 
     def add_custom_code(self) -> list[str]:
         return [LAB_CODE]
@@ -279,6 +281,7 @@ def _conversation() -> rx.Component:
             on_control=lambda encoded: [Console.update_control(encoded), Session.follow()],
             voice=Session.picked,
             restarts=Session.restarts,
+            names=Session.names,
         ),
     )
 

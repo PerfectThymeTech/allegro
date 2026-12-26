@@ -639,11 +639,11 @@ gets with its first turn. A revision that can't be read shows “Not available�
 One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
-bubbles and announcements say “Agent”, never an ID. The page gets no names
-yet, so everyone sees “Agent” until
-[#142](https://github.com/PerfectThymeTech/allegro/issues/142). A handover updates
-**Now with** and turns an unfinished reply's earlier name neutral, without a
-handover row. The streaming region is not live; a separate
+bubbles and announcements say “Agent”, never an ID. The server sends the names
+of the running revision's agents to editors only; other testers get none. A name
+that arrives late is added to earlier bubbles, and all names go with the editor
+role. A handover updates **Now with** and turns an unfinished reply's earlier name
+neutral, without a handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
 at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
 the speaker changes or the session ends sooner. Later words start a new row.

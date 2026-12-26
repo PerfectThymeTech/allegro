@@ -728,9 +728,8 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   failure notice. If cleanup is pending, reload before trying again; a timer
   or a closed socket does not prove the slot is free.
 
-The bar shows elapsed time since admission and the current agent, using
-**Agent** for everyone until [#142](https://github.com/PerfectThymeTech/allegro/issues/142)
-adds names. Trace is an empty tab. **Session** shows the revision, conversation,
+The bar shows elapsed time since admission and the current agent. Editors see the
+agent's name there and above each reply; other testers see **Agent**. Trace is an empty tab. **Session** shows the revision, conversation,
 entry agent, voice, idle timeout and retention of the test, before it starts what
 the next one will use. Copy the revision and conversation ids for a bug report.
 If copying is refused, select the id and copy it. The facts stay after the test

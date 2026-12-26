@@ -80,7 +80,7 @@ voice session, and copy both ids.
 **Independent test**: hold a conversation with a handover as an editor and as a
 tester without that role, and compare what each one receives.
 
-- [ ] T005 [US3] Show agent names to editors (FR-009). Tests first: an editor gets
+- [X] T005 [US3] Show agent names to editors (FR-009). Tests first: an editor gets
   the names of the session's revision, a tester without the editor role receives
   none, and a lost role removes them, in `tests/unit/test_test_session_state.py`;
   the bar, bubbles and Session tab show the name before and after a handover, and

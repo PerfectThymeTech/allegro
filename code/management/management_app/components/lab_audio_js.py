@@ -31,7 +31,7 @@ const createLabBudget = () => new class extends CallerAudioBudget {
 }();
 
 // Display names come only from data the caller is already authorized to see,
-// pinned to one revision. The page supplies none, so the label stays neutral.
+// pinned to one revision. Without a name, the label stays neutral.
 const labNames = authorized => {
     const names = new Map();
     const revision = typeof authorized?.revisionId === "string" ? authorized.revisionId : null;
@@ -158,27 +158,37 @@ const createLabEngine = (events, authorized = null) =>
     }
 
     write(name, value) {
-        // The authorized snapshot has identifiers but no display names.
+        // The snapshot has identifiers but no display names.
         if (name === "agent") this.attribute();
         if (!["status", "agent", "revision", "community"].includes(name)) super.write(name, value);
     }
 
-    label() {
+    label(agent = this.snapshot.agentId) {
         const {revision, names} = this.attribution;
-        return revision === this.snapshot.revisionId && names.get(this.snapshot.agentId) ||
-            "Agent";
+        return revision === this.snapshot.revisionId && names.get(agent) || "Agent";
+    }
+
+    // Names can arrive after the first reply, and leave with the editor role.
+    rename(authorized) {
+        this.attribution = labNames(authorized);
+        for (const turn of this.element("messages")?.querySelectorAll(
+            'article[data-turn="assistant"]') || []) this.title(turn, this.label(turn.agent));
+        this.write("agent-label", this.label());
+        if (!this.attribution.names.size) this.element("completion")?.replaceChildren();
     }
 
     // Admission and handover re-evaluate the name. An unfinished reply may
     // span agents, so it falls back to neutral; completed rows keep theirs.
     attribute() {
-        const label = this.label();
-        this.write("agent-label", label);
+        this.write("agent-label", this.label());
         for (const turn of this.element("messages")?.querySelectorAll(
             'article[data-turn="assistant"]') || []) {
             const body = turn.querySelector("[data-speaker]");
-            if (body && !body.dataset.complete && !body.dataset.formatted && turn.label !== label)
+            if (body && !body.dataset.complete && !body.dataset.formatted &&
+                turn.agent !== this.snapshot.agentId) {
+                turn.agent = null;
                 this.title(turn, "Agent");
+            }
         }
     }
 
@@ -282,7 +292,9 @@ const createLabEngine = (events, authorized = null) =>
         body.replaceWith(turn);
         bubble.append(meta, body);
         turn.append(avatar, bubble);
-        if (!caller) this.title(turn, this.label());
+        if (caller) return;
+        turn.agent = this.snapshot.agentId;
+        this.title(turn, this.label());
     }
 
     announce(body) {
@@ -459,7 +471,7 @@ const createLabEngine = (events, authorized = null) =>
     }
 }(events);
 
-function CallerLabAudio({authorized, voice, restarts, onBegin, onControl}) {
+function CallerLabAudio({authorized, voice, restarts, names, onBegin, onControl}) {
     const callbacks = useRef(), running = useRef(null);
     callbacks.current = {onBegin, onControl, voice};
     useEffect(() => {
@@ -588,6 +600,8 @@ function CallerLabAudio({authorized, voice, restarts, onBegin, onControl}) {
             running.current = null;
         };
     }, [authorized]);
+    const known = JSON.stringify(names);
+    useEffect(() => { running.current?.rename(JSON.parse(known)); }, [authorized, known]);
     // Each confirmed voice change ends the running voice session once; the tester starts the next.
     useEffect(() => {
         const engine = running.current;

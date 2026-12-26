@@ -16,8 +16,17 @@ PRIVATE_MARKER = "synthetic-lab-private-132"
 
 @pytest.fixture(scope="module")
 def lab_host(editor_host_factory):
+    graph = configuration_graph_document()
+    # The stub routes to either community.
+    names = {
+        "agent-welcome": "Reception",
+        "agent-alpha": "Switchboard A",
+        "agent-beta": "Switchboard B",
+    }
+    for agent in graph["agents"]:
+        agent["name"] = names.get(agent["agentId"], agent["name"])
     with editor_host_factory(
-        graph=configuration_graph_document(),
+        graph=graph,
         identities=(
             "frame-one",
             "lab-click",
@@ -258,17 +267,19 @@ def test_lab_keyboard_first_send_is_once_after_ready_and_leaving_stops(browser, 
         expect(thread).to_have_attribute("aria-live", "off")
         expect(thread.locator("article")).to_have_count(3)
         expect(thread.locator('[data-speaker="assistant"]')).to_have_count(2)
+        # The greeting keeps its agent's name after the handover that the first message causes.
         expect(thread.locator('article[data-turn="assistant"] header strong')).to_have_text(
-            ["Agent", "Agent"]
+            ["Reception", re.compile("^Switchboard [AB]$")]
         )
-        expect(thread.get_by_text("· Agent", exact=True)).to_have_count(0)
+        page.get_by_role("tab", name="Session").click()
+        expect(page.get_by_role("tabpanel", name="Session")).to_contain_text("Reception")
         expect(thread).not_to_contain_text("agent-")
         bar = page.locator("#test-session")
         expect(bar).to_be_visible()
         expect(bar).to_contain_text("Text")
         expect(bar).to_contain_text("Now with")
-        expect(bar.locator("#test-agent-label")).to_have_text("Agent")
-        expect(bar.get_by_text("Agent", exact=True)).to_be_visible()
+        answered = thread.locator('article[data-turn="assistant"] header strong').last.inner_text()
+        expect(bar.locator("#test-agent-label")).to_have_text(answered)
         expect(page.locator("#test-elapsed")).to_have_text(re.compile(r"00:\d\d"))
         expect(page.locator("#test-completion")).to_have_attribute("aria-live", "polite")
         expect(page.locator("#test-completion")).to_contain_text("Synthetic shared reply")

@@ -331,6 +331,33 @@ def test_lab_clears_a_stale_name_on_handover(page: Page, lab_thread):
     assert label.inner_text() == "Agent" and lab_thread.inner_text() == ""
 
 
+def test_lab_names_can_arrive_late_and_leave_with_the_role(page: Page, lab_thread):
+    admit(page, "rev-7", "agent-billing")
+    label = page.locator("#test-agent-label")
+    replies = lab_thread.locator('article[data-turn="assistant"] header strong')
+    page.evaluate("engine.rename({})")
+    page.evaluate("""() => {
+        receive('text.completed', {messageId: 'one', text: 'Done'});
+        receive('text.delta', {messageId: 'two', text: 'Half'});
+        receive('agent.changed', {agentId: 'agent-routing', communityId: null});
+        receive('text.completed', {messageId: 'two', text: ' done'});
+        receive('text.completed', {messageId: 'three', text: 'New'});
+    }""")
+    assert replies.all_inner_texts() == ["Agent", "Agent", "Agent"]
+    page.evaluate("names => engine.rename(names)", AUTHORIZED)
+    # The second reply spans both agents, so it stays neutral.
+    assert replies.all_inner_texts() == ["Billing desk", "Agent", "Routing"]
+    assert label.inner_text() == "Routing"
+    page.evaluate("names => engine.rename(names)", AUTHORIZED | {"revisionId": "rev-8"})
+    assert replies.all_inner_texts() == ["Agent", "Agent", "Agent"]
+    page.evaluate("names => engine.rename(names)", AUTHORIZED)
+    page.evaluate("receive('text.completed', {messageId: 'four', text: 'Last'})")
+    assert "Routing" in page.locator("#test-completion").inner_text()
+    page.evaluate("engine.rename({})")
+    left = page.locator("body").inner_text()
+    assert "Routing" not in left and "Billing" not in left and "Last" in left
+
+
 def test_lab_scroll_follows_only_at_bottom_and_limits_rows(page: Page, lab_thread):
     lab_thread.focus()
     page.evaluate("""() => {

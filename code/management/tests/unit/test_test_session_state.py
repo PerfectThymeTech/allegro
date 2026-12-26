@@ -232,3 +232,35 @@ def test_the_voice_is_disabled_with_a_reason_and_a_lost_role_clears_it(lab_page)
     lab_page.role["editor"] = False
     # A changed role reads again before it accepts a choice.
     assert state.pick("nuri") is not None and state.picked == ""
+
+
+def test_only_an_editor_receives_agent_names_of_the_running_revision(lab_page, lab):
+    document = asyncio.run(lab.repository.read_active())[0]
+
+    def revision(number):
+        agents = [agent | {"name": f"{agent['role']} {number}"} for agent in document["agents"]]
+        return document | {"id": f"revision-{number}", "revisionNumber": number, "agents": agents}
+
+    async def newest():
+        return revision(2), "etag"
+
+    async def by_id(identifier):
+        return revision(int(identifier.removeprefix("revision-")))
+
+    def shown(*roles, run=""):
+        return lab_page(*roles, run=run, read_active=newest, read_revision=by_id)
+
+    welcome = next(a["agentId"] for a in document["agents"] if a["role"] == "welcome")
+    # Loaded before the start, so that the greeting already has its name.
+    names = shown(EDITOR).names
+    assert (names["revisionId"], names["agents"][welcome]) == ("revision-2", "welcome 2")
+    names = shown(EDITOR, run="revision-1").names
+    assert (names["revisionId"], names["agents"][welcome]) == ("revision-1", "welcome 1")
+    assert len(names["agents"]) == len(document["agents"])
+
+    # The same page after the editor role was taken away, and after all access was.
+    state = shown(TESTER, run="revision-1")
+    assert state.names["agents"] == {} and "welcome" not in str(state._run) + str(state._next)
+    assert shown(EDITOR, run="revision-1").names["agents"]
+    state._clear()
+    assert state.names == {"revisionId": "", "agents": {}}
