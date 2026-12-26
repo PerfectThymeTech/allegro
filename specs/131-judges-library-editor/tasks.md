@@ -36,13 +36,13 @@ Merge `main` before T001 and before the last push, because #358 changes
 ## Phase 2: US4 — add and archive judges
 
 - [ ] T004 [US4] Add and archive judges (FR-006, FR-012 to FR-014, SC-005).
-  - Tests first, in `code/management/tests/unit/test_judges_state.py`: a new judge is advisory and a retry doesn't add a second one; the starter set adds five; when it stops after two, those stay and the next try adds the other three; without a model name neither the starter set nor a judge that asks a model is added; an archived judge leaves the list and the count.
-  - Add **New judge**, **Add starter set** with `Page.missing`, and **Archive** with its question to `code/management/management_app/state/judges.py` and `code/management/management_app/pages/judges.py`. New judges get the values in [data-model.md](data-model.md#values-for-a-new-judge), including `Judge.model` and `Judge.unsureToPeople`.
+  - Tests first, in `code/management/tests/unit/test_judges_state.py`: a new judge is advisory and a retry doesn't add a second one; the starter set adds five; when it stops after two, those stay and the next try adds the other three; without a model name neither the starter set nor a judge that asks a model is added; **New judge** asks first when there is unsaved text; an archived judge leaves the list and the count.
+  - Add **New judge**, **Add starter set** with `Page.missing`, and **Archive** with its question to `code/management/management_app/state/judges.py` and `code/management/management_app/pages/judges.py`. New judges get the values in [data-model.md](data-model.md#values-for-a-new-judge), including `Judge.name`, `Judge.model` and `Judge.unsureToPeople`.
   - Describe adding, the starter set and archiving in `docs/management-frontend.md` (FR-018).
 
   Check: the quickstart state and browser tests and `ci.py check` pass.
-- [ ] T005 Finish the one browser journey in `code/management/tests/browser/test_judges.py` (FR-017, SC-007): with the keyboard only, from an empty list through the starter set, a new judge, a change and archiving, in both themes and at 320 px, with the existing axe and contrast checks. Fix what it finds in `code/management/management_app/pages/judges.py`, and complete the test's row in `docs/testing.md`.
-  Check: the quickstart browser tests and `ci.py check` pass; look at the page in both themes.
+- [ ] T005 Finish the one browser journey in `code/management/tests/browser/test_judges.py` (FR-017, SC-007): with the keyboard only, from an empty list through the starter set, a new judge, a change and archiving, in both themes and at 320 px, with the existing axe and contrast checks. Fix what it finds in `code/management/management_app/pages/judges.py`, and complete the test's row in `docs/testing.md`. Collect the proof that the page is off everywhere (constitution X) and record it with `gates.py log`.
+  Check: the quickstart browser tests and `ci.py check` pass; look at the page in both themes. `code/tools/tests/test_application_settings_contract.py` still finds the evaluation setting in no Terraform file, `git diff origin/main -- code/infra` is empty, and the legacy console has no Judges page.
 
 ## Dependencies and order
 

@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,4 +51,10 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan done: one page module, one state module, count through badge_provider, no new helper, setting or API
 - 2026-12-26 — proposed deferral, not yet granted: independent privacy review of the editor's name and ID goes to #273 (owner @marvinbuss, other reviewer to be named). Reason: Constitution X, disabled increment. Inactive: no environment selects the v2 console or sets CALLER_EVALUATION_STORAGE. Undo: revert the pull request or leave the setting off. Planned proof: state tests without the setting, required CI. Until the review: no switching on, no grant, no stored judges
+- 2026-12-26 — tasks created or updated
+- 2026-12-26 — analyze pass 1 at 980d762: 0 CRITICAL, 0 HIGH, 3 MEDIUM, 1 LOW; tasks reopened for the fixes
+- 2026-12-26 — agent decision Q9 (F1, MEDIUM): T005 collects the proof that the page is off in every environment — constitution X needs it before merge
+- 2026-12-26 — agent decision Q10 (F2, MEDIUM): the data model offers the current version for an archived judge too — FR-010 says so
+- 2026-12-26 — agent decision Q11 (F3, MEDIUM): T004 tests that New judge asks before typed text is lost — FR-011 needs it
+- 2026-12-26 — agent decision Q12 (F4, LOW): the data model names the limits of a judge's name — New judge asks for it
 - 2026-12-26 — tasks created or updated

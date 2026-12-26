@@ -18,6 +18,7 @@ No stored format changes. #119 defines `Judge`, its limits and its versions in
 
 | Field | Asks a model | Correct handover | Tool use |
 | --- | --- | --- | --- |
+| `Judge.name` | Typed, 1 to 128 characters | Typed, 1 to 128 characters | Typed, 1 to 128 characters |
 | `Judge.scale` | `pass_fail`, editable | `pass_fail`, fixed | `pass_fail`, fixed |
 | `Judge.reads` | `transcript`, editable, at least one | `trace`, fixed | `trace`, fixed |
 | `Judge.rubric` | Text from FR-012, 1 to 8192 bytes | — | — |
@@ -37,7 +38,7 @@ The starter set uses the table in the [spec](spec.md#starter-set) on top of thes
 | Stored | Next version, message that names it |
 | Stored, `audit_pending` in the result | Same, plus "The record of this change is still pending" |
 | `conflict` | Nothing stored, text stays, **Load current version** |
-| `archived`, `not_found` | Nothing stored, text stays, says that the judge is no longer available |
+| `archived`, `not_found` | Nothing stored, text stays, says that the judge was archived or doesn't exist. **Load current version** then goes back to the list |
 | `invalid` | Nothing stored, text stays, the field and its problem are named without the text |
 | `limit_reached` | Nothing stored, names the limit of 50 |
 | `audit_pending` as a refusal, `unavailable`, timeout | Text stays; asks to try again |
