@@ -1,4 +1,6 @@
-"""The warnings bar of the v2 Agent Studio: one line per kind of problem in the unsaved changes.
+"""The warnings bar of the v2 Agent Studio and the count of affected communities in the navigation.
+
+The bar has one line per kind of problem in the unsaved changes.
 
 `warnings` combines rules that already exist: the errors of `graph_view.project`, `invalid`,
 `unreachable` and the empty routing description that publishing refuses. The first three kinds
@@ -16,6 +18,7 @@ from reflex.vars.sequence import ArrayVar
 
 from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
+from management_app.state.editor_draft import EditorDraft, personal_drafts
 from management_app.theme import var
 
 WARNINGS_CSS = f"""
@@ -106,6 +109,11 @@ def warnings(graph: Mapping[str, Any]) -> list[Warning]:
         if communities:
             rows.append(_row(kind, communities, problem))
     return rows
+
+
+def affected(graph: Mapping[str, Any]) -> int:
+    """The number of communities with at least one warning."""
+    return len({community["id"] for row in warnings(graph) for community in row["communities"]})
 
 
 class StudioWarningState(Editor):
@@ -205,3 +213,50 @@ def warnings_bar() -> rx.Component:
             data_testid="studio-warnings",
         ),
     )
+
+
+class StudioCountState(Editor):
+    """The count in the navigation: the unsaved changes, or else the last read configuration."""
+
+    read_count: int = 0
+
+    @rx.var(cache=False)
+    def studio_count(self) -> int:
+        """On the Studio page: the loaded draft, like the warnings bar."""
+        return affected(self._draft.graph) if self.authorized and self._draft else 0
+
+    @rx.var(cache=False)
+    def elsewhere_count(self) -> int:
+        """On the other pages: the draft only while it has unsaved changes."""
+        if self.authorized and self._draft and self.dirty:
+            return affected(self._draft.graph)
+        return self.read_count
+
+    @rx.event(background=True)
+    async def read(self) -> None:
+        """Read in the background; a failure only removes the number."""
+        try:
+            async with self:
+                services = self._services()
+                session = self.router.session
+                sid, token = session.session_id, session.client_token
+            personal = personal_drafts(services)
+            response = await services.request(
+                sid, token, "GET", path="/draft/v1" if personal else "/v2/configuration"
+            )
+            if response.status_code != 200:
+                raise ValueError("configuration_unavailable")
+            body = response.json()
+            count = affected(
+                EditorDraft.from_revision(body["graph"] if personal else body, "").graph
+            )
+        except Exception:
+            count = 0
+        async with self:
+            self.read_count = count
+
+
+@rx.memo
+def studio_count_reader() -> rx.Component:
+    """Start the read when the access gate mounts this, not on route load."""
+    return cast(rx.Component, rx.fragment(on_mount=StudioCountState.read))

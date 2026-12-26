@@ -282,11 +282,15 @@ BADGE_CLASSES = {variant: count_badge_classes(variant) for variant in get_args(B
 NAV_CODE = (
     f"const callerBadgeClasses = {json.dumps(BADGE_CLASSES)};"
     + """
-function CallerNavLink({page, route, label, current, children, draftRevision}) {
+function CallerNavLink({page, route, label, current, children, draftRevision,
+    warningCount}) {
     const session = useCallerSession();
     if (!session?.pages.includes(page)) return null;
     const badge = draftRevision
         ? {text: draftRevision, variant: "draft", accessibleText: "Draft " + draftRevision}
+        : warningCount
+        ? {text: String(warningCount), variant: "warn", accessibleText: warningCount +
+            (warningCount === 1 ? " community with warnings" : " communities with warnings")}
         : session.badges?.[page];
     const name = badge ? `${label}, ${badge.accessibleText}` : label;
     return createElement(ShellTooltip, {content: name},
@@ -526,6 +530,7 @@ class NavLink(_TooltipComponent):
     label: rx.Var[str]
     current: rx.Var[bool]
     draft_revision: rx.Var[str]
+    warning_count: rx.Var[int]
 
     def add_imports(self) -> ImportDict:
         return {"react-router": [ImportVar(tag="Link", alias="ShellLink", install=False)]}
@@ -680,9 +685,15 @@ def _shell_sidebar(
     registry: Registry, current: str, revision: str | rx.Var[str] | None = None
 ) -> rx.Component:
     from management_app.components.profile import account_card
+    from management_app.components.studio_warnings import StudioCountState, studio_count_reader
 
     home = registry.pages[0]
     links: list[rx.Component] = []
+    count = StudioCountState.elsewhere_count
+    if current == "studio":
+        count = StudioCountState.studio_count
+    else:
+        links.append(gate("has_page", studio_count_reader(), page="studio"))
     for group, entries in groupby(registry.pages, key=lambda page: page.group):
         pages = list(entries)
         if group:
@@ -701,6 +712,7 @@ def _shell_sidebar(
                 label=page.label,
                 current=page.id == current,
                 draft_revision=revision if page.id == DRAFT_BADGE_PAGE else None,
+                warning_count=count if page.id == "studio" else None,
             )
             for page in pages
         )

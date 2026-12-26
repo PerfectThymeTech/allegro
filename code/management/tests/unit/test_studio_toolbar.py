@@ -1,5 +1,6 @@
 """The Agent Studio toolbar adds items and fixes warnings through the existing editor actions."""
 
+import asyncio
 import copy
 from types import SimpleNamespace
 
@@ -7,9 +8,14 @@ import pytest
 import reflex as rx
 from fastapi import HTTPException
 
-from management_app.components import studio_menu
+from management_app.components import studio_menu, studio_warnings
 from management_app.components.studio_menu import StudioMenuState
-from management_app.components.studio_warnings import StudioWarningState, warnings
+from management_app.components.studio_warnings import (
+    StudioCountState,
+    StudioWarningState,
+    affected,
+    warnings,
+)
 from management_app.services.configuration_validation import DESCRIPTION_REQUIRED
 from management_app.state import configuration_editor
 from management_app.state.configuration_editor import ConfigurationEditorState
@@ -317,3 +323,104 @@ def test_the_studio_page_places_test_agent_beside_its_leave_guard():
     page = str(studio_content().render())
     assert page.index("CallerConfigurationLeaveGuard") < page.index("Test agent")
     assert page.index("studio-add") < page.index("Test agent") < page.index("Reload configuration")
+
+
+class Background:
+    """A state in a background event: it may be read and changed only while it is locked."""
+
+    def __init__(self, state):
+        self.__dict__.update(state=state, locked=False)
+
+    async def __aenter__(self):
+        self.__dict__["locked"] = True
+
+    async def __aexit__(self, *_):
+        self.__dict__["locked"] = False
+
+    def __getattr__(self, name):
+        assert self.locked
+        return getattr(self.state, name)
+
+    def __setattr__(self, name, value):
+        assert self.locked
+        setattr(self.state, name, value)
+
+
+def read_count(monkeypatch, state, graph, *, status=200, personal=False, failure=None):
+    """Run the read of the live revision or, with personal drafts, of the saved draft."""
+    paths = []
+
+    async def request(_sid, _token, method, *, path):
+        paths.append((method, path))
+        if failure is not None:
+            raise failure
+        body = {"graph": graph} if personal else graph
+        return SimpleNamespace(status_code=status, json=lambda: body)
+
+    services = SimpleNamespace(request=request)
+    monkeypatch.setattr(ConfigurationEditorState, "_services", lambda self: services)
+    monkeypatch.setattr(studio_warnings, "personal_drafts", lambda _services: personal)
+    asyncio.run(StudioCountState.read.fn(Background(state)))
+    return paths
+
+
+@pytest.mark.parametrize(
+    "problems,count",
+    [
+        ((), 0),
+        (("missing", "description", "unreachable", "both"), 3),
+        (("entry", "description"), 2),
+    ],
+)
+def test_a_community_with_several_problems_counts_once(graph_v2, problems, count):
+    assert affected(break_graph(graph_v2, *problems)) == count
+
+
+@pytest.mark.parametrize("personal,path", [(False, "/v2/configuration"), (True, "/draft/v1")])
+def test_unsaved_changes_win_over_the_last_read(monkeypatch, editor, graph_v2, personal, path):
+    published = break_graph(copy.deepcopy(graph_v2), "unreachable", "both")
+    state = editor(graph_v2, state=StudioCountState)
+    assert read_count(monkeypatch, state, published, personal=personal) == [("GET", path)]
+    assert (state.studio_count, state.elsewhere_count) == (0, 2)
+    state.status = "Unsaved"
+    assert (state.studio_count, state.elsewhere_count) == (0, 0)
+    state._draft.graph["communities"][0]["routingDescription"] = ""
+    assert (state.studio_count, state.elsewhere_count) == (1, 1)
+    state.authorized = False
+    assert (state.studio_count, state.elsewhere_count) == (0, 2)
+
+
+@pytest.mark.parametrize(
+    "outcome", [{"status": 403}, {"status": 503}, {"failure": TimeoutError()}, {"graph": {}}]
+)
+def test_a_failed_read_gives_no_number_and_no_error(monkeypatch, editor, graph_v2, outcome):
+    state = editor(graph_v2, state=StudioCountState)
+    state.read_count = 2
+    broken = break_graph(copy.deepcopy(graph_v2), "unreachable")
+    read_count(monkeypatch, state, **{"graph": broken} | outcome)
+    assert (state.elsewhere_count, state.error, state.status) == (0, "", "")
+
+
+def test_the_count_is_not_read_without_the_editor_role(monkeypatch, editor, graph_v2):
+    state = editor(graph_v2, state=StudioCountState)
+    state.read_count = 2
+
+    def refuse(_self):
+        raise HTTPException(403, "permission_denied")
+
+    monkeypatch.setattr(ConfigurationEditorState, "_services", refuse)
+    asyncio.run(StudioCountState.read.fn(Background(state)))
+    assert (state.elsewhere_count, state.error) == (0, "")
+
+
+def test_only_the_agent_studio_link_of_the_candidate_has_the_count():
+    from management_app.components.frame import _shell_sidebar, _sidebar
+    from management_app.page_registry import V2
+
+    for current, count in (("studio", "studio_count"), ("status", "elsewhere_count")):
+        rendered = str(_shell_sidebar(V2, current).render())
+        (link,) = [part for part in rendered.split("CallerNavLink") if "warningCount" in part]
+        assert 'page:"studio"' in link and count in link
+        # The Studio shows its draft, so only the other pages read the configuration.
+        assert ("StudioCountReader" in rendered) is (current != "studio")
+    assert "warningCount" not in str(_sidebar("configuration").render())

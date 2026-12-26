@@ -564,6 +564,13 @@ it. A fix calls the editor actions of the legacy page for the named communities 
 problem, and changes only the draft. Changes to the bar are announced politely. When a fix removes
 its line, the focus moves to the first remaining action, or to the canvas.
 
+The Agent Studio link in the navigation shows the **number of affected communities**, also in its
+accessible name; a community with several problems counts once. The Studio page counts its loaded
+draft. The other pages count the draft while it has unsaved changes, and otherwise the live revision
+or, with [personal drafts](#personal-draft-controls), the saved draft. For editors, each visit to
+such a page reads it once in the background (`StudioCountState`). A failed read only leaves out the
+number.
+
 ## Settings Page
 
 The voice drop-down is built from the runtime's catalog in the status response, grouped by
