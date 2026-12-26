@@ -182,7 +182,7 @@ def assert_no_display_labels(page: Page) -> None:
 
 def test_candidate_public_pages_and_login_returns(browser: Browser, candidate_host):
     origin = candidate_host["ui"]
-    canonical = ("/", "/studio", "/channels", "/test", "/status")
+    canonical = ("/", "/studio", "/channels", "/test", "/releases", "/status")
     with browser.new_context(ignore_https_errors=True) as context:
         for path in (*canonical, "/login"):
             response = context.request.get(origin + path)
@@ -230,7 +230,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             assert probes == [host["ui"] + "/auth/session?page=" + target]
             assert_no_display_labels(page)
         sign_in.click()
-        expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Channels", exact=True)).to_be_visible()
         expect(page).to_have_title("Channels · INT · Allegro Console")
         breadcrumb = page.get_by_role("navigation", name="Breadcrumb")
         expect(breadcrumb).to_contain_text(DISPLAY["tenant"])
@@ -244,8 +244,9 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
         for key, label, heading in (
             ("overview", "Overview", "Overview"),
             ("studio", "Agent Studio", "Agent Studio"),
-            ("channels", "Channels", "Settings"),
+            ("channels", "Channels", "Channels"),
             ("test", "Test Lab", "Test"),
+            ("releases", "Releases", "Releases"),
             ("status", "Status", "Status"),
         ):
             link = page.get_by_test_id("nav-" + key)
@@ -292,7 +293,7 @@ def test_candidate_denied_destination_and_overview(browser: Browser, candidate_h
         page.get_by_role("link", name="Sign in", exact=True).click()
         expect(page.get_by_role("heading", name="Role required")).to_be_visible()
         assert urlsplit(page.url).path.rstrip("/") == "/channels"
-        expect(page.get_by_role("heading", name="Settings")).to_have_count(0)
+        expect(page.get_by_role("heading", name="Channels")).to_have_count(0)
         assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
         nav = page.get_by_role("navigation", name="Main")
         expect(nav.locator(".caller-nav-group")).to_have_text(["OPERATE"])
@@ -584,7 +585,8 @@ def test_rollback_restores_the_legacy_bookmark_and_permissions(
             assert context.request.get(origin + "/_test/login/frame-one").ok
             with page.expect_response(origin + "/auth/session?page=" + page_id) as probe:
                 page.goto(origin + "/settings")
-            expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+            heading = title.split()[0]
+            expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
             expect(page).to_have_title(title)
             assert page.url.rstrip("/") == origin + "/" + page_id
             profile = probe.value.json()

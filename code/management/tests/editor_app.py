@@ -33,6 +33,7 @@ from management_app.adapters.configuration_repository import (
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.configuration import create_router
+from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
@@ -88,16 +89,6 @@ if fixture.get("shell_v2") is not None:
     registry = replace(
         V2, pages=tuple(replace(page, badge_provider=providers.get(page.id)) for page in V2.pages)
     )
-    if fixture.get("synthetic_drafts") is True:
-        releases = replace(
-            V2.pages[0],
-            id="releases",
-            route="/releases",
-            label="Releases",
-            access="editor",
-            legacy=None,
-        )
-        registry = replace(registry, pages=(*registry.pages, releases))
 
 test_lab = fixture.get("test_lab", False)
 if not isinstance(test_lab, bool):
@@ -271,6 +262,14 @@ api.include_router(
         display=display,
     )
 )
+if registry.v2:
+    api.include_router(
+        releases_router(
+            repository=repository,
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
 
@@ -314,7 +313,7 @@ if test_lab:
 async def fixture_fault(path: str, delay: float = 0, fail: bool = False, nothing: bool = False):
     known = {"/v2/configuration", "/v1/status", "live-revision"}
     # Past the ten seconds after which the pages give up.
-    if path not in known or not 0 <= delay <= 12:
+    if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
     if delay == 0 and not fail and not nothing:
         faults.pop(path, None)

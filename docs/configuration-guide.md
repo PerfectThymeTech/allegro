@@ -4,7 +4,8 @@
 
 Management owns one organization, `default`. Authorized managers share its complete active
 configuration; there is no customer/tenant selector, organization-creation workflow, draft
-approval, scheduling, explicit rollback screen or agent playground. Runtime reads management
+approval, scheduling, explicit rollback screen or agent playground. The console v2 shell can
+[show and compare published revisions](#view-and-compare-revisions-console-v2). Runtime reads management
 APIs, never its private Cosmos containers. Relationships configure handover permissions, not
 which same-community peers an ordinary agent can discover.
 
@@ -130,6 +131,22 @@ and all 30 Mermaid diagrams render with the unchanged sandboxed validator. The f
 run also verifies isolated backend work directories and rejects frontend-install attempts;
 the tracked frontend lock and private-feed configuration are unchanged. These are local
 results, not new hosted CI, image publication or live-environment acceptance.
+
+## Evaluation Storage
+
+`CALLER_EVALUATION_STORAGE` turns on the management app's
+[evaluation module](architecture.md#evaluation-module). `enabled` is the only valid value. Without
+the setting, the module is off and no evaluation container is opened. Any other value, even an
+empty one, stops the start with `settings_invalid`.
+
+Don't set it in any environment yet, and don't grant access to the evaluation containers or store
+data in them. The privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+must be recorded first. Terraform doesn't set it.
+
+- **Upgrade:** without the setting, the reviewed fingerprint stays the same.
+- **Turn on:** the fingerprint changes, so the new settings need their own review.
+- **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
+  together. Stored items stay unchanged and can be read again after turning it back on.
 
 ## Explicit Browser-Test Runtime
 
@@ -340,6 +357,15 @@ value means the default. Published settings apply to conversations started after
 conversations keep theirs. If another revision was published meanwhile, the page keeps your values
 and offers **Reload** to publish them on top of it. When the runtime cannot be reached, the voice
 catalog and limits are unknown, so the settings are read-only with an explanation.
+
+In the v2 console the same settings are on the **Channels** page (`/channels`), one section at a
+time: **Voice**, **Text**, **Handovers** and **Service**. **Telephony** is listed too, but is planned
+and not available yet. A menu marks the sections with unpublished changes, the voices are cards, the
+idle timeout is a slider, and **Publish settings** covers the changes of all sections. A refused
+value opens its section. During a conversation service outage, Channels shows stored values for the
+voice, idle timeout and reply length limit, or **unknown** if they were not stored. Unpublished edits
+remain in the draft. Hidden edits to those settings do not trigger **Changed** badges on the fields
+or their sections until the service recovers and the draft values are shown again.
 
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
 values outside the limits (rule `conversation_limit`); until the runtime status has been read, only
@@ -592,6 +618,21 @@ database item.
 Successful publication returns 200 with `X-Audit-Status: recorded` or `pending`. Pending means
 the graph is already committed: retain its returned revision ID and recover metadata audit,
 not the graph write. See the [configuration runbook](runbooks/configuration.md).
+
+### View and compare revisions (console v2)
+
+**Releases** (`/releases`) exists only in the [console v2 shell](management-frontend.md#console-v2-candidate),
+which every environment leaves off by default. It needs the same access as editing. It only
+reads: nothing on the page publishes, restores or changes a revision.
+
+- The list starts with the live revision, newest first, with its number, title, time and author.
+  **Load more** adds older revisions.
+- Select a revision to see what it changed since the previous one. Select a change to see its
+  lines, marked as added or removed. The first revision has nothing to compare with.
+- **Compare revisions** shows the changes between any two revisions in the list, from **From** to
+  **To**. **Close** returns to the selected revision.
+
+To go back to earlier values, enter them in the draft and publish a new revision.
 
 ## Personal drafts in the disposable host
 

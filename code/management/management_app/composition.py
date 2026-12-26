@@ -39,6 +39,7 @@ from management_app.adapters.configuration_repository import (
     SyntheticPartition,
 )
 from management_app.adapters.draft_repository import DraftRepository
+from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.mcp import McpTransport
 from management_app.adapters.public_tools import (
     PublicReadTransport,
@@ -47,6 +48,7 @@ from management_app.adapters.public_tools import (
     SecretPort,
     resolve_public,
 )
+from management_app.adapters.record_client import RecordClient
 from management_app.adapters.runtime_status_client import RuntimeStatusClient
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision
@@ -55,6 +57,7 @@ from management_app.api.configuration import create_router as configuration_rout
 from management_app.api.drafts import create_router as draft_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
+from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.health import create_health_api
@@ -81,6 +84,7 @@ from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.drafts import DraftService
+from management_app.services.evaluation import EvaluationService
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
@@ -299,6 +303,7 @@ class ManagementResources:
     tests: ManagementTestResources | None = field(default=None, repr=False)
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
     recordings: Recordings | None = field(default=None, repr=False)
+    evaluation: EvaluationStore | None = field(default=None, repr=False)
     display: Display | None = field(default=None, repr=False)
 
 
@@ -495,6 +500,7 @@ async def compose_management(
                 ManagementMetrics(mode=settings.mode),
             )
             signer: TestPermitSigner | None = None
+            record_client = None
             if request.tests is not None and resolved.tests is not None:
                 signer = TestPermitSigner(
                     issuer=request.tests.issuer,
@@ -523,12 +529,18 @@ async def compose_management(
                         document["id"], document["revisionNumber"], welcome, int(idle)
                     )
 
+                runtime_hosts = frozenset({str(urlsplit(request.tests.runtime_endpoint).hostname)})
+                record_client = RecordClient(
+                    endpoint=request.tests.runtime_endpoint,
+                    audience=request.tests.runtime_audience,
+                    approved_hosts=runtime_hosts,
+                    credential=resolved.tests.credential,
+                    transport=resolved.tests.transport,
+                )
                 startup.test_relay = TestSessionClient(
                     endpoint=request.tests.runtime_endpoint,
                     audience=request.tests.runtime_audience,
-                    approved_hosts=frozenset(
-                        {str(urlsplit(request.tests.runtime_endpoint).hostname)}
-                    ),
+                    approved_hosts=runtime_hosts,
                     credential=resolved.tests.credential,
                     utc_now=lambda: datetime.now(UTC),
                     monotonic=time.monotonic,
@@ -554,6 +566,7 @@ async def compose_management(
             api = create_health_api(settings, dependencies=resolved.readiness, metrics=metrics)
             api.state.telemetry = telemetry
             api.state.management_startup = startup
+            api.state.record_client = record_client
             api.state.management_configuration = True
             api.include_router(
                 configuration_router(
@@ -564,6 +577,10 @@ async def compose_management(
                     reader_role=request.tests.test_role if request.tests is not None else None,
                 )
             )
+            if registry.v2:
+                api.include_router(
+                    releases_router(repository=repository, identity=identity, audit=audit)
+                )
             api.include_router(
                 runtime_router(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
@@ -649,6 +666,9 @@ async def compose_management(
                 )
             api.state.management_identity = identity
             api.state.management_repository = repository
+            if resolved.evaluation is not None:
+                resolved.evaluation.metrics = metrics
+                api.state.evaluation = EvaluationService(resolved.evaluation, validator.detector)
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
                 startup.expiry = Expiry(resolved.recordings, telemetry)

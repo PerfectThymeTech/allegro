@@ -25,7 +25,7 @@ from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
-from tests.unit.test_live_settings import DISPLAY, INT_SHELL, complete
+from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PERMIT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -48,7 +48,7 @@ def settings_for(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None
 ) -> Settings:
     entries = {**values(), **(changes or {})}
-    for name in values() | INT_SHELL:
+    for name in values() | INT_SHELL | EVALUATION:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)
@@ -328,7 +328,7 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         "environmentDescription": DISPLAY["CALLER_ENVIRONMENT_DESCRIPTION"],
         "tenantDisplayName": DISPLAY["CALLER_TENANT_DISPLAY_NAME"],
     }
-    pages = ["overview", "studio", "channels", "test", "status"]
+    pages = ["overview", "studio", "channels", "test", "releases", "status"]
     editor, tester = "Caller.Editor", "Caller.Tester"
     with TestClient(app, base_url=settings.management_origin) as client:
         state = app._inner.api.state
@@ -340,7 +340,7 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         expected_views = [("studio", "login")]
         for roles, tester_only, allowed in (
             ((editor, tester), False, pages),
-            ((editor,), False, ["overview", "studio", "channels", "status"]),
+            ((editor,), False, ["overview", "studio", "channels", "releases", "status"]),
             ((tester,), False, ["overview", "status"]),
             ((tester,), True, ["overview", "test", "status"]),
             ((), False, []),
@@ -420,6 +420,72 @@ def test_reviewed_shell_profiles_are_isolated(monkeypatch):
                 body = response.json()
                 assert body.get("tenantDisplayName") == tenant
                 assert body["pages"][0] == ("overview" if tenant else "dashboard")
+
+    asyncio.run(scenario())
+
+
+def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switched_off(
+    monkeypatch,
+):
+    from management_app.metrics import ManagementMetrics
+    from management_app.models.evaluation import EvaluationRefused
+    from management_app.services.evaluation import Actor
+    from tests.evaluation_double import JUDGE, JUDGE_ID, AuditDouble, ControlDouble
+
+    control, audit = ControlDouble(), AuditDouble()
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "evaluation-control": control,
+        "evaluation-audit": audit,
+    }
+    opened = []
+
+    def container(self, name):
+        opened.append(name)
+        return self.containers[name]
+
+    monkeypatch.setattr(Cosmos, "get_container_client", container)
+    failures = []
+    monkeypatch.setattr(
+        ManagementMetrics, "dependency_failure", lambda _self, *failure: failures.append(failure)
+    )
+    editor = Actor("made-up-editor-id", "Made-up Editor", editor=True, tester=False)
+
+    async def run(changes, use):
+        opened.clear()
+        settings = settings_for(monkeypatch, changes)
+        managed = await compose(settings)
+        async with lifecycle(managed.api, settings):
+            return await use(getattr(managed.api.state, "evaluation", None))
+
+    async def save(service):
+        assert {"evaluation-control", "evaluation-audit"} <= set(opened)
+        assert not (await service.save(editor, "judge", JUDGE_ID, JUDGE, 0)).audit_pending
+        control.failing = True
+        with pytest.raises(EvaluationRefused, match="^unavailable$"):
+            await read(service)
+        control.failing = False
+        assert failures == [("evaluation_store", "unavailable")]
+        return await read(service)
+
+    async def absent(service):
+        assert service is None
+        assert not [name for name in opened if name.startswith("evaluation")]
+
+    async def read(service):
+        return await service.read(editor, "judge", JUDGE_ID)
+
+    async def scenario():
+        await run({}, absent)
+        saved = await run(EVALUATION, save)
+        stored = copy.deepcopy((control.documents, audit.documents))
+        control.calls.clear()
+        audit.calls.clear()
+        await run({}, absent)
+        assert (control.documents, audit.documents) == stored
+        assert not control.calls and not audit.calls
+        assert await run(EVALUATION, read) == saved
 
     asyncio.run(scenario())
 

@@ -60,6 +60,11 @@ variable "app_environment" {
   type = object({
     resource_group_name = string
 
+    # Optional private evaluation AI services (#192); absent creates nothing.
+    # Kept raw so validation sees undeclared attributes before any conversion;
+    # local.synthetic_schema lists the closed schema.
+    synthetic_evaluation = optional(any)
+
     recordings = optional(object({
       account_name = string
       enabled      = optional(bool, false)
@@ -152,6 +157,9 @@ variable "app_environment" {
       voice                   = string
       live_region             = string
       text_history_ttl        = optional(number, 86400)
+      records_enabled         = optional(bool, false)
+      record_production_ttl   = optional(number, 7776000)
+      record_test_ttl         = optional(number, 2592000)
       management_shell        = optional(string, "legacy")
       shell_v2 = optional(object({
         environment_name        = string
@@ -185,6 +193,40 @@ variable "app_environment" {
       })
     })
   })
+
+  validation {
+    condition = var.app_environment.synthetic_evaluation == null ? true : try(alltrue(flatten([
+      for name, node in {
+        evaluation = var.app_environment.synthetic_evaluation
+        names      = var.app_environment.synthetic_evaluation.names
+        evidence   = var.app_environment.synthetic_evaluation.evidence
+        model      = var.app_environment.synthetic_evaluation.evidence.model
+        language   = var.app_environment.synthetic_evaluation.evidence.language
+        network    = var.app_environment.synthetic_evaluation.evidence.network
+        handling   = var.app_environment.synthetic_evaluation.evidence.handling
+        sizing     = var.app_environment.synthetic_evaluation.evidence.sizing
+        } : [
+        toset(keys(node)) == toset(keys(local.synthetic_schema[name])),
+        [for key, kind in local.synthetic_schema[name] : can(regex(local.synthetic_kinds[kind], jsonencode(node[key])))]
+      ]
+    ])), false)
+    error_message = "synthetic_evaluation accepts exactly names, capacity, language_tier and the five evidence items with their documented fields: no attribute may be missing or unknown, and each must be a string, number or object as documented."
+  }
+
+  validation {
+    condition = var.app_environment.synthetic_evaluation == null ? true : try(
+      var.environment.name == "int" && var.environment.location == "swedencentral" &&
+      alltrue([for name in values(var.app_environment.synthetic_evaluation.names) :
+        can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", name)) && name != var.app_environment.model.account_name
+      ]) &&
+      var.app_environment.synthetic_evaluation.names.model != var.app_environment.synthetic_evaluation.names.language &&
+      contains(["S", "S0"], var.app_environment.synthetic_evaluation.language_tier) &&
+      var.app_environment.synthetic_evaluation.capacity > 0 &&
+      floor(var.app_environment.synthetic_evaluation.capacity) == var.app_environment.synthetic_evaluation.capacity,
+      false
+    )
+    error_message = "synthetic_evaluation requires int in Sweden Central, two distinct lowercase account names of one DNS label (at most 63 characters) other than the runtime model account, Language tier S or S0 and a positive whole capacity."
+  }
 
   validation {
     condition = var.app_environment.evaluation == null ? true : try(
@@ -223,6 +265,14 @@ variable "app_environment" {
       (!var.app_environment.recordings.enabled || var.environment.name == "int")
     )
     error_message = "Recordings require a dedicated Azure storage account name. Only int may enable test recording."
+  }
+
+  validation {
+    condition = alltrue([
+      for ttl in [var.app_environment.application.record_production_ttl, var.app_environment.application.record_test_ttl] :
+      ttl >= 1 && ttl <= 2147483647 && floor(ttl) == ttl
+    ])
+    error_message = "Record TTLs must be positive whole seconds supported by Cosmos DB."
   }
 
   validation {

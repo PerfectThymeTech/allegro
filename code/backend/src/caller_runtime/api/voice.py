@@ -18,7 +18,7 @@ from collections import OrderedDict, deque
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, cast
 
 from fastapi import APIRouter, WebSocket
 from pydantic import Field
@@ -43,12 +43,14 @@ from caller_runtime.domain.conversation import (
     StartPermit,
     WorkBudget,
 )
+from caller_runtime.domain.records import EndReason
 from caller_runtime.domain.shared_history import HISTORY_LIMIT
 from caller_runtime.observability import Telemetry, sanitize_correlation_id, slot_failure
 from caller_runtime.services.admission import AdmissionError
 from caller_runtime.services.conversation import PROGRESS_STATES, ConversationExecutor
 from caller_runtime.services.greeting import VOICE_GREETING_SECONDS, GreetingState
 from caller_runtime.services.listening import ListeningState
+from caller_runtime.services.record_writer import Observer
 from caller_runtime.services.recording import DISABLED, Decision, RecordingPolicy, Reservation
 from caller_runtime.services.session_end import Delivery, EndRecord, due, end_session
 from caller_runtime.services.speech_parts import split_reply
@@ -131,6 +133,9 @@ class PlaybackQueue:
     def retained_audible_bytes(self) -> int:
         return self._audible_bytes
 
+    def has_audible(self, generation: int) -> bool:
+        return bool(self._items and self._items[0][0] == generation and self._audible_bytes)
+
     def put(self, generation: int, pcm: bytes) -> None:
         if self._items and self._items[0][0] < generation:
             self._items = deque(item for item in self._items if item[0] >= generation)
@@ -144,14 +149,14 @@ class PlaybackQueue:
         self._audible_bytes += len(pcm) if loud else 0
         self._ready.set()
 
-    async def get(self) -> tuple[int, bytes]:
+    async def get(self) -> tuple[int, bytes, bool]:
         while not self._items:
             self._ready.clear()
             await self._ready.wait()
         generation, pcm, loud = self._items.popleft()
         self._bytes -= len(pcm)
         self._audible_bytes -= len(pcm) if loud else 0
-        return generation, pcm
+        return generation, pcm, loud
 
 
 def finished_in_priority(
@@ -726,6 +731,7 @@ def create_router(
     async def voice_session(socket: WebSocket) -> None:
         nonlocal pre_auth
         session: ConversationExecutor | None = None
+        observer: Observer | None = None
         decision: Decision | None = None
         wire = VoiceWire(socket)
         tasks: set[asyncio.Task[Any]] = set()
@@ -876,6 +882,10 @@ def create_router(
             )
             async with asyncio.timeout_at(admission_deadline):
                 await wire._outbound.join()
+            if not writer.done():
+                observer = session.policy.observe(
+                    getattr(service, "records", None), slot.session_id, new=True
+                )
             closing = False
             playback = PlaybackQueue(PLAYBACK_QUEUE_BYTES)
             # The newest slot the authority watcher saw, and a server-side end asked for by the
@@ -1062,7 +1072,20 @@ def create_router(
                         continue
                     return
 
+            playing_generation: int | None = None
+
+            def output_pending(generation: int) -> bool:
+                return (
+                    playback.has_audible(generation)
+                    or playing_generation == generation
+                    or (
+                        wire.audio.generation == generation and wire.audio.pending_audible_bytes > 0
+                    )
+                )
+
             async def voice() -> None:
+                interrupted_generation: int | None = None
+                awaiting_reply_audio: int | None = None
                 segments = session.speech_segments
                 if segments is None:
                     raise PermissionError("speech_transition_unavailable")
@@ -1073,6 +1096,13 @@ def create_router(
                     kind = event["type"]
                     if kind == "session.output_audio.delta":
                         if audible(event["pcm"]):
+                            # Replies can overlap in the playback buffer. A new delegation
+                            # starts a fresh interruption window only once audio is audible.
+                            if interrupted_generation == generation and (
+                                awaiting_reply_audio == generation or not output_pending(generation)
+                            ):
+                                interrupted_generation = None
+                            awaiting_reply_audio = None
                             greeting_output()
                             listening.output()
                             delivery.output()
@@ -1094,6 +1124,13 @@ def create_router(
                         elif input_speech and event["delta"].strip():
                             skip_greeting()
                             session.interrupt_speech()
+                            if (
+                                observer
+                                and interrupted_generation != generation
+                                and output_pending(generation)
+                            ):
+                                observer.interrupt()
+                                interrupted_generation = generation
                         if (
                             kind == "session.input_transcript.delta"
                             and not observed
@@ -1150,7 +1187,7 @@ def create_router(
                         session.interrupt_speech()
                         # The caller's words usually arrive after this; the work item takes them.
                         try:
-                            await session.submit_delegation(
+                            accepted = await session.submit_delegation(
                                 segments.current,
                                 event,
                                 task_text=None,
@@ -1161,15 +1198,22 @@ def create_router(
                             if error.args[:1] == ("session_closing",):
                                 continue
                             raise
+                        if not accepted.duplicate:
+                            awaiting_reply_audio = generation
                         work_ready.set()
 
             if session.speech_segments is None:
                 raise PermissionError("speech_transition_unavailable")
 
             async def play() -> None:
+                nonlocal playing_generation
                 while True:
-                    generation, pcm = await playback.get()
-                    await wire.audio_output(pcm, generation=generation)
+                    generation, pcm, loud = await playback.get()
+                    playing_generation = generation if loud else None
+                    try:
+                        await wire.audio_output(pcm, generation=generation)
+                    finally:
+                        playing_generation = None
 
             tasks.add(asyncio.create_task(credit()))
             tasks.add(asyncio.create_task(voice()))
@@ -1225,6 +1269,8 @@ def create_router(
                         )
                         continue
                     if message["type"] == "stop":
+                        if observer:
+                            observer.facts(working=session.working)
                         terminate_local()
                         return
                     if message["type"] == "ping":
@@ -1250,7 +1296,11 @@ def create_router(
             tasks.add(asyncio.create_task(browser_alive()))
             completed, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             ended_code = "stopped"
-            if ending in completed and not ending.cancelled() and ending.exception() is None:
+            if reader in completed and not reader.cancelled() and reader.exception() is None:
+                # The reader returns only after a handled stop. The stop fences the call, so
+                # another task may fail or finish with it: that is an effect, not the result.
+                pass
+            elif ending in completed and not ending.cancelled() and ending.exception() is None:
                 # The service ended the call after its goodbye.
                 ended_code = ending.result().code
             else:
@@ -1261,6 +1311,8 @@ def create_router(
                     finished.result()
                 if reader not in completed:
                     raise AdmissionError("terminal")
+            if observer:
+                observer.end(cast(EndReason, ended_code))
             stopped.set()
             background = (tasks | greeters) - {writer, reader}
             for task in background:
@@ -1319,8 +1371,12 @@ def create_router(
                     and error.args[:1] == ("playback_credit_exhausted",)
                     else None,
                 )
+            if observer:
+                observer.end(cast(EndReason, public_error_for(error).code))
             await refuse(error)
         finally:
+            if observer:
+                observer.end("lost_client")
             terminate_local()
             stopped.set()
             release_pre_auth()

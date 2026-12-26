@@ -206,7 +206,9 @@ def _check_visual_contrast(section: Locator):
             }
         }
         for (const el of section.querySelectorAll(
-            '[aria-hidden=true] :is(span,div):empty, li > span[aria-hidden=true], td[title]'
+            '[aria-hidden=true] :is(span,div):empty, td[title], ' +
+            // The numbers and signs of compared lines are text, which is measured above.
+            'li:not([aria-label=Lines] > li) > span[aria-hidden=true]'
         )) {
             if (!el.getBoundingClientRect().width) continue;
             const style = getComputedStyle(el);

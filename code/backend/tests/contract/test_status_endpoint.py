@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from azure.core.credentials import AccessToken
 from fastapi import FastAPI, HTTPException
@@ -13,10 +14,14 @@ from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 
 from caller_runtime.adapters import status_probe
+from caller_runtime.adapters.record_repository import RecordRepository
 from caller_runtime.adapters.status_probe import StatusProbe
+from caller_runtime.api import status
 from caller_runtime.api.status import StatusBindings, create_router
 from caller_runtime.domain.voices import CATALOG
 from caller_runtime.observability import Telemetry
+from caller_runtime.services.record_writer import RecordWriter
+from tests.record_doubles import RecordStore
 
 BASE = "https://runtime.fixture.example"
 BINDINGS = StatusBindings(
@@ -54,14 +59,19 @@ class Clock:
 
 
 def build(
-    connect, *, clock: Clock | None = None, telemetry: Telemetry | None = None, bindings=BINDINGS
+    connect,
+    *,
+    clock: Clock | None = None,
+    telemetry: Telemetry | None = None,
+    utc_now=lambda: datetime(2026, 11, 11, 10, tzinfo=UTC),
+    bindings=BINDINGS,
 ):
     credential = Credential()
     probe = StatusProbe(
         credential=lambda: credential,
         hosts={"text": BINDINGS.text_host, "voice": BINDINGS.live_host},
         telemetry=lambda: telemetry,
-        utc_now=lambda: datetime(2026, 11, 11, 10, tzinfo=UTC),
+        utc_now=utc_now,
         monotonic=clock or Clock(),
         connect=connect,
     )
@@ -160,6 +170,123 @@ def test_status_body_matches_the_contract_and_names_no_secret() -> None:
         assert secret not in text
     assert sorted(hosts) == sorted([BINDINGS.text_host, BINDINGS.live_host])
     assert credential.scopes == [("https://ai.azure.com/.default",)] * 2
+
+
+def replica(store, name, connect=None):
+    client, probe, _ = build(connect or counting()[0], utc_now=store.clock.utc_now)
+    container = store.replica(name)
+    repo = RecordRepository(container=container, utc_now=store.clock.utc_now)
+    probe.writer = RecordWriter(repo, utc_now=store.clock.utc_now)
+    return client, probe, container
+
+
+async def pairs(client):
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=client.app), base_url=BASE
+    ) as reader:
+        response = await reader.get("/v1/status", headers=AUTH)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    body = response.json()
+    assert set(body) == {"text", "voice", "supportedVoices", "defaults", "limits"}
+    assert all(body[m]["reachable"] for m in ("text", "voice"))
+    return [(body[m]["lastCallOutcome"], body[m]["lastCallAt"]) for m in ("text", "voice")]
+
+
+@pytest.mark.parametrize("restart_early", [False, True])
+def test_restart_recovers_only_committed_pairs_and_not_the_probe_cache(monkeypatch, restart_early):
+    from tests.load.test_record_capacity import advance, running
+
+    async def scenario():
+        store = RecordStore()
+        loop = asyncio.get_running_loop()
+        epoch = loop.time()
+        monkeypatch.setattr(loop, "time", lambda: epoch + store.clock.monotonic())
+        client, probe, _ = replica(store, "a")
+        other, _, _ = replica(store, "b")
+        first = ("success", "2026-12-01T00:00:00Z")
+        second = ("failure", "2026-12-01T00:00:20Z")
+        empty = (None, None)
+        async with running(store, probe.writer):
+            assert await pairs(client) == [empty, empty] and not store.attempts
+            probe.record_call("text", True)
+            await advance(store, 20)
+            probe.record_call("text", False)
+            probe.record_call("voice", False)
+            await advance(store, 1)
+            assert await pairs(client) == [second, second]
+            assert await pairs(other) == [first, second]
+            if not restart_early:
+                await advance(store, 40)
+                assert await pairs(other) == [second, second]
+        await advance(store, 90)
+        fresh, _, _ = replica(store, "fresh")
+        assert await pairs(fresh) == [first if restart_early else second, second]
+        assert len(store.attempts) == (2 if restart_early else 3)
+
+    asyncio.run(scenario())
+
+
+def test_stale_replica_and_same_instant_tie_cannot_reverse_committed_pair():
+    async def scenario():
+        store = RecordStore()
+        client, probe, _ = replica(store, "older")
+        _, newest, _ = replica(store, "newer")
+        async with newest.writer:
+            probe.record_call("text", True)
+            probe.record_call("voice", False)
+            newest.record_call("voice", True)
+            await newest.writer.flush()
+            store.clock.advance(3)
+            newest.record_call("text", False)
+            await newest.writer.flush()
+            async with probe.writer:
+                await probe.writer.flush()
+            assert len(store.attempts) == 2
+            expected = [("failure", "2026-12-01T00:00:03Z"), ("success", "2026-12-01T00:00:00Z")]
+            assert await pairs(client) == expected
+            assert await pairs(replica(store, "cold")[0]) == expected
+
+    asyncio.run(scenario())
+
+
+def test_slow_durable_read_runs_with_probes_and_falls_back_only_for_that_model(monkeypatch):
+    assert status.CALL_READ_SECONDS == 1
+    monkeypatch.setattr(status, "CALL_READ_SECONDS", 0.05)
+
+    async def scenario():
+        store = RecordStore()
+        _, remote, _ = replica(store, "a")
+        async with remote.writer:
+            remote.record_call("voice", True)
+            await remote.writer.flush()
+        reading, cancelled = asyncio.Event(), asyncio.Event()
+
+        async def connect(host):
+            await asyncio.wait_for(reading.wait(), 0.5)
+
+        client, local, container = replica(store, "b", connect)
+        read = container.read_item
+
+        async def slow(item, partition_key):
+            if item == "model:text":
+                reading.set()
+                try:
+                    await asyncio.sleep(1)
+                    pytest.fail("status did not cancel the slow read")
+                finally:
+                    cancelled.set()
+            return await read(item, partition_key)
+
+        container.read_item = slow
+        store.clock.advance(2)
+        local.record_call("text", False)
+        assert await asyncio.wait_for(pairs(client), 0.5) == [
+            ("failure", "2026-12-01T00:00:02Z"),
+            ("success", "2026-12-01T00:00:00Z"),
+        ]
+        assert cancelled.is_set()
+
+    asyncio.run(scenario())
 
 
 def test_probe_results_are_reused_for_sixty_seconds() -> None:

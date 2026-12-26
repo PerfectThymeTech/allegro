@@ -209,6 +209,70 @@ def test_only_the_text_model_deployment_may_be_replaced(delivery_case):
             module.plan_changes({"resource_changes": [change]})
 
 
+EVALUATION = (
+    "terraform_data.synthetic_evidence[0]",
+    'azurerm_cognitive_account.synthetic["model"]',
+    'azurerm_cognitive_account.synthetic["language"]',
+    "azurerm_cognitive_deployment.synthetic[0]",
+    'module.synthetic_endpoint["model"].azurerm_private_endpoint.this',
+    'module.synthetic_endpoint["language"].azurerm_private_endpoint.this',
+)
+
+
+def evaluation_teardown(*others):
+    deleted = [{"address": a, "change": {"actions": ["delete"]}} for a in EVALUATION]
+    unchanged = [
+        {
+            "address": "module.data_store.azurerm_cosmosdb_account.this",
+            "change": {"actions": ["no-op"]},
+        },
+        {"address": "data.azurerm_client_config.current", "change": {"actions": ["read"]}},
+    ]
+    return {
+        "resource_changes": [*unchanged, *deleted, *others],
+        "output_changes": {"evaluation_services": {"actions": ["update"]}},
+    }
+
+
+def test_removable_evaluation_teardown_needs_no_destroy_plan(delivery_case):
+    module, _directory, _backend, _variables = delivery_case
+    assert module.REMOVABLE == frozenset(EVALUATION)
+    assert module.plan_changes(evaluation_teardown()) == 7
+    assert module.plan_changes(evaluation_teardown(), allow_delete=True) == 7
+
+
+def test_removable_exception_refuses_every_other_deletion_plan(delivery_case):
+    module, _directory, _backend, _variables = delivery_case
+    plans = [
+        {"resource_changes": [{"address": a, "change": {"actions": ["delete"]}}]}
+        for a in EVALUATION
+    ]
+    teardown = evaluation_teardown()
+    subset = teardown["resource_changes"][:-1]
+    plans.append({"resource_changes": subset})
+    plans.append({"resource_changes": [*subset, subset[-1], teardown["resource_changes"][-1]]})
+    for address in EVALUATION:
+        for actions in (["delete", "create"], ["create", "delete"]):
+            replaced = [
+                {"address": a, "change": {"actions": actions if a == address else ["no-op"]}}
+                for a in EVALUATION
+            ]
+            plans.append({"resource_changes": replaced})
+    for address, actions in (
+        ("azapi_resource.recordings[0]", ["create"]),
+        ("module.data_store.azurerm_cosmosdb_account.this", ["update"]),
+        ('azurerm_cognitive_account.synthetic["model"]', ["update"]),
+        ("module.model_access.azurerm_cognitive_deployment.text", ["delete", "create"]),
+        ("module.data_store.azurerm_cosmosdb_account.this", ["delete"]),
+        ("azurerm_cognitive_account.synthetic", ["delete"]),
+        ('module.synthetic_endpoint["other"].azurerm_private_endpoint.this', ["delete"]),
+    ):
+        plans.append(evaluation_teardown({"address": address, "change": {"actions": actions}}))
+    for plan in plans:
+        with pytest.raises(ValueError, match="terraform_destructive_plan_blocked"):
+            module.plan_changes(plan)
+
+
 def test_a_failure_names_only_the_fixed_code(delivery_case, capsys, monkeypatch):
     module, _directory, _backend, _variables = delivery_case
     arguments = ["--environment", "dev", "--plan-container", "tfplans", "--root"]

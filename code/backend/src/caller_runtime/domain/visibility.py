@@ -63,10 +63,12 @@ class CommunityVisibility:
                     raise ValueError("invalid_membership")
                 if agent["role"] != "ordinary" and agent["communityId"] is not None:
                     raise ValueError("invalid_membership")
+            lifecycle: dict[str, str] = {}
             for role in ("welcome", "routing", "goodbye"):
                 matching = [agent for agent in agents if agent["role"] == role]
                 if len(matching) != 1 or matching[0]["enabled"] is not True:
                     raise ValueError("invalid_protected_role")
+                lifecycle[role] = matching[0]["agentId"]
             for community in communities:
                 if (
                     not isinstance(community["enabled"], bool)
@@ -98,6 +100,7 @@ class CommunityVisibility:
             raise ValueError("invalid_configuration_snapshot") from None
         self._snapshot = snapshot
         self._revision_id = revision
+        self._lifecycle = lifecycle
 
     @property
     def revision_id(self) -> str:
@@ -108,13 +111,9 @@ class CommunityVisibility:
         return graph
 
     def lifecycle_target(self, role: str) -> str:
-        if role not in {"welcome", "routing", "goodbye"}:
+        if role not in self._lifecycle:
             raise PermissionError("handover_not_allowed")
-        for agent in self._graph()["agents"]:
-            if agent["role"] == role:
-                identifier: str = agent["agentId"]
-                return identifier
-        raise PermissionError("handover_not_allowed")
+        return self._lifecycle[role]
 
     @staticmethod
     def _enabled(graph: Document, identifier: str) -> Document:
