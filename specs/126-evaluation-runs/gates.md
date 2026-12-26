@@ -13,8 +13,8 @@ approval: approved
 approved_by: marvinbuss
 implement: done
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -79,3 +79,6 @@ on the human's behalf.
 - 2026-12-26 — T004 corrected before the implement gate closed: a stream that ends without text.completed was cut off (docs/conversation-endpoints.md), but its item ended as finished. Two new cases in test_evaluation_runs.py failed first; now such an item fails as conversation_broke (FR-004, FR-006). 62 tests pass there; ci.py check passes. No task, spec or plan text changed
 - 2026-12-26 — scope reassessed for the end of implementation: issue #126, the approval at c5a2f7a and the full diff against main match. spec, plan, data-model, research, quickstart and contracts are unchanged since then and tasks.md only got its six ticks, so no gate reopens and every evidence item stays
 - 2026-12-26 — implementation complete
+- 2026-12-26 — converge pass 1 (full, initial) on 23742888: result unsuccessful, next=investigate. Approval 14f937a2 verified, no design drift. All 85 obligations (FR, SC, acceptance, plan, tasks, constitution, tests) were compared with the code and docs; no gap in the feature's code found. Checks, all local: backend full suite passed (1937), ci.py check passed, ci.py e2e passed (6). The management full suite failed with two tests: tests/browser/test_configuration_editor.py::test_large_graph_feedback_stays_fast and tests/browser/test_studio.py::test_editing_with_the_keyboard_only
+- 2026-12-26 — investigation of the two failures: both pass when run on their own on 23742888, once without and once with artificial CPU load, and all 3395 management tests outside tests/browser pass in a separate run. The failing run shared the machine with the backend suite and a second management run. The cause isn't confirmed; the assertion texts weren't captured. This feature changes no file of those pages and no browser test. No task appended, because no unmet outcome is known. Next: run the management full suite alone and first, keep its output, and compare with main if one of the two fails again
+- 2026-12-26 — paused in converge after pass 1: the management full suite needs a fresh run on an idle machine (about 20 minutes), which doesn't fit in this session's time budget. Foundation CI can't replace it: its test jobs on 23742888 were cancelled without a newer push
