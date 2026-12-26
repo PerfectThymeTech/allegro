@@ -2,7 +2,7 @@
 feature: 130-datasets-page
 gate: analyze
 round: 4
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -24,3 +24,8 @@ Why it matters: testers and editors will see who saved each version. Until the r
 | A | Approve: start implementation and defer the privacy review to #273 |
 | B | Privacy review first: implementation waits for an independent reviewer |
 | C | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** Option A, by @marvinbuss personally in the Copilot app on 2026-12-26. Copilot posted the
+[record](https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8088027758). He approved
+the design that contains Q5 to Q8, but they weren't listed for him one by one, so they stay
+decisions made by Copilot.

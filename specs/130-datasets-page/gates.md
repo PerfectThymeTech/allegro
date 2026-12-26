@@ -1,7 +1,7 @@
 ---
 feature: 130-datasets-page
 issue: 130
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 4
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -62,3 +62,5 @@ on the human's behalf.
 - 2026-12-26 — analyze passed after 4 pass(es) on abd90d6; waiting for approval; checklists have no unchecked items
 - 2026-12-26 — planned disabled increment (constitution X), not yet approved: the page needs the v2 shell (#297) and the evaluation setting (#273), both off everywhere. Proof: the stays-off tests in quickstart.md. Undo: leave either unselected or revert. Deferred: independent privacy review of the shown author names, owner @marvinbuss, due under #273 before activation
 - 2026-12-26 — implementation approval posted as Q9 for abd90d6
+- 2026-12-26 — approved for implementation by @marvinbuss personally (Q9: A, design abd90d6, https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8088027758); he also confirmed the answers to Q1 to Q4 as his own. Q5 to Q8 stay agent decisions: part of the approved design, not listed for him one by one
+- 2026-12-26 — disabled increment (constitution X) approved by @marvinbuss personally in the same comment: the independent privacy review of the shown author names is deferred to #273. Nobody may switch the evaluation setting on before it; he names a reviewer other than himself later. Merging and activation aren't covered
