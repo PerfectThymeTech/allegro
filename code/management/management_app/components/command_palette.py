@@ -1,12 +1,13 @@
 """The v2 top bar's "Search or jump to" button and its "Jump to" dialog.
 
-The dialog lists the pages of the page registry that the session may open and filters them as the
-user types. The search text, the active result and whether the dialog is open exist only in this
-browser component: Reflex sends state values and event arguments to the server, so none of them
-may become one. The search field keeps the focus while the arrow keys move the active result.
+The dialog lists the pages of the page registry that the session may open, then the results of
+`state/command_palette.py`, and filters them as the user types. The search text, the active result
+and whether the dialog is open exist only in this browser component: Reflex sends state values and
+event arguments to the server, so none of them may become one. The search field keeps the focus
+while the arrow keys move the active result.
 """
 
-from typing import cast
+from typing import Any, cast
 
 import reflex as rx
 from reflex_base.constants import MemoizationDisposition, MemoizationMode
@@ -15,10 +16,11 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 from management_app.components.frame import _FrameComponent
 from management_app.components.icons import icon
 from management_app.page_registry import Registry
+from management_app.state import command_palette as server
 from management_app.theme import NARROW_BREAKPOINT_PX, var
 
 PALETTE_CODE = """
-function CallerCommandPalette({pages, children}) {
+function CallerCommandPalette({pages, found, status, failed, needs, onAsk, children}) {
     const session = useCallerSession();
     const navigate = usePaletteNavigate();
     const [open, setOpen] = useState(false);
@@ -27,17 +29,25 @@ function CallerCommandPalette({pages, children}) {
     const [announced, setAnnounced] = useState("");
     const [mac, setMac] = useState(false);
     const button = useRef(null);
+    const field = useRef(null);
     const list = useRef(null);
     const origin = useRef(null);
     const jumped = useRef(false);
 
     const text = query.trim().toLowerCase();
+    // Only a session that may open the page of a source asks the server for more.
+    const asks = needs.some(page => session?.pages.includes(page));
+    const loading = asks && (status === "idle" || status === "loading");
+    const problem = asks && failed.length ? failed.join(" and ") + " didn\u2019t load." : "";
     const results = pages.filter(item => session?.pages.includes(item.id))
         .map(item => ({name: item.name, kind: "Page", href: item.href}))
+        .concat(asks ? found : [])
+        .map((item, key) => ({...item, key}))
         .filter(item => item.name.toLowerCase().includes(text));
     const selected = Math.min(active, results.length - 1);
-    const count = results.length === 0 ? "No results"
+    const count = results.length === 0 ? (loading ? "Loading results" : "No results")
         : results.length + (results.length === 1 ? " result" : " results");
+    const summary = problem ? count + ". " + problem : count;
 
     const show = () => {
         origin.current = document.activeElement;
@@ -56,6 +66,7 @@ function CallerCommandPalette({pages, children}) {
         navigate(item.href);
     };
 
+    useEffect(() => { if (open && asks) onAsk(); }, [open, asks]);
     useEffect(() => { setMac(/Mac|iPhone|iPad/.test(navigator.platform)); }, []);
     useEffect(() => {
         const press = event => {
@@ -72,9 +83,9 @@ function CallerCommandPalette({pages, children}) {
     useEffect(() => {
         if (!open) { setAnnounced(""); return; }
         // A live region must exist before its text changes, and typing should not interrupt it.
-        const timer = setTimeout(() => setAnnounced(count), 200);
+        const timer = setTimeout(() => setAnnounced(summary), 200);
         return () => clearTimeout(timer);
-    }, [open, count, text]);
+    }, [open, summary, text]);
     useEffect(() => {
         if (open) list.current?.querySelector("[aria-selected=true]")
             ?.scrollIntoView({block: "nearest"});
@@ -118,9 +129,10 @@ function CallerCommandPalette({pages, children}) {
                 createElement(PaletteDialog.Title, {className: "allegro-sr-only"}, "Jump to"),
                 createElement("div", {className: "caller-palette-search"}, children,
                     createElement("input", {
-                        type: "text", role: "combobox", value: query, onKeyDown: keys,
+                        ref: field, type: "text", role: "combobox", value: query, onKeyDown: keys,
                         onChange: event => { setQuery(event.target.value); setActive(0); },
-                        placeholder: "Jump to a page", "aria-label": "Search",
+                        placeholder: asks ? "Jump to a page, agent or setting" : "Jump to a page",
+                        "aria-label": "Search",
                         "aria-expanded": results.length > 0, "aria-autocomplete": "list",
                         "aria-controls": "caller-palette-results",
                         "aria-activedescendant": results.length
@@ -129,9 +141,9 @@ function CallerCommandPalette({pages, children}) {
                     })),
                 createElement("div", {
                     ref: list, id: "caller-palette-results", role: "listbox",
-                    "aria-label": "Results", className: "caller-palette-results"
+                    tabIndex: -1, "aria-label": "Results", className: "caller-palette-results"
                 }, results.map((item, index) => createElement("div", {
-                    key: item.href, id: "caller-palette-result-" + index, role: "option",
+                    key: item.key, id: "caller-palette-result-" + index, role: "option",
                     "aria-selected": index === selected, className: "caller-palette-result",
                     onMouseMove: () => setActive(index),
                     // The search field keeps the focus.
@@ -141,7 +153,15 @@ function CallerCommandPalette({pages, children}) {
                     createElement("span", {className: "caller-palette-name"}, item.name),
                     createElement("span", {className: "caller-palette-kind"}, item.kind)))),
                 results.length === 0 && createElement("p", {className: "caller-palette-empty"},
-                    `No results for \\u201c${query.trim()}\\u201d`),
+                    loading ? "Loading results"
+                        : `No results for \\u201c${query.trim()}\\u201d`),
+                problem && createElement("div", {className: "caller-palette-problem"},
+                    createElement("span", null, problem),
+                    createElement("button", {
+                        type: "button", className: "caller-palette-retry",
+                        // The button goes away while loading, so the focus moves first.
+                        onClick: () => { field.current?.focus(); onAsk(); }
+                    }, "Retry")),
                 createElement("p", {role: "status", className: "allegro-sr-only"}, announced),
                 createElement("p", {className: "caller-palette-keys"},
                     key("\\u2191"), key("\\u2193"), "move ", key("Enter"), "open ",
@@ -183,6 +203,13 @@ PALETTE_CSS = f"""
 .caller-palette-kind {{ flex: none; color: {var("fg-muted")}; font-size: {var("fs-11-5")}; }}
 .caller-palette-empty {{ margin: 0; padding: 18px 16px; color: {var("fg-muted")};
   font-size: {var("fs-14")}; overflow-wrap: anywhere; }}
+.caller-palette-problem {{ display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex: none; padding: 8px 16px; border-top: 1px solid {var("line")};
+  font-size: {var("fs-13")}; }}
+.caller-palette-retry {{ flex: none; min-height: 28px; padding: 0 12px; cursor: pointer;
+  border: 1px solid {var("control-line")}; border-radius: {var("r-8")};
+  background: {var("surface")}; color: {var("fg")}; font: inherit; }}
+.caller-palette-retry:hover {{ background: {var("surface-2")}; }}
 .caller-palette-keys {{ display: flex; align-items: center; gap: 8px; flex: none; margin: 0;
   padding: 10px 14px; border-top: 1px solid {var("line")}; color: {var("fg-muted")};
   font-size: {var("fs-12")}; }}
@@ -203,6 +230,11 @@ class CommandPalette(_FrameComponent):
     _memoization_mode = MemoizationMode(disposition=MemoizationDisposition.NEVER)
     tag = "CallerCommandPalette"
     pages: rx.Var[list[dict[str, str]]]
+    found: rx.Var[list[dict[str, str]]]
+    status: rx.Var[str]
+    failed: rx.Var[list[str]]
+    needs: rx.Var[list[str]]
+    on_ask: rx.EventHandler
 
     def add_imports(self) -> ImportDict:
         return {
@@ -216,13 +248,26 @@ class CommandPalette(_FrameComponent):
     def add_custom_code(self) -> list[str]:
         return [PALETTE_CODE]
 
+    @classmethod
+    def get_event_triggers(cls) -> dict[str, Any]:
+        return super().get_event_triggers() | {"on_ask": lambda: []}
+
 
 def command_palette(registry: Registry) -> rx.Component:
     pages = [{"id": page.id, "name": page.label, "href": page.route} for page in registry.pages]
+    state = cast(Any, server.CommandPaletteState)
     return cast(
         rx.Component,
         rx.fragment(
             rx.el.style(PALETTE_CSS),
-            CommandPalette.create(icon("i-search", size=14), pages=pages),
+            CommandPalette.create(
+                icon("i-search", size=14),
+                pages=pages,
+                found=state.results,
+                status=state.status,
+                failed=state.failed,
+                needs=sorted({source.page for source in server.SOURCES}),
+                on_ask=state.load,
+            ),
         ),
     )

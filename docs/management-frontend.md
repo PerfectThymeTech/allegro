@@ -128,11 +128,22 @@ follow it. Empty slots add no controls.
 ### Search or jump to
 
 **Search or jump to** in the header, or Ctrl K (⌘ K on a Mac), opens the **Jump to** dialog.
-It lists the pages the user may open and keeps those whose name contains the typed text, in
-any case. The arrow keys move the selection, Enter opens it and Escape closes the dialog and
+It lists the pages the user may open, then for editors the agents, the Channels sections and
+their settings, and keeps those whose name contains the typed text, in any case. A setting
+opens its section. The arrow keys move the selection, Enter opens it and Escape closes the dialog and
 returns the focus. A page that opens takes the focus. The shortcut also works while typing in
 a field, but does nothing while another dialog or the session warning is open. Below 768 px
 the button is an icon with the same name.
+
+Agents and settings load each time the dialog opens. The agents are those that Agent Studio
+shows in this browser tab, unpublished edits included, so every result opens. If the read
+fails, the pages stay usable and the dialog offers **Retry**. The API's role check decides
+who gets results: a user without the editor role receives none.
+
+`state/command_palette.py` loads them from its `SOURCES` list. To add another kind of result,
+add a source there: its name in the failure message, the page whose access it needs, a read
+through the API, and a function that returns rows with `kind`, `name` and `href`. The dialog
+needs no change.
 
 `components/command_palette.py` holds the button and the dialog. The search text and the
 selected result stay in that browser component. Never move them into a Reflex state or event:

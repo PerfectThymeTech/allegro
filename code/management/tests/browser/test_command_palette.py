@@ -6,6 +6,7 @@ import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
 from tests.browser.test_frame import DISPLAY, signed_in
+from tests.browser.test_settings_page import client
 from tests.browser.test_theme import contrast, expect_theme, stack
 from tests.conftest import configuration_graph_document
 
@@ -18,8 +19,10 @@ TYPED = "zq7-private"
 
 @pytest.fixture(scope="module")
 def palette_host(editor_host_factory):
+    graph = configuration_graph_document()
+    graph["agents"][3]["name"] = "Billing Desk"
     with editor_host_factory(
-        graph=configuration_graph_document(),
+        graph=graph,
         identities=USERS,
         mode="local",
         shell_v2=DISPLAY,
@@ -80,8 +83,9 @@ def test_pages_by_keyboard(browser: Browser, palette_host, theme):
         origin.focus()
         dialog, field = open_dialog(page)
         options = dialog.get_by_role("option")
-        expect(options).to_have_count(6)
-        expect(dialog.get_by_role("status")).to_have_text("6 results")
+        # Six pages, five agents, four sections and ten settings, in one list.
+        expect(options).to_have_count(25)
+        expect(dialog.get_by_role("status")).to_have_text("25 results")
         expect_active(field, options.first)
         expect_readable(
             page, dialog.locator(".caller-palette-kind").first, "active-bg", ("surface",)
@@ -118,6 +122,74 @@ def test_pages_by_keyboard(browser: Browser, palette_host, theme):
         page.keyboard.press("Enter")
         expect(dialog).to_have_count(0)
         expect(page.get_by_role("main")).to_be_focused()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_agent_and_a_setting_by_keyboard(browser: Browser, palette_host, theme):
+    context, page = signed_in(browser, palette_host, user=USERS[0])
+    try:
+        if theme == "dark":
+            page.get_by_test_id("theme-toggle").click()
+        expect_theme(page, theme)
+        agent = page.locator('.react-flow__node[data-id="a-agent-alpha"]')
+        # The second time, Agent Studio is already open and the address has lost the agent.
+        for _visit in range(2):
+            dialog, field = open_dialog(page)
+            page.keyboard.type("bill")
+            option = dialog.get_by_role("option", name="Billing Desk")
+            expect_active(field, option)
+            expect(option.locator(".caller-palette-kind")).to_have_text("Agent")
+            page.keyboard.press("Enter")
+            expect(agent).to_have_attribute("aria-label", re.compile("selected$"))
+            expect(page.get_by_role("main")).to_be_focused()
+            page.wait_for_url(re.compile(r"/studio/?$"))
+            page.locator('.react-flow__node[data-id="a-agent-beta"]').click()
+            expect(agent).not_to_have_attribute("aria-label", re.compile("selected$"))
+
+        dialog, field = open_dialog(page)
+        page.keyboard.type("reply length")
+        expect_active(field, dialog.get_by_role("option", name="Reply length limit"))
+        page.keyboard.press("Enter")
+        sections = page.get_by_role("navigation", name="Channel sections")
+        expect(sections.get_by_role("button", name="Text")).to_have_attribute(
+            "aria-current", "true"
+        )
+    finally:
+        context.close()
+
+
+def test_a_failed_read_keeps_the_pages_and_offers_retry(browser: Browser, palette_host):
+    context, page = signed_in(browser, palette_host, user=USERS[0])
+    path = {"path": "/v2/configuration"}
+    problem = "Agents and settings didn’t load."
+    try:
+        with client(palette_host, USERS[0]) as api:
+            api.get("/_test/fault", params={**path, "fail": True}).raise_for_status()
+            try:
+                dialog, field = open_dialog(page)
+                expect(dialog.get_by_role("status")).to_have_text(f"6 results. {problem}")
+                retry = dialog.get_by_role("button", name="Retry", exact=True)
+                expect_readable(page, dialog.locator(".caller-palette-problem"), "surface", ())
+                page.keyboard.type("status")
+                page.keyboard.press("Enter")
+                expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+
+                open_dialog(page)
+                page.keyboard.type("bill")
+                expect(dialog.get_by_text("No results for “bill”")).to_be_visible()
+                expect(retry).to_be_visible()
+            finally:
+                api.get("/_test/fault", params=path).raise_for_status()
+        page.keyboard.press("Tab")
+        expect(retry).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(field).to_be_focused()
+        expect(field).to_have_value("bill")
+        expect_active(field, dialog.get_by_role("option", name="Billing Desk"))
+        expect(retry).to_have_count(0)
+        expect(dialog.get_by_role("status")).to_have_text("1 result")
     finally:
         context.close()
 

@@ -650,11 +650,15 @@ class ConfigurationEditorState(rx.State):
             )
         return rows
 
+    def _must_load(self, services: EditorServices) -> bool:
+        """Whether Agent Studio reads the configuration instead of keeping its open version."""
+        return self._draft is None or (personal_drafts(services) and not self.dirty)
+
     @rx.event
     async def enter_view(self) -> AsyncIterator[None]:
         try:
             services = self._services()
-            if self._draft is None or (personal_drafts(services) and not self.dirty):
+            if ConfigurationEditorState._must_load(self, services):
                 async for _update in cast(EventHandler, ConfigurationEditorState.load).fn(self):
                     yield
             if not self.authorized or self._draft is None:
