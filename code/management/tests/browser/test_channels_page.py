@@ -11,7 +11,7 @@ from tests.browser.test_theme import contrast
 
 pytestmark = pytest.mark.browser
 
-USERS = tuple(f"channels-{number}" for number in range(1, 13))
+USERS = tuple(f"channels-{number}" for number in range(1, 15))
 DISPLAY = {
     "code": "INT",
     "name": "Synthetic test",
@@ -100,6 +100,14 @@ def changes(page: Page):
     return page.get_by_text("Changed", exact=True)
 
 
+def tab_to(page: Page, target, key: str = "Tab") -> None:
+    for _step in range(60):
+        if target.evaluate("node => node === document.activeElement"):
+            return
+        page.keyboard.press(key)
+    raise AssertionError(f"{target} is not reachable with {key}")
+
+
 def test_voice_cards_filter_by_language_and_mark_changes(channels: Page) -> None:
     page = channels
     expect(section(page, "Voice")).to_have_attribute("aria-current", "true")
@@ -123,6 +131,28 @@ def test_voice_cards_filter_by_language_and_mark_changes(channels: Page) -> None
     expect(section(page, "Voice")).to_have_accessible_name("Voice Changed")
     page.locator("label", has=marin).click()
     expect(changes(page)).to_have_count(0)
+
+
+def test_only_voice_explains_the_order_of_the_instruction_layers(channels: Page) -> None:
+    page = channels
+    explainer = page.get_by_role("heading", name="How a voice turn is built", exact=True)
+    expect(explainer).to_be_visible()
+    expect(page.locator("section[aria-label='Frontend model'] li")).to_contain_text(
+        ["Frontend model instructions", "What each community handles"]
+    )
+    expect(page.locator("section[aria-label='Backend agent'] li")).to_contain_text(
+        ["Voice platform rules", "Voice global prompt", "Agent prompt", "Voice addition"]
+    )
+    receivers = page.locator(
+        "section:is([aria-label='Frontend model'], [aria-label='Backend agent'])"
+    )
+    assert receivers.evaluate_all("all => all.map(node => node.ariaLabel)") == [
+        "Frontend model",
+        "Backend agent",
+    ]
+    section(page, "Text").click()
+    expect(section(page, "Text")).to_have_attribute("aria-current", "true")
+    expect(explainer).to_have_count(0)
 
 
 def test_changed_rules_are_confirmed_and_can_be_restored(channels: Page, service) -> None:
@@ -154,6 +184,39 @@ def test_changed_rules_are_confirmed_and_can_be_restored(channels: Page, service
     assert "voicePlatformRules" not in settings(service)
 
 
+def test_the_confirmation_is_operated_by_keyboard(channels: Page, service) -> None:
+    page = channels
+    action = page.get_by_role("button", name="Publish settings", exact=True)
+    dialog = page.get_by_role("alertdialog")
+    cancel = dialog.get_by_role("button", name="Cancel", exact=True)
+    before = active(service)["revisionNumber"]
+    rules = group(page, "Voice platform rules").get_by_role("textbox")
+    tab_to(page, rules)
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.type("Rules by keyboard")
+    tab_to(page, action, "Shift+Tab")
+    for key in ("Escape", "Enter"):
+        page.keyboard.press("Enter")
+        expect(cancel).to_be_focused()
+        page.keyboard.press(key)
+        expect(dialog).to_be_hidden()
+        expect(action).to_be_focused()
+    assert active(service)["revisionNumber"] == before
+    page.keyboard.press("Enter")
+    expect(cancel).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(dialog.get_by_role("button", name="Publish anyway")).to_be_focused()
+    page.keyboard.press("Enter")
+    published(page)
+    expect(action).to_be_focused()
+    assert settings(service)["voicePlatformRules"] == "Rules by keyboard"
+    group(page, "Voice platform rules").get_by_role("button", name="Restore default").click()
+    publish(page)
+    dialog.get_by_role("button", name="Publish anyway").click()
+    expect(changes(page)).to_have_count(0)
+    assert "voicePlatformRules" not in settings(service)
+
+
 def test_returning_to_channels_opens_voice_and_keeps_the_text_draft(channels: Page) -> None:
     page = channels
     section(page, "Text").click()
@@ -176,33 +239,26 @@ def test_every_section_is_operated_by_keyboard(channels: Page, service, theme: s
     slider = page.get_by_role("slider", name="Idle timeout")
     expect(slider).to_be_enabled()
 
-    def tab_to(target, key: str = "Tab") -> None:
-        for _step in range(60):
-            if target.evaluate("node => node === document.activeElement"):
-                return
-            page.keyboard.press(key)
-        raise AssertionError(f"{target} is not reachable with {key}")
-
-    tab_to(section(page, "Text"))
+    tab_to(page, section(page, "Text"))
     page.keyboard.press("Tab")
     expect(section(page, "Handovers")).to_be_focused()
-    tab_to(section(page, "Voice"), "Shift+Tab")
+    tab_to(page, section(page, "Voice"), "Shift+Tab")
     english = page.get_by_role("button", name="English", exact=True)
-    tab_to(english)
+    tab_to(page, english)
     page.keyboard.press("Enter")
     expect(english).to_have_attribute("aria-pressed", "true")
     chosen = page.locator("input[type=radio]:checked")
     before = chosen.get_attribute("value")
-    tab_to(chosen)
+    tab_to(page, chosen)
     page.keyboard.press("ArrowRight")
     expect(chosen).not_to_have_value(before)
     voice = chosen.get_attribute("value")
     expect(page.locator("input[type=radio]:focus")).to_have_value(voice)
-    tab_to(slider)
+    tab_to(page, slider)
     page.keyboard.press("End")
     page.keyboard.press("ArrowLeft")
     expect(slider).to_have_attribute("aria-valuetext", "119 seconds")
-    tab_to(page.get_by_role("button", name="Publish settings", exact=True), "Shift+Tab")
+    tab_to(page, page.get_by_role("button", name="Publish settings", exact=True), "Shift+Tab")
     page.keyboard.press("Enter")
     published(page)
     stored = {"idleTimeoutSeconds": 119} | ({"voice": voice} if voice != "marin" else {})
@@ -213,12 +269,12 @@ def test_every_section_is_operated_by_keyboard(channels: Page, service, theme: s
         ("Handovers", page.get_by_role("switch", name="Announce agent changes")),
         ("Service", None),
     ):
-        tab_to(section(page, name))
+        tab_to(page, section(page, name))
         page.keyboard.press("Enter")
         expect(section(page, name)).to_have_attribute("aria-current", "true")
         if control is not None:
-            tab_to(control)
-            tab_to(section(page, name), "Shift+Tab")
+            tab_to(page, control)
+            tab_to(page, section(page, name), "Shift+Tab")
 
 
 def test_one_publication_covers_the_changes_of_every_section(channels: Page, service) -> None:

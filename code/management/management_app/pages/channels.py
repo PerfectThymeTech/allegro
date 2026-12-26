@@ -653,15 +653,24 @@ def _confirmation() -> rx.Component:
                     "This can break voice or text behavior. Publish anyway?"
                 ),
                 rx.flex(
-                    button("Cancel", on_click=STATE.cancel_confirmation),
-                    button("Publish anyway", variant="danger", on_click=STATE.publish_confirmed),
+                    # A handler of its own would hide this button from Radix, which focuses it.
+                    rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                    rx.alert_dialog.action(
+                        rx.button(
+                            "Publish anyway", color_scheme="red", on_click=STATE.publish_confirmed
+                        )
+                    ),
                     justify="end",
                     gap=var("sp-10"),
                     margin_top=var("sp-20"),
                 ),
-                on_escape_key_down=STATE.cancel_confirmation,
+                # The state opens the dialog, so Radix knows no trigger to focus again.
+                on_close_auto_focus=rx.call_function(
+                    "() => document.querySelector('[aria-label=\"Publish settings\"]')?.focus()"
+                ),
             ),
             open=STATE.confirm_open,
+            on_open_change=STATE.cancel_confirmation,
         ),
     )
 
