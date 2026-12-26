@@ -376,6 +376,39 @@ def test_nonempty_settings_are_not_supported_and_empty_settings_are_accepted(end
         next_event(socket, "ended")
 
 
+def test_a_client_that_asks_gets_the_turn_timing_as_a_numbered_message(endpoint):
+    endpoint.controls["clarity"] = True
+    with endpoint.connect() as socket:
+        socket.send_json(endpoint.message(1, settings={"turnTiming": True}))
+        ready = socket.receive_json()
+        assert ready["type"] == "ready"
+        endpoint.controls["prepare"] = False
+        provider_event(
+            endpoint,
+            {
+                "type": "session.delegation.created",
+                "delegation": {"id": "delegation-1", "type": "delegation", "target": "client"},
+                "offset_ms": 40,
+            },
+        )
+        question = "Please clarify your request."
+        wait_for(lambda: question in str(endpoint.provider_sockets[0].sent))
+        audio = base64.b64encode(b"\0\x10" * 480).decode()
+        provider_event(endpoint, {"type": "session.output_audio.delta", "delta": audio})
+        event, previous = {"type": "ready"}, ready
+        while event["type"] != "turn.timing":
+            message = socket.receive()
+            if message.get("text") is not None:
+                previous, event = event, json.loads(message["text"])
+        assert event.keys() == {"type", "timing", "sessionId", "sequence", "generation"}
+        assert event["sessionId"] == ready["sessionId"]
+        assert event["generation"] == ready["generation"]
+        assert event["sequence"] == previous["sequence"] + 1
+        assert event["timing"]["mode"] == "speech"
+        assert len(json.dumps(event["timing"], separators=(",", ":"))) <= 4096
+        stop(socket, ready)
+
+
 def test_audio_interruption_and_stop_release_the_slot_only_after_closure_is_confirmed(endpoint):
     with endpoint.connect() as socket:
         socket.send_json(endpoint.message(1))

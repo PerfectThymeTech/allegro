@@ -637,6 +637,7 @@ class ConversationExecutor:
                 segment.protocol.context_event(delegation_id, "Please clarify your request.")
             except Exception:
                 raise PermissionError("invalid_delegation") from None
+            arrived = self.timing.clock()
             slot = await self.policy.admission.check_output(
                 self.policy.slot.session_id,
                 self.policy.slot.owner_epoch,
@@ -659,6 +660,9 @@ class ConversationExecutor:
                 offset_ms=offset_ms,
             )
             if not accepted.duplicate:
+                self.timing.delegated(
+                    task_id, offset_ms=offset_ms, arrived=arrived, generation=slot.generation
+                )
                 # A delegation ends the voice assistant's response before it; the caller's turn
                 # stays open, its transcript may still be catching up (FR-024).
                 if self._open_speech is not None and self._open_speech[0] == "assistant":
@@ -1327,6 +1331,7 @@ class ConversationExecutor:
             if segment is None:
                 raise PermissionError("clarification_required")
             self.end_waits("answer", item.receipt.task_id)
+            self.timing.handed_over(item.receipt.task_id)
             await segment.append_context(
                 item.receipt.delegation_id, "Please clarify your request.", work=item.receipt.work
             )
@@ -1648,6 +1653,7 @@ class ConversationExecutor:
                     if work.remaining(self.utc_now()) <= PART_MARGIN_SECONDS:
                         # The work budget is spent; the rest is dropped without a note.
                         break
+                self.timing.handed_over(item.receipt.task_id)
                 last = index == len(parts) - 1
                 event_id = None if last else "part_" + uuid4().hex
                 await segment.append_context(delegation_id, part, work=work, event_id=event_id)

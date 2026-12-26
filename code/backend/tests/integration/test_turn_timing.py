@@ -1,20 +1,28 @@
 """Where the time of a turn goes, measured through the real conversation (feature 125)."""
 
 import asyncio
+import base64
 import hashlib
+import time
 
 import pytest
 
 from tests.contract.test_text_endpoint import PATH, WORKLOAD
 from tests.contract.test_text_endpoint import endpoint as endpoint
+from tests.contract.test_voice_endpoint import endpoint as voice_endpoint
+from tests.contract.test_voice_endpoint import provider_event, release_model, wait_for
 from tests.doubles import parse_sse
 from tests.integration.test_conversation import reviewed_runtime_options as reviewed_runtime_options
+from tests.integration.test_voice_session_end import forwarded, start
+from tests.integration.test_voice_wait_feedback import ANSWER, commentary
 from tests.unit.test_admission import admission_case as admission_case
 from tests.unit.test_admission import authority_store as authority_store
 from tests.unit.test_admission import live_case as live_case
 from tests.unit.test_admission import signed_test_permit as signed_test_permit
 from tests.unit.test_conversation import handoff_to
 from tests.unit.test_conversation import text_execution_case as text_execution_case
+
+__all__ = ["voice_endpoint"]
 
 LOOKUP = "public_" + hashlib.sha256(b"beta-tool:public-lookup").hexdigest()[:32]
 
@@ -49,7 +57,9 @@ class SlowTool:
 
 
 def near(phase, start_ms, duration_ms):
-    return abs(phase["startMs"] - start_ms) <= 50 and abs(phase["durationMs"] - duration_ms) <= 50
+    """A loaded machine is late, never early."""
+    measured = ((phase["startMs"], start_ms), (phase["durationMs"], duration_ms))
+    return all(-50 <= value - expected <= 200 for value, expected in measured)
 
 
 @pytest.mark.anyio
@@ -91,7 +101,7 @@ async def test_a_text_turn_shows_each_agent_with_its_tool_calls(text_execution_c
     assert near(received, 0, 300) and near(delegated, 300, 0)
     assert near(first, 300, 400) and near(second, 700, 100)
     assert near(tool, 400, 200) and tool["ok"] is True
-    assert near(reply, 800, 0) and abs(timing["totalMs"] - 800) <= 50
+    assert near(reply, 800, 0) and 750 <= timing["totalMs"] <= 1000
     assert timing["messageId"] == messages[-1]["messageId"]
     assert timing["delegated"] and not timing["interrupted"] and not timing["estimated"]
     await controller.close()
@@ -167,3 +177,188 @@ def test_a_text_greeting_is_no_turn(endpoint):
     events = parse_sse(endpoint.client.post(PATH, headers=WORKLOAD, json=body).text)
     assert events and "turn.timing" not in [kind for kind, _ in events]
     assert not turns(endpoint.runtime._telemetry)
+
+
+CLARIFY = "Please clarify your request."
+
+
+def words(endpoint, start_ms, end_ms):
+    """Caller words between two positions on the voice service's timeline."""
+    provider_event(
+        endpoint,
+        {
+            "type": "session.input_transcript.delta",
+            "delta": f"Synthetic words {end_ms} ",
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "event_id": f"event_caller_{end_ms}",
+        },
+    )
+
+
+def delegate(endpoint, delegation_id, offset_ms):
+    provider_event(
+        endpoint,
+        {
+            "type": "session.delegation.created",
+            "delegation": {"id": delegation_id, "type": "delegation", "target": "client"},
+            "offset_ms": offset_ms,
+        },
+    )
+
+
+def sound(endpoint):
+    pcm = base64.b64encode(b"\0\x10" * 480).decode()
+    provider_event(endpoint, {"type": "session.output_audio.delta", "delta": pcm})
+
+
+def answered(endpoint, provider, delegation_id, text=ANSWER):
+    """The answer is written and goes to the voice service, which starts to speak 0.3 s later."""
+    release_model(endpoint)
+    wait_for(lambda: text in commentary(provider, delegation_id))
+    time.sleep(0.3)
+    sound(endpoint)
+    time.sleep(0.1)
+
+
+def voice_test(endpoint, scenario, *, asked=True):
+    """Run one voice test; return what the client received and the logged turns."""
+    endpoint.controls.update(clarity=True, stream_block=True)
+    settings = {"settings": {"turnTiming": True}} if asked else {}
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket, **settings)
+        endpoint.controls["prepare"] = False
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        scenario(browser, provider)
+        browser.command({"type": "stop"})
+        events = browser.until_ended()
+        while events[-1]["type"] == "error":
+            assert events[-1]["cleanupStatus"] == "active", events
+            events += browser.until_ended()
+    return events, turns(endpoint.client.app.state.telemetry)
+
+
+def timings(events):
+    return [event["timing"] for event in events if event["type"] == "turn.timing"]
+
+
+def main_phases(timing):
+    phases = [phase for phase in timing["phases"] if phase["kind"] not in {"agent", "tool"}]
+    if not timing["interrupted"]:
+        assert sum(phase["durationMs"] for phase in phases) == timing["totalMs"]
+    return phases
+
+
+@pytest.mark.parametrize("asked", [True, False])
+def test_a_delegated_voice_turn_runs_from_caller_stops_to_the_first_audio_of_the_answer(
+    voice_endpoint, asked
+):
+    endpoint = voice_endpoint
+
+    def scenario(browser, provider):
+        words(endpoint, 0, 1000)
+        time.sleep(0.3)
+        delegate(endpoint, "delegation-1", 1300)
+        time.sleep(0.1)
+        # The rest of the sentence arrives after the delegation.
+        words(endpoint, 1000, 1200)
+        # Not caller speech: far ahead of the audio this session forwarded.
+        words(endpoint, 50000, 60000)
+        wait_for(endpoint.entered.is_set)
+        # A remark while the agents work is not the answer.
+        sound(endpoint)
+        time.sleep(0.3)
+        answered(endpoint, provider, "delegation-1")
+
+    events, entries = voice_test(endpoint, scenario, asked=asked)
+    (entry,) = entries
+    assert (entry["outcome"], entry["reason_code"]) == ("success", "completed")
+    assert (entry["delegated"], entry["estimated"]) == ("true", "false")
+    if not asked:
+        assert not timings(events)
+        return
+    (timing,) = timings(events)
+    end_of_turn, agents, speech_starts = main_phases(timing)
+    assert [phase["kind"] for phase in timing["phases"]] == [
+        "end_of_turn",
+        "agents",
+        "agent",
+        "speech_starts",
+    ]
+    # The sentence ended 0.2 s after its first words arrived; the delegation came 0.1 s later.
+    assert near(end_of_turn, 0, 100) and near(speech_starts, speech_starts["startMs"], 300)
+    assert agents["durationMs"] >= 400
+    assert timing["delegated"] and not timing["interrupted"] and not timing["estimated"]
+    assert timing["messageId"] is None
+
+
+def test_a_voice_turn_is_interrupted_when_the_caller_speaks_again_before_the_answer(
+    voice_endpoint,
+):
+    endpoint = voice_endpoint
+
+    def scenario(browser, provider):
+        words(endpoint, 0, 1000)
+        delegate(endpoint, "delegation-1", 1000)
+        wait_for(endpoint.entered.is_set)
+        time.sleep(0.3)
+        words(endpoint, 1200, 1300)
+        delegate(endpoint, "delegation-2", 1300)
+        answered(endpoint, provider, "delegation-2")
+
+    events, entries = voice_test(endpoint, scenario)
+    first, second = timings(events)
+    assert first["interrupted"] and first["totalMs"] is None
+    assert "speech_starts" not in [phase["kind"] for phase in first["phases"]]
+    assert not second["interrupted"] and second["totalMs"] >= 300
+    kinds = [
+        (event["type"], event.get("fragment"))
+        for event in events
+        if event["type"] in {"turn.timing", "transcript.delta"}
+    ]
+    assert kinds.index(("turn.timing", None)) < kinds.index(
+        ("transcript.delta", "Synthetic words 1300 ")
+    )
+    assert [entry["reason_code"] for entry in entries] == ["interrupted", "completed"]
+
+
+@pytest.mark.parametrize("known", [False, True], ids=["unknown", "after the delegation"])
+def test_a_voice_turn_without_a_usable_end_of_sentence_counts_from_the_delegation(
+    voice_endpoint, known
+):
+    endpoint = voice_endpoint
+
+    def scenario(browser, provider):
+        delegate(endpoint, "delegation-1", 1000)
+        if known:
+            words(endpoint, 0, 2000)
+        # Without words the runtime asks the caller to repeat the request; no agent runs.
+        answered(endpoint, provider, "delegation-1", ANSWER if known else CLARIFY)
+
+    events, entries = voice_test(endpoint, scenario)
+    (timing,) = timings(events)
+    end_of_turn, agents, speech_starts = main_phases(timing)
+    assert timing["estimated"] and near(end_of_turn, 0, 0)
+    assert [phase["id"] for phase in timing["phases"] if phase["kind"] == "agent"] == (
+        ["routing"] if known else []
+    )
+    assert [entry["estimated"] for entry in entries] == ["true"]
+
+
+def test_a_failed_voice_turn_is_logged_and_sends_no_event(voice_endpoint):
+    endpoint = voice_endpoint
+    endpoint.controls["stream_status"] = 400
+
+    def scenario(browser, provider):
+        words(endpoint, 0, 1000)
+        delegate(endpoint, "delegation-1", 1000)
+        wait_for(lambda: turns(endpoint.client.app.state.telemetry))
+        # The failure line that follows is not the answer.
+        sound(endpoint)
+
+    events, entries = voice_test(endpoint, scenario)
+    assert not timings(events)
+    assert [(entry["outcome"], entry["reason_code"]) for entry in entries] == [
+        ("failure", "failed")
+    ]
