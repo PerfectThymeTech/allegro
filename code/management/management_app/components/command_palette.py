@@ -1,10 +1,12 @@
-"""The v2 top bar's "Search or jump to" button and its "Jump to" dialog.
+"""The v2 top bar's "Search or jump to" button with its "Jump to" dialog, and Help.
 
 The dialog lists the pages of the page registry that the session may open, then the results of
 `state/command_palette.py`, and filters them as the user types. The search text, the active result
 and whether the dialog is open exist only in this browser component: Reflex sends state values and
 event arguments to the server, so none of them may become one. The search field keeps the focus
 while the arrow keys move the active result.
+
+Help lists the keyboard shortcuts that work on the current page. Update it with the shortcuts.
 """
 
 from typing import Any, cast
@@ -19,6 +21,20 @@ from management_app.page_registry import Registry
 from management_app.state import command_palette as server
 from management_app.theme import NARROW_BREAKPOINT_PX, var
 
+SHARED_CODE = """
+function usePaletteMac() {
+    const [mac, setMac] = useState(false);
+    useEffect(() => { setMac(/Mac|iPhone|iPad/.test(navigator.platform)); }, []);
+    return mac;
+}
+function paletteKey(label) {
+    return createElement("kbd", {className: "caller-palette-key"}, label);
+}
+function paletteShortcut(mac) {
+    return paletteKey(mac ? "\\u2318 K" : "Ctrl K");
+}
+"""
+
 PALETTE_CODE = """
 function CallerCommandPalette({pages, found, status, failed, needs, onAsk, children}) {
     const session = useCallerSession();
@@ -27,7 +43,7 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
     const [query, setQuery] = useState("");
     const [active, setActive] = useState(0);
     const [announced, setAnnounced] = useState("");
-    const [mac, setMac] = useState(false);
+    const mac = usePaletteMac();
     const button = useRef(null);
     const field = useRef(null);
     const list = useRef(null);
@@ -50,7 +66,9 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
     const summary = problem ? count + ". " + problem : count;
 
     const show = () => {
-        origin.current = document.activeElement;
+        // Help closes when the dialog takes the focus, so the focus goes back to its button.
+        origin.current = document.activeElement.closest(".caller-help-panel")
+            ? document.querySelector(".caller-help") : document.activeElement;
         jumped.current = false;
         setQuery("");
         setActive(0);
@@ -67,7 +85,6 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
     };
 
     useEffect(() => { if (open && asks) onAsk(); }, [open, asks]);
-    useEffect(() => { setMac(/Mac|iPhone|iPad/.test(navigator.platform)); }, []);
     useEffect(() => {
         const press = event => {
             if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey ||
@@ -75,7 +92,8 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
                 return;
             // Without this the browser would move to its own address bar.
             event.preventDefault();
-            if (!document.querySelector("[role=dialog], [role=alertdialog]")) show();
+            if (!document.querySelector(
+                "[role=dialog]:not(.caller-help-panel), [role=alertdialog]")) show();
         };
         document.addEventListener("keydown", press);
         return () => document.removeEventListener("keydown", press);
@@ -112,7 +130,6 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
             document.querySelector(".caller-skip")?.click();
         }
     };
-    const key = label => createElement("kbd", {className: "caller-palette-key"}, label);
     return createElement(Fragment, null,
         createElement("button", {
             ref: button, type: "button", className: "caller-search", onClick: show,
@@ -120,7 +137,7 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
             "aria-keyshortcuts": mac ? "Meta+K" : "Control+K"
         }, children,
             createElement("span", {className: "caller-search-text"}, "Search or jump to"),
-            key(mac ? "\\u2318 K" : "Ctrl K")),
+            paletteShortcut(mac)),
         createElement(PaletteDialog.Root, {open, onOpenChange: setOpen},
             createElement(PaletteDialog.Content, {
                 className: "caller-palette", align: "start", maxWidth: "560px",
@@ -164,8 +181,41 @@ function CallerCommandPalette({pages, found, status, failed, needs, onAsk, child
                     }, "Retry")),
                 createElement("p", {role: "status", className: "allegro-sr-only"}, announced),
                 createElement("p", {className: "caller-palette-keys"},
-                    key("\\u2191"), key("\\u2193"), "move ", key("Enter"), "open ",
-                    key("Esc"), "close"))));
+                    paletteKey("\\u2191"), paletteKey("\\u2193"), "move ",
+                    paletteKey("Enter"), "open ", paletteKey("Esc"), "close"))));
+}
+"""
+
+HELP_CODE = """
+function CallerKeyboardHelp({page, children}) {
+    const session = useCallerSession();
+    const mac = usePaletteMac();
+    const group = (title, rows) => createElement(Fragment, null,
+        createElement("h3", null, title),
+        createElement("dl", null, rows.map(([keys, text], index) =>
+            createElement("div", {key: index},
+                createElement("dt", null, keys.map((label, position) =>
+                    createElement(Fragment, {key: position}, position > 0 && " or ",
+                        typeof label === "string" ? paletteKey(label) : label))),
+                createElement("dd", null, text)))));
+    return createElement(HelpPopover.Root, null,
+        createElement(HelpPopover.Trigger, null,
+            createElement("button", {
+                type: "button", className: "caller-help", "aria-label": "Help", title: "Help"
+            }, children)),
+        createElement(HelpPopover.Content, {
+            className: "caller-help-panel", align: "end", width: "320px",
+            maxWidth: "calc(100vw - 24px)", "aria-labelledby": "caller-help-title"
+        },
+            createElement("h2", {id: "caller-help-title"}, "Keyboard shortcuts"),
+            group("Anywhere", [[[paletteShortcut(mac)], "Search or jump to"]]),
+            group("In the search", [
+                [["\\u2191", "\\u2193"], "Move through the results"],
+                [["Enter"], "Open the result"],
+                [["Esc"], "Close the search"]]),
+            page === "studio" && session?.pages.includes(page) && group("In Agent Studio", [
+                [["Enter", "Space"], "Open the settings of the focused card"],
+                [["Esc"], "Close the settings when they cover the canvas"]])));
 }
 """
 
@@ -213,6 +263,21 @@ PALETTE_CSS = f"""
 .caller-palette-keys {{ display: flex; align-items: center; gap: 8px; flex: none; margin: 0;
   padding: 10px 14px; border-top: 1px solid {var("line")}; color: {var("fg-muted")};
   font-size: {var("fs-12")}; }}
+.caller-help {{ display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 34px; height: 34px; padding: 0; border: 0; border-radius: {var("r-9")};
+  background: none; color: {var("fg-2")}; cursor: pointer; }}
+.caller-help:hover, .caller-help[data-state=open] {{ background: {var("surface-2")}; }}
+.rt-PopoverContent.caller-help-panel {{ padding: 14px 16px; border-radius: {var("r-14")};
+  border: 1px solid {var("line-strong")}; background: {var("surface")}; color: {var("fg")};
+  box-shadow: {var("dialog-shadow")}; font-size: {var("fs-13")}; }}
+.caller-help-panel h2 {{ margin: 0; font-size: {var("fs-14")}; font-weight: {var("fw-600")}; }}
+.caller-help-panel h3 {{ margin: 12px 0 4px; color: {var("fg-muted")};
+  font-size: {var("fs-12")}; font-weight: {var("fw-600")}; }}
+.caller-help-panel dl {{ margin: 0; }}
+.caller-help-panel dl > div {{ display: flex; align-items: baseline; gap: 12px;
+  padding: 4px 0; }}
+.caller-help-panel dt {{ flex: 0 0 112px; color: {var("fg-muted")}; }}
+.caller-help-panel dd {{ flex: 1; min-width: 0; margin: 0; }}
 @media (width < {NARROW_BREAKPOINT_PX}px) {{
   .caller-search {{ flex: none; justify-content: center; width: 34px; min-width: 0;
     padding: 0; }}
@@ -246,11 +311,26 @@ class CommandPalette(_FrameComponent):
         }
 
     def add_custom_code(self) -> list[str]:
-        return [PALETTE_CODE]
+        return [SHARED_CODE, PALETTE_CODE]
 
     @classmethod
     def get_event_triggers(cls) -> dict[str, Any]:
         return super().get_event_triggers() | {"on_ask": lambda: []}
+
+
+class KeyboardHelp(_FrameComponent):
+    tag = "CallerKeyboardHelp"
+    page: rx.Var[str]
+
+    def add_imports(self) -> ImportDict:
+        return {"@radix-ui/themes": [ImportVar(tag="Popover", alias="HelpPopover", install=False)]}
+
+    def add_custom_code(self) -> list[str]:
+        return [SHARED_CODE, HELP_CODE]
+
+
+def keyboard_help(page: str) -> rx.Component:
+    return cast(rx.Component, KeyboardHelp.create(icon("i-help", size=18), page=page))
 
 
 def command_palette(registry: Registry) -> rx.Component:

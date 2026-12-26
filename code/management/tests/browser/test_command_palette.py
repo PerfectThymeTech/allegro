@@ -15,6 +15,7 @@ pytestmark = pytest.mark.browser
 USERS = ("palette-one", "palette-two")
 NAME = "Search or jump to"
 TYPED = "zq7-private"
+DIALOG_KEYS = ["Ctrl K", "↑", "↓", "Enter", "Esc"]
 
 
 @pytest.fixture(scope="module")
@@ -37,6 +38,14 @@ def search_button(page: Page) -> Locator:
 
 def jump_dialog(page: Page) -> Locator:
     return page.get_by_role("dialog", name="Jump to", exact=True)
+
+
+def help_button(page: Page) -> Locator:
+    return page.get_by_role("banner").get_by_role("button", name="Help", exact=True)
+
+
+def help_panel(page: Page) -> Locator:
+    return page.get_by_role("dialog", name="Keyboard shortcuts", exact=True)
 
 
 def open_dialog(page: Page) -> tuple[Locator, Locator]:
@@ -68,6 +77,12 @@ def test_a_tester_sees_only_permitted_pages(browser: Browser, palette_host):
         expect(page.get_by_test_id("nav-status")).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("main")).to_be_focused()
         expect(dialog).to_have_count(0)
+
+        # Without the page's role its keys do nothing, so Help leaves them out.
+        page.goto(palette_host["ui"] + "/studio", wait_until="networkidle")
+        expect(page.get_by_role("heading", name="Role required")).to_be_visible()
+        help_button(page).click()
+        expect(help_panel(page).locator("kbd")).to_have_text(DIALOG_KEYS)
     finally:
         context.close()
 
@@ -258,6 +273,63 @@ def test_the_search_text_stays_in_the_browser(browser: Browser, palette_host):
         context.close()
 
 
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_every_shortcut_in_help_works(browser: Browser, palette_host, theme):
+    context, page = signed_in(browser, palette_host, user=USERS[0])
+    try:
+        if theme == "dark":
+            page.get_by_test_id("theme-toggle").click()
+        expect_theme(page, theme)
+        button, panel = help_button(page), help_panel(page)
+        button.focus()
+        page.keyboard.press("Enter")
+        expect(panel.locator("kbd")).to_have_text(DIALOG_KEYS)
+        expect_readable(page, panel.locator("kbd").first, "surface-2", ("surface",))
+        expect_readable(page, panel.locator("dd").first, "surface", ())
+        expect_readable(page, panel.locator("h3").first, "surface", ())
+
+        # The search shortcut replaces Help, and Esc returns to the button that opened it.
+        dialog, field = open_dialog(page)
+        # The open dialog hides everything behind it from role queries, so this uses the class.
+        expect(page.locator(".caller-help-panel")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        expect(button).to_be_focused()
+        dialog, field = open_dialog(page)
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowUp")
+        expect_active(field, dialog.get_by_role("option", name="Agent Studio"))
+        page.keyboard.press("Enter")
+        card = page.locator('.react-flow__node[data-id="a-agent-alpha"]')
+        expect(card).to_be_visible()
+
+        button.focus()
+        page.keyboard.press("Space")
+        expect(panel.locator("kbd")).to_have_text([*DIALOG_KEYS, "Enter", "Space", "Esc"])
+        page.keyboard.press("Escape")
+        expect(panel).to_have_count(0)
+        expect(button).to_be_focused()
+
+        page.set_viewport_size({"width": 800, "height": 900})
+        settings = page.get_by_role("complementary", name="Inspector")
+        for key in ("Enter", "Space"):
+            card.focus()
+            page.keyboard.press(key)
+            expect(settings).to_be_focused()
+            # Esc closes Help first and leaves the settings behind it open.
+            button.focus()
+            page.keyboard.press("Enter")
+            expect(panel).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(panel).to_have_count(0)
+            expect(settings).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(settings).to_be_hidden()
+    finally:
+        context.close()
+
+
 def test_a_narrow_window_shows_a_named_icon(browser: Browser, palette_host):
     context, page = signed_in(browser, palette_host, user=USERS[0])
     try:
@@ -269,6 +341,11 @@ def test_a_narrow_window_shows_a_named_icon(browser: Browser, palette_host):
         expect(button.locator("svg")).to_be_visible()
         page.set_viewport_size({"width": 360, "height": 640})
         expect(button).to_be_in_viewport(ratio=1)
+        expect(help_button(page)).to_be_in_viewport(ratio=1)
+        help_button(page).click()
+        expect(help_panel(page)).to_be_in_viewport(ratio=1)
+        page.keyboard.press("Escape")
+        expect(help_panel(page)).to_have_count(0)
         button.click()
         box = jump_dialog(page).bounding_box()
         assert box is not None and box["x"] >= 0 and box["x"] + box["width"] <= 360

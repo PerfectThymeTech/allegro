@@ -122,7 +122,7 @@ Both need editor access. See the [contract](../specs/138-releases-history/contra
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
-Header slots for search, draft and publish precede the theme switch; help and notifications
+Header slots for search, draft and publish precede the theme switch; Help and notifications
 follow it. Empty slots add no controls.
 
 ### Search or jump to
@@ -148,6 +148,16 @@ needs no change.
 `components/command_palette.py` holds the button and the dialog. The search text and the
 selected result stay in that browser component. Never move them into a Reflex state or event:
 Reflex sends both to the server.
+
+### Help
+
+**Help** in the v2 header lists the keyboard shortcuts that work on the current page: the search
+shortcut, the keys of the search and, for editors on Agent Studio, the keys that open and close
+the settings. Open it with Enter or Space; Escape closes it and returns the focus. The search
+shortcut also works while Help is open and replaces it.
+
+The list is `HELP_CODE` in `components/command_palette.py`. When you add, change or remove a
+shortcut, update the list in the same change.
 
 ### Header, sidebar and account menu
 

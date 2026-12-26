@@ -21,7 +21,7 @@ and #361 touch the same files).
 
 ## Phase 3: US3 — learn the shortcuts (P2)
 
-- [ ] T005 [US3] Add the Help popover (FR-007, FR-008). First extend `code/management/tests/browser/test_command_palette.py`: open Help by keyboard, try every shortcut it lists on Overview and Agent Studio, with Esc for the settings in a narrower window and the search shortcut pressed while Help is open (SC-004), and close it with Esc back to its button, in both themes. Add Help to `code/management/management_app/components/command_palette.py`, fill the Help slot for v2 only in `code/management/management_app/components/frame.py`, and add Help to `docs/management-frontend.md`. Compare the top bar, dialog and Help with the images in #134.
+- [X] T005 [US3] Add the Help popover (FR-007, FR-008). First extend `code/management/tests/browser/test_command_palette.py`: open Help by keyboard, try every shortcut it lists on Overview and Agent Studio, with Esc for the settings in a narrower window and the search shortcut pressed while Help is open (SC-004), and close it with Esc back to its button, in both themes. Add Help to `code/management/management_app/components/command_palette.py`, fill the Help slot for v2 only in `code/management/management_app/components/frame.py`, and add Help to `docs/management-frontend.md`. Compare the top bar, dialog and Help with the images in #134.
   Check: `pytest tests/browser/test_command_palette.py tests/browser/test_frame.py` and `ci.py check` (quickstart 2 and 3) pass.
 
 ## Dependencies

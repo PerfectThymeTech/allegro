@@ -87,3 +87,7 @@ on the human's behalf.
 - 2026-12-26 — scope compared before T004: issue #134, the design approved at b8824810 and the full diff agree; T004 stays within FR-002 to FR-004, FR-006 and FR-009, with no new permission, route or stored data
 - 2026-12-26 — T004 done: test_command_palette.py failed first because the state module did not exist; the named check passes with 100 cases (test_studio_address.py included), unit, Studio and top bar suites pass except three tests that need the generated .web folder. Duplicate agent names are covered with an open version, because the API refuses to publish them. Checked by hand: loading text during a slow read, navigation during it, failure message in dark theme and at 360 px
 - 2026-12-26 — paused after T004: Phase 2 (US2) done; main had no new commits; next is T005
+- 2026-12-26 — resumed: T005
+- 2026-12-26 — scope compared before T005: issue #134 (unchanged criteria), the design approved at b8824810 and the full diff agree; only checkboxes changed in tasks.md; Help stays within FR-007 and FR-008 with no new impact
+- 2026-12-26 — implement session: T005 (Phase 3: US3 — learn the shortcuts)
+- 2026-12-26 — T005 done: the 4 Help cases failed first because the Help button was missing, then passed; tests/browser/test_command_palette.py and test_frame.py passed (49 cases), ci.py check passed; Help and the top bar compared with the images in #134 in dark at 1280 px and light at 360 px; Command K checked with a simulated Mac platform only
