@@ -10,7 +10,7 @@ A catalog id, or nothing for the revision's own voice.
 | State | Meaning | Changes when |
 | --- | --- | --- |
 | none | The next voice session uses the revision's voice | A voice is picked |
-| picked | The next voice sessions use it | Another one is picked, the own voice is picked, or the page is left or reloaded |
+| picked | The next voice sessions use it | Another one is picked, an editor picks the own voice, a tester without that role picks "Published voice", or the page is left or reloaded |
 | waiting for the dialog | A voice was picked during a voice session | Confirm makes it *picked*; cancel drops it |
 
 ## New fields

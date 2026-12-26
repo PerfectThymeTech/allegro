@@ -41,9 +41,10 @@ configuration and a second session stay unchanged.
 - [ ] T003 [US1] Add the voice picker and the restart (FR-001, FR-002, FR-003,
   FR-004, FR-011; data-model.md `ConsoleSnapshot.voice`). Tests first: in a new
   `tests/unit/test_test_session_state.py`, what each role receives for the voice,
-  that the own voice removes the choice, a failed catalog read, and no change to the
-  configuration; in `tests/browser/test_test_lab.py`, the ticket carries the shown
-  voice, cancel, confirm with one stop and no start before the microphone, no
+  that the own voice removes an editor's choice but stays a pick for a tester without
+  that role, nothing published, a failed catalog read, and no change to the
+  configuration; in `tests/browser/test_test_lab.py`, the ticket carries a picked
+  voice and none without a pick, a pick during a text session, cancel, confirm with one stop and no start before the microphone, no
   carried-over recording choice, and the disabled reason. Then add
   `management_app/components/lab_voice.py` and `management_app/state/test_session.py`,
   and change `components/live_audio_js.py`, `components/lab_audio_js.py`,
@@ -64,13 +65,14 @@ voice session, and copy both ids.
   id once and before the reply, in `tests/contract/test_browser_tests.py`; the facts
   come from the session's own revision after a newer one is published, stay after
   the session ended and another voice was picked, and leave out what a tester
-  without the editor role may not see, in `tests/unit/test_test_session_state.py`;
-  copying and a refused clipboard, in `tests/browser/test_test_lab.py`. Then add
+  without the editor role may not see, and nothing is invented when nothing is
+  published, in `tests/unit/test_test_session_state.py`; copying and a refused clipboard, in `tests/browser/test_test_lab.py`. Then add
   `management_app/components/lab_session.py`, and change `adapters/text_relay.py`,
   `models/test_session.py`, `components/live_audio_js.py`, `state/test_console.py`,
   `state/test_session.py` and `pages/test_lab.py` in `management_app/`. Update
   `docs/management-frontend.md`, `docs/configuration-guide.md` and
-  `docs/conversation-endpoints.md`.
+  `docs/conversation-endpoints.md`, and correct the lines on the empty tab in
+  `docs/testing.md` and on the conversation id in `docs/architecture.md`.
   Check: `ci.py test` passes, with `tests/browser/test_test_page.py` unchanged.
 
 ## Phase 3: US3 - Names for editors only (P1)
@@ -99,7 +101,7 @@ tester without that role, and compare what each one receives.
   Check: `ci.py test` passes, and Space still types a space inside the field.
 - [ ] T007 Merge `main`, then follow steps 1, 7 and 8 of
   `specs/142-test-lab-voice-session/quickstart.md`: compare the page with the images
-  in both themes, and prove that v2 is off everywhere and that today's test page
+  in both themes and widths, and prove that v2 is off everywhere and that today's test page
   sends no voice (FR-010, FR-013). Put the screenshots in the pull request and the
   results in ledger history (`gates.py log`).
   Check: every listed step has its expected outcome.

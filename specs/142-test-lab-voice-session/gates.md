@@ -2,12 +2,12 @@
 feature: 142-test-lab-voice-session
 issue: 142
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
-analyze: in-progress
-analyze_passes: 0
+plan: pending
+tasks: pending
+analyze: pending
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -49,3 +49,10 @@ on the human's behalf.
 - 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-26 — plan created or updated
 - 2026-12-26 — tasks generated: 7 tasks
+- 2026-12-26 — analyze pass 1: 5 findings (F1 MEDIUM, F2 MEDIUM, F3-F5 LOW), 0 accepted; size within limits
+- 2026-12-26 — agent decision Q6 (F1, MEDIUM): a tester without the editor role who picks the revision's own voice keeps it as a picked voice — removing the choice, or not asking to restart, would tell them which voice is published
+- 2026-12-26 — agent decision Q7 (F2, MEDIUM): only a picked voice is sent; without one the ticket has no voice — otherwise every test would read the catalog and be marked test only
+- 2026-12-26 — agent decision Q8 (F3, LOW): T003 and T004 also cover nothing published, and T003 a pick during a text session — both edge cases had no task
+- 2026-12-26 — agent decision Q9 (F4, LOW): T004 also updates docs/testing.md and docs/architecture.md — they call the Session tab empty and say that only the console keeps the conversation id
+- 2026-12-26 — agent decision Q10 (F5, LOW): the visual check covers the narrow layout too — FR-011 asks for it and no step checked it
+- 2026-12-26 — reset from clarify: FR-002 and one edge case changed for Q6

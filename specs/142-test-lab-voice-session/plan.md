@@ -102,10 +102,12 @@ One browser journey uses the keyboard in both themes. See
 
 ### Picker, restart and copy
 
-- The browser sends the voice that the **Voice** button shows, and reports it back
-  in the snapshot, so the Session tab names what was really requested.
+- The browser sends the picked voice that the **Voice** button shows, and reports it
+  back in the snapshot, so the Session tab names what was really requested. Without
+  a pick it sends no voice.
 - The list is grouped by language, like in Channels. For a tester without the
-  editor role, it starts with "Published voice", which is the way back to it.
+  editor role, it starts with "Published voice", which is the way back to it. Picking the revision's voice by name stays a
+  pick for them, so the page doesn't reveal which voice is published.
 - The restart dialog reuses the engine's replacement path. The voice changes only
   on confirm. That path already waits for the microphone and clears the
   recording choice.
@@ -201,4 +203,5 @@ Small shared edits:
   and `composition.py`: permit field, check, use.
 
 Docs: `docs/management-frontend.md` with the diagram,
-`docs/configuration-guide.md` and `docs/conversation-endpoints.md`.
+`docs/configuration-guide.md` and `docs/conversation-endpoints.md`, plus the lines in
+`docs/testing.md` and `docs/architecture.md` that this change makes wrong.

@@ -59,6 +59,9 @@ and posted from his account. These aren't his personal decisions.
   microphone. The dialog says so.
 - Q5: How long does a chosen voice last? → A: Until it is changed, or the page is
   left or reloaded.
+- Q: What if a tester without the editor role picks the revision's own voice? → A:
+  It stays a picked voice like any other, so the page doesn't reveal which voice is
+  published (agent decision Q6)
 
 Visual decision: Q1 A, the layout in the images without the parts of #347, #141, #158, #160 and #121. Reading order: header with **Voice** and **New session**, session bar, frameless thread, composer with the microphone first, **Behind the scenes** with **Trace** and **Session**.
 
@@ -149,7 +152,9 @@ tester without that role, and compare what each one sees and receives.
 - A new session is refused after a restart: the page shows today's notice. The
   old session isn't brought back.
 - Cleanup of the old session isn't confirmed: no new session starts, as today.
-- Picking the voice that is already in use changes nothing and asks nothing.
+- Picking the voice that is already in use changes nothing and asks nothing. A
+  tester without the editor role who picks the published voice by name during a
+  session with "Published voice" is asked, as for any other voice.
 - Picking a voice during a text session doesn't interrupt it. It applies to the
   next voice session.
 
@@ -164,8 +169,10 @@ tester without that role, and compare what each one sees and receives.
   no mark. A voice they picked is shown by name.
 - **FR-002 - Effect**: A chosen voice MUST apply only to the tester's own voice
   sessions. It MUST NOT change the configuration, other sessions or callers. It
-  MUST last until the tester changes it, or leaves or reloads the page. Picking
-  the revision's own voice removes it.
+  MUST last until the tester changes it, or leaves or reloads the page. For an
+  editor, picking the revision's own voice removes it. For a tester without the
+  editor role, it MUST act like any other picked voice, and picking "Published
+  voice" removes the choice.
 - **FR-003 - Restart**: Choosing another voice in a running voice session MUST
   ask first. Cancel or Escape MUST keep the session and the voice. Confirming
   MUST end the session and wait for cleanup. The new session MUST start with the
