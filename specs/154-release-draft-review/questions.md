@@ -2,7 +2,7 @@
 feature: 154-release-draft-review
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Open question: approval
@@ -23,3 +23,17 @@ pull request may change only one feature directory;
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, approved by @marvinbuss himself for the design at 7675677
+([comment](https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8088024501), 2026-12-26). He also decided personally:
+
+- **Readable drafts:** every editor may read other editors' unpublished drafts
+  and see the author's sign-in name. This replaces his "owner only" choice of
+  20 December for #129, and ends the "not confirmed" note on Q3 in the spec.
+- **Reviews:** the independent identity/security and privacy reviews happen in
+  #298 before drafts are activated. Until then this works only in the test host.
+- **Earlier answers:** Q1, Q2, Q4, Q6 and Q7 are confirmed as his own.
+
+Q8 to Q16 stay agent decisions by Copilot. He approved the design that contains
+them, but they were not put to him one by one. The approval doesn't cover
+merging, activating drafts or switching v2 on.

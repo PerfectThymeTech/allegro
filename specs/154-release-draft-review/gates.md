@@ -1,7 +1,7 @@
 ---
 feature: 154-release-draft-review
 issue: 154
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -39,7 +39,8 @@ on the human's behalf.
 
 ## Enhanced review decision — proposed
 
-**Constitution X:** not granted until a person approves the design.
+**Constitution X:** granted by @marvinbuss personally on 2026-12-26 with the
+[approval](https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8088024501) of the design at 7675677.
 
 - **Rationale:** the change is a reversible pre-production increment that works
   only in the disposable test host of #129.
@@ -86,3 +87,7 @@ on the human's behalf.
 - 2026-12-26 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-26 — clarify round 1 answers (P154-C1) stay in spec.md Clarifications and in questions.md at 664f8a4
 - 2026-12-26 — approval requested (Q17) for the design at 7675677; awaiting a person
+- 2026-12-26 — approved for implementation by @marvinbuss (Q17 A, design 7675677, https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8088024501); decided by him personally
+- 2026-12-26 — decided by @marvinbuss personally (https://github.com/PerfectThymeTech/allegro/pull/353#issuecomment-8088024501): every editor may read other editors' drafts and see the author's sign-in name, replacing his owner-only choice for #129; the independent identity/security and privacy reviews happen in #298 before activation. Not covered: merging, activating drafts, switching v2 on
+- 2026-12-26 — Q8 to Q16 stay agent decisions by Copilot: @marvinbuss approved the design that contains them, but they were not put to him one by one
+- 2026-12-26 — scope compared on resume: issue #154 (unchanged), approved design 7675677 (unchanged) and the merge of main (#320 Channels page, #182 conversation records). Impacts unchanged (high-risk). The Channels page has draft editing too, so FR-003's Save draft note is checked there in T006
