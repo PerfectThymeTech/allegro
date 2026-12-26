@@ -132,6 +132,22 @@ run also verifies isolated backend work directories and rejects frontend-install
 the tracked frontend lock and private-feed configuration are unchanged. These are local
 results, not new hosted CI, image publication or live-environment acceptance.
 
+## Evaluation Storage
+
+`CALLER_EVALUATION_STORAGE` turns on the management app's
+[evaluation module](architecture.md#evaluation-module). `enabled` is the only valid value. Without
+the setting, the module is off and no evaluation container is opened. Any other value, even an
+empty one, stops the start with `settings_invalid`.
+
+Don't set it in any environment yet, and don't grant access to the evaluation containers or store
+data in them. The privacy review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273)
+must be recorded first. Terraform doesn't set it.
+
+- **Upgrade:** without the setting, the reviewed fingerprint stays the same.
+- **Turn on:** the fingerprint changes, so the new settings need their own review.
+- **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
+  together. Stored items stay unchanged and can be read again after turning it back on.
+
 ## Explicit Browser-Test Runtime
 
 The non-default runtime entry is [composition.py](../code/backend/src/caller_runtime/composition.py)
