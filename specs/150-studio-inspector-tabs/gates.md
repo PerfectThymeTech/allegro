@@ -11,10 +11,10 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -94,3 +94,7 @@ on the human's behalf.
 - 2026-12-26 — scope reassessed before T007 push: text of the two approved guides only, no new diagram (Q2); issue, design and obligations unchanged
 - 2026-12-26 — scope reassessed against the full diff: issue #150, the approved design at cb22bc7 and the code match; three small shared edits beyond the two named ones are recorded above (switch description, empty state, split community form); no new rule, storage, setting or dependency; scope unchanged
 - 2026-12-26 — implementation complete
+- 2026-12-26 — converge pass 1 (full, initial): 1 gap, next=repair. Snapshot head 04c285887d30357ef1beae04d3eb47b4e4b36d1b, tree 89b56e640c22b5243ef99e1a439f9584d189f7c0, base 38435e83329e7414ebc692e013a38cdf819138b7, approval be9bfc4aed28c7a93cfc04cb163bc39eeaafc3e9; all 64 keys checked (FR-001 to FR-010, 15 acceptance scenarios, SC-001 to SC-004, 7 plan decisions, T001 to T007, 12 principles, 9 test files). Gap F1 (HIGH, partial, test:shell-browser): T005 replaced the community form in v2, but two existing v2 browser tests still look for its group 'Community alpha'; appended as T008. No gap found in the application code
+- 2026-12-26 — converge pass 1 checks on that snapshot: ci.py check, ci.py frontend, the documentation check and ci.py e2e exit 0; CodeQL 0 alerts. Failed: the five browser files that open the v2 Studio, 73 passed and 2 failed (test_shell.py::test_editors_still_publish_separately[chromium-v2], test_frame.py::test_candidate_reauthentication_preserves_same_user_draft), and the CI job Linux image health and browser smoke (run 51939953453 attempt 1, job 160588314095) on the first of them. Not finished for lack of time: ci.py test; the backend part was stopped at 26 percent and the management part at 89 percent, both without a failure until then
+- 2026-12-26 — scope reassessed with T008: it changes only existing tests to match the approved layout of T005; issue #150, the approved design at cb22bc7 and all obligations unchanged; #351 is still open; scope unchanged
+- 2026-12-26 — paused in converge after pass 1: T008 waits for a fresh session, because this one already implemented T006 and T007

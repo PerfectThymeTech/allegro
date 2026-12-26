@@ -46,3 +46,8 @@ Independent test: select a custom, an unreachable and a default community.
 T001 → T002 → T003 → T004 → T005 → T006 → T007, with no parallel pushes because
 the tasks share the inspector and its tests. US2 and US1 are the smallest useful
 increment. Merge `main` before the last push, so that #351 is taken in.
+
+## Phase 6: Convergence
+
+- [ ] T008 Adapt the two existing v2 browser journeys that still look for today's community form to the inspector layout, per test:shell-browser and Constitution IX (partial). In `test_editors_still_publish_separately` in `code/management/tests/browser/test_shell.py` and `test_candidate_reauthentication_preserves_same_user_draft` in `code/management/tests/browser/test_frame.py`, find the community's **Name** in the **Settings** tab when the v2 shell is used. Keep the legacy lookup and every other assertion, so that the tests still prove separate publishing and a draft that survives signing in again.
+  Check: both tests failed before the change and pass with it; `ci.py test` and `ci.py check` pass, including every browser test and not a selection. Record the results with `gates.py log`.
