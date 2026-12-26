@@ -74,3 +74,5 @@ on the human's behalf.
 - 2026-12-26 — implementation complete
 - 2026-12-26 — converge prepared, no pass recorded: reading the requirements, scenarios, plan and constitution against the diff found no gap, but the pass needs fresh complete runs on the final commit. Next session: install Chromium for the management environment first, merge main, then start ci.py check, the backend half and the management half side by side at once; they took about 3, 15 and 21 minutes. The CodeQL run of this session timed out; the last result without alerts is from the session before, ahead of the font weight correction
 - 2026-12-26 — paused in converge after pass 0: session time budget, the fresh complete runs do not fit
+- 2026-12-26 — resumed: converge pass 1, first comparison
+- 2026-12-26 — scope reassessed: issue #162 and the design at d1433346 are unchanged, only checkboxes differ in the tasks; main has nothing new, and no code changed since T005
