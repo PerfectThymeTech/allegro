@@ -62,3 +62,5 @@ as a person's answer or approval.
 - 2026-12-26 — scope compared before T001: issue 350, the approved design at 87c6a9b, the branch and main at fee27db agree; no application code changed yet; scope unchanged
 - 2026-12-26 — implement session: T001 to T008, as many as the time allows
 - 2026-12-26 — T001: 13 histogram tests pass; the module was missing before; the largest error is 9.41 percent and both kinds full take 874 bytes
+- 2026-12-26 — T001 was committed as c70d8d6 with the generic message of the push tool; pushed history stays as it is
+- 2026-12-26 — T002: the changed test files pass; the largest record with both kinds full stays within 32 KiB; an old document keeps its exact form

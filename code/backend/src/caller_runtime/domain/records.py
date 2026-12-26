@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import Field, PlainSerializer, PrivateAttr, model_validator
 
 from caller_runtime.domain.conversation import AwareTime, Identifier, Metadata, TurnOrder
+from caller_runtime.domain.latency import Latency
 from caller_runtime.domain.shared_history import HandoverPath, HandoverReason
 
 Channel = Literal["text", "voice"]
@@ -24,6 +25,8 @@ MAX_ROWS = 256
 MAX_DOCUMENT_BYTES = 32 * 1024
 # Reserve space for nine revision pairs, all mutable ids, counters, lifecycle and storage fields.
 DETAIL_BYTES = MAX_DOCUMENT_BYTES - 5 * 1024
+# New rows leave room for the latency of turns. Rows stored before it existed can use more.
+ROW_BYTES = DETAIL_BYTES - 1024
 
 
 def validate_linkage(origin: Origin, run_id: str | None, item_id: str | None) -> None:
@@ -158,6 +161,7 @@ class RecordSummary(Position):
     first_community_id: Identifier | None = Field(alias="firstCommunityId")
     switch_count: int = Field(default=0, alias="switchCount", ge=0, le=0)
     interrupt_count: Count = Field(default=0, alias="interruptCount")
+    latency: Latency | None = Field(default=None, exclude_if=lambda v: v is None)
     status: Literal["active", "ended"] = "active"
     last_checkpoint_at: RecordTime = Field(alias="lastCheckpointAt")
     last_reply_at: RecordTime | None = Field(default=None, alias="lastReplyAt")
@@ -538,11 +542,17 @@ class Record(RecordSummary):
         if retained == MAX_ROWS or retained < total:
             return self.model_copy(update={**updates, "truncated": True})
         size = self._detail_bytes + _row_bytes(row) + bool(rows)
-        if size > DETAIL_BYTES:
+        if size > ROW_BYTES:
             return self.model_copy(update={**updates, "truncated": True})
         result = self.model_copy(update={**updates, field: (*rows, row)})
         result._detail_bytes = size
         return result
+
+    def add_latency(self, turns: Latency) -> Self:
+        if self.latency is None and self._detail_bytes > ROW_BYTES:
+            return self
+        latency = self.latency.plus(turns) if self.latency else turns
+        return self.model_copy(update={"latency": latency})
 
     def add_handover(self, row: Handover, *, order: TurnOrder | None = None) -> Self:
         if type(row) is not Handover:
