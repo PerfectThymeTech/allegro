@@ -1,7 +1,7 @@
 ---
 feature: 150-studio-inspector-tabs
 issue: 150
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -57,3 +57,4 @@ on the human's behalf.
 - 2026-12-26 — plan and tasks updated after analyze pass 1
 - 2026-12-26 — analyze pass 2 at cb22bc7: no findings
 - 2026-12-26 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-26 — approval question Q9 posted for the design at cb22bc7
