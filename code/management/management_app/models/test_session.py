@@ -16,6 +16,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Mode = Literal["text", "speech"]
+VoiceId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 
 
 def utc(value: datetime) -> datetime:
@@ -44,11 +45,14 @@ class TicketRequest(TestMetadata):
     mode: Mode
     request_id: Identifier = Field(alias="requestId")
     record: bool = False
+    voice: VoiceId | None = None
 
     @model_validator(mode="after")
     def speech_only(self) -> Self:
         if self.mode != "speech" and "record" in self.model_fields_set:
             raise ValueError("invalid_recording_choice")
+        if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
+            raise ValueError("invalid_voice_choice")
         return self
 
 
@@ -99,6 +103,8 @@ class StartPermit(TestMetadata):
     origin: Literal["quality_run"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    # Only a voice test carries it; without it: the voice of the published revision.
+    voice: VoiceId | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def actor_key(self) -> str:
@@ -116,6 +122,8 @@ class StartPermit(TestMetadata):
             raise ValueError("invalid_recording_request")
         if "origin" in self.model_fields_set and (self.mode != "text" or self.origin is None):
             raise ValueError("invalid_permit_origin")
+        if "voice" in self.model_fields_set and (self.mode != "speech" or self.voice is None):
+            raise ValueError("invalid_permit_voice")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())
             or not 0 < self.expires_epoch - self.issued_epoch <= 30

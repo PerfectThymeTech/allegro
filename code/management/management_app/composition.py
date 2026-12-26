@@ -671,6 +671,7 @@ async def compose_management(
                             if resolved.recordings is not None and status_client is not None
                             else None
                         ),
+                        fetch_voices=status_client.fetch if status_client is not None else None,
                     )
                 )
             api.state.management_identity = identity

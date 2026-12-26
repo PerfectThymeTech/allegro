@@ -84,6 +84,7 @@ def create_router(
     max_clock_skew_seconds: float,
     relay: RelayPort | None = None,
     fetch_status: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+    fetch_voices: Callable[[], Awaitable[dict[str, Any]]] | None = None,
 ) -> APIRouter:
     if (
         any(port is None for port in (identity, signer, telemetry, utc_now, monotonic))
@@ -207,6 +208,13 @@ def create_router(
                 except Exception:
                     raise HTTPException(422, "invalid_test_request") from None
                 mode = control.mode
+                if control.voice is not None:
+                    if fetch_voices is None:
+                        raise HTTPException(503, "test_unavailable")
+                    async with asyncio.timeout(STATUS_SECONDS):
+                        catalog = (await fetch_voices())["supportedVoices"]
+                    if control.voice not in {voice["id"] for voice in catalog}:
+                        raise HTTPException(422, "invalid_test_request")
                 now, _budget = remaining(started, started_tick)
                 session = await identity.require_test_principal(
                     request, mutation=True, test_role=test_role
@@ -222,6 +230,7 @@ def create_router(
                         previous.claims.management_session_digest != session_digest
                         or previous.claims.mode != mode
                         or (previous.claims.recording is not None) != control.record
+                        or previous.claims.voice != control.voice
                         or previous.consumed
                     ):
                         raise HTTPException(409, "test_request_conflict")
@@ -240,6 +249,8 @@ def create_router(
                     if control.record
                     else {}
                 )
+                if control.voice is not None:
+                    extension["voice"] = control.voice
                 claims = StartPermit(
                     iss=signer.issuer,
                     aud=signer.audience,

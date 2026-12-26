@@ -34,7 +34,23 @@ def test_the_vector_decodes_under_the_management_permit_model() -> None:
         assert permit.issuer == VECTOR["issuer"] and permit.audience == VECTOR["audience"]
 
 
-@pytest.mark.parametrize("extension", [*PERMITS.values(), *CONTRACT["ORIGINS"].values()])
+@pytest.mark.parametrize("voice", CONTRACT["REFUSED_VOICES"])
+def test_the_management_permit_model_refuses_the_same_voices(voice: dict) -> None:
+    token = VECTOR["keys"]["vector-key-new"]["token"]
+    claims = jwt.decode(token, options={"verify_signature": False}) | voice
+    with pytest.raises(ValueError):
+        StartPermit.model_validate_json(json.dumps(claims))
+
+
+@pytest.mark.parametrize(
+    "extension",
+    [
+        *PERMITS.values(),
+        *CONTRACT["ORIGINS"].values(),
+        CONTRACT["VOICE"],
+        CONTRACT["VOICE"] | PERMITS["test_lab"],
+    ],
+)
 def test_a_fresh_signature_has_the_vectors_header_and_claim_names(extension: dict) -> None:
     key_id = "vector-key-new"
     vector_token = VECTOR["keys"][key_id]["token"]

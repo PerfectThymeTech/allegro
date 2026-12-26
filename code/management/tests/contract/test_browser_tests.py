@@ -1,14 +1,18 @@
 """Browser-test tickets and raw WebSockets must use verified cookie/Origin permission."""
 
 import asyncio
+import base64
 import hashlib
 import json
 import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -706,7 +710,11 @@ def ticket_api(browser_identity, signing_key, monkeypatch):
             monotonic=lambda: ticks[0],
             max_clock_skew_seconds=0,
             relay=relay,
+            fetch_voices=lambda: client.app.state.fetch_voices(),
         )
+    )
+    client.app.state.fetch_voices = AsyncMock(
+        return_value={"supportedVoices": [{"id": "marin"}, {"id": "quartz"}]}
     )
     try:
         yield client, identity, ticket, signer, clock, ticks, telemetry
@@ -738,6 +746,93 @@ def test_speech_ticket_binds_each_choice_to_request_and_cookie(ticket_api, recor
     assert client.post(path, json=body | {"record": not record}, headers=headers).status_code == 409
     del body["record"]
     assert client.post(path, json=body, headers=headers).status_code == (409 if record else 200)
+
+
+def test_speech_ticket_signs_a_catalog_voice_for_its_own_request(ticket_api):
+    client, identity, ticket, signer, *_ = ticket_api
+    headers = browser_headers(identity, ticket)
+    path, catalog = "/v1/console/tickets", client.app.state.fetch_voices
+
+    def claims(response):
+        assert response.status_code == 200
+        return signer.verify(
+            response.json()["permit"],
+            management_session_digest=identity.sessions.digest(ticket.cookie),
+            tenant_id=identity.policy.tenant_id,
+            actor_id="browser-test-manager",
+        ).model_dump(mode="json", by_alias=True)
+
+    plain = {"mode": "speech", "requestId": "own-voice"}
+    assert "voice" not in claims(client.post(path, json=plain, headers=headers))
+    # Without a pick, a start doesn't depend on the runtime's status.
+    catalog.assert_not_awaited()
+    picked = {"mode": "speech", "requestId": "picked-voice", "voice": "quartz"}
+    response = client.post(path, json=picked, headers=headers)
+    assert claims(response)["voice"] == "quartz"
+    assert client.post(path, json=picked, headers=headers).json() == response.json()
+    for other in ({"voice": "marin"}, {}):
+        body = {"mode": "speech", "requestId": "picked-voice"} | other
+        conflict = client.post(path, json=body, headers=headers)
+        assert conflict.status_code == 409
+        assert conflict.json()["code"] == "test_request_conflict"
+
+
+@pytest.mark.parametrize(
+    "extra", [{"voice": "alloy"}, {"voice": None}, {"voice": 1}, {"mode": "text", "voice": "marin"}]
+)
+def test_ticket_refuses_a_voice_outside_the_catalog_or_a_voice_test(ticket_api, extra):
+    client, identity, ticket, *_ = ticket_api
+    response = client.post(
+        "/v1/console/tickets",
+        json={"mode": "speech", "requestId": "bad-voice"} | extra,
+        headers=browser_headers(identity, ticket),
+    )
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_test_request"
+
+
+def test_ticket_with_a_voice_needs_a_readable_catalog(ticket_api):
+    client, identity, ticket, *_ = ticket_api
+    client.app.state.fetch_voices.side_effect = ConnectionError("private-runtime-detail")
+    response = client.post(
+        "/v1/console/tickets",
+        json={"mode": "speech", "requestId": "no-catalog", "voice": "marin"},
+        headers=browser_headers(identity, ticket),
+    )
+    assert response.status_code == 503 and "private" not in response.text
+    assert response.json()["code"] == "test_unavailable"
+
+
+def test_console_socket_refuses_a_permit_with_a_changed_voice(ticket_api):
+    client, identity, ticket, *_ = ticket_api
+    headers = browser_headers(identity, ticket)
+    response = client.post(
+        "/v1/console/tickets",
+        json={"mode": "speech", "requestId": "changed", "voice": "marin"},
+        headers=headers,
+    )
+    headers.pop("X-CSRF-Token")
+    header, payload, signature = response.json()["permit"].split(".")
+    claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    altered = json.dumps(claims | {"voice": "quartz"}, separators=(",", ":")).encode()
+    payload = base64.urlsafe_b64encode(altered).rstrip(b"=").decode()
+    relayed = client.app.state.test_relay.delegate = SimpleNamespace(run=AsyncMock())
+    with client.websocket_connect(
+        "wss://management.example.invalid/v1/console/sessions",
+        headers=headers,
+        subprotocols=["caller.console.v1"],
+    ) as socket:
+        socket.send_json(
+            {
+                "type": "authenticate",
+                "requestId": "changed",
+                "permit": ".".join((header, payload, signature)),
+            }
+        )
+        with pytest.raises(WebSocketDisconnect) as closed:
+            socket.receive_json()
+    assert closed.value.code == 1008
+    relayed.run.assert_not_awaited()
 
 
 def test_recording_ticket_for_tester_application_is_bound_to_its_token(ticket_api, signing_key):

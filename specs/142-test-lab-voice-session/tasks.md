@@ -29,7 +29,7 @@ configuration and a second session stay unchanged.
   `code/backend/src/caller_runtime/`, and describe the claim in
   `docs/conversation-endpoints.md`.
   Check: `ci.py test` passes.
-- [ ] T002 [US1] Let management sign a voice (FR-002, FR-005, FR-012; data-model.md
+- [X] T002 [US1] Let management sign a voice (FR-002, FR-005, FR-012; data-model.md
   `TicketRequest.voice` and `StartPermit.voice`). Tests first in
   `tests/contract/test_permit_vector.py` and `tests/contract/test_browser_tests.py`:
   each management row of the contract table, a changed permit at the socket, and no

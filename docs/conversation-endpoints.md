@@ -730,6 +730,12 @@ must include `runId` (32 lowercase hexadecimal digits) in that claim and bind th
 as actor. There is no public run issuer here. Apply normal workload, lifetime, signature,
 single-use, slot and revision checks first. This is not a `settings` option.
 
+The same request accepts an optional `voice`, for speech only. Management checks the id
+against the catalog of `GET /management/status` before it signs the permit's
+`voice` claim; without `voice` it doesn't read the catalog. A voice
+outside the catalog, `null` or a voice on a text test returns `422`, an unreadable catalog
+`503`, and the same request ID with another voice `409`. The choice is never saved.
+
 With no claim, `ready` is unchanged. A requested recording adds
 `"recording":{"active":true,"id":"<id>"}` if reserved, or `"recording":{"active":false}`
 if refused. Recording failure never cancels the call. No exchanged frames means no object.
