@@ -158,6 +158,36 @@ def test_smoke_scans_each_actual_built_image_before_removal(smoke, monkeypatch) 
     assert docker.calls.index(cache_creation) < docker.calls.index(builds[0])
 
 
+def test_normal_smoke_does_not_write_observations(smoke, monkeypatch, tmp_path):
+    monkeypatch.setenv("CI_DELIVERY_DIR", str(tmp_path))
+    monkeypatch.setattr(smoke, "docker", Docker(None))
+    with pytest.raises((subprocess.CalledProcessError, RuntimeError)):
+        smoke.main()
+    assert not list(tmp_path.iterdir())
+
+
+def test_observed_smoke_stops_at_the_failing_scan(smoke, monkeypatch, tmp_path):
+    from ci_observe import local_phase, read_phases
+
+    docker = Docker(None)
+
+    def observed_docker(*arguments):
+        if arguments[0] == "build" or PINNED_SCANNER in arguments:
+            phase = "build" if arguments[0] == "build" else "scan"
+            with local_phase(phase, tmp_path):
+                return docker(*arguments)
+        return docker(*arguments)
+
+    monkeypatch.setattr(smoke, "docker", observed_docker)
+    with pytest.raises((subprocess.CalledProcessError, RuntimeError)):
+        smoke.main()
+    assert [(p["id"], p["outcome"]) for p in read_phases(tmp_path)] == [
+        ("build", "success"),
+        ("scan", "failure"),
+    ]
+    assert len(docker.removed_images()) == len(docker.removed_volumes()) == 1
+
+
 def test_smoke_and_audit_use_identical_scanner_arguments(smoke, monkeypatch) -> None:
     smoke_docker = Docker()
     monkeypatch.setattr(smoke, "docker", smoke_docker)
