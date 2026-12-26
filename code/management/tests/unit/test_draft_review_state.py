@@ -232,6 +232,29 @@ def test_a_stale_discard_changes_nothing_and_shows_the_current_draft(review):
     assert len(review.state.changes) == 2
 
 
+def test_a_discard_refused_by_validation_shows_the_reasons_and_keeps_the_draft(review):
+    review.open("agents:one", "agents:two")
+    review.put = (
+        422,
+        {
+            "errors": [
+                {"path": "agents[0].communityId", "rule_id": "agent_community"},
+                {"path": "communities[0].routingAgentId", "rule_id": "community_routing"},
+            ]
+        },
+    )
+
+    review.discard("agents:one")
+
+    assert review.state.status == (
+        "Nothing was discarded, because the draft wouldn't pass validation. "
+        "agents[0].communityId: agent_community; communities[0].routingAgentId: community_routing"
+    )
+    assert review.state.selected == MINE["id"] and review.state.live == "R3"
+    assert [row["key"] for row in review.state.changes] == ["agents:one", "agents:two"]
+    assert review.releases.revisions == [LIVE, EARLIER]
+
+
 @pytest.mark.parametrize("target", ["all", "agents:one"])
 def test_discarding_the_whole_draft_or_its_last_change_selects_live(review, target):
     review.open("agents:one")

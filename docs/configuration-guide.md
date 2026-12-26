@@ -652,8 +652,9 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
 2. Check the changed items. Editing a target again updates its entry; saving
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing
-   live. Cancel to keep it. If a dependency prevents discard, correct the
-   dependent edit first.
+   live. Cancel to keep it. If validation prevents a discard on **Releases**,
+   the draft card names the affected paths and rules. Correct the dependent
+   edits before trying again.
 3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
    If another tab saved first, reload the saved version and reapply only the
    edits still needed. Do not retry an old confirmation.

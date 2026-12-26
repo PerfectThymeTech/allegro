@@ -27,13 +27,19 @@ ENDED = {
 }
 
 
+def _issue_reasons(issues: list[Document]) -> str:
+    return "; ".join(f"{issue['path']}: {issue['rule_id']}" for issue in issues)
+
+
 def _refusal(issues: list[Document]) -> str:
     if any(issue["code"] == "revision_matches_live" for issue in issues):
         return "Nothing to load. This revision has the same content as live."
     if not issues:
         return "This revision couldn't be read. Nothing was loaded."
-    reasons = "; ".join(f"{issue['path']}: {issue['rule_id']}" for issue in issues)
-    return f"This revision doesn't pass today's validation. Nothing was loaded. {reasons}"
+    return (
+        "This revision doesn't pass today's validation. Nothing was loaded. "
+        f"{_issue_reasons(issues)}"
+    )
 
 
 class DraftReviewState(rx.State):
@@ -273,6 +279,11 @@ class DraftReviewState(rx.State):
                 status = "Draft discarded." if target == "all" else "Change discarded."
             elif response.status_code == 409:
                 status = "The draft or live changed. Nothing was discarded. Check the changes."
+            elif response.status_code == 422:
+                status = "Nothing was discarded, because the draft wouldn't pass validation."
+                reasons = _issue_reasons(response.json().get("errors", []))
+                if reasons:
+                    status += f" {reasons}"
             elif response.status_code == 503:
                 status = DRAFT_UNAVAILABLE
             else:
