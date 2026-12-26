@@ -2,7 +2,7 @@
 feature: 148-overview-kpis
 issue: 148
 awaiting: agent
-clarify: pending
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending

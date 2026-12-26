@@ -142,7 +142,7 @@ Acceptance scenarios: new cases for the time range
 
 - **SC-001**: For a known set of conversations, both cards show the correct value
   and change in all three ranges, including zero and missing values.
-- **SC-002**: A conversation that has started shows in the last hour within two
+- **SC-002**: A recorded conversation shows in the last hour within two
   minutes while the page stays open.
 - **SC-003**: Without color, a user can tell whether each figure went up, went down
   or stayed the same.
