@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -87,3 +87,4 @@ on the human's behalf.
 - 2026-12-26 — merge break fixed: the voice samples of pull request 362 gave the shared voice list a new required argument. The Test Lab call did not pass it, so the catalog read failed and Voice stayed disabled; four browser tests showed it. Test Lab now passes no samples. This never reached the pull request
 - 2026-12-26 — T003 failure reproduced: test_lab_voice_names_a_newer_publication_once_a_start_begins publishes another voice while the page is open, picks the old one again and starts with the microphone prompt left open. Voice still named the old one, Marin instead of Nuri
 - 2026-12-26 — T003 done: Test Lab reads the published revision and the catalog again when a start begins. The unchanged test passes, with all 43 Test Lab browser tests, 266 selected test page and unit tests and the product check. Scope compared again with the issue, approved design and full diff: unchanged. The browser takes the pick at the click, so an old voice of the revision picked just before a start follows the newer publication, and Voice then names it
+- 2026-12-26 — implementation complete
