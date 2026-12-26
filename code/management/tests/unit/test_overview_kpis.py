@@ -186,7 +186,7 @@ class Runtime:
         self.reads, self.active, self.most = 0, 0, 0
         self.gate, self.fail = asyncio.Event(), False
         self.clock = 100.0
-        self.refused = False
+        self.refused_sessions: set[str] = set()
         self.telemetry = Telemetry("management", "local")
         self.reader = OverviewKpis(
             authorize=self.authorize,
@@ -197,7 +197,7 @@ class Runtime:
         )
 
     def authorize(self, sid, token):
-        if self.refused:
+        if sid in self.refused_sessions:
             raise HTTPException(403, "permission_denied")
 
     async def aggregates(self, params):
@@ -212,8 +212,8 @@ class Runtime:
         finally:
             self.active -= 1
 
-    def read(self, key="24h"):
-        return self.reader.read("sid", "token", key)
+    def read(self, key="24h", *, sid="sid"):
+        return self.reader.read(sid, "token", key)
 
     @property
     def events(self):
@@ -291,6 +291,26 @@ def test_a_read_goes_on_when_the_caller_who_started_it_leaves():
     asyncio.run(scenario())
 
 
+def test_a_session_revoked_while_waiting_receives_no_figures():
+    async def scenario():
+        runtime = Runtime()
+        revoked = asyncio.create_task(runtime.read())
+        allowed = asyncio.create_task(runtime.read(sid="other-session"))
+        await settle()
+        assert runtime.active == 2 and not revoked.done() and not allowed.done()
+
+        runtime.refused_sessions.add("sid")
+        runtime.gate.set()
+
+        with pytest.raises(HTTPException) as refused:
+            await revoked
+        assert refused.value.status_code == 403
+        assert (await allowed)[0]["conversations"]["value"] == "5"
+        assert runtime.reads == 2
+
+    asyncio.run(scenario())
+
+
 def test_a_refused_user_or_range_reads_nothing_even_with_a_kept_result():
     async def scenario():
         runtime = Runtime()
@@ -299,7 +319,7 @@ def test_a_refused_user_or_range_reads_nothing_even_with_a_kept_result():
         for key in ("30d", "", None, "24H"):
             with pytest.raises(ValueError, match="invalid_range"):
                 await runtime.read(key)
-        runtime.refused = True
+        runtime.refused_sessions.add("sid")
         for key in ("24h", "1h", "30d"):
             with pytest.raises(HTTPException) as refused:
                 await runtime.read(key)

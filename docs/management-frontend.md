@@ -201,9 +201,10 @@ cards read it there. All times are UTC:
 - **Resolved by agents** is the share of ended conversations whose recorded outcome is Resolved.
   Running conversations don't count. The outcome isn't proof that the caller's goal was met.
 - Every console test counts, because all conversations are console tests today.
-- `services/overview_kpis.py` checks the editor or tester role on each read, then keeps a result for
-  60 seconds and shares it between users. Only counts, shares and the line reach the browser. Just
-  after midnight, **Conversations today** can therefore show the day before for up to a minute.
+- `services/overview_kpis.py` checks the editor or tester role on each read and checks it again if
+  the caller waited for a shared result. Results are kept for 60 seconds and shared between users.
+  Only counts, shares and the line reach the browser. Just after midnight, **Conversations today**
+  can therefore show the day before for up to a minute.
 - An open, visible page refreshes the cards every 60 seconds. A hidden page waits until it is
   visible again.
 - A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero.
