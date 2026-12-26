@@ -336,9 +336,10 @@ and offers **Reload** to publish them on top of it. When the runtime cannot be r
 catalog and limits are unknown, so the settings are read-only with an explanation.
 
 In the v2 console the same settings are on the **Channels** page (`/channels`), one section at a
-time: **Voice**, **Text**, **Handovers** and **Service**. A menu marks the sections with unpublished
-changes, the voices are cards, the idle timeout is a slider, and **Publish settings** covers the
-changes of all sections. A refused value opens its section.
+time: **Voice**, **Text**, **Handovers** and **Service**. **Telephony** is listed too, but is planned
+and not available yet. A menu marks the sections with unpublished changes, the voices are cards, the
+idle timeout is a slider, and **Publish settings** covers the changes of all sections. A refused
+value opens its section.
 
 Management validation refuses a voice outside the runtime catalog (rule `conversation_voice`) and
 values outside the limits (rule `conversation_limit`); until the runtime status has been read, only

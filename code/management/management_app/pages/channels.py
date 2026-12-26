@@ -507,7 +507,11 @@ def _service_section() -> rx.Component:
 def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
     planned = key == "telephony"
     props: dict[str, Any] = (
-        {"aria_disabled": True, "aria_describedby": "channels-telephony-help"}
+        {
+            "aria_disabled": True,
+            "aria_describedby": "channels-telephony-help",
+            "tab_index": -1,
+        }
         if planned
         else {
             "aria_current": rx.cond(STATE.section == key, "true", "false"),

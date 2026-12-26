@@ -169,7 +169,10 @@ def test_every_section_is_operated_by_keyboard(channels: Page, service, theme: s
             page.keyboard.press(key)
         raise AssertionError(f"{target} is not reachable with {key}")
 
-    tab_to(section(page, "Voice"))
+    tab_to(section(page, "Text"))
+    page.keyboard.press("Tab")
+    expect(section(page, "Handovers")).to_be_focused()
+    tab_to(section(page, "Voice"), "Shift+Tab")
     english = page.get_by_role("button", name="English", exact=True)
     tab_to(english)
     page.keyboard.press("Enter")

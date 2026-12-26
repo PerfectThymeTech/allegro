@@ -59,11 +59,14 @@ def test_digits_that_are_no_number_are_refused_without_breaking_the_shared_state
 
     from management_app.state.settings import SettingsState
 
-    typed = {"voice": "quartz", "maxOutputTokens": "\u00b2", "idleTimeoutSeconds": "\u00b2"}
-    assert set(check(typed, {"quartz"}, 1024)) == {"maxOutputTokens", "idleTimeoutSeconds"}
+    for text in ("\u00b2", "9" * 5000):
+        typed = {"voice": "quartz", "maxOutputTokens": text, "idleTimeoutSeconds": text}
+        assert set(check(typed, {"quartz"}, 1024)) == {"maxOutputTokens", "idleTimeoutSeconds"}
+        assert changes({}, maxOutputTokens=text) == {"maxOutputTokens"}
     seconds = SettingsState.computed_vars["idle_seconds"].fget
     assert seconds(SimpleNamespace(idle="60")) == 60
-    for text in ("", "\u00b2", "1.5", "9" * 5000):
+    assert seconds(SimpleNamespace(idle="00030")) == 30
+    for text in ("", "\u00b2", "1.5", "121", "9" * 5000):
         assert seconds(SimpleNamespace(idle=text)) == 0
 
 
@@ -178,6 +181,7 @@ def test_a_setting_is_changed_until_it_is_back_to_its_live_value() -> None:
         "idleTimeoutSeconds",
     }
     assert changes(stored, voice="quartz", idleTimeoutSeconds=120) == set()
+    assert changes(stored, maxOutputTokens=" 01024", idleTimeoutSeconds="0120") == set()
     assert changes(stored, textGlobalPrompt=None, voicePlatformRules="") == {
         "textGlobalPrompt",
         "voicePlatformRules",

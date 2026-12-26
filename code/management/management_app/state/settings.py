@@ -62,6 +62,15 @@ def voice_cards(voices: list[Document], default: str) -> list[Document]:
     ]
 
 
+def whole_number(text: str) -> int | None:
+    """The whole number typed, or `None`; Python refuses to convert extremely long digits."""
+    text = text.strip()
+    try:
+        return int(text) if text.isdecimal() else None
+    except ValueError:
+        return None
+
+
 def check(values: dict[str, str], voices: set[str], max_tokens: int) -> dict[str, str]:
     """Field errors naming the allowed range; empty when every value is allowed."""
     errors: dict[str, str] = {}
@@ -71,8 +80,8 @@ def check(values: dict[str, str], voices: set[str], max_tokens: int) -> dict[str
         ("maxOutputTokens", 1, max_tokens),
         ("idleTimeoutSeconds", *IDLE_RANGE),
     ):
-        text = values[field].strip()
-        if not text.isdecimal() or not low <= int(text) <= high:
+        value = whole_number(values[field])
+        if value is None or not low <= value <= high:
             errors[field] = f"Integer, {low} to {high}."
     return errors
 
@@ -198,7 +207,8 @@ def changed_fields(
     marks = {}
     for field, value in values.items():
         live = str(stored.get(field, defaults.get(field, "")))
-        marks[field] = live != "" and value.strip() != live
+        same = value == live if field == "voice" else whole_number(value) == whole_number(live)
+        marks[field] = live != "" and not same
     shown, live_texts = shown_texts(overrides), shown_texts(text_overrides(stored))
     marks |= {field: shown[field] != live_texts[field] for field in shown}
     marks["quietHandover"] = (quiet is not False) != (stored_quiet(stored) is not False)
@@ -295,7 +305,8 @@ class SettingsState(rx.State):
     @rx.var
     def idle_seconds(self) -> int:
         """The idle timeout for the slider; 0 while it is unknown."""
-        return int(self.idle) if self.idle.isdecimal() and len(self.idle) < 5 else 0
+        value = whole_number(self.idle)
+        return value if value is not None and IDLE_RANGE[0] <= value <= IDLE_RANGE[1] else 0
 
     @rx.var
     def changed(self) -> dict[str, bool]:
