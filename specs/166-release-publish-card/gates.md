@@ -2,11 +2,11 @@
 feature: 166-release-publish-card
 issue: 166
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
+plan: done
+tasks: done
+analyze: in-progress
 analyze_passes: 0
 accepted_risks: 0
 approval: pending
@@ -36,6 +36,29 @@ as a person's answer or approval.
 | `converge` | `/speckit-converge` reported `Converged` |
 | `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
 
+## Enhanced review decision — proposed
+
+**Constitution X:** proposed for the approval; not granted yet. It follows
+[P166-C1 Q3 A](https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637).
+
+- **Rationale:** the change is a reversible pre-production increment that works
+  only in the disposable test host of #129.
+- **Why it is inactive everywhere:** only the synthetic composition mounts draft
+  routes and passes a note to the publish path. No setting, environment variable
+  or Terraform value turns them on. Deployed consoles learn to read a note but
+  can't write one.
+- **How to undo it:** revert the change and destroy the test host. No deployed
+  revision can have a note before #298.
+- **Deferred reviews:** security (the publish path and the check of the note) and
+  data and privacy (free text that editors can read and nobody can change).
+- **Owner and activation issue:** the Console drafts owner, in
+  [#298](https://github.com/PerfectThymeTech/allegro/issues/298), before drafts
+  are first activated or any affected live operation, whichever comes first.
+- **Planned proof before merge (not deferred):** tests that every deployed
+  composition serves none of the draft routes, keeps today's Releases page and
+  publishes revisions without a note, with settings absent and invalid. Pull
+  request reviews are not deferred.
+
 ## Accepted risks
 
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
@@ -47,3 +70,7 @@ as a person's answer or approval.
 - 2026-12-26 — resumed: clarify round 1 answers P166-C1 (https://github.com/PerfectThymeTech/allegro/pull/401#issuecomment-8103112637)
 - 2026-12-26 — scope compared: issue #166 unchanged, no approved design yet, impacts unchanged (high-risk); the answers narrow reach to the test host and add no impact
 - 2026-12-26 — clarify round 1: 4 answered, 0 deferred (Q1 to Q4: A), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not personal decisions of @marvinbuss
+- 2026-12-26 — agent decision Q5 (clarify rescan, LOW): FR-015 also names comparisons with noted revisions as missing in an older console — both read the noted revision, which the older model refuses
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan created or updated
+- 2026-12-26 — tasks created or updated

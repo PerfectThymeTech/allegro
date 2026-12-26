@@ -58,6 +58,9 @@ his personal decisions.
   independent security and privacy reviews of the note and the publish path move
   to #298 and must be finished before drafts are switched on.
 - Q4: Do refused discards and loads use the same sentences? → A: yes.
+- Q5: What is missing in an older console after going back? → A: the details of
+  revisions with a note and comparisons with them, because both read the note's
+  revision (agent decision Q5).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -180,7 +183,8 @@ An editor whose draft is based on an older revision updates it on the same page.
 - **FR-015 Older and newer revisions**: Revisions without a note stay readable. The
   documentation says what to do before returning to an older console, which can't
   read a revision that has a note. Followed, it keeps the older console's
-  Releases page usable; only the details of revisions with a note are missing.
+  Releases page usable; only the details of revisions with a note, and
+  comparisons with them, are missing.
 
 ### Key Entities
 
