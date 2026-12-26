@@ -39,6 +39,25 @@ control there, and fixed ones are shown as locked.
 
 Acceptance scenarios: rows for each kind of agent; targets and communities that aren't offered; adding and removing colleagues, connections and Routing's communities; refused changes and the limit; comparison with the call runtime; denied users; keyboard use.
 
+## Clarifications
+
+### Session 2026-12-26
+
+Copilot decided these answers (P164-C1) under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and they were posted from his account. They aren't his personal decisions.
+
+- Q: How is an ordinary agent's tab structured? → A: One flat list: colleagues, connected communities, the locked Routing row, locked Goodbye, then **Add a handover target**. A row that isn't offered stays in its place and says why ([Q1](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981)).
+- Q: Does this feature need a new diagram? → A: No. The rules don't change; describe the tab in the two guides ([Q2](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981)).
+- Q: Does a dialog come before a community is removed from Routing's list? → A: Yes. This removal reaches further than a connection, which already gets one ([Q3](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981)).
+- Q: How is Welcome's handover to Routing shown? → A: Locked, with "Happens automatically after the greeting", and not counted as offered. The runtime stays as it is ([Q4](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981)).
+- Q: What does removing something and adding it again lead to? → A: The same draft as before ([same comment](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981)).
+- Q: Does that still hold after the removal was saved or published? → A: Yes, in the same browser session, because the tab remembers what was removed beside the unsaved changes. Nothing extra is stored, so in a later session adding the target again creates a new handover with the same effect for callers (agent decision Q5).
+
+Visual decision: One flat list with the add control below it, as in the image (P164-C1 Q1 A, [answer](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981)). Reading order: any notice that nothing is offered, colleagues, connected communities, Routing, Goodbye, Add a handover target.
+
+Diagram decision: not required
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See every handover and why it exists (Priority: P1)
@@ -59,11 +78,12 @@ Routing, Welcome and Goodbye, and compare the rows with the call runtime.
    offered to callers.
 3. **Given** the agent's own community is disabled, **Then** the tab says that
    none of its handovers is offered.
-4. **Given** Welcome, **Then** the tab shows only the fixed handover to Routing.
+4. **Given** Welcome, **Then** the tab shows only the locked handover to
+   Routing, which "Happens automatically after the greeting".
    **Given** Goodbye, **Then** it says that Goodbye hands over to no one.
 5. **Given** a published revision, **Then** the handovers shown as offered are
-   the same ones the call runtime offers for that agent.
-   [NEEDS CLARIFICATION: Welcome's fixed handover, which the runtime performs but never offers]
+   the same ones the call runtime offers for that agent. For Welcome and
+   Goodbye that is none.
 6. **Given** a user without the editor role, **Then** no handover data is
    returned.
 
@@ -83,7 +103,8 @@ filter, then remove it.
 2. **Given** a colleague is chosen, **Then** its row appears and the change joins
    the unsaved changes.
 3. **Given** a handover to a colleague, **When** it is removed, **Then** the row
-   disappears and the focus moves to the next row.
+   disappears and the focus moves to the next row. Adding it again leads back to
+   the same draft.
 4. **Given** a rule refuses a change, **Then** its message is shown in the tab
    and nothing changes.
 5. **Given** the limit of 1,000 is reached, **Then** adding is disabled and says
@@ -117,9 +138,9 @@ An editor selects Routing and chooses which communities it routes to.
 
 1. **Given** Routing, **Then** the tab lists the communities it routes to with
    their entry agents, and Goodbye as locked.
-2. **Given** a listed community, **When** it is removed, **Then** Routing no
-   longer routes to it.
-   [NEEDS CLARIFICATION: whether a dialog comes first]
+2. **Given** a listed community, **When** it is removed, **Then** a dialog first
+   says that Routing no longer leads callers to this community. Cancelling
+   changes nothing.
 3. **Given** communities that Routing doesn't route to, **Then** they can be
    added from a list with a filter.
 
@@ -154,13 +175,15 @@ An editor selects Routing and chooses which communities it routes to.
   call runtime offers for that agent, including the communities that Routing
   reaches from there.
 - **FR-003 Locked**: Say in text, not only with an icon, that Routing and
-  Goodbye are locked and can't be removed.
+  Goodbye are locked and can't be removed. Welcome's row to Routing also says
+  that it happens automatically after the greeting, and isn't marked as offered.
 - **FR-004 Colleagues**: Add and remove handovers to colleagues for the selected
   agent only, without a dialog on removal.
 - **FR-005 Connections**: Add and remove connections for the agent's community.
   Say before adding, and in a dialog before removing, that every agent of the
   community is affected.
 - **FR-006 Routing**: For Routing, add and remove the communities it routes to.
+  Before removing, say in a dialog that Routing no longer leads callers there.
 - **FR-007 Adding**: Offer only targets that today's rules allow, in one list
   with a filter and the groups **Same community** and **Other communities**.
   Label disabled targets.
@@ -175,6 +198,8 @@ An editor selects Routing and chooses which communities it routes to.
 - **FR-011 Unsaved changes**: Changes join the draft and are compared with the
   loaded revision, as #150 does. The header's "Changed in draft" label keeps
   #150's meaning: the agent's own settings and tools, not its handovers.
+  Removing a target in the tab and adding it again in the same browser session
+  leads back to the same draft, also after a save.
 - **FR-012 Accessibility**: Everything works by keyboard and in both themes,
   also in the narrow drawer, and meets WCAG 2.2 AA. The list, its filter, groups
   and dialog have accessible names, and changes are announced.

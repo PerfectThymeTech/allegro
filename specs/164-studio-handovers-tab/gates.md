@@ -1,9 +1,9 @@
 ---
 feature: 164-studio-handovers-tab
 issue: 164
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,8 @@ as a person's answer or approval.
 
 - 2026-12-26 — specify: spec written from issue #164; scope derived from the issue and the code
 - 2026-12-26 — clarify round 1: 4 question(s) posted
+- 2026-12-26 — resumed: clarify round 1 answers; scope compared again with issue #164, the answer comment, the spec and the diff: no difference, evidence stays standard
+- 2026-12-26 — clarify round 1 answered: P164-C1 Q1 A, Q2 A, Q3 B, Q4 A (https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981), decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from @marvinbuss's account; not his personal decisions
+- 2026-12-26 — clarify round 1: 4 answered, 0 deferred
+- 2026-12-26 — agent decision Q5 (saved removal): removing and adding again leads back to the same draft in the same browser session, also after a save; in a later session it is a new handover with the same effect — remembering it longer would need new storage
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions

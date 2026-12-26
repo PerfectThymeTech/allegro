@@ -2,7 +2,7 @@
 feature: 164-studio-handovers-tab
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P164-C1
 ---
 
@@ -14,6 +14,14 @@ Answer in one comment on the pull request, for example:
 `@copilot P164-C1 Q1: A, Q2: A, Q3: B, Q4: A`
 
 `Q1: yes` accepts a recommendation. Questions you leave out stay open.
+
+## Answers
+
+Q1: A, Q2: A, Q3: B, Q4: A, posted from @marvinbuss's account on 2026-12-26
+([comment](https://github.com/PerfectThymeTech/allegro/pull/405#issuecomment-8104048981)). Copilot decided them under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+they aren't his personal decisions. All are integrated in the
+[specification](spec.md#clarifications).
 
 ## Ready
 
