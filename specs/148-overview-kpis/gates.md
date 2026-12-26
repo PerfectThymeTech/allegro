@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 0
 updated: 2026-12-26
+review_rounds: 0
 ---
 
 # Gate ledger: 148-overview-kpis
@@ -99,3 +99,4 @@ on the human's behalf.
 - 2026-12-26 — merged commit 7dfbb05 (351 on top of 345 and 361, as it stands in the merge queue) on the maintainer's request in comment 8093008253; main at 41c17b3 is part of it. One conflict in tests/editor_app.py, both sides kept. Status is no longer a v2 page, so the browser journey now visits Releases. Spec, plan and tasks are unchanged and no gate reopens
 - 2026-12-26 — test gap closed in the existing browser journey and its fixture, on the same request: a new conversation raises Conversations, last hour from 6 to 7 after one refresh of the open page (SC-002), and both cards show the expected value and change for 1 h and for 7 days with conversations (SC-001); the 7-day case without conversations stays. 197 tests of the Overview and the frame passed at 691ffe0, and the journey fails when the fixture leaves out the new conversation. ci.py check and the 2948 management quick tests passed after both changes
 - 2026-12-26 — merged 98ac05f (377) in a5c0616 and a666825 (367, Live now) in cc464c9 on the maintainer's request in comment 8096030809. The merge of 367 also took 351 out again, because 367 had merged and reverted it; it lands later under another commit. This replaces the entry above for 351. The Overview shows Live now, the two KPI cards and Service health; an existing Live now test checks the order and that a new time range leaves Live now running (3c278a6). Passed: browser tests of the Overview, the KPI cards, Live now, the frame and the studio, the changed unit tests, and ci.py check. Spec, plan and tasks are unchanged and no gate reopens
+- 2026-12-26 — merged 6508642, the main branch with 362, 367, 393 and 353 as they stand in the merge queue, as f62c49c. Live now, the Overview state and the frame come from that commit; the difference to it holds only 148. Kept from this branch: the check that a new time range leaves Live now alone, and the order of the cards. The KPI reader accepts the value that authorize now returns. 433 browser, unit and integration tests of the Overview, the figures, Live now and the frame passed; no gate reopened
