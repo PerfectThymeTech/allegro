@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 review_rounds: 0
 updated: 2026-12-26
 ---
@@ -80,3 +80,7 @@ on the human's behalf.
 - 2026-12-26 — T004 step 3 done: accepted differences: (1) the microphone button is at the right of the composer instead of a round button at the left; (2) no keyboard hints and no placeholder, but a visible Message label and a storage note; (3) a framed thread with plainer avatars and bubbles. Everything else matches in the text session, both themes, 1440 and 1180 px, apart from the parts step 3 lists. Voice state not compared, as decided. Both screenshots are in the pull request
 - 2026-12-26 — T004 step 4 done: v2 is off on main at 38435e83, on this branch at ce97d4a and after a trial revert (code and docs identical to main). On main its own 31 selection, rollback and registry cases pass; test_local_mode_keeps_the_existing_shell first failed there and here because a direct pytest run skips the web skeleton of ci.py, and passed on main once that was created. The nine cases from this branch for no selection (today's page) and invalid selections (start refused) pass against the code of main too. On this branch the other 38 pass directly; the local-mode case is left to ci.py test
 - 2026-12-26 — scope recheck before closing implement: issue #346, the design approved at a6658be4 and the full diff to main at 38435e83 compared. spec.md and plan.md are unchanged and tasks.md differs only in four ticks. The moved page and script differ from the #132 copies only in imports, descriptions, types and line wrapping. Backend, infrastructure, management API, today's test page, its state and its audio engine equal main. No new impact and nothing outside the approved scope
+- 2026-12-26 — ci.py test on f1a5b9f, its two halves run one after the other: backend 1929 passed. The first management run failed because this sandbox had no Chromium; after installing it, 3758 passed. Latency case test_paired_latency_and_caller_parity[delayed]: failed earlier at 3.87 ms against 3 ms while other suites ran beside it, passes in the backend run alone. ci.py check passes
+- 2026-12-26 — implementation complete: T001 to T004
+- 2026-12-26 — converge pass 1, initial, full: 45 keys compared on f1a5b9f with main at 38435e83. ci.py test, ci.py check and the v2-off comparison pass; the keyboard-only check fails. One gap, HIGH, FR-002 (also SC-001): every time the window regains focus, the page reloads although sign-in and roles are unchanged, which ends a running test and clears the thread. Seen with real Tab presses past the end of the page in a text and a voice test, and with a focus event while idle and live. Cause: lab_audio_js.py:567-575 compares the user with callerSessionStore, but the build holds one copy of that store per compiled module and the copy the script reads is still empty, so the comparison always fails. The #132 fixture has the same handler; its tests send focus only after a role change. next=repair, new task T005
+- 2026-12-26 — paused in converge after pass 1: T005 needs its own session (failing test, fix, full management run); main at 38435e83 has nothing new to merge

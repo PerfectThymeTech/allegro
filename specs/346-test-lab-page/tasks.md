@@ -65,3 +65,15 @@ combination and compare the result with today's.
 
 T002 needs the page from T001. T003 and T004 describe and prove the result of
 both. No task runs in parallel. T001 is the smallest useful delivery.
+
+## Phase 4: Convergence
+
+- [ ] T005 Keep the page, its thread and a running test when the window regains
+  focus and the sign-in and roles are unchanged, per FR-002 (partial). In
+  `management_app/components/lab_audio_js.py` compare with the user the page was
+  opened for, not with the script's own empty copy of `callerSessionStore`. First add
+  the failing case to `tests/browser/test_test_lab.py`: focus returns while idle,
+  and during a text and a voice test operated with the keyboard only.
+  Check: the new case fails before the fix and passes after it; the existing cases
+  for a changed role still close the page, and a changed user does too; `ci.py check`
+  and `ci.py test` pass. Record the results in ledger history (`gates.py log`).
