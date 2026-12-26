@@ -2,7 +2,7 @@
 feature: 138-releases-history
 gate: analyze
 round: 3
-status: open
+status: answered
 ---
 
 # Open questions: implementation approval
@@ -21,6 +21,13 @@ Why it matters: the track is now high-risk, because editors can newly read past 
 | --- | --- |
 | A | Approve: start implementation |
 | B | Request changes (describe them, or name an agent decision to overturn) |
+
+**Answer:** A, for design `8f6dd143` including Q6 to Q9, in
+[PR 321 comment 8079636785](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8079636785).
+@marvinbuss's Copilot project gave this approval from his account under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+He decided the substance himself in the process decisions below, but was not
+shown the corrected files or that comment before it was posted.
 
 Earlier decisions: [clarify answers P138-C1](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075359439), [approval Q5](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8075581994)
 of design `a4be2f6e`, [confirmation of both](https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8077642168) and

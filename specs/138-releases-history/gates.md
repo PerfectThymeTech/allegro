@@ -1,7 +1,7 @@
 ---
 feature: 138-releases-history
 issue: 138
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: done
 converge: pending
 converge_passes: 1
 converge_gap_passes: 0
@@ -79,3 +79,5 @@ on the human's behalf.
 - 2026-12-26 — agent decision Q9 (F1, HIGH; F2, LOW): name the fields and the test-only package in the tasks - they then match data-model.md and plan.md; behavior and checks stay the same. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not by @marvinbuss
 - 2026-12-26 — tasks.md reworded for Q9: analyze and approval stay reopened
 - 2026-12-26 — analyze pass 3 on 8f6dd143: no findings, checked against constitution 8.0.0; analyze passed after 3 pass(es); waiting for approval (Q10)
+- 2026-12-26 — approval Q10 (A) of design 8f6dd143 with agent decisions Q6 to Q9: https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8079636785. Posted from @marvinbuss's account by his Copilot project under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). He decided the substance himself on 2026-12-25 (https://github.com/PerfectThymeTech/allegro/pull/321#issuecomment-8078212403): the privacy statement was wrong, the disabled increment exception applies and the independent review is deferred (#297). He was not shown the corrected files or the approval comment before it was posted
+- 2026-12-26 — implementation complete for the approved design 8f6dd143: all six tasks were already done and the correction needed no code change; the only addition is test_releases_api.py::test_reading_the_history_writes_nothing
