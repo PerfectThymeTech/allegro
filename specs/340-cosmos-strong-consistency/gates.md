@@ -1,13 +1,13 @@
 ---
 feature: 340-cosmos-strong-consistency
 issue: 340
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 2
+tasks: done
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,6 @@ on the human's behalf.
 - 2026-12-26 — approved for implementation by @marvinbuss's account (https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083565556), Q5: A, for design revision 1338459 with agent decisions Q2 to Q4. Decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal review by him. No merge and no Azure access authorized.
 - 2026-12-26 — scope reassessed before implementation: issue, decision, linked authority and design at 1338459 unchanged; merging main (#319) changed no file in this scope; #335 still open
 - 2026-12-26 — approval for 1338459 reset: once it was recorded, the check reported 'missing evidence: plan' although the plan was unchanged (agentic-engineering#323). As directed in https://github.com/PerfectThymeTech/allegro/pull/345#issuecomment-8083331948, only the reason in the plan's Evidence line changed, to 'Previously approved full design'. A plan change reopens tasks, analyze and approval. No implementation started.
+- 2026-12-26 — tasks rechecked against the corrected plan: no task changes needed
+- 2026-12-26 — analyze pass 3 at df71fe6: 0 findings; every requirement has a task and every cited location holds after merging main; #335 still open
+- 2026-12-26 — approval question Q6 posted (round 3) for design revision df71fe6
