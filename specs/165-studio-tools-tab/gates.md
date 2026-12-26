@@ -1,7 +1,7 @@
 ---
 feature: 165-studio-tools-tab
 issue: 165
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -41,3 +41,5 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-26 — clarify round 1: 5 question(s) posted (P165-C1)
