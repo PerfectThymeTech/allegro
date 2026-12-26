@@ -112,10 +112,10 @@ def test_a_tester_sees_only_permitted_pages(browser: Browser, palette_host):
     try:
         search_button(page).click()
         dialog = jump_dialog(page)
-        expect(dialog.locator(".caller-palette-name")).to_have_text(["Overview", "Status"])
-        expect(dialog.locator(".caller-palette-kind")).to_have_text(["Page", "Page"])
-        dialog.get_by_role("option", name="Status").click()
-        expect(page.get_by_test_id("nav-status")).to_have_attribute("aria-current", "page")
+        expect(dialog.locator(".caller-palette-name")).to_have_text(["Overview"])
+        expect(dialog.locator(".caller-palette-kind")).to_have_text(["Page"])
+        dialog.get_by_role("option", name="Overview").click()
+        expect(page.get_by_test_id("nav-overview")).to_have_attribute("aria-current", "page")
         expect(page.get_by_role("main")).to_be_focused()
         expect(dialog).to_have_count(0)
 
@@ -139,9 +139,9 @@ def test_pages_by_keyboard(browser: Browser, palette_host, theme):
         origin.focus()
         dialog, field = open_dialog(page)
         options = dialog.get_by_role("option")
-        # Six pages, five agents, four sections and ten settings, in one list.
-        expect(options).to_have_count(25)
-        expect(dialog.get_by_role("status")).to_have_text("25 results")
+        # Five pages, five agents, four sections and ten settings, in one list.
+        expect(options).to_have_count(24)
+        expect(dialog.get_by_role("status")).to_have_text("24 results")
         expect_active(field, options.first)
         expect_readable(
             page, dialog.locator(".caller-palette-kind").first, "active-bg", ("surface",)
@@ -157,10 +157,10 @@ def test_pages_by_keyboard(browser: Browser, palette_host, theme):
         page.keyboard.press("Tab")
         expect(field).to_be_focused()
 
-        page.keyboard.type("STA")
+        page.keyboard.type("LAB")
         expect(options).to_have_count(1)
         expect(dialog.get_by_role("status")).to_have_text("1 result")
-        expect_active(field, dialog.get_by_role("option", name="Status"))
+        expect_active(field, dialog.get_by_role("option", name="Test Lab"))
         page.keyboard.press("Escape")
         expect(dialog).to_have_count(0)
         expect(origin).to_be_focused()
@@ -225,12 +225,12 @@ def test_a_failed_read_keeps_the_pages_and_offers_retry(browser: Browser, palett
             api.get("/_test/fault", params={**path, "fail": True}).raise_for_status()
             try:
                 dialog, field = open_dialog(page)
-                expect(dialog.get_by_role("status")).to_have_text(f"6 results. {problem}")
+                expect(dialog.get_by_role("status")).to_have_text(f"5 results. {problem}")
                 retry = dialog.get_by_role("button", name="Retry", exact=True)
                 expect_readable(page, dialog.locator(".caller-palette-problem"), "surface", ())
-                page.keyboard.type("status")
+                page.keyboard.type("releases")
                 page.keyboard.press("Enter")
-                expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+                expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
 
                 # The earlier failure stays hidden while the next load runs.
                 slow = {**path, "fail": True, "delay": 1.5}
@@ -376,9 +376,9 @@ def test_a_lost_connection_keeps_the_pages_and_offers_retry(browser: Browser, pa
         for socket in sockets:
             socket.close()
         open_dialog(page)
-        page.keyboard.type("status")
+        page.keyboard.type("releases")
         page.keyboard.press("Enter")
-        expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
 
         dialog, field = open_dialog(page)
         page.keyboard.type("bill")
@@ -451,8 +451,8 @@ def test_the_search_text_stays_in_the_browser(browser: Browser, palette_host):
         expect(dialog).to_be_visible()
         page.keyboard.press("Escape")
         # A page opened afterwards doesn't carry the text either.
-        page.get_by_test_id("nav-status").click()
-        expect(page.get_by_role("heading", name="Status", exact=True)).to_be_visible()
+        page.get_by_test_id("nav-releases").click()
+        expect(page.get_by_role("heading", name="Releases", exact=True)).to_be_visible()
         assert any("/auth/session" in entry for entry in sent)
         assert any("reflex___state" in entry for entry in sent)
         assert not [entry for entry in sent if "zq7" in entry]

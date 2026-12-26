@@ -24,6 +24,7 @@ from management_app.state.editor_draft import (
     forget_parameter,
     personal_drafts,
 )
+from management_app.state.status import StatusState
 
 Document = dict[str, Any]
 IDLE_RANGE = (30, 120)
@@ -377,12 +378,17 @@ class SettingsState(rx.State):
         self.quiet_default = self._quiet is None
 
     @rx.event
-    async def enter_channels(self) -> AsyncIterator[EventSpec | None]:
-        """Load the v2 page at the `section` of its address, or else at Voice."""
+    async def enter_channels(self) -> AsyncIterator[EventHandler | EventSpec | None]:
+        """Load the v2 page at the `section` of its address, or else at Voice.
+
+        Service also needs its health, which its menu button loads when a user opens it there.
+        """
         section = self.router.url.query_parameters.get("section", "")
         self.section = section if section in SECTION_FIELDS else "voice"
         async for _update in cast(EventHandler, SettingsState.load).fn(self):
             yield None
+        if section == "service":
+            yield cast(EventHandler, StatusState.load)
         if section:
             yield forget_parameter("/channels", "section", section)
 

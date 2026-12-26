@@ -3,7 +3,7 @@
 import re
 
 import pytest
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Locator, Page, expect
 
 from management_app.services.configuration_validation import GRAPH_FIELDS as PUBLISHED_FIELDS
 from tests.browser.test_overview import HEALTHY, expect_states, health, refresh
@@ -65,9 +65,9 @@ PAINTED = """(element, property) => {
 }"""
 
 
-def status(host: dict, mode: str) -> None:
+def status(host: dict, mode: str, *, expire: bool = True) -> None:
     with client(host, USERS[0]) as api:
-        api.get(f"/_test/status/{mode}").raise_for_status()
+        api.get(f"/_test/status/{mode}", params={"expire": expire}).raise_for_status()
 
 
 def break_checks(host: dict, *, fail: bool = True) -> None:
@@ -338,6 +338,54 @@ def test_service_shows_every_status_fact_and_no_secret(channels: Page, service) 
     shown = page.get_by_role("main").inner_text().lower()
     for secret in ("token", "secret", "password", "https://", "bearer"):
         assert secret not in shown
+
+
+def fact(row: Locator, label: str) -> Locator:
+    return row.locator(f"xpath=.//dt[.='{label}']/following-sibling::dd[1]")
+
+
+def expect_time(value: Locator, instant: str) -> None:
+    expect(value.locator("time")).to_be_visible()
+    expect(value.locator("time")).to_have_attribute("datetime", instant)
+
+
+def test_a_jump_to_service_loads_health_through_and_after_an_outage(
+    channels: Page, service
+) -> None:
+    page = channels
+    expect(section(page, "Voice")).to_have_attribute("aria-current", "true")
+    status(service, "down")
+    page.goto(service["ui"] + "/channels?section=service")
+    expect(section(page, "Service")).to_have_attribute("aria-current", "true")
+    expect_states(page, ["Unreachable", "Not checked", "Not checked"])
+    runtime = health(page).get_by_role("listitem").first
+    expect_time(fact(runtime, "Checked"), "2026-11-11T10:02:05Z")
+    expect_time(fact(runtime, "Last success"), "2026-11-11T10:00:05Z")
+
+    def expect_answer() -> None:
+        expect_states(page, ["Healthy", "Healthy", "Unreachable"])
+        voice = health(page).get_by_role("listitem").last
+        host = fact(voice, "Foundry service")
+        expect(host).to_have_text("caller-fixture-foundry.openai.azure.com")
+        expect_time(fact(voice, "Checked"), "2026-11-11T10:02:00Z")
+        expect(fact(voice, "Last call")).to_contain_text("Failed at")
+        expect_time(fact(voice, "Last call"), "2026-11-11T10:01:42Z")
+        expect_time(fact(runtime, "Checked"), "2026-11-11T10:02:05Z")
+        expect(health(page).get_by_role("alert")).to_have_count(0)
+
+    status(service, "voice-down")
+    refresh(page).click()
+    expect_answer()
+
+    # A new check would now find the service down, but this Refresh comes too early for one.
+    status(service, "down", expire=False)
+    with client(service, USERS[0]) as api:
+        slow = {"path": "/v1/status", "delay": 1}
+        api.get("/_test/fault", params=slow).raise_for_status()
+    refresh(page).click()
+    expect(refresh(page)).to_have_attribute("aria-busy", "true")
+    expect(refresh(page)).not_to_have_attribute("aria-busy", "true")
+    expect_answer()
 
 
 def test_a_failed_check_is_retried_without_losing_edits(channels: Page, service) -> None:

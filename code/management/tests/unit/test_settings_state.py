@@ -18,6 +18,7 @@ from management_app.state.settings import (
     voice_groups,
     voice_label,
 )
+from management_app.state.status import StatusState
 
 VOICES = [
     {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
@@ -284,7 +285,8 @@ def test_channels_opens_at_the_section_of_its_address_and_keeps_the_draft(monkey
         await enter("")
         SettingsState.set_max_tokens.fn(state, "512")
         for section in SECTION_FIELDS:
-            (cleanup,) = await enter("?section=" + section)
+            *health, cleanup = await enter("?section=" + section)
+            assert health == ([StatusState.load] if section == "service" else [])
             assert state.section == section
             assert "history.replaceState" in str(cleanup.args)
             assert section in str(cleanup.args)

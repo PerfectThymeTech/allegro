@@ -653,9 +653,10 @@ addition, in that order, and whether each is edited on this page or in Studio.
 
 Service shows the same **Service health** card as [Overview](#overview), and below each row
 every detail of the Status page: service host, region, deployment, last check, last call and, while
-the conversation service is unreachable, its last success. The check runs when Service opens.
-**Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
-settings. The values that the deployment sets are no longer listed separately.
+the conversation service is unreachable, its last success. The check runs when Service opens, from
+the menu or through `/channels?section=service`. **Refresh** and **Retry** follow the same server
+limit as on Overview and never touch unpublished settings. The values that the deployment sets are
+no longer listed separately.
 
 ## Test Page Endings
 
