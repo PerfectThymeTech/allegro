@@ -19,11 +19,11 @@
     "internalOnly": {"value": "no", "fact": "The management app gains a capability that issues 167 and 169 will show to users"},
     "intentChanged": {"value": "yes", "fact": "Every test conversation is started by hand today"},
     "interaction": {"value": "no", "fact": "Issue 126 has no screen; issues 167 and 169 show runs"},
-    "interface": {"value": "unknown", "fact": "A text start permit can't carry the origin quality_run today; Q1 decides whether the signed permit between the two apps changes"},
+    "interface": {"value": "yes", "fact": "The signed text start permit between the two apps gets one optional field, origin (Q1)"},
     "data": {"value": "yes", "fact": "Runs, items and answers are new documents in the unused evaluation-records container, and evaluation-audit gets new record types"},
     "access": {"value": "no", "fact": "The existing editor and tester roles apply; no role or storage grant is added"},
     "security": {"value": "yes", "fact": "The app signs start permits for technical callers, also when no signed-in person is present"},
-    "privacy": {"value": "yes", "fact": "Runs keep who started them, and items keep the assistant's answers to made-up text; Q5 decides how long"},
+    "privacy": {"value": "yes", "fact": "Runs keep who started them, and items keep the assistant's answers to made-up text, without an expiry until issue 273 sets one (Q5)"},
     "breaking": {"value": "no", "fact": "Existing pages, routes, documents and settings stay as they are"},
     "destructive": {"value": "no", "fact": "Nothing that exists is overwritten or deleted"},
     "irreversible": {"value": "no", "fact": "Removing the setting or reverting the pull request restores the current behavior"}
@@ -32,6 +32,34 @@
 ```
 
 Acceptance scenarios: new cases for starting, the limit of three, a full runtime, errors, restart, cancel, roles and the missing setting, listed under the user stories below.
+
+## Clarifications
+
+### Session 2026-12-26
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply the recommended option,
+in [this comment](https://github.com/PerfectThymeTech/allegro/pull/359#issuecomment-8085955440). No person answered these questions one by one.
+
+- Q: How do the conversations of a run get the origin `quality_run`? → A: The signed permit for a
+  text conversation gets one optional field for it, in both apps. All other permits stay exactly as they are, and
+  a permit without it means a conversation of a person. The permit doesn't name the run; the item
+  keeps the ID of its conversation. (Q1, FR-016)
+- Q: What happens when a chosen dataset version contains cases that are for voice only? → A: The
+  run is refused with a fixed code that names the dataset version. (Q2, FR-017)
+- Q: What happens to a run when another revision is published while it waits or runs? → A: The run
+  stops and shows that the revision changed. The live revision is checked before each item and each
+  turn; publishing itself doesn't change. (Q3, FR-018)
+- Q: How long may the active run wait when none of its items can start? → A: 60 minutes. (Q4, FR-005)
+- Q: How long are runs, answers and the name and ID of the person who started them kept? → A: This
+  feature sets no expiry. #273 sets one before runs are switched on. (Q5, FR-019)
+- Q: What happens when the runtime can't be reached or isn't ready? → A: The same as when it is
+  full, because no conversation has started. Otherwise a restart of the runtime would fail a whole run. (agent decision Q6)
+- Q: What if another revision goes live during the last turn of an item? → A: The revision is also
+  checked before an item counts as finished, so every finished item belongs to the recorded revision. (agent decision Q7)
+- Q: Which audit records does a cancelled run have? → A: Two, like every run: its start, and its
+  end as either a cancel or a finish. (agent decision Q8)
+- Q: What happens when someone cancels a run that has already stopped by itself? → A: Nothing
+  changes. Its running items already end after their current turn. (agent decision Q10)
 
 ## User Scenarios & Testing
 
@@ -59,6 +87,8 @@ As an editor, I start a run over text datasets and see how far it is.
    conversations and an approximate time, and nothing is stored.
 5. **Given** a run with more than 200 items, or five runs that already wait, **when** an editor
    starts a run, **then** it's refused with a fixed code. Nothing is stored and no number is used.
+6. **Given** a dataset version with a case for voice only, **when** an editor starts a run with it,
+   **then** it's refused with a fixed code that names the dataset version.
 
 ### User Story 2 - Leave room for people (Priority: P1)
 
@@ -76,6 +106,8 @@ As a person who tests by hand, I still get a free slot while a run is going on.
    the first has ended.
 3. **Given** the runtime is full, **when** an item wants to start or send its next turn, **then** it
    waits and tries again, and doesn't count as failed.
+4. **Given** an active run, **when** no item could start for 60 minutes, **then** the run stops,
+   shows why, and its waiting items are cancelled, not failed.
 
 ### User Story 3 - Stop a run (Priority: P1)
 
@@ -90,7 +122,7 @@ As an editor, I cancel a run and it stops quickly.
 1. **Given** an active run, **when** an editor cancels it, **then** waiting items are cancelled at
    once, and running ones after their current turn. Answers received so far stay.
 2. **Given** a waiting run, **when** an editor cancels it, **then** none of its items starts.
-3. **Given** a run that has ended, **when** an editor cancels it, **then** nothing changes.
+3. **Given** a run that has stopped or ended, **when** an editor cancels it, **then** nothing changes.
 
 ### User Story 4 - Trust the result after a problem (Priority: P1)
 
@@ -106,6 +138,9 @@ As an editor, I can tell which conversations broke, and nothing is repeated behi
    **then** the item fails with a fixed reason and isn't repeated by itself. The other items go on.
 2. **Given** the app restarts during a run, **when** it is back, **then** items that never started
    continue, and items that had started are failed with a fixed reason.
+3. **Given** a run that waits or is active, **when** another revision goes live, **then** the run
+   stops and shows that the revision changed. Running items end after their current turn, and every
+   item that hasn't finished is cancelled.
 
 ### User Story 5 - Keep control over who and where (Priority: P1)
 
@@ -126,8 +161,9 @@ As the owner of an environment, I decide whether runs are possible, and only edi
 
 ### Edge Cases
 
-- If the runtime refuses a turn because it is full, the turn hasn't begun, so trying it again
-  repeats nothing. If the stream breaks after the turn began, the item fails.
+- If the runtime is full, not ready or can't be reached, the conversation hasn't begun, so trying
+  again repeats nothing. If it refuses an item for any other reason, or the stream breaks after the
+  turn began, the item fails.
 - A dataset version that doesn't exist, belongs to an archived dataset or has no cases is refused
   with a fixed code. So is a run without items.
 - If storage fails while a run is being stored, no part of the run starts.
@@ -145,8 +181,9 @@ As the owner of an environment, I decide whether runs are possible, and only edi
   limits of the runtime stay as they are.
 - **FR-004**: The turns of a text case are sent in order through the public text endpoint, in the
   same way as from the Test page. Every answer is stored with the item.
-- **FR-005**: If the runtime is full, the item waits and tries again with growing pauses. This
-  isn't a failure. How long a run may wait is open (Q4).
+- **FR-005**: If the runtime is full, not ready or can't be reached, the item waits and tries again
+  with growing pauses. This isn't a failure. If no item of the active run could start for 60 minutes, the run
+  stops with its own reason and its waiting items are cancelled.
 - **FR-006**: An item that started and then broke, or that takes more than 10 minutes from its
   first accepted turn, fails with a fixed reason. No item is repeated by itself.
 - **FR-007**: After a restart, items that never started continue, and items that had started fail
@@ -159,17 +196,25 @@ As the owner of an environment, I decide whether runs are possible, and only edi
   approximate time.
 - **FR-011**: The engine itself checks the role on every operation: editor is
   `Configuration.Manager`, tester is the configured test role.
-- **FR-012**: A refusal carries only field names and fixed codes, and stores nothing.
-- **FR-013**: The start, cancel and finish of a run each have exactly one audit record, without content.
+- **FR-012**: A refusal carries only field names, fixed codes and the ID and number of a dataset
+  version, and stores nothing.
+- **FR-013**: Every run has exactly one audit record for its start and one for its end, which is
+  either a cancel or a finish. They hold no content.
 - **FR-014**: Answers are stored only in the evaluation storage. Logs, metrics and audit records
   never hold texts, names of cases or answers.
 - **FR-015**: The engine is off unless the evaluation setting of #119 is present, and it's set in no
   environment. This holds for a missing or invalid setting, an upgrade and a rollback.
 - **FR-016**: Conversations of a run have the origin `quality_run`, so that they can be kept out of
-  the numbers on the Overview. How they get it is open (Q1).
-- **FR-017**: What happens to cases that can't run as text is open (Q2).
-- **FR-018**: What happens when another revision goes live during a run is open (Q3).
-- **FR-019**: How long runs and answers are kept is open (Q5).
+  the numbers on the Overview. The signed permit for the text conversation carries it. Permits for
+  conversations of people stay exactly as they are and mean `console_test`.
+- **FR-017**: A run with a dataset version that contains cases for voice only is refused with a
+  fixed code that names the version. Cases for voice and text run as text.
+- **FR-018**: A run belongs to one revision. If another one is live before an item starts, before
+  a turn is sent or before an item counts as finished, the run stops with its own reason: running
+  items end after their current turn, and every item that hasn't finished is cancelled. Publishing
+  is never blocked or changed.
+- **FR-019**: Runs, answers and the starter's name and ID have no expiry in this feature. #273 sets
+  one before runs are switched on. Lists show the name, never the ID.
 
 ### Key Entities
 

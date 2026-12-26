@@ -1,13 +1,13 @@
 ---
 feature: 126-evaluation-runs
 issue: 126
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -45,3 +45,13 @@ on the human's behalf.
 
 - 2026-12-26 — specified from issue #126; scope compared with the issue, #119, #118 and PR #182 at f5f116c
 - 2026-12-26 — clarify round 1: 5 question(s) posted as P126-1
+- 2026-12-26 — clarify round 1: Q1-Q5 decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/pull/359#issuecomment-8085955440), 0 deferred; no person answered them one by one
+- 2026-12-26 — agent decision Q6: an unreachable runtime counts as full — no conversation has started
+- 2026-12-26 — agent decision Q7: check the revision again before an item counts as finished — every finished item belongs to the recorded revision
+- 2026-12-26 — agent decision Q8: one audit record for the start and one for the end of a run — one rule for every run
+- 2026-12-26 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-26 — plan and tasks written: high-risk evidence, 6 tasks in 3 phases; phase 3 waits for #182
+- 2026-12-26 — analyze pass 1: F1-F5 and F7-F9 (MEDIUM or LOW), F6 (LOW); no CRITICAL or HIGH
+- 2026-12-26 — agent decision Q9 (F1-F5, MEDIUM): correct references, phase names, permits and the diagram in plan, tasks and quickstart — the documents must agree; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+- 2026-12-26 — agent decision Q10 (F6, LOW): cancelling a run that already stopped changes nothing — its running items already end; spec rescanned, no open questions; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+- 2026-12-26 — agent decision Q11 (F7-F9, MEDIUM): check before every attempt, send nothing while the run can't be stored, and try again only on a 503 of the gateway — no turn starts after a cancel or twice; decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
