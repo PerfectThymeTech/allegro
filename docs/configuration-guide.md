@@ -357,7 +357,7 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 | Tab | Holds |
 |---|---|
 | Instructions | Name, community, prompt, additions and **Restore default** |
-| Handovers | The agent's handovers |
+| Handovers | Everyone the agent can hand over to, and why |
 | Tools | The agent's tools |
 | History | The published revisions that changed the agent |
 
@@ -371,6 +371,18 @@ The open tab stays open when you select another agent, and text you typed surviv
   [Releases](#view-and-compare-revisions-console-v2).
 - The line at the bottom says when the agent was last published, by whom and in which revision, or
   **Not published yet**.
+
+**Handovers** lists where the agent can send a caller: colleagues, connected communities with their
+entry agent, Routing with the communities it can reach from here, and Goodbye. Each row says why it
+is there.
+
+- **Locked** rows can't be removed: every agent hands over to Routing and Goodbye.
+- **Not offered to callers** marks a row that callers don't get now, for example because the target
+  is disabled. If the agent or its community is disabled, a notice says that none is offered.
+- The number at the top counts the handovers you can remove, offered or not. Handovers *to* the
+  agent are listed at the colleague that has them.
+- Routing lists the communities it leads to. Welcome hands over to Routing automatically after the
+  greeting, and Goodbye hands over to no one.
 
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
 the setting, so a disabled or invalid community can carry it too. A default community shows

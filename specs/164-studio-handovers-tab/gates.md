@@ -61,3 +61,4 @@ as a person's answer or approval.
 - 2026-12-26 — implement session: T001 to T006 as the session allows, by maintainer direction in the approval comment; checks per task are the quick suite, the changed test files and the Studio browser tests
 - 2026-12-26 — implement session: T001 to T006 as directed in comment 8104373880, one pushed commit per task
 - 2026-12-26 — scope reassessed before T001: issue 164, the approved design at 720351f and the diff agree; no application code yet, nothing added or removed; main had nothing new to merge
+- 2026-12-26 — scope reassessment before T002: issue 164, approved design at 720351f and the diff with the T001 row function unchanged in scope; the tab view, its count and both guides follow

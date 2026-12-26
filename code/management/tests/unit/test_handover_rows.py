@@ -1,4 +1,6 @@
-"""The rows of the Handovers tab, compared with the examples that the call runtime also checks."""
+"""The Handovers tab: its rows, compared with the examples that the call runtime also checks, and
+its changes to the draft."""
+# ruff: noqa: F811 - pytest injects the fixture imported from test_inspector_state
 
 import copy
 import runpy
@@ -6,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from management_app.pages.studio_inspector.handovers import HandoversState
 from management_app.services.handover_rows import handover_rows
+from tests.unit.test_inspector_state import opened  # noqa: F401 - shared fixture
 
 EXAMPLES = runpy.run_path(str(Path(__file__).parents[3] / "contracts/handover_vectors.py"))[
     "EXAMPLES"
@@ -98,3 +102,38 @@ def test_a_colleague_that_moved_to_another_community_stays_and_says_why():
     graph, agent = example()
     graph["agents"][4]["communityId"] = "travel"
     assert handover_rows(graph, agent)[0]["blocked"] == "This agent is in another community"
+
+
+@pytest.fixture
+def tab(opened):
+    def open_tab(agent: str = "agent-alpha", **options):
+        editor = opened(**options).parent_state
+        editor.selected_agent_id = agent
+        return editor.get_substate((HandoversState.get_name(),))
+
+    return open_tab
+
+
+def names(state) -> list[str]:
+    return [row["name"] for row in state.handovers]
+
+
+def test_the_tab_says_what_each_row_is_and_returns_nothing_without_the_editor_role(tab):
+    state = tab()
+    assert [(row["name"], row["detail"], row["blocked"]) for row in state.handovers] == [
+        ("Peer", "Same community", "this agent is disabled"),
+        ("gamma", "Connected community · entry agent Gamma", "this community is disabled"),
+        (
+            "Routing",
+            "Default for every agent · can't be removed",
+            "it can reach no other community from here",
+        ),
+        ("Goodbye", "Default for every agent · can't be removed", ""),
+    ]
+    assert not state.closed
+    state.parent_state.selected_agent_id = "agent-gamma"
+    assert state.closed == (
+        "None of these handovers is offered to callers. The selected agent is disabled."
+    )
+    state.parent_state.authorized = False
+    assert not state.handovers and not state.closed

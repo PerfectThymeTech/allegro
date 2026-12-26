@@ -80,7 +80,11 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
         "Description (used to choose handover destinations)",
     ]
     handovers = open_tab(studio, "Handovers")
-    expect(handovers.get_by_role("button", name="Remove relationship")).to_have_count(1)
+    rows = handovers.get_by_role("list", name="Handovers", exact=True).get_by_role("listitem")
+    expect(rows.locator("strong")).to_have_text(["Peer", "gamma", "Routing", "Goodbye"])
+    expect(rows.first).to_contain_text("Not offered to callers: this agent is disabled")
+    expect(rows.last).to_contain_text("can't be removed")
+    expect(rows.get_by_text("Locked", exact=True)).to_have_count(2)
     expect(handovers.get_by_label("Handover target", exact=True)).to_be_visible()
     expect(handovers.get_by_role("button", name="Add handover", exact=True)).to_be_visible()
     tools = open_tab(studio, "Tools")
@@ -93,6 +97,12 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(panel.get_by_role("button", name="Delete agent", exact=True)).to_have_count(0)
     restore = open_tab(studio, "Instructions").get_by_role("button", name="Restore default")
     expect(restore).to_be_visible()
+    open_tab(studio, "Handovers")
+    expect(rows).to_have_count(1)
+    expect(rows).to_contain_text("Happens automatically after the greeting")
+    expect(rows.get_by_role("button")).to_have_count(0)
+    node(studio, "a-agent-goodbye").click()
+    expect(handovers).to_have_text("Goodbye hands over to no one.")
 
 
 def test_delete_asks_first_and_then_closes_the_inspector(studio: Page):

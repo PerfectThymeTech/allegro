@@ -682,7 +682,10 @@ Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form
 | `state/agent_history.py` | The history rows of the selected agent |
 
 The controls call the actions of the configuration editor, and the rules stay in
-`services/graph_view.py`. **Changed in draft** compares the item with the revision the editor
+`services/graph_view.py`. `services/handover_rows.py` decides which handovers an agent has, why, and
+whether callers are offered them; the Handovers tab and the count in the header both use it. The
+examples in `code/contracts/handover_vectors.py` compare its offered rows with the runtime's
+`handover_rules.destinations`, so change both sides together. **Changed in draft** compares the item with the revision the editor
 loaded. All tabs stay mounted, which keeps typed text when the tab changes.
 
 `GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
