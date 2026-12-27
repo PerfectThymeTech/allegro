@@ -75,6 +75,9 @@ flowchart LR
 - Each save creates a new version, and a version never changes. The 1 MB limit includes the
   version's metadata. Saves and archives from an older version are refused without changes.
 - A judge that asks a model is never stored as a release gate. Versions stored before stay readable.
+- A simulated caller uses voice or text, not both. Each of its judges must exist, apply to callers
+  and score the caller's channel. A caller stored before a judge changed stays readable, but its
+  next version must fit again.
 - If the audit record can't be written, the change stays and is marked as pending. The record is
   written before the item's next change. A retry only counts as written if the existing record
   matches the expected one.

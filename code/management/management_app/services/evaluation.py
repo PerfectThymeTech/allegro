@@ -23,6 +23,7 @@ from management_app.models.evaluation import (
     ModelJudge,
     case_count,
     dump,
+    judge_fits,
     parse,
     summary,
 )
@@ -266,6 +267,8 @@ class EvaluationService:
         # Only new versions are refused, so a stored one always stays readable.
         if isinstance(parsed, ModelJudge) and parsed.gate:
             raise EvaluationRefused("invalid", (("gate", "unchecked"),))
+        if isinstance(parsed, Caller) and parsed.channel == "both":
+            raise EvaluationRefused("invalid", (("channel", "not_allowed"),))
         document = dump(parsed)
         if len(encoded(document)) > VERSION_BYTES:
             # Only the cases of a dataset can add up to this size.
@@ -300,14 +303,14 @@ class EvaluationService:
         return False
 
     async def _check_judges(self, caller: Caller) -> None:
-        available = {item.id for item in await self._store.items("judge")}
-        missing = tuple(
-            (f"judges.{index}", "not_found")
+        available = {item.id: item.summary for item in await self._store.items("judge")}
+        problems = tuple(
+            (f"judges.{index}", "not_allowed" if judge in available else "not_found")
             for index, judge in enumerate(caller.judges)
-            if judge not in available
+            if judge not in available or not judge_fits(available[judge], caller.channel)
         )
-        if missing:
-            raise EvaluationRefused("invalid", missing)
+        if problems:
+            raise EvaluationRefused("invalid", problems)
 
     async def _commit(self, item: Item, version: Version | None, etag: str | None) -> Change:
         if not await self._store.commit(item, version, etag):

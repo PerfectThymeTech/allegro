@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -66,3 +66,4 @@ as a person's answer or approval.
 - 2026-12-27 — deferral granted with Q11 A: the independent privacy review of the editor's name and ID goes to #273. Owner marvinbuss, who names another reviewer and adds the entry there. It must be done before the evaluation setting is switched on, access to its containers is granted or callers are stored in an environment. Undo: revert the pull request
 - 2026-12-27 — instructions with the approval: the branch of #418 is merged here instead of waiting for it, as a single exception to the start condition in tasks.md; ci.py quick, the changed test files and the browser tests of the page replace ci.py check and the full test run as the check of each task; main is merged before the last push only if it contains #418
 - 2026-12-27 — resumed: T001; scope compared with issue 140, the design at 57333b0 and the diff (artifacts only): unchanged, no gate reopens
+- 2026-12-27 — T001 done: a caller for both channels and a judge that does not fit are refused by the service, both seen failing first; Judges uses the shared modules with its two test files unedited. Passed: 199 tests in test_evaluation, test_judges_state and test_frame_components, 5 Judges browser tests, ci.py check. The quick run of the backend, which this change does not touch, was stopped here after 8 minutes without an end; the quick tests of management ran alone, with only the 10 failures for a missing .web folder that main has too in this sandbox

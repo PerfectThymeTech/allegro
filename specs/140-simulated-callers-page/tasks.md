@@ -12,7 +12,7 @@ data. Paths below are under `code/management/`, except those that start with `co
 
 ## Phase 1: Foundation — shared functions and server checks
 
-- [ ] T001 Share the common functions and refuse callers that can't work (FR-007, FR-008, FR-011, SC-002).
+- [X] T001 Share the common functions and refuse callers that can't work (FR-007, FR-008, FR-011, SC-002).
   - Tests first, in `tests/integration/test_evaluation.py`: a caller for both channels is refused; a judge that applies only to datasets or to the other channel is refused with its position; a stored caller stays readable after its judge stops fitting, and its next save is refused.
   - Add the one function that says whether a judge fits to `management_app/models/evaluation.py`, and both refusals to `management_app/services/evaluation.py`, inside the existing lock.
   - Move the helpers that name no judge from `management_app/state/judges.py` to `management_app/state/evaluation_page.py`, and the leave question, the count probe and the asking dialog from `management_app/pages/judges.py` to `management_app/components/evaluation_page.py`, as [plan.md](plan.md#design) lists them. Judges keeps its names and its behavior.
