@@ -1,7 +1,7 @@
 ---
 feature: 169-quality-page
 issue: 169
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): one page with the gate banner, two source cards and the failed conversations below each other; transcripts open in a dialog as on the Simulated callers page — follows the issue's images without the parts of other issues
+- 2026-12-27 — clarify round 1: 4 question(s) posted
