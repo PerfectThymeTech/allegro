@@ -124,10 +124,10 @@ for what the page shows. See [validation](quickstart.md).
   run in a test on a draft or an earlier revision.
 - When the tester picks such a revision, `mgmt/services/test_revisions.py` compares
   each tool that it grants to an agent with live, by the same conditions as the rule.
-  If some would be refused, the page shows one sentence that names those tools: "Some
-  agents can't use *Refund lookup* in this test, because the live revision doesn't
-  allow it for them." Otherwise it shows nothing. There is no table and no dialog, and
-  the sentence names no agent. The guide explains the rule.
+  If some would be refused, the page shows one sentence that names those tools:
+  "*Refund lookup* can't run in this test for agents that may not use it live."
+  Otherwise it shows nothing. There is no table and no dialog, and the sentence names
+  no agent. The guide explains the rule.
 
 ### Page
 

@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 2
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -64,3 +64,6 @@ as a person's answer or approval.
 - 2026-12-27 — Q11 withdrawn before any use: it contradicted the Q10 answer ('It names that tool'), so the agent may not settle it. The spec follows the answer: the sentence names the tool to every tester. #141 FR-009 keeps tool names in the trace from testers without the editor role; the approval question names this difference for a person to decide
 - 2026-12-27 — clarify passed again after 1 round; a fresh scan of the spec with the Q10 answer found no remaining questions
 - 2026-12-27 — plan and tasks updated for Q10: T004 and T006 show one sentence that names the tools live doesn't allow, only when there are some; this replaces the page note of agent decision Q8. The server's tool rule stays unchanged
+- 2026-12-27 — analyze pass 3 of 4d92883: F1 is resolved by Q10; 1 finding, F7 (LOW): the plan's sample sentence on tools doesn't say what FR-016 requires
+- 2026-12-27 — agent decision Q12 (F7, LOW): the sentence reads '*Tool* can't run in this test for agents that may not use it live.' — it says that the tool can't run, as FR-016 requires, and stays right when live allows the tool for another agent
+- 2026-12-27 — tasks rechecked after the plan's wording fix: T004 and T006 point to the sentence in the plan, so they need no change
