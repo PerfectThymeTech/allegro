@@ -179,7 +179,7 @@ evaluation runs and for judging.
 
 | Value | Effect |
 | --- | --- |
-| Missing | The module is off: no evaluation container is opened, no task starts, and the [Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages say that they aren't set up here |
+| Missing | The module is off: no evaluation container is opened, no task starts, and the [Datasets](#read-and-change-datasets-console-v2), [Judges](management-frontend.md#judges) and [Simulated callers](management-frontend.md#simulated-callers) pages say that they aren't set up here |
 | `enabled` | The module is on, without audio clips |
 | `https://<account>.blob.core.windows.net` | The module is on, and dataset cases can have [made-up audio clips](security.md#audio-clips-of-dataset-cases). They are stored in the `evaluation` container of this account |
 | Anything else, also an empty value | The start stops with `settings_invalid` |

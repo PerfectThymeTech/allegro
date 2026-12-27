@@ -1,10 +1,9 @@
 """Judges page at `/judges` (v2 shell): what scores a test conversation, and the editor for it."""
 
+from functools import partial
 from typing import Any, cast
 
 import reflex as rx
-from reflex_base.constants.compiler import MemoizationDisposition, MemoizationMode
-from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.configuration_graph import ConfigurationLeaveGuard
 from management_app.components.control_fields import field, text_input, textarea
@@ -19,8 +18,14 @@ from management_app.components.display import (
     section_label,
     selectable_row,
 )
-from management_app.components.frame import SessionProbe, page_content
-from management_app.components.icons import icon
+from management_app.components.evaluation_page import (
+    CountProbe,
+    LeaveQuestion,
+    archive_menu,
+    ask,
+    refused,
+)
+from management_app.components.frame import page_content
 from management_app.components.judge_try import judge_try
 from management_app.components.states import empty_state, inline_notice
 from management_app.state.judges import (
@@ -43,51 +48,6 @@ GROUP = {"display": "grid", "justify_items": "start", "gap": var("sp-8"), "min_w
 GONE = "This judge doesn't exist or was archived."
 SCORE_NOTE = "On the 1 to 5 scale, a score of 4 or more counts as passed."
 ARCHIVE_NOTE = "This can't be undone. Simulated callers may still use this judge."
-
-LEAVE_CODE = """
-function AllegroJudgesLeave({dirty, onLeave}) {
-    const blocker = useBlocker(({currentLocation, nextLocation}) =>
-        dirty && currentLocation.pathname !== nextLocation.pathname);
-    useEffect(() => {
-        if (blocker.state !== "blocked") return;
-        if (window.confirm("Discard your unsaved changes?")) {
-            onLeave();
-            blocker.proceed();
-        } else {
-            blocker.reset();
-        }
-    }, [blocker]);
-    return null;
-}
-"""
-
-
-class _LeaveQuestion(rx.Component):
-    """Asks before another console page replaces this one with unsaved changes."""
-
-    tag = "AllegroJudgesLeave"
-    dirty: rx.Var[bool]
-    on_leave: rx.EventHandler
-
-    def add_imports(self) -> ImportDict:
-        return {
-            "react": [ImportVar(tag="useEffect")],
-            "react-router": [ImportVar(tag="useBlocker", install=False)],
-        }
-
-    def add_custom_code(self) -> list[str]:
-        return [LEAVE_CODE]
-
-    @classmethod
-    def get_event_triggers(cls) -> dict[str, Any]:
-        return super().get_event_triggers() | {"on_leave": lambda: []}
-
-
-class _CountProbe(SessionProbe):
-    """Reads the session again, without a page view, when the number of judges changes."""
-
-    # Its own module would have another callerSessionStore than the navigation.
-    _memoization_mode = MemoizationMode(disposition=MemoizationDisposition.NEVER)
 
 
 def _effect(gate: rx.Var[bool]) -> rx.Component:
@@ -295,33 +255,6 @@ def _threshold() -> rx.Component:
     )
 
 
-def _refused() -> rx.Component:
-    return cast(
-        rx.Component,
-        rx.el.div(
-            rx.cond(
-                JudgesState.refusal != "",
-                rx.el.div(
-                    inline_notice("danger", cast(rx.Var[str], JudgesState.refusal)),
-                    rx.cond(
-                        JudgesState.outdated,
-                        button(
-                            "Load current version",
-                            on_click=cast(Any, JudgesState.load_current),
-                            size="sm",
-                            element_id=CURRENT_BUTTON,
-                        ),
-                    ),
-                    display="grid",
-                    justify_items="start",
-                    gap=var("sp-10"),
-                ),
-            ),
-            role="alert",
-        ),
-    )
-
-
 def _editing() -> rx.Component:
     draft, dirty = cast(Any, JudgesState.draft), cast(rx.Var[bool], JudgesState.dirty)
     asks_a_model = draft["type"].to(str) == "model"
@@ -361,7 +294,12 @@ def _editing() -> rx.Component:
             _choice("Applies to", "appliesTo", APPLIES_TO),
             _choice("Channels", "channels", CHANNELS),
             _threshold(),
-            _refused(),
+            refused(
+                cast(rx.Var[str], JudgesState.refusal),
+                cast(rx.Var[bool], JudgesState.outdated),
+                on_load=JudgesState.load_current,
+                button_id=CURRENT_BUTTON,
+            ),
             rx.el.div(
                 button(
                     "Save",
@@ -384,44 +322,14 @@ def _editing() -> rx.Component:
     )
 
 
-def _ask(
-    title: str | rx.Var[str],
-    detail: str | rx.Var[str],
-    stay: str,
-    go: str,
-    *,
-    on_go: Any,
-    is_open: rx.Var[bool],
-) -> rx.Component:
-    return cast(
-        rx.Component,
-        rx.alert_dialog.root(
-            rx.alert_dialog.content(
-                rx.alert_dialog.title(title),
-                rx.alert_dialog.description(detail),
-                rx.flex(
-                    rx.alert_dialog.cancel(rx.button(stay, variant="soft")),
-                    rx.alert_dialog.action(rx.button(go, color_scheme="red", on_click=on_go)),
-                    justify="end",
-                    wrap="wrap",
-                    gap=var("sp-10"),
-                    margin_top=var("sp-20"),
-                ),
-                on_close_auto_focus=JudgesState.restore_focus,
-            ),
-            open=is_open,
-            on_open_change=cast(Any, JudgesState.keep),
-        ),
-    )
-
-
 def _questions() -> rx.Component:
+    dialog = partial(ask, on_keep=JudgesState.keep, on_closed=JudgesState.restore_focus)
     question = cast(rx.Var[str], JudgesState.question)
     name = cast(Any, JudgesState.saved)["name"].to(str)
     return cast(
         rx.Component,
         rx.fragment(
-            _ask(
+            dialog(
                 "Discard your unsaved changes?",
                 "What you typed for this judge isn't stored yet.",
                 "Keep editing",
@@ -431,7 +339,7 @@ def _questions() -> rx.Component:
                 | (question == "current")
                 | (question == "discard_new"),
             ),
-            _ask(
+            dialog(
                 f"Archive {name}?",
                 cast(
                     rx.Var[str],
@@ -518,25 +426,6 @@ def _new_judge() -> rx.Component:
     )
 
 
-def _menu() -> rx.Component:
-    return cast(
-        rx.Component,
-        rx.dropdown_menu.root(
-            rx.dropdown_menu.trigger(
-                rx.icon_button(
-                    icon("i-more", size=14),
-                    aria_label=MENU_LABEL,
-                    variant="ghost",
-                    color_scheme="gray",
-                )
-            ),
-            rx.dropdown_menu.content(
-                rx.dropdown_menu.item("Archive", on_select=cast(Any, JudgesState.ask_archive))
-            ),
-        ),
-    )
-
-
 def _starting(label: str) -> rx.Component:
     return button(
         label,
@@ -585,7 +474,10 @@ def _detail() -> rx.Component:
                 subtext=f"{texts['type'].to(str)} · Version {JudgesState.version}",
                 right=rx.el.div(
                     _effect(judge["gate"].to(bool)),
-                    rx.cond(JudgesState.can_edit, _menu()),
+                    rx.cond(
+                        JudgesState.can_edit,
+                        archive_menu(MENU_LABEL, cast(Any, JudgesState.ask_archive)),
+                    ),
                     display="flex",
                     align_items="center",
                     gap=var("sp-14"),
@@ -705,8 +597,8 @@ def judges_content() -> rx.Component:
                 cast(rx.Var[int], JudgesState.message_id), cast(rx.Var[str], JudgesState.message)
             ),
             ConfigurationLeaveGuard.create(dirty=JudgesState.dirty),
-            _LeaveQuestion.create(dirty=JudgesState.dirty, on_leave=cast(Any, JudgesState.leave)),
-            _CountProbe.create(page="", title_stem="", key=JudgesState.count),
+            LeaveQuestion.create(dirty=JudgesState.dirty, on_leave=cast(Any, JudgesState.leave)),
+            CountProbe.create(page="", title_stem="", key=JudgesState.count),
             width="100%",
         ),
     )
