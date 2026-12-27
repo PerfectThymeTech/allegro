@@ -32,7 +32,8 @@ AGENT_READ_SECONDS = 2
 
 
 class LiveRevision(NamedTuple):
-    number: int | None  # None when nothing was ever published.
+    # None when nothing was ever published.
+    number: int | None
     live: bool
     # The names of the live communities that callers can't reach, for editors only.
     unreachable: tuple[str, ...] = ()

@@ -562,6 +562,9 @@ attempt, fixed marker, phase, bounded byte count, encoding and traceback flags a
 allowlisted Node error in `code/tools/test-results/diagnostics/editor-build.log`.
 There is no upload step. Never substitute an old host log or upload raw output.
 
+CI runs these tests in two jobs side by side. Each takes one half of the files, divided by their size, so a new file
+needs no entry anywhere. `ci.py test --only management-browser-1` or `-2` runs one half locally.
+
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
 The host signs in fixture users with any role mix (`/_test/login/<name>?roles=editor+tester`, with
 optional short session and token lifetimes), answers the sign-in redirect itself, serves a runtime
@@ -616,6 +619,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, **Audible p95** above the target and without a value, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, and search and filters with the keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_judges.py` | The v2 Judges page: a link opened by a tester, the states without storage, with a failure and Retry, and an editor who saves, meets a conflict and leaves with unsaved changes. Where the focus goes when a dialog closes. With the keyboard only, in the light theme and in the dark theme at 320 px: the starter set, a new judge, a change, archiving, and the release gate of a rule-based judge with its pass rate |
+| `test_callers.py` | The v2 Simulated callers page: a link opened by a tester who only reads, and the states without storage, without callers, with a failure and Retry. An editor saves, meets a conflict and never loses typed text without a question. One journey with the keyboard only adds, changes and archives a caller, in the light theme and in both themes at 320 px |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, voice samples (one at a time, stopping, failed and missing clips), change marks, confirmation, keyboard publishing, and Service health with one service down, a failed check and Retry, and a jump to Service during an outage |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |

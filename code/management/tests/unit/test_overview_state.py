@@ -192,6 +192,18 @@ def test_only_an_editor_reads_more_than_two_values_and_nobody_else_reads_any(mon
         assert refused.value.status_code == 403
 
 
+@pytest.mark.parametrize(
+    ("graph", "text"),
+    [
+        (None, "Nothing is live yet"),
+        (RuntimeError("synthetic"), "Live revision can't be read"),
+    ],
+)
+def test_nothing_published_and_a_failed_read_are_told_apart(host, graph, text):
+    host.graph = graph
+    assert host.open(TESTER).headline == text
+
+
 def test_the_legacy_shell_has_no_live_revision_reader(monkeypatch):
     assert not hasattr(composed(monkeypatch, LEGACY), "overview_services")
 

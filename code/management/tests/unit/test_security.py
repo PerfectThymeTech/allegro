@@ -32,6 +32,7 @@ def test_candidate_return_targets_are_exact_and_exclude_aliases():
         "/studio",
         "/channels",
         "/test",
+        "/callers",
         "/datasets",
         "/judges",
         "/conversations",
