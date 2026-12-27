@@ -1,0 +1,33 @@
+# Research: Console v2 · Simulated callers: try one text conversation
+
+Checked in the code on 2026-12-27.
+
+| Decision | Reason | Not chosen |
+| --- | --- | --- |
+| A separate record type for tries, with the format, counter and storage code of runs | The queue, its limit of six, the list of runs and judging select `evaluation-run-v1`, so they stay as they are, and an older app never reads a format it doesn't know | A normal run: the queue works off one run after the other, so a try would wait behind a dataset run |
+| The run item names a caller instead of a case | #167 can use the same item for many callers | A document format of its own for tries |
+| One document per message | An `Answer` is written once per turn, after the reply, so the caller's message couldn't appear before it | Changing `Answer`, which dataset runs and judges read |
+| One object for the three places | Dataset runs and tries together never use more than three (Q1) | Counting running items in storage: more reads, and two starts could both see a free place |
+| A task per try, owned by the service | It goes on without the page (Q3), and ending it by hand can cut a waiting call | Work inside the page's event: it stops with the page |
+| The start waits until the runtime has accepted the conversation | Only then it is known whether a slot was free | Showing a conversation that ends at once |
+| Ask every 2 seconds with `Interval` (agent decision Q10) | The console has it, it rests while the page is hidden, and #167 describes the same for runs | Push from the server: a second way to update a page |
+| Only the channel `text` can be tried (agent decision Q11) | A caller from before #140 can have both; saving it once asks for one of them. No environment has any | Trying it as text without saying so |
+| A second path with its own audience | A permit for judging can't write messages, and the other way round | One path with a `kind`: one missed check would mix them |
+| No second request after an unusable message | "Nothing is repeated by itself" | One more request, as for judges, whose results are only stored |
+| The first stored ending stays | Each ending has one cause | Several endings for one conversation |
+
+## Findings
+
+- The runtime frees a conversation slot after every turn. So a caller holds none while its next message
+  is written, and the runtime's idle limit can't run out between turns.
+- `agent.changed` comes with every handover, but not with the greeting, which is always from the
+  Welcome agent.
+- The runtime also takes a completed answer of the Goodbye agent as the end by a goodbye.
+- After a call is cut, the runtime frees the slot within 10 seconds.
+- `simulated_caller` is already an allowed origin of conversation records and is kept apart from
+  `production`. Only the start permit doesn't allow it yet, on both sides.
+- A stored turn has at most 4,096 bytes. 1,000 characters take at most 4,000.
+- `evaluation-records` has the standard index over all fields, so finding the newest try of a caller
+  needs no change there.
+- No infrastructure file names the path for judges, so a second one needs none either.
+- No page for dataset runs exists on `main`.

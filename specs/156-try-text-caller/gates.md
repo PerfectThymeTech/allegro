@@ -4,8 +4,8 @@ issue: 156
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -52,3 +52,6 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q8: a conversation that never got its greeting isn't the last conversation — the start was refused and there is nothing to read
 - 2026-12-27 — agent decision Q9: Allegro has ended the conversation when the Goodbye agent has answered — the runtime uses the same rule for its records
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — agent decision Q10: the panel asks every 2 seconds with the console's Interval while a conversation runs — main has no page for dataset runs to copy, and #167 describes the same way
+- 2026-12-27 — agent decision Q11: only callers with the channel text can be tried, not old ones with both — saving such a caller once asks for one channel, and no environment has any
+- 2026-12-27 — plan and tasks written: four tasks, one per push
