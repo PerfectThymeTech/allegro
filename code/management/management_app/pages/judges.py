@@ -21,6 +21,7 @@ from management_app.components.display import (
 )
 from management_app.components.frame import SessionProbe, page_content
 from management_app.components.icons import icon
+from management_app.components.judge_try import judge_try
 from management_app.components.states import empty_state, inline_notice
 from management_app.state.judges import (
     APPLIES_TO,
@@ -603,7 +604,21 @@ def _library() -> rx.Component:
             _list(),
             rx.cond(
                 JudgesState.selected != "",
-                _detail(),
+                rx.el.div(
+                    _detail(),
+                    rx.cond(JudgesState.can_edit, judge_try()),
+                    display="grid",
+                    align_items="start",
+                    gap=var("sp-14"),
+                    grid_template_columns="minmax(0, 1fr)",
+                    style={
+                        "@media (min-width: 1440px)": {
+                            "&:has(> :nth-child(2))": {
+                                "grid_template_columns": "minmax(0, 1fr) minmax(300px, 360px)"
+                            }
+                        }
+                    },
+                ),
                 rx.cond(
                     JudgesState.unknown_link,
                     inline_notice("info", f"{GONE} Pick another one in the list."),

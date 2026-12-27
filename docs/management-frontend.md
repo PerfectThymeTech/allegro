@@ -241,6 +241,14 @@ one until it is added, so a retry can't add it twice. A judge that asks a model 
 name of the text model that the agents use, read from the Status answer. Without that name neither
 such a judge nor the starter set is added. There can be 50 judges.
 
+**Try it** beside the editor judges one of the 50 newest finished test conversations with what is
+in the editor now, saved or not. Only editors see it. The answer is Pass, Fail, Unsure, a score,
+Not applicable or Error, with the turn and one sentence. It isn't stored or logged, and it
+disappears when the judge or the conversation changes. **Unsaved** shows that the judge isn't
+stored like this yet. An editor can try 10 times a minute, and a try ends after 65 seconds at the
+latest. `state/judge_try.py` holds the card; the [judging service](architecture.md#evaluation-module) asks the
+runtime.
+
 **Archive** in the judge's menu removes it from the list and the count after a question. It can't be
 undone, and simulated callers may still use the judge. Its versions stay stored.
 
