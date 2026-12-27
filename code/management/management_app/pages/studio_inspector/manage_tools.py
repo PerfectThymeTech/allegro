@@ -17,7 +17,7 @@ def manage_tools(opener: rx.Component | None = None) -> rx.Component:
     return cast(
         rx.Component,
         rx.dialog.root(
-            rx.dialog.trigger(opener or rx.button(TITLE, variant="outline")),
+            rx.dialog.trigger(opener or rx.button(TITLE, variant="outline", justify_self="start")),
             rx.dialog.content(
                 rx.flex(
                     rx.dialog.title(TITLE, margin="0"),
@@ -39,6 +39,8 @@ def manage_tools(opener: rx.Component | None = None) -> rx.Component:
                     rx.text(Editor.error, role="alert", color=var("danger-ink")),
                 ),
                 tools(),
+                # The badges of today's section have too little contrast on the light dialog.
+                style={"& .rt-Badge": {"color": var("fg")}},
                 max_width="min(960px, 95vw)",
             ),
         ),
