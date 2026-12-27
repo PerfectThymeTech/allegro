@@ -72,14 +72,14 @@ def legend(entries: Sequence[tuple[str, str]]) -> rx.Component:
                     name,
                     display="flex",
                     align_items="center",
-                    gap=var("sp-6"),
+                    gap=f"{var('v-6')} {var('sp-6')}",
                 )
                 for (name, tone), style in zip(entries, ("solid", "dashed"), strict=True)
             ),
             aria_label="Series",
             display="flex",
             flex_wrap="wrap",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
             max_width="50%",
             margin="0",
             padding="0",
@@ -305,7 +305,7 @@ def _bars(items: list[rx.Component], name: str) -> rx.Component:
             *items,
             aria_label=_label(name),
             display="grid",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
             margin="0",
             padding="0",
             list_style="none",
@@ -327,7 +327,7 @@ def _duration(value: float, *, positive: bool = False) -> Decimal:
 
 _TIMINGS = {
     "display": "grid",
-    "gap": var("sp-10"),
+    "gap": f"{var('v-10')} {var('sp-10')}",
     "margin": "0",
     "padding": "0",
     "list_style": "none",
@@ -398,7 +398,7 @@ def percentile_meters(
             rx.el.ul(*rows, role="list", aria_label=_label(name), style=_TIMINGS),
             rx.el.p(
                 f"Marker shows the {target} {unit} target",
-                margin=f"{var('sp-10')} 0 0",
+                margin=f"{var('v-10')} 0 0",
                 color=var("fg-muted"),
                 font_size=var("fs-12"),
             ),
@@ -471,8 +471,8 @@ def waterfall(
             rx.el.div(
                 f"{total_label} {elapsed} {unit}",
                 border_top=f"1px dashed {var('line')}",
-                margin_top=var("sp-12"),
-                padding_top=var("sp-8"),
+                margin_top=var("v-12"),
+                padding_top=var("v-8"),
                 font_weight=var("fw-650"),
             ),
         ),
@@ -519,7 +519,7 @@ def sequence_bar(
                 display="flex",
                 height="10px",
                 gap=var("sp-2"),
-                margin_block=var("sp-8"),
+                margin_block=var("v-8"),
                 border_radius=var("r-legacy-4"),
                 overflow="hidden",
             ),
@@ -670,7 +670,10 @@ def _count_region(name: str, columns: Sequence[str], *body: rx.Component) -> rx.
                 style={
                     "& th": {"color": var("fg-muted"), "font_weight": var("fw-650")},
                     "& thead th": {"font_size": var("fs-10-5"), "text_transform": "uppercase"},
-                    "& tbody td": {"border_radius": var("r-6"), "padding": var("sp-4")},
+                    "& tbody td": {
+                        "border_radius": var("r-6"),
+                        "padding": f"{var('v-4')} {var('sp-4')}",
+                    },
                 },
             ),
             overflow_x="auto",
@@ -792,7 +795,7 @@ def _data_table(title: str, names: Sequence[str], rows: Any) -> rx.Component:
             rx.el.summary(
                 "Show data",
                 cursor="pointer",
-                padding="6px 0",
+                padding=f"{var('v-6')} 0",
                 color=var("voice-ink"),
                 font_weight=var("fw-650"),
             ),
@@ -818,7 +821,7 @@ def _data_table(title: str, names: Sequence[str], rows: Any) -> rx.Component:
                     width="100%",
                     font_variant_numeric="tabular-nums",
                     style={
-                        "& th, & td": {"text_align": "end", "padding": "4px 8px"},
+                        "& th, & td": {"text_align": "end", "padding": f"{var('v-4')} 8px"},
                         "& th:first-child": {"text_align": "start"},
                         "& tbody tr:nth-child(odd)": {"background": var("surface-2")},
                     },

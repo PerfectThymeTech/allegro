@@ -19,14 +19,14 @@ from management_app.state.configuration_editor import ConfigurationEditorState a
 from management_app.theme import var
 
 MENU_CSS = f"""
-.studio-add-item.rt-BaseMenuItem {{ height: auto; min-height: 32px; padding-block: 6px;
+.studio-add-item.rt-BaseMenuItem {{ height: auto; min-height: 32px; padding-block: {var("v-6")};
   max-width: 300px; }}
 .studio-add-item > span {{ display: grid; }}
 .studio-add-item[aria-disabled="true"] {{ color: {var("fg-muted")}; }}
 .studio-add-item[aria-disabled="true"][data-highlighted] {{ color: {var("fg")};
   background: {var("hover")}; }}
 .studio-add-reason {{ font-size: {var("fs-12")}; line-height: 1.35; white-space: normal; }}
-.studio-dialog-field {{ display: grid; gap: 6px; }}
+.studio-dialog-field {{ display: grid; gap: {var("v-6")} 6px; }}
 .studio-test-unavailable[aria-disabled="true"] {{ color: {var("fg-muted")};
   cursor: not-allowed; }}
 .studio-test-reason {{ font-size: {var("fs-12")}; color: {var("fg-muted")}; }}
@@ -280,12 +280,12 @@ def _dialog(kind: str, description: str | rx.Var[str], *fields: rx.Component) ->
                         rx.dialog.close(rx.button("Cancel", type="button", variant="soft")),
                         rx.button("Add", type="submit"),
                         justify="end",
-                        gap="10px",
+                        gap=f"{var('v-10')} 10px",
                     ),
                     on_submit=StudioMenuState.save_add,
                     display="grid",
-                    gap="14px",
-                    margin_top="16px",
+                    gap=f"{var('v-14')} 14px",
+                    margin_top=var("v-16"),
                 ),
                 max_width="480px",
                 overflow_wrap="anywhere",

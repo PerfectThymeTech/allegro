@@ -79,7 +79,7 @@ def _rows() -> rx.Component:
             rx.el.p(
                 "Times in ",
                 zone_name(),
-                margin=f"0 0 {var('sp-8')}",
+                margin=f"0 0 {var('v-8')}",
                 font_size=var("fs-12"),
                 color=var("fg-muted"),
             ),
@@ -96,7 +96,7 @@ def _rows() -> rx.Component:
                             size="sm",
                             busy=cast(rx.Var[bool], History.more_loading),
                         ),
-                        margin_top=var("sp-12"),
+                        margin_top=var("v-12"),
                     ),
                 ),
             ),

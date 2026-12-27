@@ -200,7 +200,7 @@ VIEW_CSS = f"""
   border-color: {var("voice")}; box-shadow: 0 0 0 2px {var("voice")}; }}
 .studio-toolbar {{ position: absolute; bottom: 12px; left: 12px; z-index: 5; display: flex;
   flex-wrap: wrap; align-items: center; max-width: calc(100% - 24px); box-sizing: border-box;
-  padding: 4px; border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
+  padding: {var("v-4")} 4px; border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
   background: {var("surface")}; color: {var("fg-2")}; font-size: {var("fs-12-5")}; }}
 .studio-toolbar button {{ display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
   border: 0; border-radius: {var("r-6")}; background: none; color: inherit; cursor: pointer; }}

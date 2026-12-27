@@ -84,7 +84,7 @@ def _history(*drafts: rx.Component) -> rx.Component:
                         size="sm",
                         busy=cast(rx.Var[bool], ReleasesState.more_loading),
                     ),
-                    margin_top=var("sp-12"),
+                    margin_top=var("v-12"),
                 ),
             ),
         ),
@@ -114,7 +114,7 @@ def _changes() -> rx.Component:
                 line_comparison("Lines", ReleasesState.lines),
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
-                gap=var("sp-10"),
+                gap=f"{var('v-10')} {var('sp-10')}",
             ),
             rx.cond(
                 ReleasesState.against != "",
@@ -158,7 +158,7 @@ def _picker(name: str, revision: Any, on_change: Any, *, auto_focus: bool = Fals
                 aria_hidden="true",
                 font_size=var("fs-12"),
                 color=var("fg-subtle"),
-                margin_bottom=var("sp-8"),
+                margin_bottom=var("v-8"),
             ),
             rx.select.root(
                 rx.select.trigger(
@@ -167,7 +167,7 @@ def _picker(name: str, revision: Any, on_change: Any, *, auto_focus: bool = Fals
                         icon("i-chev-d", size=14),
                         display="flex",
                         align_items="center",
-                        gap=var("sp-8"),
+                        gap=f"{var('v-8')} {var('sp-8')}",
                     ),
                     aria_label=name,
                     class_name="allegro-control allegro-select",
@@ -205,8 +205,8 @@ def _comparison() -> rx.Component:
                     _picker("To", newer, ReleasesState.pick_newer),
                     display="grid",
                     grid_template_columns="repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
-                    gap=var("sp-14"),
-                    margin_bottom=var("sp-14"),
+                    gap=f"{var('v-14')} {var('sp-14')}",
+                    margin_bottom=var("v-14"),
                 ),
                 rx.cond(
                     older["id"].to(str) == newer["id"].to(str),
@@ -248,7 +248,7 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
                             white_space="pre-wrap",
                             overflow_wrap="anywhere",
                         ),
-                        margin_bottom=var("sp-14"),
+                        margin_bottom=var("v-14"),
                     ),
                 ),
                 _loaded_changes(),
@@ -321,7 +321,7 @@ def releases_content(*, personal: bool = False) -> rx.Component:
                         details,
                         display="grid",
                         align_items="start",
-                        gap=var("sp-14"),
+                        gap=f"{var('v-14')} {var('sp-14')}",
                         grid_template_columns="minmax(260px, 340px) minmax(0, 1fr)",
                         style={
                             "@media (max-width: 1180px)": {

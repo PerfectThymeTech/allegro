@@ -38,7 +38,12 @@ RESTORE_TEXT = cast(EventHandler, SettingsState.restore_text)
 STACKED = "@media (max-width: 1180px)"
 EXPLAINED = '&:is([data-section="voice"], [data-section="text"])'
 MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
-ROW = {"display": "flex", "flex_wrap": "wrap", "align_items": "center", "gap": var("sp-8")}
+ROW = {
+    "display": "flex",
+    "flex_wrap": "wrap",
+    "align_items": "center",
+    "gap": f"{var('v-8')} {var('sp-8')}",
+}
 
 
 def _marks(name: str, default: Any = None) -> rx.Component:
@@ -84,7 +89,7 @@ def _setting(name: str, help_text: Any, *children: Any) -> rx.Component:
             aria_describedby=f"channels-{name}-help channels-{name}-error",
             display="grid",
             align_content="start",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             min_width="0",
         ),
     )
@@ -206,8 +211,8 @@ def _voice(voice: Any) -> rx.Component:
                     "position": "relative",
                     "display": "flex",
                     "align_items": "center",
-                    "gap": var("sp-10"),
-                    "padding": var("sp-10"),
+                    "gap": f"{var('v-10')} {var('sp-10')}",
+                    "padding": f"{var('v-10')} {var('sp-10')}",
                     "border": f"1px solid {var('control-line')}",
                     "border_radius": var("r-10"),
                     "background": var("surface-2"),
@@ -269,7 +274,7 @@ def _voices() -> rx.Component:
                     aria_label="Voices",
                     display="grid",
                     grid_template_columns="repeat(auto-fill, minmax(min(100%, 210px), 1fr))",
-                    gap=var("sp-10"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
                 ),
             ),
         ),
@@ -314,7 +319,7 @@ def _timing() -> rx.Component:
             ),
             display="grid",
             grid_template_columns="repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
-            gap=var("sp-24"),
+            gap=f"{var('v-24')} {var('sp-24')}",
         ),
         title="Conversation timing",
     )
@@ -329,8 +334,8 @@ def _layer(mark: str, label: str, place: str) -> rx.Component:
             rx.el.span(place, font_size=var("fs-12"), color=var("fg-muted")),
             display="flex",
             align_items="baseline",
-            gap=var("sp-8"),
-            padding=f"{var('sp-6')} {var('sp-10')}",
+            gap=f"{var('v-8')} {var('sp-8')}",
+            padding=f"{var('v-6')} {var('sp-10')}",
             background=var("surface"),
             border=f"1px solid {var('line')}",
             border_radius=var("r-8"),
@@ -350,7 +355,7 @@ def _receiver(symbol: IconName, name: str, family: str, note: str, *layers: Any)
             rx.el.ol(
                 *layers,
                 display="grid",
-                gap=var("sp-6"),
+                gap=f"{var('v-6')} {var('sp-6')}",
                 margin="0",
                 padding="0",
                 list_style="none",
@@ -358,8 +363,8 @@ def _receiver(symbol: IconName, name: str, family: str, note: str, *layers: Any)
             rx.el.p(note, style=MUTED),
             aria_label=name,
             display="grid",
-            gap=var("sp-8"),
-            padding=var("sp-12"),
+            gap=f"{var('v-8')} {var('sp-8')}",
+            padding=f"{var('v-12')} {var('sp-12')}",
             background=var("surface-2"),
             border=f"1px solid {var(f'{family}-line')}",
             border_radius=var("r-10"),
@@ -399,7 +404,7 @@ def _voice_explainer() -> rx.Component:
                 style=MUTED,
             ),
             display="grid",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
         ),
         title="How a voice turn is built",
     )
@@ -464,7 +469,7 @@ def _reply_limit() -> rx.Component:
             role="group",
             aria_label=SETTING_LABELS[name],
             display="grid",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
         title="Text replies",
     )
@@ -529,7 +534,7 @@ def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
                 "font": "inherit",
                 "display": "flex",
                 "align_items": "center",
-                "gap": var("sp-10"),
+                "gap": f"{var('v-10')} {var('sp-10')}",
                 "min_height": "36px",
                 "padding": f"0 {var('sp-10')}",
                 "border": "none",
@@ -560,12 +565,12 @@ def _menu() -> rx.Component:
             aria_label="Channel sections",
             display="grid",
             grid_template_columns="repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
-            gap=var("sp-4"),
+            gap=f"{var('v-4')} {var('sp-4')}",
         ),
         rx.el.p(
             "Telephony is planned and not available yet.",
             id="channels-telephony-help",
-            style=MUTED | {"margin_top": var("sp-10")},
+            style=MUTED | {"margin_top": var("v-10")},
         ),
     )
 
@@ -579,7 +584,7 @@ def _reload_notice(message: Any, on_click: Any, role: str, test_id: str) -> rx.C
             role=role,
             data_testid=test_id,
             style=ROW,
-            padding=f"{var('sp-10')} {var('sp-12')}",
+            padding=f"{var('v-10')} {var('sp-12')}",
             color=var("warn-ink"),
             background=var("warn-soft"),
             border=f"1px solid {var('warn-line')}",
@@ -637,8 +642,8 @@ def _notices(personal: bool) -> rx.Component:
             ),
             rx.el.p(STATE.message, role="status", margin="0", data_testid="settings-status"),
             display="grid",
-            gap=var("sp-8"),
-            margin_bottom=var("sp-14"),
+            gap=f"{var('v-8')} {var('sp-8')}",
+            margin_bottom=var("v-14"),
         ),
     )
 
@@ -661,8 +666,8 @@ def _confirmation() -> rx.Component:
                         )
                     ),
                     justify="end",
-                    gap=var("sp-10"),
-                    margin_top=var("sp-20"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
+                    margin_top=var("v-20"),
                 ),
                 # The state opens the dialog, so Radix knows no trigger to focus again.
                 on_close_auto_focus=rx.call_function(
@@ -690,7 +695,7 @@ def _sections() -> rx.Component:
                 ),
                 display="grid",
                 grid_template_columns="minmax(0, 1fr)",
-                gap=var("sp-14"),
+                gap=f"{var('v-14')} {var('sp-14')}",
                 min_width="0",
             ),
             rx.match(
@@ -704,7 +709,7 @@ def _sections() -> rx.Component:
                 "display": "grid",
                 "font_size": var("fs-13"),
                 "align_items": "start",
-                "gap": var("sp-14"),
+                "gap": f"{var('v-14')} {var('sp-14')}",
                 "grid_template_columns": "220px minmax(0, 1fr)",
                 EXPLAINED: {
                     "grid_template_columns": "220px minmax(0, 1fr) 320px",

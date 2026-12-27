@@ -28,19 +28,22 @@ from management_app.theme import var
 # inspector scrolls instead.
 INSPECTOR_CSS = f"""
 .studio-inspector:has(> .studio-item) {{ display: flex; flex-direction: column;
-  padding-bottom: 12px; }}
+  padding-bottom: {var("v-12")}; }}
 .studio-inspector > header {{ flex: none; }}
-.studio-item {{ flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }}
+.studio-item {{ flex: 1; min-height: 0; display: flex; flex-direction: column;
+  gap: {var("v-12")} 12px; }}
 .studio-item-header {{ flex: none; display: flex; flex-wrap: wrap; align-items: center;
-  gap: 8px 12px; }}
+  gap: {var("v-8")} 12px; }}
 .studio-item-title {{ flex: 1 1 100px; min-width: 0; }}
-.studio-item-labels {{ flex: none; display: flex; flex-wrap: wrap; gap: 6px; }}
+.studio-item-labels {{ flex: none; display: flex; flex-wrap: wrap; gap: {var("v-6")} 6px; }}
 .studio-item-labels:empty {{ display: none; }}
 .studio-item > .allegro-tabs {{ flex: 1; min-height: 240px; display: flex;
   flex-direction: column; }}
 .studio-item .allegro-tab-list {{ flex: none; }}
-.studio-item [role="tabpanel"] {{ flex: 1; min-height: 0; overflow-y: auto; padding: 14px 4px; }}
-.studio-item-footer {{ flex: none; padding-top: 10px; border-top: 1px solid {var("line")}; }}
+.studio-item [role="tabpanel"] {{ flex: 1; min-height: 0; overflow-y: auto;
+  padding: {var("v-14")} 4px; }}
+.studio-item-footer {{ flex: none; padding-top: {var("v-10")};
+  border-top: 1px solid {var("line")}; }}
 """
 
 DELETE = cast(EventHandler, InspectorState.delete_selected_agent)

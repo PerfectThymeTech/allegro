@@ -40,7 +40,7 @@ def _identifier(name: str, label: str, value: rx.Var[str]) -> rx.Component:
             display="flex",
             align_items="center",
             justify_content="space-between",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
     )
 
@@ -76,7 +76,7 @@ def session_facts() -> rx.Component:
                 display="flex",
                 flex_wrap="wrap",
                 align_items="center",
-                gap=var("sp-8"),
+                gap=f"{var('v-8')} {var('sp-8')}",
             ),
         ),
     ]

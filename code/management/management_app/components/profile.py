@@ -102,7 +102,7 @@ function CallerAccount({children}) {
             "aria-describedby": undefined, onCloseAutoFocus: refocus
         },
             createElement(AccountDialog.Title, {
-                size: "3", mb: "0", style: {padding: "14px 16px 0"}
+                size: "3", mb: "0", style: {padding: "var(--v-14) 16px 0"}
             }, "Time zone"),
             createElement(CallerZoneList, {
                 chosen: callerZone(zone), onChoose: value => {
@@ -165,12 +165,12 @@ def _profile(title: str, separator: str) -> rx.Component:
                 _row("Account", "account", "profile-account"),
                 _row("Roles", "roles", "profile-roles", separator),
                 display="grid",
-                gap="12px",
+                gap=f"{var('v-12')} 12px",
             ),
             rx.flex(
                 rx.dialog.close(rx.button("Close", variant="soft")),
                 justify="end",
-                margin_top="16px",
+                margin_top=var("v-16"),
             ),
         ),
     )
@@ -216,7 +216,7 @@ def profile_menu() -> rx.Component:
                     rx.flex(
                         rx.dialog.close(rx.button("Close", variant="soft")),
                         justify="end",
-                        margin_top="16px",
+                        margin_top=var("v-16"),
                     ),
                     max_width="420px",
                 ),

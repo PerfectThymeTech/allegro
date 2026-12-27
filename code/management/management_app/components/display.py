@@ -64,10 +64,12 @@ def page_header(
         display="flex",
         align_items="center",
         flex_wrap="wrap",
-        gap=var("sp-8"),
+        gap=f"{var('v-8')} {var('sp-8')}",
     )
     description = (
-        rx.el.p(subtitle, margin="4px 0 0", color=var("fg-muted")) if subtitle is not None else None
+        rx.el.p(subtitle, margin=f"{var('v-4')} 0 0", color=var("fg-muted"))
+        if subtitle is not None
+        else None
     )
     controls = (
         rx.el.div(
@@ -76,7 +78,7 @@ def page_header(
             flex_wrap="wrap",
             align_items="center",
             justify_content="flex-end",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             margin_left="auto",
         )
         if actions
@@ -90,8 +92,8 @@ def page_header(
             display="flex",
             flex_wrap="wrap",
             align_items="flex-end",
-            gap=var("sp-8"),
-            margin_bottom=var("sp-14"),
+            gap=f"{var('v-8')} {var('sp-8')}",
+            margin_bottom=var("v-14"),
         ),
     )
 
@@ -122,13 +124,13 @@ def card(
                 tile,
                 rx.el.div(heading, detail, flex="1", min_width="0"),
                 right,
-                padding="14px 16px 0",
+                padding=f"{var('v-14')} 16px 0",
                 display="flex",
                 align_items="center",
-                gap=var("sp-10"),
+                gap=f"{var('v-10')} {var('sp-10')}",
             )
         )
-    parts.append(rx.el.div(*body, padding="14px 16px 16px"))
+    parts.append(rx.el.div(*body, padding=f"{var('v-14')} 16px {var('v-16')}"))
     return cast(
         rx.Component,
         rx.el.div(
@@ -148,7 +150,7 @@ def card_grid(*cards: rx.Component, columns: Literal[2, 3, 4] = 4) -> rx.Compone
         rx.el.div(
             *cards,
             display="grid",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
             grid_template_columns=f"repeat({columns}, minmax(0, 1fr))",
             style={
                 "--card-span": "2",
@@ -214,7 +216,7 @@ def _delta_row(delta: KpiDelta) -> rx.Component:
             rx.el.span(delta.comparison, color=var("fg-subtle")),
             display="flex",
             flex_wrap="wrap",
-            gap=var("sp-6"),
+            gap=f"{var('v-6')} {var('sp-6')}",
             font_size=var("fs-12"),
         ),
     )
@@ -256,7 +258,7 @@ def kpi_card(
                 display="flex",
                 align_items="center",
                 flex_wrap="wrap",
-                gap=var("sp-6"),
+                gap=f"{var('v-6')} {var('sp-6')}",
                 font_size=var("fs-12-5"),
                 color=var("fg-muted"),
             ),
@@ -266,11 +268,11 @@ def kpi_card(
                 display="flex",
                 justify_content="space-between",
                 align_items="center",
-                margin="6px 0",
+                margin=f"{var('v-6')} 0",
             ),
             _delta_row(delta) if delta is not None else None,
-            rx.el.div(line, margin_top=var("sp-10")) if line is not None else None,
-            padding=var("sp-16"),
+            rx.el.div(line, margin_top=var("v-10")) if line is not None else None,
+            padding=f"{var('v-16')} {var('sp-16')}",
             style=_CARD_STYLE,
         ),
     )
@@ -322,8 +324,8 @@ def _tile(kind: TileKind, label: Text, value: Text | rx.Component) -> rx.Compone
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
             align_content="start",
-            gap=var("sp-4"),
-            padding=var("sp-10"),
+            gap=f"{var('v-4')} {var('sp-4')}",
+            padding=f"{var('v-10')} {var('sp-10')}",
             background=var("surface-2"),
             border=f"1px solid {var('line')}",
             border_radius=var("r-9") if kind == "persona" else var("r-10"),
@@ -346,7 +348,7 @@ def tile_group(
             aria_label=name,
             display="grid",
             grid_template_columns=f"repeat(auto-fill, minmax(min(100%, max(132px, {share})), 1fr))",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
     )
 
@@ -368,7 +370,7 @@ def facts(*items: tuple[Text, Text | rx.Component]) -> rx.Component:
             margin="0",
             display="grid",
             grid_template_columns="96px minmax(0, 1fr)",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             align_items="center",
             font_size=var("fs-12"),
             overflow_wrap="anywhere",
@@ -402,7 +404,7 @@ def check_row(state: CheckState, text: Text, *, detail: Text | None = None) -> r
             content,
             display="flex",
             align_items="center",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             font_size=var("fs-13"),
             overflow_wrap="anywhere",
         ),
@@ -418,14 +420,14 @@ def row_group(
     style = {}
     if variant == "bordered":
         style["& > li"] = {
-            "padding": "9px 10px",
+            "padding": f"{var('v-9')} 10px",
             "border_radius": var("r-10"),
             "background": var("surface-2"),
             "border": f"1px solid {var('line')}",
         }
     elif variant == "divided":
         style["& > li:not(:last-child)"] = {
-            "padding_bottom": var("sp-8"),
+            "padding_bottom": var("v-8"),
             "border_bottom": f"1px solid {var('line-soft')}",
         }
     return cast(
@@ -439,7 +441,8 @@ def row_group(
             list_style="none",
             padding="0",
             margin="0",
-            gap="11px" if variant == "plain" else var("sp-8"),
+            row_gap=var("v-11" if variant == "plain" else "v-8"),
+            column_gap="11px" if variant == "plain" else var("sp-8"),
             style=style,
         ),
     )
@@ -449,13 +452,13 @@ _ROW: Final = {
     "display": "grid",
     "grid_template_columns": "30px minmax(0, 1fr) auto",
     "align_items": "center",
-    "gap": var("sp-10"),
+    "gap": f"{var('v-10')} {var('sp-10')}",
     "font_size": var("fs-13"),
 }
 _ROW_BUTTON: Final = {
     **_ROW,
     "width": "100%",
-    "padding": var("sp-8"),
+    "padding": f"{var('v-8')} {var('sp-8')}",
     "border_radius": var("r-10"),
     "background": "none",
     "cursor": "pointer",
@@ -607,7 +610,7 @@ def timeline(*events: rx.Component, name: Text = "Timeline") -> rx.Component:
             style={
                 **_EVENT_LIST,
                 "& > li:not(:last-child)": {
-                    "padding_bottom": var("sp-12"),
+                    "padding_bottom": var("v-12"),
                     "&::before": {
                         "content": '""',
                         "position": "absolute",
@@ -635,7 +638,7 @@ def timeline_event(
                 position="relative",
                 width="11px",
                 height="11px",
-                margin_top="4px",
+                margin_top=var("v-4"),
                 border_radius=var("r-pill"),
                 background=var("fg-muted" if tone == "neutral" else tone),
                 outline=f"2px solid {var('surface')}",
@@ -649,7 +652,7 @@ def timeline_event(
             display="grid",
             grid_template_columns="56px 11px minmax(0, 1fr)",
             align_items="start",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
         ),
     )
 
@@ -677,8 +680,8 @@ def audit_row(instant: Text, symbol: IconName, sentence: Text) -> rx.Component:
             rx.el.span(sentence),
             display="grid",
             grid_template_columns="44px 14px minmax(0, 1fr)",
-            gap=var("sp-8"),
-            padding_top=var("sp-10"),
+            gap=f"{var('v-8')} {var('sp-8')}",
+            padding_top=var("v-10"),
             align_items="start",
             style={"& > svg": {"color": var("fg-subtle"), "margin_top": "2px"}},
         ),

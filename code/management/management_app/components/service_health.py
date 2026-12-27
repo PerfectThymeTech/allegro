@@ -48,7 +48,7 @@ def _details(index: Any) -> rx.Component:
                 grid_column="2 / -1",
                 display="grid",
                 grid_template_columns="max-content minmax(0, 1fr)",
-                gap=f"{var('sp-4')} {var('sp-12')}",
+                gap=f"{var('v-4')} {var('sp-12')}",
                 margin="0",
                 font_size=var("fs-12"),
             ),
@@ -80,7 +80,7 @@ def _row(row: Any, details: rx.Component | None = None) -> rx.Component:
                     ),
                     chip(row["state"], variant=variant, size="sm"),
                     align="center",
-                    gap=var("sp-8"),
+                    gap=f"{var('v-8')} {var('sp-8')}",
                     style={
                         "@media (max-width: 560px)": {
                             "flex_direction": "column",

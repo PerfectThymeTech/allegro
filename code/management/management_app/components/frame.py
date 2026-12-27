@@ -318,24 +318,27 @@ FRAME_CSS = f"""
   grid-template-rows: auto 1fr; min-height: 100vh; }}
 .caller-topbar {{ grid-column: 1 / -1; }}
 .caller-sidebar {{ background: {var("nav-bg")};
-  border-right: 1px solid {var("line")}; padding: 16px 12px; }}
-.caller-sidebar a {{ display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border-right: 1px solid {var("line")}; padding: {var("v-16")} 12px; }}
+.caller-sidebar a {{ display: flex; align-items: center; gap: {var("v-10")} 10px;
+  padding: {var("v-10")} 12px;
   border-radius: {var("r-6")}; color: {var("fg")}; text-decoration: none; min-height: 40px; }}
 .caller-sidebar a[aria-current="page"] {{
   background: {var("tempo")} left / 3px 100% no-repeat, {var("active-bg")};
   color: {var("fg")}; font-weight: {var("fw-600")}; }}
 .caller-menu-button {{ display: none; }}
-.caller-button {{ display: inline-flex; align-items: center; gap: 8px; min-height: 40px;
-  padding: 8px 16px; border-radius: {var("r-6")}; border: 1px solid {var("control-line")};
+.caller-button {{ display: inline-flex; align-items: center; gap: {var("v-8")} 8px;
+  min-height: 40px;
+  padding: {var("v-8")} 16px; border-radius: {var("r-6")}; border: 1px solid {var("control-line")};
   background: {var("surface")}; color: {var("fg")}; font: inherit;
   text-decoration: none; cursor: pointer; }}
-.caller-button-primary {{ background: {var("btn")}; border: 0; padding: 9px 17px;
+.caller-button-primary {{ background: {var("btn")}; border: 0; padding: {var("v-9")} 17px;
   color: {var("on-btn")}; box-shadow: {var("btn-shadow")}; font-weight: {var("fw-600")}; }}
 .caller-notice {{ color: {var("danger-ink")}; background: {var("danger-soft")};
-  padding: 10px 12px; border-radius: {var("r-6")}; }}
+  padding: {var("v-10")} 12px; border-radius: {var("r-6")}; }}
 .caller-leave-notice {{ color: {var("warn-ink")}; background: {var("warn-soft")};
-  padding: 10px 12px; border-radius: {var("r-6")}; margin: 0 0 16px; }}
-.caller-input {{ min-height: 40px; padding: 8px 10px; border-radius: {var("r-6")}; width: 100%;
+  padding: {var("v-10")} 12px; border-radius: {var("r-6")}; margin: 0 0 {var("v-16")}; }}
+.caller-input {{ min-height: 40px; padding: {var("v-8")} 10px; border-radius: {var("r-6")};
+  width: 100%;
   max-width: 420px; border: 1px solid {var("control-line")}; background: {var("surface")};
   color: {var("fg")}; font: inherit; }}
 @media (max-width: {NARROW_BREAKPOINT_PX - 1}px) {{
@@ -348,7 +351,7 @@ FRAME_CSS = f"""
   .caller-sidebar[data-open="true"] {{ display: block; grid-column: 1 / -1; }}
 }}
 @media (forced-colors: active) {{
-  .caller-button-primary {{ border: 1px solid ButtonText; padding: 8px 16px; }}
+  .caller-button-primary {{ border: 1px solid ButtonText; padding: {var("v-8")} 16px; }}
 }}
 """
 
@@ -356,18 +359,19 @@ SHELL_CSS = f"""
 .caller-shell {{ grid-template-columns: {var("nav-w")} minmax(0, 1fr); }}
 .caller-shell::before {{ content: ""; position: fixed; inset: 0 0 auto; height: 2px;
   background: {var("tempo")}; z-index: 10; pointer-events: none; }}
-.caller-skip {{ position: fixed; top: 8px; left: 8px; z-index: 11; padding: 8px 12px;
+.caller-skip {{ position: fixed; top: 8px; left: 8px; z-index: 11; padding: {var("v-8")} 12px;
   color: {var("fg")}; background: {var("surface")}; transform: translateY(-150%); }}
 .caller-skip:focus {{ transform: none; }}
-.caller-shell main {{ padding: 18px 24px 20px; }}
+.caller-shell main {{ padding: {var("v-18")} 24px {var("v-20")}; }}
 .caller-shell .caller-content-flush {{ padding: 0; }}
 .caller-shell main, .caller-shell main :focus {{ scroll-margin-top: calc({var("top-h")} + 8px); }}
 .caller-shell main:focus-visible {{ outline-offset: -4px; }}
 .caller-shell .caller-sidebar {{ grid-area: 1 / 1 / 3 / 2; position: sticky; top: 0;
-  height: 100vh; overflow-y: auto; padding: 14px 12px 12px;
+  height: 100vh; overflow-y: auto; padding: {var("v-14")} 12px {var("v-12")};
   display: flex; flex-direction: column; }}
 .caller-shell .caller-sidebar > * {{ flex-shrink: 0; }}
-.caller-account {{ display: flex; align-items: center; gap: 8px; padding: 12px 6px;
+.caller-account {{ display: flex; align-items: center; gap: {var("v-8")} 8px;
+  padding: {var("v-12")} 6px;
   margin-top: auto; border: 0; border-top: 1px solid {var("line")}; cursor: pointer;
   background: none; text-align: start; color: {var("fg")}; font: inherit; }}
 .caller-account:hover {{ background: {var("hover")}; }}
@@ -378,10 +382,11 @@ SHELL_CSS = f"""
 .caller-name {{ display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-size: {var("fs-12")}; font-weight: {var("fw-700")}; }}
 .caller-roles {{ display: block; font-size: {var("fs-11-5")}; color: {var("fg-subtle")}; }}
-.caller-shell .caller-nav-group {{ margin: 16px 12px 6px; color: {var("fg-subtle")};
+.caller-shell .caller-nav-group {{ margin: {var("v-16")} 12px {var("v-6")};
+  color: {var("fg-subtle")};
   font-size: {var("fs-10-5")}; font-weight: {var("fw-700")}; }}
 .caller-shell .caller-sidebar .caller-nav-link {{ position: relative; min-height: 36px;
-  padding: 6px 12px; border-radius: {var("r-9")}; color: {var("fg-2")};
+  padding: {var("v-6")} 12px; border-radius: {var("r-9")}; color: {var("fg-2")};
   font-size: {var("fs-13-5")}; }}
 .caller-shell .caller-sidebar .caller-nav-link:hover {{ background: {var("hover")}; }}
 .caller-shell .caller-sidebar .caller-nav-link[aria-current] {{
@@ -390,22 +395,24 @@ SHELL_CSS = f"""
   inset: 8px auto 8px 0; width: 3px; background: {var("tempo")}; }}
 .caller-nav-link .allegro-badge {{ margin-inline-start: auto; }}
 .caller-shell .caller-topbar {{ grid-area: 1 / 2 / 2 / -1; display: flex; align-items: center;
-  gap: 12px; position: sticky; top: 0; z-index: 2; min-height: {var("top-h")}; padding: 0 20px;
+  gap: {var("v-12")} 12px; position: sticky; top: 0; z-index: 2; min-height: {var("top-h")};
+  padding: 0 20px;
   background: {var("top-bg")}; backdrop-filter: blur(12px);
   border-bottom: 1px solid {var("line")}; }}
 .caller-separator {{ width: 1px; height: 22px; background: {var("line")}; }}
 .caller-environment-card, .caller-environment-pill, .caller-environment-tag {{
-  display: flex; align-items: center; gap: 8px; }}
-.caller-environment-card {{ padding: 8px 10px; margin: 12px 0; overflow-wrap: anywhere;
+  display: flex; align-items: center; gap: {var("v-8")} 8px; }}
+.caller-environment-card {{ padding: {var("v-8")} 10px; margin: {var("v-12")} 0;
+  overflow-wrap: anywhere;
   border: 1px solid {var("warn-line")}; border-radius: {var("r-10")};
   background: {var("warn-ghost")}; }}
-.caller-environment-tag {{ flex: none; gap: 6px; min-height: 22px; padding: 0 7px;
+.caller-environment-tag {{ flex: none; gap: {var("v-6")} 6px; min-height: 22px; padding: 0 7px;
   color: {var("warn-ink")}; background: {var("warn-soft")}; border-radius: {var("r-6")};
   font-weight: {var("fw-700")}; font-size: {var("fs-11")}; font-family: {var("mono")}; }}
 .caller-environment-pill .caller-environment-tag {{ border-radius: {var("r-pill")}; }}
 .caller-environment-tag::before {{ content: ""; width: 6px; height: 6px;
   border-radius: {var("r-pill")}; background: {var("warn")}; }}
-.caller-breadcrumb {{ display: flex; align-items: center; gap: 8px; min-width: 0;
+.caller-breadcrumb {{ display: flex; align-items: center; gap: {var("v-8")} 8px; min-width: 0;
   font-size: {var("fs-13")}; color: {var("fg-subtle")}; }}
 .caller-breadcrumb svg {{ flex: none; }}
 .caller-tenant {{ white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
@@ -416,20 +423,20 @@ SHELL_CSS = f"""
   .caller-shell .caller-sidebar {{ padding-inline: 6px; }}
   .caller-shell .caller-sidebar a, .caller-shell .caller-sidebar .caller-nav-link,
   .caller-account, .caller-environment-card {{ justify-content: center; padding-inline: 0; }}
-  .caller-environment-card {{ padding-block: 6px; }}
-  .caller-environment-card .caller-environment-tag {{ padding-inline: 4px; gap: 4px; }}
+  .caller-environment-card {{ padding-block: {var("v-6")}; }}
+  .caller-environment-card .caller-environment-tag {{ padding-inline: 4px; gap: {var("v-4")} 4px; }}
   .caller-brand-text, .caller-environment-details, .caller-nav-label,
   .caller-nav-link .allegro-badge, #caller-user, .caller-account .allegro-icon-button {{
     display: none; }}
-  .caller-shell .caller-nav-group {{ visibility: hidden; height: 0; margin: 10px 0 0;
+  .caller-shell .caller-nav-group {{ visibility: hidden; height: 0; margin: {var("v-10")} 0 0;
     overflow: hidden; }}
 }}
 @media (width < {NARROW_BREAKPOINT_PX}px) {{
   .caller-shell {{ grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; }}
   .caller-breadcrumb > :not([aria-current]) {{ display: none; }}
-  .caller-shell .caller-topbar {{ gap: 8px; padding: 0 12px; }}
+  .caller-shell .caller-topbar {{ gap: {var("v-8")} 8px; padding: 0 12px; }}
   .caller-shell .caller-menu-button {{ display: inline-flex; position: sticky; top: 8px;
-    margin: 8px 0 8px 8px; z-index: 2; }}
+    margin: {var("v-8")} 0 {var("v-8")} 8px; z-index: 2; }}
   .caller-shell .caller-sidebar {{ grid-area: 2 / 1 / 3 / -1; height: auto; position: static;
     scroll-margin-top: {var("top-h")}; max-height: calc(100dvh - {var("top-h")}); }}
   .caller-shell .caller-sidebar[data-open="false"] {{ display: none; }}
@@ -652,7 +659,7 @@ def _top_bar(page: str) -> rx.Component:
                 href="/",
                 display="flex",
                 align_items="center",
-                gap="10px",
+                gap=f"{var('v-10')} 10px",
                 text_decoration="none",
                 aria_label="Allegro",
             ),
@@ -663,8 +670,8 @@ def _top_bar(page: str) -> rx.Component:
             role="banner",
             display="flex",
             align_items="center",
-            gap="12px",
-            padding="10px 20px",
+            gap=f"{var('v-12')} 12px",
+            padding=f"{var('v-10')} 20px",
             border_bottom=f"1px solid {var('line')}",
             background=var("surface"),
         ),
@@ -870,7 +877,7 @@ def frame(
                         SignOut.create(label="Sign out"),
                     ),
                     min_height="100vh",
-                    padding="24px",
+                    padding=f"{var('v-24')} 24px",
                     role="main",
                 ),
             ),

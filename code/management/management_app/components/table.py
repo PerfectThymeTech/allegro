@@ -148,7 +148,7 @@ def _header(columns: Sequence[TableColumn]) -> rx.Component:
                         column.heading,
                         scope="col",
                         style=column.alignment,
-                        padding="10px 12px",
+                        padding=f"{var('v-10')} 12px",
                         white_space="nowrap",
                         text_transform="uppercase",
                         font_size=var("fs-10-5"),
@@ -243,7 +243,7 @@ def data_table[T](
         overflow_wrap="normal",
         style={
             **(_GRID_STYLE if selectable else {}),
-            "& > tbody > tr > td": {"padding": "9px 12px"},
+            "& > tbody > tr > td": {"padding": f"{var('v-9')} 12px"},
             "& > tbody > tr:not(:last-child) > td": {
                 "border_bottom": f"1px solid {var('line-soft')}"
             },

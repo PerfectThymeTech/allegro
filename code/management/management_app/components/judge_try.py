@@ -15,7 +15,7 @@ STACK = {
     "display": "grid",
     "grid_template_columns": "minmax(0, 1fr)",
     "justify_items": "start",
-    "gap": var("sp-10"),
+    "gap": f"{var('v-10')} {var('sp-10')}",
     "font_size": var("fs-13"),
 }
 
@@ -43,7 +43,7 @@ def _form() -> rx.Component:
                 on_change=cast(Any, JudgeTryState.choose_conversation),
                 width="100%",
                 font_size=var("fs-13"),
-                padding="7px 8px",
+                padding=f"{var('v-7')} 8px",
                 background=var("surface"),
                 border_radius=var("r-8"),
             ),

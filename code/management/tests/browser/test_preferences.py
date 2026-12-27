@@ -269,3 +269,72 @@ def test_the_overview_chart_follows_the_zone_and_keeps_utc_days(browser: Browser
         expect(
             page.get_by_text("Conversations per day, last 7 days (UTC)", exact=True)
         ).to_be_visible()
+
+
+def test_compact_shows_more_rows_of_the_same_size(browser: Browser, host):
+    with console(browser, host) as page:
+        row = page.get_by_role("table", name="Conversations").locator("tbody tr").first
+        cell = row.locator("td").first
+
+        def measure() -> tuple[dict, dict]:
+            box = row.bounding_box()
+            assert box
+            return box, cell.evaluate(
+                "cell => { const {fontSize, paddingLeft} = getComputedStyle(cell);"
+                " return {fontSize, paddingLeft}; }"
+            )
+
+        roomy, text = measure()
+        open_menu(page)
+        choice(page, "Density", "Compact").click()
+        page.keyboard.press("Escape")
+        dense, dense_text = measure()
+        assert dense["height"] < roomy["height"]
+        assert dense["y"] < roomy["y"], "the space above the table shrinks too"
+        assert (dense["width"], dense_text) == (roomy["width"], text)
+
+
+# Controls that overlap or are smaller than 24 px, and boxes that cut off their content.
+# The click area of the theme button reaches 2 px over its neighbours in both densities.
+PROBLEMS = """() => {
+    const shown = item => item.checkVisibility({visibilityProperty: true, opacityProperty: true})
+        && !item.closest(".allegro-sr-only, [aria-hidden=true], .react-flow");
+    const name = item => `${item.tagName} ${item.getAttribute("aria-label") || item.innerText}`;
+    const all = [...document.querySelectorAll(".caller-topbar *, main *")].filter(shown);
+    const controls = all.filter(item => item.matches("button, a[href], input, select, textarea")
+        && getComputedStyle(item).display !== "inline" && item.offsetWidth > 1);
+    const found = [];
+    controls.forEach((item, index) => {
+        const a = item.getBoundingClientRect();
+        if (Math.min(a.width, a.height) < 23.9 && !item.closest("label"))
+            found.push(`small: ${name(item)} ${a.width}x${a.height}`);
+        for (const other of controls.slice(index + 1)) {
+            const b = other.getBoundingClientRect();
+            if (!item.contains(other) && item.closest("main") === other.closest("main")
+                && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2
+                && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2)
+                found.push(`overlap: ${name(item)} / ${name(other)}`);
+        }
+    });
+    for (const item of all)
+        if (["hidden", "clip"].includes(getComputedStyle(item).overflowY)
+            && item.clientHeight > 1 && item.scrollHeight > item.clientHeight + 1)
+            found.push(`cut off: ${name(item)}`);
+    if (document.documentElement.scrollWidth > innerWidth) found.push("wider than the window");
+    return found;
+}"""
+
+
+def test_no_page_overlaps_or_hides_anything_in_compact_at_320_px(browser: Browser, host):
+    size = {"width": 320, "height": 640}
+    with console(browser, host, "/", stored={"caller-density": "compact"}, viewport=size) as page:
+        links = page.locator(".caller-nav-link[href^='/']")
+        routes = links.evaluate_all("items => items.map(item => item.getAttribute('href'))")
+        assert len(routes) >= 6
+        found = {}
+        for route in routes:
+            page.goto(host["ui"] + route, wait_until="networkidle")
+            expect(page.locator("main")).to_be_visible()
+            if problems := page.evaluate(PROBLEMS):
+                found[route] = problems
+        assert not found

@@ -78,7 +78,7 @@ def overview_traffic() -> tuple[rx.Component, rx.Component]:
             percentage_bars(rows, name="Share of conversations"),
             rx.el.p(
                 _NOTE,
-                margin=f"{var('sp-10')} 0 0",
+                margin=f"{var('v-10')} 0 0",
                 font_size=var("fs-12"),
                 color=var("fg-subtle"),
             ),

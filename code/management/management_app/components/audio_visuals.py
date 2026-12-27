@@ -37,7 +37,7 @@ def _row(label: str, decoration: rx.Component | None, *, duration: bool = False)
             ),
             display="flex",
             align_items="center",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             min_width="0",
         ),
     )
@@ -130,6 +130,6 @@ def typing_dots(status: str) -> rx.Component:
         aria_hidden="true",
         display="flex",
         flex_shrink="0",
-        gap=var("sp-4"),
+        gap=f"{var('v-4')} {var('sp-4')}",
     )
     return _row(status, dots)

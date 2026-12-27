@@ -308,7 +308,8 @@ CANVAS_CSS = (
   background: {var("canvas-bg")}; }}
 .studio-group, .studio-card {{ box-sizing: border-box; width: 100%; height: 100%;
   overflow: hidden; color: {var("fg")}; border: 1px solid {var("node-line")}; }}
-.studio-group {{ padding: 8px 10px; border-radius: {var("r-14")}; background: {var("grp-bg")}; }}
+.studio-group {{ padding: {var("v-8")} 10px; border-radius: {var("r-14")};
+  background: {var("grp-bg")}; }}
 .studio-card {{ padding: 5px 8px; border-radius: {var("r-10")}; background: {var("node-bg")};
   box-shadow: {var("node-shadow")}; display: flex; flex-direction: column;
   justify-content: space-between; }}
@@ -322,7 +323,7 @@ CANVAS_CSS = (
   background: none; color: {var("fg-muted")}; border-color: {var("node-line")}; }}
 .studio-group[data-selected="true"], .studio-card[data-selected="true"] {{
   border-color: {var("voice")}; box-shadow: 0 0 0 2px {var("voice")}; }}
-.studio-title {{ display: flex; align-items: center; gap: 6px; min-width: 0; }}
+.studio-title {{ display: flex; align-items: center; gap: {var("v-6")} 6px; min-width: 0; }}
 .studio-title strong {{ flex: 1; min-width: 0; overflow: hidden; line-height: 1.2;
   overflow-wrap: anywhere; font-size: {var("fs-12-5")}; font-weight: {var("fw-600")}; }}
 .studio-card strong {{ display: -webkit-box; -webkit-box-orient: vertical;
@@ -333,9 +334,10 @@ CANVAS_CSS = (
   padding: 0; border: 0; border-radius: {var("r-6")};
   background: none; color: {var("fg-2")}; cursor: pointer; }}
 .studio-toggle:hover {{ background: {var("hover")}; }}
-.studio-chips {{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }}
-.studio-group > .studio-chips {{ margin-top: 3px; }}
-.studio-chip {{ display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+.studio-chips {{ display: flex; flex-wrap: wrap; align-items: center; gap: {var("v-4")} 4px; }}
+.studio-group > .studio-chips {{ margin-top: {var("v-3")}; }}
+.studio-chip {{ display: inline-flex; align-items: center; justify-content: center;
+  gap: {var("v-3")} 3px;
   box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 4px;
   border: 1px solid {var("node-line")}; border-radius: {var("r-5")}; color: {var("fg-2")};
   font-size: {var("fs-11")}; font-weight: {var("fw-600")}; line-height: 1; white-space: nowrap; }}
@@ -350,14 +352,15 @@ CANVAS_CSS = (
 .studio-canvas .react-flow__edge-text {{ font-size: {var("fs-11")}; }}
 .studio-legend {{ position: absolute; top: 12px; right: 12px; z-index: 5;
   max-width: min(480px, calc(100% - 24px)); overflow: auto;
-  padding: 4px 12px;
+  padding: {var("v-4")} 12px;
   border: 1px solid {var("line-strong")}; border-radius: {var("r-10")};
   background: {var("surface")}; color: {var("fg-2")}; font-size: {var("fs-11-5")}; }}
 .studio-legend summary {{ cursor: pointer; min-height: 24px; line-height: 24px;
   font-weight: {var("fw-600")}; }}
-.studio-legend ul {{ list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-wrap: wrap;
-  gap: 4px 14px; }}
-.studio-legend li {{ display: flex; align-items: center; gap: 6px; }}
+.studio-legend ul {{ list-style: none; margin: 0 0 {var("v-4")}; padding: 0; display: flex;
+  flex-wrap: wrap;
+  gap: {var("v-4")} 14px; }}
+.studio-legend li {{ display: flex; align-items: center; gap: {var("v-6")} 6px; }}
 .studio-sample {{ display: inline-flex; flex: none; }}
 .studio-frame {{ width: 22px; height: 14px; border: 1px solid {var("node-line")};
   border-radius: {var("r-5")}; }}
