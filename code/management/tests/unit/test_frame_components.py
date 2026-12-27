@@ -558,6 +558,20 @@ def test_the_bell_follows_help_and_needs_the_session_field_and_the_v2_shell():
     assert "Notification" not in older
 
 
+def test_only_a_narrow_header_with_the_bell_shortens_the_page_name():
+    from management_app.components.frame import SHELL_CSS
+    from management_app.components.notifications import BELL_CSS
+    from management_app.theme import NARROW_BREAKPOINT_PX
+    from tests.unit.test_theme_css import block, declarations
+
+    narrow = f"@media (width < {NARROW_BREAKPOINT_PX}px)"
+    name = ".caller-breadcrumb [aria-current]"
+    assert name not in block(SHELL_CSS, narrow)
+    assert declarations(block(SHELL_CSS, name))["flex"] == "none"
+    with_bell = block(block(BELL_CSS, narrow), f".caller-topbar:has(.caller-bell) {name}")
+    assert declarations(with_bell)["text-overflow"] == "ellipsis"
+
+
 def test_only_the_v2_studio_page_uses_the_studio_canvas():
     from management_app.management_app import export_app
     from management_app.page_registry import LEGACY, V2

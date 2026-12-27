@@ -150,6 +150,17 @@ run "reject_a_notifications_grant_while_off" {
   expect_failures = [var.data_roles]
 }
 
+run "reject_a_notifications_grant_to_another_role" {
+  command = plan
+  variables {
+    notifications_enabled = true
+    data_roles = merge(var.data_roles, {
+      runtime = { principal_id = "00000000-0000-4000-8000-000000000010", containers = ["call-sessions", "text-conversations", "notifications"] }
+    })
+  }
+  expect_failures = [var.data_roles]
+}
+
 run "legacy_partitions_and_ttls" {
   command = plan
   assert {

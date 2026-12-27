@@ -68,6 +68,8 @@ BELL_CSS = f"""
 @media (width < {NARROW_BREAKPOINT_PX}px) {{
   .caller-shell .caller-topbar:has(.caller-bell) {{ gap: 4px; }}
   .caller-topbar:has(.caller-bell) > .caller-separator {{ display: none; }}
+  .caller-topbar:has(.caller-bell) .caller-breadcrumb [aria-current] {{ flex: 0 1 auto;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }}
 }}
 @media (forced-colors: active) {{
   .caller-bell-dot {{ forced-color-adjust: none; background: Highlight; }}

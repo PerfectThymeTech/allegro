@@ -427,8 +427,6 @@ SHELL_CSS = f"""
 @media (width < {NARROW_BREAKPOINT_PX}px) {{
   .caller-shell {{ grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; }}
   .caller-breadcrumb > :not([aria-current]) {{ display: none; }}
-  .caller-breadcrumb [aria-current] {{ flex: 0 1 auto; overflow: hidden; white-space: nowrap;
-    text-overflow: ellipsis; }}
   .caller-shell .caller-topbar {{ gap: 8px; padding: 0 12px; }}
   .caller-shell .caller-menu-button {{ display: inline-flex; position: sticky; top: 8px;
     margin: 8px 0 8px 8px; z-index: 2; }}

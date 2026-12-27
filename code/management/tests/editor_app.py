@@ -217,6 +217,7 @@ validator = ConfigurationValidator(
     reviewed=reviewed,
 )
 api = create_health_api(settings)
+notification_storage = NotificationsDouble()
 notifications: Notifications | None = None
 if fixture.get("synthetic_drafts") is True:
     from management_app.adapters.audit_repository import DisposableAuditSink
@@ -269,7 +270,7 @@ if fixture.get("synthetic_drafts") is True:
     ).guard
 else:
     if registry.v2:
-        notifications = Notifications(NotificationStore(NotificationsDouble()), Log())
+        notifications = Notifications(NotificationStore(notification_storage), Log())
     repository = LocalConfigurationRepository(validator=validator)
     guard = ReflexEventGuard(identity=identity)
     api.include_router(
@@ -429,6 +430,18 @@ async def fixture_judges(mode: str):
     else:
         raise HTTPException(400, "unknown_fixture_judges")
     return {"mode": mode}
+
+
+stored_notifications: dict = {}
+
+
+@api.get("/_test/notifications")
+async def fixture_notifications(failing: bool = False, hanging: bool = False, empty: bool = False):
+    """Let the storage fail, hang or look empty until the next call; what it holds comes back."""
+    stored_notifications.update(notification_storage.documents)
+    notification_storage.documents = {} if empty else dict(stored_notifications)
+    notification_storage.failing, notification_storage.hanging = failing, hanging
+    return {"notifications": len(notification_storage.documents)}
 
 
 @api.get("/_test/live")
