@@ -453,7 +453,15 @@ def test_oversized_request_is_limit_exceeded(endpoint):
 
 @pytest.mark.parametrize(
     "case",
-    ["not-json", "array", "unknown-field", "blank-text", "missing-text", "bad-content-type"],
+    [
+        "not-json",
+        "array",
+        "unknown-field",
+        "revision",
+        "blank-text",
+        "missing-text",
+        "bad-content-type",
+    ],
 )
 def test_invalid_body_is_invalid_request(endpoint, case):
     document = endpoint.body(1)
@@ -465,6 +473,8 @@ def test_invalid_body_is_invalid_request(endpoint, case):
     else:
         if case == "unknown-field":
             document["unexpected"] = True
+        elif case == "revision":
+            document["revision"] = {"id": "revision-7", "fingerprint": "c" * 64}
         elif case == "blank-text":
             document["text"] = "   "
         elif case == "missing-text":

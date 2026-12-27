@@ -49,6 +49,7 @@ def test_the_management_permit_model_refuses_the_same_voices(voice: dict) -> Non
         *CONTRACT["ORIGINS"].values(),
         CONTRACT["VOICE"],
         CONTRACT["VOICE"] | PERMITS["test_lab"],
+        CONTRACT["REVISION"],
     ],
 )
 def test_a_fresh_signature_has_the_vectors_header_and_claim_names(extension: dict) -> None:
@@ -76,8 +77,8 @@ def test_a_fresh_signature_has_the_vectors_header_and_claim_names(extension: dic
         )
 
 
-@pytest.mark.parametrize("change", CONTRACT["REFUSED_ORIGINS"])
-def test_signer_model_rejects_any_other_origin(change):
+@pytest.mark.parametrize("change", CONTRACT["REFUSED_ORIGINS"] + CONTRACT["REFUSED_REVISIONS"])
+def test_signer_model_rejects_any_other_origin_or_revision(change):
     claims = jwt.decode(
         VECTOR["keys"]["vector-key-new"]["token"], options={"verify_signature": False}
     )

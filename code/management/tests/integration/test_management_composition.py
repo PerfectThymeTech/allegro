@@ -604,6 +604,8 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
                 }
                 selected = await client.get("/v2/runtime/configuration", headers=runtime)
                 assert selected.status_code == 200 and selected.json()["id"] == saved.json()["id"]
+                earlier = f"/v2/runtime/test-revisions/{current.json()['id']}"
+                assert (await client.get(earlier, headers=runtime)).status_code == 404
                 assert (await client.get("/v2/configuration", headers=runtime)).status_code == 401
                 ready = await client.get("/readyz")
                 assert ready.status_code == 200
@@ -780,7 +782,9 @@ def test_composed_secret_resolution_rejects_unreviewed_references_before_delegat
 
 
 @pytest.mark.parametrize("name,mounted", [("LEGACY", False), ("V2", True)])
-def test_only_the_v2_shell_serves_the_revision_history(composition_case, name, mounted):
+def test_only_the_v2_shell_serves_history_samples_and_tested_revisions(
+    composition_case, name, mounted
+):
     from management_app import page_registry
     from management_app.management_app import create_managed_app
     from management_app.settings import Display
@@ -808,6 +812,7 @@ def test_only_the_v2_shell_serves_the_revision_history(composition_case, name, m
         "/v2/agents/{agent_id}/revisions",
         "/v2/agents/{agent_id}/blocked-tools",
         "/v2/voices/{voice}/sample",
+        "/v2/runtime/test-revisions/{revision_id}",
     }
     assert served & paths == (served if mounted else set())
     assert application.api.state.editor_services.v2 is mounted

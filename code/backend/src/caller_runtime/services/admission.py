@@ -292,7 +292,28 @@ class TestAdmissionService:
         ):
             raise AdmissionError("permit_expired")
 
-    async def reserve(self, permit: StartPermit, *, text_id: str | None = None) -> TestSlot:
+    def _pinned(self, permit: StartPermit, tested: RevisionSnapshot | None) -> RevisionSnapshot:
+        """The live revision, or exactly the content the permit names; never one for the other."""
+        live = self.configuration.pin()
+        named = permit.revision
+        if named is None and tested is None:
+            return live
+        if (
+            named is None
+            or tested is None
+            or (tested.revision_id, tested.policy_hash) != (named.id, named.fingerprint)
+            or not tested.available
+        ):
+            raise PermissionError("configuration_unavailable")
+        return tested
+
+    async def reserve(
+        self,
+        permit: StartPermit,
+        *,
+        text_id: str | None = None,
+        tested: RevisionSnapshot | None = None,
+    ) -> TestSlot:
         boundary = min(
             permit.admission_deadline_utc,
             permit.auth_expires_at,
@@ -309,7 +330,7 @@ class TestAdmissionService:
                 if permit.nonce_digest in authority.consumed_nonces:
                     raise AdmissionError("permit_replayed")
                 try:
-                    revision = self.configuration.pin()
+                    revision = self._pinned(permit, tested)
                     graph = revision.for_runtime()
                 except ValueError, PermissionError:
                     raise AdmissionError("configuration_unavailable") from None

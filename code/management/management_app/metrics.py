@@ -39,6 +39,7 @@ ROUTES = RECORDING_ROUTES | frozenset(
         "capability_execute",
         "revocations",
         "runtime_configuration",
+        "runtime_test_revision",
         "auth",
         "unmatched",
     }
@@ -198,6 +199,8 @@ class ManagementMetrics:
                 case [identifier] if identifier:
                     return "recording_delete"
             return "unmatched"
+        if path.removeprefix("/v2/runtime/test-revisions/") not in {path, ""}:
+            return "runtime_test_revision"
         routes = {
             "/healthz": "health",
             "/readyz": "readiness",
