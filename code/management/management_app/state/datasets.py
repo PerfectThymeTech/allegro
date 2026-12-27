@@ -32,6 +32,7 @@ from management_app.state.case_form import (
     Document,
     explain,
 )
+from management_app.state.datasets_audio import SENDING, DatasetsAudio, clip_length
 from management_app.state.datasets_coverage import DatasetsCoverage
 from management_app.state.datasets_import import DatasetsImport
 
@@ -54,7 +55,7 @@ def _counted(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
-class DatasetsState(CaseForm, DatasetsCoverage, DatasetsImport, rx.State):
+class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
     available: bool = True
     loading: bool = True
     error: str = ""
@@ -111,6 +112,7 @@ class DatasetsState(CaseForm, DatasetsCoverage, DatasetsImport, rx.State):
         self._sent, self.unclear = None, False
         self.import_dataset = ""
         self._drop_import()
+        self._drop_clip()
 
     def _want_latest(self) -> None:
         self.older, self._version = 0, None
@@ -169,7 +171,7 @@ class DatasetsState(CaseForm, DatasetsCoverage, DatasetsImport, rx.State):
             for item in found
         ]
         _last_count = self.count = len(found)
-        self.can_create = actor.editor
+        self.can_create, self.audio_available = actor.editor, service.has_audio
         self._show_rows()
         self._expect_coverage(found)
 
@@ -250,14 +252,19 @@ class DatasetsState(CaseForm, DatasetsCoverage, DatasetsImport, rx.State):
         version = found.info.version
         self.older = version if version < found.item.version else 0
         self.read_only = not actor.editor or self.older > 0
+        audio = sum("clip" in case for case in content["cases"])
+        note = f"Audio cases: {audio} of {len(content['cases'])}. Test runs leave them out."
         self.details = {
             "name": content["name"],
             "source": SOURCES[content["source"]],
             "use": USES[content["intendedUse"]],
             "version": version,
+            "audioNote": note if audio else "",
             "cases": [
-                case
+                {key: value for key, value in case.items() if key != "clip"}
                 | {
+                    "clipId": (case.get("clip") or {"id": ""})["id"],
+                    "clipLength": clip_length(case.get("clip")),
                     "key": str(index),
                     "channel": CHANNELS[case["channel"]],
                     "turnCount": _counted(len(case["turns"]), "turn"),
@@ -382,7 +389,8 @@ class DatasetsState(CaseForm, DatasetsCoverage, DatasetsImport, rx.State):
         if self.dialog == "remove":
             del cases[self._position]
         else:
-            cases.append(self._case())
+            clip = {"clip": dict(self._clip), "channel": "voice"} if self._clip else {}
+            cases.append(self._case() | clip)
         return base
 
     @rx.event
@@ -391,6 +399,9 @@ class DatasetsState(CaseForm, DatasetsCoverage, DatasetsImport, rx.State):
         if self.dialog in ("", "versions"):
             return
         if self.dialog == "import" and (not self._import_content or result != self.import_result):
+            return
+        if self.clip_sending:
+            self.problems = self.problems | {"clip": SENDING}
             return
         self.saving, self.notice, self.problems = True, "", {}
         yield
@@ -499,7 +510,7 @@ class DatasetsState(CaseForm, DatasetsCoverage, DatasetsImport, rx.State):
         if self.dialog == "dataset":
             self.problems, self.notice = explain(problems, DATASET_FIELDS)
             return
-        fields = CASE_FIELDS if self.dialog == "case" else {}
+        fields = CASE_FIELDS | {"clip": "clip"} if self.dialog == "case" else {}
         prefix = f"cases.{len(self._base['cases'])}."
         self.problems, self.notice = explain(problems, fields, prefix)
 

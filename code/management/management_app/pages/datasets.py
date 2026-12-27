@@ -10,6 +10,7 @@ from management_app.components.case_form import FormFields, choices
 from management_app.components.control_selection import Choice, segmented
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
+from management_app.components.datasets_audio import CLIP_STYLE, clip_case, clip_field
 from management_app.components.datasets_coverage import coverage_card
 from management_app.components.datasets_import import import_button, import_dialog
 from management_app.components.display import card, facts, page_header, section_label
@@ -160,13 +161,18 @@ def _agent(case: Any) -> rx.Component:
 
 
 def _case(case: Any, index: Any) -> rx.Component:
-    turns = case["turns"].to(list[str])
-    return cast(
-        rx.Component,
+    turns, length = case["turns"].to(list[str]), case["clipLength"].to(str)
+    return clip_case(
+        case,
         rx.el.details(
             rx.el.summary(
                 rx.el.strong(case["name"].to(str)),
-                rx.el.span(" · ", case["turnCount"].to(str), color=var("fg-subtle")),
+                rx.el.span(
+                    rx.cond(length != "", f" · Audio {length}", ""),
+                    " · ",
+                    case["turnCount"].to(str),
+                    color=var("fg-subtle"),
+                ),
                 rx.el.div(turns[0], margin_top=var("v-6")),
                 rx.el.div(
                     "Expected: ",
@@ -182,7 +188,7 @@ def _case(case: Any, index: Any) -> rx.Component:
                     ("Channel", case["channel"].to(str)),
                     ("Expected agent", _agent(case)),
                 ),
-                section_label("Caller turns"),
+                section_label(rx.cond(length != "", "Transcript", "Caller turns")),
                 rx.el.ol(
                     rx.foreach(turns, lambda turn: rx.el.li(turn, white_space="pre-wrap")),
                     margin="0",
@@ -204,15 +210,15 @@ def _case(case: Any, index: Any) -> rx.Component:
                 gap=f"{var('v-10')} {var('sp-10')}",
                 margin_top=var("v-10"),
             ),
-            # The cases of another dataset or version start closed.
-            key=rx.Var.create(
-                f"{DatasetsState.selected}:{cast(Any, DatasetsState.details)['version']}:{index}"
-            ),
             padding=f"{var('v-12')} {var('sp-12')}",
             border=f"1px solid {var('line')}",
             border_radius=var("r-6"),
             font_size=var("fs-13"),
             overflow_wrap="anywhere",
+        ),
+        # The cases of another dataset or version start closed.
+        rx.Var.create(
+            f"{DatasetsState.selected}:{cast(Any, DatasetsState.details)['version']}:{index}"
         ),
     )
 
@@ -220,6 +226,7 @@ def _case(case: Any, index: Any) -> rx.Component:
 def _loaded_details() -> rx.Component:
     shown = cast(Any, DatasetsState.details)
     cases = shown["cases"].to(list[dict[str, Any]])
+    note = shown["audioNote"].to(str)
     return cast(
         rx.Component,
         rx.el.div(
@@ -262,10 +269,15 @@ def _loaded_details() -> rx.Component:
                 gap=f"{var('v-8')} {var('sp-8')}",
             ),
             rx.cond(
+                note != "",
+                rx.el.p(note, margin="0", font_size=var("fs-13"), color=var("fg-muted")),
+            ),
+            rx.cond(
                 cases.length() > 0,
                 rx.foreach(cases, _case),
                 rx.el.p("This dataset has no cases yet.", margin="0"),
             ),
+            style=CLIP_STYLE,
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
             gap=f"{var('v-12')} {var('sp-12')}",
@@ -463,6 +475,7 @@ def _versions_dialog() -> rx.Component:
 
 def _dialogs() -> rx.Component:
     form = cast(Any, DatasetsState.form)
+    spoken = DatasetsState.clip_length != ""
     return cast(
         rx.Component,
         rx.el.div(
@@ -477,11 +490,25 @@ def _dialogs() -> rx.Component:
             _form_dialog(
                 "case",
                 "Add a case",
-                "Use made-up text only, never data of real people.",
+                "Use made-up text and audio only, never recorded calls or data of real people.",
                 _FORM.text("name", "Name"),
                 _FORM.scenario(),
-                _FORM.select("channel", "Channel", *choices(CHANNELS)),
-                _FORM.paragraph("turns", "Caller turns", "One turn per line, in order."),
+                _FORM.select(
+                    "channel",
+                    "Channel",
+                    *choices(CHANNELS),
+                    fixed=rx.cond(spoken, "voice", ""),
+                ),
+                clip_field(_FORM.problem("clip")),
+                _FORM.paragraph(
+                    "turns",
+                    rx.cond(spoken, "Transcript", "Caller turns"),
+                    rx.cond(
+                        spoken,
+                        "One line for each thing the caller says.",
+                        "One turn per line, in order.",
+                    ),
+                ),
                 _FORM.paragraph("outcome", "Expected outcome"),
                 _FORM.agent(),
             ),

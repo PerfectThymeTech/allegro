@@ -28,6 +28,8 @@ TEMPLATE = (
     '"turns": ["I moved.", "The street is Example Road 1."], '
     '"expectedOutcome": "The address is changed."}\n'
 )
+# A valid case around one turn that is checked on its own.
+_TURN_ONLY = {"name": "Turn", "scenario": "Turn", "channel": "text", "expectedOutcome": "Turn"}
 FileCode = Literal["too_large", "not_utf8", "too_many", "unread"]
 Document = dict[str, Any]
 
@@ -105,12 +107,12 @@ def read_lines(data: bytes) -> tuple[Line, ...]:
     return tuple(_line(number, line) for number, line in filled)
 
 
-def _reasons(line: Line, dataset: Document, check: Callable[[Document], None]) -> dict[str, str]:
-    """The first reason for each field of a line."""
-    if line.code:
-        return {"": line.code}
+def _first_reasons(
+    case: Document, dataset: Document, check: Callable[[Document], None]
+) -> dict[str, str]:
+    """The first reason for each field of a case."""
     try:
-        check(dataset | {"cases": [line.case]})
+        check(dataset | {"cases": [case]})
     except EvaluationRefused as error:
         if error.code != "invalid":
             raise
@@ -122,6 +124,26 @@ def _reasons(line: Line, dataset: Document, check: Callable[[Document], None]) -
                 found.setdefault(place.partition(".")[0], (place, code))
         return dict(found.values())
     return {}
+
+
+def _reasons(line: Line, dataset: Document, check: Callable[[Document], None]) -> dict[str, str]:
+    """The first reason for each field of a line, and for each of its turns."""
+    if line.code:
+        return {"": line.code}
+    # A file holds only text, so a clip is refused like any unknown field.
+    case = {name: value for name, value in line.case.items() if name != "clip"}
+    found = _first_reasons(case, dataset, check)
+    if "clip" in line.case:
+        found[""] = "unknown"
+    turns = line.case.get("turns")
+    if not found or "turns" in found or not isinstance(turns, list):
+        return found
+    # One wrong turn can hide another, because the check stops at the first kind of mistake.
+    reasons = {path: code for path, code in found.items() if not path.startswith("turns.")}
+    for number, turn in enumerate(turns):
+        for code in _first_reasons(_TURN_ONLY | {"turns": [turn]}, dataset, check).values():
+            reasons[f"turns.{number}"] = code
+    return reasons
 
 
 def _fitting(dataset: Document, cases: list[Document], check: Callable[[Document], None]) -> int:

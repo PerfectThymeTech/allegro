@@ -15,6 +15,7 @@ from reflex_base.registry import RegistrationContext
 from management_app.models.evaluation import EvaluationRefused, Problem, RefusalCode
 from management_app.observability import Telemetry
 from management_app.services.evaluation import Actor, EvaluationService, actor_for
+from management_app.state.datasets_audio import UNUSABLE
 from management_app.state.overview import OverviewServices
 
 Document = dict[str, Any]
@@ -55,6 +56,8 @@ def _reason(field: str, code: str, turn: str = "") -> str:
         return "Fill this in."
     if code == "too_long" and field in LIMITS:
         return f"Use at most {LIMITS[field]}."
+    if field == "clip":
+        return UNUSABLE
     if code == "secret":
         return "This looks like a password or key. Use made-up text."
     return "This value isn't allowed."

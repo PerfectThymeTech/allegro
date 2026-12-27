@@ -69,12 +69,15 @@ LONGEST_PAUSE: Final = 60
 ABANDONED_TIME: Final = timedelta(minutes=12)
 
 Datasets = Sequence[tuple[str, int]]
+# The cases of a dataset version that can run, each with its place in the full version.
+TextCases = list[tuple[int, Case]]
 
 
 @dataclass(frozen=True, slots=True)
 class Estimate:
     conversations: int
     seconds: int
+    audio_cases: int
 
 
 def _details(run: Run) -> RunDetails:
@@ -143,17 +146,15 @@ class EvaluationRuns:
     async def estimate(self, actor: Actor, datasets: Datasets) -> Estimate:
         """The number of conversations and roughly how long they take."""
         self._require_reader(actor)
-        found = await self._cases(datasets)
-        turns = [1 + len(case.turns) for _, cases in found for case in cases]
-        return Estimate(len(turns), math.ceil(sum(turns) * TURN_SECONDS / RUNNING_ITEMS))
+        found, audio = await self._cases(datasets)
+        turns = [1 + len(case.turns) for _, cases in found for _, case in cases]
+        return Estimate(len(turns), math.ceil(sum(turns) * TURN_SECONDS / RUNNING_ITEMS), audio)
 
     async def start(self, actor: Actor, datasets: Datasets) -> RunDetails:
         """Queue a run with one item per case of these dataset versions."""
         self._require_editor(actor)
-        found = await self._cases(datasets)
-        chosen = [
-            (dataset, position) for dataset, cases in found for position, _ in enumerate(cases)
-        ]
+        found, _ = await self._cases(datasets)
+        chosen = [(dataset, case) for dataset, cases in found for case, _ in cases]
         items = [
             RunItem(
                 position=position,
@@ -279,15 +280,20 @@ class EvaluationRuns:
             raise EvaluationRefused("unavailable") from None
         raise EvaluationRefused("unavailable")
 
-    async def _cases(self, datasets: Datasets) -> list[tuple[DatasetRef, list[Case]]]:
-        """The cases of every dataset version, or a refusal that names each one at fault."""
+    async def _cases(self, datasets: Datasets) -> tuple[list[tuple[DatasetRef, TextCases]], int]:
+        """The cases that can run and how many have audio, or a refusal that names each fault.
+
+        A dataset version with only audio cases is left out, unless no case is left at all.
+        """
         if not datasets:
             raise EvaluationRefused("invalid", (("datasets", "empty"),))
-        # Every dataset version needs a case, so more versions can't fit either.
+        # No run needs more versions than items, and each one is read here.
         if len(datasets) > RUN_ITEMS:
             raise EvaluationRefused("limit_reached")
         problems: list[Problem] = []
-        found: list[tuple[DatasetRef, list[Case]]] = []
+        found: list[tuple[DatasetRef, TextCases]] = []
+        only_audio: list[Problem] = []
+        audio = 0
         seen: set[tuple[str, int]] = set()
         for index, (dataset_id, version) in enumerate(datasets):
             try:
@@ -304,13 +310,20 @@ class EvaluationRuns:
             cases = await self._read_cases(dataset)
             if isinstance(cases, str):
                 problems.append((path, cases))
+                continue
+            text = [(place, case) for place, case in enumerate(cases) if case.clip is None]
+            audio += len(cases) - len(text)
+            if text:
+                found.append((dataset, text))
             else:
-                found.append((dataset, cases))
+                only_audio.append((path, "audio_only"))
+        if not found:
+            problems += only_audio
         if problems:
             raise EvaluationRefused("invalid", tuple(problems))
         if sum(len(cases) for _, cases in found) > RUN_ITEMS:
             raise EvaluationRefused("limit_reached")
-        return found
+        return found, audio
 
     async def _read_cases(self, dataset: DatasetRef) -> list[Case] | str:
         """The cases, or the code of what is wrong with this version."""
@@ -324,7 +337,7 @@ class EvaluationRuns:
             return "not_found"
         if not version.content.cases:
             return "empty"
-        if any(case.channel == "voice" for case in version.content.cases):
+        if any(case.channel == "voice" and case.clip is None for case in version.content.cases):
             return "voice_only"
         return version.content.cases
 

@@ -37,11 +37,14 @@ class FormFields:
         control = text_input(**self._value(name))
         return field(f"{self.prefix}-{name}", label, control, hint=hint, error=self.problem(name))
 
-    def paragraph(self, name: str, label: str, hint: str = "") -> rx.Component:
+    def paragraph(self, name: str, label: Any, hint: Any = "") -> rx.Component:
         control = textarea(mode="prose", **self._value(name))
         return field(f"{self.prefix}-{name}", label, control, hint=hint, error=self.problem(name))
 
-    def select(self, name: str, label: str, *options: rx.Component) -> rx.Component:
+    def select(
+        self, name: str, label: str, *options: rx.Component, fixed: Any = ""
+    ) -> rx.Component:
+        """A list of options; `fixed` is the value that something else in the form decides."""
         form, control_id = self.state.form, f"{self.prefix}-{name}"
         return cast(
             rx.Component,
@@ -53,9 +56,11 @@ class FormFields:
                 rx.el.select(
                     *options,
                     id=control_id,
-                    value=rx.cond(form.contains(name), form[name], "").to(str),
+                    value=rx.cond(
+                        fixed != "", fixed, rx.cond(form.contains(name), form[name], "").to(str)
+                    ),
                     on_change=self.state.fill_in(name),
-                    disabled=self.state.unclear,
+                    disabled=self.state.unclear | (fixed != ""),
                     aria_invalid=self.problem(name) != "",
                     aria_describedby=f"{control_id}-problem",
                     class_name="allegro-control allegro-select",

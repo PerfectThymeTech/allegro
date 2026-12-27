@@ -17,7 +17,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from management_app.metrics import METHODS, RECORDING_ROUTES, ManagementMetrics
+from management_app.metrics import CLIP_ROUTES, METHODS, RECORDING_ROUTES, ManagementMetrics
 from management_app.observability import Telemetry, sanitize_correlation_id
 from management_app.services.ports import LocalDependencies, ReadinessPort
 from management_app.settings import Settings
@@ -109,7 +109,7 @@ class _Metadata:
         path = request.url.path
         category = ManagementMetrics.route_for(path)
         route = path if path in {"/healthz", "/readyz"} else "unmatched"
-        if category in RECORDING_ROUTES:
+        if category in RECORDING_ROUTES | CLIP_ROUTES:
             route = category
         telemetry: Telemetry = request.app.state.telemetry
         metrics: ManagementMetrics | None = request.app.state.metrics
