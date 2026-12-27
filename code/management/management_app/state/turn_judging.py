@@ -119,6 +119,9 @@ class TurnJudgingState(TestSessionState):
     def _current(self) -> bool:
         return self._session() == self._judged_session != ""
 
+    def _at_limit(self) -> bool:
+        return len(self._results.keys() | self._starting) >= MAX_JUDGED
+
     def _allowed(self, session: Any) -> tuple[TurnJudging, Actor]:
         """The service and the editor, who has to be allowed to test; checked at every step."""
         state = app_state()
@@ -158,7 +161,7 @@ class TurnJudgingState(TestSessionState):
             return JUDGED
         if not self.answered:
             return NO_ANSWER
-        if self._current() and len(self._results) + len(self._starting) >= MAX_JUDGED:
+        if self._current() and self._at_limit():
             return ENOUGH
         return ""
 
@@ -208,8 +211,7 @@ class TurnJudgingState(TestSessionState):
             session_id = self._follow_session()
             rows = self._results.get(turn, [])
             again = any(row["id"] == judge and row["state"] == "error" for row in rows)
-            full = len(self._results) + len(self._starting) >= MAX_JUDGED
-            if turn in self._starting or (not again if judge else rows or full):
+            if turn in self._starting or (not again if judge else rows or self._at_limit()):
                 return
             self._starting.append(turn)
             self._notices.pop(turn, None)

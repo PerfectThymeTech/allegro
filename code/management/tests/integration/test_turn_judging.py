@@ -281,7 +281,7 @@ def test_a_conversation_that_is_too_long_isnt_shortened(tab):
     play(scenario)
 
 
-def test_twenty_turns_and_ten_tries_a_minute_shared_with_try_it(tab):
+def test_twenty_turns_and_ten_tries_a_minute_shared_with_try_it(tab, monkeypatch):
     async def scenario():
         await tab.add_judge(1, ASKS)
         tab.pause = 0
@@ -294,19 +294,37 @@ def test_twenty_turns_and_ten_tries_a_minute_shared_with_try_it(tab):
         assert tab.state.rows == [] and tab.state.off == "", "it isn't one of the 20"
         await refused(tab.judging.attempt(EDITOR, 1, 0, JUDGE), "limit_reached")
         await asyncio.sleep(60)
-        for turn in range(10, 20):
+        for turn in range(10, 19):
             await tab.press(turn)
-        await asyncio.sleep(60)
         tab.replies = [UNUSABLE, UNUSABLE]
-        await tab.press(20)
+        await tab.press(19)
+        await asyncio.sleep(60)
+        await tab.select(19)
+        fitting = tab.turns.fitting
+        checking, release = asyncio.Event(), asyncio.Event()
+
+        async def hold_first_check(*args):
+            if not checking.is_set():
+                checking.set()
+                await release.wait()
+            return await fitting(*args)
+
+        monkeypatch.setattr(tab.turns, "fitting", hold_first_check)
+        retry = asyncio.create_task(tab.press(19, judge=tab.state.rows[0]["id"]))
+        await checking.wait()
+        try:
+            await tab.select(20)
+            assert tab.state.off == "", "a pending Retry is no new turn"
+            await tab.press(20)
+        finally:
+            release.set()
+        await retry
+        assert tab.said() == {"Polite": ("pass", "Pass")}
         await tab.select(21)
         assert tab.state.off == module.ENOUGH
         asked = len(tab.asked)
         await tab.press(21)
         assert len(tab.asked) == asked and tab.state.rows == []
-        await tab.select(20)
-        await tab.press(20, judge=tab.state.rows[0]["id"])
-        assert tab.said() == {"Polite": ("pass", "Pass")}, "Retry is no new turn"
 
     play(scenario)
 
