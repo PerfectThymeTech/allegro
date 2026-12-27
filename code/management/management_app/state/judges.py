@@ -160,7 +160,7 @@ def _effect(judge: dict[str, Any]) -> str:
 
 
 def _refusal(error: Exception, done: str = "saved") -> str:
-    return refusal(error, done, "judge", FIELDS, {"unchecked": UNCHECKED})
+    return refusal(error, done, "judge", FIELDS, {})
 
 
 # Where the focus goes when a dialog closes.
