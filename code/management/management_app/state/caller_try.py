@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from reflex.istate.data import SessionData
 
 from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation_runs import Message
 from management_app.services.caller_tries import Conversation
 from management_app.state import callers
 from management_app.state.callers import SECONDS, CallersState
@@ -50,11 +51,25 @@ FAILED_READ = "The conversation can't be read right now."
 SIGN_IN = "Your session has ended. Sign in again."
 
 
-def _why(error: Exception, known: dict[str, str], otherwise: str) -> str:
+def why(error: Exception, known: dict[str, str], otherwise: str) -> str:
     if isinstance(error, HTTPException) and error.status_code == 401:
         return SIGN_IN
     code = error.code if isinstance(error, EvaluationRefused) else ""
     return known.get(code, otherwise)
+
+
+def shown_messages(messages: list[Message]) -> list[dict[str, str]]:
+    """What the page shows of the messages of a conversation, from old to new."""
+    return [
+        {
+            "position": str(message.position),
+            "speaker": message.speaker,
+            "name": "Caller" if message.speaker == "caller" else message.agent_name or "Allegro",
+            "text": message.text,
+            "at": message.at.isoformat(),
+        }
+        for message in messages
+    ]
 
 
 def _length(talk: Conversation) -> str:
@@ -76,18 +91,7 @@ def _shown(talk: Conversation) -> dict[str, Any]:
         "revision": f"R{talk.revision_number}",
         "by": talk.started_by_name,
         "started": talk.started_at.isoformat(),
-        "messages": [
-            {
-                "position": str(message.position),
-                "speaker": message.speaker,
-                "name": "Caller"
-                if message.speaker == "caller"
-                else message.agent_name or "Allegro",
-                "text": message.text,
-                "at": message.at.isoformat(),
-            }
-            for message in talk.messages
-        ],
+        "messages": shown_messages(talk.messages),
     }
 
 
@@ -187,9 +191,9 @@ class CallerTryState(CallersState):
                     await state.caller_tries.end(actor, number)
         except Exception as error:
             refused = (
-                _why(error, REFUSED_START, FAILED_START)
+                why(error, REFUSED_START, FAILED_START)
                 if action == "start"
-                else _why(error, REFUSED_END, FAILED_END)
+                else why(error, REFUSED_END, FAILED_END)
             )
         await _read(self)
         async with self:
@@ -217,7 +221,7 @@ async def _read(page: CallerTryState) -> None:
     try:
         talk = await _last(session, caller)
     except Exception as error:
-        unread = _why(error, {}, FAILED_READ)
+        unread = why(error, {}, FAILED_READ)
         denied = unread == SIGN_IN or getattr(error, "code", "") == "forbidden"
     async with page:
         if page._about != caller or number < page._answered:

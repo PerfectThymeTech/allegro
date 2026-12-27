@@ -293,3 +293,81 @@ def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
         reading.close()
     finally:
         context.close()
+
+
+@pytest.mark.parametrize(("theme", "width"), [("light", 1440), ("dark", 320)])
+def test_an_editor_runs_all_callers_with_the_keyboard_and_a_tester_reads_the_result(
+    browser: Browser, callers_host, theme, width
+):
+    prepare(callers_host, "callers/some")
+    look = {"color_scheme": theme, "viewport": {"width": width, "height": 900}}
+    context, page = open_callers(browser, callers_host, **look)
+
+    def card(page: Page, name: str) -> Locator:
+        return page.get_by_role("region", name=name, exact=True)
+
+    def button(name: str) -> Locator:
+        return card(page, "Run").get_by_role("button", name=name, exact=True)
+
+    def check(page: Page) -> None:
+        page.evaluate("scrollTo(0, 0)")
+        check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    try:
+        run, latest = card(page, "Run"), card(page, "Latest run")
+        expect(latest).to_contain_text("No run yet.")
+        expect(run).to_contain_text("1 voice caller left out.")
+        expect(run).to_contain_text("1 text caller, 3 conversations")
+        reach(page, button("One conversation more")).press("Enter")
+        expect(run).to_contain_text("1 text caller, 4 conversations")
+        check(page)
+
+        reach(page, button("Run all callers")).press("Enter")
+        expect(run).to_contain_text("0 of 4 done")
+        expect(button("Cancel run")).to_be_focused()
+        prepare(callers_host, "runs/next")
+        expect(run).to_contain_text("1 of 4 done", timeout=15_000)
+        page.keyboard.press("Enter")
+        question = page.get_by_role("alertdialog", name="Cancel this run?")
+        expect(question).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(button("Cancel run")).to_be_focused()
+        page.keyboard.press("Enter")
+        reach(page, question.get_by_role("button", name="Cancel run")).press("Enter")
+        expect(latest.get_by_role("status")).to_contain_text("An editor cancelled this run")
+        expect(latest).to_contain_text("3 cancelled")
+        expect(button("Run all callers")).to_be_focused()
+
+        page.keyboard.press("Enter")
+        expect(button("Cancel run")).to_be_visible()
+        prepare(callers_host, "runs/end")
+        expect(latest).to_contain_text("3 of 4 passed", timeout=15_000)
+        expect(latest).to_contain_text("R7")
+        expect(latest).to_contain_text("The release gate is on the Quality page.")
+        expect(latest).to_contain_text("75% passed · threshold 90%")
+        expect(latest).to_contain_text("Doesn't apply to these conversations")
+        expect(rows(page).filter(has_text="Booked hotel")).to_contain_text("Run 2: 3 of 4 passed")
+        check(page)
+
+        opener = latest.get_by_role("button", name="Open conversation with Booked hotel")
+        reach(page, opener).press("Enter")
+        dialog = page.get_by_role("dialog", name="Booked hotel")
+        expect(dialog.get_by_role("list", name="Messages").get_by_role("listitem")).to_have_count(2)
+        results = dialog.get_by_role("list", name="Results")
+        expect(results).to_contain_text("Nobody named the new date.")
+        expect(results).to_contain_text("Correct handover")
+        expect(results).to_contain_text("Nobody says which agent a caller should end with.")
+        check_accessible(page)
+        page.keyboard.press("Escape")
+        expect(opener).to_be_focused()
+
+        reading, tester = open_callers(browser, callers_host, roles="tester", **look)
+        expect(card(tester, "Latest run")).to_contain_text("3 of 4 passed")
+        expect(card(tester, "Run").get_by_role("button")).to_have_count(0)
+        card(tester, "Latest run").get_by_role("button", name="Open conversation").click()
+        expect(tester.get_by_role("dialog")).to_contain_text("I need another day.")
+        reading.close()
+    finally:
+        context.close()
