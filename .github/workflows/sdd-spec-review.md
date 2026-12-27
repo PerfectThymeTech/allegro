@@ -194,10 +194,15 @@ jobs:
     # Reviews that safe outputs submit with GITHUB_TOKEN don't trigger other
     # workflows, so start the review triage explicitly. It skips itself when
     # no review thread needs action.
-    needs: [safe_outputs]
-    if: needs.safe_outputs.result == 'success'
+    # Also after a failed or cancelled review: the triage sweep leaves Copilot's
+    # findings to this job while the review runs (spec_round_follows,
+    # tooling/ci/triage_sweep.py). A refused review skips `activation` without
+    # a failure and starts nothing.
+    needs: [activation, safe_outputs]
+    detection-gate: status-only
+    if: always() && (needs.activation.result != 'skipped' || failure() || cancelled())
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: write
       contents: read
@@ -244,11 +249,13 @@ jobs:
             | jq --arg body "${body}" '{commit_id: .headRefOid, path: .files[0].path, subject_type: "file", body: $body}' \
             | gh api --method POST "${pull}/comments" --input - --silent
       - name: Start the SDD review triage
-        if: vars.SDD_TRIAGE != 'on-request'
+        # Also when the step above failed.
+        if: always() && vars.SDD_TRIAGE != 'on-request'
         run: |
           set -euo pipefail
+          retry() { "$@" || { sleep 30; "$@"; } || { sleep 60; "$@"; }; }
           repo="${GITHUB_REPOSITORY}"
-          head_sha="$(gh pr view "${PR}" --repo "${repo}" --json headRefOid --jq .headRefOid)"
+          head_sha="$(retry gh pr view "${PR}" --repo "${repo}" --json headRefOid --jq .headRefOid)"
           # gh-aw checks out a pull request for a dispatched run only on behalf
           # of a person with write access, named in aw_context: the person who
           # started this review, or for whom the triage sweep dispatched it.
@@ -261,7 +268,7 @@ jobs:
           fi
           aw_context="$(jq -nc --arg pr "${PR}" --arg repo "${repo}" --arg sha "${head_sha}" --arg actor "${origin}" \
             '{item_type: "pull_request", item_number: $pr, repo: $repo, pr_head_sha: $sha, trigger_label: "sdd:re-triage", actor: $actor}')"
-          gh workflow run sdd-review-triage.lock.yml --repo "${repo}" --ref "${DEFAULT_BRANCH}" \
+          retry gh workflow run sdd-review-triage.lock.yml --repo "${repo}" --ref "${DEFAULT_BRANCH}" \
             -f item_number="${PR}" -f aw_context="${aw_context}"
 ---
 
