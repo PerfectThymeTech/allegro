@@ -1014,7 +1014,7 @@ flowchart TD
     Live -->|New session| Choose[Choose channel and confirm]
     Choose -->|Cancel or Escape| Live
     Choose -->|Confirm| Stop[Stop media and await cleanup]
-    Live -->|Another voice in a voice session| Restart[Ask to restart]
+    Live -->|Another revision, or another voice in a voice session| Restart[Ask to restart]
     Restart -->|Cancel or Escape| Live
     Restart -->|Confirm| Stop
     Live -->|End| Stop
@@ -1038,6 +1038,17 @@ catalog no longer has the voice. The browser sends it with the next voice ticket
 [signs it into the start permit](conversation-endpoints.md). It never reaches the
 configuration, another session or a caller. A confirmed restart ends the session
 once; the next one needs a fresh press of the microphone.
+
+**Revision** is `components/lab_revision.py` with its rows and sentences in
+`state/test_revision.py`. `LabServices.list_revisions` reads the published revisions
+page by page. The server reduces a row to number and date for testers without the editor
+role before it reaches the page's state. A choice is read and checked once when it is
+made, so the page can say early what is wrong; the ticket request checks it again and
+decides. `limited_tools` in `services/test_revisions.py` names the tools that the tested
+revision allows an agent and the live one doesn't. The browser sends the chosen id with
+each ticket. Without a choice it sends none, and the test uses the live revision. A start
+that fails with a choice says that the live revision wasn't used instead. Drafts aren't
+offered yet.
 
 The **Session** tab is `components/lab_session.py`. Its facts come from the revision
 the session is pinned to, read by id, and not from a newer published one. The server

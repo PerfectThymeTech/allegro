@@ -676,6 +676,8 @@ async def compose_management(
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
                     read_revision=repository.read_revision,
+                    list_revisions=repository.list_revisions,
+                    validator=repository.validator,
                     fetch_status=status_client.fetch if status_client is not None else None,
                 )
                 api.state.overview_kpis = OverviewKpis(

@@ -11,6 +11,7 @@ from management_app.components.controls import button, chip, icon_button, key_hi
 from management_app.components.display import card, page_header
 from management_app.components.icons import icon
 from management_app.components.lab_audio_js import LAB_CODE
+from management_app.components.lab_revision import revision_notes, revision_picker
 from management_app.components.lab_session import session_facts
 from management_app.components.lab_trace import turn_trace
 from management_app.components.lab_turns import TURN_ROW_STYLE, turn_samples
@@ -27,6 +28,7 @@ from management_app.theme import var
 class LabAudio(LiveAudio):
     tag = "CallerLabAudio"
     voice: rx.Var[str]
+    revision: rx.Var[str]
     restarts: rx.Var[int]
     names: rx.Var[AgentNames]
 
@@ -377,6 +379,7 @@ def _conversation() -> rx.Component:
             on_begin=lambda mode: [Console.begin(mode), Session.load()],
             on_control=lambda encoded: [Console.update_control(encoded), Session.follow()],
             voice=Session.choice,
+            revision=Session.tested,
             restarts=Session.restarts,
             names=Session.names,
         ),
@@ -412,6 +415,7 @@ def lab_content() -> rx.Component:
                     "Test Lab",
                     subtitle="Start a voice or text session. See what happens behind every turn.",
                     actions=[
+                        revision_picker(),
                         voice_picker(),
                         rx.el.span(
                             button(
@@ -425,6 +429,7 @@ def lab_content() -> rx.Component:
                         ),
                     ],
                 ),
+                revision_notes(),
                 restart_dialog(),
                 toast_region(Session.copies, Session.copy_message),
                 rx.el.div(

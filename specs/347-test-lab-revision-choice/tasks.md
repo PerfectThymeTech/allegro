@@ -63,7 +63,7 @@ differently and test the earlier one, while a session beside it uses the live on
   in `mgmt/services/drafts.py`, and describe the ticket field in
   `docs/conversation-endpoints.md`.
   Check: `ci.py test` passes, with the restore tests unchanged.
-- [ ] T004 [US2] Add the **Revision** picker for live and earlier revisions (FR-001 to
+- [X] T004 [US2] Add the **Revision** picker for live and earlier revisions (FR-001 to
   FR-003, FR-006, FR-010, FR-014, FR-016). Tests first: in a new
   `tests/unit/test_test_revision_state.py`, what each role receives (number and date
   only without the editor role), 20 at a time, a failed read, a new live revision while

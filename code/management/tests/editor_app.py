@@ -39,6 +39,7 @@ from management_app.api.agent_history import create_router as agent_history_rout
 from management_app.api.configuration import create_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
+from management_app.api.runtime_test_revision import create_router as named_revision_router
 from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
 from management_app.api.voice_samples import clips
@@ -65,6 +66,7 @@ from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.overview_kpis import OverviewKpis
+from management_app.services.test_revisions import NamedRevisions, RevisionChoices
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
@@ -332,6 +334,9 @@ overview_reads: list[str] = []
 live_now = {"running": 0, "since": 0.0, "later": 0.0, "fail": False, "reads": 0}
 
 
+FAULTY_PREFIXES = ("/v2/revisions", "/v2/agents/", "/v2/voices/", "/v2/runtime/test-revisions/")
+
+
 @api.middleware("http")
 async def fixture_faults(request, call_next):
     # Delayed or failing responses for the page loading and error states.
@@ -369,10 +374,7 @@ async def fixture_fault(
         "conversations-number",
     }
     # Past the ten seconds after which the pages give up.
-    if (
-        not (path in known or path.startswith(("/v2/revisions", "/v2/agents/", "/v2/voices/")))
-        or not 0 <= delay <= 12
-    ):
+    if not (path in known or path.startswith(FAULTY_PREFIXES)) or not 0 <= delay <= 12:
         raise HTTPException(400, "unknown_fixture_fault")
     if delay == 0 and not any((fail, nothing, unrouted, incomplete)):
         faults.pop(path, None)
@@ -542,6 +544,8 @@ if registry.v2:
         test_role=test_role,
         read_active=repository.read_active,
         read_revision=repository.read_revision,
+        list_revisions=repository.list_revisions,
+        validator=repository.validator,
         fetch_status=lambda: fixture_status(),
     )
     api.state.evaluation = made_up_evaluation()
@@ -688,9 +692,11 @@ class FixtureRuntimeTransport(httpx.AsyncBaseTransport):
         return await self._inner.handle_async_request(request)
 
 
-async def fixture_revision():
-    current = await repository.read_active()
-    document = current[0]
+async def fixture_revision(identifier=""):
+    if identifier:
+        document = await repository.read_revision(identifier)
+    else:
+        document = (await repository.read_active())[0]
     welcome = next(agent["agentId"] for agent in document["agents"] if agent["role"] == "welcome")
     idle = (document.get("conversationSettings") or {}).get("idleTimeoutSeconds", 120)
     return ActiveRevision(document["id"], document["revisionNumber"], welcome, int(idle))
@@ -719,6 +725,11 @@ api.include_router(
     runtime_router(repository=repository, identity=FixtureWorkload(), telemetry=test_telemetry)
 )
 api.include_router(
+    named_revision_router(
+        revisions=NamedRevisions(repository), identity=FixtureWorkload(), telemetry=test_telemetry
+    )
+)
+api.include_router(
     test_router(
         identity=identity,
         signer=test_signer,
@@ -728,6 +739,9 @@ api.include_router(
         max_clock_skew_seconds=0.1,
         relay=test_relay,
         fetch_voices=(lambda: fixture_status()) if registry.v2 else None,
+        choices=RevisionChoices(repository, AuditService(repository=LocalAuditRepository()))
+        if registry.v2
+        else None,
     )
 )
 # The runtime status double: "up", "voice-down" or "down"; a switch expires the cache by default.

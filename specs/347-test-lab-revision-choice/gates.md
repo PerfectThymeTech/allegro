@@ -1,7 +1,7 @@
 ---
 feature: 347-test-lab-revision-choice
 issue: 347
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -82,3 +82,6 @@ as a person's answer or approval.
 - 2026-12-27 — T003 notes: adapters/backend_connection.py needed no change, because later turns copy the signed permit with its revision. The comparison with the ready message of a voice session sits in adapters/test_session_client.py. A draft choice of an editor is refused with an error record until T005 adds the store
 - 2026-12-27 — main merged without conflicts (410, latency of turns). Affected tests rerun on the merge: 442 backend, 222 management and 26 browser tests of the formatting in both test pages pass; CodeQL reports no alerts
 - 2026-12-27 — blocked after T003: T004 needs pull request 409, which is not on main yet, so this session stops as the approval says. Waiting on a person to continue once 409 has merged; no question is open
+- 2026-12-27 — resumed: T004, after 409 reached main (https://github.com/PerfectThymeTech/allegro/pull/419#issuecomment-8111965096). Scope compared: issue 347 and the approved design are unchanged since e7e55ae1, main merged without conflicts, nothing was added or dropped
+- 2026-12-27 — T004 done: the browser tests of both test pages, the formatting tests that drive the page scripts on a page of their own, and the unit tests of the page state pass together with 367 tests; the changed backend file passes with 57; the management part of ci.py quick, ruff and mypy pass. The backend part of ci.py quick was not run, because only one backend test file changed
+- 2026-12-27 — T004 notes: Show more is an entry of the list; testers get number and date only, titles and reasons of a refusal go to editors; the sentence about tools goes to every tester; state/test_console.py needed no change. Drafts are not offered on the page before T006

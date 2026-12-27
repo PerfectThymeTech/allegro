@@ -66,6 +66,61 @@ def checked_graph(
     return ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
 
 
+def _grants(graph: Document) -> dict[tuple[str, str, str], tuple[str, str | None, set[str]]]:
+    """What each agent may call, where the call goes and what it returns.
+
+    These are the conditions of `CapabilityPolicy` that depend on the graph alone.
+    """
+    communities = {item["communityId"] for item in graph["communities"] if item["enabled"]}
+    tools = {item["toolId"]: item for item in graph["tools"] if item["enabled"]}
+    connections = {
+        item["connectionId"]: {
+            action["actionName"]: (item["approvedEndpointRef"], action["outputAllowlist"])
+            for action in item["reviewedCapabilityCatalog"]
+        }
+        for item in graph["mcpConnections"]
+        if item["enabled"]
+    }
+    found: dict[tuple[str, str, str], tuple[str, str | None, set[str]]] = {}
+    for agent in graph["agents"]:
+        if (
+            agent["role"] != "ordinary"
+            or not agent["enabled"]
+            or agent["communityId"] not in communities
+        ):
+            continue
+        for grant in agent["capabilityAssignments"]:
+            tool = tools.get(grant["toolId"])
+            if tool is None:
+                continue
+            for action in grant["permittedActionNames"]:
+                connection = tool.get("mcpConnectionId")
+                destination = tool["approvedDestinationRef"]
+                output = set(tool["outputAllowlist"])
+                if connection is not None:
+                    if action not in connections.get(connection, {}):
+                        continue
+                    destination, allowed = connections[connection][action]
+                    output &= set(allowed)
+                found[agent["agentId"], tool["toolId"], action] = destination, connection, output
+    return found
+
+
+def limited_tools(tested: Document, live: Document) -> list[str]:
+    """The names of the tools that the tested content allows and the rule refuses because of live.
+
+    This only informs the tester. The rule itself decides on every call.
+    """
+    current = _grants(live)
+    refused = {
+        key[1]
+        for key, (*target, output) in _grants(tested).items()
+        if output
+        and (key not in current or [*current[key][:2]] != target or not output & current[key][2])
+    }
+    return [tool["name"] for tool in tested["tools"] if tool["toolId"] in refused]
+
+
 class ChoiceStore(RevisionPort, Protocol):
     validator: ConfigurationValidator
 

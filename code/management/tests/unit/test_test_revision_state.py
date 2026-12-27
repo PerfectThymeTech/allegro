@@ -1,0 +1,239 @@
+"""Which revisions Test Lab offers each role, what a choice does, and what it says beforehand."""
+
+import copy
+
+import pytest
+
+from management_app.adapters.configuration_repository import listed_revisions
+from management_app.services.configuration_publication import publication
+from management_app.services.test_revisions import limited_tools
+from tests.conftest import capability_graph_document, configuration_graph_document
+from tests.integration.test_live_composition import reflex_environment  # noqa: F401
+from tests.unit.test_overview_state import EDITOR, TESTER
+from tests.unit.test_test_session_state import lab, lab_page, session  # noqa: F401
+
+
+class Store:
+    """Published revisions, newest last."""
+
+    def __init__(self, validator):
+        self.validator, self.documents, self.broken = validator, [], set()
+
+    def publish(self, note="private note", graph=None):
+        document, *_ = publication(
+            self.validator,
+            graph or configuration_graph_document(),
+            actor="private-author",
+            previous=self.documents[-1] if self.documents else None,
+            authority=None,
+            note=note,
+        )
+        self.documents.append(document)
+        return document["id"]
+
+    async def read_active(self):
+        if "active" in self.broken:
+            raise RuntimeError("synthetic")
+        return copy.deepcopy(self.documents[-1]), "etag"
+
+    async def read_revision(self, identifier):
+        if "content" in self.broken:
+            raise RuntimeError("synthetic")
+        return copy.deepcopy(
+            next((item for item in self.documents if item["id"] == identifier), None)
+        )
+
+    async def list_revisions(self, *, before, limit, exclude=""):
+        if "list" in self.broken:
+            raise RuntimeError("synthetic")
+        return listed_revisions(self.documents, before=before, limit=limit, exclude=exclude)
+
+
+@pytest.fixture
+def store(lab):  # noqa: F811
+    return Store(lab.repository.validator)
+
+
+@pytest.fixture
+def shown(lab_page, store):  # noqa: F811
+    """The page as it is after a load with the current choice."""
+
+    def show(*roles):
+        state = page.get("state")
+        page["state"] = lab_page(
+            *(roles or (EDITOR, TESTER)),
+            read_active=store.read_active,
+            read_revision=store.read_revision,
+            list_revisions=store.list_revisions,
+            picked=state.tested if state else "",
+            count=state._count if state else 20,
+        )
+        return page["state"]
+
+    page = {}
+    return show
+
+
+def rows(state):
+    return [row["name"] for row in state.revisions]
+
+
+def test_a_tester_receives_only_number_and_date_and_an_editor_the_title(shown, store):
+    store.publish("First private note")
+    store.publish("Second private note")
+    state = shown(TESTER)
+    assert [set(row) for row in state.revisions] == [{"id", "name", "at", "title", "live"}] * 2
+    assert [(row["name"], row["title"], row["live"]) for row in state.revisions] == [
+        ("R2", "", True),
+        ("R1", "", False),
+    ]
+    assert all(row["at"] for row in state.revisions)
+    assert "private" not in str(state.dict())
+    assert [row["title"] for row in shown(EDITOR, TESTER).revisions] == [
+        "Second private note",
+        "First private note",
+    ]
+    # Losing the editor role takes the titles along, even when the list can't be read again.
+    store.broken = {"list"}
+    assert [row["title"] for row in shown(TESTER).revisions] == ["", ""]
+
+
+def test_twenty_earlier_revisions_at_a_time(shown, store):
+    for _ in range(43):
+        store.publish()
+    state = shown()
+    assert (len(state.revisions), rows(state)[:2], state.more_revisions) == (
+        21,
+        ["R43", "R42"],
+        True,
+    )
+    for length, more in ((41, True), (43, False)):
+        assert state.pick_revision(":more") is not None
+        assert len(shown().revisions) == length and state.more_revisions is more
+    assert state.tested == "" and state.revision_name == "R43 · Live"
+
+
+def test_a_choice_applies_to_the_next_test_and_live_means_the_newest(shown, store):
+    first = store.publish()
+    second = store.publish()
+    state = shown()
+    assert (state.tested, state.revision_name) == ("", "R2 · Live")
+    state.pick_revision("revision-unknown")
+    assert state.tested == ""
+    assert state.pick_revision(first) is not None
+    # The facts of the other revision are gone before the new ones are read.
+    assert (state.tested, state.facts["revision"], state.revision_name) == (
+        first,
+        "Revision 1",
+        "R1",
+    )
+    assert shown().names["revisionId"] == first
+    third = store.publish()
+    assert (shown().tested, state.revision_name) == (first, "R1")
+    state.pick_revision(third)
+    assert (state.tested, state.revision_name) == ("", "R3 · Live")
+    # A running session keeps the revision it began with.
+    session(state, "ready", mode="text")
+    state.parent_state.metadata |= {"revisionId": second, "revisionNumber": 2}
+    assert (state.revision_value, state.revision_name) == (second, "R2")
+    state.enter()
+    assert state.tested == ""
+
+
+@pytest.mark.parametrize("mode", ["text", "speech"])
+def test_another_revision_asks_before_it_restarts_either_channel(shown, store, mode):
+    first, live = store.publish(), store.publish()
+    state = shown()
+    session(state, "ready", mode=mode)
+    state.parent_state.metadata |= {"revisionId": live, "revisionNumber": 2}
+    state.pick_revision(live)
+    assert not state.restart_open
+    state.pick_revision(first)
+    assert (state.restart_open, state.restart_revision, state.tested) == (True, "R1", "")
+    state.cancel_restart()
+    assert (state.tested, state.restarts) == ("", 0)
+    state.pick_revision(first)
+    assert state.confirm_restart() is not None
+    assert (state.tested, state.restarts, state.restart_open) == (first, 1, False)
+    for status in ("starting", "stopping"):
+        session(state, status, mode=mode)
+        assert status in state.revision_disabled
+        state.pick_revision(live)
+        assert state.tested == first
+
+
+def test_a_failed_read_never_falls_back_to_live(shown, store):
+    first = store.publish()
+    store.publish()
+    store.broken = {"list"}
+    state = shown()
+    assert "can't be read" in state.revision_disabled
+    store.broken = set()
+    assert shown().revision_disabled == ""
+    state.pick_revision(first)
+    for broken in ("list", "content", "active"):
+        store.broken = {broken}
+        assert (shown().tested, state.revision_name) == (first, "R1")
+        assert state.revision_disabled == "" and len(state.revisions) == 2
+        assert ("live revision isn't used instead" in state.revision_problem) is (broken != "list")
+    store.broken = set()
+    assert shown().revision_problem == ""
+
+
+def test_only_an_editor_reads_why_a_revision_fails_todays_checks(shown, store, monkeypatch):
+    first = store.publish()
+    store.publish()
+    state = shown()
+    state.pick_revision(first)
+    issue = {"path": "agents[3].prompt", "rule_id": "secret", "message": "Synthetic"}
+    monkeypatch.setattr(type(store.validator), "validate", lambda *args, **options: [issue])
+    assert "no longer passes" in shown().revision_problem and len(state.revision_issues) == 1
+    assert "no longer passes" in shown(TESTER).revision_problem and state.revision_issues == []
+
+
+def change(graph, area, **fields):
+    graph[area][0] |= fields
+
+
+@pytest.mark.parametrize(
+    ("limit", "names"),
+    [
+        (lambda live: None, []),
+        (lambda live: change(live, "tools", name="Renamed", description="Other"), []),
+        (lambda live: live["agents"][3].update(capabilityAssignments=[]), ["Public lookup"]),
+        (lambda live: live["agents"][3].update(enabled=False), ["Public lookup"]),
+        (lambda live: change(live, "communities", enabled=False), ["Public lookup"]),
+        (lambda live: change(live, "tools", enabled=False), ["Public lookup"]),
+        (lambda live: change(live, "tools", mcpConnectionId=None), ["Public lookup"]),
+        (lambda live: change(live, "mcpConnections", enabled=False), ["Public lookup"]),
+        (
+            lambda live: change(live, "mcpConnections", approvedEndpointRef="other"),
+            ["Public lookup"],
+        ),
+    ],
+)
+def test_exactly_the_tools_that_live_refuses_are_named(limit, names):
+    tested, live = capability_graph_document(), capability_graph_document()
+    limit(live)
+    assert limited_tools(tested, live) == names
+    # A tool that the tested revision doesn't allow either isn't a surprise.
+    tested["tools"][0]["enabled"] = False
+    assert limited_tools(tested, live) == []
+
+
+def test_the_sentence_names_the_tools_to_every_tester(shown, store, monkeypatch):
+    first = store.publish()
+    store.publish()
+    names = ["Refund lookup"]
+    monkeypatch.setattr("management_app.state.test_session.limited_tools", lambda *pair: names)
+    state = shown(TESTER)
+    assert state.limited_tools == ""
+    state.pick_revision(first)
+    assert shown(TESTER).limited_tools == (
+        "Refund lookup can't run in this test for agents that may not use it live."
+    )
+    names.append("Invoice lookup")
+    assert shown(TESTER).limited_tools == (
+        "Refund lookup and Invoice lookup can't run in this test for agents that may not use "
+        "them live."
+    )

@@ -381,8 +381,8 @@ selected agent; an entry that can't be used now says why and keeps the menu open
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
 **Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
 in the draft only. All rules above apply unchanged. **Test agent** opens the
-[Test Lab](management-frontend.md#console-v2-candidate), which tests the published configuration, not
-the draft. The browser first warns about unsaved changes. Without the tester role the button is
+[Test Lab](management-frontend.md#console-v2-candidate), which starts on the published configuration,
+not on the draft. The browser first warns about unsaved changes. Without the tester role the button is
 unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
@@ -921,6 +921,16 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   is no longer in the list, the page drops the choice and says so. During a voice session, **Restart** ends the session;
   press the mic to start the next one with the new voice. **Cancel** keeps both.
   The button is disabled while a session starts or stops, and says why.
+- **Revision choice:** **Revision**, left of **Voice**, starts on the live revision and
+  lists earlier published revisions, newest first, 20 at a time. **Show more** adds the
+  next 20. Testers see the number and the date; editors also see the title. Your choice
+  applies to your own text and voice tests until you change it or leave or reload the
+  page. Callers keep the live revision. An earlier revision must pass today's checks. If it
+  doesn't, or can't be read, no test starts and the page says so; the live revision never
+  takes its place. A test uses only tools that both the tested and the live revision allow
+  and that aren't blocked. The page names a tool that live no longer allows before you
+  start. During a session, **Restart** ends it and starts the next one on the new revision;
+  a voice session needs a press of the mic. **Cancel** keeps both.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic
