@@ -133,6 +133,8 @@ class DraftAuditRepository:
             ):
                 raise AuditIdentityConflict()
             document = record.model_dump(mode="json", by_alias=True)
+            if receipt.draft_id is not None:
+                document["draft_id"] = receipt.draft_id
             timestamp = record.timestamp
         document.update(dayBucket=timestamp.date().isoformat(), ttl=ttl)
         try:

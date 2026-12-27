@@ -741,14 +741,16 @@ class SyntheticPartition:
         return entries[: max(limit, 0)]
 
     def _admit(self, batch_operations: list[BatchOperation]) -> None:
-        """Refuse a new receipt at capacity; every `_batch` calls this after its preconditions.
+        """Refuse new receipts beyond capacity; every `_batch` calls this after its preconditions.
 
         Runs under `_lock` after `_prune`, so the check and the index update cannot interleave.
         """
-        if any(
+        created = sum(
             action == "create" and str(args[0].get("id", "")).startswith(COMMAND_PREFIX)
             for action, args, *_ in batch_operations
-        ) and (sum(len(pending) for pending in self.pending_receipts.values()) >= PENDING_CAPACITY):
+        )
+        pending = sum(len(receipts) for receipts in self.pending_receipts.values())
+        if created and pending + created > PENDING_CAPACITY:
             raise DraftCapacityExceeded
 
     async def revision_metadata(self, identifier: str) -> Document | None:

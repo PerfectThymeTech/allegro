@@ -793,6 +793,16 @@ class DraftAccess:
         """Revalidate the original session before committing or returning an in-flight result."""
         self.require_session(scope.session_digest, expected=scope)
 
+    def is_approver(self, scope: DraftScope, role: str | None) -> bool:
+        session = self.identity.sessions.resolve_digest(scope.session_digest)
+        return role is not None and role in session.principal.roles
+
+    def require_approver(self, scope: DraftScope, role: str | None) -> None:
+        """`recheck` for a decision: the session must be an editor's and hold the approver role."""
+        self.recheck(scope)
+        if not self.is_approver(scope, role):
+            raise HTTPException(403, "draft_permission_denied")
+
     def _check(self, principal: Principal, digest: str, expected: DraftScope | None) -> DraftScope:
         scope = DraftScope(
             self.environment_ref,

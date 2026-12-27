@@ -11,7 +11,15 @@ from fastapi import HTTPException
 
 from management_app.adapters.audit_repository import AuditIdentityConflict, DraftAuditRepository
 from management_app.adapters.configuration_repository import Document, graph_document
-from management_app.adapters.draft_repository import DraftConflict, DraftRepository, DraftView
+from management_app.adapters.draft_reader import DraftReader
+from management_app.adapters.draft_repository import (
+    DecisionCommand,
+    DraftConflict,
+    DraftRepository,
+    DraftView,
+    StoredDraft,
+    owner_key,
+)
 from management_app.models.configuration import ConfigurationGraph
 from management_app.observability import draft_alert
 from management_app.security import DraftAccess, DraftScope
@@ -24,6 +32,14 @@ from management_app.services.draft_changes import COLLECTIONS, compare, reconcil
 from management_app.services.graph_view import unreachable
 from management_app.services.issue_wording import named
 from management_app.services.notifications import Sender, send_published
+from management_app.services.release_approval import (
+    NO_APPROVAL,
+    OPEN,
+    ApprovalPolicy,
+    checked_reason,
+    ended_operation,
+    status,
+)
 
 COMMON = {"operation", "version", "liveEtag", "action"}
 RECOVERY_LIMIT = 8
@@ -96,6 +112,7 @@ class DraftService:
     repository: DraftRepository
     audit: DraftAuditRepository
     notifications: Sender | None = None
+    approval: ApprovalPolicy = NO_APPROVAL
 
     async def _deliver(self, scope: DraftScope, operation: str) -> bool:
         correlation = None
@@ -177,15 +194,85 @@ class DraftService:
         )
         self.access.recheck(scope)
         self.repository.check_deadline(view)
-        return body | {
-            "version": self.repository.review_version(view, int(self.repository.clock())),
-            "conflicts": conflicts,
-            "overlaps": overlaps or [],
-            "overlapUnavailable": overlaps is None,
-            "unreachable": unreachable(view.graph),
-            "blockers": blockers,
-            "confirmations": unconfirmed_platform_changes(view.graph, view.live[0]),
-        }
+        return (
+            body
+            | {
+                "version": self.repository.review_version(view, int(self.repository.clock())),
+                "conflicts": conflicts,
+                "overlaps": overlaps or [],
+                "overlapUnavailable": overlaps is None,
+                "unreachable": unreachable(view.graph),
+                "blockers": blockers,
+                "confirmations": unconfirmed_platform_changes(view.graph, view.live[0]),
+            }
+            | ({"approval": status(view.approval)} if self.approval.required else {})
+        )
+
+    async def request_review(self, scope: DraftScope, command: Document) -> tuple[Document, bool]:
+        """Ask for the approval of a draft that could be published as it is."""
+        if (
+            not self.approval.required
+            or command.keys() != COMMON
+            or not all(isinstance(value, str) for value in command.values())
+        ):
+            raise ValueError("invalid_command")
+        view = await self.repository.load(scope)
+        self.repository.check_version(view, command["version"], reviewed=True)
+        if command["liveEtag"] != view.live[1]:
+            raise DraftConflict
+        if not view.stamps or view.base_etag != view.live[1]:
+            raise ValueError("draft_not_ready")
+        issues = self.repository.writer.validator.validate(
+            view.graph, previous_revision=view.live[0], publishing=True
+        )
+        if issues:
+            raise ConfigurationRejected(issues)
+        await self.repository.request_review(
+            replace(view, version=command["version"]),
+            command["operation"],
+            recheck=self.access.recheck,
+        )
+        pending = not await self._deliver(scope, command["operation"])
+        view = await self.repository.load(scope)
+        self.access.recheck(scope)
+        return {"approval": status(view.approval)}, pending
+
+    async def decide(
+        self, scope: DraftScope, draft_id: str, body: Document
+    ) -> tuple[Document, bool]:
+        """Approve or reject a colleague's request. Nobody decides on their own draft."""
+
+        def recheck(scope: DraftScope) -> None:
+            self.access.require_approver(scope, self.approval.role)
+
+        recheck(scope)
+        if (
+            not self.approval.required
+            or body.keys() - {"reason"} != {"decision", "operation", "request"}
+            or not all(isinstance(value, str) for value in body.values())
+            or body["decision"] not in ("approve", "reject")
+            or ("reason" in body and body["decision"] == "approve")
+        ):
+            raise ValueError("invalid_command")
+        reason = checked_reason(self.repository.writer.validator, body.get("reason", ""))
+        command = DecisionCommand(body["decision"], body["operation"], body["request"], reason)
+        reader = DraftReader(self.repository)
+
+        def find() -> StoredDraft:
+            stored = next((d for d in reader.drafts(scope) if d.draftId == draft_id), None)
+            if stored is None:
+                raise DraftConflict
+            return stored
+
+        stored = find()
+        if stored.owner == owner_key(scope):
+            raise HTTPException(403, "draft_permission_denied")
+        if not await self.repository.was_decided(scope, draft_id, command):
+            await self.repository.decide(scope, stored, command, recheck=recheck)
+        pending = not await self._deliver(scope, command.operation)
+        stored = find()
+        self.access.recheck(scope)
+        return {"approval": status(stored.approval)}, pending
 
     async def publish(
         self, scope: DraftScope, command: Document, *, if_match: str, confirmed: bool
@@ -300,7 +387,16 @@ class DraftService:
                 recheck=self.access.recheck,
             )
             pending = not await self._deliver(scope, receipt.operation_id)
+            before = view.approval
             view = await self.repository.load(scope)
+            if (
+                before is not None
+                and before.state in OPEN
+                and view.approval is not None
+                and view.approval.state == "ended"
+            ):
+                lost = ended_operation(receipt.operation_id)
+                pending = not await self._deliver(scope, lost) or pending
         self.access.recheck(scope)
         self.repository.check_deadline(view)
         return self.response(view), pending

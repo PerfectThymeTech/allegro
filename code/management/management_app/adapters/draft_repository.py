@@ -8,7 +8,7 @@ from collections.abc import Callable, Set
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from time import monotonic
-from typing import Literal
+from typing import Literal, NamedTuple
 from uuid import uuid4
 
 from azure.cosmos.exceptions import CosmosBatchOperationError
@@ -16,6 +16,7 @@ from pydantic import Field
 
 from management_app.adapters.configuration_repository import (
     COMMAND_PREFIX,
+    COSMOS_METADATA,
     BatchOperation,
     Document,
     DraftCapacityExceeded,
@@ -28,9 +29,19 @@ from management_app.adapters.configuration_repository import (
 from management_app.models.capabilities import ConfigurationModel
 from management_app.models.configuration import ConfigurationGraph
 from management_app.security import DraftScope
-from management_app.services.audit import DraftReceipt, validate_retention
+from management_app.services.audit import DraftAction, DraftReceipt, validate_retention
 from management_app.services.configuration_validation import BATCH_LIMIT, SNAPSHOT_LIMIT, encoded
 from management_app.services.draft_changes import compare
+from management_app.services.release_approval import (
+    OPEN,
+    Approval,
+    Decision,
+    after_change,
+    content_digest,
+    decided,
+    ended_operation,
+    requested,
+)
 
 VIEW_SECONDS = 900
 OVERLAP_SCAN_LIMIT = 1024
@@ -64,7 +75,14 @@ class StoredDraft(ConfigurationModel):
     created: datetime
     expires: datetime
     ttl: int = Field(gt=0)
+    approval: Approval | None = None
     etag: str = Field(alias="_etag", pattern=r'^"[^"]+"$')
+
+    @property
+    def content(self) -> str:
+        """What an approval of this draft covers."""
+        graph = self.graph.model_dump(mode="json", by_alias=True)
+        return content_digest(self.draftId, self.base_id, self.base_etag, graph)
 
 
 class StoredCommand(ConfigurationModel):
@@ -93,6 +111,20 @@ class DraftView:
     item_tag: str | None
     owner_tag: str | None
     version: str
+    approval: Approval | None = None
+
+
+class DecisionCommand(NamedTuple):
+    """One approver's answer to one request."""
+
+    decision: Decision
+    operation: str
+    request: str
+    reason: str
+
+    @property
+    def action(self) -> DraftAction:
+        return "draft.approve" if self.decision == "approve" else "draft.reject"
 
 
 def owner_digest(environment_ref: str, tenant_id: str, actor_id: str) -> str:
@@ -291,6 +323,7 @@ class DraftRepository:
             stored.etag,
             owner_tag,
             self._version(key, owner_tag, stored.etag, int(now)),
+            stored.approval,
         )
 
     def pending(self, scope: DraftScope, limit: int) -> tuple[list[str], bool]:
@@ -372,13 +405,13 @@ class DraftRepository:
 
     def _receipt(
         self,
-        view: DraftView,
+        scope: DraftScope,
+        version: str,
         operation: str,
-        action: Literal[
-            "draft.save", "draft.discard", "draft.update", "draft.load", "draft.publish"
-        ],
+        action: DraftAction,
         revision_id: str,
         now: datetime,
+        draft_id: str | None = None,
     ) -> DraftReceipt:
         # A view issued before UTC midnight must reload: the operation ID fixes the audit day.
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}-[0-9a-f]{32}", operation) and not operation.startswith(
@@ -387,15 +420,30 @@ class DraftRepository:
             raise DraftConflict
         return DraftReceipt(
             operation_id=operation,
-            actor_ref=view.scope.actor_id,
-            expected_version=view.version,
+            actor_ref=scope.actor_id,
+            expected_version=version,
             action=action,
             timestamp=now,
             outcome="success",
             correlation_id=str(uuid4()),
             revision_id=revision_id,
             audit_deadline=now + timedelta(seconds=self.audit_seconds),
+            draft_id=draft_id,
         )
+
+    def _outbox(
+        self, key: str, draft_id: str | None, receipt: DraftReceipt, *, ended: bool = False
+    ) -> BatchOperation:
+        outbox = {
+            "id": COMMAND_PREFIX + receipt.operation_id,
+            "organizationId": "default",
+            "owner": key,
+            "draftId": draft_id,
+            "ended": ended,
+            "receipt": receipt.model_dump(mode="json"),
+            "ttl": self.audit_seconds,
+        }
+        return ("create", (outbox,))
 
     def _mutation(
         self, view: DraftView, receipt: DraftReceipt, item: Document | None
@@ -409,17 +457,123 @@ class DraftRepository:
             operations.append(("delete", ("draft-v1-" + key,), {"if_match_etag": view.item_tag}))
         else:
             raise ValueError("empty_draft")
-        outbox = {
-            "id": COMMAND_PREFIX + receipt.operation_id,
-            "organizationId": "default",
-            "owner": key,
-            "draftId": view.draft_id if item is None else item["draftId"],
-            "ended": item is None,
-            "receipt": receipt.model_dump(mode="json"),
-            "ttl": self.audit_seconds,
-        }
-        operations.append(("create", (outbox,)))
+        draft_id = view.draft_id if item is None else item["draftId"]
+        operations.append(self._outbox(key, draft_id, receipt, ended=item is None))
         return operations
+
+    async def _write(
+        self,
+        scope: DraftScope,
+        receipt: DraftReceipt,
+        operations: list[BatchOperation],
+        recheck: Callable[[DraftScope], None] | None,
+    ) -> None:
+        """Write one command. After an unclear answer, only its own receipt proves the commit."""
+        if len(encoded(operations)) + 4096 >= BATCH_LIMIT:
+            raise ValueError("draft_batch_too_large")
+        if recheck is not None:
+            recheck(scope)
+        try:
+            await self.writer.container.execute_item_batch(
+                batch_operations=operations, partition_key="default", retry_write=0
+            )
+        except DraftCapacityExceeded:
+            raise
+        except CosmosBatchOperationError as error:
+            if error.status_code in CONFLICTS:
+                raise DraftConflict from None
+            raise RuntimeError("draft_store_unavailable") from None
+        except OSError, RuntimeError:
+            if recheck is not None:
+                recheck(scope)
+            if (await self.command(scope, receipt.operation_id)).receipt != receipt:
+                raise DraftConflict from None
+
+    async def _with_approval(
+        self, identifier: str, tag: str | None, approval: Approval, now: datetime
+    ) -> Document:
+        """The stored draft with nothing but its approval changed; it still ends when it did."""
+        item = await self.writer._read(identifier)
+        if item is None or item.get("_etag") != tag:
+            raise DraftConflict
+        ttl = int(datetime.fromisoformat(item["expires"]).timestamp()) - int(now.timestamp())
+        if ttl <= 0:
+            raise DraftConflict
+        item = {key: value for key, value in item.items() if key not in COSMOS_METADATA}
+        item |= {"approval": approval.document(), "ttl": ttl}
+        if len(encoded(item)) + 256 > SNAPSHOT_LIMIT:
+            raise ValueError("draft_too_large")
+        return item
+
+    async def request_review(
+        self, view: DraftView, operation: str, *, recheck: Callable[[DraftScope], None]
+    ) -> DraftReceipt:
+        self.check_version(view, view.version, reviewed=True)
+        if view.draft_id is None or (view.approval and view.approval.state in OPEN):
+            raise DraftConflict
+        now = datetime.fromtimestamp(self.clock(), UTC)
+        content = content_digest(view.draft_id, view.base["id"], view.base_etag, view.graph)
+        receipt = self._receipt(
+            view.scope,
+            view.version,
+            operation,
+            "draft.request",
+            view.base["id"],
+            now,
+            view.draft_id,
+        )
+        item = await self._with_approval(
+            "draft-v1-" + owner_key(view.scope),
+            view.item_tag,
+            requested(operation, now, content),
+            now,
+        )
+        operations = [conditional(marker(view.live[0]["id"]), view.marker_tag)]
+        operations.extend(self._mutation(view, receipt, item))
+        await self._write(view.scope, receipt, operations, recheck)
+        return receipt
+
+    async def was_decided(self, scope: DraftScope, draft_id: str, command: DecisionCommand) -> bool:
+        """Whether this approver's operation already is this decision, so that it counts once."""
+        if await self.writer._read(COMMAND_PREFIX + command.operation) is None:
+            return False
+        receipt = (await self.command(scope, command.operation)).receipt
+        if receipt.action != command.action or receipt.draft_id != draft_id:
+            raise DraftConflict
+        return True
+
+    async def decide(
+        self,
+        scope: DraftScope,
+        stored: StoredDraft,
+        command: DecisionCommand,
+        *,
+        recheck: Callable[[DraftScope], None],
+    ) -> None:
+        """Write a decision on a colleague's draft; the first of two conditional writes counts."""
+        approval = stored.approval
+        if (
+            approval is None
+            or approval.state != "requested"
+            or approval.request != command.request
+            or approval.content != stored.content
+        ):
+            raise DraftConflict
+        now = datetime.fromtimestamp(self.clock(), UTC)
+        key = owner_key(scope)
+        receipt = self._receipt(
+            scope,
+            self._version(key, None, stored.etag, int(now.timestamp())),
+            command.operation,
+            command.action,
+            stored.base_id,
+            now,
+            stored.draftId,
+        )
+        approval = decided(approval, command.decision, scope.author, now, command.reason)
+        item = await self._with_approval(stored.id, stored.etag, approval, now)
+        operations = [conditional(item, stored.etag), self._outbox(key, stored.draftId, receipt)]
+        await self._write(scope, receipt, operations, recheck)
 
     async def publish(
         self,
@@ -437,7 +591,15 @@ class DraftRepository:
             self.check_deadline(view)
 
         now = datetime.fromtimestamp(self.clock(), UTC)
-        receipt = self._receipt(view, operation, "draft.publish", view.base["id"], now)
+        receipt = self._receipt(
+            view.scope,
+            view.version,
+            operation,
+            "draft.publish",
+            view.base["id"],
+            now,
+            view.draft_id,
+        )
         expected: Document | None = None
 
         def consume(snapshot: Document) -> list[BatchOperation]:
@@ -503,10 +665,11 @@ class DraftRepository:
             previous=view.graph if action == "draft.save" else None,
             stamps=view.stamps,
         )
-        receipt = self._receipt(view, operation, action, view.base["id"], now)
+        receipt = self._receipt(scope, view.version, operation, action, view.base["id"], now)
         operations = [conditional(marker(view.live[0]["id"]), view.marker_tag)]
         identifier = "draft-v1-" + key
-        item = None
+        item: Document | None = None
+        lost: DraftReceipt | None = None
         if changes:
             item = {
                 "id": identifier,
@@ -524,26 +687,27 @@ class DraftRepository:
                 "expires": expires.isoformat(),
                 "ttl": ttl,
             }
+            if view.approval is not None:
+                approval = after_change(
+                    view.approval,
+                    content_digest(item["draftId"], view.base["id"], view.base_etag, graph),
+                    updated=action == "draft.update",
+                )
+                item["approval"] = approval.document()
+                if approval.state != view.approval.state:
+                    lost = self._receipt(
+                        scope,
+                        view.version,
+                        ended_operation(operation),
+                        "draft.approval_ended",
+                        view.base["id"],
+                        now,
+                        item["draftId"],
+                    )
             if len(encoded(item)) + 256 > SNAPSHOT_LIMIT:
                 raise ValueError("draft_too_large")
         operations.extend(self._mutation(view, receipt, item))
-        if len(encoded(operations)) + 4096 >= BATCH_LIMIT:
-            raise ValueError("draft_batch_too_large")
-        if recheck is not None:
-            recheck(scope)
-        try:
-            await self.writer.container.execute_item_batch(
-                batch_operations=operations, partition_key="default", retry_write=0
-            )
-        except DraftCapacityExceeded:
-            raise
-        except CosmosBatchOperationError as error:
-            if error.status_code in CONFLICTS:
-                raise DraftConflict from None
-            raise RuntimeError("draft_store_unavailable") from None
-        except OSError, RuntimeError:
-            if recheck is not None:
-                recheck(scope)
-            if (await self.command(scope, operation)).receipt != receipt:
-                raise DraftConflict from None
+        if item is not None and lost is not None:
+            operations.append(self._outbox(key, item["draftId"], lost))
+        await self._write(scope, receipt, operations, recheck)
         return receipt

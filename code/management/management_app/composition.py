@@ -104,6 +104,7 @@ from management_app.services.overview_traffic import OverviewTraffic
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
+from management_app.services.release_approval import NO_APPROVAL, ApprovalPolicy
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
@@ -169,6 +170,7 @@ def compose_synthetic_drafts(
     *,
     parameters: RecoveryParameters | None = None,
     notifications: Sender | None = None,
+    approval: ApprovalPolicy = NO_APPROVAL,
 ) -> SyntheticDrafts:
     """Only the owned test fixture supplies a disposable partition, sink and synthetic authority.
 
@@ -207,8 +209,9 @@ def compose_synthetic_drafts(
         tenant_id=access.identity.policy.tenant_id,
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
-    api.include_router(draft_router(DraftService(access, repository, audit, notifications)))
-    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository))))
+    service = DraftService(access, repository, audit, notifications, approval)
+    api.include_router(draft_router(service))
+    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository), approval)))
     return SyntheticDrafts(DraftEventGuard(access=access), recovery)
 
 
