@@ -1,13 +1,13 @@
 ---
 feature: 158-save-test-cases
 issue: 158
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -70,3 +70,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q13 (F11 and F12, LOW): research names the pages that use wrote correctly, and two clarification bullets have the required ending — wording only
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze passed after 3 pass(es); waiting for approval
+- 2026-12-27 — implementation approval posted as Q14 for the spec, plan and tasks at d5e523cf
