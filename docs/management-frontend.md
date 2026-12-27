@@ -728,7 +728,8 @@ confirmation. From top to bottom it shows:
   what to fix, never an internal rule or the refused text. `services/issue_wording.py` is
   the only place that turns a validation issue (`path` and `rule_id`) into a sentence. A
   rule without its own sentence gets a general one that still names the item. Refused
-  discards and loads use the same sentences.
+  discards, loads and updates use the same sentences. For loads and updates the server adds the
+  names from the configuration that it refused; without a usable name the sentence is general.
 - **Warnings** don't stop publishing: an unreachable community, an item that a
   colleague's draft changes too, or a failed look at other drafts.
 - **Checked:** every community has a routing description, only reviewed tools are used,
@@ -749,6 +750,13 @@ that new conversations use it and running ones keep the previous one, or which l
 revision is live already. If the draft or live changed in between, nothing is published and
 the card checks again. If the result isn't known, the page reads how the draft ended and what
 is live, names both revisions and never sends the publish again by itself.
+
+The check and **Publish** name the draft that the page shows, by its ID and version, so a draft
+from another tab is never checked or published in its place. If the shown draft changed, the page
+loads it, says so and checks it once more; the note stays. If it ended, the page says how, and a
+new draft appears in the list but isn't opened. A note is never sent with another draft. The
+Overview names no draft and gets the check of your open one.
+
 The events are in `state/release_card.py`, the card in `components/release_card.py`.
 
 ### Approval
