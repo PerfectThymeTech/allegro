@@ -272,8 +272,12 @@ jobs:
         run: uv run --project code/tools --locked python code/tools/scripts/verify_failure_gate.py
 
   browser:
-    name: Console browser tests (ubuntu-24.04)
+    name: Console browser tests ${{ matrix.half }} of 2 (ubuntu-24.04)
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     timeout-minutes: 45
     steps:
       - name: Check out source
@@ -301,7 +305,7 @@ jobs:
       - name: Prepare real frontend and Chromium
         run: uv run --project code/tools --locked python code/tools/scripts/ci.py frontend
       - name: Test the management console in the browser
-        run: uv run --project code/tools --locked python code/tools/scripts/ci.py test --only management-browser
+        run: uv run --project code/tools --locked python code/tools/scripts/ci.py test --only management-browser-${{ matrix.half }}
 
   runtime:
     name: Runtime tests and audit (ubuntu-24.04)

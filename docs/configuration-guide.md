@@ -208,9 +208,9 @@ only, never prompts, notes, conversations or data about callers.
 [evaluation module](architecture.md#evaluation-module), including the background tasks for
 evaluation runs and for judging. `enabled` is the only valid value. Without the setting, the module is off, no
 evaluation container is opened, no task starts, and the
-[Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages
-say that they aren't set up here. Any other value, even an empty one, stops the start with
-`settings_invalid`.
+[Datasets](#read-and-change-datasets-console-v2), [Judges](management-frontend.md#judges) and
+[Simulated callers](management-frontend.md#simulated-callers) pages say that they aren't set up here.
+Any other value, even an empty one, stops the start with `settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
 data in them. The privacy and security reviews in

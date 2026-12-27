@@ -130,7 +130,7 @@ class FeatureHistory(unittest.TestCase):
             for i, (member, combined) in enumerate(((earlier, earlier), (head, group)), 1)
         ]
         with chdir(self.root), patch.object(sdd_gates, "GATES", ROOT / sdd_gates.GATES):
-            members = sdd_gates.queue_members(entries, base, group, "main", 2, head)
+            members = sdd_gates.queue_members(entries, earlier, group, "main", 2, head)
             paths = members[head]
             self.assertNotIn("unrelated.py", paths)
             result = sdd_gates.evaluate(paths, draft=draft, exempt=False, closes={2},
@@ -141,7 +141,7 @@ class FeatureHistory(unittest.TestCase):
             (self.root / "unrelated.py").write_text("print('unattributed')\n")
             self.git("add", "unrelated.py")
             with self.assertRaises(ValueError):
-                sdd_gates.queue_members(entries, base, group, "main", 2, head)
+                sdd_gates.queue_members(entries, earlier, group, "main", 2, head)
         self.git("restore", "--staged", "--worktree", "unrelated.py")
         self.git("checkout", "-q", "--detach", head)
 

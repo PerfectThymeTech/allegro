@@ -2,14 +2,16 @@
 
 import asyncio
 import time
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
+from reflex.istate.data import SessionData
 
 from management_app.page_registry import LEGACY, V2
 from management_app.security import Principal
+from management_app.state.overview import OverviewState
 from tests.integration.test_live_composition import (  # noqa: F401  (fixture and helpers)
     TENANT,
     compose,
@@ -58,6 +60,25 @@ def test_an_editor_and_a_tester_read_exactly_two_values_and_nobody_else(monkeypa
         with pytest.raises(HTTPException) as refused:
             asyncio.run(services.live_revision(*connect(state, *roles)))
         assert refused.value.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("answer", "text"),
+    [
+        ({"return_value": None}, "Nothing is live yet"),
+        ({"side_effect": RuntimeError}, "Live revision can't be read"),
+    ],
+)
+def test_nothing_published_and_a_failed_read_are_told_apart(monkeypatch, answer, text):
+    state = composed(monkeypatch, V2)
+    existing = state.overview_services
+    services = type(existing)(existing.guard, existing.test_role, AsyncMock(**answer))
+    sid, token = connect(state, TESTER)
+    page = MagicMock()
+    page.router.session = SessionData(session_id=sid, client_token=token)
+    page._services.return_value = services
+    asyncio.run(OverviewState.load.fn(page))
+    assert page.headline == text
 
 
 def test_the_legacy_shell_has_no_live_revision_reader(monkeypatch):
