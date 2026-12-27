@@ -7,19 +7,29 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import reflex as rx
 from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
-from management_app.adapters.record_client import RecordClient
+from management_app.adapters.record_client import RecordClient, RecordReadError
 from management_app.observability import Telemetry
 from management_app.services.audible_latency import conversation
+from management_app.state.conversation_panel import ConversationPanel
+from management_app.state.conversation_timeline import (
+    CHANNELS,
+    OUTCOMES,
+    UNKNOWN_AGENT,
+    Names,
+    Timeline,
+    channel_label,
+    length,
+    timeline,
+)
 from management_app.state.overview import READ_SECONDS
 
 Document = dict[str, Any]
-Names = Mapping[str, tuple[str, str]]
 
 PAGE_ROWS = 50
 MAX_ROWS = 1000
@@ -32,17 +42,7 @@ PERIODS = {
 }
 DEFAULT_PERIOD = "Last 24 hours"
 LONGEST_PERIOD = "Last 30 days"
-OUTCOMES = {
-    "error": "Error",
-    "tool_timeout": "Tool timeout",
-    "ended_at_routing": "Ended at routing",
-    "caller_left": "Caller left",
-    "resolved": "Resolved",
-    "unresolved": "Unresolved",
-}
 TABLE, MORE, SEARCH = "conversations-table", "conversations-more", "conversations-search"
-CHANNELS = {"text": "Text", "voice": "Voice"}
-UNKNOWN_AGENT = "Unknown agent"
 # The runtime's parameters, and the names that the logs use for them.
 FILTER_NAMES = {
     "channel": "channel",
@@ -132,6 +132,7 @@ class Row:
 @dataclass(frozen=True, slots=True)
 class Page:
     rows: list[Row]
+    ids: list[str] = field(repr=False)
     cursor: str | None = field(repr=False)
     incomplete: bool
 
@@ -142,10 +143,13 @@ class Number:
     incomplete: bool
 
 
-def length(seconds: float) -> str:
-    minutes, rest = divmod(int(seconds), 60)
-    hours, minutes = divmod(minutes, 60)
-    return f"{hours}:{minutes:02}:{rest:02}" if hours else f"{minutes}:{rest:02}"
+@dataclass(frozen=True, slots=True)
+class Detail:
+    """One read of a conversation; it exists only if the reader has a role."""
+
+    record_id: str = field(repr=False)
+    state: Literal["shown", "gone", "failed"]
+    timeline: Timeline | None = None
 
 
 def _visited(record: Document) -> list[str]:
@@ -160,14 +164,14 @@ def _visited(record: Document) -> list[str]:
 
 
 def _row(record: Document, names: Names, key: str) -> Row:
-    agents = [names.get(agent, (UNKNOWN_AGENT, "")) for agent in _visited(record)]
+    agents = [names.agents.get(agent, (UNKNOWN_AGENT, "")) for agent in _visited(record)]
     shown = [agent for agent in agents if agent[1] not in {"welcome", "goodbye"}] or agents
     running = record["status"] == "active"
     audible, slow = conversation(record.get("latency"))
     return Row(
         key=key,
         start=record["startedAt"],
-        channel=" and ".join(CHANNELS[channel] for channel in record["channels"]),
+        channel=channel_label(record),
         duration="—" if running else length(record["lengthSeconds"]),
         audible=audible,
         slow=slow,
@@ -195,6 +199,21 @@ class ConversationsServices:
     list_revisions: Callable[..., Awaitable[list[Document]]] = field(repr=False)
     telemetry: Telemetry = field(repr=False)
     _names: OrderedDict[str, Names] = field(default_factory=OrderedDict, init=False, repr=False)
+    _reads: dict[str, asyncio.Task[Names]] = field(default_factory=dict, init=False, repr=False)
+
+    async def _read_names(self, revision: str) -> Names:
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                document = await self.read_revision(revision)
+            if document is None:
+                return Names()
+            names = Names.of(document)
+        except Exception:
+            return Names()
+        self._names[revision] = names
+        if len(self._names) > NAMED_REVISIONS:
+            self._names.popitem(last=False)
+        return names
 
     async def _names_of(self, revisions: Iterable[str]) -> dict[str, Names]:
         """Names and roles per revision. A revision never changes, so each is read once."""
@@ -203,18 +222,11 @@ class ConversationsServices:
             if revision in self._names:
                 self._names.move_to_end(revision)
                 return self._names[revision]
-            try:
-                async with asyncio.timeout(READ_SECONDS):
-                    document = await self.read_revision(revision)
-                if document is None:
-                    return {}
-                names = {a["agentId"]: (a["name"], a["role"]) for a in document["agents"]}
-            except Exception:
-                return {}
-            self._names[revision] = names
-            if len(self._names) > NAMED_REVISIONS:
-                self._names.popitem(last=False)
-            return names
+            if revision not in self._reads:
+                task = self._reads[revision] = asyncio.create_task(self._read_names(revision))
+                task.add_done_callback(lambda _: self._reads.pop(revision, None))
+            # A reader that leaves doesn't end the read for the others.
+            return await asyncio.shield(self._reads[revision])
 
         wanted = list(dict.fromkeys(revisions))
         return dict(zip(wanted, await asyncio.gather(*map(read, wanted)), strict=True))
@@ -265,7 +277,12 @@ class ConversationsServices:
             ]
             # The role can be lost while the rows are read.
             self.authorize(sid, token)
-            return Page(rows, answer["continuationToken"], answer["potentiallyIncomplete"])
+            return Page(
+                rows,
+                [item["id"] for item in items],
+                answer["continuationToken"],
+                answer["potentiallyIncomplete"],
+            )
 
         return await self._measured(query, read, lambda page: len(page.rows))
 
@@ -277,6 +294,30 @@ class ConversationsServices:
             return Number(answer["totals"]["total"], answer["potentiallyIncomplete"])
 
         return await self._measured(query, read, lambda number: None)
+
+    async def detail(self, sid: str, token: str, key: str) -> Detail:
+        self.authorize(sid, token)
+        started = time.monotonic()
+        result = Detail(key, "failed")
+        try:
+            if self.records is None:
+                raise RuntimeError("records_unavailable")
+            record = await self.records.detail(key)
+            revision = record["revision"]["id"]
+            names = await self._names_of([revision])
+            result = Detail(key, "shown", timeline(record, names[revision]))
+        except Exception as error:
+            # The state says that the read failed, unless the record is gone.
+            if isinstance(error, RecordReadError) and str(error) == "record_not_found":
+                result = Detail(key, "gone")
+        finally:
+            self.telemetry.conversation_detail(
+                outcome="failure" if result.state == "failed" else "success",
+                seconds=time.monotonic() - started,
+            )
+        # The role can be lost while the record is read. The id needs it in every state.
+        self.authorize(sid, token)
+        return result
 
     async def offer(self, sid: str, token: str) -> Offer:
         """The published revision's names, and the newest revisions by number."""
@@ -304,7 +345,7 @@ class ConversationsServices:
         return Offer(published, [(row["id"], f"R{row['revisionNumber']}") for row in listed])
 
 
-class ConversationsState(rx.State):
+class ConversationsState(ConversationPanel, rx.State):
     period: str = DEFAULT_PERIOD
     options: dict[str, list[Option]] = {
         "channel": _numbered(CHANNELS.values()),
@@ -341,6 +382,8 @@ class ConversationsState(rx.State):
         "tool": [],
     }
     _picked: dict[str, tuple[str, str]] = {}
+    # Every suggestion shown in this tab; its position is its key, so a refresh can't move it.
+    _suggested: list[tuple[str, tuple[str, str]]] = []
     _record_id: str = ""
     _query: Query | None = None
     _cursor: str | None = None
@@ -365,9 +408,9 @@ class ConversationsState(rx.State):
         return Query.of(self.period, {PARAMETERS[kind]: i for kind, (i, _) in self._picked.items()})
 
     def _show_choices(self) -> None:
-        """Offer every picked choice too, even if a newer revision no longer has it."""
+        """Menus offer their picked choice too, even if a newer revision no longer has it."""
         offered, chosen = dict(self._offered), dict.fromkeys(MENUS, ALL)
-        for kind, picked in self._picked.items():
+        for kind, picked in self._drop(*SEARCHED).items():
             if picked[0] not in [identifier for identifier, _ in offered[kind]]:
                 offered[kind] = [*offered[kind], picked]
         options = {kind: _numbered(name for _, name in offered[kind]) for kind in MENUS}
@@ -375,9 +418,6 @@ class ConversationsState(rx.State):
             position = [identifier for identifier, _ in offered[kind]].index(self._picked[kind][0])
             chosen[kind] = options[kind][position]
         self._offered, self.options, self.chosen = offered, options, chosen
-
-    def _searchable(self) -> list[tuple[str, tuple[str, str]]]:
-        return [(kind, item) for kind in SEARCHED for item in self._offered[kind]]
 
     def _drop(self, *kinds: str) -> dict[str, tuple[str, str]]:
         return {kind: picked for kind, picked in self._picked.items() if kind not in kinds}
@@ -391,6 +431,7 @@ class ConversationsState(rx.State):
 
     def _add(self, page: Page) -> None:
         self.rows = [*self.rows, *page.rows]
+        self._list(page.ids)
         self._cursor = page.cursor
         self.limited = page.cursor is not None and len(self.rows) >= MAX_ROWS
         self.more = page.cursor is not None and not self.limited
@@ -398,7 +439,7 @@ class ConversationsState(rx.State):
         self._show_count()
 
     def _reset(self) -> None:
-        self.rows, self.empty = [], ""
+        self.rows, self.empty, self._ids = [], "", {}
         self.loading, self.failed, self.count_failed, self.incomplete = True, False, False, False
         self.more = self.more_loading = self.more_failed = self.limited = False
         self._cursor = self._total = None
@@ -427,10 +468,16 @@ class ConversationsState(rx.State):
         wanted = self.search.strip().lower()
         if self.by_id or self._picked.keys() & SEARCHED.keys():
             wanted = ""
+        found = [
+            (kind, item)
+            for kind in SEARCHED
+            for item in self._offered[kind]
+            if wanted and wanted in item[1].lower()
+        ]
+        self._suggested = [*self._suggested, *(i for i in found if i not in self._suggested)]
         self.matches = [
-            Option(str(index), name, SEARCHED[kind])
-            for index, (kind, (_, name)) in enumerate(self._searchable())
-            if wanted and wanted in name.lower()
+            Option(str(self._suggested.index((kind, item))), item[1], SEARCHED[kind])
+            for kind, item in found
         ]
         self.no_match = wanted != "" and not self.matches
 
@@ -448,7 +495,7 @@ class ConversationsState(rx.State):
     @rx.event
     def pick(self, key: str) -> Any:
         """Filter by one agent or tool that the search offered."""
-        offered = {str(index): item for index, item in enumerate(self._searchable())}
+        offered = {str(index): item for index, item in enumerate(self._suggested)}
         if key not in offered:
             return None
         kind, picked = offered[key]
@@ -526,11 +573,12 @@ class ConversationsState(rx.State):
             wanted = self._loaded = self._wanted
             query = self._query = self._current_query()
             everything = not query.filters and self.period == LONGEST_PERIOD
+            first = self._next_key
         page, empty = None, ""
         try:
             async with self:
                 services, sid, token = self._connection()
-            page = await services.page(sid, token, query)
+            page = await services.page(sid, token, query, first=first)
             if not page.rows:
                 recent = page
                 if not everything:
@@ -546,6 +594,7 @@ class ConversationsState(rx.State):
                 self.failed = True
                 return
             self._add(page)
+            self._keep_selection()
             self.empty = empty
         try:
             async with self:
@@ -566,7 +615,7 @@ class ConversationsState(rx.State):
     async def _load_next(self) -> Any:
         async with self:
             query, cursor, wanted = self._query, self._cursor, self._wanted
-            first = len(self.rows)
+            first = self._next_key
         try:
             async with self:
                 services, sid, token = self._connection()

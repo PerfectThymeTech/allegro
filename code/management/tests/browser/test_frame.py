@@ -187,6 +187,7 @@ def test_candidate_public_pages_and_login_returns(browser: Browser, candidate_ho
         "/studio",
         "/channels",
         "/test",
+        "/callers",
         "/datasets",
         "/judges",
         "/conversations",
@@ -255,6 +256,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             ("studio", "Agent Studio", "Agent Studio"),
             ("channels", "Channels", "Channels"),
             ("test", "Test Lab", "Test Lab"),
+            ("callers", "Simulated callers", "Simulated callers"),
             ("datasets", "Datasets", "Datasets"),
             ("judges", "Judges", "Judges"),
             ("conversations", "Conversations", "Conversations"),
@@ -308,7 +310,7 @@ def test_candidate_denied_destination_and_overview(browser: Browser, candidate_h
         assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
         nav = page.get_by_role("navigation", name="Main")
         expect(nav.locator(".caller-nav-label")).to_have_text(
-            ["Overview", "Datasets", "Judges", "Conversations"]
+            ["Overview", "Simulated callers", "Datasets", "Judges", "Conversations"]
         )
         expect(nav.locator(".caller-nav-group")).to_have_text(["TEST", "OPERATE"])
         page.get_by_test_id("nav-overview").click()

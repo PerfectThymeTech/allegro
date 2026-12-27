@@ -1,4 +1,4 @@
-"""Voice choice of the Test Lab header and the question before it restarts a voice session."""
+"""Voice choice of the Test Lab header and the question before a choice restarts the session."""
 
 from typing import cast
 
@@ -11,10 +11,15 @@ from management_app.state.test_session import TestSessionState as Session
 from management_app.theme import var
 
 # Radix knows no trigger for this dialog. After a confirmed restart the running session is over,
-# so the focus goes to the microphone once it can start the next one, and waits in the thread.
+# so the focus goes to the message field in a text session. In a voice session it goes to the
+# microphone once that can start the next one, and waits in the thread. The next text session can
+# be live before the dialog has closed; the message field then has the focus and keeps it.
 RETURN_FOCUS = """() => {
     const find = name => document.getElementById("test-" + name);
-    const target = !find("end-action")?.hidden ? find("voice-choice") :
+    if (document.activeElement === find("text")) return;
+    const asked = find("revision-choice")?.dataset.asked;
+    const target = !find("end-action")?.hidden ? find(asked || "voice-choice") :
+        !find("text-chip")?.hidden ? find("text") :
         find("voice-action")?.disabled ? find("messages") : find("voice-action");
     target?.focus();
 }"""
@@ -53,6 +58,16 @@ def _group(group: VoiceGroup) -> rx.Component:
     )
 
 
+# Radix puts the label of a choice in one inner span.
+TRIGGER_STYLE = {
+    "& .rt-SelectTriggerInner > span": {
+        "display": "flex",
+        "align_items": "center",
+        "gap": f"{var('v-8')} {var('sp-8')}",
+    }
+}
+
+
 def voice_picker() -> rx.Component:
     return cast(
         rx.Component,
@@ -66,14 +81,7 @@ def voice_picker() -> rx.Component:
                     aria_label="Voice: " + Session.voice_name,
                     aria_describedby="test-voice-reason",
                     class_name="allegro-control allegro-select",
-                    # Radix puts the label in one inner span.
-                    style={
-                        "& .rt-SelectTriggerInner > span": {
-                            "display": "flex",
-                            "align_items": "center",
-                            "gap": f"{var('v-8')} {var('sp-8')}",
-                        }
-                    },
+                    style=TRIGGER_STYLE,
                 ),
                 rx.select.content(
                     rx.cond(
@@ -116,8 +124,15 @@ def restart_dialog() -> rx.Component:
             rx.alert_dialog.content(
                 rx.alert_dialog.title("Restart the session?"),
                 rx.alert_dialog.description(
-                    "This session ends, and a new one starts with the other voice once you press "
-                    "the microphone."
+                    "This session ends, and a new one starts with ",
+                    rx.cond(
+                        Session.restart_revision != "",
+                        Session.restart_revision,
+                        "the other voice",
+                    ),
+                    rx.cond(
+                        Session.mode == "speech", " once you press the microphone.", " right away."
+                    ),
                 ),
                 rx.flex(
                     # A handler of its own would hide this button from Radix, which focuses it.

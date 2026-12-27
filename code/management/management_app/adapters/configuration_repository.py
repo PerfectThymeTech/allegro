@@ -64,6 +64,7 @@ from management_app.services.configuration_validation import (
 Document = dict[str, Any]
 Publication = tuple[Document, str]
 BatchOperation = tuple[str, tuple[Any, ...]] | tuple[str, tuple[Any, ...], dict[str, Any]]
+COPY_KIND = "test-copy-v1"
 COSMOS_METADATA = frozenset({"_rid", "_self", "_attachments", "_ts", "_etag"})
 # What a history list shows; only revisions have a graph hash. Prompts and settings stay behind.
 REVISIONS_QUERY = (
@@ -794,6 +795,8 @@ class SyntheticPartition:
                     self._deadlines.pop(key, None)
                 elif item.get("kind") == "draft-v1":
                     self._deadlines[key] = datetime.fromisoformat(item["expires"]).timestamp()
+                elif item.get("kind") == COPY_KIND:
+                    self._deadlines[key] = datetime.fromisoformat(item["expiresAt"]).timestamp()
                 elif key.startswith(COMMAND_PREFIX):
                     self._deadlines[key] = datetime.fromisoformat(
                         item["receipt"]["audit_deadline"]

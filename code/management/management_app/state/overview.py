@@ -17,7 +17,8 @@ AGENT_READ_SECONDS = 2
 
 
 class LiveRevision(NamedTuple):
-    number: int
+    # None when nothing was ever published.
+    number: int | None
     live: bool
 
 
@@ -57,7 +58,7 @@ class OverviewServices:
         async with asyncio.timeout(READ_SECONDS):
             publication = await self.read_active()
         if publication is None:
-            raise RuntimeError("revision_unavailable")
+            return LiveRevision(None, False)
         document = publication[0]
         return LiveRevision(
             int(document["revisionNumber"]),

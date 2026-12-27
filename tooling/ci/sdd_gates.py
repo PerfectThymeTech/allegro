@@ -109,7 +109,8 @@ def listed_files(path: str) -> list[str]:
 
 def queue_members(entries: list, base: str, group: str, branch: str, number: int,
                   head: str) -> dict[str, list[str]]:
-    """Bind the checked tree to the live queue prefix ending at this PR."""
+    """Bind the checked tree to this PR on top of the live queue entries ahead of it. GitHub builds each group from
+    the one before it, or from the branch, so `base` already contains every earlier entry (#373)."""
     def sha(value: str) -> bool:
         return isinstance(value, str) and bool(re.fullmatch("[0-9a-f]{40}", value))
 
@@ -120,7 +121,6 @@ def queue_members(entries: list, base: str, group: str, branch: str, number: int
         raise ValueError("unverified merge-group base, revision or checkout")
     members = {}
     numbers = set()
-    tree = base
     for position, entry in enumerate(entries, 1):
         pr = entry["pullRequest"]
         revision, owner = pr["headRefOid"], pr["number"]
@@ -131,11 +131,6 @@ def queue_members(entries: list, base: str, group: str, branch: str, number: int
         fork = (_git("merge-base", "--all", base, revision) or "").strip()
         if not sha(fork):
             raise ValueError("missing or ambiguous merge base")
-        # Repeat the queue's own merge. GitHub reports a stale base for a PR behind its branch,
-        # and a file changed on both sides matches neither side.
-        tree = (_git("merge-tree", "--write-tree", f"--merge-base={fork}", tree, revision) or "").strip()
-        if not sha(tree):
-            raise ValueError("queue member doesn't merge cleanly")
         # No rename detection: a move touches both paths.
         members[revision] = subprocess.check_output(
             ["git", "diff", "--name-only", "-z", "--no-renames", fork, revision, "--"]).decode("utf-8").split("\0")[:-1]
@@ -145,6 +140,11 @@ def queue_members(entries: list, base: str, group: str, branch: str, number: int
             break
     else:
         raise ValueError("missing queue entry")
+    # Repeat the queue's own merge. GitHub reports a stale base for a PR behind its branch,
+    # and a file changed on both sides matches neither side.
+    tree = (_git("merge-tree", "--write-tree", f"--merge-base={fork}", base, head) or "").strip()
+    if not sha(tree):
+        raise ValueError("queue member doesn't merge cleanly")
     if _git("rev-parse", f"{group}^{{tree}}") != tree + "\n":
         raise ValueError("combined tree does not match the verified member changes")
     return members

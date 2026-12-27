@@ -562,6 +562,9 @@ attempt, fixed marker, phase, bounded byte count, encoding and traceback flags a
 allowlisted Node error in `code/tools/test-results/diagnostics/editor-build.log`.
 There is no upload step. Never substitute an old host log or upload raw output.
 
+CI runs these tests in two jobs side by side. Each takes one half of the files, divided by their size, so a new file
+needs no entry anywhere. `ci.py test --only management-browser-1` or `-2` runs one half locally.
+
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
 The host signs in fixture users with any role mix (`/_test/login/<name>?roles=editor+tester`, with
 optional short session and token lifetimes), answers the sign-in redirect itself, serves a runtime
@@ -613,9 +616,10 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_live_now.py` | Live now on the Console v2 Overview: counts and rows with a running clock, nothing running, failed refreshes before and after 30 seconds, a hidden tab, what the browser receives, the sidebar badge on other pages, the legacy shell, **Open conversations** by keyboard, and Retry by keyboard in both themes |
 | `test_overview_kpis.py` | Overview time range and its cards by keyboard in both themes: figures, chart, shares, waiting times and announcements, a range change, return to the page, refresh while visible or hidden, missing community names or waiting times, failure and Retry, 320 px |
-| `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, **Audible p95** above the target and without a value, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, and search and filters with the keyboard in both themes |
+| `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, **Audible p95** above the target and without a value, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, search and filters with the keyboard in both themes, and the timeline: select, the four values, one announcement after the focus has moved on, **Retry**, a record that is gone and **Copy id**, with the keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_judges.py` | The v2 Judges page: a link opened by a tester, the states without storage, with a failure and Retry, and an editor who saves, meets a conflict and leaves with unsaved changes. Where the focus goes when a dialog closes. With the keyboard only, in the light theme and in the dark theme at 320 px: the starter set, a new judge, a change, archiving, and the release gate of a rule-based judge with its pass rate |
+| `test_callers.py` | The v2 Simulated callers page: a link opened by a tester who only reads, and the states without storage, without callers, with a failure and Retry. An editor saves, meets a conflict and never loses typed text without a question. One journey with the keyboard only adds, changes and archives a caller, in the light theme and in both themes at 320 px |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, voice samples (one at a time, stopping, failed and missing clips), change marks, confirmation, keyboard publishing, and Service health with one service down, a failed check and Retry, and a jump to Service during an outage |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |
@@ -645,6 +649,13 @@ Use the [prepared management runner](#running-management-tests) and the
 serves the [product page](management-frontend.md#test-lab-page) when it runs Console v2.
 Use synthetic identities, fake media and the local runtime double. Do not
 target a deployed console or collect caller content as evidence.
+
+For the [revision choice](configuration-guide.md),
+`tests/integration/test_test_copies.py` covers the frozen copies of a draft.
+`tests/integration/test_test_revision_boundary.py` runs management's permits and
+endpoint against the runtime's own permit check, configuration client and
+reservation: a draft test beside a live test, two editors with drafts, a copy that
+is gone or changed, and an older runtime that refuses the permit.
 
 Exercise the keyboard journey at 320, 767, 768, 1180 and 1181 px in both
 themes with and without reduced motion. Check focus return, the Trace tab before

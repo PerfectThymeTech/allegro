@@ -262,7 +262,14 @@ EVENTS = (
 )
 VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "WEBSOCKET"}),
-    "http.route": frozenset({*ROUTE_PATHS, "/v2/runtime/configuration", "unmatched"}),
+    "http.route": frozenset(
+        {
+            *ROUTE_PATHS,
+            "/v2/runtime/configuration",
+            "/v2/runtime/test-revisions/{id}",
+            "unmatched",
+        }
+    ),
     "outcome": frozenset({"success", "failure"}),
     "test.kind": frozenset({"text", "voice"}),
     "test.phase": TEST_PHASES,

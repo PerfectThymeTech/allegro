@@ -177,9 +177,9 @@ only, never prompts, notes, conversations or data about callers.
 [evaluation module](architecture.md#evaluation-module), including the background tasks for
 evaluation runs and for judging. `enabled` is the only valid value. Without the setting, the module is off, no
 evaluation container is opened, no task starts, and the
-[Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages
-say that they aren't set up here. Any other value, even an empty one, stops the start with
-`settings_invalid`.
+[Datasets](#read-and-change-datasets-console-v2), [Judges](management-frontend.md#judges) and
+[Simulated callers](management-frontend.md#simulated-callers) pages say that they aren't set up here.
+Any other value, even an empty one, stops the start with `settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
 data in them. The privacy and security reviews in
@@ -467,8 +467,8 @@ selected agent; an entry that can't be used now says why and keeps the menu open
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
 **Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
 in the draft only. All rules above apply unchanged. **Test agent** opens the
-[Test Lab](management-frontend.md#console-v2-candidate), which tests the published configuration, not
-the draft. The browser first warns about unsaved changes. Without the tester role the button is
+[Test Lab](management-frontend.md#console-v2-candidate), which starts on the published configuration,
+not on the draft. The browser first warns about unsaved changes. Without the tester role the button is
 unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
 
@@ -1076,6 +1076,26 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   is no longer in the list, the page drops the choice and says so. During a voice session, **Restart** ends the session;
   press the mic to start the next one with the new voice. **Cancel** keeps both.
   The button is disabled while a session starts or stops, and says why.
+- **Revision choice:** **Revision**, left of **Voice**, starts on the live revision and
+  lists earlier published revisions, newest first, 20 at a time. **Show more** adds the
+  next 20. Testers see the number and the date; editors also see the title. Your choice
+  applies to your own text and voice tests until you change it or leave or reload the
+  page. Callers keep the live revision. An earlier revision must pass today's checks. If it
+  doesn't, or can't be read, no test starts and the page says so; the live revision never
+  takes its place. A text test that is refused after its start ends; use **New session**
+  to try again. While the list can't be read, the button is disabled and says why. Your
+  choice stays, and **Retry** reads the list again. A test uses only tools that both the
+  tested and the live revision allow and that aren't blocked. The page names a tool that
+  live no longer allows before you start. During a session, **Restart** ends it and starts
+  the next one on the new revision; a voice session needs a press of the mic. **Cancel**
+  keeps both.
+- **My draft:** In a host with drafts, editors who have one also see **My draft** with its
+  number of changes; nobody sees another person's. A test uses the draft as last saved. It
+  must pass the same checks as a publish. The page says when the draft is behind the live
+  revision, when it changes the platform rules, and which tools can't run because only the
+  draft allows them; publish the change to try such a tool. If you save the draft during a
+  test, the test keeps its copy and the **Session** tab says that the draft has changed.
+  See [Test of a draft](architecture.md#test-of-a-draft).
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic

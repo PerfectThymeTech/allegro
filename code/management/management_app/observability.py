@@ -174,6 +174,7 @@ VALUES = {
             "/readyz",
             "/v2/configuration",
             "/v2/runtime/configuration",
+            "/v2/runtime/test-revisions/{id}",
             "/v1/console/tickets",
             "/v1/console/sessions",
             "unmatched",
@@ -526,11 +527,25 @@ class Telemetry:
     ) -> None:
         """One read for the Conversations page: how it went, never which conversations."""
         if (
+            rows is not None and (type(rows) is not int or not 0 <= rows <= 100)
+        ) or not CONVERSATION_FILTERS.issuperset(filters):
+            raise ValueError("unsafe_conversations_read")
+        fields = {"filters": ",".join(sorted(filters))}
+        if rows is not None:
+            fields["rows"] = str(rows)
+        self._conversation_event("conversations.read", outcome, seconds, fields)
+
+    def conversation_detail(self, *, outcome: str, seconds: float) -> None:
+        """One read of a single conversation: how it went, never which one."""
+        self._conversation_event("conversations.detail", outcome, seconds, {})
+
+    def _conversation_event(
+        self, name: str, outcome: str, seconds: float, fields: dict[str, str]
+    ) -> None:
+        if (
             outcome not in {"success", "failure"}
             or not math.isfinite(seconds)
             or not 0 <= seconds <= 600
-            or (rows is not None and (type(rows) is not int or not 0 <= rows <= 100))
-            or not CONVERSATION_FILTERS.issuperset(filters)
         ):
             raise ValueError("unsafe_conversations_read")
         if self._closed:
@@ -541,16 +556,13 @@ class Telemetry:
             "severity": "WARNING" if outcome == "failure" else "INFO",
             "service": self.service,
             "environment": self.mode,
-            "event": "conversations.read",
+            "event": name,
             "outcome": outcome,
             "duration_ms": str(round(seconds * 1000)),
-            "filters": ",".join(sorted(filters)),
             "correlation_id": sanitize_correlation_id(None),
             "trace_id": format(context.trace_id, "032x") if context.is_valid else "",
             "span_id": format(context.span_id, "016x") if context.is_valid else "",
-        }
-        if rows is not None:
-            event["rows"] = str(rows)
+        } | fields
         with self._event_lock:
             self._events.append(event)
         self._logger.log(

@@ -51,13 +51,15 @@ flowchart LR
 The management app contains one module that stores callers, datasets and judges for testing
 agents, runs the text cases of datasets from a queue and lets judges score the finished
 conversations. It has no public API or service of its
-own. The Datasets and [Judges](management-frontend.md#judges) pages call it directly, and later
+own. The Datasets, [Judges](management-frontend.md#judges) and
+[Simulated callers](management-frontend.md#simulated-callers) pages call it directly, and later
 pages will too.
 
 ```mermaid
 flowchart LR
     DP[Datasets page] --> S[Evaluation service<br/>roles, checks, versions]
     J[Judges page] --> S
+    SC[Simulated callers page] --> S
     P[Later evaluation pages] -.-> S
     S --> E[Evaluation store]
     E -->|item and version in one batch| C[(evaluation-control)]
@@ -75,6 +77,9 @@ flowchart LR
 - Each save creates a new version, and a version never changes. The 1 MB limit includes the
   version's metadata. Saves and archives from an older version are refused without changes.
 - A judge that asks a model is never stored as a release gate. Versions stored before stay readable.
+- A simulated caller uses voice or text, not both. Each of its judges must exist, apply to callers
+  and score the caller's channel. A caller stored before a judge changed stays readable, but its
+  next version must fit again.
 - If the audit record can't be written, the change stays and is marked as pending. The record is
   written before the item's next change. A retry only counts as written if the existing record
   matches the expected one.
@@ -420,6 +425,42 @@ store ports are not real Foundry/Cosmos/billing evidence. Separate native CI, ac
 deployment/version/quota/identity/residency/retention, supported physical browsers/devices,
 audible timing and real-duration capacity gates remain pending. The qualification driver defaults
 to pending and cannot turn a manifest into live approval.
+
+## Test of a draft
+
+An editor can test their own draft in Test Lab without publishing it. The runtime never reads the
+draft: it reads a frozen copy that exists for one test session. Published revisions are tested the
+same way, without the copy. Both are off with Console v2, and drafts exist only in the test host
+until [#298](https://github.com/PerfectThymeTech/allegro/issues/298).
+
+```mermaid
+sequenceDiagram
+    accTitle: Test of the editor's own draft
+    accDescr: Management checks the draft, writes the audit record, stores a frozen copy and signs a permit that names it. The runtime reads the copy, compares its fingerprint and uses it for this session only. Management deletes the copy when the session ends.
+    participant E as Editor in Test Lab
+    participant M as Management
+    participant S as Configuration store
+    participant R as Conversation runtime
+    E->>M: Ticket request with the choice "draft"
+    M->>S: Read the caller's own draft and the live revision
+    M->>M: Same checks as a publish
+    M->>S: Audit record, then the frozen copy
+    M-->>E: Single-use permit with the copy's id and fingerprint
+    E->>M: Start the session with the permit
+    M->>R: Permit
+    R->>M: Read this id with its own identity
+    M->>S: Read the copy, check hash and expiry
+    M-->>R: Content
+    R->>R: Compare id and fingerprint, pin for this session
+    R-->>E: Conversation
+    E->>M: Session ends or breaks
+    M->>S: Delete the copy
+```
+
+If a step before the conversation fails, no test starts, and the live revision never takes the
+draft's place. A copy can't be read after 15 minutes: ten for the longest session and five for its
+start and end. Storage then removes it, also after a crash. The threats and their controls are in
+[Tests of a draft or an earlier revision](security.md#tests-of-a-draft-or-an-earlier-revision).
 
 ## Text Conversation History
 
