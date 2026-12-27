@@ -34,7 +34,7 @@ differently and test the earlier one, while a session beside it uses the live on
   the fixed list in `run/observability.py`, and describe the claim in
   `docs/conversation-endpoints.md`.
   Check: `ci.py test` passes.
-- [ ] T002 [US2] Serve published revisions to the runtime (FR-009;
+- [X] T002 [US2] Serve published revisions to the runtime (FR-009;
   [contract](contracts/runtime-test-revision.md)). Tests first in
   `tests/contract/test_runtime_configuration.py`: each row of the contract table for
   revisions, no release note, title or author name in the answer, and the existing

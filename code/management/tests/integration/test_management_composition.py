@@ -541,6 +541,7 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
             "/v1/status",
             "/v2/configuration",
             "/v2/runtime/configuration",
+            "/v2/runtime/test-revisions/{revision_id}",
             "/v1/runtime/capabilities/execute",
             "/v1/security/revocations",
         }
@@ -603,6 +604,10 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
                 }
                 selected = await client.get("/v2/runtime/configuration", headers=runtime)
                 assert selected.status_code == 200 and selected.json()["id"] == saved.json()["id"]
+                earlier = f"/v2/runtime/test-revisions/{current.json()['id']}"
+                assert (await client.get(earlier, headers=manager)).status_code == 401
+                named = await client.get(earlier, headers=runtime)
+                assert named.status_code == 200 and named.json()["id"] == current.json()["id"]
                 assert (await client.get("/v2/configuration", headers=runtime)).status_code == 401
                 ready = await client.get("/readyz")
                 assert ready.status_code == 200

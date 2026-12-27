@@ -164,6 +164,7 @@ VALUES = {
             "/readyz",
             "/v2/configuration",
             "/v2/runtime/configuration",
+            "/v2/runtime/test-revisions/{id}",
             "/v1/console/tickets",
             "/v1/console/sessions",
             "unmatched",

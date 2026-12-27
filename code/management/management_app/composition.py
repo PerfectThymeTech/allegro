@@ -64,6 +64,7 @@ from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
+from management_app.api.runtime_test_revision import create_router as named_revision_router
 from management_app.api.status import create_router as status_router
 from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
@@ -97,6 +98,7 @@ from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
 from management_app.services.recordings import Recordings
+from management_app.services.test_revisions import NamedRevisions
 from management_app.settings import Display, Settings
 from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
@@ -607,6 +609,13 @@ async def compose_management(
             api.include_router(
                 runtime_router(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
+                )
+            )
+            api.include_router(
+                named_revision_router(
+                    revisions=NamedRevisions(repository),
+                    identity=runtime_identity,
+                    telemetry=telemetry,
                 )
             )
             api.include_router(
