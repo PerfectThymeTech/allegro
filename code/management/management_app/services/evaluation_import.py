@@ -20,6 +20,14 @@ from management_app.models.evaluation import (
 
 MAX_BYTES = VERSION_BYTES
 MAX_CASES = 200
+# Two made-up cases, one with a single turn and one with several.
+TEMPLATE = (
+    '{"name": "Lost card", "scenario": "cards", "channel": "text", '
+    '"turns": ["I lost my card."], "expectedOutcome": "The card is blocked."}\n'
+    '{"name": "New address", "scenario": "address", "channel": "both", '
+    '"turns": ["I moved.", "The street is Example Road 1."], '
+    '"expectedOutcome": "The address is changed."}\n'
+)
 FileCode = Literal["too_large", "not_utf8", "too_many", "unread"]
 Document = dict[str, Any]
 

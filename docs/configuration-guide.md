@@ -197,7 +197,24 @@ Only editors can change datasets. Use made-up text only, never data of real peop
 #### Import text cases
 
 **Import** is offered to editors as soon as there is a dataset. The file has one case per line in
-[JSON Lines](https://jsonlines.org), in UTF-8, with at most 200 cases and 1 MB.
+[JSON Lines](https://jsonlines.org), in UTF-8, with at most 200 cases and 1 MB. **Download a
+template** in the dialog gives you a file with two made-up cases:
+
+```json
+{"name": "Lost card", "scenario": "cards", "channel": "text", "turns": ["I lost my card."], "expectedOutcome": "The card is blocked."}
+{"name": "New address", "scenario": "address", "channel": "both", "turns": ["I moved.", "The street is Example Road 1."], "expectedOutcome": "The address is changed."}
+```
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `name` | Yes | At most 128 characters, unique in the file and the dataset |
+| `scenario` | Yes | At most 200 characters |
+| `channel` | Yes | `voice`, `text` or `both` |
+| `turns` | Yes | 1 to 50 texts of at most 4,096 bytes each |
+| `expectedOutcome` | Yes | At most 1,000 characters |
+| `expectedAgent` | No | The name of an agent, or `null` |
+
+Other fields and repeated fields are problems. Empty lines are skipped.
 
 1. Choose **Import**, the dataset and the file. The file is checked right away, and nothing is
    saved.

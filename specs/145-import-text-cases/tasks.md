@@ -20,7 +20,7 @@ Independent test: import a file with good and bad lines into a dataset, then rea
 
 Independent test: download the template and check it unchanged.
 
-- [ ] T004 [US2] Offer the template (FR-011). First extend `code/management/tests/unit/test_datasets_import.py`: the template has one case with a single turn and one with several, and both are ready for an empty dataset. Extend the browser journey: the downloaded file is that template. Then add the template of [the contract](contracts/import-file.md) to `services/evaluation_import.py` and its link to `components/datasets_import.py`, both in `code/management/management_app/`, and describe the format in `docs/configuration-guide.md`.
+- [X] T004 [US2] Offer the template (FR-011). First extend `code/management/tests/unit/test_datasets_import.py`: the template has one case with a single turn and one with several, and both are ready for an empty dataset. Extend the browser journey: the downloaded file is that template. Then add the template of [the contract](contracts/import-file.md) to `services/evaluation_import.py` and its link to `components/datasets_import.py`, both in `code/management/management_app/`, and describe the format in `docs/configuration-guide.md`.
   Check: the quickstart unit and browser tests, the [stays-off tests](quickstart.md#stays-off) and `ci.py check` pass.
 
 ## Dependencies and implementation strategy

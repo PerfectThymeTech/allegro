@@ -15,7 +15,7 @@ from reflex_base.registry import RegistrationContext
 from management_app.models.evaluation import EvaluationRefused, new_item_id
 from management_app.reflex_security import SecureEventNamespace
 from management_app.services import evaluation_import as module
-from management_app.services.evaluation_import import FileRefused, examine, read_lines
+from management_app.services.evaluation_import import TEMPLATE, FileRefused, examine, read_lines
 from management_app.state import datasets as page_state
 from management_app.state import datasets_import as import_state
 from tests.evaluation_double import DATASET, PRIVATE
@@ -435,3 +435,10 @@ def test_a_refusal_that_isnt_about_the_case_isnt_a_line_problem(page):
 
     with pytest.raises(EvaluationRefused):
         examine(read_lines(lines(line())), DATASET, forbidden, str)
+
+
+def test_the_template_is_ready_for_an_empty_dataset(checked):
+    data = TEMPLATE.encode()
+    assert [len(line.case["turns"]) for line in read_lines(data)] == [1, 2]
+    result = checked(data, cases=[])
+    assert (result.ready, result.fitting, result.problems) == (2, 2, ())

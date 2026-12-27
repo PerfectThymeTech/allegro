@@ -5,6 +5,7 @@ errors, so that no report of a browser error can hold a piece.
 """
 
 from typing import Any, cast
+from urllib.parse import quote
 
 import reflex as rx
 from reflex_base.event import passthrough_event_spec
@@ -12,7 +13,7 @@ from reflex_base.utils.imports import ImportDict, ImportVar
 
 from management_app.components.controls import button
 from management_app.components.states import inline_notice
-from management_app.services.evaluation_import import MAX_BYTES
+from management_app.services.evaluation_import import MAX_BYTES, TEMPLATE
 from management_app.state.datasets import DatasetsState
 from management_app.state.datasets_import import PIECE_BYTES
 from management_app.theme import var
@@ -116,7 +117,13 @@ def _findings(heading_id: str, heading: str, items: Any, render: Any) -> rx.Comp
         rx.cond(
             items.length() > 0,
             rx.el.div(
-                rx.el.h3(heading, id=heading_id, font_size=var("fs-13"), margin="0"),
+                rx.el.h3(
+                    heading,
+                    id=heading_id,
+                    font_size=var("fs-13"),
+                    font_weight=var("fw-700"),
+                    margin="0",
+                ),
                 rx.el.div(
                     rx.el.ul(
                         rx.foreach(items, render),
@@ -222,6 +229,15 @@ def import_dialog(notice: rx.Component, return_focus: Any) -> rx.Component:
                             on_piece=DatasetsState.receive_import,
                             on_refused=DatasetsState.refuse_import_file,
                         ),
+                    ),
+                    rx.el.a(
+                        "Download a template",
+                        href="data:application/jsonl;charset=utf-8," + quote(TEMPLATE),
+                        download="text-cases.jsonl",
+                        justify_self="start",
+                        color=var("fg"),
+                        text_decoration="underline",
+                        font_size=var("fs-13"),
                     ),
                     _result(),
                     notice,

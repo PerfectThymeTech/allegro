@@ -9,6 +9,7 @@ import httpx
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from management_app.services.evaluation_import import TEMPLATE
 from tests.browser.test_display import _check_visual_contrast
 from tests.browser.test_frame import answer_identity_provider
 from tests.browser.test_releases import DISPLAY, check_axe, tab_to
@@ -352,6 +353,12 @@ def test_an_editor_imports_cases_by_keyboard(browser: Browser, datasets_host, th
         expect(dataset).to_have_value(DATASET_ID)
         save = dialog.get_by_role("button", name=re.compile("^Import"))
         expect(save).to_be_disabled()
+        template = dialog.get_by_role("link", name="Download a template", exact=True)
+        tab_to(page, template)
+        with page.expect_download() as download:
+            page.keyboard.press("Enter")
+        assert download.value.suggested_filename == "text-cases.jsonl"
+        assert download.value.path().read_text(encoding="utf-8") == TEMPLATE
         choose_file(page, dialog, b" " * 1_000_001)
         expect(dialog.get_by_role("alert")).to_contain_text("at most 1 MB")
         assert max(sent) < 100_000
