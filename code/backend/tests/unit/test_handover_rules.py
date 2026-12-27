@@ -3,8 +3,15 @@
 import copy
 import hashlib
 import json
+import runpy
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+
+EXAMPLES = runpy.run_path(str(Path(__file__).parents[3] / "contracts/handover_vectors.py"))[
+    "EXAMPLES"
+]
 
 
 def snapshot_of(document: dict):
@@ -66,6 +73,17 @@ def rows(destinations):
         (item.name, item.path, item.agent_id, item.community_id, item.community_choices)
         for item in destinations
     ]
+
+
+@pytest.mark.parametrize("example", EXAMPLES)
+def test_the_shared_examples_get_exactly_their_expected_handovers(graph, example):
+    from caller_runtime.services.handover_rules import destinations
+
+    changes, agent, expected = copy.deepcopy(EXAMPLES[example])
+    # Without the snapshot's checks, which refuse to publish an unusable entry agent.
+    offered = destinations(SimpleNamespace(for_runtime=lambda: graph | changes), agent)
+    assert {row[1:] for row in rows(offered)} == expected
+    assert len(offered) == len(expected)
 
 
 def test_routing_offers_entry_agents_of_enabled_routable_communities_and_goodbye(graph):

@@ -228,6 +228,11 @@ async def ordinary_publication_cycle(settings, registry, store, sink):
             saved = await client.put(path, headers={"If-Match": edited.headers["etag"]}, json=graph)
             assert saved.status_code == 200 and saved.json()["revisionNumber"] == number + 2
             assert saved.json()["agents"] == edited.json()["agents"]
+            noted = graph | {"releaseNote": "Synthetic note"}
+            condition = {"If-Match": saved.headers["etag"]}
+            assert (await client.put(path, headers=condition, json=noted)).status_code == 422
+            for revision in store.items.values():
+                assert "releaseNote" not in revision.get("publication", {})
 
         audit = AuditService(
             repository=CosmosAuditRepository(
@@ -335,7 +340,7 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         "environmentDescription": DISPLAY["CALLER_ENVIRONMENT_DESCRIPTION"],
         "tenantDisplayName": DISPLAY["CALLER_TENANT_DISPLAY_NAME"],
     }
-    pages = ["overview", "studio", "channels", "test", "datasets", "releases"]
+    pages = ["overview", "studio", "channels", "test", "datasets", "judges", "releases"]
     editor, tester = "Caller.Editor", "Caller.Tester"
     with TestClient(app, base_url=settings.management_origin) as client:
         state = app._inner.api.state
@@ -347,9 +352,13 @@ def test_selected_int_factory_keeps_the_reviewed_shell_across_roles(monkeypatch,
         expected_views = [("studio", "login")]
         for roles, tester_only, allowed in (
             ((editor, tester), False, pages),
-            ((editor,), False, ["overview", "studio", "channels", "datasets", "releases"]),
-            ((tester,), False, ["overview", "datasets"]),
-            ((tester,), True, ["overview", "test", "datasets"]),
+            (
+                (editor,),
+                False,
+                ["overview", "studio", "channels", "datasets", "judges", "releases"],
+            ),
+            ((tester,), False, ["overview", "datasets", "judges"]),
+            ((tester,), True, ["overview", "test", "datasets", "judges"]),
             ((), False, []),
         ):
             monkeypatch.setattr(security, "TESTER_ONLY_TESTS", tester_only)

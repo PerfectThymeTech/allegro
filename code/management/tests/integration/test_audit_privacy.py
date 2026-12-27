@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -419,6 +420,23 @@ def test_recording_http_telemetry_has_fixed_routes_and_no_per_object_labels(capl
             assert "synthetic-private" not in repr(values) + caplog.text
 
     asyncio.run(scenario())
+
+
+def test_a_release_note_is_stored_with_the_revision_and_nowhere_else(draft_api, caplog):
+    client, access, sink = draft_api
+    auth = headers(access)
+    caplog.set_level(logging.DEBUG)
+    base = client.get("/draft/v1", headers=auth).json()
+    save = command(base, conversationSettings={"idleTimeoutSeconds": 45})
+    assert client.put("/draft/v1", headers=auth, json=save).status_code == 200
+    review = client.get("/draft/v1/review", headers=auth).json()
+    result = publish(client, auth, review, note="Synthetic note")
+    assert result.status_code == 200
+    items = access.authority.container.items
+    holding = [key for key, item in items.items() if "Synthetic note" in json.dumps(item)]
+    assert holding == [items["active"]["revisionId"]]
+    assert "Synthetic note" not in json.dumps(sink.documents, default=str)
+    assert "Synthetic note" not in result.text + caplog.text
 
 
 def test_rejected_literal_credential_preserves_revision_and_safe_audit(

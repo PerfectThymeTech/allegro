@@ -101,3 +101,25 @@ def test_the_composed_size_counts_the_announce_rule_only_when_enabled():
         assert quiet.startswith(rules + "\n\n") and default_prompts.ANNOUNCE_RULE not in quiet
         loud = default_prompts.compose({"announceAgentChanges": True}, agent, mode)
         assert loud.startswith(rules + "\n" + default_prompts.ANNOUNCE_RULE + "\n\n")
+
+
+def test_the_layers_are_named_in_the_order_that_compose_joins_them():
+    settings = {"voiceGlobalPrompt": " \n", "textGlobalPrompt": "Shared", "textPlatformRules": "R"}
+    agent = {"prompt": "Own", "voiceAddition": "Spoken"}
+    voice = default_prompts.layers(settings, agent, "speech")
+    text = default_prompts.layers(settings | {"announceAgentChanges": True}, agent, "text")
+    assert list(voice.items()) == [
+        ("platformRules", default_prompts.VOICE_PLATFORM_RULES),
+        ("globalPrompt", " \n"),
+        ("prompt", "Own"),
+        ("addition", "Spoken"),
+    ]
+    assert list(text.items()) == [
+        ("platformRules", "R\n" + default_prompts.ANNOUNCE_RULE),
+        ("globalPrompt", "Shared"),
+        ("prompt", "Own"),
+        ("addition", ""),
+    ]
+    assert default_prompts.compose(settings, agent, "speech") == "\n\n".join(
+        (default_prompts.VOICE_PLATFORM_RULES, "Own", "Spoken")
+    )

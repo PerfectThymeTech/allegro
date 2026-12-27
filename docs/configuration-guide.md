@@ -137,8 +137,10 @@ results, not new hosted CI, image publication or live-environment acceptance.
 `CALLER_EVALUATION_STORAGE` turns on the management app's
 [evaluation module](architecture.md#evaluation-module), including the background task for
 evaluation runs. `enabled` is the only valid value. Without the setting, the module is off, no
-evaluation container is opened and no task starts. Any other value, even an
-empty one, stops the start with `settings_invalid`.
+evaluation container is opened, no task starts, and the
+[Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages
+say that they aren't set up here. Any other value, even an empty one, stops the start with
+`settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
 data in them. The privacy and security reviews in
@@ -365,9 +367,10 @@ is never replaced silently, and **Reload** is your choice.
 
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
-the graph, **Outline** opens the list of communities and agents, and **Manage tools and connections**
-opens the Tools section in a dialog. **Add** opens a menu for a community, agent, handover,
-community connection or Routing link. An agent or a connection starts at the selected community and a handover at the
+the graph, **Show outline** in the toolbar of the canvas opens the list of communities and agents,
+and **Manage tools and connections** opens the Tools section in a dialog. **Add** opens a menu for a
+community, agent, handover, community connection or Routing link. An agent or a connection starts at
+the selected community and a handover at the
 selected agent; an entry that can't be used now says why and keeps the menu open. A bar below the canvas lists the problems
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
 **Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
@@ -376,6 +379,24 @@ in the draft only. All rules above apply unchanged. **Test agent** opens the
 the draft. The browser first warns about unsaved changes. Without the tester role the button is
 unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
+
+**View** next to the title changes only what you see. **Voice** and **Text** highlight the agents
+with a voice or text addition and fade the others. A faded agent still works in both channels.
+The toolbar at the bottom left zooms, and **Fit to screen** shows everything. While the canvas has
+the focus, these keys work too:
+
+| Key | Action |
+|------|------|
+| `+` or `-` | Zoom in or out by 10 percentage points, between 20 and 200 percent |
+| `0` | Go to 100 percent |
+| `F` | Fit everything to the screen |
+
+The minimap at the bottom right shows all communities and the part you see. Click or drag in it to
+jump to another part. Dashed means unreachable, dotted invalid and a thick outline selected. A small
+canvas doesn't show it.
+
+When you come back in the same browser, view, zoom and position are as you left them. Another browser
+or another user starts with everything on the screen.
 
 ### Inspector (console v2)
 
@@ -387,8 +408,8 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 
 | Tab | Holds |
 |---|---|
-| Instructions | Name, community, prompt, additions and **Restore default** |
-| Handovers | The agent's handovers |
+| Instructions | Name, community, the [prompt stack](#prompt-stack-console-v2) and the description |
+| Handovers | Everyone the agent can hand over to, and why |
 | Tools | [The agent's tools](#tools-tab-console-v2) and whether their calls work |
 | History | The published revisions that changed the agent |
 
@@ -403,9 +424,62 @@ The open tab stays open when you select another agent, and text you typed surviv
 - The line at the bottom says when the agent was last published, by whom and in which revision, or
   **Not published yet**.
 
+**Handovers** lists where the agent can send a caller: colleagues, connected communities with their
+entry agent, Routing with the communities it can reach from here, and Goodbye. Each row says why it
+is there.
+
+- **Locked** rows are fixed and can't be removed, but they aren't always offered. For example,
+  Routing stays in the list when it can reach no other community from here.
+- **Not offered to callers** marks a row that callers don't get now, for example because the target
+  is disabled. If the agent or its community is disabled, a notice says that none is offered.
+- The number at the top counts the handovers you can remove, offered or not. Handovers *to* the
+  agent are listed at the colleague that has them.
+- **Add a handover target** opens a list with a filter. It offers only allowed targets: colleagues in
+  the same community that aren't in the list yet, and other communities. A connection to another
+  community applies to every agent of the agent's community, so removing it asks first. The bin
+  removes a handover, and a refused change shows its reason in the tab. At 1,000 handovers and
+  connections in total, nothing can be added.
+- Routing lists the communities it leads to. Adding or removing one changes only its **Routable**
+  setting, and removing asks first; the limit doesn't apply.
+- Welcome hands over to Routing automatically after the greeting, and Goodbye hands over to no one.
+
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
 the setting, so a disabled or invalid community can carry it too. A default community shows
 **Fixed** and has no switch or tabs.
+
+### Prompt stack (console v2)
+
+The Instructions tab shows every text the agent receives, from top to bottom, with its size. Switch
+between **Voice** and **Text**; the choice stays when you select another agent. Select a layer to
+open it.
+
+| Layer | Where you change it |
+|---|---|
+| Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
+| Platform rules, with the rule added by **Announce agent changes** | Channels |
+| Global prompt | Channels |
+| Agent prompt | Here. **Restore default** resets a pre-defined agent |
+| Voice or text addition | Here, with **Add** and **Remove** |
+
+- **Set in Channels** opens the section that holds the text. Your unsaved Studio changes stay.
+- A layer without text says **empty**, and the agent doesn't receive it.
+- **New** and **Changed** compare an addition with the loaded version.
+- A text over its own limit says so. It stays in the draft, but publishing refuses it.
+- Shared layers show the version the Studio has loaded, not unsaved changes in Channels.
+- The total below the stack is the full text with your unsaved changes and the blank lines between
+  the layers. The voice frontend doesn't count. If voice or text is over 36 KiB, a warning names it,
+  also when the other mode is selected.
+- **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
+- **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
+- **Handover description** isn't part of the instructions. Colleagues in the same community read it
+  to decide on a handover. Routing and other communities read the community's routing description
+  instead. Pre-defined agents have no such field.
+
+The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
+the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
+the model can't be read, the bar says **model unknown**.
+
+The [limits and the order](#voice-and-text-behavior-schema-220) are the same as on the legacy page.
 
 ### Tools tab (console v2)
 
@@ -804,11 +878,18 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing
    live. Cancel to keep it. If validation prevents a discard on **Releases**,
-   the draft card names the affected paths and rules. Correct the dependent
-   edits before trying again.
-3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
-   If another tab saved first, reload the saved version and reapply only the
-   edits still needed. Do not retry an old confirmation.
+   the draft card names each affected item and says what to fix. Correct the
+   dependent edits before trying again.
+3. Save or reload local edits, then choose **Review and publish**. It opens your
+   draft on **Releases**. [Ready to publish?](management-frontend.md#ready-to-publish)
+   says what is fine, what to look at and what to fix. If live moved on, choose
+   mine or live for each conflict and select **Update draft**. Confirm changed voice
+   instructions or platform rules. Write a release note if you want one: say why
+   you publish, in up to 1,000 characters. Its first line becomes the title in the
+   revision list. Then select **Publish**. A note that is too long or contains a
+   secret stops the publish and stays in the field. If another tab saved first,
+   reload the saved version and reapply only the edits still needed. Do not retry
+   an old confirmation.
 4. To read the whole draft against live, open **Releases** and select **My
    draft** above the revisions. Select a change to see its lines. **Discard
    this change** and **Discard whole draft** ask first and never change live.
@@ -836,23 +917,33 @@ flowchart TD
     Stale -->|Yes| Update[Choose mine or live for conflicts and update]
     Update -->|Changes remain| Review
     Update -->|No changes| Empty[No outstanding draft]
-    Stale -->|No| Check[Resolve blockers and confirm sensitive edits]
-    Check --> Publish[Publish reviewed versions together]
-    Publish -->|Committed| Empty
-    Publish -->|Version conflict| Review
-    Publish -->|Outcome unknown| Recover[Reconcile the operation before retry]
+    Stale -->|No| Check{Ready to publish?}
+    Check -->|Problems| Fix[Fix the named items]
+    Fix --> Save
+    Check -->|Passed or warnings only| Confirm[Confirm changed instructions or rules]
+    Confirm --> Note[Write a release note if wanted]
+    Note --> Publish[Server checks the draft and the note again]
+    Publish -->|Committed| Live[New revision is live and selected]
+    Publish -->|Note too long or with a secret| Note
+    Publish -->|Draft refused, or draft or live changed| Review
+    Publish -->|Result unknown| Recover[Read what is live, never publish again automatically]
 ```
 
 Only a committed publish consumes the reviewed draft and assigns a revision.
-An audit delay is not a reason to publish again. Follow the
+Every editor can read a release note, and it can't be changed or removed later.
+A console from before release notes can't read a live revision that has one:
+[publish once without a note](runbooks/configuration-updates.md#going-back-to-a-console-without-release-notes)
+before you go back. An audit delay is not a reason to publish again. Follow the
 [recovery procedure](runbooks/configuration-updates.md#personal-draft-recovery).
 
 **Temporarily unavailable. Reload to check saved changes, then try again.**
-appears when a save, discard, update or publish could not be accepted, for
+appears when a save or discard could not be accepted, for
 example because the store is briefly unavailable or too many recent actions
 still await their audit record. Nothing new was written by a refused action,
 but an earlier attempt may have succeeded, so reload first and check the
-changed items before you try again.
+changed items before you try again. After an update or publish with an unknown
+result, the page reads what is live and says so. If your draft was published, it also
+says as which revision.
 
 ## Published Browser Console
 

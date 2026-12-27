@@ -83,6 +83,7 @@ def problem(status: int, correlation: str, issues: list[Issue] | None = None) ->
             "rule_id": issue["rule_id"],
             "policy_version": issue["policy_version"],
         }
+        | ({"name": issue["name"]} if "name" in issue else {})
         for issue in (issues or [])[:64]
     ]
     allowed = {

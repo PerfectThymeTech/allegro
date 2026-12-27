@@ -7,6 +7,7 @@ from reflex.event import EventHandler
 
 from management_app.services import graph_view
 from management_app.services.draft_changes import targets
+from management_app.services.handover_rows import handover_rows
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
 from management_app.state.editor_draft import Document
 
@@ -68,8 +69,10 @@ class InspectorState(Editor):
 
     @rx.var(cache=False)
     def agent_handovers(self) -> str:
-        """The handovers the tab lists: neither Goodbye nor the Routing path."""
-        return _count(len(self.selected_handovers), "handover") if self._graph() else ""
+        """The handovers that the editor can remove, whether callers are offered them or not."""
+        graph = self._graph()
+        rows = handover_rows(graph, self.selected_agent_id) if graph else []
+        return _count(sum(row["removable"] for row in rows), "handover")
 
     @rx.var(cache=False)
     def agent_switch_reason(self) -> str:

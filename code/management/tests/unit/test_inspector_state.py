@@ -98,7 +98,7 @@ def edit(state, event: str, *arguments) -> None:
 @pytest.mark.parametrize(
     ("agent", "role", "words", "tools", "handovers"),
     [
-        ("agent-alpha", "Specialist · Entry agent of alpha", [], "1 tool", "1 handover"),
+        ("agent-alpha", "Specialist · Entry agent of alpha", [], "1 tool", "2 handovers"),
         ("agent-peer", "Specialist · Agent in alpha", ["Disabled"], "", "1 handover"),
         ("agent-beta", "Specialist · Entry agent of beta", ["Community unreachable"], "", ""),
         (
@@ -121,13 +121,15 @@ def test_the_header_text_of_each_kind_of_agent(opened, agent, role, words, tools
     assert ("pre-defined agent" in reason) if agent == "agent-welcome" else not reason
 
 
-def test_counts_name_more_than_one_in_the_plural(opened):
+def test_a_handover_to_the_agent_does_not_count(opened):
     graph = studio_graph()
     link = graph["relationships"][0]
     back = {"sourceAgentId": link["targetAgentId"], "targetAgentId": link["sourceAgentId"]}
     graph["relationships"].append({**link, **back, "relationshipId": "peer-alpha"})
     state = opened(graph=graph)
     state.parent_state.selected_agent_id = "agent-alpha"
+    assert state.agent_handovers == "2 handovers"
+    state.parent_state.selected_agent_id = "agent-peer"
     assert state.agent_handovers == "2 handovers"
 
 

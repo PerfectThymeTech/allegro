@@ -99,6 +99,7 @@ composes another registry.
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
 | TEST | Datasets `/datasets` | None; editors and testers | — |
+| TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
@@ -121,6 +122,8 @@ Releases uses two read-only endpoints that only the v2 shell mounts. `GET /v2/re
 `GET /v2/revisions/{id}/changes` compares a revision with the previous one, or with `against`. If the
 previous revision is missing, it answers 503 instead of comparing with an older one.
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
+The first line of a release note is the row's title. Only `changes` returns the whole note, as
+`revision.note`.
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
 Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
@@ -189,6 +192,53 @@ groups and links. From 768 to 1180 px, focus or hover over a rail icon for its n
 The tenant hides before the environment and page on narrow screens. Open the account menu
 with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
 Escape closes the menu or profile and restores focus.
+
+### Judges
+
+A judge scores a test conversation. Editors and testers see every judge; only editors can change
+one. The server checks the role on each read and change. `/judges?judge=<id>` opens one judge;
+without a link the first one opens. An archived or unknown judge is named as such, also when it
+is archived while the page reads it.
+
+The page calls the [evaluation module](architecture.md#evaluation-module) directly and adds no
+API. `state/judges.py` holds the list, the selection and the typed text, on the server.
+Without the [setting](configuration-guide.md#evaluation-storage) the page says that judges aren't
+set up here and reads nothing.
+
+An editor changes the instructions or the rule, the scale, what the judge reads, where it
+applies and its channels. On the 1 to 5 scale a score of 4 or more counts as passed. Every save
+stores the next version, and a message names it. If someone else saved or archived the judge in
+the meantime, nothing is stored, the typed text stays, and **Load current version** shows what is
+stored now. A refusal names the field and the problem, never the text. The page asks before
+unsaved changes are lost: on another judge, on **Load current version**, on another page of the
+console, and on closing or reloading the tab. When a dialog closes, the focus returns to the
+control that opened it, or to **New judge** after that control is gone.
+
+A save or an archive can be stored although its answer never arrives. The page then reads the judge
+once more. If the change is there, it is reported as stored, with its record still pending.
+Otherwise the page says that it couldn't be confirmed, keeps the typed text and offers **Load
+current version**. It never sends the change again by itself.
+
+A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
+conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
+gate at once. A judge that asks a model can't gate until it is checked against people. The switch
+is described by that explanation, and the evaluation module refuses the save. The gate and the
+threshold are part of the judge, so changing them also stores a version. Judges only store this
+rule; nothing computes it yet.
+
+**New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
+**Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
+policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest
+and offers **Add the missing ones**. A new judge keeps its ID while its dialog is open, and a missing
+one until it is added, so a retry can't add it twice. A judge that asks a model stores the
+name of the text model that the agents use, read from the Status answer. Without that name neither
+such a judge nor the starter set is added. There can be 50 judges.
+
+**Archive** in the judge's menu removes it from the list and the count after a question. It can't be
+undone, and simulated callers may still use the judge. Its versions stay stored.
+
+The number in the navigation is the last one this app process read. It is empty after a restart
+until someone opens Judges, and can differ between replicas.
 
 ### Overview
 
@@ -275,19 +325,47 @@ Track the serving revision and the shell owner's visual checks in the
 In the [disposable editor host](configuration-guide.md#personal-drafts-in-the-disposable-host)
 only, a nonempty saved draft fills both header slots. **Draft R14 · 4 changes**
 means the next possible revision, not a reservation. Either the pill or
-**Review and publish** opens the same dialog. Narrow layouts shorten the text
+**Review and publish** opens your draft on **Releases**. With unsaved edits on an
+editing page you stay there and are told to save or reload them. Narrow layouts shorten the text
 but keep the full accessible names. Only a registered Releases link gets the
 badge. Refresh on load and edits, not by polling.
 
-The list identifies each changed target, change, author and time. Markers
-include text, not just color. Overlap warnings name only your targets and
-do not block publishing, even if the check is unavailable. If live changed,
-**Update draft** merges independent edits. Select **Use mine** or **Use live**
-for each conflict, update, then review the remaining changes again. Unreachable
-communities warn; invalid ones block. Confirm changes to voice instructions or
-platform rules before **Publish draft**. Check the announced revision and
-audit status. Cancel or press Escape to leave without applying choices; focus
-returns to the trigger or the result when the controls disappear.
+On the editing pages, a list identifies each changed target, change, author and time.
+Markers include text, not just color.
+
+### Ready to publish?
+
+The card appears on **Releases** beside the review of your own open draft, and below it
+when the window is 1400 px wide or less. A colleague's draft and a published revision
+don't have it. It checks the draft when you open it, after each change on the page, on
+**Refresh**, and after a refused or unknown publish. A new check clears an earlier
+confirmation. From top to bottom it shows:
+
+- **Result:** passed, or the number of problems or warnings.
+- **Problems** stop publishing. Each names the agent, community, tool or setting and says
+  what to fix, never an internal rule or the refused text. `services/issue_wording.py` is
+  the only place that turns a validation issue (`path` and `rule_id`) into a sentence. A
+  rule without its own sentence gets a general one that still names the item. Refused
+  discards and loads use the same sentences.
+- **Warnings** don't stop publishing: an unreachable community, an item that a
+  colleague's draft changes too, or a failed look at other drafts.
+- **Checked:** every community has a routing description, only reviewed tools are used,
+  and every community can be reached. A check that doesn't hold isn't listed.
+- **Update draft** when live moved on. Changes to other items merge by themselves; choose
+  **Use mine** or **Use live** for each conflict.
+- A checkbox to confirm changed voice instructions or platform rules.
+- **Release note** (optional, up to 1,000 characters) with its count. It stays while the page
+  is open, also after a refusal, a conflict or an unknown result. It isn't saved in the draft.
+  The revision's details show the whole note as plain text.
+- **Publish R14**, with the first reason next to it when it can't be used.
+
+The card is only a preview. The server checks the role, both versions and the content
+again when it publishes. After a publish the page selects the published revision and says
+that new conversations use it and running ones keep the previous one, or which later
+revision is live already. If the draft or live changed in between, nothing is published and
+the card checks again. If the result isn't known, the page reads how the draft ended and what
+is live, names both revisions and never sends the publish again by itself.
+The events are in `state/release_card.py`, the card in `components/release_card.py`.
 
 ### Draft review
 
@@ -303,7 +381,8 @@ deployed composition mounts them. The
 Each changed item is one change, even if several of its fields differ; a line
 names each field. If live moved on, the preview preserves fields changed only in
 live and shows the draft's value where both changed the same field. A draft that
-isn't open answers only `published`, `discarded` or `gone`. Reading never writes,
+isn't open answers only `published`, `discarded` or `gone`, and a published one also
+the number of its revision if that can be read. Reading never writes,
 so an expired draft is left for its author's next request or for storage expiry
 to remove. Neither answer contains a version:
 only `GET /draft/v1` gives an author what they need to change their own draft.
@@ -315,7 +394,8 @@ draft names its author and is read-only: the page offers no action for it and th
 server accepts none. The draft's card replaces the revision card and shows:
 
 - Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
-  result for the middle three and says so. Publishing stays in **Review and publish**.
+  result for Quality and Approval and says so. For your own draft, Validation and
+  Publish point to [Ready to publish?](#ready-to-publish).
 - The changes, the lines of the selected change, and what was done to the draft and when.
   **Show more** reloads the newest entries, expanding the list by 20 up to 1000.
   An item that another draft also changes says so in its row, without a name.
@@ -326,7 +406,9 @@ Discarding asks for confirmation and uses the version that was read before the
 changes on screen. If the draft or live changed since then, nothing is discarded
 and the card shows the draft as it is now. Save or reload unsaved edits on the
 editing pages first. After you discard the whole draft or its last change, the live
-revision is selected and its card says that the draft was discarded. When the draft
+revision is selected and its card says that the draft was discarded. The revision list
+is read again first; if that fails, the draft's card says so and offers **Retry**, and
+no revision is selected until the list was read. When the draft
 was published or discarded elsewhere, the card says which and offers the live
 revision. **Refresh** reads the draft again; the page doesn't poll. If drafts can't
 be read, including when a draft or history scan exceeds its limit, retry the
@@ -338,7 +420,7 @@ list while an earlier revision stays open, you can still load it from its card.
 If you have a draft, the page
 asks before replacing it, with the version read before the question, so a draft or live
 revision that changes meanwhile is never overwritten. When nothing was loaded, the
-revision's card says why.
+revision's card says why and names the item, unless its name was refused.
 
 `releases_content(personal=True)` adds all of this, and only `draft_page()` in
 `state/drafts.py` sets it. Other hosts render the page without drafts.
@@ -701,6 +783,54 @@ The Routing badge counts enabled, routable communities with a usable entry agent
 community with an unusable entry agent shows both **Invalid** and **Disabled** in the canvas;
 this does not change publishing validation.
 
+#### Views, zoom and position
+
+`components/studio_view.py` holds how an editor looks at the canvas. It runs in the browser only: no
+view setting reaches the server, a draft or a log.
+
+The **View** control next to the title offers Structure (the default), Voice and Text. Voice and Text
+fade the agents without that addition: the card loses its background and the name its weight, but the
+name keeps a contrast of at least 4.5:1. Communities, lines and warnings don't change, and a selected
+agent keeps its full marking. Every agent works in both channels, so a faded agent is not a
+restriction. A polite live region announces each change once with the number of agents, including those
+in collapsed communities.
+
+The toolbar at the bottom left of the canvas offers Show outline, Zoom out, the zoom level, Zoom in
+and Fit to screen. Each step changes the level by 10 percentage points between 20 and 200 percent. A
+button at its limit is marked as disabled but keeps the focus. Fit to screen never goes above 100
+percent. Esc in the outline closes it and returns the focus to its button.
+
+These keys work while the focus is on the canvas, one of its cards or the toolbar. They do nothing in
+a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
+
+| Key | Action |
+|------|------|
+| `+` | Zoom in by 10 percentage points |
+| `-` | Zoom out by 10 percentage points |
+| `0` | Go to 100 percent |
+| `F` | Fit everything to the screen |
+
+Until the editor zooms or moves the canvas, everything fits again whenever the canvas changes its
+size, for example when the outline opens. After that the zoom and the position stay.
+
+View, zoom and position come back on the next visit in the same browser. They are one record in
+`localStorage` for each address and user, with the key prefix `caller-studio-view:`, apart from the
+card positions and their limit of 400 entries. Only the editor's own changes are saved. Damaged
+values, or a position that shows no item any more, are ignored and everything fits; without storage
+the page works like a first visit. A restored view is not announced.
+
+The minimap at the bottom right shows the communities and the visible part. A dashed outline marks
+an unreachable community, a dotted one an invalid community and a thick one the selected community
+or the community of the selected agent. A click centers the canvas there and a drag moves it; both
+keep the zoom. It is hidden from assistive technology and takes no focus, because the outline and
+the cards do the same with the keyboard. On a canvas below 600 × 420 px it is hidden. The legend
+scrolls in the height that the toolbar and the minimap leave, so none of the three covers another.
+
+When a card behind the toolbar or the minimap gets the keyboard focus, the canvas moves the card to
+the middle and keeps the zoom. A card that shows at least a part of itself stays where it is.
+
+#### Layout and focus
+
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
 below that it is a drawer that opens for a selection, and **Tools** in the studio bar opens the
 dialog for tools and connections. The drawer takes
@@ -766,8 +896,27 @@ Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form
 | `services/agent_tools.py` | The state of a tool, by the rules that `CapabilityPolicy` applies to a call |
 
 The controls call the actions of the configuration editor, and the rules stay in
-`services/graph_view.py`. **Changed in draft** compares the item with the revision the editor
+`services/graph_view.py`. `services/handover_rows.py` decides which handovers an agent has, why, and
+whether callers are offered them; the Handovers tab and the count in the header both use it. The
+examples in `code/contracts/handover_vectors.py` compare its offered rows with the runtime's
+`handover_rules.destinations`, so change both sides together. `handovers.py` adds the controls:
+it remembers removed handovers for the browser session, so that adding one again restores the same
+draft. **Changed in draft** compares the item with the revision the editor
 loaded. All tabs stay mounted, which keeps typed text when the tab changes.
+
+**Prompt stack.** The Instructions tab lists the layers of `default_prompts.layers`, which `compose`
+joins for publishing and which a contract test compares with the runtime. The page never puts the
+text together itself. Shared layers come from the settings of the loaded revision, or of the saved
+draft where personal drafts are on. A closed layer sends only its size to the browser, and typed
+text is sent after 500 ms without typing or when the field loses the focus. The selected mode and the
+open layer (`PromptStackState`) aren't stored. The total, the warning and the preview come from
+`compose`, so they count what publishing checks. The preview text reaches the browser only while the
+dialog is open.
+
+**Standard system.** `components/studio_standard.py` is the bar between the canvas and the warnings.
+It reads `/v1/status` in the background after the page has loaded. If that fails, the bar says
+"model unknown" and the page shows no error. Its links open `/channels?section=voice` or
+`section=text`; Channels opens Voice for any other value.
 
 `GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
 it. It follows `publication.agentStamps`, which record an agent's own settings and tools but not its
@@ -918,7 +1067,8 @@ The browser suites under `code/management/tests/browser/` cover the frame (`test
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
 the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), its Live now card and
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
-page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
+page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
+page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

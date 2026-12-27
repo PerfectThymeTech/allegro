@@ -38,7 +38,12 @@ carries all six settings and both additions, resolved before `policyHash` is com
 `conversationSettings.announceAgentChanges` flag; management writes `2.3.0` only when one of them
 is present, and tester projections carry neither. `allowedContextFields` stays in relationships
 and community connections as stored but filters nothing. Both services accept `2.0.0`, `2.1.0`,
-`2.2.0` and `2.3.0`; unknown fields are refused. Changing platform
+`2.2.0` and `2.3.0`; unknown fields are refused. The optional `publication.releaseNote` (1 to
+1,000 characters) says why a revision was published. It is written only when there is a note,
+doesn't change `schemaVersion` or either hash, and never reaches the runtime or testers. An
+earlier console refuses a revision that has it: see
+[going back](../../docs/runbooks/configuration-updates.md#going-back-to-a-console-without-release-notes).
+Changing platform
 rules or voice instructions needs the `X-Caller-Confirm-Platform-Rules: confirmed` header
 (`platform_rules_unconfirmed` otherwise), and a text over its limit is refused with
 `configuration_text_too_large` and the field's `path`.
@@ -169,3 +174,12 @@ each `CORRUPT` object under [media v1](../../specs/122-test-voice-recordings/con
 `SLICES` gives `(track, startMs, first, last, expected bytes)` for inclusive
 [WAV ranges](../../specs/122-test-voice-recordings/contracts/management.md#audio-and-peaks)
 after seeking. All samples are synthetic; neither app ships these fixtures.
+
+## Handover vectors
+
+Load [handover_vectors.py](handover_vectors.py) with `runpy.run_path` in tests only.
+`EXAMPLES` gives, per name, a graph, the selected agent and the handovers callers are
+offered as `(path, target agent, community, communities Routing reaches)`. The runtime's
+test compares `destinations` with them, and the management app's test compares the rows
+of the Handovers tab, so that both keep giving the same answer. Add an example here when
+the rules for handovers change.
