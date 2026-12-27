@@ -631,7 +631,10 @@ def test_a_view_fades_exactly_the_agents_without_that_addition(lenses: Page):
     card = node(lenses, "a-agent-alpha").locator(".studio-card")
     card.click()
     expect(card).to_have_css("box-shadow", re.compile(ring))
-    addition = inspector(lenses).get_by_label("Text addition", exact=False)
+    stack = inspector(lenses).get_by_role("region", name="Prompt stack", exact=True)
+    stack.get_by_role("button", name="Text", exact=True).click()
+    stack.get_by_role("button", name="Add Text addition", exact=True).click()
+    addition = stack.get_by_label("Text addition", exact=True)
     addition.fill("Use short sentences")
     addition.press("Tab")
     expect(card).to_have_attribute("data-text", "true")
@@ -768,7 +771,8 @@ def test_keys_work_on_the_canvas_and_nowhere_else(studio: Page):
     expect(shown).to_have_text("100%")
 
     card.press("Enter")
-    field = inspector(studio).get_by_label("Voice addition", exact=False)
+    inspector(studio).get_by_role("button", name=re.compile("^Voice addition")).click()
+    field = inspector(studio).get_by_label("Voice addition", exact=True)
     kept = placed(studio)
     field.fill("")
     field.press_sequentially("+-0f")
@@ -1138,6 +1142,10 @@ def test_toolbar_legend_and_minimap_never_cover_each_other(
                 or one["y"] + one["height"] <= other["y"]
                 or other["y"] + other["height"] <= one["y"]
             ), (one, other)
+    # The standard system is a bar of its own under the canvas.
+    bar = studio.get_by_role("region", name="Standard system").bounding_box()
+    assert bar and canvas and bar["y"] >= canvas["y"] + canvas["height"]
+    assert bar["y"] + bar["height"] <= size[1]
 
 
 def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_host):

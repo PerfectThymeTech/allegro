@@ -19,7 +19,8 @@ from management_app.theme import var
 UNKNOWN: Final = "model unknown"
 STANDARD_CSS = f"""
 .studio-standard {{ flex: none; display: flex; flex-wrap: wrap; align-items: center;
-  gap: 4px 12px; padding: 6px 16px; font-size: {var("fs-12")}; background: {var("surface")};
+  gap: 4px 12px; padding: 6px 16px; max-height: 20%; overflow-y: auto; box-sizing: border-box;
+  font-size: {var("fs-12")}; background: {var("surface")};
   border-top: 1px solid {var("line")}; }}
 .studio-standard > p {{ margin: 0; color: {var("fg-muted")}; }}
 .studio-standard > p > strong {{ color: {var("fg")}; }}

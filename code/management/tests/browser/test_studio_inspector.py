@@ -602,7 +602,10 @@ def test_keyboard_journey_through_header_tabs_and_history(
         expect(addition).to_be_focused()
         keys.type(ADDITION)
         preview = panel.get_by_role("button", name="Preview full prompt", exact=True)
-        keyboard_reach(page, panel.get_by_label("Handover description", exact=True))
+        # The description comes right before the buttons.
+        keyboard_reach(page, preview)
+        keys.press("Shift+Tab")
+        expect(panel.get_by_label("Handover description", exact=True)).to_be_focused()
         keys.press("Tab")
         expect(preview).to_be_focused()
         keys.press("Enter")
@@ -648,6 +651,11 @@ def test_keyboard_journey_through_header_tabs_and_history(
         if width < 960:
             keys.press("Escape")
             expect(panel).to_be_hidden()
+            # On the small canvas the open legend covers the cards at the top.
+            legend = page.locator(".studio-legend")
+            keyboard_reach(page, legend.locator("summary"))
+            keys.press("Enter")
+            expect(legend).not_to_have_attribute("open", "")
         _keyboard_routing(page)
         if width < 960:
             keys.press("Escape")
@@ -663,6 +671,7 @@ def test_keyboard_journey_through_header_tabs_and_history(
         expect(opened).to_have_attribute("aria-current", "true")
         page.go_back()
         node(page, "a-agent-peer").click()
+        tab(page, "Instructions").click()
         layer(page, "Agent prompt").click()
         expect(prompt).to_have_value(re.compile("Typed by keyboard. "))
         expect(layer(page, "Text addition")).to_be_visible()
