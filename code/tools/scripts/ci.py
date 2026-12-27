@@ -1000,11 +1000,14 @@ def _frontend(snapshot: dict | None = None) -> None:
     )
 
 
-def _tests(*, quick: bool, snapshot: dict | None = None) -> None:
+def _tests(*, quick: bool, snapshot: dict | None = None, only: str | None = None) -> None:
     clear_editor_diagnostic()
     options = ("-m", "quick") if quick else ("--tb=short",)
     tests = ("pytest", "-q", *options)
-    run("uv", "run", "--directory", "code/backend", "--locked", "python", "-m", *tests)
+    if only != "management":
+        run("uv", "run", "--directory", "code/backend", "--locked", "python", "-m", *tests)
+    if only == "backend":
+        return
     # Quick tests need the PostCSS skeleton but never install packages or export a UI.
     init = (
         (
@@ -1077,11 +1080,16 @@ def main() -> None:
         "command",
         choices=("prepare", "check", "frontend", "test", "profile", "e2e", "quick", "diagnostics"),
     )
+    parser.add_argument(
+        "--only", choices=("backend", "management"), help="run one suite of the test command"
+    )
     arguments = parser.parse_args()
+    if arguments.only and arguments.command != "test":
+        parser.error("--only applies to the test command")
     if arguments.command == "prepare":
         prepare()
     elif arguments.command in ("quick", "test"):
-        _tests(quick=arguments.command == "quick")
+        _tests(quick=arguments.command == "quick", only=arguments.only)
     elif arguments.command == "profile":
         _local_profile()
     elif arguments.command == "diagnostics":

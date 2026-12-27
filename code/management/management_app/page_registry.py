@@ -158,7 +158,7 @@ def _studio(registry: Registry) -> Binding:
     if registry.v2:
         from management_app.pages.studio import studio_content
 
-        return studio_content, ConfigurationEditorState.enter_view
+        return studio_content, ConfigurationEditorState.enter_studio
     return community_agent_content, ConfigurationEditorState.enter_view
 
 
@@ -206,8 +206,9 @@ def _test(registry: Registry) -> Binding:
 
     if registry.v2:
         from management_app.pages.test_lab import lab_content
+        from management_app.state.test_session import TestSessionState
 
-        return lab_content, TestConsoleState.enter_view
+        return lab_content, [TestConsoleState.enter_view, TestSessionState.enter]
 
     from management_app.pages.test_console import test_console_content
 

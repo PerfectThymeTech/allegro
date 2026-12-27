@@ -25,7 +25,9 @@ from management_app.settings import Settings, StartupError
 from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
+from tests.unit.test_backend_connection import reply, run_text_session
 from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete
+from tests.unit.test_test_console import build_active_relay_case, run_relay
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PERMIT_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -149,13 +151,16 @@ def runtime_token(**changes: Any) -> str:
     return jwt.encode(claims, IDENTITY_KEY, algorithm="RS256", headers={"kid": "identity-key"})
 
 
-def compose(settings: Settings, credential: type = Credential, *, registry=RELEASE) -> Any:
+def compose(
+    settings: Settings, credential: type = Credential, *, registry=RELEASE, runtime=None
+) -> Any:
     return build_live_management(
         settings,
         registry=registry,
         credential_factory=credential,
         cosmos_factory=Cosmos,
         http=identity_client(),
+        test_transport=runtime,
     )
 
 
@@ -204,6 +209,8 @@ async def ordinary_publication_cycle(settings, registry, store, sink):
             client.cookies.set(identity.cookie_name, ticket.cookie)
             client.headers.update({"Origin": origin, "X-CSRF-Token": ticket.csrf})
             assert (await client.get("/draft/v1")).status_code == 404
+            assert (await client.get("/draft/v1/drafts")).status_code == 404
+            assert (await client.get("/draft/v1/drafts/" + "0" * 32)).status_code == 404
             assert (await client.put("/draft/v1", json={})).status_code == 403
             current = await client.get(path)
             assert current.status_code == 200
@@ -445,19 +452,24 @@ def test_reviewed_shell_profiles_are_isolated(monkeypatch):
     asyncio.run(scenario())
 
 
+def evaluation_tasks() -> list[asyncio.Task[Any]]:
+    return [task for task in asyncio.all_tasks() if task.get_name() == "evaluation-runs"]
+
+
 def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switched_off(
     monkeypatch,
 ):
     from management_app.metrics import ManagementMetrics
     from management_app.models.evaluation import EvaluationRefused
     from management_app.services.evaluation import Actor
-    from tests.evaluation_double import JUDGE, JUDGE_ID, AuditDouble, ControlDouble
+    from tests.evaluation_double import JUDGE, JUDGE_ID, AuditDouble, ControlDouble, RecordsDouble
 
-    control, audit = ControlDouble(), AuditDouble()
+    control, records, audit = ControlDouble(), RecordsDouble(), AuditDouble()
     Cosmos.shared = {
         "configuration": ContainerDouble(),
         "configuration-audit": Audit(),
         "evaluation-control": control,
+        "evaluation-records": records,
         "evaluation-audit": audit,
     }
     opened = []
@@ -481,7 +493,7 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
             return await use(getattr(managed.api.state, "evaluation", None))
 
     async def save(service):
-        assert {"evaluation-control", "evaluation-audit"} <= set(opened)
+        assert {"evaluation-control", "evaluation-records", "evaluation-audit"} <= set(opened)
         assert not (await service.save(editor, "judge", JUDGE_ID, JUDGE, 0)).audit_pending
         control.failing = True
         with pytest.raises(EvaluationRefused, match="^unavailable$"):
@@ -491,7 +503,7 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
         return await read(service)
 
     async def absent(service):
-        assert service is None
+        assert service is None and evaluation_tasks() == []
         assert not [name for name in opened if name.startswith("evaluation")]
 
     async def read(service):
@@ -501,12 +513,68 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
         await run({}, absent)
         saved = await run(EVALUATION, save)
         stored = copy.deepcopy((control.documents, audit.documents))
-        control.calls.clear()
-        audit.calls.clear()
+        for container in (control, records, audit):
+            container.calls.clear()
         await run({}, absent)
         assert (control.documents, audit.documents) == stored
-        assert not control.calls and not audit.calls
+        assert not control.calls and not records.calls and not audit.calls
         assert await run(EVALUATION, read) == saved
+
+    asyncio.run(scenario())
+
+
+def test_evaluation_runs_start_and_stop_with_the_app(monkeypatch):
+    from management_app.services.evaluation import Actor
+    from tests.evaluation_double import DATASET, AuditDouble, ControlDouble, RecordsDouble
+    from tests.unit.test_backend_connection import sse
+
+    records = RecordsDouble()
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "evaluation-control": ControlDouble(),
+        "evaluation-records": records,
+        "evaluation-audit": AuditDouble(),
+    }
+    settings = settings_for(monkeypatch, EVALUATION)
+    editor = Actor("made-up-editor-id", "Made-up Editor", editor=True, tester=False)
+    dataset, sent = f"dataset-{1:032x}", []
+
+    def runtime(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == f"{settings.runtime_endpoint}/v1/conversations/text"
+        assert request.headers["Authorization"].split() == ["Bearer", "synthetic-token"]
+        body = json.loads(request.content)
+        permit = jwt.decode(
+            body["permit"],
+            PERMIT_KEY.public_key(),
+            algorithms=["RS256"],
+            audience=settings.permit_audience,
+            issuer=settings.permit_issuer,
+        )
+        assert (permit["tenantId"], permit["origin"]) == (TENANT, "quality_run")
+        assert permit["actorId"].startswith("evaluation-")
+        sent.append(body.get("text"))
+        return sse(
+            ("conversation", {"conversationId": "conversation-1"}),
+            ("text.completed", {"messageId": "made-up-1", "text": "made-up answer"}),
+        )
+
+    async def scenario():
+        managed = await compose(settings, runtime=httpx.MockTransport(runtime))
+        assert evaluation_tasks() == []
+        state = managed.api.state
+        async with lifecycle(managed.api, settings):
+            (task,) = evaluation_tasks()
+            await state.evaluation.save(editor, "dataset", dataset, DATASET, 0)
+            await state.evaluation_runs.start(editor, [(dataset, 1)])
+            async with asyncio.timeout(10):
+                while not records.run(1)["settled"]:  # noqa: ASYNC110 - any stored state
+                    await asyncio.sleep(0.01)
+            assert records.run(1)["state"] == "finished"
+            assert sent == [None, *DATASET["cases"][0]["turns"]]
+            records.calls.clear()
+        assert task.cancelled() and evaluation_tasks() == []
+        assert Cosmos.created[-1].closed == 1 and records.calls == []
 
     asyncio.run(scenario())
 
@@ -884,3 +952,89 @@ def test_a_private_key_that_is_not_rsa_stops_the_start_with_key_invalid(
         asyncio.run(compose(settings))
     assert raised.value.code == "key_invalid"
     assert all(client.closed == 1 for client in Cosmos.created)
+
+
+@pytest.mark.parametrize("v2", [False, True])
+def test_only_console_v2_offers_a_voice_and_names_the_conversation(monkeypatch, v2):
+    from management_app.adapters.runtime_status_client import RuntimeStatusClient
+    from management_app.adapters.test_session_client import TestSessionClient
+    from management_app.security import Principal
+
+    settings = settings_for(monkeypatch, INT_SHELL if v2 else {})
+    read = AsyncMock(return_value={"supportedVoices": [{"id": "marin"}]})
+    monkeypatch.setattr(RuntimeStatusClient, "fetch", read)
+
+    async def scenario():
+        with patch(
+            "management_app.composition.TestSessionClient", side_effect=TestSessionClient
+        ) as relay:
+            managed = await compose(settings, registry=V2 if v2 else RELEASE)
+        async with lifecycle(managed.api, settings):
+            assert relay.call_args.kwargs["v2"] is v2
+            identity = managed.api.state.management_identity
+            roles = "Caller.Editor", "Caller.Tester"
+            ticket = identity.sessions.issue(
+                Principal(str(uuid4()), TENANT, int(time.time()) + 300, roles)
+            )
+            origin = identity.policy.origin
+            headers = {
+                "Cookie": f"{identity.cookie_name}={ticket.cookie}",
+                "Origin": origin,
+                "X-CSRF-Token": ticket.csrf,
+            }
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=managed.asgi), base_url=origin
+            ) as http:
+
+                async def start(**voice):
+                    body = {"mode": "speech", "requestId": uuid4().hex} | voice
+                    return await http.post("/v1/console/tickets", json=body, headers=headers)
+
+                assert (await start()).status_code == 200
+                read.assert_not_awaited()
+                response = await start(voice="marin")
+                assert response.status_code == (200 if v2 else 503)
+                assert v2 or response.json()["code"] == "test_unavailable"
+                assert read.await_count == int(v2)
+
+    asyncio.run(scenario())
+
+
+def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
+    from management_app import composition
+
+    options: dict[str, Any] = {}
+
+    class Recorded(composition.TestSessionClient):
+        def __init__(self, **keywords: Any) -> None:
+            options.update(keywords)
+            super().__init__(**keywords)
+
+    monkeypatch.setattr(composition, "TestSessionClient", Recorded)
+
+    async def handler(_request):
+        return reply()
+
+    legacy = {"CALLER_MANAGEMENT_SHELL": "legacy"}
+    for shell, settings in (
+        ({}, None),
+        (legacy, None),
+        (INT_SHELL, {"turnTiming": True}),
+        (legacy, None),  # switched back
+    ):
+        options.clear()
+        registry = V2 if shell is INT_SHELL else RELEASE
+        asyncio.run(compose(settings_for(monkeypatch, shell), registry=registry))
+        browser, requests, _tokens = run_text_session(
+            handler, ["Synthetic question"], v2=options["v2"]
+        )
+        assert len(browser.opened) == len(requests) == 1
+        for request in browser.opened + requests:
+            body = json.loads(request.content)
+            assert body.get("settings") == settings and ("settings" in body) is bool(settings)
+        client, socket, _runtime, permit, _credentials, sent, *_rest = build_active_relay_case(
+            v2=options["v2"]
+        )
+        run_relay(client, socket, permit)
+        start = json.loads(sent[0])
+        assert start.get("settings") == settings and ("settings" in start) is bool(settings)

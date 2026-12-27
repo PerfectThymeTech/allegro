@@ -24,159 +24,176 @@ ROUTABLE = cast(EventHandler, Editor.set_routable)
 DELETE_CONNECTION = cast(EventHandler, Editor.delete_community_connection)
 
 
-def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
+def delete_community_control(community: ObjectVar[dict[str, Any]]) -> rx.Component:
+    """Delete with its confirmation, which names the connections that go too."""
+    identifier = community["communityId"].to(str)
+    return cast(
+        rx.Component,
+        rx.alert_dialog.root(
+            rx.alert_dialog.trigger(
+                rx.icon_button(
+                    rx.icon("trash-2", size=16),
+                    aria_label="Delete community",
+                    title="Delete community",
+                    color_scheme="red",
+                    variant="ghost",
+                )
+            ),
+            rx.alert_dialog.content(
+                rx.alert_dialog.title("Delete community?"),
+                rx.alert_dialog.description(
+                    rx.cond(
+                        community["removedConnections"].to(str) != "",
+                        "The community, its agents and these connections will be removed: "
+                        + community["removedConnections"].to(str),
+                        "The community and its agents will be removed.",
+                    )
+                ),
+                rx.flex(
+                    rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
+                    rx.alert_dialog.action(
+                        rx.button(
+                            "Delete community",
+                            color_scheme="red",
+                            on_click=DELETE_COMMUNITY(identifier),
+                        )
+                    ),
+                    justify="end",
+                    gap="10px",
+                    margin_top="20px",
+                ),
+            ),
+        ),
+    )
+
+
+def community_fields(community: ObjectVar[dict[str, Any]]) -> tuple[rx.Component, ...]:
+    """Name, entry agent, description, Routing and what is wrong with the community."""
     identifier = community["communityId"].to(str)
     prefix = "communities[" + community["index"].to(str) + "]."
+    return (
+        rx.grid(
+            field_control(
+                "Name",
+                rx.el.input(
+                    value=community["name"].to(str),
+                    on_change=EDIT_COMMUNITY(identifier, "name"),
+                    id=identifier + "-name",
+                    aria_invalid=ERRORS.contains(prefix + "name"),
+                    aria_describedby=rx.cond(
+                        ERRORS.contains(prefix + "name"), identifier + "-name-error", ""
+                    ),
+                    width="100%",
+                    padding="9px 10px",
+                    border=f"1px solid {var('control-line')}",
+                    border_radius=var("r-legacy-4"),
+                ),
+                identifier + "-name",
+                prefix + "name",
+            ),
+            field_control(
+                "Entry agent",
+                rx.el.select(
+                    rx.foreach(
+                        community["entryOptions"].to(list[dict[str, str]]),
+                        lambda item: rx.el.option(item["name"], value=item["id"]),
+                    ),
+                    id=identifier + "-entry",
+                    value=community["entryAgentId"].to(str),
+                    on_change=EDIT_COMMUNITY(identifier, "entryAgentId"),
+                    aria_invalid=ERRORS.contains(prefix + "entryAgentId"),
+                    aria_describedby=rx.cond(
+                        ERRORS.contains(prefix + "entryAgentId"),
+                        identifier + "-entry-error",
+                        "",
+                    ),
+                    width="100%",
+                    padding="9px 10px",
+                    border=f"1px solid {var('control-line')}",
+                    border_radius=var("r-legacy-4"),
+                ),
+                identifier + "-entry",
+                prefix + "entryAgentId",
+            ),
+            columns=rx.breakpoints(initial="1", md="2"),
+            spacing="4",
+            width="100%",
+        ),
+        field_control(
+            "Description (required)",
+            rx.el.textarea(
+                value=community["routingDescription"].to(str),
+                rows=2,
+                id=identifier + "-description",
+                aria_required="true",
+                aria_invalid=ERRORS.contains(prefix + "routingDescription"),
+                aria_describedby=rx.cond(
+                    ERRORS.contains(prefix + "routingDescription"),
+                    identifier + "-description-error",
+                    "",
+                ),
+                on_change=EDIT_COMMUNITY(identifier, "routingDescription"),
+                width="100%",
+                padding="10px",
+                border=f"1px solid {var('control-line')}",
+                border_radius=var("r-legacy-4"),
+            ),
+            identifier + "-description",
+            prefix + "routingDescription",
+            # Feature 008 (FR-012): a blank description names its community.
+            rx.cond(
+                ERRORS[prefix + "routingDescription"] == DESCRIPTION_REQUIRED,
+                'Community "' + community["name"].to(str) + '" needs a description.',
+                "Invalid value",
+            ),
+        ),
+        rx.grid(
+            rx.el.label(
+                rx.el.input(
+                    type="checkbox",
+                    checked=community["routable"].to(bool),
+                    on_change=ROUTABLE(identifier),
+                ),
+                "Routable from Routing",
+                display="flex",
+                align_items="center",
+                gap="8px",
+            ),
+            columns="1",
+            width="100%",
+        ),
+        rx.cond(
+            community["unreachable"].to(bool),
+            rx.text(
+                "\u26a0 Unreachable: no caller can reach this community. Make it routable or "
+                "connect it from a reachable community.",
+                color=var("warn-ink"),
+                role="note",
+            ),
+        ),
+        rx.cond(
+            community["invalid"].to(bool),
+            rx.text(
+                "\u26d4 Invalid: the entry agent must be an enabled agent of this community.",
+                color=var("danger-ink"),
+                role="note",
+            ),
+        ),
+    )
+
+
+def community_row(community: ObjectVar[dict[str, Any]]) -> rx.Component:
+    identifier = community["communityId"].to(str)
     return cast(
         rx.Component,
         rx.el.div(
             rx.flex(
                 rx.heading(community["name"].to(str), size="4", overflow_wrap="anywhere"),
                 rx.spacer(),
-                rx.alert_dialog.root(
-                    rx.alert_dialog.trigger(
-                        rx.icon_button(
-                            rx.icon("trash-2", size=16),
-                            aria_label="Delete community",
-                            title="Delete community",
-                            color_scheme="red",
-                            variant="ghost",
-                        )
-                    ),
-                    rx.alert_dialog.content(
-                        rx.alert_dialog.title("Delete community?"),
-                        rx.alert_dialog.description(
-                            rx.cond(
-                                community["removedConnections"].to(str) != "",
-                                "The community, its agents and these connections will be removed: "
-                                + community["removedConnections"].to(str),
-                                "The community and its agents will be removed.",
-                            )
-                        ),
-                        rx.flex(
-                            rx.alert_dialog.cancel(rx.button("Cancel", variant="soft")),
-                            rx.alert_dialog.action(
-                                rx.button(
-                                    "Delete community",
-                                    color_scheme="red",
-                                    on_click=DELETE_COMMUNITY(identifier),
-                                )
-                            ),
-                            justify="end",
-                            gap="10px",
-                            margin_top="20px",
-                        ),
-                    ),
-                ),
+                delete_community_control(community),
                 align="center",
             ),
-            rx.grid(
-                field_control(
-                    "Name",
-                    rx.el.input(
-                        value=community["name"].to(str),
-                        on_change=EDIT_COMMUNITY(identifier, "name"),
-                        id=identifier + "-name",
-                        aria_invalid=ERRORS.contains(prefix + "name"),
-                        aria_describedby=rx.cond(
-                            ERRORS.contains(prefix + "name"), identifier + "-name-error", ""
-                        ),
-                        width="100%",
-                        padding="9px 10px",
-                        border=f"1px solid {var('control-line')}",
-                        border_radius=var("r-legacy-4"),
-                    ),
-                    identifier + "-name",
-                    prefix + "name",
-                ),
-                field_control(
-                    "Entry agent",
-                    rx.el.select(
-                        rx.foreach(
-                            community["entryOptions"].to(list[dict[str, str]]),
-                            lambda item: rx.el.option(item["name"], value=item["id"]),
-                        ),
-                        id=identifier + "-entry",
-                        value=community["entryAgentId"].to(str),
-                        on_change=EDIT_COMMUNITY(identifier, "entryAgentId"),
-                        aria_invalid=ERRORS.contains(prefix + "entryAgentId"),
-                        aria_describedby=rx.cond(
-                            ERRORS.contains(prefix + "entryAgentId"),
-                            identifier + "-entry-error",
-                            "",
-                        ),
-                        width="100%",
-                        padding="9px 10px",
-                        border=f"1px solid {var('control-line')}",
-                        border_radius=var("r-legacy-4"),
-                    ),
-                    identifier + "-entry",
-                    prefix + "entryAgentId",
-                ),
-                columns=rx.breakpoints(initial="1", md="2"),
-                spacing="4",
-                width="100%",
-            ),
-            field_control(
-                "Description (required)",
-                rx.el.textarea(
-                    value=community["routingDescription"].to(str),
-                    rows=2,
-                    id=identifier + "-description",
-                    aria_required="true",
-                    aria_invalid=ERRORS.contains(prefix + "routingDescription"),
-                    aria_describedby=rx.cond(
-                        ERRORS.contains(prefix + "routingDescription"),
-                        identifier + "-description-error",
-                        "",
-                    ),
-                    on_change=EDIT_COMMUNITY(identifier, "routingDescription"),
-                    width="100%",
-                    padding="10px",
-                    border=f"1px solid {var('control-line')}",
-                    border_radius=var("r-legacy-4"),
-                ),
-                identifier + "-description",
-                prefix + "routingDescription",
-                # Feature 008 (FR-012): a blank description names its community.
-                rx.cond(
-                    ERRORS[prefix + "routingDescription"] == DESCRIPTION_REQUIRED,
-                    'Community "' + community["name"].to(str) + '" needs a description.',
-                    "Invalid value",
-                ),
-            ),
-            rx.grid(
-                rx.el.label(
-                    rx.el.input(
-                        type="checkbox",
-                        checked=community["routable"].to(bool),
-                        on_change=ROUTABLE(identifier),
-                    ),
-                    "Routable from Routing",
-                    display="flex",
-                    align_items="center",
-                    gap="8px",
-                ),
-                columns="1",
-                width="100%",
-            ),
-            rx.cond(
-                community["unreachable"].to(bool),
-                rx.text(
-                    "\u26a0 Unreachable: no caller can reach this community. Make it routable or "
-                    "connect it from a reachable community.",
-                    color=var("warn-ink"),
-                    role="note",
-                ),
-            ),
-            rx.cond(
-                community["invalid"].to(bool),
-                rx.text(
-                    "\u26d4 Invalid: the entry agent must be an enabled agent of this community.",
-                    color=var("danger-ink"),
-                    role="note",
-                ),
-            ),
+            *community_fields(community),
             rx.el.label(
                 rx.el.input(
                     type="checkbox",

@@ -35,7 +35,6 @@ class OverviewServices:
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
 
     def authorize(self, sid: str, token: str) -> bool:
-        """Refuse everyone but editors and testers; return whether the person is an editor."""
         identity = self.guard.identity
         headers = self.guard.request_headers(sid, token, mutation=False)
         request = Request(

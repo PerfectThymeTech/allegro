@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 from unittest.mock import patch
 
@@ -250,96 +250,105 @@ class DecisionTest(unittest.TestCase):
         a["comments"].append(reply(78, "triage: apply", 10, owner))
         self.assertTrue(sweep.finding_state(a, self.writer).decision.url.endswith("#discussion_r78"))
 
-    def test_safe_output_guard_rechecks_live_branch_and_inline_source(self):
+    @contextmanager
+    def publication(self, guards, items):
+        """Yields a function that checks a round before publication: (what is left to publish, whether another round
+        follows)."""
+        self.live = dict(PR, head=dict(PR["head"]), labels=[{"name": sweep.LOCK_LABEL}])
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp, "agent_output.json")
+            env = {"GITHUB_REPOSITORY": REPO, "PR": "14", "GH_AW_AGENT_OUTPUT": str(output),
+                   "INLINE_GUARDS": json.dumps(guards)}
+
+            def publish():
+                output.write_text(json.dumps({"items": items}), encoding="utf-8")
+                with redirect_stdout(StringIO()) as out, \
+                        patch.object(sweep, "_review_head", return_value=self.live["head"]["sha"]):
+                    self.assertEqual(sweep.main(), 0)
+                return (json.loads(output.read_text(encoding="utf-8"))["items"],
+                        "::notice title=Review triage continues::" in out.getvalue())
+
+            with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", ["sweep", "--verify-decisions"]), \
+                    patch.object(sweep, "fetch_pr", side_effect=lambda *_: self.live), \
+                    patch.object(sweep, "fetch_timeline", return_value=[]), \
+                    patch.object(sweep, "fetch_threads", side_effect=lambda *_, **__: self.threads), \
+                    patch.object(sweep, "permission_checker", return_value=self.writer), \
+                    patch.object(sweep, "run_gh", side_effect=AssertionError("validator must never write")):
+                yield publish
+
+    def test_a_round_never_publishes_an_answer_to_something_else(self):
         url = "https://github.com/octo/repo/pull/14#discussion_r77"
-        source = dict(reply(77, "triage: apply", 4, {"__typename": "User", "login": "owner"}), url=url)
-        self.threads[0]["comments"].append(source)
-        locked = dict(PR, state="open", draft=False, labels=[{"name": sweep.LOCK_LABEL}])
-        root = self.threads[0]["comments"][0]
+        source = reply(77, "triage: apply", 4, {"__typename": "User", "login": "owner"})
+        comments = self.threads[0]["comments"]
+        comments.append(source)
+        root = comments[0]
         guard = {"thread": "PRRT_11", "root": 11, "source": url, "branch": "feature",
                  "head": HEAD, "previous": "", "resolved": False, "action": "apply",
-                 "revision": sweep.root_revision(root)}
+                 "revision": sweep.root_revision(root), "replies": sweep.replies_revision(comments)}
         items = [{"type": "reply_to_pull_request_review_comment", "comment_id": 11, "body": blocked()}]
-        env = {"GITHUB_REPOSITORY": REPO, "PR": "14", "GITHUB_RUN_ATTEMPT": "1",
-               "GH_AW_AGENT_OUTPUT": "detected.json", "INLINE_GUARDS": json.dumps([guard])}
-        with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", ["sweep", "--verify-decisions"]), \
-                patch.object(sweep, "fetch_pr", return_value=locked), \
-                patch.object(sweep, "fetch_timeline", return_value=[]), \
-                patch.object(sweep, "fetch_threads", return_value=self.threads), \
-                patch.object(sweep, "permission_checker", return_value=self.writer), \
-                patch.object(Path, "read_text", return_value=json.dumps({"items": items})) as read, \
-                patch.object(sweep, "run_gh", side_effect=AssertionError("validator must never write")):
-            self.assertEqual(sweep.main(), 0)
-            read.assert_called_once()
-            with patch.dict(os.environ, {"BLOCKED_USERS": "owner"}), self.assertRaises(ValueError):
-                sweep.main()
-            with patch.dict(locked["head"], {"ref": "other"}), self.assertRaises(ValueError):
-                sweep.main()
-            # The annotation that the finish job reads names what stopped the round.
-            for target, changes, cause in (
-                    (locked["head"], {"sha": "b" * 40}, "The branch moved during the round, from `aaaaaaa` to `bbbbbbb`."),
-                    (self.threads[0], {"isResolved": True}, "changed during the round: it was resolved.")):
-                with self.subTest(cause), patch.dict(target, changes), redirect_stdout(StringIO()) as out, \
-                        patch.object(sweep, "_review_head", return_value=locked["head"]["sha"]), \
-                        self.assertRaises(choices.RoundStopped) as stopped:
-                    sweep.main()
-                self.assertIn(cause, str(stopped.exception))
-                self.assertIn(f"::error title=Review triage stopped::{stopped.exception}\n", out.getvalue())
-            with patch.dict(source, {"body": "triage: leave this unchanged"}), self.assertRaises(ValueError):
-                sweep.main()
-            # The guard binds the finding the agent saw: an edit to its root after the snapshot, or a guard
-            # without that binding, refuses publication.
-            for changes in ({"lastEditedAt": at(5)}, {"body": root["body"] + " Also rename it."}):
-                with self.subTest(root=changes), patch.dict(root, changes), \
-                        self.assertRaisesRegex(ValueError, "finding was edited"):
-                    sweep.main()
-            unbound = {k: v for k, v in guard.items() if k != "revision"}
-            with patch.dict(os.environ, {"INLINE_GUARDS": json.dumps([unbound])}), \
-                    self.assertRaisesRegex(ValueError, "finding was edited"):
-                sweep.main()
-            # The guard records the decision's wording: a later edit refuses it.
-            with patch.dict(source, {"lastEditedAt": at(4)}):
-                with self.assertRaisesRegex(ValueError, "decision changed"):
-                    sweep.main()
-                with patch.dict(os.environ, {"INLINE_GUARDS": json.dumps([dict(guard, edited=at(4))])}):
-                    self.assertEqual(sweep.main(), 0)
-                    source["lastEditedAt"] = at(6)
-                    with self.assertRaisesRegex(ValueError, "decision changed"):
-                        sweep.main()
-            # A newer decision during the round refuses the old guard and stays pending.
-            newer = dict(source, databaseId=78, url=url[:-1] + "8", createdAt=at(7))
-            self.threads[0]["comments"].append(newer)
-            with self.assertRaises(ValueError):
-                sweep.main()
-            self.assertEqual(sweep.finding_state(self.threads[0], self.writer).decision.url, newer["url"])
-            self.threads[0]["comments"].remove(newer)
-            # A linked apply reply without a verified fix isn't repeat delivery: the same decision stays pending,
-            # so its guard stays publishable (US1 scenario 4).
-            unproven = reply(399, f"Applied in abc1234.\n{choices.recheck_line(11, url)}" + FOOTER, 7)
-            self.threads[0]["comments"].append(unproven)
-            state = sweep.finding_state(self.threads[0], self.writer)
-            self.assertEqual((state.state, state.reason, state.decision.url), ("follow", "", url))
-            self.assertEqual(sweep.main(), 0)
-            # An edit to the decision after that reply still refuses the guard (FR-007).
-            with patch.dict(source, {"lastEditedAt": at(8)}), self.assertRaisesRegex(ValueError, "decision changed"):
-                sweep.main()
-            done = reply(400, f"Applied in fix.\nEvidence: passed at `{HEAD[:12]}`: test.\n"
-                              f"{choices.recheck_line(11, url)}" + FOOTER, 8)
-            self.threads[0]["comments"].append(done)
-            with self.assertRaises(ValueError) as repeat:
-                sweep.main()
-            self.assertIn("nothing to publish", str(repeat.exception))
-            for changes in ({"lastEditedAt": at(9)}, {"isMinimized": True}):
-                with self.subTest(changes=changes), patch.dict(done, changes):
-                    self.assertEqual(sweep.main(), 0)
-            with patch.dict(done, {"body": f"{done['body']}\n{choices.recheck_line(11, newer['url'])}"}), \
-                    self.assertRaisesRegex(ValueError, "decision changed"):
-                sweep.main()
-            self.threads[0]["comments"].remove(done)
-            # An incomplete re-read stops visibly before any write (SC-003).
-            with patch.object(sweep, "fetch_threads", side_effect=sweep.HistoryIncomplete("partial page")):
+        plain = reply(79, "The other caller needs this too.", 9, source["author"])
+        done = reply(400, f"Applied in fix.\nEvidence: passed at `{HEAD[:12]}`: test.\n{choices.recheck_line(11, url)}" + FOOTER, 8)
+        unproven = reply(399, f"Applied in abc1234.\n{choices.recheck_line(11, url)}" + FOOTER, 7)
+        newer = dict(source, databaseId=78, url=url[:-1] + "8", createdAt=at(9))
+        with self.publication([guard], items) as publish:
+            self.assertEqual(publish(), (items, False))
+            for why, target, changes, again in (
+                    ("the branch moved", self.live["head"], {"sha": "b" * 40}, True),
+                    ("the branch was renamed", self.live["head"], {"ref": "other"}, True),
+                    ("merged", self.live, {"state": "closed"}, False),
+                    ("resolved, but the change is still open", self.threads[0], {"isResolved": True}, True),
+                    ("the finding was edited, so its decision is stale", root, {"lastEditedAt": at(5)}, False),
+                    ("the finding's text differs", root, {"body": "Review. Also rename it."}, True),
+                    ("the decision was edited", source, {"lastEditedAt": at(5)}, True),
+                    ("the decision became an instruction", source, {"body": "triage: leave this unchanged"}, True),
+                    ("the decision was withdrawn", source, {"isMinimized": True}, False),
+                    ("a reply that decides nothing", self.threads[0], {"comments": [*comments, plain]}, True),
+                    ("a newer decision", self.threads[0], {"comments": [*comments, newer]}, True),
+                    ("carried out meanwhile", self.threads[0], {"comments": [*comments, done]}, False)):
+                with self.subTest(why), patch.dict(target, changes):
+                    self.assertEqual(publish(), ([], again))
+        # A linked reply without a verified fix leaves the decision open (US1 scenario 4).
+        comments.append(unproven)
+        with self.publication([dict(guard, replies=sweep.replies_revision(comments))], items) as publish:
+            self.assertEqual(publish(), (items, False))
+            # Someone who may not decide any more, and an incomplete read, publish nothing.
+            with patch.dict(os.environ, {"BLOCKED_USERS": "owner"}):
+                self.assertEqual(publish(), ([], False))
+            with patch.object(sweep, "fetch_threads", side_effect=sweep.HistoryIncomplete("partial page")), \
+                    redirect_stdout(StringIO()):
                 self.assertEqual(sweep.main(), 1)
-            self.assertEqual(sweep.main(), 0)
+
+    def test_a_changed_thread_is_left_out_and_its_fix_keeps_every_fix_back(self):
+        """#341: E11 changes during the round. E22 is another fix, E33 is a rejection."""
+        guards = [{"thread": t["id"], "root": t["comments"][0]["databaseId"], "source": "", "branch": "feature", "head": HEAD,
+                   "resolved": False, "action": "review", "revision": sweep.root_revision(t["comments"][0])} for t in self.threads]
+        for t in self.threads:
+            del t["comments"][1:]
+        push = {"type": "push_to_pull_request_branch", "output_id": "push"}
+
+        def answer(root, body, **after):
+            return [{"type": "reply_to_pull_request_review_comment", "comment_id": root, "output_id": f"r{root}",
+                     "body": f"{body}\n{choices.none_line(root)}", **after},
+                    {"type": "resolve_pull_request_review_thread", "thread_id": f"PRRT_{root}", "depends-on": f"r{root}"}]
+
+        fixed, rejected = "Applied in fix.\nEvidence: passed on matching patch: test.", "Not applied: not needed."
+        fix, other = answer(22, fixed, **{"depends-on": "push"}), answer(33, rejected)
+        label = {"type": "add_labels", "labels": ["sdd:re-review"], "depends-on": "push"}
+        summary = {"type": "add_comment", "body": "### Review triage: round 1\n\n| Thread |", "depends-on": "push"}
+        for why, first, left, pushed in (("its answer was a rejection", answer(11, rejected), ("E11",), True),
+                                         ("its answer was a fix", answer(11, fixed, **{"depends-on": "push"}), ("E11", "E22"), False),
+                                         ("it has no answer", [], ("E11", "E22"), False)):
+            with self.subTest(why), self.publication(guards, [push, *first, *fix, *other, label, summary]) as publish, \
+                    patch.dict(self.threads[0], {"isResolved": True}):
+                published, again = publish()
+                self.assertEqual(published[:-1], [push, *fix, *other, label] if pushed else other)
+                self.assertEqual(published[-1].get("depends-on"), "push" if pushed else None)
+                body = published[-1]["body"]
+                self.assertTrue(body.startswith("### Review triage: round 1\n\n**Left out:** [E11]("))
+                self.assertTrue(body.endswith("\n| Thread |"))
+                self.assertEqual([key for key in ("E11", "E22", "E33") if f"[{key}](" in body], list(left))
+                self.assertEqual("No fix of this round was pushed" in body, not pushed)
+                self.assertEqual(again, not pushed, "E22 still needs its fix; E11 was resolved")
 
 
 PR_URL = "https://github.com/octo/repo/pull/14"
@@ -420,7 +429,7 @@ def decide(number, text, second, login="owner", edited=None):
 
 
 def finding(root, *replies, resolved=False, edited=None):
-    copilot = {"__typename": "Bot", "login": "copilot-pull-request-reviewer"}
+    copilot = {"__typename": "Bot", "login": "copilot-pull-request-reviewer", "databaseId": 175728472}
     return {"id": f"PRRT_{root}", "isResolved": resolved, "isOutdated": False, "path": "example.py",
             "comments": [note(root, "Null check missing", 1, copilot, edited), *replies]}
 
@@ -456,7 +465,6 @@ class FindingStateTest(unittest.TestCase):
             "needs a human" in line for line in sweep.finding_actions([t], self.decides))}, waiting)
         self.assertEqual(sweep.review_thread_counts(threads, self.decides),
                          (len(open_threads | {key for key, s in rule.items() if s.state != "handled"}), sorted(waiting)))
-        self.assertEqual({t["id"] for t in sweep.undecided_resolutions(threads, self.decides)}, waiting - open_threads)
         self.assertEqual({t["id"] for t in threads if sweep.waiting_since(t, self.decides)}, waiting)
 
     def r(self, number):
@@ -488,8 +496,7 @@ class FindingStateTest(unittest.TestCase):
                 ("untriaged", [], triage),
                 ("resolved without triage", [], done, {"resolved": True}),
                 ("undecided", [asked], waits),
-                ("resolving a thread decides nothing", [asked], waits, {"resolved": True}),
-                ("a rejection in a resolved thread still gets its reply", [asked, reject], pending(3), {"resolved": True}),
+                ("resolved by an unknown account", [asked], waits, {"resolved": True}),
                 ("carried out", [asked, apply, outcome(4, fixed, 4)], done),
                 ("the same outcome twice", [asked, apply, outcome(4, fixed, 4), outcome(5, fixed, 5)], done),
                 ("decided again during triage",
@@ -570,6 +577,69 @@ class FindingStateTest(unittest.TestCase):
                 self.assertEqual(self.observed([finding(1, *replies, **dict(*root))]),
                                  {("E1", state, reason, decision and self.r(decision))})
 
+    def test_a_thread_that_its_reviewer_or_a_writer_resolved_is_handled(self):
+        """#335, without reopening #109: a change that a person asked for blocks until triage carried it out."""
+        reviewer, owner = ("Copilot", 175728472), ("owner", 1)
+        asked, apply = escalate(2, 2), decide(3, "triage: apply", 3)
+        instructions = decide(3, "triage: rename it", 3)
+        link = "\n" + linked(1, 3)
+        waits, done, pending = ("human", "escalated"), ("handled", ""), ("follow", "")
+        for why, replies, by, expected, *reason in [
+                ("the reviewer, fixed", [asked], reviewer, done, "ADDRESSED"),
+                ("the reviewer, withdrawn", [asked], reviewer, done, "INVALID"),
+                ("the reviewer, valid but left open", [asked], reviewer, waits, "WONT_FIX"),
+                ("the same, and nobody answered", [], reviewer, waits, "WONT_FIX"),
+                ("the same, rejected by a person", [decide(3, "triage: reject -- rare", 3)], reviewer, pending, "WONT_FIX"),
+                ("the same, and triage recorded it", [decide(3, "triage: reject -- rare", 3),
+                                                      outcome(4, "Not applied: rare." + link, 4)], reviewer, done, "WONT_FIX"),
+                ("the same, resolved by a person", [], owner, done, "WONT_FIX"),
+                ("the reviewer, fixed, and nobody answered", [], reviewer, done, "ADDRESSED"),
+                ("a writer", [asked], owner, done),
+                ("someone without write access", [asked], ("stranger", 2), waits),
+                ("the coding agent, which shares the reviewer's login", [asked], ("Copilot", 198982749), waits),
+                ("a workflow", [asked], ("github-actions[bot]", 41898282), waits),
+                ("cites a grouped decision",
+                 [asked, outcome(4, f"{FIX}\nDecision E1: apply by `owner` ([source]({PR_URL}#issuecomment-4400))", 4)],
+                 reviewer, done),
+                ("rejected", [asked, decide(3, "triage: reject -- fixed", 3)], reviewer, done),
+                ("asked", [asked, decide(3, "triage: explain why", 3)], owner, done),
+                ("apply is open", [asked, apply], owner, pending),
+                ("apply is open, then a question", [asked, apply, decide(4, "triage: explain why", 4)], owner, pending),
+                ("apply, then rejected", [asked, apply, decide(4, "triage: reject -- fixed", 4)], reviewer, done),
+                ("instructions are open", [asked, instructions], reviewer, pending),
+                ("handed back", [asked, apply, outcome(4, blocked(1, "discussion_r3"), 4)], reviewer, ("human", "handoff")),
+                ("a fix unaware of the apply", [asked, apply, outcome(4, f"{FIX}\n{choices.none_line(1)}", 4)], owner, pending),
+                ("a linked fix without evidence", [asked, apply, outcome(4, "Applied in fix." + link, 4)], owner, pending),
+                ("instructions declined without a reason", [asked, instructions, outcome(4, "Not applied: " + link, 4)],
+                 reviewer, ("human", "unproven")),
+                ("instructions declined with a reason", [asked, instructions, outcome(4, "Not applied: public API." + link, 4)],
+                 reviewer, done),
+                ("a fix linked to the wrong finding", [asked, apply, outcome(4, f"{FIX}\n{linked(2, 3)}", 4)],
+                 owner, ("human", "conflict")),
+                ("fixed, in the format before 2.0", [asked, apply, outcome(4, "Applied in fix.", 4)], reviewer, done),
+                ("refused, in the format before 2.0", [asked, apply, outcome(4, "Not applied: no.", 4)], reviewer,
+                 ("human", "legacy")),
+                ("fixed, then the decision was edited",
+                 [asked, decide(3, "triage: apply", 3, edited=6), outcome(4, f"{FIX}\n{linked(1, 3)}", 4)], owner,
+                 ("human", "edited"))]:
+            item = dict(finding(1, *replies, resolved=True), resolvedBy=dict(zip(("login", "databaseId"), by)),
+                        resolutionReason=(reason or [None])[0])
+            with self.subTest(why):
+                state = sweep.finding_state(item, self.decides)
+                self.assertEqual((state.state, state.reason), expected)
+                self.assertEqual(sweep.review_thread_counts([item], self.decides)[0], int(expected != done))
+                self.assertEqual(self.precheck([item]), expected == pending)
+        # Triage resolves with the account that also posts the spec review's findings.
+        own = finding(1, asked, resolved=True)
+        own["comments"][0]["author"] = dict(BOT, databaseId=41898282)
+        own["resolvedBy"] = {"login": "github-actions[bot]", "databaseId": 41898282}
+        self.assertEqual(sweep.finding_state(own, self.decides).reason, "escalated")
+        # A person who resolves their own finding settles it, whatever the reason.
+        person = {"login": "stranger", "databaseId": 2}
+        own["comments"][0]["author"] = {"__typename": "User", **person}
+        self.assertEqual(sweep.finding_state(dict(own, resolvedBy=person, resolutionReason="WONT_FIX"), self.decides).state,
+                         "handled")
+
     def test_a_superseded_decisions_access_is_never_looked_up(self):
         def decides(login):
             self.assertEqual(login, "owner")
@@ -620,12 +690,9 @@ class FindingStateTest(unittest.TestCase):
             with patch.dict(os.environ, env, clear=True), patch.object(sys, "argv", ["sweep", "--verify-decisions"]), \
                     patch.object(sweep, "fetch_pr", return_value=pr), \
                     patch.object(sweep, "verified_review_history", return_value=([], [thread])), \
-                    patch.object(choices, "check_inline_outputs"):
-                try:
-                    sweep.validate_live_decisions(REPO, 14, self.decides)
-                except ValueError:
-                    return False
-        return True
+                    patch.object(choices, "check_inline_outputs") as check, redirect_stdout(StringIO()):
+                sweep.validate_live_decisions(REPO, 14, self.decides)
+        return check.call_args.args[0] == [guard]
 
     def test_an_invalidated_reply_never_handles_an_undecided_open_finding(self):
         """E5035500451/E5036920255: an open finding with no decision or escalation whose only triage reply was
@@ -696,6 +763,6 @@ class FindingStateTest(unittest.TestCase):
                              "### Review findings that need a person\n\n"
                              f"- [E1]({self.r(1)}) · needs a human (legacy): {ask}\n"
                              f"- [E11]({self.r(11)}) · needs a human (escalated): {ask}\n"
-                             f"- [E31]({self.r(31)}) · needs a human (legacy), already resolved on GitHub but undecided: {ask}\n")
+                             f"- [E31]({self.r(31)}) · needs a human (legacy), already resolved on GitHub: {ask}\n")
             self.assertIn("escalated_ids=PRRT_1,PRRT_11,PRRT_31\n", output.read_text(encoding="utf-8"))
             self.assertNotIn("discussion_r", out.getvalue())

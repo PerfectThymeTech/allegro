@@ -19,3 +19,21 @@ VECTOR = {
         },
     },
 }
+
+# The origin claim of a start permit: only text conversations of an evaluation run carry it.
+ORIGINS = {None: {}, "quality_run": {"origin": "quality_run"}}
+REFUSED_ORIGINS = [
+    {"origin": None},
+    {"origin": "console_test"},
+    {"origin": "production"},
+    {"origin": "quality_run", "mode": "speech"},
+    {"origin": "quality_run", "runId": "run-1"},
+]
+
+# The voice claim of a start permit: only a voice test may carry it.
+VOICE = {"mode": "speech", "voice": "quartz"}
+REFUSED_VOICES = [
+    {"mode": "speech", "voice": None},
+    {"mode": "text", "voice": "quartz"},
+    {"mode": "speech", "voice": "Quartz!"},
+]

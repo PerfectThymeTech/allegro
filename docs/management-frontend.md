@@ -133,11 +133,57 @@ a linked dataset's ID, and nothing else, until sign-in is done. The navigation s
 datasets that the app read last, and no number before the first read. Without the evaluation
 setting, the page says that datasets aren't set up.
 
+Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
+also needs editor access and exists only in v2. The clips are the files
+`management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an
+unknown voice, including when the directory is absent. If the directory can't be listed, the
+route returns 503, but Channels still opens with the cards showing "Sample unavailable". See the
+[contract](../specs/152-channels-voice-samples/contracts/voice-samples.md).
+
 After sign-in, check the environment in the sidebar and sticky header, and the tenant and
 current page in the breadcrumb. Titles read `Page · Code · Allegro Console`. Sign-out and expiry
 clear the context. The existing theme, session warning and test-ended notice still apply.
-Header slots for search, draft and publish precede the theme switch; help and notifications
+Header slots for search, draft and publish precede the theme switch; Help and notifications
 follow it. Empty slots add no controls.
+
+### Search or jump to
+
+**Search or jump to** in the header, or Ctrl K (⌘ K on a Mac), opens the **Jump to** dialog.
+It lists the pages the user may open, then for editors the agents, the Channels sections and
+their settings, and keeps those whose name contains the typed text, in any case. A setting
+opens its section. The arrow keys move the selection, Enter opens it and Escape closes the dialog and
+returns the focus. A page that opens takes the focus. The shortcut also works while typing in
+a field, but does nothing while another dialog or the session warning is open. Below 768 px
+the button is an icon with the same name.
+
+Agents and settings load each time the dialog opens. The agents are those that Agent Studio
+shows in this browser tab, unpublished edits included, so every result opens. If the read
+fails, or the server doesn't answer within 12 seconds because the connection is lost, the
+pages stay usable and the dialog offers **Retry**. While a load runs, the dialog shows nothing
+from an earlier one: each opening and each **Retry** sends its own random id, and the dialog
+waits for the answer to that id. A late answer still replaces the message. The API's role check decides
+who gets results: a user without the editor role receives none.
+
+`state/command_palette.py` loads them from its `SOURCES` list. To add another kind of result,
+add a source there: its name in the failure message, the page whose access it needs, a read
+through the API, and a function that returns rows with `kind`, `name` and `href`. The dialog
+needs no change.
+
+`components/command_palette.py` holds the button and the dialog. The search text and the
+selected result stay in that browser component. Never move them into a Reflex state or event:
+Reflex sends both to the server.
+
+### Help
+
+**Help** in the v2 header lists the keyboard shortcuts that work on the current page: the search
+shortcut, the keys of the search and, for editors on Agent Studio, the keys that open and close
+the settings. Open it with Enter or Space; Escape closes it and returns the focus. The search
+shortcut also works while Help is open and replaces it.
+
+The list is `HELP_CODE` in `components/command_palette.py`. When you add, change or remove a
+shortcut, update the list in the same change.
+
+### Header, sidebar and account menu
 
 Use **Skip to content** to bypass navigation. Above 1180 px the sidebar shows permitted
 groups and links. From 768 to 1180 px, focus or hover over a rail icon for its name. Below
@@ -150,7 +196,8 @@ Escape closes the menu or profile and restores focus.
 
 A judge scores a test conversation. Editors and testers see every judge; only editors can change
 one. The server checks the role on each read and change. `/judges?judge=<id>` opens one judge;
-without a link the first one opens. An archived or unknown judge is named as such.
+without a link the first one opens. An archived or unknown judge is named as such, also when it
+is archived while the page reads it.
 
 The page calls the [evaluation module](architecture.md#evaluation-module) directly and adds no
 API. `state/judges.py` holds the list, the selection and the typed text, on the server.
@@ -165,6 +212,11 @@ stored now. A refusal names the field and the problem, never the text. The page 
 unsaved changes are lost: on another judge, on **Load current version**, on another page of the
 console, and on closing or reloading the tab. When a dialog closes, the focus returns to the
 control that opened it, or to **New judge** after that control is gone.
+
+A save or an archive can be stored although its answer never arrives. The page then reads the judge
+once more. If the change is there, it is reported as stored, with its record still pending.
+Otherwise the page says that it couldn't be confirmed, keeps the typed text and offers **Load
+current version**. It never sends the change again by itself.
 
 A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
 conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
@@ -247,9 +299,10 @@ cards read it there. All times are UTC:
 - **Resolved by agents** is the share of ended conversations whose recorded outcome is Resolved.
   Running conversations don't count. The outcome isn't proof that the caller's goal was met.
 - Every console test counts, because all conversations are console tests today.
-- `services/overview_kpis.py` checks the editor or tester role on each read, then keeps a result for
-  60 seconds and shares it between users. Only counts, shares and the line reach the browser. Just
-  after midnight, **Conversations today** can therefore show the day before for up to a minute.
+- `services/overview_kpis.py` checks the editor or tester role on each read and checks it again if
+  the caller waited for a shared result. Results are kept for 60 seconds and shared between users.
+  Only counts, shares and the line reach the browser. Just after midnight, **Conversations today**
+  can therefore show the day before for up to a minute.
 - An open, visible page refreshes the cards every 60 seconds. A hidden page waits until it is
   visible again.
 - A failed or incomplete read shows **Metrics unavailable** with **Retry**, never zero.
@@ -311,6 +364,60 @@ communities warn; invalid ones block. Confirm changes to voice instructions or
 platform rules before **Publish draft**. Check the announced revision and
 audit status. Cancel or press Escape to leave without applying choices; focus
 returns to the trigger or the result when the controls disappear.
+
+### Draft review
+
+The same disposable host serves two read-only endpoints for the Releases page. No
+deployed composition mounts them. The
+[contract](../specs/154-release-draft-review/contracts/draft-review.md) has the full answers.
+
+| Endpoint | Answer |
+| --- | --- |
+| `GET /draft/v1/drafts` | One row for each open draft of the host: your own first, then other editors', newest first |
+| `GET /draft/v1/drafts/{id}` | One draft: its changed items compared with live now, whether live moved on, overlaps, and its newest history entries (20 by default; `?history=N` requests 20–1000) |
+
+Each changed item is one change, even if several of its fields differ; a line
+names each field. If live moved on, the preview preserves fields changed only in
+live and shows the draft's value where both changed the same field. A draft that
+isn't open answers only `published`, `discarded` or `gone`. Reading never writes,
+so an expired draft is left for its author's next request or for storage expiry
+to remove. Neither answer contains a version:
+only `GET /draft/v1` gives an author what they need to change their own draft.
+
+On **Releases**, **My draft** sits above the revisions, followed by other editors'
+drafts, and the live revision stays selected until you choose a draft. The **Drafts**
+section says **Loading drafts** while it reads and **No drafts** if none are saved. A colleague's
+draft names its author and is read-only: the page offers no action for it and the
+server accepts none. The draft's card replaces the revision card and shows:
+
+- Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
+  result for the middle three and says so. Publishing stays in **Review and publish**.
+- The changes, the lines of the selected change, and what was done to the draft and when.
+  **Show more** reloads the newest entries, expanding the list by 20 up to 1000.
+  An item that another draft also changes says so in its row, without a name.
+- A notice when live moved on, or when the check for other drafts failed.
+  When these notices change after **Refresh**, screen readers announce them.
+
+Discarding asks for confirmation and uses the version that was read before the
+changes on screen. If the draft or live changed since then, nothing is discarded
+and the card shows the draft as it is now. Save or reload unsaved edits on the
+editing pages first. After you discard the whole draft or its last change, the live
+revision is selected and its card says that the draft was discarded. When the draft
+was published or discarded elsewhere, the card says which and offers the live
+revision. **Refresh** reads the draft again; the page doesn't poll. If drafts can't
+be read, including when a draft or history scan exceeds its limit, retry the
+failed read. The revision list still works.
+
+An earlier revision's card has **Load into my draft**. It puts that revision's content
+into your draft and opens the draft; live stays unchanged. If publishing refreshes the
+list while an earlier revision stays open, you can still load it from its card.
+If you have a draft, the page
+asks before replacing it, with the version read before the question, so a draft or live
+revision that changes meanwhile is never overwritten. When nothing was loaded, the
+revision's card says why.
+
+`releases_content(personal=True)` adds all of this, and only `draft_page()` in
+`state/drafts.py` sets it. Other hosts render the page without drafts.
 
 ## Components
 
@@ -671,10 +778,80 @@ community with an unusable entry agent shows both **Invalid** and **Disabled** i
 this does not change publishing validation.
 
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
-below that it is a drawer that opens for a selection or with **Add and tools**. The drawer takes
+below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains
 available. Esc or **Close inspector** returns focus to the control that opened the drawer. Every
 group and card is focusable, and Enter or Space opens its settings.
+
+`/studio?agent=<agentId>` opens Agent Studio with that agent selected and keeps unpublished
+edits. An unknown agent selects nothing and shows "Item unavailable". The page removes the
+parameter from the address once it has used it: a reconnect loads the page again, and a parameter
+left there would undo a later selection. Cleanup leaves the query alone if it includes a
+different agent value, even when the value just used is still present. A signed-out user lands
+on the page without the selection.
+
+The **Add** menu (`components/studio_menu.py`) offers Community, Agent, Handover, Community
+connection and Routing link, each in a dialog that calls the editor action of the legacy form.
+`StudioMenuState` closes the dialog only when the action changed the draft and otherwise shows the
+message of the refused rule in it. An entry that can't be used now stays focusable and gives its
+reason; activating it leaves the menu open. The limits come from the `ConfigurationGraph` model.
+After a save, the new community or agent, the source of a handover or connection, or the community
+linked from Routing is selected.
+
+The **warnings bar** below the canvas (`components/studio_warnings.py`) has one line per kind of
+problem in the unsaved changes, and is absent without problems. It uses the rules of
+`services/graph_view.py` and the routing description that publishing requires:
+
+| Line, in this order | Blocks publishing | Actions |
+|------|------|------|
+| A pre-defined agent is missing | Yes | None |
+| Enabled communities without an enabled entry agent | Yes | **Open** selects the community |
+| Communities without a routing description, disabled ones included | Yes | **Open** selects the community |
+| Enabled communities that no caller can reach | No | **Add handover from Routing** makes them routable; **Disable** disables them |
+
+A community without an enabled entry agent is also unreachable, but only its entry agent line names
+it. A fix calls the editor actions of the legacy page for the named communities that still have the
+problem, and changes only the draft. A separate, visually hidden live region repeats the lines for
+screen readers. It stays in the page while the bar is empty and hidden, so that the first problem
+can be announced too. When a fix removes its line, the focus moves to the first remaining action, or
+to the canvas.
+
+The Agent Studio link in the navigation shows the **number of affected communities**, also in its
+accessible name; a community with several problems counts once. Every page, Agent Studio included, counts the
+draft while it has unsaved changes, and otherwise the live revision. A saved
+[personal draft](#personal-draft-controls) doesn't count, so the number can differ from the warnings
+bar, which always shows the loaded draft. For editors, each visit reads the live revision once in the
+background (`StudioCountState`); Agent Studio reads it after its own load and again when that
+revision changes. A failed read only leaves out the number.
+
+### Agent Studio inspector (v2)
+
+Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form. The
+[configuration guide](configuration-guide.md#inspector-console-v2) describes it for editors.
+
+| Module | Holds |
+|---|---|
+| `__init__.py` | Header, tabs and bottom line for agents and communities |
+| `instructions.py`, `handovers.py`, `tools.py`, `history.py` | One agent tab each, so that a tab can be replaced on its own |
+| `community.py` | The community tabs |
+| `state/inspector.py` | Open tabs, header text and labels |
+| `state/agent_history.py` | The history rows of the selected agent |
+
+The controls call the actions of the configuration editor, and the rules stay in
+`services/graph_view.py`. `services/handover_rows.py` decides which handovers an agent has, why, and
+whether callers are offered them; the Handovers tab and the count in the header both use it. The
+examples in `code/contracts/handover_vectors.py` compare its offered rows with the runtime's
+`handover_rules.destinations`, so change both sides together. `handovers.py` adds the controls:
+it remembers removed handovers for the browser session, so that adding one again restores the same
+draft. **Changed in draft** compares the item with the revision the editor
+loaded. All tabs stay mounted, which keeps typed text when the tab changes.
+
+`GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
+it. It follows `publication.agentStamps`, which record an agent's own settings and tools but not its
+handovers. Each call checks editor access and returns up to ten revision numbers, dates and editor
+names, never prompt text or account IDs; pass its `next` as `before` for older ones. If a revision
+is missing, it answers 503 instead of a partial history. See the
+[contract](../specs/150-studio-inspector-tabs/contracts/agent-history.md).
 
 ## Settings Page
 
@@ -690,18 +867,33 @@ the runtime cannot be reached the settings are read-only with an explanation.
 In the v2 shell `/channels` shows the same settings by section (`pages/channels.py`). It shares
 `SettingsState` with the Settings page, so the draft, the checks and the publication are the same;
 one publication covers the changes of every section. Opening Channels starts at Voice without
-discarding unpublished edits. **Changed** marks a setting whose value
-differs from the live revision, and the section that holds it. A refused publication opens the
-first section with an error. Voice shows the catalog as cards with a language filter, which never
-changes the chosen voice, and explains what each model receives in a voice turn.
+discarding unpublished edits. `/channels?section=<section>` starts at `voice`, `text`, `handovers`
+or `service` instead; an unknown section opens Voice. As in Agent Studio, cleanup removes the
+used parameter only if no different value is present. `SECTION_LABELS` and `SETTING_LABELS` in
+`state/settings.py` name the sections and settings for every place that shows them. **Changed**
+marks a setting whose value differs from the live revision, and the section that holds it. A
+refused publication opens the first section with an error. Voice shows the catalog as cards with
+a language filter, which never changes the chosen voice, and explains what each model receives
+in a voice turn.
 Text explains how a text turn is built: platform rules, global prompt, agent prompt and text
 addition, in that order, and whether each is edited on this page or in Studio.
 
 Service shows the same **Service health** card as [Overview](#overview), and below each row
 every detail of the Status page: service host, region, deployment, last check, last call and, while
-the conversation service is unreachable, its last success. The check runs when Service opens.
-**Refresh** and **Retry** follow the same server limit as on Overview and never touch unpublished
-settings. The values that the deployment sets are no longer listed separately.
+the conversation service is unreachable, its last success. The check runs when Service opens, from
+the menu or through `/channels?section=service`. **Refresh** and **Retry** follow the same server
+limit as on Overview and never touch unpublished settings. The values that the deployment sets are
+no longer listed separately.
+
+Each voice card has a play button (`components/voice_sample.py`) beside the voice choice, not inside
+it, so both work by keyboard and screen reader. It plays the voice's clip from
+`/v2/voices/{voice}/sample` and turns into Stop. One sample plays at a time on the page. It stops
+when another one starts, its card disappears or the editor leaves the page. Nothing plays by itself,
+and playing never changes the chosen voice. A voice without a clip shows "Sample unavailable" and a
+disabled button as soon as the page opens. A clip that can't be played shows the text after the
+press, and the button can be pressed again. `SettingsState` reads which voices have a clip each
+time Channels loads, also after **Retry** and a reload. The legacy Settings page shares this state
+but never looks for clips.
 
 ## Test Page Endings
 
@@ -737,6 +929,9 @@ flowchart TD
     Live -->|New session| Choose[Choose channel and confirm]
     Choose -->|Cancel or Escape| Live
     Choose -->|Confirm| Stop[Stop media and await cleanup]
+    Live -->|Another voice in a voice session| Restart[Ask to restart]
+    Restart -->|Cancel or Escape| Live
+    Restart -->|Confirm| Stop
     Live -->|End| Stop
     Stop -->|Confirmed normal end| Review[Read-only thread]
     Stop -->|Confirmed replacement| Fresh[Clear view and start fresh]
@@ -745,14 +940,34 @@ flowchart TD
     Stop -->|Missing receipt| Pending[No automatic restart]
 ```
 
+**Voice** in the header is `components/lab_voice.py` with the state in
+`state/test_session.py`. `LabServices` reads the published revision and the voice
+catalog on the server when the page opens, when a test begins and after it ends. It
+first applies the rule of the test itself (`require_tester`), so whoever may not test
+gets nothing. An editor gets the name of the published voice and its mark in the list. A tester without
+the editor role gets neither, only “Published voice” as the first entry. The choice
+lives in the page's state until it is changed or the page is left or reloaded. A
+refresh keeps it, also when that voice becomes the published one. While the catalog
+can't be read it isn't used, and it is dropped with a message only when a readable
+catalog no longer has the voice. The browser sends it with the next voice ticket, and the server
+[signs it into the start permit](conversation-endpoints.md). It never reaches the
+configuration, another session or a caller. A confirmed restart ends the session
+once; the next one needs a fresh press of the microphone.
+
+The **Session** tab is `components/lab_session.py`. Its facts come from the revision
+the session is pinned to, read by id, and not from a newer published one. The server
+reduces the revision to what the role may see before it reaches the page's state. The
+conversation id is part of `ConsoleSnapshot`: a voice session's own id, or the one text
+gets with its first turn. A revision that can't be read shows “Not available”.
+
 One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
-bubbles and announcements say “Agent”, never an ID. The page gets no names
-yet, so everyone sees “Agent” until
-[#142](https://github.com/PerfectThymeTech/allegro/issues/142). A handover updates
-**Now with** and turns an unfinished reply's earlier name neutral, without a
-handover row. The streaming region is not live; a separate
+bubbles and announcements say “Agent”, never an ID. The server sends the names
+of the running revision's agents to editors only; other testers get none. A name
+that arrives late is added to earlier bubbles, and all names go with the editor
+role. A handover updates **Now with** and turns an unfinished reply's earlier name
+neutral, without a handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
 at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
 the speaker changes or the session ends sooner. Later words start a new row.
@@ -770,10 +985,9 @@ The browser suites under `code/management/tests/browser/` cover the frame (`test
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
 the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), its Live now card and
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
-page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
-the v2 Datasets page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
-the v2 Conversations page (`test_conversations.py`),
-the component gallery (`test_display.py` and `test_controls.py`) and the two
-themes (`test_theme.py`). They run
+page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
+page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
+the v2 Conversations page (`test_conversations.py`), the component gallery
+(`test_display.py` and `test_controls.py`) and the two themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
 a runtime status double and delayed or failing responses. See [testing](testing.md).

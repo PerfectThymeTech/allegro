@@ -3,6 +3,7 @@
 import asyncio
 import json
 from datetime import timedelta
+from functools import partial
 
 import pytest
 
@@ -555,6 +556,8 @@ def text_execution_case(admission_case):
             if controls.get("greeting_block"):
                 entered.set()
                 await release.wait()
+                if controls.get("greeting_release_delay"):
+                    await asyncio.sleep(controls["greeting_release_delay"])
             if "greeting" not in controls or controls.get("greeting_status"):
                 return httpx2.Response(
                     controls.get("greeting_status", 400),
@@ -695,6 +698,35 @@ def test_text_executor_streams_real_sdk_reply_without_live_and_bounds_complete_r
             assert observed.idle_expires_at == old_idle
             assert not await controller.process_next(emit=emit)
         await adapter.close()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("steps", range(30))
+def test_work_cancelled_while_its_model_run_ends_does_not_cancel_the_close(
+    text_execution_case, steps
+):
+    setup, emit, messages, requests, controls, entered, release, adapter = text_execution_case
+
+    async def scenario():
+        controller = await setup()
+        await controller.submit_text("text-1", "Synthetic user question")
+
+        async def replying(message):
+            await emit(message)
+            if message["type"] == "text.delta" and not work.cancelling():
+                # The cancel lands `steps` loop steps after the reply, while the SDK cleans up.
+                loop = asyncio.get_running_loop()
+                cancel = work.cancel
+                for _ in range(steps):
+                    cancel = partial(loop.call_soon, cancel)
+                loop.call_soon(cancel)
+
+        work = asyncio.create_task(controller.process_next(emit=replying))
+        await asyncio.wait({work})
+        # Only a cancel of the close itself may leave it.
+        await controller.close()
+        assert controller._sdk_drained and adapter.disposed and not controller._runs
 
     asyncio.run(scenario())
 

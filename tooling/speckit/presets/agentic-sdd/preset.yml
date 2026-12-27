@@ -27,7 +27,7 @@ provides:
       name: "speckit.clarify"
       file: "commands/speckit.clarify.wrap.md"
       strategy: "wrap"
-      description: "Repeat clarify rounds until a fresh scan finds no remaining questions (live or async); always ask about the structure of visual output"
+      description: "Repeat clarify rounds until a fresh scan finds no remaining questions (live or async); pick the recommended visual, ask only when unclear"
 
     - type: "command"
       name: "speckit.plan"
@@ -51,7 +51,7 @@ provides:
       name: "speckit.implement"
       file: "commands/speckit.implement.wrap.md"
       strategy: "wrap"
-      description: "Refuse to implement without a clean analyze loop and human approval; one phase (at most 10 tasks) per session, one pushed commit per task, and a clean pause at the session time budget"
+      description: "Refuse to implement without a clean analyze loop and human approval; one pushed commit per task, phase after phase, and a clean pause at the session time budget"
 
     - type: "command"
       name: "speckit.converge"

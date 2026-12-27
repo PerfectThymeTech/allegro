@@ -67,7 +67,7 @@ def empty_state(
             icon_tile(symbol, size=42),
             rx.el.strong(title, font_weight=var("fw-650")),
             rx.el.p(detail, margin="0", color=var("fg-muted")),
-            action,
+            *(() if action is None else (action,)),
             role="group",
             aria_label=title,
             display="grid",

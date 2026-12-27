@@ -6,6 +6,7 @@ import os
 import secrets
 import ssl
 import time
+import wave
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -24,6 +25,7 @@ from reflex.config import get_config
 from starlette.responses import JSONResponse, RedirectResponse
 
 import management_app.security as management_security
+import management_app.state.settings as settings_state
 from management_app.adapters.audit_repository import LocalAuditRepository
 from management_app.adapters.backend_connection import TurnPermits
 from management_app.adapters.configuration_repository import (
@@ -33,11 +35,14 @@ from management_app.adapters.configuration_repository import (
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
+from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.configuration import create_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
 from management_app.api.test_sessions import create_router as test_router
+from management_app.api.voice_samples import clips
+from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
@@ -66,6 +71,7 @@ from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
+from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
 from tests.conversation_records import Records, fixture_conversations
 from tests.evaluation_double import (
@@ -91,6 +97,11 @@ if fixture["mode"] != "local" or settings.mode != "local":
 def unavailable_badge(principal: Principal) -> None:
     raise RuntimeError("fixture_badge_unavailable")
 
+
+# No clips until a test asks for them, as in the app before the clips are added.
+SAMPLES = fixture_path.with_name("voice-samples")
+SAMPLES.mkdir(exist_ok=True)
+settings_state.clips = lambda: clips(SAMPLES)
 
 registry = RELEASE
 display = None
@@ -283,6 +294,38 @@ if registry.v2:
             audit=AuditService(repository=LocalAuditRepository()),
         )
     )
+    api.include_router(
+        agent_history_router(
+            repository=repository,
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
+    api.include_router(
+        voice_samples_router(
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+            folder=SAMPLES,
+        )
+    )
+
+
+@api.get("/_test/voice-samples/{mode}")
+def fixture_voice_samples(mode: str):
+    """Synthetic clips: two that outlast every wait, a short and a damaged one. Nuri has none."""
+    if mode not in {"on", "off"}:
+        raise HTTPException(400, "unknown_fixture_samples")
+    for path in SAMPLES.glob("*.wav"):
+        path.unlink()
+    if mode == "on":
+        for voice, seconds in {"marin": 60, "quartz": 60, "brise": 0.3}.items():
+            with wave.open(str(SAMPLES / f"{voice}.wav"), "wb") as clip:
+                clip.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+                clip.writeframes(bytes(int(seconds * 8000) * 2))
+        (SAMPLES / "vesper.wav").write_bytes(b"not a clip")
+    return {"mode": mode}
+
+
 faults: dict[str, dict[str, float]] = {}
 overview_reads: list[str] = []
 # Real time never moves `later`, so the speed of the machine cannot expire the live values.
@@ -299,6 +342,12 @@ async def fixture_faults(request, call_next):
         await asyncio.sleep(fault.get("delay", 0))
         if fault.get("fail"):
             return JSONResponse({"code": "fixture_failure"}, status_code=503)
+        if fault.get("unrouted"):
+            # No publication can remove a pre-defined agent, so only the response loses it.
+            response = await call_next(request)
+            graph = json.loads(b"".join([part async for part in response.body_iterator]))
+            graph["agents"] = [row for row in graph["agents"] if row["role"] != "routing"]
+            return JSONResponse(graph, headers={"ETag": response.headers["ETag"]})
     return await call_next(request)
 
 
@@ -308,6 +357,7 @@ async def fixture_fault(
     delay: float = 0,
     fail: bool = False,
     nothing: bool = False,
+    unrouted: bool = False,
     incomplete: bool = False,
 ):
     known = {
@@ -319,15 +369,19 @@ async def fixture_fault(
         "conversations-number",
     }
     # Past the ten seconds after which the pages give up.
-    if not (path in known or path.startswith("/v2/revisions")) or not 0 <= delay <= 12:
+    if (
+        not (path in known or path.startswith(("/v2/revisions", "/v2/agents/", "/v2/voices/")))
+        or not 0 <= delay <= 12
+    ):
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not any((fail, nothing, incomplete)):
+    if delay == 0 and not any((fail, nothing, unrouted, incomplete)):
         faults.pop(path, None)
     else:
         faults[path] = {
             "delay": delay,
             "fail": float(fail),
             "nothing": float(nothing),
+            "unrouted": float(unrouted),
             "incomplete": float(incomplete),
         }
     return {"faults": faults}
@@ -427,24 +481,6 @@ async def overview_revision():
     return publication[0] | {"communities": disabled}, publication[1]
 
 
-conversations = Records()
-
-
-async def conversation_reads(kind):
-    # The Conversations page reads in process too.
-    publication = await repository.read_active()
-    if publication and not conversations.items:
-        now, revision = datetime.now(UTC), publication[0]["id"]
-        conversations.items = fixture_conversations(now, revision)
-    fault = faults.get({"list": "conversations", "number": "conversations-number"}[kind], {})
-    await asyncio.sleep(fault.get("delay", 0))
-    conversations.failing = {kind} if fault.get("fail") else set()
-    conversations.incomplete = {kind} if fault.get("incomplete") else set()
-
-
-conversations.during = conversation_reads
-
-
 def made_up_evaluation():
     return EvaluationService(EvaluationStore(ControlDouble(), AuditDouble()), validator.detector)
 
@@ -473,6 +509,22 @@ async def live_conversations():
     ]
 
 
+conversations = Records()
+
+
+async def conversation_reads(kind):
+    # The Conversations page reads in process too.
+    publication = await repository.read_active()
+    if publication and not conversations.items:
+        now, revision = datetime.now(UTC), publication[0]["id"]
+        conversations.items = fixture_conversations(now, revision)
+    fault = faults.get({"list": "conversations", "number": "conversations-number"}[kind], {})
+    await asyncio.sleep(fault.get("delay", 0))
+    conversations.failing = {kind} if fault.get("fail") else set()
+    conversations.incomplete = {kind} if fault.get("incomplete") else set()
+
+
+conversations.during = conversation_reads
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
@@ -484,6 +536,13 @@ if registry.v2:
         read_active=repository.read_active,
         list_revisions=repository.list_revisions,
         telemetry=test_telemetry,
+    )
+    api.state.lab_services = LabServices(
+        guard=guard,
+        test_role=test_role,
+        read_active=repository.read_active,
+        read_revision=repository.read_revision,
+        fetch_status=lambda: fixture_status(),
     )
     api.state.evaluation = made_up_evaluation()
     api.state.live_now_services = LiveNowServices(
@@ -644,6 +703,7 @@ test_relay = (
         permits=TurnPermits(test_signer, lambda: datetime.now(UTC)),
         active_revision=fixture_revision,
         http_transport=FixtureRuntimeTransport(),
+        v2=registry.v2,
     )
     if fixture.get("runtime_port")
     else None
@@ -660,9 +720,10 @@ api.include_router(
         monotonic=time.monotonic,
         max_clock_skew_seconds=0.1,
         relay=test_relay,
+        fetch_voices=(lambda: fixture_status()) if registry.v2 else None,
     )
 )
-# The runtime status double: "up", "voice-down" or "down"; switching it expires the cache.
+# The runtime status double: "up", "voice-down" or "down"; a switch expires the cache by default.
 status_double = {"mode": "up", "offset": 0.0}
 STATUS_VOICES = [
     {"id": "marin", "name": "Marin", "language": "English", "accent": None, "presentation": None},
@@ -742,11 +803,12 @@ api.include_router(
 
 
 @api.get("/_test/status/{mode}")
-async def fixture_status_mode(mode: str):
+async def fixture_status_mode(mode: str, expire: bool = True):
     if mode not in {"up", "voice-down", "down"}:
         raise HTTPException(400, "unknown_fixture_status")
     status_double["mode"] = mode
-    status_double["offset"] = float(status_double["offset"]) + 120
+    if expire:
+        status_double["offset"] = float(status_double["offset"]) + 120
     return {"mode": mode}
 
 

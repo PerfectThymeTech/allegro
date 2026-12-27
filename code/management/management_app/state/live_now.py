@@ -43,7 +43,7 @@ class LiveNow:
 class LiveNowServices:
     """One shared result: at most one runtime read starts in any five seconds."""
 
-    authorize: Callable[[str, str], None] = field(repr=False)
+    authorize: Callable[[str, str], object] = field(repr=False)
     live: Callable[[], Awaitable[list[dict[str, Any]]]] | None = field(repr=False)
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
     telemetry: Telemetry = field(repr=False)
@@ -68,6 +68,7 @@ class LiveNowServices:
         if self._reading is not None:
             # A browser that leaves must not cancel the read that the others wait for.
             await asyncio.shield(self._reading)
+            self.authorize(sid, token)
         if self._values is None or self.clock() - self._read_at >= KEEP_SECONDS:
             return LiveNow(asked=asked)
         # The browser adds the time since it asked, so values read after that have a negative age.

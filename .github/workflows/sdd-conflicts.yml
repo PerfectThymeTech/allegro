@@ -4,8 +4,11 @@
 # (tooling/ci/notify.py conflict, docs/process.md#working-in-parallel).
 # Default pushes and manual runs reconcile all PRs. Other pushes check only
 # PRs from or into that branch. All supported branch pushes arrive directly.
-# Queue all admitted scans under one writer lock, including discovery: a
-# pending branch scan cannot replace another branch's scan or a full scan.
+# Each branch has its own queue, and manual runs have another: a newer scan
+# replaces only the waiting scan of the same branch, never another branch's
+# scan or a full scan. Scans of different branches can run at the same time;
+# the notifier removes its own notice if another scan announced the same
+# conflict first.
 # Pushes made with GITHUB_TOKEN (review triage) don't start workflows, and a
 # pull request's branch starts this only once it contains this file; the next
 # push to the default branch covers both.
@@ -13,7 +16,7 @@
 # older copy of the review automation: pull request events run review triage,
 # the spec-conformance review, and the triage sweep's waiter from the pull
 # request's merge commit, which GitHub rebuilds when the pull request's head
-# changes but not reliably when the default branch moves. It asks once per change to update the branch
+# changes but not reliably when the default branch moves. It adds a hint to their notice, if they have one
 # (tooling/ci/notify.py harness), in its own job and concurrency group.
 name: SDD conflicts
 
@@ -24,6 +27,8 @@ on:
   workflow_dispatch:
 
 permissions:
+  # See whether a Copilot session runs on the branch.
+  actions: read
   contents: read
   # Commenting on a pull request needs pull-requests: write.
   pull-requests: write
@@ -43,9 +48,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: sdd-conflicts
+      # GitHub ignores case here, so Fix and fix share a queue. The next push
+      # to either one, or the next full scan, covers a replaced scan.
+      group: sdd-conflicts-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: false
-      queue: max
     steps:
       - name: Start the conflict scan budget
         run: |
@@ -97,7 +103,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Ask to update pull requests that run an older review automation
+      - name: Mark the notices of pull requests that run an older review automation
         env:
           GH_TOKEN: ${{ github.token }}
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}

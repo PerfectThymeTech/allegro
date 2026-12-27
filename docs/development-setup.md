@@ -772,8 +772,8 @@ environment. The red-first workflow regression passes; a new remote run must est
 bootstrap and test success. The initial setup failure does not satisfy the deliberate T028
 assertion gate or native second-platform acceptance.
 
-Foundation CI runs native Ubuntu 24.04 checks. [Windows validation](testing.md#windows-validation)
-runs the same suite on Windows Server 2022 nightly and on demand. Both native jobs use
+Foundation CI runs native Ubuntu 24.04 checks in two parallel jobs. [Windows validation](testing.md#windows-validation)
+runs the same suite on Windows Server 2022 nightly and on demand. All of these jobs use
 read-only repository permissions and no publication, deployment, cloud identity or privileged
 PR checkout. Executable helpers remain under `code/`.
 

@@ -18,7 +18,8 @@ import json
 import math
 import re
 import secrets
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -32,7 +33,7 @@ from management_app.adapters.backend_connection import (
     correlation_for,
 )
 from management_app.adapters.relay_frames import RelayLimit, parse_control
-from management_app.models.test_session import StartPermit, utc
+from management_app.models.test_session import StartPermit, utc, valid_turn_timing
 from management_app.observability import Telemetry
 from management_app.security import ServerSession
 from management_app.services.formatted_text import to_tree
@@ -93,14 +94,17 @@ class ActiveRevision:
 
 
 class TurnFailure(Exception):
-    """A turn ended with a backend error, carrying its public code and reason."""
+    """A turn ended with a backend error, carrying its public code and reason.
 
-    def __init__(self, code: str, reason: str | None) -> None:
+    `status` is the HTTP status of a refused request; an error inside the stream has none.
+    """
+
+    def __init__(self, code: str, reason: str | None, status: int | None = None) -> None:
         super().__init__(code)
-        self.code, self.reason = code, reason
+        self.code, self.reason, self.status = code, reason, status
 
 
-def public_failure(value: Any) -> TurnFailure:
+def public_failure(value: Any, status: int | None = None) -> TurnFailure:
     """Validate a backend error body or event; anything unexpected becomes `internal_error`."""
     if isinstance(value, dict) and isinstance(value.get("error"), dict):
         value = value["error"]
@@ -116,8 +120,12 @@ def public_failure(value: Any) -> TurnFailure:
             )
         )
     ):
-        return TurnFailure(value["code"], value.get("reason"))
-    return TurnFailure("internal_error", None)
+        return TurnFailure(value["code"], value.get("reason"), status)
+    return TurnFailure("internal_error", None, status)
+
+
+def _identifier(value: Any) -> bool:
+    return isinstance(value, str) and IDENTIFIER.fullmatch(value) is not None
 
 
 async def events(response: httpx.Response) -> AsyncIterator[tuple[str, Any]]:
@@ -140,6 +148,118 @@ async def events(response: httpx.Response) -> AsyncIterator[tuple[str, Any]]:
         yield kind, json.loads(data) if data else None
 
 
+async def send_turn(
+    text: str | None,
+    *,
+    conversation_id: str | None,
+    permit: StartPermit,
+    correlation_id: str,
+    origin: str,
+    audience: str,
+    credential: Any,
+    permits: TurnPermits,
+    transport: httpx.AsyncBaseTransport | None = None,
+    settings: Mapping[str, Any] | None = None,
+    telemetry: Telemetry | None = None,
+    current: Callable[[], object] = lambda: None,
+) -> AsyncGenerator[tuple[str, dict[str, Any]]]:
+    """Send one turn and yield its checked events; without a text it opens a conversation.
+
+    `current` raises when the caller may no longer go on. It runs before the request and before
+    each event. An error of the backend raises `TurnFailure`. `settings` asks the backend for more,
+    such as `turn.timing`; an invalid timing is dropped and reported to `telemetry`.
+    """
+    current()
+    token = await credential.get_token(f"api://{audience}/.default")
+    if not token.token or not math.isfinite(token.expires_on):
+        raise PermissionError("test_workload_expired")
+    claims, signed = permits.mint(permit)
+    request = compose_request(
+        "text",
+        origin=origin,
+        token=token.token,
+        signed_permit=signed,
+        request_id=claims.request_id,
+        text=text,
+        conversation_id=conversation_id,
+        settings=settings,
+        correlation_id=correlation_id,
+    )
+    del token, signed
+    async with httpx.AsyncClient(
+        transport=transport,
+        follow_redirects=False,
+        trust_env=False,
+        timeout=httpx.Timeout(TURN_SECONDS, connect=10),
+    ) as client:
+        async with client.stream(
+            "POST",
+            request.url,
+            headers=request.headers,
+            content=json.dumps(request.message, separators=(",", ":")),
+        ) as response:
+            if response.status_code != 200:
+                body = await response.aread()
+                try:
+                    raise public_failure(json.loads(body[:2048]), response.status_code)
+                except ValueError:
+                    raise TurnFailure("internal_error", None, response.status_code) from None
+            reply = 0
+            async for kind, data in events(response):
+                current()
+                if kind == "error":
+                    raise public_failure(data)
+                if kind == "conversation":
+                    valid = (
+                        isinstance(data, dict)
+                        and set(data) == {"conversationId"}
+                        and _identifier(data["conversationId"])
+                    )
+                elif kind in {"text.delta", "text.completed"}:
+                    valid = (
+                        isinstance(data, dict)
+                        and set(data) == {"messageId", "text"}
+                        and _identifier(data["messageId"])
+                        and isinstance(data["text"], str)
+                        and len(data["text"].encode("utf-8")) <= MAX_TEXT_BYTES
+                    )
+                    if valid:
+                        reply += len(data["text"].encode("utf-8"))
+                        if reply > MAX_REPLY_BYTES:
+                            raise PermissionError("test_reply_limit")
+                elif kind == "agent.changed":
+                    valid = isinstance(data, dict) and set(data) == {"agentId", "communityId"}
+                elif kind == "turn.timing" and settings and settings["turnTiming"]:
+                    valid = True
+                    if not (
+                        isinstance(data, dict)
+                        and set(data) == {"timing"}
+                        and valid_turn_timing(data["timing"], "text")
+                    ):
+                        if telemetry is not None:
+                            telemetry.diagnostic(
+                                "test.turn_timing.dropped",
+                                mode="text",
+                                correlation_id=correlation_id,
+                            )
+                        continue
+                elif kind == "history.condensed":
+                    # Older parts were condensed before this answer (feature 007).
+                    valid = data == {}
+                elif kind == "progress":
+                    valid = (
+                        isinstance(data, dict)
+                        and set(data) == {"messageId", "state", "text"}
+                        and _identifier(data["messageId"])
+                        and valid_progress(data["state"], data["text"])
+                    )
+                else:
+                    valid = False
+                if not valid:
+                    raise PermissionError("invalid_test_control")
+                yield kind, data
+
+
 class TextRelay:
     def __init__(
         self,
@@ -153,11 +273,15 @@ class TextRelay:
         skew: float,
         transport: httpx.AsyncBaseTransport | None = None,
         telemetry: Telemetry | None = None,
+        v2: bool = False,
     ) -> None:
         self._origin, self._audience, self._credential = origin, audience, credential
         self._permits, self._active_revision = permits, active_revision
         self._utc_now, self._skew = utc_now, skew
         self._transport, self._telemetry = transport, telemetry
+        # Only Console v2 asks for turn timing and is told the conversation's id.
+        self._v2 = v2
+        self._settings = {"turnTiming": True} if v2 else None
 
     async def run(
         self,
@@ -230,98 +354,37 @@ class TextRelay:
 
         async def turn(text: str | None) -> None:
             nonlocal conversation_id
-            current()
-            token = await self._credential.get_token(f"api://{self._audience}/.default")
-            if not token.token or not math.isfinite(token.expires_on):
-                raise PermissionError("test_workload_expired")
-            claims, signed = self._permits.mint(permit)
-            request = compose_request(
-                "text",
-                origin=self._origin,
-                token=token.token,
-                signed_permit=signed,
-                request_id=claims.request_id,
-                text=text,
+            texts: dict[str, list[str]] = {}
+            turn_events = send_turn(
+                text,
                 conversation_id=conversation_id,
+                permit=permit,
                 correlation_id=correlation,
-            )
-            del token, signed
-            async with httpx.AsyncClient(
+                origin=self._origin,
+                audience=self._audience,
+                credential=self._credential,
+                permits=self._permits,
                 transport=self._transport,
-                follow_redirects=False,
-                trust_env=False,
-                timeout=httpx.Timeout(TURN_SECONDS, connect=10),
-            ) as client:
-                async with client.stream(
-                    "POST",
-                    request.url,
-                    headers=request.headers,
-                    content=json.dumps(request.message, separators=(",", ":")),
-                ) as response:
-                    if response.status_code != 200:
-                        body = await response.aread()
-                        try:
-                            raise public_failure(json.loads(body[:2048]))
-                        except ValueError:
-                            raise TurnFailure("internal_error", None) from None
-                    reply = 0
-                    texts: dict[str, list[str]] = {}
-                    async for kind, data in events(response):
-                        current()
-                        if kind == "conversation":
-                            if (
-                                not isinstance(data, dict)
-                                or set(data) != {"conversationId"}
-                                or not isinstance(data["conversationId"], str)
-                                or IDENTIFIER.fullmatch(data["conversationId"]) is None
-                            ):
-                                raise PermissionError("invalid_test_control")
-                            conversation_id = data["conversationId"]
-                        elif kind in {"text.delta", "text.completed"}:
-                            if (
-                                not isinstance(data, dict)
-                                or set(data) != {"messageId", "text"}
-                                or not isinstance(data["messageId"], str)
-                                or IDENTIFIER.fullmatch(data["messageId"]) is None
-                                or not isinstance(data["text"], str)
-                                or len(data["text"].encode("utf-8")) > MAX_TEXT_BYTES
-                            ):
-                                raise PermissionError("invalid_test_control")
-                            reply += len(data["text"].encode("utf-8"))
-                            if reply > MAX_REPLY_BYTES:
-                                raise PermissionError("test_reply_limit")
-                            await send(kind, **data)
-                            texts.setdefault(data["messageId"], []).append(data["text"])
-                            if kind == "text.completed":
-                                await formatted(
-                                    data["messageId"], "".join(texts.pop(data["messageId"]))
-                                )
-                        elif kind == "agent.changed":
-                            if not isinstance(data, dict) or set(data) != {
-                                "agentId",
-                                "communityId",
-                            }:
-                                raise PermissionError("invalid_test_control")
-                            await send(kind, **data)
-                        elif kind == "history.condensed":
-                            # Older parts were condensed before this answer (feature 007).
-                            if data != {}:
-                                raise PermissionError("invalid_test_control")
-                            await send(kind)
-                        elif kind == "progress":
-                            if (
-                                not isinstance(data, dict)
-                                or set(data) != {"messageId", "state", "text"}
-                                or not isinstance(data["messageId"], str)
-                                or IDENTIFIER.fullmatch(data["messageId"]) is None
-                                or not valid_progress(data["state"], data["text"])
-                            ):
-                                raise PermissionError("invalid_test_control")
-                            await send(kind, **data)
-                        elif kind == "error":
-                            raise public_failure(data)
-                        else:
-                            raise PermissionError("invalid_test_control")
+                settings=self._settings,
+                telemetry=self._telemetry,
+                current=current,
+            )
+            async with aclosing(turn_events):
+                async for kind, data in turn_events:
+                    if kind == "conversation":
+                        if conversation_id is None and self._v2:
+                            await send(
+                                "conversation.started", conversationId=data["conversationId"]
+                            )
+                        conversation_id = data["conversationId"]
+                        continue
+                    await send(kind, **data)
+                    if kind in {"text.delta", "text.completed"}:
+                        texts.setdefault(data["messageId"], []).append(data["text"])
+                        if kind == "text.completed":
+                            await formatted(
+                                data["messageId"], "".join(texts.pop(data["messageId"]))
+                            )
 
         async def attempt(text: str | None) -> None:
             try:

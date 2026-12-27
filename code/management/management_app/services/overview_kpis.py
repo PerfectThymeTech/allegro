@@ -205,7 +205,7 @@ class OverviewKpis:
     def __init__(
         self,
         *,
-        authorize: Callable[[str, str], None],
+        authorize: Callable[[str, str], object],
         aggregates: Callable[[dict[str, str]], Awaitable[dict[str, Any]]] | None,
         telemetry: Telemetry,
         utc_now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -233,6 +233,7 @@ class OverviewKpis:
                 task.add_done_callback(lambda done: self._finished(key, done))
             # Others may wait for the same read, so it goes on when this caller leaves.
             kept = await asyncio.shield(task)
+            self._authorize(sid, token)
         left = math.ceil(KEEP_SECONDS - (self._monotonic() - kept[1]))
         return kept[0], min(KEEP_SECONDS, max(1, left))
 

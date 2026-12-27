@@ -144,6 +144,40 @@ def check_link(key: str, body: str, url: str, source: str) -> None:
         raise ValueError(f"{key} must carry the supplied link line for {'its decision' if source else 'no decision'}.")
 
 
+def leave_out(guards: list[dict], changed: list[dict], items: list[dict], url: str) -> tuple[list[dict], list[dict]]:
+    """The guards and outputs to publish without the `changed` threads. A round pushes all its fixes together, so if
+    one of them is for a changed thread, or that can't be told, no fix is published."""
+    def answer(guard: dict) -> str:
+        return next((i.get("body") or "" for i in items if i["type"] == "reply_to_pull_request_review_comment"
+                     and str(i.get("comment_id")) == str(guard["root"])), "")
+
+    if not changed:
+        return guards, items
+    left, note = changed, ""
+    push = next((i for i in items if i["type"] == "push_to_pull_request_branch"), None)
+    if push and any(not answer(g) or answer(g).startswith("Applied in ") for g in changed):
+        left = changed + [g for g in guards if g not in changed and answer(g).startswith("Applied in ")]
+        note = " No fix of this round was pushed, because one was for a changed thread."
+        # SDD gates sets sdd:needs-input itself.
+        items = [{k: v for k, v in i.items() if k != "depends-on" or v != push.get("output_id")} for i in items
+                 if i is not push and i["type"] != "add_labels"]
+    kept = [g for g in guards if g not in left]
+    if not kept:
+        return [], []
+    roots, threads = {str(g["root"]) for g in left}, {g["thread"] for g in left}
+    links = ", ".join(f"[E{g['root']}]({url}#discussion_r{g['root']})" for g in left)
+    result = []
+    for item in items:
+        if str(item.get("comment_id")) in roots or item.get("thread_id") in threads:
+            continue
+        if item["type"] == "add_comment":
+            heading, _, rest = (item.get("body") or "").partition("\n")
+            item = dict(item, body=f"{heading}\n\n**Left out:** {links}. A thread changed during this round, so these "
+                                   f"decisions weren't published.{note} The next round handles what is still open.\n{rest}")
+        result.append(item)
+    return kept, result
+
+
 def check_inline_outputs(guards: list[dict], items: list[dict], *, url: str = "") -> None:
     """Check decided handoffs and explicit rechecks against the lock job's original targets."""
     if not url:

@@ -323,9 +323,9 @@ baked = start.BAKED.read_text().strip()
 def check_export(client):
     paths = {"/" + p: p for p in files | other}
     paths["/"] = "index.html"
-    for route in ("login", "studio", "channels", "datasets", "judges", "conversations", "releases",
-                  "communities", "settings", "configuration", "configuration/test", "test",
-                  "status"):
+    for route in ("login", "studio", "channels", "datasets", "judges", "conversations",
+                  "releases", "communities", "settings", "configuration",
+                  "configuration/test", "test", "status"):
         paths["/" + route] = route + "/index.html"
     paths["/configuration/communities/example"] = "404.html"
     for name in ("legacy", "v2"):

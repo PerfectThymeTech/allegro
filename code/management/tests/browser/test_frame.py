@@ -307,8 +307,9 @@ def test_candidate_denied_destination_and_overview(browser: Browser, candidate_h
         expect(page.get_by_role("heading", name="Channels")).to_have_count(0)
         assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
         nav = page.get_by_role("navigation", name="Main")
-        labels = ["Overview", "Datasets", "Judges", "Conversations"]
-        expect(nav.locator(".caller-nav-label")).to_have_text(labels)
+        expect(nav.locator(".caller-nav-label")).to_have_text(
+            ["Overview", "Datasets", "Judges", "Conversations"]
+        )
         expect(nav.locator(".caller-nav-group")).to_have_text(["TEST", "OPERATE"])
         page.get_by_test_id("nav-overview").click()
         expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
@@ -431,7 +432,7 @@ def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, 
     try:
         page.get_by_role("button", name="Outline", exact=True).click()
         draft_outline(page, "alpha").click()
-        page.get_by_role("group", name="Community alpha", exact=True).get_by_label(
+        page.get_by_role("tabpanel", name="Settings", exact=True).get_by_label(
             "Name", exact=True
         ).fill("Studio draft")
         expect(page.get_by_test_id("editor-status")).to_have_text("Unsaved")
@@ -522,6 +523,9 @@ def test_candidate_responsive_keyboard_journey(browser: Browser, candidate_host,
         pill = page.locator(".caller-environment-pill")
         expect(pill).to_be_focused()
         expect(page.get_by_role("tooltip")).to_contain_text(DISPLAY["description"])
+        page.keyboard.press("Tab")
+        expect(banner.get_by_role("button", name="Search or jump to")).to_be_focused()
+        expect_ring(page)
         page.keyboard.press("Tab")
         expect(page.get_by_test_id("theme-toggle")).to_be_focused()
         page.keyboard.press("Enter")

@@ -1,4 +1,12 @@
-"""Wait off the sweep lock for a paused Copilot session. Only a fresh sweep may relay."""
+"""Decide when the triage sweep has something to do, and wait for a running Copilot session.
+
+`--from-gates` (a read-only step of SDD gates) writes the output `sweep=true` when Copilot's session finished
+with work left, when continuation must stop, when a Copilot review thread waits for triage, or when the next
+review is due (code_review.py). While a paused session still runs, or one is running when a review is due, it
+writes `handoff=<key>`. The `start` job of SDD gates then starts the sweep, or this script's own workflow, which
+waits off the sweep lock and then starts the sweep. Only the sweep may relay or start a review. `person=<text>`
+says what only a person can do about the reviews; SDD gates puts it into the notice.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +19,7 @@ import time
 from urllib.parse import quote
 
 import auto_continue as continuation
+import code_review
 
 WORKFLOW = "sdd-continuation-wait.yml"
 WAIT_SECONDS = 1200  # A session can run for minutes after its last push.
@@ -32,38 +41,72 @@ def waiter_ids(repo: str, pr: int, key: str, since: str, deadline: float | None 
     return [run["id"] for page in pages for run in page["workflow_runs"] if run["display_title"] == title]
 
 
-def dispatch(repo: str, workflow: str, pr: int, key: str, deadline: float | None = None) -> None:
-    args = ["workflow", "run", workflow, "--repo", repo, "--ref", os.environ["DEFAULT_BRANCH"],
-            "-f", f"pr={pr}", "-f", f"handoff={key}"]
+def start_sweep(repo: str, pr: int, deadline: float) -> None:
+    args = ["workflow", "run", "sdd-triage-sweep.yml", "--repo", repo, "--ref", os.environ["DEFAULT_BRANCH"],
+            "-f", f"pr={pr}"]
     if os.environ.get("DRY_RUN") in ("1", "true"):
         print("DRY RUN: gh " + " ".join(args))
     else:
         continuation.gh_text(args, deadline=deadline)
 
 
-def start(pr: dict, session: dict) -> tuple[str, str]:
-    repo = os.environ["GITHUB_REPOSITORY"]
-    number = pr["number"]
-    key = continuation.handoff_key(pr, session)
-    if waiter_ids(repo, number, key, session["created_at"]):
-        return "skip", "this pause already has a continuation check"
-    dispatch(repo, WORKFLOW, number, key)
-    return "wait", "requested a bounded continuation check after the active session"
+def write_output(line: str) -> None:
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        output.write(line + "\n")
+
+
+def from_gates(repo: str, number: int) -> str:
+    """Request only the run that has something to do now, and say why."""
+    pr = json.loads(continuation.gh_text(["api", f"repos/{repo}/pulls/{number}"]))
+    if pr["state"] != "open":
+        return "not open"
+    copilot = pr["head"]["ref"].startswith("copilot/")
+    sweep = reason = ""
+    sessions, waiting = [], False
+    if (copilot and os.environ.get("UNTRIAGED", "") not in ("", "0") and not pr["draft"]
+            and not continuation.triage_busy_reason(pr)):
+        sweep = "a Copilot review thread waits for triage"
+    if copilot and continuation.enabled(os.environ.get("SDD_AUTO_CONTINUE")):
+        trusted = continuation.comment_trust(continuation.write_checker(repo, os.environ.get("BLOCKED_USERS", ""),
+                                                                        strict=True))
+        decision, _, sessions = continuation.assess(repo, pr, trusted, continuation.run_started(repo))
+        reason = decision["reason"]
+        if decision["action"] in ("relay", "stop"):
+            sweep = sweep or reason
+        waiting = decision["action"] == "wait"
+    # Every sweep also starts the review that is due, so look only when none follows yet.
+    if not sweep and not waiting:
+        steps, person, *_ = code_review.due(code_review.GitHub(repo, code_review.sweep.gh_text), number)
+        if person:
+            write_output(f"person={person}")
+        if steps:
+            sessions = continuation.agent_sessions(continuation.branch_runs(repo, pr["head"]["ref"]))
+            waiting = any(run["status"] != "completed" for run in sessions)
+            reason = "the next review waits for the running Copilot session"
+            sweep = "" if waiting else f"the next review is due ({', '.join(steps)})"
+    if waiting:
+        key = continuation.handoff_key(pr, sessions[-1])
+        if waiter_ids(repo, number, key, sessions[-1]["created_at"]):
+            return "this session already has a wait"
+        write_output(f"handoff={key}")
+        return f"{reason}; starting the wait"
+    if sweep:
+        write_output("sweep=true")
+        return f"starting the sweep: {sweep}"
+    return reason or "nothing waits"
 
 
 def wait(repo: str, number: int, key: str) -> str:
     deadline = time.monotonic() + WAIT_SECONDS
-    trusted = continuation.comment_trust(continuation.write_checker(
-        repo, os.environ.get("BLOCKED_USERS", ""), strict=True, deadline=deadline))
     session = None
     while (started := time.monotonic()) < deadline:
         pr = json.loads(continuation.gh_text(["api", f"repos/{repo}/pulls/{number}"], deadline=deadline))
-        if reason := continuation.pr_skip_reason(repo, pr):
-            return reason
+        if pr["state"] != "open":
+            return "the pull request isn't open"
+        sessions = continuation.agent_sessions(continuation.branch_runs(repo, pr["head"]["ref"], deadline=deadline))
+        if not sessions or continuation.handoff_key(pr, sessions[-1]) != key:
+            return "the revision or session changed or is unavailable"
         if session is None:
-            sessions = continuation.agent_sessions(continuation.branch_runs(repo, pr["head"]["ref"], deadline=deadline))
-            if not sessions or continuation.handoff_key(pr, sessions[-1]) != key:
-                return "the paused revision or session changed or is unavailable"
             session = sessions[-1]
             # Two sweeps can dispatch before Actions lists the first run. The workflow
             # serializes duplicates; only the earliest dispatch gets to poll.
@@ -74,19 +117,8 @@ def wait(repo: str, number: int, key: str) -> str:
                 return f"couldn't confirm this run owns the handoff; {RECOVERY}"
             if min(ids) < run_id:
                 return "an earlier run owns this handoff"
-        pages = continuation.gh_pages(f"repos/{repo}/issues/{number}/comments?per_page=100"
-                                      f"&since={quote(session['created_at'])}", deadline=deadline)
-        comments = [c for page in pages for c in page]
-        if continuation.manual_resume(comments, trusted, session) or any(
-                r.get("after") == str(session["id"]) for r in continuation.relays(comments, trusted)):
-            return "continuation already requested"
-        # Comment pagination and permission checks can outlast shutdown. Only
-        # the first poll needs an earlier session read to establish ownership.
-        sessions = continuation.agent_sessions(continuation.branch_runs(repo, pr["head"]["ref"], deadline=deadline))
-        if not sessions or continuation.handoff_key(pr, sessions[-1]) != key:
-            return "the paused revision or session changed or is unavailable"
         if all(run["status"] == "completed" for run in sessions):
-            dispatch(repo, "sdd-triage-sweep.yml", number, key, deadline)
+            start_sweep(repo, number, deadline)
             return "session completed; requested a fresh sweep"
         delay = min(started + POLL_SECONDS, deadline) - time.monotonic()
         if delay > 0:
@@ -95,13 +127,18 @@ def wait(repo: str, number: int, key: str) -> str:
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--from-gates"]:
+        number = os.environ["PR"]
+        try:
+            print(f"PR #{number}: {from_gates(os.environ['GITHUB_REPOSITORY'], int(number))}.")
+        except code_review.UNREADABLE as err:
+            print(f"::warning::PR #{number}: couldn't check whether the sweep has something to do "
+                  f"({(getattr(err, 'stderr', None) or '').strip() or err}); {RECOVERY}.")
+        return 0
     number, key = os.environ.get("PR", ""), os.environ.get("HANDOFF", "")
     if not valid_inputs(number, key):
         print("::error::Expected a positive PR number and a full handoff digest.")
         return 1
-    if not continuation.enabled(os.environ.get("SDD_AUTO_CONTINUE")):
-        print("Automatic continuation is disabled.")
-        return 0
     if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1":
         print(f"A re-run cannot renew the wait; {RECOVERY}.")
         return 0

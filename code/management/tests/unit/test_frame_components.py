@@ -24,12 +24,15 @@ def test_test_route_shows_the_lab_only_in_v2(name):
     from management_app.pages.test_console import test_console_content
     from management_app.pages.test_lab import lab_content
     from management_app.state.test_console import TestConsoleState
+    from management_app.state.test_session import TestSessionState
 
     registry = getattr(page_registry, name)
     page = next(page for page in registry.pages if page.id == "test")
     assert (page.route, page.access, page.aliases) == ("/test", "test", ("/configuration/test",))
     content = lab_content if registry.v2 else test_console_content
-    assert page.bind(registry) == (content, TestConsoleState.enter_view)
+    enter = TestConsoleState.enter_view
+    on_load = [enter, TestSessionState.enter] if registry.v2 else enter
+    assert page.bind(registry) == (content, on_load)
     assert registry.return_path("/test?lab=true") is None
     assert registry.return_path("/test#lab") is None
 
@@ -42,7 +45,7 @@ def test_test_route_shows_the_lab_only_in_v2(name):
         export_app(registry=registry),
     ):
         pages = application._unevaluated_pages
-        assert pages["test"].on_load == TestConsoleState.enter_view
+        assert pages["test"].on_load == on_load
         assert 'to:"/test"' in str(pages["configuration/test"].component().render())
         rendered = str(pages["test"].component().render())
         for marker in ("CallerLeaveNotice", "Role required", 'when:"allowed"', *shown):
@@ -59,7 +62,7 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert guard["cond_state"] == str(TestConsoleState.authorized)
     denied = str(guard["false_value"])
     assert "Unavailable" in denied and "New session" not in denied and "test-text" not in denied
-    header, grid = guard["true_value"]["children"]
+    header, _, _, grid = guard["true_value"]["children"]
     assert '"Test Lab"' in str(header) and '"aria-label":"New session"' in str(header)
     conversation, panel = map(str, grid["children"])
     order = [
@@ -67,19 +70,20 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
         for marker in (
             '"Not started"',
             'id:"test-messages"',
+            '"aria-label":"Start voice"',
             '"aria-label":"Message"',
             '"aria-label":"Send text"',
-            '"aria-label":"Start voice"',
         )
     ]
     assert order == sorted(order)
+    assert 'placeholder:"Type a message, or press Space to talk"' in conversation
     assert "rule_notices" in conversation and TEXT_RETENTION_NOTICE in conversation
     assert 'id:"test-error"' in conversation and 'id:"test-error-hint"' in conversation
     assert '"aria-live":"off"' in conversation and '"aria-label":"Conversation"' in conversation
     assert 'autoComplete:"off"' in conversation and "onChange:" not in conversation
     assert '"aria-label":"Behind the scenes"' in panel and 'activationMode:"automatic"' in panel
     assert panel.index('"Trace"') < panel.index('"Session"')
-    assert "No trace yet" in panel and "No session yet" in panel
+    assert "No trace yet" in panel and "Starts with the first message" in panel
     css = str(grid["props"])
     assert '["gridTemplateColumns"] : "minmax(0, 1fr) minmax(' in css
     assert '["@media (max-width: 1180px)"] : ({ ["gridTemplateColumns"] : "minmax(0, 1fr)"' in css
@@ -317,6 +321,43 @@ def test_editor_pages_gain_no_empty_child_without_personal_drafts():
 
     for content in (community_agent_content, settings_content, studio_content):
         assert "{'contents': 'null'}" not in str(content().render())
+
+
+def test_save_draft_says_that_other_editors_can_read_it():
+    from management_app.pages.channels import channels_content
+    from management_app.pages.community_agent import community_agent_content
+    from management_app.pages.settings import settings_content
+    from management_app.pages.studio import studio_content
+
+    for content in (community_agent_content, studio_content, settings_content, channels_content):
+        assert "Other editors can read" in str(content(personal=True).render())
+        assert "Other editors can read" not in str(content().render())
+
+
+def test_releases_shows_drafts_only_with_personal_drafts():
+    from management_app.pages.releases import releases_content
+    from management_app.state.drafts import draft_page
+
+    today = str(releases_content().render())
+    assert "draft" not in today.lower()
+    review = str(draft_page(releases_content)().render())
+    assert "Draft details" in review and "Drafts" in review
+
+
+def test_open_draft_announces_warning_updates_in_one_status_region():
+    from management_app.components.draft_card import draft_card
+    from management_app.state.draft_review import DraftReviewState
+
+    (card,) = draft_card().render()["children"]
+    _, body = card["children"]
+    _, _, content = body["children"]
+    (condition,) = content["children"][-1]["children"]
+    open_draft = condition["true_value"]
+    region = open_draft["children"][0]
+    assert 'role:"status"' in region["props"]
+    moved, overlap = region["children"]
+    assert str(DraftReviewState.moved) in str(moved["children"][0]["true_value"])
+    assert str(DraftReviewState.overlap) in str(overlap["children"][0]["true_value"])
 
 
 def test_unknown_page_is_refused():

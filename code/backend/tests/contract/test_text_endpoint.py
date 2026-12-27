@@ -7,6 +7,7 @@ history repository) against controlled doubles; nothing reaches a network or a c
 import asyncio
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -396,6 +397,47 @@ def test_second_in_flight_turn_for_the_same_manager_is_capacity_unavailable(endp
     assert error_of(response)["code"] == "capacity_unavailable"
     assert not endpoint.requests and not endpoint.history.records
     assert len(authority_slots(endpoint)) == 1
+
+
+def test_two_people_get_a_slot_beside_three_conversations_of_a_run(endpoint, signed_test_permit):
+    def of_a_run(number):
+        digest = f"{number:064x}"
+        return signed_test_permit[1](
+            {
+                "actorId": f"evaluation-{number}",
+                "requestId": f"request-{number}",
+                "nonce": digest,
+                "managementSessionDigest": digest,
+                "origin": "quality_run",
+            }
+        )
+
+    def wait_for_slots(count):
+        deadline = time.monotonic() + 5
+        while len(authority_slots(endpoint)) != count and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert len(authority_slots(endpoint)) == count
+
+    async def release():
+        endpoint.release.set()
+
+    # Every answer waits, so all five conversations are open at the same time.
+    endpoint.controls["stream_block"] = True
+    with ThreadPoolExecutor(5) as pool:
+        try:
+            open_turns = [
+                pool.submit(endpoint.post, number, permit=of_a_run(number)) for number in (1, 2, 3)
+            ]
+            wait_for_slots(3)
+            open_turns += [
+                pool.submit(endpoint.post, number, actor=f"manager-{number}") for number in (4, 5)
+            ]
+            wait_for_slots(5)
+        finally:
+            endpoint.client.portal.call(release)
+        responses = [turn.result(timeout=10) for turn in open_turns]
+    assert [response.status_code for response in responses] == [200] * 5
+    assert all(parse_sse(response.text)[-1][0] == "text.completed" for response in responses)
 
 
 def test_oversized_request_is_limit_exceeded(endpoint):

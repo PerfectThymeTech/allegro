@@ -84,6 +84,7 @@ def create_router(
     max_clock_skew_seconds: float,
     relay: RelayPort | None = None,
     fetch_status: Callable[[], Awaitable[dict[str, Any]]] | None = None,
+    fetch_voices: Callable[[], Awaitable[dict[str, Any]]] | None = None,
 ) -> APIRouter:
     if (
         any(port is None for port in (identity, signer, telemetry, utc_now, monotonic))
@@ -207,6 +208,17 @@ def create_router(
                 except Exception:
                     raise HTTPException(422, "invalid_test_request") from None
                 mode = control.mode
+                if control.voice is not None:
+                    if fetch_voices is None:
+                        raise HTTPException(503, "test_unavailable")
+                    try:
+                        async with asyncio.timeout(STATUS_SECONDS):
+                            catalog = (await fetch_voices())["supportedVoices"]
+                    except TimeoutError:
+                        # Only the catalog was too slow; 504 is for the limit of the request.
+                        raise HTTPException(503, "test_unavailable") from None
+                    if control.voice not in {voice["id"] for voice in catalog}:
+                        raise HTTPException(422, "invalid_test_request")
                 now, _budget = remaining(started, started_tick)
                 session = await identity.require_test_principal(
                     request, mutation=True, test_role=test_role
@@ -222,6 +234,7 @@ def create_router(
                         previous.claims.management_session_digest != session_digest
                         or previous.claims.mode != mode
                         or (previous.claims.recording is not None) != control.record
+                        or previous.claims.voice != control.voice
                         or previous.consumed
                     ):
                         raise HTTPException(409, "test_request_conflict")
@@ -235,11 +248,13 @@ def create_router(
                 if len(issued) >= 100:
                     raise HTTPException(503, "test_ticket_capacity")
                 expiry = datetime.fromtimestamp(min(session.expires_at, principal.expires_at), UTC)
-                extension = (
+                extension: dict[str, Any] = (
                     {"recording": RecordingRequest(v=1, requested=True, source="test_lab")}
                     if control.record
                     else {}
                 )
+                if control.voice is not None:
+                    extension["voice"] = control.voice
                 claims = StartPermit(
                     iss=signer.issuer,
                     aud=signer.audience,

@@ -21,7 +21,7 @@ from typing import Any, cast
 
 import reflex as rx
 from fastapi import FastAPI
-from reflex.event import EventHandler
+from reflex.event import EventHandler, EventSpec
 from reflex_base.registry import RegistrationContext
 
 from management_app.models.configuration import DESCRIPTION_LIMIT
@@ -36,11 +36,13 @@ from management_app.services.default_prompts import (
     ROUTING_PROMPT,
     WELCOME_PROMPT,
 )
+from management_app.services.draft_changes import targets
 from management_app.state.editor_draft import (
     DRAFT_UNAVAILABLE,
     Document,
     EditorDraft,
     EditorServices,
+    forget_parameter,
     personal_drafts,
 )
 from management_app.theme import NODE_STYLES, var
@@ -76,6 +78,8 @@ class ConfigurationEditorState(rx.State):
     loading: bool = False
     _draft: EditorDraft | None = None
     _stamps: dict[str, Document] = {}
+    _loaded: Document = {}
+    _personal: bool = False
     _settings: Document = {}
     _loaded_etag: str = ""
 
@@ -649,11 +653,15 @@ class ConfigurationEditorState(rx.State):
             )
         return rows
 
+    def _must_load(self, services: EditorServices) -> bool:
+        """Whether Agent Studio reads the configuration instead of keeping its open version."""
+        return self._draft is None or (personal_drafts(services) and not self.dirty)
+
     @rx.event
     async def enter_view(self) -> AsyncIterator[None]:
         try:
             services = self._services()
-            if self._draft is None or (personal_drafts(services) and not self.dirty):
+            if ConfigurationEditorState._must_load(self, services):
                 async for _update in cast(EventHandler, ConfigurationEditorState.load).fn(self):
                     yield
             if not self.authorized or self._draft is None:
@@ -672,6 +680,18 @@ class ConfigurationEditorState(rx.State):
             self.authorized = False
             self._draft = None
             self.selection_error = "Configuration unavailable"
+
+    @rx.event
+    async def enter_studio(self) -> AsyncIterator[EventSpec | None]:
+        """`enter_view` for the v2 page, which also selects the `agent` of its address."""
+        async for _update in cast(EventHandler, ConfigurationEditorState.enter_view).fn(self):
+            yield None
+        agent = self.router.url.query_parameters.get("agent", "")
+        if not agent or not self.authorized or self._draft is None:
+            return
+        self.selected_community_id = self.selected_agent_id = ""
+        cast(EventHandler, ConfigurationEditorState.pick).fn(self, "a-" + agent)
+        yield forget_parameter("/studio", "agent", agent)
 
     def _refuse(self, refusal: graph_view.Refusal | None, item_kind: str) -> bool:
         """Show and record a refused rule; True means the edit must not happen."""
@@ -825,6 +845,7 @@ class ConfigurationEditorState(rx.State):
                 body, response.headers["ETag"], reviewed=services.reviewed
             )
             self._remember(body, response.headers["ETag"])
+            self._personal = personal
             self.authorized = True
             self.relationship_source = ""
             self.error, self.status, self.errors = "", "", {}
@@ -839,6 +860,7 @@ class ConfigurationEditorState(rx.State):
     def _remember(self, revision: Document, etag: str) -> None:
         self._stamps = copy.deepcopy((revision.get("publication") or {}).get("agentStamps", {}))
         self._settings = copy.deepcopy(revision.get("conversationSettings") or {})
+        self._loaded = targets(revision)
         self.loaded_revision = int(revision.get("revisionNumber", 0))
         self._loaded_etag = etag
         self.notice_revision = 0

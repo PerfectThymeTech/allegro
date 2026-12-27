@@ -1,6 +1,9 @@
 ---
 name: SDD spec-conformance review
-description: Independent, read-only spec-conformance review of SDD pull requests when they leave draft or get the sdd:re-review label. Follows .github/agents/spec-reviewer.agent.md, requests Copilot code review, and then starts the SDD review triage.
+# tooling/ci/code_review.py finds a pull request's reviews by this title. A run
+# for any other label does nothing, so it doesn't name the pull request.
+run-name: "SDD spec-conformance review: ${{ github.event.action == 'labeled' && github.event.label.name != 'sdd:re-review' && 'other label' || format('PR #{0}', github.event.pull_request.number || inputs.item_number) }}"
+description: Independent, read-only spec-conformance review of SDD pull requests when they leave draft, get the sdd:re-review label, or need another review after fixes. Follows .github/agents/spec-reviewer.agent.md and then starts the SDD review triage.
 on:
   pull_request:
     types: [ready_for_review, labeled]
@@ -8,12 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       item_number:
-        description: Pull request number to review (the review triage dispatches this after fixing spec-conformance findings)
+        description: Pull request number to review (the triage sweep dispatches this when a review is due)
         required: true
         type: string
   roles: [admin, maintainer, write]
-  # Runs dispatched by the review triage carry gh-aw's `aw_context` with the
-  # person who started the triage round, and gh-aw checks that person's role.
+  # Runs dispatched by the triage sweep carry gh-aw's `aw_context` with the
+  # person it acts for, and gh-aw checks that person's role.
   permissions:
     pull-requests: read
   steps:
@@ -143,32 +146,6 @@ pre-agent-steps:
       git diff "$base...HEAD" > "$out/diff.patch"
       wc -l "$out"/*
 safe-outputs:
-  steps:
-    - name: Keep the Copilot request only when it is the first
-      env:
-        GH_TOKEN: ${{ github.token }}
-        GH_AW_AGENT_OUTPUT: ${{ steps.setup-agent-output-env.outputs.GH_AW_AGENT_OUTPUT }}
-        PR: ${{ github.event.pull_request.number || inputs.item_number }}
-      run: |
-        set -euo pipefail
-        # The agent can't see requested reviewers, and time passes before its
-        # output is applied. Without this check it repeats the ruleset's request.
-        [ -s "$GH_AW_AGENT_OUTPUT" ] || exit 0
-        proposal='((.type? // "") | gsub("-"; "_")) == "add_reviewer"'
-        jq -e "any(.items[]?; $proposal)" "$GH_AW_AGENT_OUTPUT" > /dev/null || exit 0
-        pull="repos/$GITHUB_REPOSITORY/pulls/$PR"
-        work="$RUNNER_TEMP/copilot-request"
-        mkdir -p "$work"
-        if gh api "$pull" --jq '.requested_reviewers[].login' > "$work/logins" &&
-          gh api --paginate "$pull/reviews?per_page=100" --jq '.[].user.login // empty' >> "$work/logins"; then
-          # Same logins as COPILOT_REVIEWERS in tooling/ci/triage_sweep.py.
-          grep -qxE 'Copilot|copilot-pull-request-reviewer(\[bot\])?' "$work/logins" || exit 0
-          echo "::notice::Copilot was already requested or has reviewed this pull request, so the spec review doesn't request it again."
-        else
-          echo "::warning::Copilot's requests and reviews couldn't be read, so the spec review doesn't request Copilot. If SDD gates asks for a Copilot code review, request it by hand."
-        fi
-        jq -c "del(.items[] | select($proposal))" "$GH_AW_AGENT_OUTPUT" > "$work/output.json"
-        cp "$work/output.json" "$GH_AW_AGENT_OUTPUT"
   create-pull-request-review-comment:
     target: ${{ github.event.pull_request.number || inputs.item_number }}
     max: 30
@@ -190,10 +167,6 @@ safe-outputs:
     target: ${{ github.event.pull_request.number || inputs.item_number }}
     allowed: [sdd:spec-conformant, sdd:spec-changes-requested, sdd:re-review]
     max: 3
-  add-reviewer:
-    target: ${{ github.event.pull_request.number || inputs.item_number }}
-    allowed-reviewers: [copilot]
-    max: 1
 jobs:
   pre-activation:
     outputs:
@@ -258,7 +231,7 @@ jobs:
           head_sha="$(gh pr view "${PR}" --repo "${repo}" --json headRefOid --jq .headRefOid)"
           # gh-aw checks out a pull request for a dispatched run only on behalf
           # of a person with write access, named in aw_context: the person who
-          # started this review, or who started the round that dispatched it.
+          # started this review, or for whom the triage sweep dispatched it.
           origin="${EVENT_ACTOR}"
           if [ -n "${AW_CONTEXT}" ]; then origin="$(jq -r '.actor // empty' <<<"${AW_CONTEXT}")"; fi
           case "${origin}" in ""|*"[bot]"|Copilot) origin="" ;; esac
@@ -302,11 +275,7 @@ its reviews, comments, and labels.
    workflow, `workflow_id: sdd-spec-review`, and whose commit is the current
    head), remove `sdd:re-review` if present and stop without another review.
    This prevents review loops.
-1. If Copilot code review hasn't been requested on this pull request yet (no
-   review and no pending review request from `copilot-pull-request-reviewer`),
-   request it with `add_reviewer` and the reviewer `copilot`, so general code
-   quality is reviewed separately from spec conformance.
-2. Review the pull request against its feature directory
+1. Review the pull request against its feature directory
    (`specs/<NNN>-<slug>/`, where `NNN` is the zero-padded number of the issue
    it closes): `spec.md`, `plan.md`, `tasks.md`, `gates.md` and supporting
    evidence due under **Evidence by scope** in `REVIEW.md`. Independently
@@ -318,7 +287,7 @@ its reviews, comments, and labels.
    legitimately omitted artifacts. Report missing
    applicable designs, unsafe downgrades or stale approval as findings.
    Check visual decisions, accessibility and required index companions
-   together. For interaction work only a human `Diagram decision: not
+   together. For interaction work only a `Diagram decision: not
    required` line in the spec omits the diagram and its index entry.
    Don't infer safety from a label or a missing file.
 
@@ -330,7 +299,7 @@ its reviews, comments, and labels.
    against the idea issue and the pull request comments that answered
    questions or accepted the verdict, and title the review "Assessment
    review".
-3. Submit exactly one pull request review in the format the reviewer
+2. Submit exactly one pull request review in the format the reviewer
    instructions define. Add an inline comment
    (`create_pull_request_review_comment`) on the affected line for every
    finding that needs a change, because the SDD review triage processes
@@ -338,15 +307,16 @@ its reviews, comments, and labels.
    in the finding instead. If a maintainer already answered a finding with
    `triage: reject` in its thread, open or resolved, and the code it concerns
    hasn't changed since, the decision stands: don't report the finding again or
-   count it in the verdict. Then call `submit_pull_request_review` with `COMMENT`,
-   also when a finding is BLOCKING: the verdict line in the body and the label
-   below say whether changes are needed. (GitHub refuses `REQUEST_CHANGES`
+   count it in the verdict. The same goes for every decision that is settled
+   under *Who decided* in `REVIEW.md`. Then call
+   `submit_pull_request_review` with `COMMENT`, also when a finding is
+   BLOCKING: the verdict line in the body and the label below say whether changes are needed. (GitHub refuses `REQUEST_CHANGES`
    from this workflow when the repository limits code reviews.) The inline
    comments are submitted with that review.
-4. Labels: add exactly one of `sdd:spec-conformant` or
+3. Labels: add exactly one of `sdd:spec-conformant` or
    `sdd:spec-changes-requested`, remove the other if present, and remove
    `sdd:re-review` if present.
-5. If the pull request has the `sdd:exempt` label, check only that it doesn't
+4. If the pull request has the `sdd:exempt` label, check only that it doesn't
    change the behavior of what the repository builds (documentation, CI,
    dependencies, and the harness under `.github/` and `tooling/` qualify, also
    when they change how the automation behaves), submit a short `COMMENT`

@@ -12,6 +12,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -38,7 +39,9 @@ from management_app.adapters.configuration_repository import (
     SyntheticBinding,
     SyntheticPartition,
 )
+from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import DraftRepository
+from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.mcp import McpTransport
 from management_app.adapters.public_tools import (
@@ -51,15 +54,18 @@ from management_app.adapters.public_tools import (
 from management_app.adapters.record_client import RecordClient
 from management_app.adapters.runtime_status_client import RuntimeStatusClient
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
-from management_app.adapters.text_relay import ActiveRevision
+from management_app.adapters.text_relay import ActiveRevision, send_turn
+from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
+from management_app.api.draft_review import create_router as draft_review_router
 from management_app.api.drafts import create_router as draft_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
+from management_app.api.voice_samples import create_router as voice_samples_router
 from management_app.health import create_health_api
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ApprovedCapabilities
@@ -83,8 +89,10 @@ from management_app.services.bootstrap import bootstrap
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
+from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
@@ -95,6 +103,7 @@ from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
+from management_app.state.test_session import LabServices
 
 if TYPE_CHECKING:
     from management_app.services.draft_recovery import (
@@ -191,6 +200,7 @@ def compose_synthetic_drafts(
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
     api.include_router(draft_router(DraftService(access, repository, audit)))
+    api.include_router(draft_review_router(DraftReview(access, DraftReader(repository))))
     return SyntheticDrafts(DraftEventGuard(access=access), recovery)
 
 
@@ -307,6 +317,7 @@ class ManagementResources:
     test_alert_sink: Callable[[dict[str, str]], None] | None = field(default=None, repr=False)
     recordings: Recordings | None = field(default=None, repr=False)
     evaluation: EvaluationStore | None = field(default=None, repr=False)
+    evaluation_runs: EvaluationRunStore | None = field(default=None, repr=False)
     display: Display | None = field(default=None, repr=False)
 
 
@@ -376,6 +387,8 @@ class ManagedStartup:
         self.test_relay: TestSessionClient | None = None
         self.expiry: Expiry | None = None
         self.sweep: asyncio.Task[None] | None = None
+        self.evaluation: EvaluationTask | None = None
+        self.evaluating: asyncio.Task[None] | None = None
 
     async def require(self, settings: Settings, *, deadline: float | None = None) -> None:
         if (
@@ -388,15 +401,18 @@ class ManagedStartup:
         await require_grant(self.request, self.authority, self.fingerprint, limit)
         if deadline is None and self.expiry and self.sweep is None:
             self.sweep = asyncio.create_task(self.expiry.run(), name="recording-expiry")
+        if deadline is None and self.evaluation and self.evaluating is None:
+            self.evaluating = asyncio.create_task(self.evaluation.run(), name="evaluation-runs")
 
     async def shutdown(self) -> None:
         if not self.closed:
             self.closed = True
             try:
                 async with asyncio.timeout(10):
-                    if self.sweep:
-                        self.sweep.cancel()
-                        await asyncio.gather(self.sweep, return_exceptions=True)
+                    tasks = [task for task in (self.sweep, self.evaluating) if task]
+                    for task in tasks:
+                        task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
                     if self.test_relay is None:
                         await self.resources.close()
                     else:
@@ -552,6 +568,7 @@ async def compose_management(
                     permits=TurnPermits(signer, lambda: datetime.now(UTC)),
                     active_revision=active_revision,
                     http_transport=resolved.tests.transport,
+                    v2=registry.v2,
                 )
             gateway = CapabilityGateway(
                 repository=repository,
@@ -584,6 +601,10 @@ async def compose_management(
                 api.include_router(
                     releases_router(repository=repository, identity=identity, audit=audit)
                 )
+                api.include_router(
+                    agent_history_router(repository=repository, identity=identity, audit=audit)
+                )
+                api.include_router(voice_samples_router(identity=identity, audit=audit))
             api.include_router(
                 runtime_router(
                     repository=repository, identity=runtime_identity, telemetry=telemetry
@@ -638,13 +659,12 @@ async def compose_management(
                     test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
                 )
-                api.state.conversations_services = ConversationsServices(
-                    authorize=api.state.overview_services.authorize,
-                    records=api.state.record_client,
-                    read_revision=repository.read_revision,
+                api.state.lab_services = LabServices(
+                    guard=editor.guard,
+                    test_role=request.tests.test_role if request.tests is not None else None,
                     read_active=repository.read_active,
-                    list_revisions=repository.list_revisions,
-                    telemetry=telemetry,
+                    read_revision=repository.read_revision,
+                    fetch_status=status_client.fetch if status_client is not None else None,
                 )
                 api.state.overview_kpis = OverviewKpis(
                     authorize=api.state.overview_services.authorize,
@@ -655,6 +675,14 @@ async def compose_management(
                     authorize=api.state.overview_services.authorize,
                     live=record_client.live if record_client is not None else None,
                     read_active=repository.read_active,
+                    telemetry=telemetry,
+                )
+                api.state.conversations_services = ConversationsServices(
+                    authorize=api.state.overview_services.authorize,
+                    records=api.state.record_client,
+                    read_revision=repository.read_revision,
+                    read_active=repository.read_active,
+                    list_revisions=repository.list_revisions,
                     telemetry=telemetry,
                 )
             if request.tests is not None and signer is not None and startup.test_relay is not None:
@@ -684,6 +712,11 @@ async def compose_management(
                             if resolved.recordings is not None and status_client is not None
                             else None
                         ),
+                        fetch_voices=(
+                            status_client.fetch
+                            if registry.v2 and status_client is not None
+                            else None
+                        ),
                     )
                 )
             api.state.management_identity = identity
@@ -691,6 +724,34 @@ async def compose_management(
             if resolved.evaluation is not None:
                 resolved.evaluation.metrics = metrics
                 api.state.evaluation = EvaluationService(resolved.evaluation, validator.detector)
+            if (
+                resolved.evaluation is not None
+                and resolved.evaluation_runs is not None
+                and request.tests is not None
+                and resolved.tests is not None
+                and signer is not None
+            ):
+                resolved.evaluation_runs.metrics = metrics
+                api.state.evaluation_runs = EvaluationRuns(
+                    resolved.evaluation,
+                    resolved.evaluation_runs,
+                    repository.read_active,
+                    environment=settings.mode,
+                )
+                startup.evaluation = EvaluationTask(
+                    api.state.evaluation_runs,
+                    partial(
+                        send_turn,
+                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                        audience=request.tests.runtime_audience,
+                        credential=resolved.tests.credential,
+                        permits=TurnPermits(signer, lambda: datetime.now(UTC)),
+                        transport=resolved.tests.transport,
+                    ),
+                    issuer=request.tests.issuer,
+                    audience=request.tests.permit_audience,
+                    tenant_id=request.policy.tenant_id,
+                )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
                 startup.expiry = Expiry(resolved.recordings, telemetry)

@@ -386,8 +386,16 @@ def test_legacy_page_views(security, signing_key, roles, outcome):
     try:
         with TestClient(app, base_url=ORIGIN) as client:
             assert complete(client).status_code == 303
-            v2_only = ["studio", "channels", "datasets", "judges", "conversations", "releases"]
-            for page in [*pages, "login", *v2_only]:
+            for page in [
+                *pages,
+                "login",
+                "studio",
+                "channels",
+                "datasets",
+                "judges",
+                "conversations",
+                "releases",
+            ]:
                 assert client.get("/auth/session", params={"page": page}).status_code == 200
         views = [event for event in telemetry.events if event["event"] == "ui.page_view"]
         assert [(event["page"], event["outcome"]) for event in views] == [

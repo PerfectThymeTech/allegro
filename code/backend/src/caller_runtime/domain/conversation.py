@@ -18,6 +18,8 @@ from typing import Annotated, Final, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from caller_runtime.domain.voices import voice_ids
+
 Identifier = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 TurnOrder = Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
@@ -101,6 +103,12 @@ class StartPermit(Metadata):
     nonce: Digest
     auth_expires_at: AwareTime = Field(alias="authExpiresAt")
     recording: RecordingRequest | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Only text conversations of an evaluation run carry it; without it: `console_test`.
+    origin: Literal["quality_run"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    # Only a voice test carries it; without it: the voice of the published revision.
+    voice: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @property
     def recording_requested(self) -> bool:
@@ -120,6 +128,12 @@ class StartPermit(Metadata):
     def original_startup_budget(self) -> Self:
         if self.recording_requested and (self.mode != "speech" or self.recording is None):
             raise ValueError("invalid_recording_request")
+        if "origin" in self.model_fields_set and (self.mode != "text" or self.origin is None):
+            raise ValueError("invalid_permit_origin")
+        if "voice" in self.model_fields_set and (
+            self.mode != "speech" or self.voice not in voice_ids()
+        ):
+            raise ValueError("invalid_permit_voice")
         if (
             self.issued_epoch != int(self.issued_at.timestamp())
             or not 0 < self.expires_epoch - self.issued_epoch <= 30
@@ -692,6 +706,11 @@ class WorkBudget:
         if now >= deadline:
             raise PermissionError("work_deadline_exceeded")
         return cls(now, deadline)
+
+    @property
+    def allowed(self) -> float:
+        """Seconds from acceptance to the deadline."""
+        return (self.work_deadline_utc - self.work_accepted_at).total_seconds()
 
     def remaining(self, now: datetime) -> float:
         now = utc(now)

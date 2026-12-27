@@ -2,10 +2,13 @@
 
 import json
 import re
+from contextlib import contextmanager
 
 import pytest
 from playwright.sync_api import Error, expect
 
+from management_app.services.configuration_validation import GRAPH_FIELDS
+from tests.browser.test_configuration_editor import api_client, publish_graph
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_theme import MOTION, expect_theme, new_context, tab_to
 from tests.conftest import configuration_graph_document
@@ -16,8 +19,17 @@ PRIVATE_MARKER = "synthetic-lab-private-132"
 
 @pytest.fixture(scope="module")
 def lab_host(editor_host_factory):
+    graph = configuration_graph_document()
+    # The stub routes to either community.
+    names = {
+        "agent-welcome": "Reception",
+        "agent-alpha": "Switchboard A",
+        "agent-beta": "Switchboard B",
+    }
+    for agent in graph["agents"]:
+        agent["name"] = names.get(agent["agentId"], agent["name"])
     with editor_host_factory(
-        graph=configuration_graph_document(),
+        graph=graph,
         identities=(
             "frame-one",
             "lab-click",
@@ -36,6 +48,11 @@ def lab_host(editor_host_factory):
             "lab-focus-text",
             "lab-focus-voice",
             "lab-focus-other",
+            "lab-choice-light",
+            "lab-choice-dark",
+            "lab-choice-text",
+            "lab-choice-newer",
+            "lab-facts",
             *(
                 f"lab-race-{code}-{cleanup}"
                 for code in ("inactivity", "time_limit", "ended_by_server")
@@ -92,7 +109,7 @@ def test_lab_responsive_keyboard_and_motion(browser, lab_host, theme, reduced):
             tab_to(page, page.get_by_role("tab", name="Trace"))
             page.keyboard.press("ArrowRight")
             expect(page.get_by_role("tab", name="Session")).to_be_focused()
-            expect(page.get_by_text("No session yet", exact=True)).to_be_visible()
+            expect(page.get_by_text("Starts with the first message", exact=True)).to_be_visible()
             page.keyboard.press("ArrowLeft")
             expect(page.get_by_text("No trace yet", exact=True)).to_be_visible()
             if reduced:
@@ -255,17 +272,19 @@ def test_lab_keyboard_first_send_is_once_after_ready_and_leaving_stops(browser, 
         expect(thread).to_have_attribute("aria-live", "off")
         expect(thread.locator("article")).to_have_count(3)
         expect(thread.locator('[data-speaker="assistant"]')).to_have_count(2)
+        # The greeting keeps its agent's name after the handover that the first message causes.
         expect(thread.locator('article[data-turn="assistant"] header strong')).to_have_text(
-            ["Agent", "Agent"]
+            ["Reception", re.compile("^Switchboard [AB]$")]
         )
-        expect(thread.get_by_text("· Agent", exact=True)).to_have_count(0)
+        page.get_by_role("tab", name="Session").click()
+        expect(page.get_by_role("tabpanel", name="Session")).to_contain_text("Reception")
         expect(thread).not_to_contain_text("agent-")
         bar = page.locator("#test-session")
         expect(bar).to_be_visible()
         expect(bar).to_contain_text("Text")
         expect(bar).to_contain_text("Now with")
-        expect(bar.locator("#test-agent-label")).to_have_text("Agent")
-        expect(bar.get_by_text("Agent", exact=True)).to_be_visible()
+        answered = thread.locator('article[data-turn="assistant"] header strong').last.inner_text()
+        expect(bar.locator("#test-agent-label")).to_have_text(answered)
         expect(page.locator("#test-elapsed")).to_have_text(re.compile(r"00:\d\d"))
         expect(page.locator("#test-completion")).to_have_attribute("aria-live", "polite")
         expect(page.locator("#test-completion")).to_contain_text("Synthetic shared reply")
@@ -344,7 +363,9 @@ def test_lab_end_keeps_only_read_only_thread_until_departure(browser, lab_host, 
 
 @pytest.fixture
 def voice_page(browser, lab_host, request):
-    context = browser.new_context(ignore_https_errors=True)
+    context = new_context(
+        browser, lab_host, stored="dark" if request.param.endswith("-dark") else "light"
+    )
     context.add_cookies(lab_host["sessions"][request.param])
     page = context.new_page()
     page.route(
@@ -364,8 +385,9 @@ def voice_page(browser, lab_host, request):
         const nativeFetch = window.fetch;
         window.fetch = (url, init) => {
             if (url === '/v1/console/tickets') {
-                const {mode, record = false} = JSON.parse(init.body);
+                const {mode, record = false, voice = null} = JSON.parse(init.body);
                 media.tickets.push([mode, record, media.requests]);
+                (media.voices ??= []).push(voice);
             }
             return nativeFetch(url, init);
         };
@@ -459,6 +481,7 @@ def install_synthetic_microphone(page):
                 media.socket = this;
                 if (value instanceof ArrayBuffer) media.frames++;
                 else media.commands.push(JSON.parse(value).type);
+                if (media.held) return media.held.push(() => send.call(this, value));
             }
             return send.call(this, value);
         };
@@ -478,6 +501,193 @@ def install_synthetic_microphone(page):
             return destination.stream;
         };
     }""")
+
+
+@contextmanager
+def empty_socket(page):
+    """Hold outgoing messages, in order, so a real key press meets an empty console socket.
+
+    The page ends a voice test whose microphone is switched with data still queued there: it
+    cannot recall it. A frame leaves every 20 ms, so waiting for an empty queue is not enough.
+    """
+    page.evaluate("media.held = []")
+    page.wait_for_function("media.socket.bufferedAmount === 0")
+    yield
+    page.evaluate("""() => {
+        const held = media.held;
+        media.held = null;
+        for (const deliver of held) deliver();
+    }""")
+
+
+def test_lab_session_facts_are_copied_and_stay_after_the_end(browser, lab_host):
+    with browser.new_context(ignore_https_errors=True) as context:
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=lab_host["ui"])
+        context.add_cookies(lab_host["sessions"]["lab-facts"])
+        page = context.new_page()
+        page.goto(lab_host["ui"] + "/test", wait_until="networkidle")
+        page.get_by_role("tab", name="Session").click()
+        panel = page.get_by_role("tabpanel", name="Session")
+        toast = page.locator(".allegro-toast-region")
+        expect(panel).to_contain_text("Starts with the first message")
+        expect(panel).to_contain_text("2 minutes")
+        message = page.get_by_label("Message", exact=True)
+        message.fill("First")
+        message.press("Enter")
+        expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+        expect(panel).to_contain_text("The conversation is kept for 30 days")
+        for name in ("revision", "conversation"):
+            page.get_by_role("button", name=f"Copy {name} id").press("Enter")
+            expect(toast).to_have_text(f"{name.capitalize()} id copied")
+            shown = page.locator(f"#test-session-{name}").inner_text()
+            assert shown and page.evaluate("navigator.clipboard.readText()") == shown
+        page.get_by_role("button", name="End", exact=True).click()
+        expect(page.locator("#test-status")).to_have_text("Ended")
+        pick_voice(page, "Quartz")
+        expect(page.locator("#test-voice-choice")).to_contain_text("Quartz")
+        expect(page.locator("#test-session-conversation")).to_have_text(shown)
+        expect(panel).not_to_contain_text("test only")
+        page.evaluate("""() => {
+            navigator.clipboard.writeText = () => Promise.reject(Error('refused'));
+        }""")
+        page.get_by_role("button", name="Copy revision id").click()
+        expect(toast).to_have_text("Couldn't copy. Select the id and copy it.")
+
+
+def pick_voice(page, name):
+    page.locator("#test-voice-choice").press("Enter")
+    page.get_by_role("option", name=name).press("Enter")
+
+
+@pytest.mark.parametrize("voice_page", ["lab-choice-light", "lab-choice-dark"], indirect=True)
+def test_lab_voice_choice_restarts_a_voice_session_only_after_confirmation(voice_page):
+    page = voice_page
+    install_synthetic_microphone(page)
+    choice = page.locator("#test-voice-choice")
+    status = page.locator("#test-status")
+    dialog = page.get_by_role("alertdialog")
+    mic = page.locator("#test-voice-action")
+    message = page.get_by_label("Message", exact=True)
+    expect(choice).to_contain_text("Marin")
+    tab_to(page, choice)
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("option", name="Marin")).to_contain_text("Published voice")
+    page.keyboard.press("Escape")
+    # Space types in the field and talks on the microphone, which comes first.
+    tab_to(page, mic)
+    tab_to(page, message)
+    page.keyboard.press("Space")
+    expect(message).to_have_value(" ")
+    expect(status).to_have_text("Not started")
+    mic.press("Space")
+    expect(status).to_have_text("Live")
+    assert page.evaluate("media.voices") == [None]
+    for key in ("Escape", "Enter"):
+        pick_voice(page, "Quartz")
+        expect(dialog).to_have_accessible_name("Restart the session?")
+        expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+        page.keyboard.press(key)
+        expect(dialog).to_be_hidden()
+        expect(choice).to_be_focused()
+        expect(choice).to_contain_text("Marin")
+        expect(status).to_have_text("Live")
+    assert page.evaluate("media.stopped") == 0
+    pick_voice(page, "Quartz")
+    expect(dialog.get_by_role("button", name="Cancel")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(dialog.get_by_role("button", name="Restart")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(choice).to_contain_text("Quartz")
+    expect(mic).to_be_focused()
+    expect(status).to_have_text("Press the mic to start Voice.")
+    expect(choice).to_be_enabled()
+    # One stop, and nothing starts or records before the tester presses the microphone.
+    assert page.evaluate("media.stopped === 1 && media.tickets.length === 1")
+    expect(page.get_by_role("switch", name="Record this session")).not_to_be_checked()
+    page.keyboard.press("Enter")
+    expect(status).to_have_text("Live")
+    assert page.evaluate("media.voices") == [None, "quartz"]
+    # The voice in use asks nothing.
+    pick_voice(page, "Quartz")
+    expect(dialog).to_be_hidden()
+    # The list returns focus as it closes, which would swallow the next key.
+    expect(choice).to_be_focused()
+    page.evaluate("navigator.clipboard.writeText = async text => { window.copied = text; }")
+    page.get_by_role("tab", name="Trace").focus()
+    page.keyboard.press("ArrowRight")
+    copy = page.get_by_role("button", name="Copy revision id")
+    tab_to(page, copy)
+    page.keyboard.press("Enter")
+    expect(page.locator(".allegro-toast-region")).to_have_text("Revision id copied")
+    assert page.evaluate("copied") == page.locator("#test-session-revision").inner_text()
+    page.get_by_role("button", name="End", exact=True).press("Enter")
+    expect(status).to_have_text("Ended")
+
+
+@pytest.mark.parametrize("voice_page", ["lab-choice-text"], indirect=True)
+def test_lab_voice_choice_leaves_a_text_session_alone(voice_page):
+    page = voice_page
+    choice = page.locator("#test-voice-choice")
+    message = page.get_by_label("Message", exact=True)
+    message.fill("First")
+    message.press("Enter")
+    expect(page.locator("#test-messages")).to_contain_text("Synthetic shared reply")
+    pick_voice(page, "Nuri")
+    expect(choice).to_contain_text("Nuri")
+    expect(page.get_by_role("alertdialog")).to_be_hidden()
+    expect(page.locator("#test-status")).to_have_text("Live")
+    page.evaluate("""() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function(value) {
+            const deliver = this.onmessage;
+            this.onmessage = event => {
+                if (typeof event.data === 'string' && JSON.parse(event.data).type === 'ended')
+                    window.release = () => deliver(event);
+                else deliver(event);
+            };
+            WebSocket.prototype.send = send;
+            return send.call(this, value);
+        };
+    }""")
+    message.fill("Second")
+    message.press("Enter")
+    page.get_by_role("button", name="End", exact=True).click()
+    expect(choice).to_be_disabled()
+    expect(page.locator("#test-voice-reason")).to_contain_text("The session is stopping")
+    page.wait_for_function("!!window.release")
+    page.evaluate("release()")
+    expect(choice).to_be_enabled()
+    expect(choice).to_contain_text("Nuri")
+    assert page.evaluate("media.voices") == [None]
+
+
+@pytest.mark.parametrize("voice_page", ["lab-choice-newer"], indirect=True)
+def test_lab_voice_names_a_newer_publication_once_a_start_begins(voice_page, lab_host):
+    page = voice_page
+    choice = page.locator("#test-voice-choice")
+    expect(choice).to_contain_text("Marin")
+    pick_voice(page, "Quartz")
+    expect(choice).to_contain_text("Quartz")
+    with api_client(lab_host, "frame-one") as client:
+        # Publishing checks a voice against the catalog of the last status read.
+        client.get("/v1/status").raise_for_status()
+        active = client.get("/v2/configuration").json()
+    graph = {name: active[name] for name in GRAPH_FIELDS if name in active}
+    try:
+        publish_graph(lab_host, graph | {"conversationSettings": {"voice": "nuri"}}, "frame-one")
+        # The page still marks the older publication's voice, so this removes the choice.
+        pick_voice(page, "Marin")
+        expect(choice).to_contain_text("Marin")
+        # The microphone prompt stays open, so nothing but the start itself can correct the page.
+        page.evaluate(
+            "() => { navigator.mediaDevices.getUserMedia = () => new Promise(() => {}); }"
+        )
+        page.locator("#test-voice-action").click()
+        expect(choice).to_be_disabled()
+        expect(choice).to_contain_text("Nuri", timeout=5000)
+        assert page.evaluate("media.tickets.length") == 0
+    finally:
+        publish_graph(lab_host, graph, "frame-one")
 
 
 @pytest.mark.parametrize(
@@ -694,8 +904,28 @@ def test_lab_window_focus_reloads_only_for_another_user(voice_page, lab_host, vo
     )
 
     def refocus():
-        with page.expect_response("**/auth/session"):
-            page.evaluate("window.dispatchEvent(new Event('focus'))")
+        # The page compares the users in the task that reads the answer, so the next task knows.
+        reloads = page.evaluate("""async () => {
+            let reloads = 0;
+            const count = () => reloads++;
+            navigation.addEventListener('navigate', count);
+            const nativeFetch = window.fetch;
+            const used = new Promise(resolve => {
+                window.fetch = async (url, init) => {
+                    const response = await nativeFetch(url, init);
+                    const json = response.json.bind(response);
+                    response.json = () => { const value = json(); resolve(value); return value; };
+                    return response;
+                };
+            });
+            window.dispatchEvent(new Event('focus'));
+            window.fetch = nativeFetch;
+            await used;
+            await new Promise(resolve => setTimeout(resolve));
+            navigation.removeEventListener('navigate', count);
+            return reloads;
+        }""")
+        assert reloads == 0
 
     status, thread = page.locator("#test-status"), page.locator("#test-messages")
     message = page.get_by_label("Message", exact=True)
@@ -711,8 +941,9 @@ def test_lab_window_focus_reloads_only_for_another_user(voice_page, lab_host, vo
         page.wait_for_function("media.frames > 0")
         mute = page.locator("#test-mute")
         tab_to(page, mute)
-        page.keyboard.press("Space")
-        expect(mute).to_have_attribute("aria-pressed", "true")
+        with empty_socket(page):
+            page.keyboard.press("Space")
+            expect(mute).to_have_attribute("aria-pressed", "true")
     else:
         expect(thread).to_contain_text("Synthetic shared reply")
     refocus()
@@ -781,8 +1012,9 @@ def test_lab_voice_controls_are_local_and_playback_stays_paced(voice_page):
     thread = page.get_by_role("region", name="Conversation")
     thread.dispatch_event("keydown", {"key": " ", "repeat": True})
     expect(mic).to_have_attribute("aria-pressed", "false")
-    thread.press("Space")
-    expect(mic).to_have_attribute("aria-pressed", "true")
+    with empty_socket(page):
+        thread.press("Space")
+        expect(mic).to_have_attribute("aria-pressed", "true")
     expect(mute).to_have_attribute("aria-pressed", "false")
     assert page.evaluate("media.track.enabled && media.gain.gain.value === 0")
     output.press("Space")
@@ -864,6 +1096,20 @@ def test_lab_voice_deadline_ignores_blank_status_audio_and_handover(voice_clock)
     assert page.evaluate("spoken") == ["Agent: First reply", "Agent: Later"]
     assert clip.last.inner_text() == "0.2 s"
     assert clip.last.locator('[aria-hidden="true"]').count() == 0
+
+
+@pytest.mark.parametrize("mode", ["speech", "text"])
+def test_lab_turn_timing_shows_nothing_and_the_conversation_goes_on(voice_clock, mode):
+    page = voice_clock
+    page.evaluate("mode => { lab.mode = mode; }", mode)
+    page.evaluate("receive('turn.timing', {timing: {mode: 'speech', totalMs: 900}})")
+    assert page.locator("#test-messages").inner_text() == ""
+    assert page.evaluate("lab.terminal") is False
+    if mode == "speech":
+        page.evaluate("words('assistant', 'Next', 100, 600)")
+    else:
+        page.evaluate("receive('text.completed', {messageId: 'message-1', text: 'Next'})")
+    assert "Next" in page.locator("#test-messages").inner_text()
 
 
 @pytest.mark.parametrize("gap", [1000, 1500])

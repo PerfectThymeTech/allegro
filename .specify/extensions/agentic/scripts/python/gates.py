@@ -22,10 +22,9 @@ Usage:
   gates.py converge-limit --feature-dir DIR
   gates.py budget   [--feature-dir DIR] [--reserve MIN] [--format text|json|hook]
 
-``progress`` counts the tasks in ``tasks.md`` and names this session's scope:
-the open tasks of the ``##`` section (phase) that holds the next open task, at
-most MAX_SESSION_TASKS of them. ``budget`` reports the minutes left in a Copilot
-cloud agent session on GitHub Actions. ``copilot-setup-steps.yml`` records the
+``progress`` counts the tasks in ``tasks.md`` and names the next open task and
+the ``##`` section (phase) that holds it. ``budget`` reports the minutes left in a
+Copilot cloud agent session on GitHub Actions. ``copilot-setup-steps.yml`` records the
 session start in SDD_SESSION_START (epoch seconds) and, for hooks that don't
 inherit GITHUB_ENV, in the gitignored ``.runtime/session-start`` next to the
 extension and in ``/tmp/sdd-session-start``. Copilot sets the session limit in
@@ -82,7 +81,7 @@ SCHEMAS = {
             "converge": {"pending", "in-progress", "converged"},
         },
         "ints": {"clarify_rounds", "analyze_passes", "accepted_risks", "converge_passes",
-                 "converge_gap_passes", "review_rounds"},
+                 "converge_gap_passes"},
         "defaults": {
             "feature": "",
             "issue": "none",
@@ -100,7 +99,6 @@ SCHEMAS = {
             "converge": "pending",
             "converge_passes": "0",
             "converge_gap_passes": "0",
-            "review_rounds": "0",
             "updated": "",
         },
         "labels": {
@@ -126,7 +124,7 @@ SCHEMAS = {
             "verdict": {"pending", "go", "needs-clarification", "kill"},
             "approval": {"pending", "approved"},
         },
-        "ints": {"clarify_rounds", "review_rounds"},
+        "ints": {"clarify_rounds"},
         "defaults": {
             "kind": "assess",
             "assessment": "",
@@ -141,7 +139,6 @@ SCHEMAS = {
             "clarify_rounds": "0",
             "approval": "pending",
             "approved_by": "",
-            "review_rounds": "0",
             "updated": "",
         },
         "labels": {
@@ -176,13 +173,11 @@ RERUN_RE = re.compile(r"\bre-?runs?\b", re.I)
 SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 HISTORY_ENTRY_RE = re.compile(r"^- \d{4}-\d{2}-\d{2} — (.+)$", re.MULTILINE)
 
-# A bounded implement session takes the open tasks of one tasks.md phase, at most this many.
-MAX_SESSION_TASKS = 10
 MAX_CONVERGE_GAP_PASSES = 5
 SESSION_START_ENV = "SDD_SESSION_START"
 SESSION_LIMIT_ENV = "COPILOT_AGENT_TIMEOUT_MIN"
 DEFAULT_SESSION_MINUTES = 59
-# Enough to merge the default branch, run the tests, push, and refresh the status block.
+# Enough to merge the default branch, push, and refresh the status block.
 DEFAULT_RESERVE_MINUTES = 12
 # Gitignored files in the checkout, next to the extension: the setup steps' copy of the session start and the
 # budget hook's breadcrumb log.
@@ -269,8 +264,18 @@ IMPACTS = ("internalOnly", "intentChanged", "interaction", "interface", "data", 
 DESIGNS = ("research", "data model", "quickstart", "contract", "diagram")
 
 
+# Secret scanners flag a quoted string of hex digits alone, so the documents label each full hash.
+BARE_HASH_RE = re.compile(r'"([0-9a-f]{40}|[0-9a-f]{64})"')
+HASH_LABEL_RE = re.compile(r"\A(?:commit:(?=[0-9a-f]{40}\Z)|sha256:(?=[0-9a-f]{64}\Z))")
+
+
+def _label_hashes(message: str) -> str:
+    return BARE_HASH_RE.sub(lambda m: f'"{"commit" if len(m[1]) == 40 else "sha256"}:{m[1]}"', message)
+
+
 def _unique_fields(pairs: list[tuple]) -> dict:
-    fields = dict(pairs)
+    """Read a record from the documents, with its hashes unlabeled (older documents have no labels)."""
+    fields = {key: HASH_LABEL_RE.sub("", value) if isinstance(value, str) else value for key, value in pairs}
     if len(fields) != len(pairs):
         raise ValueError("duplicate scope field")
     return fields
@@ -433,6 +438,9 @@ def _impact_values(impact: object, problems: list[str]) -> dict[str, str]:
     return values
 
 
+NO_SCOPE = "Missing, malformed or duplicate sdd-scope"
+
+
 def classify_scope(feature_dir: Path) -> dict:
     """Select cumulative evidence by stage without advancing gates or trusting a requested track."""
     try:
@@ -443,7 +451,7 @@ def classify_scope(feature_dir: Path) -> dict:
 
 
 def _diagram_waived(feature_dir: Path, at: str = "") -> bool:
-    """Only one human `Diagram decision: not required` line waives the diagram (Q12)."""
+    """Only one `Diagram decision: not required` line waives the diagram (Q12)."""
     try:
         if at:
             text = _historical_document(feature_dir.parent.parent, at, f"specs/{feature_dir.name}/spec.md")
@@ -458,7 +466,7 @@ def _diagram_waived(feature_dir: Path, at: str = "") -> bool:
 def _classify(feature_dir: Path, scope: dict, *, prior: bool = False,
               approved_impacts: set[str] | None = None, approved_repair: bool = False, at: str = "",
               approved_diagram: bool = False) -> dict:
-    problems = [] if scope else ["Missing, malformed or duplicate sdd-scope"]
+    problems = [] if scope else [NO_SCOPE]
 
     repair = scope.get("repair")
     if scope and (not isinstance(repair, bool) or not _substantive(scope["expected"])):
@@ -1217,6 +1225,15 @@ def evidence(feature: Path, data: dict, body: str, through: str = "") -> dict:
     due = STAGES if stage >= STAGES.index("implementation") + 1 else STAGES[:stage]
     decision["missing"] = [item for key in due for item in decision["due"].get(key, [])
                            if not valid.get(item)]
+    # Without the block every impact counts as unknown, so the rest of the list says nothing yet.
+    if NO_SCOPE in decision["problems"] and "scope" in decision["missing"]:
+        try:
+            _scope_record(feature)
+        except EVIDENCE_ERRORS:
+            decision["missing"] = [item for item in decision["missing"] if item in ("spec", "scope")]
+            decision["problems"][decision["problems"].index(NO_SCOPE)] = (
+                "spec.md needs exactly one valid `sdd-scope` block, as step 6 of `/speckit-specify` describes. "
+                "The other evidence is checked after that")
     decision["links"] = [f"specs/{feature.name}/{name}" for name in files]
     return decision
 
@@ -1329,13 +1346,13 @@ def merge_problems(feature_dir: Path, data: dict[str, str]) -> list[str]:
 
 
 def task_progress(feature_dir: Path) -> dict:
-    """Tasks done and total, the next open task, its phase (the ``##`` section that holds it), and this
-    session's scope: that phase's open tasks, at most MAX_SESSION_TASKS, in file order."""
+    """Tasks done and total, the next open task, its phase (the ``##`` section that holds it), and how many
+    tasks are open in that phase."""
     tasks = feature_dir / "tasks.md"
-    result = {"exists": tasks.exists(), "done": 0, "total": 0, "next": "", "phase": "", "phase_open": 0, "scope": []}
+    result = {"exists": tasks.exists(), "done": 0, "total": 0, "next": "", "phase": "", "phase_open": 0}
     if not tasks.exists():
         return result
-    section, sections = "", {}
+    section, open_tasks = "", {}
     for line in _regular_text(tasks).splitlines():
         heading = SECTION_RE.match(line)
         if heading:
@@ -1350,11 +1367,8 @@ def task_progress(feature_dir: Path) -> dict:
             continue
         if not result["next"]:
             result["next"], result["phase"] = task.group(2), section
-        sections.setdefault(section, []).append(task.group(2))
-    if result["next"]:
-        phase_open = sections[result["phase"]]
-        result["phase_open"] = len(phase_open)
-        result["scope"] = phase_open[:MAX_SESSION_TASKS]
+        open_tasks[section] = open_tasks.get(section, 0) + 1
+    result["phase_open"] = open_tasks.get(result["phase"], 0)
     return result
 
 
@@ -1510,8 +1524,6 @@ def render_status(feature_dir: Path, data: dict[str, str], body: str = "") -> st
             ("Implement", data.get("implement"), _progress_note(feature_dir)),
             ("Converge loop", data.get("converge"), f"{data.get('converge_passes')} pass(es)"),
         ]
-    if data.get("review_rounds", "0") not in ("", "0"):
-        rows.append(("Review triage", "", f"{data.get('review_rounds')} round(s); see the PR summary comments"))
     issue = data.get("issue", "none")
     name = data.get(SCHEMAS[kind]["name_key"]) or feature_dir.name
     out = [
@@ -1644,7 +1656,7 @@ def cmd_log(args: argparse.Namespace) -> int:
                 message = name + " " + json.dumps(record, separators=(",", ":"))
         except EVIDENCE_ERRORS:
             raise SystemExit("error: invalid evidence JSON or unstaged changes outside the feature")
-    entry = f"- {_today()} — {message}\n"
+    entry = f"- {_today()} — {_label_hashes(message)}\n"
     if "## History" in body:
         trimmed = body.rstrip("\n")
         separator = "\n\n" if trimmed.endswith("## History") else "\n"
@@ -1701,11 +1713,8 @@ def cmd_progress(args: argparse.Namespace) -> int:
     elif not progress["next"]:
         print(f"tasks: {progress['done']}/{progress['total']} done; none open")
     else:
-        scope = progress["scope"]
-        span = scope[0] if len(scope) == 1 else f"{scope[0]}–{scope[-1]}"
         print(f"tasks: {progress['done']}/{progress['total']} done\n"
-              f"next: {progress['next']} in \"{progress['phase']}\"\n"
-              f"session scope: {span} ({len(scope)} of {progress['phase_open']} open task(s) in this phase)")
+              f"next: {progress['next']} in \"{progress['phase']}\" ({progress['phase_open']} open task(s) in this phase)")
     return 0
 
 
@@ -1756,7 +1765,7 @@ def cmd_budget(args: argparse.Namespace) -> int:
     if args.format == "json":
         print(json.dumps(budget))
     elif not budget["limited"]:
-        print(f"no session time limit ({SESSION_START_ENV} isn't set); the session scope still applies")
+        print(f"no session time limit ({SESSION_START_ENV} isn't set)")
     elif budget["stop"]:
         print(f"stop: {budget['minutes_left']} of {budget['minutes_total']} minutes left, under the "
               f"{budget['reserve']}-minute reserve. Pause cleanly now: merge the default branch, log the pause, "

@@ -14,7 +14,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from caller_runtime.adapters.identity import TestPermitVerifier
 from caller_runtime.domain.conversation import StartPermit
 
-VECTOR = runpy.run_path(str(Path(__file__).parents[3] / "contracts" / "permit_vector.py"))["VECTOR"]
+CONTRACT = runpy.run_path(str(Path(__file__).parents[3] / "contracts" / "permit_vector.py"))
+VECTOR = CONTRACT["VECTOR"]
 NOW = datetime(2026, 11, 5, 12, 0, 0, tzinfo=UTC)
 OLD, NEW = "vector-key-old", "vector-key-new"
 PERMITS = runpy.run_path(str(Path(__file__).parents[3] / "contracts/recording_vectors.py"))[
@@ -32,6 +33,42 @@ def test_optional_recording_claim_roundtrips_without_changing_legacy_payload(sou
         assert permit.recording.source == source
     else:
         assert permit.recording is None
+
+
+def verified(change: dict) -> StartPermit:
+    claims = jwt.decode(VECTOR["keys"][NEW]["token"], options={"verify_signature": False})
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    token = jwt.encode(claims | change, key, algorithm="RS256", headers={"kid": NEW})
+    return asyncio.run(verifier({NEW: public}).verify(token))
+
+
+@pytest.mark.parametrize("origin", CONTRACT["ORIGINS"])
+def test_a_text_permit_may_name_an_evaluation_run_as_its_origin(origin):
+    assert verified(CONTRACT["ORIGINS"][origin]).origin == origin
+
+
+@pytest.mark.parametrize("change", CONTRACT["REFUSED_ORIGINS"])
+def test_any_other_origin_is_refused(change):
+    with pytest.raises(PermissionError, match="invalid_test_permit"):
+        verified(change)
+
+
+def test_a_voice_permit_may_name_a_catalog_voice_and_a_recording():
+    permit = verified(CONTRACT["VOICE"] | PERMITS["test_lab"])
+    assert permit.voice == "quartz" and permit.recording.source == "test_lab"
+    legacy = verified({"mode": "speech"})
+    assert legacy.voice is None and "voice" not in legacy.model_dump(by_alias=True)
+
+
+@pytest.mark.parametrize(
+    "voice", [*CONTRACT["REFUSED_VOICES"], CONTRACT["VOICE"] | {"voice": "alloy"}]
+)
+def test_any_other_voice_is_refused(voice):
+    with pytest.raises(PermissionError, match="invalid_test_permit"):
+        verified(voice)
 
 
 def public_pem() -> bytes:

@@ -15,8 +15,8 @@ implement: done
 converge: converged
 converge_passes: 1
 converge_gap_passes: 0
-review_rounds: 2
 updated: 2026-12-26
+review_rounds: 5
 ---
 
 # Gate ledger: 130-datasets-page
@@ -103,3 +103,13 @@ on the human's behalf.
 - 2026-12-26 — review round 1: 0 applied, 6 rejected, 0 escalated
 - 2026-12-26 — review round 2: 1 applied, 0 rejected, 0 escalated; FR-001 and FR-008/T001 retain the approved editor choices and tester missing-agent note through an authorized projection; 35 Datasets and Overview state tests passed, management mypy and touched-file Ruff checks passed; browser and aggregate CI were not run locally
 - 2026-12-26 — merged fd6d57d (#377 and #348) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8095952314: the Console v2 page lists and guides keep both Test Lab and Datasets; spec, plan and tasks are unchanged and no gate reopens
+- 2026-12-26 — review round 3: 0 applied, 0 rejected, 3 escalated; no maintainer decisions after the two-batch limit. Open: shared Overview authorization scope, draft recovery after a confirmed conflict and failed refresh, and attribution of identical concurrent saves. No product changes.
+- 2026-12-26 — merged main at 2d3ae5f (#359) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8097755474: the architecture guide keeps the queue of runs and the Datasets page, with separate node names in the diagram, and the Datasets guide names both reviews of #273; spec, plan and tasks are unchanged and no gate reopens
+- 2026-12-26 — review round 4: 0 applied, 2 rejected, 1 escalated; maintainer retained the existing conflict recovery and identical-content outcome rules (threads 5061418516 and 5061418520). The requested private-to-shared Overview authorization rename (thread 5061418509) exceeds the approved module boundary; git merge-file on the requested three substitutions found one signature conflict with each of #367 and #365 in both merge directions (bool vs None). No product changes.
+- 2026-12-26 — review fix (thread 5061418509) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8098522915: the shared access check in state/overview.py is now named authorize, as in #367 since 935c7e2d; its body and both callers' behavior are unchanged, and git merge-tree finds no conflict in that file; no gate reopens
+- 2026-12-26 — review fix (thread 5061755140) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8098522915: after a conflict, the notice in the dialog names the latest version and its number of cases; if that version can't be read, the notice stays as before; the state tests and the keyboard journey check it; no gate reopens
+- 2026-12-26 — review round 5: 0 applied, 2 rejected, 0 escalated; the maintainer declined further changes to the Overview authorization lookup (decision https://github.com/PerfectThymeTech/allegro/pull/358#discussion_r5061847975) and the add-case conflict notice (decision https://github.com/PerfectThymeTech/allegro/pull/358#discussion_r5061848032). No product changes in this round.
+- 2026-12-26 — review fix (thread 5061915948) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8099281136: a successful read of the dataset list clears an earlier error of the list, for every caller; a failure that happens now still shows; the conflict state test covers a list that fails once. Compared with the issue and the approved spec, plan and tasks: scope unchanged; no gate reopens
+- 2026-12-26 — review fix (other error fields, same mistake) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8099281136: an earlier error of the details is hidden while the next read runs, also for Show latest and a new selection, and the unknown-link warning goes as soon as a dataset is selected; two state tests cover them, seen failing first; no gate reopens
+- 2026-12-26 — review fix (thread 5061915953) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8099281136: the existing keyboard journey chooses an agent of the live revision for the new case, keeps it through the conflict and finds its name in the saved case; tests only; no gate reopens
+- 2026-12-26 — merged 6508642 (#351, #390, #362, #367, #393 and #353, with the framework 2.1.0 of #392) as asked in https://github.com/PerfectThymeTech/allegro/pull/358#issuecomment-8101561709: the browser fixtures keep Datasets and Live now, and the frontend guide keeps Datasets and the voice samples; state/overview.py has the shared access check once. Compared with the issue and the approved spec, plan and tasks: scope unchanged; no gate reopens
