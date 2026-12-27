@@ -422,7 +422,12 @@ class DraftRepository:
         return operations
 
     async def publish(
-        self, view: DraftView, operation: str, *, recheck: Callable[[DraftScope], None]
+        self,
+        view: DraftView,
+        operation: str,
+        *,
+        recheck: Callable[[DraftScope], None],
+        note: str = "",
     ) -> tuple[Document, str | None]:
         def check() -> None:
             recheck(view.scope)
@@ -450,6 +455,7 @@ class DraftRepository:
                 if_match=view.live[1],
                 marker_tag=view.marker_tag,
                 consume=consume,
+                note=note,
             )
         except DraftCapacityExceeded:
             raise

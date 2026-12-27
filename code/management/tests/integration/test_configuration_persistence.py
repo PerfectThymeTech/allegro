@@ -665,12 +665,11 @@ def test_non_routable_community_round_trips(repository, configuration_graph) -> 
     asyncio.run(scenario())
 
 
-def test_snapshot_limit_includes_server_metadata(repository, configuration_graph) -> None:
-    from management_app.adapters.configuration_repository import ConfigurationRejected
-    from management_app.services.configuration_validation import SNAPSHOT_LIMIT, encoded
+def padded(graph, size):
+    """The graph with more and longer prompts, exactly `size` bytes long."""
+    from management_app.services.configuration_validation import encoded
 
-    store, container = repository
-    payload = copy.deepcopy(configuration_graph)
+    payload = copy.deepcopy(graph)
     payload["agents"].extend(
         {
             **copy.deepcopy(payload["agents"][3]),
@@ -679,13 +678,46 @@ def test_snapshot_limit_includes_server_metadata(repository, configuration_graph
         }
         for index in range(32)
     )
-    remaining = SNAPSHOT_LIMIT - len(encoded(payload))
+    remaining = size - len(encoded(payload))
     for agent in payload["agents"]:
         padding = min(16 * 1024 - len(agent["prompt"].encode("utf-8")), remaining)
         agent["prompt"] += "x" * padding
         remaining -= padding
-    assert remaining == 0
-    assert len(encoded(payload)) == SNAPSHOT_LIMIT
+    assert len(encoded(payload)) == size
+    return payload
+
+
+@pytest.mark.parametrize("note", ["", "Synthetic note"])
+def test_a_graph_that_fits_only_without_its_publication_data_is_never_written(
+    repository, configuration_graph, note
+) -> None:
+    from management_app.adapters.configuration_repository import ConfigurationRejected
+    from management_app.services.configuration_validation import SNAPSHOT_LIMIT
+
+    store, container = repository
+    payload = padded(configuration_graph, SNAPSHOT_LIMIT)
+
+    async def scenario():
+        live, etag = await store.initialize(configuration_graph, actor_id="manager-one")
+        before = copy.deepcopy(container.items) if container is not None else None
+        # The graph alone fits, so only the finished revision can be refused.
+        assert store.validator.validate(payload, previous_revision=live, publishing=True) == []
+        with pytest.raises(ConfigurationRejected) as failure:
+            await store.publish(payload, if_match=etag, actor_id="manager-one", note=note)
+        assert [issue["code"] for issue in failure.value.issues] == ["configuration_too_large"]
+        assert await store.read_active() == (live, etag)
+        if container is not None:
+            assert container.items == before
+
+    asyncio.run(scenario())
+
+
+def test_snapshot_limit_includes_server_metadata(repository, configuration_graph) -> None:
+    from management_app.adapters.configuration_repository import ConfigurationRejected
+    from management_app.services.configuration_validation import SNAPSHOT_LIMIT
+
+    store, container = repository
+    payload = padded(configuration_graph, SNAPSHOT_LIMIT)
     assert store.validator.validate(payload) == []
 
     async def scenario():

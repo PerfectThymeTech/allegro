@@ -28,10 +28,12 @@ def check_page(page: Page) -> None:
 
 
 def publish(page: Page) -> int:
-    """Publish the saved draft with today's action and return the new revision's number."""
+    """Publish the saved draft from the top bar and return the new revision's number."""
     press(page, page.get_by_role("button", name="Review and publish", exact=True))
-    press(page, page.get_by_role("button", name="Publish draft", exact=True))
-    result = page.locator("#draft-result")
+    action = page.get_by_role("button", name=re.compile("^Publish R"))
+    expect(action).to_be_enabled()
+    press(page, action)
+    result = page.locator("#draft-review-status")
     expect(result).to_contain_text("Published R")
     return int(re.search(r"R(\d+)", result.inner_text())[1])
 
@@ -48,7 +50,7 @@ def test_keyboard_journey_through_draft_review(browser: Browser, review_host, th
         for value in (first, first + 1):
             save(page, value)
             live = publish(page)
-            page.reload(wait_until="networkidle")
+            page.goto(review_host["ui"] + "/channels", wait_until="networkidle")
         peer.reload(wait_until="networkidle")
         save(peer, 55)
         page.get_by_role("textbox", name="Voice platform rules").fill(f"Synthetic {theme} rules")
@@ -60,7 +62,6 @@ def test_keyboard_journey_through_draft_review(browser: Browser, review_host, th
         changes = card.get_by_role("list", name="Draft changes", exact=True).get_by_role("button")
         lines = card.get_by_role("list", name="Draft lines", exact=True)
         status = page.locator("#draft-review-status")
-        whole = card.get_by_role("button", name="Discard whole draft", exact=True)
         expect(drafts).to_have_count(2)
         expect(rows(page).first).to_have_attribute("aria-pressed", "true")
 
@@ -100,6 +101,8 @@ def test_keyboard_journey_through_draft_review(browser: Browser, review_host, th
         expect(card).to_contain_text("Only the author can publish this draft.")
         expect(lines).to_contain_text("55")
         expect(card.get_by_role("button", name="Discard")).to_have_count(0)
+        release = page.get_by_role("region", name="Ready to publish?", exact=True)
+        expect(release).to_have_count(0)
         check_page(page)
         page.set_viewport_size({"width": 1100, "height": 900})
         history, shown = rows(page).last.bounding_box(), card.bounding_box()
@@ -108,19 +111,14 @@ def test_keyboard_journey_through_draft_review(browser: Browser, review_host, th
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.set_viewport_size({"width": 1280, "height": 900})
 
-        # A published draft has no steps, changes or actions left.
+        # Publishing selects the new live revision.
         press(page, drafts.first)
-        expect(whole).to_be_visible()
+        expect(release).to_be_visible()
         assert publish(page) == live + 1
-        show_live = card.get_by_role("button", name="Show live revision", exact=True)
-        # Nothing behind the closing dialog has a role, so wait for the card before what's gone.
-        expect(show_live).to_be_visible()
-        expect(status).to_have_text("This draft was published.")
-        expect(whole).to_have_count(0)
-        expect(card.get_by_role("list")).to_have_count(0)
-        expect(rows(page).first).to_contain_text(f"R{live + 1}")
-        press(page, show_live)
+        expect(status).to_be_focused()
         expect(card).to_have_count(0)
+        expect(release).to_have_count(0)
+        expect(rows(page).first).to_contain_text(f"R{live + 1}")
         expect(rows(page).first).to_have_attribute("aria-pressed", "true")
 
         # Discarding the whole draft goes straight to the live revision.

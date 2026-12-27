@@ -59,6 +59,7 @@ class Page:
         from management_app.state.configuration_editor import ConfigurationEditorState
         from management_app.state.draft_review import DraftReviewState
         from management_app.state.drafts import DraftState
+        from management_app.state.release_card import ReleaseCardState
         from management_app.state.releases import ReleasesState
         from management_app.state.settings import SettingsState
 
@@ -68,15 +69,25 @@ class Page:
         }
         self.requests: list[tuple[str, str]] = []
         self.commands: list[dict] = []
-        self.put = (200, {})
+        self.sent: list[dict] = []
+        self.put: tuple | Exception = (200, {})
+        self.authorize = lambda sid, token: None
         self.during = lambda path: None
 
         async def request(sid, token, method, *, path, graph=None, etag=None, headers=None):
             self.requests.append((method, path))
             if method == "PUT":
                 self.commands.append(graph)
-                status, body = self.put
-                return httpx.Response(status, json=body, request=httpx.Request(method, "http://t"))
+                self.sent.append({"etag": etag, "headers": headers})
+                if isinstance(self.put, Exception):
+                    raise self.put
+                status, body, *extra = self.put
+                return httpx.Response(
+                    status,
+                    json=body,
+                    headers=extra[0] if extra else {},
+                    request=httpx.Request(method, "http://t"),
+                )
             self.during(path)
             body = self.answers.get(path)
             return httpx.Response(
@@ -86,7 +97,8 @@ class Page:
             )
 
         services = SimpleNamespace(
-            request=request, guard=SimpleNamespace(authorize=lambda sid, token: None)
+            request=request,
+            guard=SimpleNamespace(authorize=lambda sid, token: self.authorize(sid, token)),
         )
         monkeypatch.setattr(drafts, "personal_drafts", lambda services: host)
         self.studio = SimpleNamespace(dirty=False, busy=False)
@@ -101,12 +113,13 @@ class Page:
         }
 
         async def get_state(state, owner):
-            return self.drafts if owner is DraftState else states[owner]
+            return states[owner]
 
-        monkeypatch.setattr(DraftState, "get_state", get_state)
-        monkeypatch.setattr(DraftReviewState, "get_state", get_state)
-        self.drafts = DraftState(_reflex_internal_init=True)
-        self.state = DraftReviewState(_reflex_internal_init=True)
+        for owner in (DraftState, DraftReviewState, ReleaseCardState):
+            monkeypatch.setattr(owner, "get_state", get_state)
+            states[owner] = owner(_reflex_internal_init=True)
+        self.drafts, self.state = states[DraftState], states[DraftReviewState]
+        self.card = states[ReleaseCardState]
 
     def open(self, *keys: str, **values) -> None:
         self.answers[DETAIL] = opened(*keys, **values)
@@ -199,17 +212,15 @@ def test_publishing_updates_which_revision_the_list_calls_live(review):
     assert review.state.ended and review.releases.selected == ""
 
 
-def test_publishing_keeps_load_working_for_the_open_revision_off_the_first_page(review):
+def test_a_publication_elsewhere_keeps_load_working_for_the_open_revision_off_the_first_page(
+    review,
+):
     first_page = [
         {"id": f"revision-{number}", "number": number, "live": number == 23}
         for number in range(23, 3, -1)
     ]
     review.releases.revisions = [*first_page, LIVE | {"live": False}, EARLIER]
     review.at(EARLIER)
-    review.drafts._page = "releases"
-    review.drafts._review = dict(VIEW)
-    review.drafts.ready = review.drafts.reviewing = True
-    review.put = (200, {"publishedRevision": 24})
     published = {"id": "revision-24", "number": 24, "live": True}
     first_page = [published, first_page[0] | {"live": False}, *first_page[1:-1]]
     review.answers |= {
@@ -218,8 +229,6 @@ def test_publishing_keeps_load_working_for_the_open_revision_off_the_first_page(
         "/v2/revisions": {"revisions": first_page, "next": 5},
     }
 
-    event = asyncio.run(review.drafts.apply_review())
-    assert event == type(review.state).refresh
     asyncio.run(drain(review.state.refresh()))
     assert review.releases.revisions == first_page
     assert review.releases.selected == EARLIER["id"] and review.releases.revision == EARLIER
@@ -227,7 +236,7 @@ def test_publishing_keeps_load_working_for_the_open_revision_off_the_first_page(
     review.answers |= {"/draft/v1/drafts": {"drafts": [MINE]}, DETAIL: opened("agents:one")}
     review.load()
 
-    assert review.commands == [VIEW | {"action": "publish"}, load_command(replace=False)]
+    assert review.commands == [load_command(replace=False)]
     assert review.state.selected == MINE["id"]
     assert review.state.status == "R2 loaded into your draft. Live is unchanged."
 
@@ -280,7 +289,7 @@ def test_failed_drafts_offer_a_retry_that_keeps_the_open_draft(review):
 
 def test_discard_sends_the_version_that_was_on_screen(review):
     review.open("agents:one", "agents:two")
-    review.answers["/draft/v1"] = VIEW | {"version": "w" * 32}
+    review.answers["/draft/v1"] = VIEW | {"version": "w" * 32, "changes": [{}]}
     review.answers[DETAIL] = opened("agents:two")
     review.discard("agents:one")
     assert review.commands == [
@@ -299,27 +308,48 @@ def test_a_stale_discard_changes_nothing_and_shows_the_current_draft(review):
     assert len(review.state.changes) == 2
 
 
-def test_a_discard_refused_by_validation_shows_the_reasons_and_keeps_the_draft(review):
-    review.open("agents:one", "agents:two")
-    review.put = (
-        422,
-        {
-            "errors": [
-                {"path": "agents[0].communityId", "rule_id": "agent_community"},
-                {"path": "communities[0].routingAgentId", "rule_id": "community_routing"},
-            ]
-        },
-    )
+@pytest.mark.parametrize(
+    ("target", "before", "index", "name"),
+    [
+        # Discarding an added agent moves the later ones up; a removed one returns at the end.
+        ("agent-welcome", None, 3, "agent-beta"),
+        ("agent-gone", {"agentId": "agent-gone", "name": "Billing"}, 5, "Billing"),
+        ("agent-alpha", {"agentId": "agent-alpha", "name": "Old name"}, 3, "Old name"),
+    ],
+)
+def test_a_discard_refused_by_validation_names_the_item_and_keeps_the_draft(
+    review, configuration_graph, target, before, index, name
+):
+    key = f"Agent:agents:{target}"
+    saved = {"graph": configuration_graph, "changes": [{"key": key, "before": before}]}
+    review.answers["/draft/v1"] = VIEW | saved
+    review.open(key, "agents:two")
+    errors = [
+        {"path": f"agents[{index}].communityId", "rule_id": "community_membership"},
+        {"path": "communities[0].routingAgentId", "rule_id": "community_routing"},
+    ]
+    review.put = (422, {"errors": errors})
 
-    review.discard("agents:one")
+    review.discard(key)
 
     assert review.state.status == (
         "Nothing was discarded, because the draft wouldn't pass validation. "
-        "agents[0].communityId: agent_community; communities[0].routingAgentId: community_routing"
+        f'Agent "{name}" isn\'t in a community. Choose one for it. '
+        'Community "alpha": the routing agent doesn\'t pass the checks. Correct it.'
     )
     assert review.state.selected == MINE["id"] and review.state.live == "R3"
-    assert [row["key"] for row in review.state.changes] == ["agents:one", "agents:two"]
+    assert [row["key"] for row in review.state.changes] == [key, "agents:two"]
     assert review.releases.revisions == [LIVE, EARLIER]
+
+
+def test_a_refused_discard_of_the_whole_draft_names_no_item_it_cannot_know(review):
+    review.open("agents:one")
+    errors = [{"path": "agents[1].prompt", "rule_id": "enabled_prompt"}]
+    review.put = (422, {"errors": errors})
+    review.discard("all")
+    assert review.state.status.endswith(
+        "An agent is on but has no prompt. Write one in Agent Studio."
+    )
 
 
 @pytest.mark.parametrize("target", ["all", "agents:one"])
@@ -338,6 +368,24 @@ def test_discarding_the_whole_draft_or_its_last_change_selects_live(review, targ
     assert review.state.selected == review.state.ended == ""
     # The live revision's card says it, and no other card does.
     assert review.state.discarded == "revision-new" and review.state.status == ""
+
+
+def test_after_a_discard_live_is_selected_only_once_the_list_was_read(review):
+    review.open("agents:one")
+    review.answers |= {DETAIL: {"state": "discarded"}, "/draft/v1/drafts": {"drafts": []}}
+    review.discard("all")
+    for _ in range(2):
+        # The revision that the page still lists as live may be an old one.
+        assert review.releases.selected == "" and review.state.discarded == ""
+        assert "discarded" in review.state.ended and review.state.unread
+        asyncio.run(drain(review.state.select_live()))
+    published = [LIVE | {"id": "revision-new", "number": 4}, LIVE | {"live": False}, EARLIER]
+    review.answers["/v2/revisions"] = {"revisions": published, "next": None}
+    asyncio.run(drain(review.state.select_live()))
+    assert review.releases.selected == review.state.discarded == "revision-new"
+    assert review.state.ended == review.state.unread == ""
+    # The draft was discarded once.
+    assert len(review.commands) == 1
 
 
 def test_unsaved_edits_stop_a_discard(review):
@@ -449,14 +497,20 @@ def test_an_existing_draft_is_replaced_only_after_confirming(review):
 
 
 REFUSED = {"path": "conversationSettings.voice", "code": "x", "rule_id": "conversation_voice"}
+ADDITION = {"path": "agents[3].voiceAddition", "code": "x", "rule_id": "text_limit"}
 
 
 @pytest.mark.parametrize(
     ("answer", "text"),
     [
         ((409, {}), "Nothing was loaded"),
-        ((422, {"errors": [REFUSED]}), "conversationSettings.voice: conversation_voice"),
+        ((422, {"errors": [REFUSED]}), 'The setting "Voice" isn\'t available'),
         ((422, {"errors": [REFUSED | {"code": "revision_matches_live"}]}), "same content as live"),
+        (
+            (422, {"errors": [ADDITION | {"name": "Billing desk"}]}),
+            'Agent "Billing desk": the voice addition is too long. Shorten it.',
+        ),
+        ((422, {"errors": [ADDITION]}), "An agent: the voice addition is too long."),
         ((422, {}), "couldn't be read"),
         ((503, {}), "Temporarily unavailable"),
         ((500, {}), "Outcome unknown"),

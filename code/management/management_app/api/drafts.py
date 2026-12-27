@@ -34,7 +34,7 @@ def create_router(service: DraftService) -> APIRouter:
                 if request.url.path.endswith("/review"):
                     body, pending = await service.review(scope), False
                 elif command is not None and command.get("action") == "publish":
-                    if command.keys() != COMMON:
+                    if command.keys() - {"note"} != COMMON:
                         raise ValueError("invalid_command")
                     body, pending = await service.publish(
                         scope,

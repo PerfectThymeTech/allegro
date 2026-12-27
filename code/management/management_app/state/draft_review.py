@@ -10,6 +10,7 @@ from typing import Any
 import reflex as rx
 
 from management_app.services.draft_review import HISTORY_MAX, HISTORY_SIZE
+from management_app.services.issue_wording import after_discard, sentences
 from management_app.state.configuration_editor import ConfigurationEditorState
 from management_app.state.drafts import DraftState
 from management_app.state.editor_draft import DRAFT_UNAVAILABLE, Document, EditorServices
@@ -17,6 +18,7 @@ from management_app.state.releases import ReleasesState
 from management_app.state.settings import SettingsState
 
 STATUS = "draft-review-status"
+DRAFT = "draft-review"
 LOAD = "draft-review-load"
 PAGE = "caller-content"
 NO_AUTHOR = "Author not recorded"
@@ -28,8 +30,11 @@ ENDED = {
 }
 
 
-def _issue_reasons(issues: list[Document]) -> str:
-    return "; ".join(f"{issue['path']}: {issue['rule_id']}" for issue in issues)
+def _ended(body: Document, *, own: bool) -> str:
+    number = body.get("revision")
+    if number is None:
+        return ENDED[body["state"]]
+    return f"{'Your' if own else 'This'} draft was published as R{number}."
 
 
 def _refusal(issues: list[Document]) -> str:
@@ -39,7 +44,7 @@ def _refusal(issues: list[Document]) -> str:
         return "This revision couldn't be read. Nothing was loaded."
     return (
         "This revision doesn't pass today's validation. Nothing was loaded. "
-        f"{_issue_reasons(issues)}"
+        f"{' '.join(sentences(issues))}"
     )
 
 
@@ -63,6 +68,11 @@ class DraftReviewState(rx.State):
     status: str = ""
     # The live revision that was selected because the user discarded their whole draft.
     discarded: str = ""
+    # Why live isn't selected yet after a discard. The page offers to read the list again.
+    unread: str = ""
+    # The revision that was selected because the user published it, and what that means.
+    published: str = ""
+    outcome: str = ""
     loading: bool = False
     detail_error: str = ""
     history_error: str = ""
@@ -75,8 +85,12 @@ class DraftReviewState(rx.State):
     _changes: list[Document] = []
     # What discarding needs, read before the changes: a later edit makes it stale.
     _view: Document = {}
+    # The saved draft and its changes: they name the items of a refused discard.
+    _saved: Document = {}
     # The load command and displayed revision number awaiting confirmation.
     _pending: tuple[Document, int] | None = None
+    # The top bar asked for the user's draft before the page was open.
+    _wanted: bool = False
 
     async def _host(self) -> tuple[DraftState, EditorServices]:
         drafts = await self.get_state(DraftState)
@@ -108,23 +122,25 @@ class DraftReviewState(rx.State):
         except Exception:
             self.rows, self.error = [], "Drafts unavailable"
 
-    async def _read_revisions(self) -> None:
+    async def _read_revisions(self) -> bool:
         """Correct the list's live revision after a publication, and keep the selection."""
         releases = await self.get_state(ReleasesState)
         try:
             page = await self._get("/v2/revisions")
         except Exception:
             # The list stays as it was. Show live revision reads it again, with a retry.
-            return
-        if releases.revisions and page["revisions"][0]["id"] != releases.revisions[0]["id"]:
-            releases.revisions = []
+            return False
+        if not releases.revisions or page["revisions"][0]["id"] != releases.revisions[0]["id"]:
+            releases.revisions, releases.error = [], ""
             releases._add(page)
             releases.revision = releases._listed(releases.selected) or releases.revision
+        return True
 
     def _clear(self) -> None:
-        self.draft, self._view, self._changes = {}, {}, []
+        self.draft, self._view, self._saved, self._changes = {}, {}, {}, []
         self.changes, self.lines, self.history = [], [], []
         self.selected_change = self.live = self.moved = self.overlap = self.ended = ""
+        self.unread = ""
         self.more, self.history_error = False, ""
 
     async def _read(self) -> None:
@@ -141,11 +157,12 @@ class DraftReviewState(rx.State):
             self._clear()
             self.detail_error = ""
             if body["state"] != "open":
-                self.ended = ENDED[body["state"]]
+                self.ended = _ended(body, own=self.own)
                 return
             self._show(body)
             if self.own:
                 self._view = {key: view[key] for key in ("version", "operation", "liveEtag")}
+                self._saved = {"graph": view.get("graph"), "changes": view["changes"]}
             self.select_change(change)
         except Exception:
             if self.selected == draft_id:
@@ -178,42 +195,75 @@ class DraftReviewState(rx.State):
         self.history, self.more = body["history"], body["more"]
 
     @rx.event
-    async def load(self) -> AsyncIterator[None]:
+    async def load(self) -> AsyncIterator[Any]:
         """List the drafts when the page opens. The live revision stays selected."""
+        from management_app.state.release_card import ReleaseCardState
+
+        wanted, self._wanted = self._wanted, False
         self.selected = self.status = self.detail_error = self.refusal = self.discarded = ""
+        self.published = self.outcome = ""
         self.asking, self._pending = False, None
         self._clear()
+        (await self.get_state(ReleaseCardState))._drop_note()
         self.error, self.list_loading = "", True
         yield
         await self._read_rows()
         self.list_loading = False
+        if wanted:
+            async for event in self._open_mine():
+                yield event
 
     async def _select(self, draft_id: str, *, own: bool) -> None:
         releases = await self.get_state(ReleasesState)
         releases.selected, releases.comparing = "", False
         self.selected, self.own = draft_id, own
         self.status = self.detail_error = self.refusal = self.discarded = ""
+        self.published = self.outcome = ""
         self._clear()
 
     @rx.event
-    async def open(self, draft_id: str) -> AsyncIterator[None]:
-        row = next((row for row in self.rows if row["id"] == draft_id), None)
+    async def open(self, draft_id: str) -> AsyncIterator[Any]:
+        async for event in self._open(next((r for r in self.rows if r["id"] == draft_id), None)):
+            yield event
+
+    async def _open(self, row: Document | None) -> AsyncIterator[Any]:
+        from management_app.state.release_card import ReleaseCardState
+
         if row is None:
             return
-        await self._select(draft_id, own=row["mine"])
+        await self._select(row["id"], own=row["mine"])
         self.loading = True
         yield
         await self._read()
         self.loading = False
+        if self.own:
+            yield ReleaseCardState.check
+
+    async def _open_mine(self) -> AsyncIterator[Any]:
+        async for event in self._open(next((row for row in self.rows if row["mine"]), None)):
+            yield event
+        # The button may be gone or on the page that was left.
+        yield rx.set_focus(DRAFT if self.selected else PAGE)
 
     @rx.event
-    async def refresh(self) -> AsyncIterator[None]:
+    async def open_mine(self) -> AsyncIterator[Any]:
+        """Show the user's draft from the top bar while the page is already open."""
+        await self._read_rows()
+        async for event in self._open_mine():
+            yield event
+
+    @rx.event
+    async def refresh(self) -> AsyncIterator[Any]:
+        from management_app.state.release_card import ReleaseCardState
+
         self.busy, self.status = True, ""
         yield
         await self._read_rows()
         await self._read()
         await self._read_revisions()
         self.busy = False
+        if self.own:
+            yield ReleaseCardState.check
 
     @rx.event
     def select_change(self, key: str) -> None:
@@ -238,7 +288,7 @@ class DraftReviewState(rx.State):
                     self.more = body["more"] and len(self.history) < HISTORY_MAX
                 else:
                     self._clear()
-                    self.ended = ENDED[body["state"]]
+                    self.ended = _ended(body, own=self.own)
         except Exception:
             self.history_error = "Older history couldn't be loaded"
         self.busy = False
@@ -253,9 +303,16 @@ class DraftReviewState(rx.State):
         settings = await self.get_state(SettingsState)
         return studio.dirty or studio.busy or settings.dirty or settings.busy
 
+    def _without(self, target: str) -> Document | None:
+        """The draft as a refused discard would have left it; unknown for the whole draft."""
+        change = next((row for row in self._saved["changes"] if row.get("key") == target), None)
+        return after_discard(self._saved["graph"], change) if change else None
+
     @rx.event
     async def discard(self, target: str) -> AsyncIterator[Any]:
         """Discard one change or, with `all`, the whole draft, after the page's confirmation."""
+        from management_app.state.release_card import ReleaseCardState
+
         if not self._view or (
             target != "all" and not any(row["key"] == target for row in self.changes)
         ):
@@ -283,7 +340,9 @@ class DraftReviewState(rx.State):
                 status = "The draft or live changed. Nothing was discarded. Check the changes."
             elif response.status_code == 422:
                 status = "Nothing was discarded, because the draft wouldn't pass validation."
-                reasons = _issue_reasons(response.json().get("errors", []))
+                reasons = " ".join(
+                    sentences(response.json().get("errors", []), self._without(target))
+                )
                 if reasons:
                     status += f" {reasons}"
             elif response.status_code == 503:
@@ -297,15 +356,38 @@ class DraftReviewState(rx.State):
         self.status, self.busy = "" if self.ended else status, False
         # Discarding the last change ends the draft too.
         if done and (target == "all" or self.ended == ENDED["discarded"]):
-            await self._read_revisions()
+            async for event in self._select_live():
+                yield event
+        yield DraftState.refresh
+        if self.own:
+            yield ReleaseCardState.check
+        if not self.changes:
+            # The button that opened the confirmation is gone.
+            yield rx.set_focus(STATUS)
+
+    async def _select_live(self) -> AsyncIterator[Any]:
+        """After a discard. Without a fresh list, what it calls live may be an old revision."""
+        if await self._read_revisions():
             await self._select("", own=False)
             releases = await self.get_state(ReleasesState)
             self.discarded = releases.revisions[0]["id"]
             yield releases.select(self.discarded)
-        yield DraftState.refresh
-        if not self.changes:
-            # The button that opened the confirmation is gone.
-            yield rx.set_focus(STATUS)
+        else:
+            self._clear()
+            self.detail_error, self.ended = "", ENDED["discarded"]
+            self.unread = "The revision list couldn't be read"
+
+    @rx.event
+    async def select_live(self) -> AsyncIterator[Any]:
+        """Read the revision list again after a discard."""
+        if not self.unread or self.busy:
+            return
+        self.busy = True
+        yield
+        async for event in self._select_live():
+            yield event
+        self.busy = False
+        yield rx.set_focus(STATUS)
 
     @rx.event
     async def ask_load(self, revision_id: str) -> AsyncIterator[Any]:
@@ -354,6 +436,8 @@ class DraftReviewState(rx.State):
             yield event
 
     async def _load(self, command: Document, number: int) -> AsyncIterator[Any]:
+        from management_app.state.release_card import ReleaseCardState
+
         refusal = ""
         try:
             _drafts, services = await self._host()
@@ -383,5 +467,6 @@ class DraftReviewState(rx.State):
         await self._read()
         self.status, self.busy = f"R{number} loaded into your draft. Live is unchanged.", False
         yield DraftState.refresh
+        yield ReleaseCardState.check
         # The button that started this is gone.
         yield rx.set_focus(STATUS)

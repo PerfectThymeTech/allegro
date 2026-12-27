@@ -527,6 +527,20 @@
           },
           "title": "Agentstamps",
           "type": "object"
+        },
+        "releaseNote": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Releasenote"
         }
       },
       "required": [

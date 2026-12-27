@@ -84,25 +84,6 @@ def test_settings_save(monkeypatch, unavailable, configuration_graph):
     assert state.message == MESSAGE and not state.busy
 
 
-@pytest.mark.parametrize("outdated", [True, False], ids=["update", "publish"])
-def test_review_update_and_publish(monkeypatch, unavailable, outdated):
-    from management_app.state.drafts import DraftState
-
-    services, requests = unavailable
-
-    async def draft_services(self):
-        return services
-
-    monkeypatch.setattr(DraftState, "_services", draft_services)
-    state = DraftState(_reflex_internal_init=True)
-    state._review = dict(VIEW)
-    state.ready = state.reviewing = True
-    state.outdated = outdated
-    asyncio.run(state.apply_review())
-    assert requests[0]["graph"]["action"] == ("update" if outdated else "publish")
-    assert state.blockers == [MESSAGE] and state.reviewing
-
-
 def test_discard(monkeypatch, unavailable):
     from management_app.state.drafts import DraftState
 
