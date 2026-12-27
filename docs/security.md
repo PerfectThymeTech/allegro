@@ -644,6 +644,25 @@ verify accessibility against WCAG 2.2 AA and measure representative read and
 count latency against the proposed 300 ms p95 target. Separate environment
 authorization is required; this change grants no live access or rollout.
 
+### Tests of a draft or an earlier revision
+
+Test Lab can run one test session on the editor's own draft or on an earlier revision (see
+[Test of a draft](architecture.md#test-of-a-draft)). Both stay off with Console v2, and drafts also
+until [#298](https://github.com/PerfectThymeTech/allegro/issues/298). The independent reviews are due
+in [#299](https://github.com/PerfectThymeTech/allegro/issues/299) and #298 before either is switched
+on.
+
+| Threat | Control |
+| --- | --- |
+| A caller, a quality run or a test without a choice gets a draft or an old revision | Only a signed permit of Test Lab can name one. The runtime refuses the field in every request and together with `origin`, and keeps the content out of the cache that other sessions use. |
+| Someone tests another person's draft | A ticket request can't name a draft. The server loads the draft of the signed-in session and checks the editor grant before the copy, and again during the session. |
+| A copy is used twice or by another session | The permit is single-use and bound to one browser session. A copy's id in a ticket request is refused. |
+| A copy is published, listed or restored | It has its own kind and nested content, and the readers of drafts, revisions and history don't accept its id. |
+| A copy stays after the session | The session deletes it at its end. Every read checks the 15-minute expiry, and storage removes it then too. |
+| The content changes between check and start | Management verifies the stored hash, and the runtime compares id and fingerprint with the permit. A difference ends the start; the live revision never takes its place. |
+| A draft calls a real service that isn't allowed live | A tool must be allowed by the tested and the live revision, and not be blocked. |
+| A test leaves no trace | The audit record names the person, the copy or revision, the time and the result, and is written first. Without it nothing is stored or signed. |
+
 ## Conversation records and model last calls
 
 Metadata is disabled by default and in all reviewed inputs. A fresh disabled installation

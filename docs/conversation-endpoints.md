@@ -75,8 +75,9 @@ sequenceDiagram
   cached, so other sessions keep the live revision. `null`, another shape or `revision` together
   with `origin` makes the permit invalid, and a request that carries `revision` itself is refused.
   The management endpoint accepts only the runtime's identity, takes no parameters or body, and
-  answers like `GET /v2/runtime/configuration` but with `Cache-Control: no-store`. Any id that isn't
-  a published revision is `404 test_revision_not_found`; an unreadable or invalid revision is 503
+  answers like `GET /v2/runtime/configuration` but with `Cache-Control: no-store`. The id names a
+  published revision or the [frozen copy of a draft](architecture.md#test-of-a-draft). Any other id
+  and an expired copy are `404 test_revision_not_found`; an unreadable or invalid revision is 503
   and a slow store 504. Traces name the route, never the id.
 - **Slots.** Each text request and each voice session takes one admission slot, and a manager has
   at most one in flight. The slot is released only after cleanup has been verified, so a refused
@@ -915,10 +916,14 @@ the audit record, sign the permit.
 | --- | --- | --- |
 | The revision passes today's checks | `200`, and the permit names its id and fingerprint | `success`, `test_allowed` |
 | An application token, or a draft without the editor role | `403 test_permission_denied` | `denied`, `test_not_permitted` |
-| The id isn't a published revision | `422 test_revision_not_found` | `denied`, `test_not_found` |
-| The revision no longer passes today's checks | `422 test_revision_rejected` | `denied`, `test_content_rejected` |
+| The id isn't a published revision, or the editor has no draft | `422 test_revision_not_found` | `denied`, `test_not_found` |
+| The revision no longer passes today's checks, or the draft fails the publish checks | `422 test_revision_rejected` | `denied`, `test_content_rejected` |
 | The same request ID with another choice, or already used | `409 test_request_conflict` | `denied`, `request_rejected` |
-| The store can't be read, or a draft: no environment can test drafts yet | `503 test_unavailable` | `error`, `dependency_unavailable` |
+| The store can't be read, or the host has no drafts, as everywhere until #298 | `503 test_unavailable` | `error`, `dependency_unavailable` |
+
+`draft` always means the caller's own draft; no field can name another one. The record then names
+the [frozen copy](architecture.md#test-of-a-draft), which is stored after the record and before the
+permit is signed. The session deletes it when it ends, and it can't be read after 15 minutes.
 
 A malformed choice returns `422` without a record. A repeated request returns the same ticket and
 writes no second record. If the record can't be written, the answer is `503` and nothing is signed.

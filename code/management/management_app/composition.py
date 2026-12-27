@@ -53,6 +53,7 @@ from management_app.adapters.public_tools import (
 )
 from management_app.adapters.record_client import RecordClient
 from management_app.adapters.runtime_status_client import RuntimeStatusClient
+from management_app.adapters.test_copies import DraftCopies
 from management_app.adapters.test_session_client import TestSessionClient, WorkloadCredential
 from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.agent_history import create_router as agent_history_router
@@ -121,6 +122,7 @@ class SyntheticDrafts:
 
     guard: DraftEventGuard
     recovery: DraftRecovery
+    copies: DraftCopies
 
 
 DRAFT_NAMESPACE = "/draft/v1"
@@ -203,7 +205,9 @@ def compose_synthetic_drafts(
     )
     api.include_router(draft_router(DraftService(access, repository, audit)))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository))))
-    return SyntheticDrafts(DraftEventGuard(access=access), recovery)
+    return SyntheticDrafts(
+        DraftEventGuard(access=access), recovery, DraftCopies(access, repository)
+    )
 
 
 class ManagementTestRequest(BaseModel):

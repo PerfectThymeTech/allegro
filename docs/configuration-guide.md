@@ -930,7 +930,8 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   takes its place. A test uses only tools that both the tested and the live revision allow
   and that aren't blocked. The page names a tool that live no longer allows before you
   start. During a session, **Restart** ends it and starts the next one on the new revision;
-  a voice session needs a press of the mic. **Cancel** keeps both.
+  a voice session needs a press of the mic. **Cancel** keeps both. How a draft is tested
+  is described under [Test of a draft](architecture.md#test-of-a-draft).
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic

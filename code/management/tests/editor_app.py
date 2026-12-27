@@ -259,16 +259,17 @@ if fixture.get("synthetic_drafts") is True:
     sink.binding = binding
     repository = GuardedConfigurationRepository(partition, validator)
     # The browser host never starts recovery; the system clock only satisfies the builder.
-    guard = compose_synthetic_drafts(
+    synthetic = compose_synthetic_drafts(
         api,
         DraftAccess(identity, FixtureAuthority()),
         DraftRepository(repository, time.time, 3600, 86400),
         sink,
         SystemClock(),
-    ).guard
+    )
+    guard, copies = synthetic.guard, synthetic.copies
 else:
     repository = LocalConfigurationRepository(validator=validator)
-    guard = ReflexEventGuard(identity=identity)
+    guard, copies = ReflexEventGuard(identity=identity), None
     api.include_router(
         create_router(
             repository=repository,
@@ -726,7 +727,9 @@ api.include_router(
 )
 api.include_router(
     named_revision_router(
-        revisions=NamedRevisions(repository), identity=FixtureWorkload(), telemetry=test_telemetry
+        revisions=NamedRevisions(repository, copies),
+        identity=FixtureWorkload(),
+        telemetry=test_telemetry,
     )
 )
 api.include_router(
@@ -739,7 +742,7 @@ api.include_router(
         max_clock_skew_seconds=0.1,
         relay=test_relay,
         fetch_voices=(lambda: fixture_status()) if registry.v2 else None,
-        choices=RevisionChoices(repository, AuditService(repository=LocalAuditRepository()))
+        choices=RevisionChoices(repository, AuditService(repository=LocalAuditRepository()), copies)
         if registry.v2
         else None,
     )

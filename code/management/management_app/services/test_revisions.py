@@ -1,23 +1,28 @@
-"""The content of one test: a published revision by its id, as the runtime receives it, and the
-decision whether a tester may start a test on it.
+"""The content of one test: a published revision or a frozen draft by its id, as the runtime
+receives it, and the decision whether a tester may start a test on it.
 
-Only a revision id is ever looked up, because the store also holds the pointer to the live revision
-and the permission authority. The runtime projection carries no layout, credential reference,
-author name or release note, and its `policyHash` is the fingerprint that a start permit signs.
+Only the id of a revision or a copy is ever looked up, because the store also holds the pointer
+to the live revision and the permission authority. The runtime projection carries no layout,
+credential reference, author name or release note, and its `policyHash` is the fingerprint that a
+start permit signs.
 """
 
 import asyncio
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final, Literal, Protocol
 from uuid import uuid4
+
+from fastapi import HTTPException
 
 from management_app.adapters.configuration_repository import (
     Document,
     graph_document,
     verified_revision,
 )
+from management_app.adapters.draft_repository import DraftConflict
+from management_app.adapters.test_copies import COPY, DraftCopies
 from management_app.models.configuration import ConfigurationGraph
 from management_app.models.test_session import NamedRevision, RevisionChoice
 from management_app.services.audit import AuditRecord
@@ -38,8 +43,8 @@ class RevisionPort(Protocol):
 
 
 class NamedRevisions:
-    def __init__(self, repository: RevisionPort) -> None:
-        self._repository = repository
+    def __init__(self, repository: RevisionPort, copies: DraftCopies | None = None) -> None:
+        self._repository, self._copies = repository, copies
 
     async def published(self, identifier: str) -> Document | None:
         """The verified revision, or None; a store failure or invalid content raises."""
@@ -48,9 +53,15 @@ class NamedRevisions:
         document = await self._repository.read_revision(identifier)
         return verified_revision(document) if document is not None else None
 
+    async def pinned(self, identifier: str) -> Document | None:
+        """The revision, or the frozen draft, that a running test session names."""
+        if COPY.fullmatch(identifier):
+            return await self._copies.read(identifier) if self._copies is not None else None
+        return await self.published(identifier)
+
     async def content(self, identifier: str) -> Document | None:
         """What the runtime reads for the session whose permit names this id."""
-        snapshot = await self.published(identifier)
+        snapshot = await self.pinned(identifier)
         return runtime_projection(snapshot) if snapshot is not None else None
 
 
@@ -145,6 +156,8 @@ class Verdict:
     status: int = 200
     code: str = ""
     named: NamedRevision | None = None
+    # A draft's frozen copy, not stored yet.
+    copy: Document | None = field(default=None, repr=False)
 
 
 NOT_PERMITTED: Final = Verdict("denied", "test_not_permitted", 403, "test_permission_denied")
@@ -157,15 +170,19 @@ UNAVAILABLE: Final = Verdict("error", "dependency_unavailable", 503, "test_unava
 class RevisionChoices:
     """Decides on a picked revision and records the decision, before anything is signed."""
 
-    def __init__(self, store: ChoiceStore, audit: AuditPort) -> None:
-        self._store, self._audit = store, audit
+    def __init__(
+        self, store: ChoiceStore, audit: AuditPort, copies: DraftCopies | None = None
+    ) -> None:
+        self._store, self._audit, self._copies = store, audit, copies
         self._revisions = NamedRevisions(store)
 
-    async def check(self, choice: RevisionChoice, *, application: bool, editor: bool) -> Verdict:
+    async def check(
+        self, choice: RevisionChoice, *, application: bool, editor: bool, session: str
+    ) -> Verdict:
         if application or choice.kind == "draft" and not editor:
             return NOT_PERMITTED
         if choice.revision_id is None:
-            return UNAVAILABLE  # No environment has a store for drafts under test yet.
+            return await self._check_draft(session)
         try:
             async with asyncio.timeout(READ_SECONDS):
                 revision = await self._revisions.published(choice.revision_id)
@@ -183,6 +200,46 @@ class RevisionChoices:
         signed = NamedRevision(id=revision["id"], fingerprint=fingerprint)
         return Verdict("success", "test_allowed", named=signed)
 
+    async def _check_draft(self, session: str) -> Verdict:
+        """The publish checks. Being behind live or changing platform rules doesn't stop a test."""
+        if self._copies is None:
+            return UNAVAILABLE
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                view = await self._copies.own(session)
+            if view is None:
+                return NOT_FOUND
+            if self._store.validator.validate(
+                view.graph, previous_revision=view.live[0], publishing=True
+            ):
+                return REJECTED
+            copy = self._copies.frozen(view)
+            fingerprint = runtime_projection(verified_revision(copy["revision"]))["policyHash"]
+        except HTTPException as error:
+            return NOT_PERMITTED if error.status_code in {401, 403} else UNAVAILABLE
+        except DraftConflict:
+            return NOT_FOUND  # The draft has just expired.
+        except Exception:
+            return UNAVAILABLE
+        signed = NamedRevision(id=copy["id"], fingerprint=fingerprint)
+        return Verdict("success", "test_allowed", named=signed, copy=copy)
+
+    async def freeze(self, copy: Document, session: str) -> None:
+        """Store the copy that the audit record names, right before its permit is signed."""
+        self.require_editor(session)
+        assert self._copies is not None
+        await self._copies.write(copy)
+
+    def require_editor(self, session: str) -> None:
+        """Raises once the person may no longer edit, whoever else may run tests."""
+        if self._copies is None:
+            raise PermissionError("test_permission_denied")
+        self._copies.require(session)
+
+    async def discard(self, identifier: str) -> None:
+        if self._copies is not None:
+            await self._copies.discard(identifier)
+
     async def record(
         self, verdict: Verdict, choice: RevisionChoice, actor: str, correlation: str
     ) -> None:
@@ -194,7 +251,7 @@ class RevisionChoices:
                 action="test.revision",
                 outcome=verdict.outcome,
                 actor_ref=actor,
-                revision_id=choice.revision_id,
+                revision_id=verdict.named.id if verdict.named else choice.revision_id,
                 correlation_id=correlation,
                 reason_code=verdict.reason,
             )

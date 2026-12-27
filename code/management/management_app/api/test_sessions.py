@@ -50,6 +50,8 @@ ERROR_CODES = {
     503: "test_unavailable",
     504: "test_deadline_exceeded",
 }
+# After that the copy's own expiry removes it.
+COPY_CLEANUP_SECONDS = 5
 REVISION_CODES = frozenset({"test_revision_rejected", "test_revision_not_found"})
 
 
@@ -76,12 +78,18 @@ class RelayPort(Protocol):
 
 class ChoicePort(Protocol):
     async def check(
-        self, choice: RevisionChoice, *, application: bool, editor: bool
+        self, choice: RevisionChoice, *, application: bool, editor: bool, session: str
     ) -> Verdict: ...
 
     async def record(
         self, verdict: Verdict, choice: RevisionChoice, actor: str, correlation: str
     ) -> None: ...
+
+    async def freeze(self, copy: dict[str, Any], session: str) -> None: ...
+
+    def require_editor(self, session: str) -> None: ...
+
+    async def discard(self, identifier: str) -> None: ...
 
 
 def create_router(
@@ -287,6 +295,7 @@ def create_router(
                         control.revision,
                         application=bool(request.headers.getlist("authorization")),
                         editor=identity.policy.manager_role in principal.roles,
+                        session=session_digest,
                     )
                     session = await identity.require_test_principal(
                         request, mutation=True, test_role=test_role
@@ -296,6 +305,8 @@ def create_router(
                     await choices.record(verdict, control.revision, principal.actor_id, correlation)
                     if verdict.named is None:
                         raise HTTPException(verdict.status, verdict.code)
+                    if verdict.copy is not None:
+                        await choices.freeze(verdict.copy, session_digest)
                     extension["revision"] = verdict.named
                     now, _budget = remaining(started, started_tick)
                 expiry = datetime.fromtimestamp(min(session.expires_at, principal.expires_at), UTC)
@@ -358,6 +369,7 @@ def create_router(
         nonlocal pending
         actor_key: str | None = None
         counted = False
+        copy: str | None = None
         try:
             if (
                 socket.scope.get("scheme") != "wss"
@@ -430,6 +442,9 @@ def create_router(
                 now, budget = remaining(permit.admission_started_at, record.started_tick)
                 record.consumed = True
                 record.response = None
+                drafted = record.revision is not None and record.revision.kind == "draft"
+                if drafted and permit.revision is not None:
+                    copy = permit.revision.id
             pending -= 1
             pending_by_actor[actor_key] -= 1
             if not pending_by_actor[actor_key]:
@@ -457,6 +472,8 @@ def create_router(
                     or identity.test_digest(socket) != permit.management_session_digest
                 ):
                     raise PermissionError("test_identity_changed")
+                if copy is not None and choices is not None:
+                    choices.require_editor(session_digest)
                 return current
 
             operation = relay.run(
@@ -482,6 +499,12 @@ def create_router(
             if socket.application_state != WebSocketState.DISCONNECTED:
                 await socket.close(code=1011, reason="test_unavailable")
         finally:
+            if copy is not None and choices is not None:
+                try:
+                    async with asyncio.timeout(COPY_CLEANUP_SECONDS):
+                        await choices.discard(copy)
+                except Exception:
+                    telemetry.event("test.session", "failure", reason="unavailable")
             if counted:
                 pending -= 1
                 if actor_key is not None:

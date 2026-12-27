@@ -88,7 +88,7 @@ differently and test the earlier one, while a session beside it uses the live on
 **Independent test**: change an agent in a draft and test it. The change shows, the
 live revision is unchanged, and the copy is gone after the session.
 
-- [ ] T005 [US1] Freeze a draft for one test (FR-004, FR-005, FR-007 to FR-010, FR-012,
+- [X] T005 [US1] Freeze a draft for one test (FR-004, FR-005, FR-007 to FR-010, FR-012,
   FR-016;
   data-model.md `FrozenCopy.id`, `FrozenCopy.kind`, `FrozenCopy.owner`,
   `FrozenCopy.namespace`, `FrozenCopy.source`, `FrozenCopy.revision`,
