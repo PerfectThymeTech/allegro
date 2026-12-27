@@ -551,6 +551,8 @@ def test_actual_reflex_namespace_redacts_headers_before_enqueue_and_rechecks_rev
         for namespace in application.sio.namespace_handlers.values()
         if isinstance(namespace, EventNamespace)
     )
+    emit = AsyncMock()
+    monkeypatch.setattr(delegate, "emit", emit)
     guard = ReflexEventGuard(identity=identity)
     secured = SecureEventNamespace(delegate=delegate, guard=guard)
     application.sio.register_namespace(secured)
@@ -577,12 +579,20 @@ def test_actual_reflex_namespace_redacts_headers_before_enqueue_and_rechecks_rev
             is False
         )
         assert "sensitive-fixture-bootstrap" not in caplog.text
-        await secured.trigger_event("connect", "fixture-sid", environ, None)
+        # A page from before an update may start with an event that is gone.
+        outdated = {
+            constants.CompileVars.CONNECT_AUTH_EVENT: {"name": "sensitive-fixture-event"},
+            constants.CompileVars.CONNECT_AUTH_STATE_SCHEMA: "outdated-fixture-schema",
+        }
+        await secured.trigger_event("connect", "fixture-sid", environ, outdated)
+        assert emit.await_args.args[0] == str(constants.SocketEvent.STATE_MISMATCH)
+        assert "sensitive-fixture-event" not in caplog.text
+        assert enqueue.await_count == 0
         await secured.trigger_event(
             "event",
             "fixture-sid",
             {
-                "name": "fixture.refresh",
+                "name": "reflex___state____state.hydrate",
                 "payload": {},
                 "router_data": {
                     "pathname": "/",
@@ -602,13 +612,81 @@ def test_actual_reflex_namespace_redacts_headers_before_enqueue_and_rechecks_rev
         blocked = await middleware.preprocess(application, None, event)
         assert blocked is not None and blocked.final and not blocked.delta
         await secured.trigger_event(
-            "event", "fixture-sid", {"name": "fixture.refresh", "payload": {}}
+            "event", "fixture-sid", {"name": "reflex___state____state.hydrate", "payload": {}}
         )
         assert enqueue.await_count == 1
         await secured.trigger_event("disconnect", "fixture-sid", "fixture-cleanup")
 
     with TestClient(asgi):
         asyncio.run(scenario())
+
+
+def test_the_guard_accepts_every_registered_event_and_no_other(caplog) -> None:
+    from inspect import signature
+    from types import SimpleNamespace
+    from typing import Any, get_args
+    from unittest.mock import AsyncMock, Mock
+
+    from pydantic import TypeAdapter, ValidationError
+
+    from management_app.frontend_export import export_editor
+    from management_app.management_app import create_app
+    from management_app.page_registry import RELEASE, V2
+    from management_app.reflex_security import SecureEventNamespace
+
+    applications = [create_app(editor=export_editor(), registry=page) for page in (RELEASE, V2)]
+    values = (None, False, True, 7, 0.5, "private", ["private"], {"private": "private"})
+
+    def fits(value: object, hint: Any) -> bool:
+        try:
+            TypeAdapter(hint).validate_python(value, strict=True)
+        except ValidationError:
+            # Python counts a bool as a number.
+            return isinstance(value, bool) and fits(int(value), hint)
+        return True
+
+    async def scenario(application) -> None:
+        trigger = AsyncMock(return_value="accepted")
+        delegate = SimpleNamespace(
+            namespace="/_event", app=application, sid_to_token={}, trigger_event=trigger
+        )
+        secured = SecureEventNamespace(delegate=delegate, guard=Mock())
+
+        async def accepted(name: str, payload: dict[str, object]) -> bool:
+            caplog.clear()
+            data = {"name": name, "payload": payload}
+            answer = await secured.trigger_event("event", "made-up-sid", data)
+            assert answer in ("accepted", {"error": "invalid_event"})
+            refusals = [] if answer == "accepted" else ["reflex_event_refused"]
+            assert [record.getMessage() for record in caplog.records] == refusals
+            return answer == "accepted"
+
+        numbers = 0
+        for name, registered in application._registration_context.event_handlers.items():
+            handler = registered.handler
+            hints = {
+                argument: handler._get_type_hints().get(argument, Any)
+                for argument in list(signature(handler.fn).parameters)[1:]
+            }
+            payload = {
+                argument: next(value for value in (*get_args(hint), *values) if fits(value, hint))
+                for argument, hint in hints.items()
+            }
+            assert await accepted(name, payload), name
+            assert not await accepted(name + "_private", payload)
+            assert not await accepted(name, payload | {"private": "private"})
+            for argument, hint in hints.items():
+                for value in values:
+                    changed = payload | {argument: value}
+                    assert await accepted(name, changed) == fits(value, hint), (name, argument)
+                if hint in (int, float):
+                    numbers += 1
+                    # A number field may send text, which Reflex converts.
+                    assert await accepted(name, payload | {argument: "7"}), name
+        assert numbers
+
+    for application in applications:
+        asyncio.run(scenario(application))
 
 
 def test_protected_reflex_boundary_denies_uploads_without_dispatching(security) -> None:

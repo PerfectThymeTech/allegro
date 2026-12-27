@@ -11,7 +11,7 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -88,3 +88,5 @@ as a person's answer or approval.
 - 2026-12-27 — review deferral approved in the same comment: the independent security review of the design moves to #273, due before the evaluation setting is first switched on; marvinbuss adds the entry there; it covers neither merging nor switching anything on
 - 2026-12-27 — guidance with the approval: the guard lets a value through that Reflex would convert; each task is checked with ci.py quick, the changed test files and the browser tests of the page, for T001 also frame, Test Lab, Studio, Channels and Releases; CI runs the full suite
 - 2026-12-27 — resumed: scope compared with issue #145, #176, the answers on the pull request and the full diff; unchanged, spec, plan and tasks still match c57698a; next T001
+- 2026-12-27 — T001 scope: compared the issue, the approval comment 8111708286 and the approved design with the diff; unchanged. Values that Reflex converts pass the guard, as the approval asks
+- 2026-12-27 — T001 checks: ci.py quick passed; test_security.py and test_evaluation.py 114 passed; browser tests of the frame, Test Lab, Studio, Channels and Releases 229 passed. The new reconnect test first failed with and without the guard, because it closed both ends at once; it now closes the server end first and passed three times

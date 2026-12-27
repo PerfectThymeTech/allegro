@@ -8,7 +8,9 @@ binding on every event, so a revoked or foreign session stops at once. `SecureEv
 mounts mutating routes of its own. Cookie and authorization headers never reach Reflex handlers.
 """
 
+import logging
 import re
+from inspect import signature
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs
 
@@ -16,6 +18,8 @@ from fastapi import HTTPException, Request
 from reflex import constants
 from reflex.app import EventNamespace
 from reflex.middleware.middleware import Middleware
+from reflex_base.event.processor.base_state_processor import _transform_event_payload
+from reflex_base.utils.types import _isinstance
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -163,13 +167,14 @@ class SecureEventNamespace(EventNamespace):
                 if bootstrap is not None and not self.valid_event(bootstrap):
                     return False
                 cleaned = self.guard.connect(sid, args[1])
-                return await self.delegate.trigger_event(
-                    event, sid, cleaned, args[2] if len(args) > 2 else None
-                )
+                if isinstance(auth, dict) and bootstrap and not self.known_event(bootstrap):
+                    # Still connect: Reflex then tells an outdated page to reload.
+                    auth = {**auth, constants.CompileVars.CONNECT_AUTH_EVENT: None}
+                return await self.delegate.trigger_event(event, sid, cleaned, auth)
             self.guard.authorize(sid, self.delegate.sid_to_token.get(sid, ""))
             if event == "event":
                 data = args[1] if len(args) > 1 else None
-                if not self.valid_event(data):
+                if not self.valid_event(data) or not self.known_event(data):
                     return {"error": "invalid_event"}
             return await self.delegate.trigger_event(event, *args)
         except Exception:
@@ -186,6 +191,22 @@ class SecureEventNamespace(EventNamespace):
             and isinstance(data.get("payload", {}), dict)
             and isinstance(data.get("router_data", {}), dict)
         )
+
+    def known_event(self, data: Any) -> bool:
+        """Reflex logs an event that it can't run together with its values, so refuse it first."""
+        try:
+            handler = self.app._registration_context.event_handlers[data["name"]].handler
+            payload = data.get("payload", {})
+            signature(handler.fn).bind(None, **payload)
+            hints = handler._get_type_hints()
+            # Text for a number, for example, is fine, because Reflex converts it.
+            for name, value in _transform_event_payload(payload, hints).items():
+                if name in hints and not _isinstance(value, hints[name], nested=2):
+                    raise TypeError
+        except Exception:
+            logging.getLogger("management.events").warning("reflex_event_refused")
+            return False
+        return True
 
 
 class EventAuthorizationMiddleware(Middleware):

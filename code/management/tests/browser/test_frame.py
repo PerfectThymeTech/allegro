@@ -712,6 +712,30 @@ def test_every_page_is_one_selection_away_and_marked_current(browser: Browser, f
     context.close()
 
 
+def test_a_page_whose_connection_drops_connects_again(browser: Browser, candidate_host):
+    sockets = []
+
+    def relay(client):
+        sockets.append((client, client.connect_to_server()))
+
+    context = browser.new_context(ignore_https_errors=True)
+    context.route_web_socket("**/_event/**", relay)
+    host = candidate_host
+    login = host["management"] + "/_test/login/frame-one"
+    assert context.request.get(login, params={"roles": "editor+tester", "target": "/channels"}).ok
+    page = context.new_page()
+    page.goto(host["ui"] + "/channels")
+    expect(page.get_by_role("heading", name="Channels", exact=True)).to_be_visible()
+    client, server = sockets[-1]
+    # The page notices the loss after the server, like when a proxy ends the connection.
+    server.close()
+    client.close(code=1012)
+    page.get_by_test_id("nav-studio").click()
+    expect(page.get_by_test_id("studio-canvas")).to_be_visible()
+    assert len(sockets) > 1
+    context.close()
+
+
 def test_sign_out_returns_to_login_and_ends_the_session(browser: Browser, frame_host):
     context, page = signed_in(browser, frame_host)
     page.get_by_role("button", name="Sign out", exact=True).click()
