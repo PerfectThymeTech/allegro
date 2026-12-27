@@ -1,0 +1,48 @@
+---
+feature: 458-overview-refresh
+issue: 458
+awaiting: agent
+clarify: passed
+clarify_rounds: 0
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 1
+accepted_risks: 0
+approval: pending
+approved_by:
+implement: pending
+converge: pending
+converge_passes: 0
+converge_gap_passes: 0
+updated: 2026-12-27
+---
+
+# Gate ledger: 458-overview-refresh
+
+This file records the human-gated loops for this feature. Agents update the
+front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
+the `SDD gates` CI check reads it before merge. Mark a gate as passed only
+after its requirements are met. *Who decided* in `REVIEW.md` says what counts
+as a person's answer or approval.
+
+| Key | Meaning |
+| --- | --- |
+| `awaiting` | Who must act next: `human` (open questions), `agent`, or `none` |
+| `clarify` | `passed` only when a fresh clarify scan finds **no** remaining questions |
+| `analyze` | `passed` only when a fresh analyze pass reports **no** unresolved findings |
+| `accepted_risks` | LOW/MEDIUM analyze findings that the human explicitly accepted (listed below) |
+| `approval` | The human approved the plan and tasks for implementation |
+| `converge` | `/speckit-converge` reported `Converged` |
+| `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
+
+## Accepted risks
+
+<!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
+
+## History
+
+- 2026-12-27 — decision Q1: change CallerInterval as the diagnosis proposes, for every page that uses it. Decision Q2: a short repair spec and no exemption, because the page changes its behavior. Both decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss in this [comment](https://github.com/PerfectThymeTech/allegro/pull/459#issuecomment-8126702982), as principle XI allows since version 8.1.0; not personal decisions of his.
+- 2026-12-27 — clarify passed after 0 round(s): issue 458, FR-009 of specs 148 and 173 and the decisions Q1 and Q2 settle cause, outcome, test and exclusions, and nothing visual is new, so no question is open.
+- 2026-12-27 — plan and tasks created: T001 failing test, T002 fix. The comment asks for one task; the gates accept a repair only with the failing test and its fix as two linked tasks, so the one task is split and nothing is added.
+- 2026-12-27 — analyze passed after 1 pass(es), no finding: FR-001 and FR-002 map to T001 and T002, FR-003 to the hidden page steps that the two Overview tests of T002 already have, SC-001 to T001, SC-002 to T002; spec, plan and tasks hold only the points of the comment.
