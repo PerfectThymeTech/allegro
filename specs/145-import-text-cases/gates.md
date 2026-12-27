@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 4
+analyze_passes: 5
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -76,3 +76,7 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q15 (C3, LOW): test NaN and a line with two bad fields, but not each field or limit — the answer to the first round asks for no test per field
 - 2026-12-27 — plan and T001 to T003 changed for Q10 to Q15; tasks, analyze and approval reset
 - 2026-12-27 — tasks updated for Q10 to Q15
+- 2026-12-27 — analyze pass 5, complete, with the same independent review, on the pass 4 fixes: T1, G1, D1, E1 and C3 are fixed; one finding: R1 comes back (rated HIGH by the review), because an open page can still have pieces waiting after the evaluation setting is switched off, so an image from before this change can log them
+- 2026-12-27 — R1 follows the human answer to Q8, whose question said that neither option helps when the app goes back to a version without the import, and that the plan would name it: the plan now names this limit and rules out an image from before this change once the setting has been on. It replaces the second half of agent decision Q12; the approval question names it too
+- 2026-12-27 — plan changed for R1 (Recovery); tasks, analyze and approval reset
+- 2026-12-27 — tasks checked against the changed plan: no change needed

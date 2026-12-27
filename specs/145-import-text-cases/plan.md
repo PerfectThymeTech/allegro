@@ -127,9 +127,12 @@ Recovery: Revert the pull request, but keep the guard's check in `reflex_securit
 needs a migration, because imported cases are ordinary cases in ordinary versions. A wrong
 import is undone by removing its cases, and the earlier version stays readable.
 A page that is still open and sends a file then sends events that the app no longer knows. The
-kept check refuses them without a trace. An earlier image doesn't have the check, and Reflex
-would log these events with their text. So switch the evaluation setting off before going back
-to one, because that ends every import.
+kept check refuses them without a trace.
+
+Limit: An image from before this change doesn't have the check. Going back to one while a page
+is sending a file can put pieces of it into the log, even with the evaluation setting off,
+because the page may have pieces waiting. So once the setting has been switched on, don't go
+back to such an image. Until then nobody can send a file, and going back is safe.
 
 ## Review deferral
 
