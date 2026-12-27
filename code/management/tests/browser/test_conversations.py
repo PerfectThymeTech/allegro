@@ -82,7 +82,7 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
         tab_to(page, retry)
         page.keyboard.press("Enter")
         expect(rows(page)).to_have_count(50)
-        expect(page.get_by_role("region", name="Conversations")).to_be_focused()
+        expect(page.get_by_role("region", name="Conversations", exact=True)).to_be_focused()
         expect(page.get_by_text("Number unavailable")).to_be_visible()
         fixture_call(host, "/_test/fault", path="conversations-number")
         retry.press("Enter")
@@ -91,11 +91,25 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
         context.close()
 
 
+def test_the_keyboard_reaches_the_last_column_on_a_narrow_screen(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.set_viewport_size({"width": 320, "height": 800})
+        last = rows(page).first.locator("td").last
+        expect(last).not_to_be_in_viewport()
+        tab_to(page, page.get_by_role("region", name="Conversations data", exact=True))
+        for _ in range(20):
+            page.keyboard.press("ArrowRight")
+        expect(last).to_be_in_viewport(ratio=1)
+    finally:
+        context.close()
+
+
 def test_without_a_role_the_page_shows_and_reads_nothing(browser: Browser, host):
     context, page = signed_in(browser, host, roles="none", target=PATH)
     try:
         expect(page.get_by_role("heading", name="No access")).to_be_visible()
-        expect(page.get_by_role("region", name="Conversations")).to_have_count(0)
+        expect(page.get_by_role("region", name="Conversations", exact=True)).to_have_count(0)
         expect(page.get_by_text("agent-alpha")).to_have_count(0)
     finally:
         context.close()

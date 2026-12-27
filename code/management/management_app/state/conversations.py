@@ -189,6 +189,21 @@ class ConversationsServices:
     list_revisions: Callable[..., Awaitable[list[Document]]] = field(repr=False)
     telemetry: Telemetry = field(repr=False)
     _names: OrderedDict[str, Names] = field(default_factory=OrderedDict, init=False, repr=False)
+    _reads: dict[str, asyncio.Task[Names]] = field(default_factory=dict, init=False, repr=False)
+
+    async def _read_names(self, revision: str) -> Names:
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                document = await self.read_revision(revision)
+            if document is None:
+                return {}
+            names = {a["agentId"]: (a["name"], a["role"]) for a in document["agents"]}
+        except Exception:
+            return {}
+        self._names[revision] = names
+        if len(self._names) > NAMED_REVISIONS:
+            self._names.popitem(last=False)
+        return names
 
     async def _names_of(self, revisions: Iterable[str]) -> dict[str, Names]:
         """Names and roles per revision. A revision never changes, so each is read once."""
@@ -197,18 +212,11 @@ class ConversationsServices:
             if revision in self._names:
                 self._names.move_to_end(revision)
                 return self._names[revision]
-            try:
-                async with asyncio.timeout(READ_SECONDS):
-                    document = await self.read_revision(revision)
-                if document is None:
-                    return {}
-                names = {a["agentId"]: (a["name"], a["role"]) for a in document["agents"]}
-            except Exception:
-                return {}
-            self._names[revision] = names
-            if len(self._names) > NAMED_REVISIONS:
-                self._names.popitem(last=False)
-            return names
+            if revision not in self._reads:
+                task = self._reads[revision] = asyncio.create_task(self._read_names(revision))
+                task.add_done_callback(lambda _: self._reads.pop(revision, None))
+            # A reader that leaves doesn't end the read for the others.
+            return await asyncio.shield(self._reads[revision])
 
         wanted = list(dict.fromkeys(revisions))
         return dict(zip(wanted, await asyncio.gather(*map(read, wanted)), strict=True))
@@ -333,6 +341,8 @@ class ConversationsState(rx.State):
         "tool": [],
     }
     _picked: dict[str, tuple[str, str]] = {}
+    # Every suggestion shown in this tab; its position is its key, so a refresh can't move it.
+    _suggested: list[tuple[str, tuple[str, str]]] = []
     _record_id: str = ""
     _query: Query | None = None
     _cursor: str | None = None
@@ -357,9 +367,9 @@ class ConversationsState(rx.State):
         return Query.of(self.period, {PARAMETERS[kind]: i for kind, (i, _) in self._picked.items()})
 
     def _show_choices(self) -> None:
-        """Offer every picked choice too, even if a newer revision no longer has it."""
+        """Menus offer their picked choice too, even if a newer revision no longer has it."""
         offered, chosen = dict(self._offered), dict.fromkeys(MENUS, ALL)
-        for kind, picked in self._picked.items():
+        for kind, picked in self._drop(*SEARCHED).items():
             if picked[0] not in [identifier for identifier, _ in offered[kind]]:
                 offered[kind] = [*offered[kind], picked]
         options = {kind: _numbered(name for _, name in offered[kind]) for kind in MENUS}
@@ -367,9 +377,6 @@ class ConversationsState(rx.State):
             position = [identifier for identifier, _ in offered[kind]].index(self._picked[kind][0])
             chosen[kind] = options[kind][position]
         self._offered, self.options, self.chosen = offered, options, chosen
-
-    def _searchable(self) -> list[tuple[str, tuple[str, str]]]:
-        return [(kind, item) for kind in SEARCHED for item in self._offered[kind]]
 
     def _drop(self, *kinds: str) -> dict[str, tuple[str, str]]:
         return {kind: picked for kind, picked in self._picked.items() if kind not in kinds}
@@ -419,10 +426,16 @@ class ConversationsState(rx.State):
         wanted = self.search.strip().lower()
         if self.by_id or self._picked.keys() & SEARCHED.keys():
             wanted = ""
+        found = [
+            (kind, item)
+            for kind in SEARCHED
+            for item in self._offered[kind]
+            if wanted and wanted in item[1].lower()
+        ]
+        self._suggested = [*self._suggested, *(i for i in found if i not in self._suggested)]
         self.matches = [
-            Option(str(index), name, SEARCHED[kind])
-            for index, (kind, (_, name)) in enumerate(self._searchable())
-            if wanted and wanted in name.lower()
+            Option(str(self._suggested.index((kind, item))), item[1], SEARCHED[kind])
+            for kind, item in found
         ]
         self.no_match = wanted != "" and not self.matches
 
@@ -440,7 +453,7 @@ class ConversationsState(rx.State):
     @rx.event
     def pick(self, key: str) -> Any:
         """Filter by one agent or tool that the search offered."""
-        offered = {str(index): item for index, item in enumerate(self._searchable())}
+        offered = {str(index): item for index, item in enumerate(self._suggested)}
         if key not in offered:
             return None
         kind, picked = offered[key]

@@ -55,6 +55,7 @@ class Tab:
     def __init__(self, app):
         self.app, self.records, self.telemetry = app, Records(), Telemetry()
         self.revisions, self.read = {"r13": REVISION}, []
+        self.reading = asyncio.Event()
         self.published = PUBLISHED
         self.numbers = [("r13", 13), ("r12", 12)]
         self.serve(self.records)
@@ -78,6 +79,7 @@ class Tab:
 
     async def read_revision(self, revision_id):
         self.read.append(revision_id)
+        self.reading.set()
         await asyncio.sleep(0)
         return self.revisions.get(revision_id)
 
@@ -256,6 +258,23 @@ def test_each_revision_is_read_once_and_names_its_own_conversations(tab):
     tab.go(LOAD, LOAD)
     assert sorted(tab.read) == ["r13", "r9"]
     assert [row.last for row in tab.state.rows] == ["Billing Desk", "Invoices", "Invoices"]
+
+
+@pytest.mark.parametrize("leaves", [False, True])
+def test_two_readers_of_a_new_revision_share_one_read(tab, leaves):
+    tab.records.items = [record(1)]
+    query = conversations.Query.of("Last hour", {})
+
+    async def both():
+        first, second = [
+            asyncio.create_task(tab.services.page(*tab.session, query)) for _ in range(2)
+        ]
+        await tab.reading.wait()
+        if leaves:
+            assert first.cancel()
+        return await second
+
+    assert asyncio.run(both()).rows[0].last == "Billing Desk" and tab.read == ["r13"]
 
 
 def test_a_failed_lookup_shows_unknown_agents_and_is_tried_again(tab):
@@ -552,6 +571,21 @@ def test_matches_follow_options_that_arrive_after_the_text(tab):
     assert not tab.state.no_match and tab.last_filters() == {"agentId": "a-orders"}
     tab.go(OPTIONS)
     assert tab.state.matches == []
+
+
+def test_a_click_on_a_refreshed_list_picks_the_suggestion_that_was_shown(tab):
+    tab.records.items = [record(1, currentAgentId="a-orders")]
+    tab.go(OPTIONS, (SEARCH, "order"))
+    (shown,) = tab.state.matches
+    newer = {"agentId": "a-new", "name": "Reorder", "role": "ordinary"}
+    tab.published = PUBLISHED | {"agents": [newer, *REVISION["agents"][:3]]}
+    tab.go(OPTIONS)
+    assert [match.label for match in tab.state.matches] == ["Reorder"]
+    tab.go((ConversationsState.pick, shown.key))
+    assert tab.last_filters() == {"agentId": "a-orders"} and tab.state.search == "Order Status"
+    # Only an older revision has it, so it stays the filter but isn't suggested.
+    tab.go(OPTIONS, (SEARCH, "order"))
+    assert [match.label for match in tab.state.matches] == ["Reorder"]
 
 
 def test_options_need_the_role_and_stay_out_when_they_cannot_be_read(tab):

@@ -10,7 +10,7 @@ results are in [quickstart](quickstart.md).
 Independent test: the Conversations page works as before, and each of the three cases
 below behaves as described.
 
-- [ ] T001 Make the three [fixes](plan.md#fixes-from-the-review-of-366), one test each. In
+- [X] T001 Make the three [fixes](plan.md#fixes-from-the-review-of-366), one test each. In
   `management_app/state/conversations.py`, let readers of one revision wait for the same
   read (FR-016), and resolve a picked suggestion against the ones that were shown, without
   suggesting what only an older revision has (FR-017). In

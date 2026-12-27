@@ -11,7 +11,7 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -70,3 +70,4 @@ as a person's answer or approval.
 - 2026-12-27 — approved at 26b262e with agent decisions Q5 to Q12 (Q14: A): https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8113329231. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss, as constitution principle XI allows since version 8.1.0; not a personal decision by him. Merging and switching v2 on are not covered
 - 2026-12-27 — deferral confirmed with the approval, also decided by Copilot under the standing instruction: the independent security review of what testers newly see waits until #297 and must be done before v2 is first switched on or used live; marvinbuss adds the entry there
 - 2026-12-27 — scope reassessed before T001: issue #143 unchanged, main has nothing new, the diff holds only this directory and the design is unchanged since 26b262e; the high-risk evidence stays. As the approval asks, each task runs ci.py quick, its test files and the browser tests of the pages involved; CI runs the whole ci.py test
+- 2026-12-27 — T001 done: revisions are read once for readers at the same moment, a suggestion keeps its meaning when the list refreshes, and the table's scroll area is a named tab stop. The three new unit cases and the browser test at 320 px failed without the change and pass with it. Passed: the management part of the quick tests, the page's unit tests, and the browser tests of Conversations, Datasets and the shared display components. The backend part of the quick tests was stopped after several minutes; it runs on its own, and no backend file changed

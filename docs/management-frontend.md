@@ -492,6 +492,8 @@ inputs and feedback, see [Actions and form controls](#actions-and-form-controls)
 
 Give `data_table` a name, `TableColumn` headers and `TableRow` values in column order. Mark
 numeric columns for end alignment and allow wrapping where needed. Wide tables scroll locally.
+The scroll area is a region named "<name> data" and a tab stop, so the left and right arrow keys
+reach every column.
 Without `on_select` this is a native table; the empty message spans all columns.
 
 With `on_select` it is a single-select grid. Supply stable, unique row keys, no interactive
@@ -500,7 +502,7 @@ row disappears. Focus stays in the browser, independent of selection.
 
 | Key | Result |
 | --- | --- |
-| Tab or Shift+Tab | Enter at the selected row or the first row; leave on the next Tab or Shift+Tab. |
+| Tab or Shift+Tab | Stop at the scroll area, then at the selected row or the first row. |
 | Up / Down / Home / End | Move focus without wrapping or selecting. |
 | Enter / Space | Request selection once by key, like a row click. The selected row exposes `aria-selected`. |
 

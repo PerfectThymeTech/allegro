@@ -63,7 +63,7 @@ function CallerTableGrid({children, ...props}) {
     items[next]?.focus();
   }
   return createElement('div', {
-    ...props, ref: host, tabIndex: -1,
+    ...props, ref: host,
     onKeyDown: navigate,
     onFocus: event => entry(event.target),
     onBlur: event => {
@@ -250,4 +250,12 @@ def data_table[T](
         },
     )
     container = _Grid.create if selectable else rx.el.div
-    return cast(rx.Component, container(table, min_width="0", overflow_x="auto"))
+    return cast(
+        rx.Component,
+        container(
+            table,
+            min_width="0",
+            overflow_x="auto",
+            custom_attrs={"tabIndex": 0, "role": "region", "aria-label": f"{name} data"},
+        ),
+    )
