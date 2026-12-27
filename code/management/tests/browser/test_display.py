@@ -1,5 +1,6 @@
 """Shared display components in the owned fixture gallery."""
 
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import pytest
@@ -530,6 +531,29 @@ def test_gallery_switches_theme_without_fetching_data(browser: Browser, gallery_
                 page.reload(wait_until="networkidle")
         expect(page.locator("html")).to_contain_class("light")
         assert not requests
+
+
+def test_checks_run_on_time_while_the_page_keeps_rendering(browser: Browser, gallery_host):
+    with browser.new_context(ignore_https_errors=True) as context:
+        context.add_cookies(gallery_host["sessions"]["gallery-user"])
+        page = context.new_page()
+        now = datetime.now(UTC)
+        page.clock.install(time=now)
+        page.goto(gallery_host["ui"] + "/gallery", wait_until="networkidle")
+        # From here only the steps of the test move the browser's clock.
+        page.clock.pause_at(now + timedelta(minutes=5))
+        section = page.get_by_role("region", name="Repeating checks")
+        section.get_by_role("button", name="Start checks").click()
+        for render in (1, 2, 3):
+            page.clock.fast_forward(19_000)
+            section.get_by_role("button", name="Render again").click()
+            expect(section.get_by_text(f"Render: {render}")).to_be_visible()
+        for check in ("Always", "While visible"):
+            expect(section.get_by_text(f"{check}: none")).to_be_visible()
+        # 60 seconds after the start, but only three after the last render.
+        page.clock.fast_forward(3_000)
+        for check in ("Always", "While visible"):
+            expect(section.get_by_text(f"{check}: 3")).to_be_visible()
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])

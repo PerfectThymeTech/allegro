@@ -398,6 +398,51 @@ if (!bounded["a-agent-" + (LIMIT + 49)]) throw new Error("newest_evicted");
     assert result.returncode == 0, result.stderr
 
 
+def test_interval_uses_the_committed_callback_before_passive_effects():
+    import shutil
+    import subprocess
+
+    from management_app.components.configuration_graph import INTERVAL_CODE
+
+    node = shutil.which("node")
+    assert node is not None, "prepared_node_required"
+    harness = """
+import assert from 'node:assert/strict';
+const passive = [], layout = [], calls = [];
+let ref, tick;
+const useRef = initial => ref ??= {current: initial};
+const useEffect = effect => passive.push(effect);
+const useLayoutEffect = effect => layout.push(effect);
+const setInterval = callback => { tick = callback; };
+"""
+    scenario = """
+const render = label => CallerInterval({seconds: 60, onTick: () => calls.push(label)});
+const flush = effects => effects.splice(0).forEach(effect => effect());
+render('initial');
+flush(layout);
+flush(passive);
+
+// A render may yield without committing; external ticks still see the old callback.
+render('updated');
+tick();
+assert.deepEqual(calls, ['initial']);
+
+// Once committed, a queued timer may run before the passive effects do.
+flush(layout);
+tick();
+assert.deepEqual(calls, ['initial', 'updated']);
+"""
+    result = subprocess.run(
+        [node, "--input-type=module"],
+        input=harness + INTERVAL_CODE + scenario,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def test_draft_is_detached_and_conflict_retains_unsaved_values(draft, configuration_graph) -> None:
     original = copy.deepcopy(configuration_graph)
     draft.edit_agent("agent-alpha", "prompt", "Synthetic unsaved edit")
