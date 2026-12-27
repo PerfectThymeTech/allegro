@@ -1,13 +1,13 @@
 ---
 feature: 156-try-text-caller
 issue: 156
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -64,3 +64,5 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 2 (scan of 55a834f, F7-F10): 0 CRITICAL, 0 HIGH, 4 MEDIUM; the independent agent rated F7 and F8 HIGH; both are gaps of the fixes from pass 1 for two instances at once or a lost task; no fix changes the spec, the plan changes reopened tasks
 - 2026-12-27 — agent decision Q16 (F7, F8, MEDIUM), replaces the details of Q13: a message is written in one batch with its run, and a try without a task ends as Error at the next read or start, once the caller's minutes were over for a minute — a check before the write left a gap, and 12 minutes didn't fit a caller with fewer
 - 2026-12-27 — analyze fixes without a choice: F9 (MEDIUM), the turn that the runtime finishes takes up to 20 seconds of work, then saving, then up to 10 seconds of cleanup, so the 30 seconds in Q12 were not the whole time; F10 (MEDIUM), the browser journey also reloads while the conversation runs
+- 2026-12-27 — analyze pass 3 (scan of 7fb9ec5): 0 CRITICAL, 0 HIGH, 0 MEDIUM, 1 LOW without a fix; F11, rated MEDIUM by the independent agent: a try whose task is lost can be shown as running for up to a minute after its minutes; SC-003 limits the conversation, which has stopped with its task, so nothing contradicts; the approval question names it
+- 2026-12-27 — analyze passed after 3 pass(es); waiting for approval (Q17)

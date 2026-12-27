@@ -1,122 +1,51 @@
 ---
 feature: 156-try-text-caller
-gate: clarify
-round: 1
-status: answered
-presentation_id: P156-C1
+gate: analyze
+round: 2
+status: open
 ---
 
-# Open questions: clarify round 1
+# Open question: implementation approval
 
-Answered on 2026-12-27 in [this comment](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673): Q1 A, Q2 A, Q3 A, Q4 A. Decided by Copilot under
-the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). These aren't personal decisions of @marvinbuss.
+The analysis took three passes and found nothing left to fix. Answer in one pull request comment, for
+example `@copilot Q17: A`. The answered first round is in
+[`e9be603`](https://github.com/PerfectThymeTech/allegro/blob/e9be603a8d7eca91346b3b42fa78e4803e7c44c4/specs/156-try-text-caller/questions.md).
 
-```json
-{
-  "presentation": {
-    "gate": "clarify",
-    "revision": "commit:46bccdecc2f7f68dea35b609372147c4fa9fee5c",
-    "presentation_id": "P156-C1",
-    "ready_ids": [
-      "Q1",
-      "Q2",
-      "Q3",
-      "Q4"
-    ],
-    "prior_ids": [],
-    "status": "ready"
-  }
-}
-```
+## Q17: Implementation approval
 
-## Ready
+**Question:** Do you approve the spec, plan and tasks at `7fb9ec5` for implementation, and defer two independent reviews to #273: the security review of the new path and its permit, and the privacy review of the stored conversations of callers? Approving also confirms the agent decisions listed below.
 
-## Q1: Slots during a dataset run
+Why it matters:
 
-**Question:** When may a try start while a dataset run is going on?
+- **After End conversation, the runtime finishes the turn it has begun.** The page stops within two
+  seconds and neither shows nor stores that answer. But the runtime works on for up to 20 seconds,
+  then saves, then cleans up for up to 10 more. In that time an agent can still use a published tool,
+  and the runtime's own copy can get the answer. Every text conversation works like this today;
+  changing it would also change the Test page.
+- **Cost:** a try needs at most 51 model calls for the caller, plus those of the agents, within at most
+  10 minutes.
+- **Until both reviews are recorded in #273,** nobody may switch the evaluation setting on or grant
+  access to its containers in an environment.
 
-Why it matters: Dataset runs hold at most three conversations at once, so that people keep the other two of the five slots. A run fills a free place at once, so a long run can keep all three busy until it ends.
+Agent decisions:
 
-**Recommended:** Option A: It keeps the limits of #126 and matches the message in the issue. The price: during a long dataset run a try is usually refused, for longer than a minute.
+- **Look:** the panel is beside the editor, and below it on narrow screens. It follows the issue's image without the audio parts.
+- **Q5:** a caller's message has 1 to 1,000 characters; only its last one may be empty.
+- **Q6:** the caller's last message is shown, but not sent, and isn't a turn.
+- **Q7:** after the last turn the caller is asked once more; goal reached or gave up wins over the limit.
+- **Q8:** a conversation that never got its greeting isn't the last conversation.
+- **Q9:** Allegro has ended the conversation when the Goodbye agent has answered.
+- **Q10:** the panel asks for new messages every 2 seconds with the console's existing timer, because `main` has no page for dataset runs to copy.
+- **Q11:** only callers with the channel text can be tried, not old ones with both channels.
+- **Q12:** the runtime finishes a begun turn, as described above.
+- **Q13 and Q16:** nothing is stored after an ending. A try whose task was lost sends nothing more, but can show as running until a minute after its limit; then it ends as Error.
+- **Q14:** tries have their own IDs, `try-<number>`.
+- **Q15:** a turn returns its texts with their agents, because one answer can come from two.
 
-| Option | Description |
-| --- | --- |
-| A | Only when one of the three places is free; otherwise the page says that all test slots are in use |
-| B | One of the three places is kept for tries; dataset runs then use two and take up to half as long again |
-| C | Tries get a fourth place; people then keep only one slot while a run and a try are going on |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-004](spec.md#functional-requirements).
-
-**Answer:** A ([source](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673))
-
-Scope: Starting one text caller. Premises: The engine runs at most three conversations at once; The runtime takes five at a time. Consequences: B and C change the limits that #126 set for dataset runs or people.
-
-## Q2: Goal reached or given up
-
-**Question:** Who decides that the caller has reached its goal or gives up, and what does it know?
-
-Why it matters: This is the result that people see. The success criteria can name things a customer wouldn't know, such as "Billing Desk handles it, with at most one handover".
-
-**Recommended:** Option A: It behaves like a real customer, needs no extra model call, and leaves the success criteria to the judges.
+**Recommended:** Option A: the feature is off in every environment, stores nothing there and can be undone by reverting the pull request.
 
 | Option | Description |
 | --- | --- |
-| A | The caller itself, with each message, from its instructions and the conversation only |
-| B | The caller itself, and it also sees its success criteria |
-| C | A separate check after each answer, against the success criteria; this doubles the model calls for the caller |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-007](spec.md#functional-requirements).
-
-**Answer:** A ([source](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673))
-
-Scope: The ending of one conversation. Premises: Scores by judges are out of scope; The caller's messages come from a model. Consequences: With B the caller may steer towards the criteria, which makes later scores less useful.
-
-## Q3: Leaving the page
-
-**Question:** What happens to a running conversation when the editor leaves or reloads the page?
-
-Why it matters: A conversation can take up to 10 minutes, uses a slot and costs model calls.
-
-**Recommended:** Option A: A reload or lost connection doesn't destroy a try, and the caller's own limits still end it.
-
-| Option | Description |
-| --- | --- |
-| A | It goes on to its end; whoever opens the caller sees it live, and any editor can end it |
-| B | It ends shortly after the editor has left, and a reload ends it too |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-011](spec.md#functional-requirements).
-
-**Answer:** A ([source](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673))
-
-Scope: A running conversation without its page. Premises: Each caller has a limit of 1 to 10 minutes. Consequences: With A an unwatched conversation can hold a slot for up to 10 minutes.
-
-## Q4: Stored conversations
-
-**Question:** How many conversations of a caller should be kept?
-
-Why it matters: The page only shows the newest one. The stored text includes the caller's messages and the agents' answers, with the name and ID of the editor who started it.
-
-**Recommended:** Option A: It works like dataset runs, deletes nothing, and #273 has to set an expiry before the setting is switched on anywhere.
-
-| Option | Description |
-| --- | --- |
-| A | All of them, without an expiry for now, as for dataset runs |
-| B | Only the newest of each caller; the previous one is deleted when a new one has ended |
-| Short | Provide a different short answer (at most 5 words) |
-
-Depends on: none. Covers: [FR-016](spec.md#functional-requirements).
-
-**Answer:** A ([source](https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8119563673))
-
-Scope: Stored conversations of simulated callers. Premises: The evaluation setting is off in every environment; #273 decides the expiry of runs and answers. Consequences: B stores less text but adds deletion, which the evaluation storage doesn't have today.
-
-## Blocked
-
-None.
-
-## Settled
-
-None.
+| A | Approve and defer both reviews to #273 |
+| B | Request changes (describe them, or name a decision to overturn) |
+| C | Both reviews first: implementation waits for independent reviewers |
