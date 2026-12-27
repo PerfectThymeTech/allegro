@@ -50,14 +50,14 @@ def answer(key, *rows, now=NOON, communities=None, ended=0):
         (
             "1h",
             [(1, 0), (0, 0), (2, 3)],
-            ("11:30", "12:25"),
-            "6 conversations: 3 voice, 3 text. Peak 5 at 11:40.",
+            ("2026-12-26T11:30:00+00:00", "2026-12-26T12:25:00+00:00"),
+            "6 conversations: 3 voice, 3 text. Peak 5 at {time}.",
         ),
         (
             "24h",
             [(0, 0), (900, 101), (1001, 0)],
-            ("00:00", "12:00"),
-            "2,002 conversations: 1,901 voice, 101 text. Peak 1,001 at 01:00.",
+            ("2026-12-26T00:00:00+00:00", "2026-12-26T12:00:00+00:00"),
+            "2,002 conversations: 1,901 voice, 101 text. Peak 1,001 at {time}.",
         ),
         (
             "7d",
@@ -70,18 +70,24 @@ def answer(key, *rows, now=NOON, communities=None, ended=0):
 def test_each_range_names_its_times_and_its_first_peak(key, rows, times, summary):
     found = traffic(key, answer(key, *rows))
     table = found["area"]["rows"]
-    assert (table[0]["time"], table[-1]["time"]) == times
+    shown = [row["time"]["instant"] or row["time"]["text"] for row in table]
+    assert (shown[0], shown[-1]) == times
+    peak = shown[[row["total"] for row in table].index(found["area"]["peak"]["text"].split()[1])]
+    assert found["summary"]["instant"] == ("" if key == "7d" else peak)
     assert len(table) == len(periods(key, NOON)[0].starts)
-    assert (found["summary"], found["text"]) == (summary, "")
+    assert (found["summary"]["text"], found["text"]["text"]) == (summary, "")
     assert (table[-1]["lower"], table[-1]["upper"], table[-1]["total"]) == ("0", "0", "0")
 
 
 def test_one_interval_and_no_conversation_are_said_in_words():
     early = NOON.replace(hour=0, minute=3)
     found = traffic("24h", answer("24h", (12, 5), now=early))
-    assert found["text"] == "17 conversations since 00:00: 12 voice, 5 text"
+    assert found["text"] == {
+        "instant": "2026-12-26T00:00:00+00:00",
+        "text": "17 conversations since {time}: 12 voice, 5 text",
+    }
     assert found["area"] is None
-    assert traffic("24h", answer("24h"))["text"] == "No conversations in this period"
+    assert traffic("24h", answer("24h"))["text"]["text"] == "No conversations in this period"
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,7 @@ from management_app.components.controls import button, chip
 from management_app.components.icons import icon
 from management_app.components.lab_voice import TRIGGER_STYLE
 from management_app.components.states import inline_notice
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.test_revision import MORE, RevisionRow
 from management_app.state.test_session import CHOICE
 from management_app.state.test_session import TestSessionState as Session
@@ -48,7 +48,7 @@ def revision_option(row: RevisionRow, chosen: rx.Var[str]) -> rx.Component:
             value=row["id"],
             text_value=row["name"],
             class_name="allegro-control allegro-option",
-            padding_block=var("sp-4"),
+            padding_block=var("v-4"),
         ),
     )
 
@@ -75,8 +75,12 @@ def revision_picker() -> rx.Component:
                     style=TRIGGER_STYLE,
                 ),
                 rx.select.content(
-                    rx.foreach(
-                        Session.revisions, lambda row: revision_option(row, Session.revision_value)
+                    rx.select.group(
+                        rx.select.label("Times in ", zone_name()),
+                        rx.foreach(
+                            Session.revisions,
+                            lambda row: revision_option(row, Session.revision_value),
+                        ),
                     ),
                     rx.cond(
                         Session.more_revisions,
@@ -114,7 +118,7 @@ def revision_picker() -> rx.Component:
             display="flex",
             flex_wrap="wrap",
             align_items="center",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             min_width="0",
         ),
     )

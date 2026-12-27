@@ -358,10 +358,10 @@ def test_a_row_says_start_channel_length_and_outcome_as_text(tab):
         record(3, 3, lengthSeconds=3725, outcome="advisor"),
     ]
     tab.go(LOAD)
-    assert [(r.start, r.channel, r.duration, r.outcome) for r in tab.state.rows] == [
-        ("26 Dec, 11:59", "Text", "—", "Running"),
-        ("26 Dec, 11:58", "Voice", "1:05", "Tool timeout"),
-        ("26 Dec, 11:57", "Voice", "1:02:05", "Other"),
+    assert [(r.start[:19], r.channel, r.duration, r.outcome) for r in tab.state.rows] == [
+        ("2026-12-26T11:59:00", "Text", "—", "Running"),
+        ("2026-12-26T11:58:00", "Voice", "1:05", "Tool timeout"),
+        ("2026-12-26T11:57:00", "Voice", "1:02:05", "Other"),
     ]
 
 
@@ -652,20 +652,21 @@ def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
         "record_id": f"{1:032x}",
         "state": "shown",
         "timeline": {
-            "start": "11:55 · 3 min 12 s",
+            "start": "2026-12-26T11:55:00Z",
+            "duration": "3 min 12 s",
             "channel": "Voice",
             "p50": "—",
             "p95": "—",
             "interrupts": 0,
             "tools": 1,
             "entries": [
-                {"time": time, "title": title, "detail": said, "tone": "normal"}
-                for time, title, said in [
-                    ("11:55", "Started", "Voice · R13"),
-                    ("+0:00", "Handover to Routing", "From Reception to Routing"),
-                    ("+0:00", "Handover to Billing Desk", "From Reception to Billing Desk"),
-                    ("+0:00", "lookup_billing", "Succeeded · 840 ms"),
-                    ("+3:12", "Ended", "Resolved"),
+                {"time": time, "title": title, "detail": said, "tone": "normal", "instant": at}
+                for at, time, title, said in [
+                    ("2026-12-26T11:55:00Z", "", "Started", "Voice · R13"),
+                    ("", "+0:00", "Handover to Routing", "From Reception to Routing"),
+                    ("", "+0:00", "Handover to Billing Desk", "From Reception to Billing Desk"),
+                    ("", "+0:00", "lookup_billing", "Succeeded · 840 ms"),
+                    ("", "+3:12", "Ended", "Resolved"),
                 ]
             ],
         },

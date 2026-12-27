@@ -111,10 +111,12 @@ def button(
     busy: Flag = False,
     pressed: Flag | None = None,
     element_id: str | None = None,
+    accessible_name: str | None = None,
 ) -> rx.Component:
     """Render a non-submit action or a link to an owner-provided local path.
 
     Set `element_id` when an event handler must return the focus here with `rx.set_focus`.
+    Set `accessible_name`, starting with the label, when the label alone doesn't say enough.
     """
     return _action(
         label,
@@ -128,6 +130,7 @@ def button(
         icon_only=False,
         pressed=pressed,
         element_id=element_id,
+        accessible_name=accessible_name,
     )
 
 
@@ -159,6 +162,7 @@ def _action(
     icon_only: bool,
     pressed: Flag | None = None,
     element_id: str | None = None,
+    accessible_name: str | None = None,
 ) -> rx.Component:
     _require_text(name)
     if (on_click is None) == (href is None):
@@ -189,7 +193,7 @@ def _action(
     unavailable = (disabled or busy) if isinstance(disabled, bool) else disabled | busy
     props = {
         "class_name": classes,
-        "aria_label": name,
+        "aria_label": accessible_name or name,
         "aria_disabled": unavailable,
         "aria_busy": busy,
         "tab_index": rx.cond(unavailable, -1, 0),

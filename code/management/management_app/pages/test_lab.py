@@ -77,7 +77,7 @@ def _session_bar() -> rx.Component:
                     class_name="allegro-chip allegro-chip-default allegro-family-agent",
                     height="auto",
                     min_height="22px",
-                    padding_block="3px",
+                    padding_block=var("v-3"),
                     line_height="1.3",
                     white_space="normal",
                     overflow_wrap="anywhere",
@@ -95,7 +95,7 @@ def _session_bar() -> rx.Component:
                 style={"&:not([hidden])": {"display": "flex"}},
                 align_items="center",
                 flex_wrap="wrap",
-                gap=var("sp-8"),
+                gap=f"{var('v-8')} {var('sp-8')}",
             ),
             rx.el.span(
                 button("End", icon="i-stop", size="sm", variant="danger", on_click=rx.noop()),
@@ -105,7 +105,7 @@ def _session_bar() -> rx.Component:
             display="flex",
             align_items="center",
             flex_wrap="wrap",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
         ),
     )
 
@@ -133,7 +133,7 @@ def _audio_devices() -> rx.Component:
                 role="dialog",
                 aria_label="Audio devices",
                 custom_attrs={"popover": "auto"},
-                padding=var("sp-14"),
+                padding=f"{var('v-14')} {var('sp-14')}",
                 width="min(18rem, 90vw)",
                 margin="auto",
                 style={
@@ -142,7 +142,7 @@ def _audio_devices() -> rx.Component:
                         "position_area": "top span-left",
                         "position_try_fallbacks": "flip-block, flip-inline",
                         "inset": "auto",
-                        "margin": var("sp-6"),
+                        "margin": f"{var('v-6')} {var('sp-6')}",
                     },
                 },
                 background=var("surface"),
@@ -167,7 +167,7 @@ def _channel_dialog() -> rx.Component:
                     rx.el.input(type="radio", name="channel", id="test-choose-voice"), " Voice"
                 ),
                 display="flex",
-                gap=var("sp-14"),
+                gap=f"{var('v-14')} {var('sp-14')}",
             ),
             rx.el.div(
                 rx.el.span(button("Cancel", on_click=rx.noop()), id="test-cancel"),
@@ -179,8 +179,8 @@ def _channel_dialog() -> rx.Component:
                 ),
                 display="flex",
                 flex_wrap="wrap",
-                gap=var("sp-8"),
-                margin_top=var("sp-14"),
+                gap=f"{var('v-8')} {var('sp-8')}",
+                margin_top=var("v-14"),
             ),
             id="test-channel-dialog",
             aria_labelledby="test-dialog-title",
@@ -288,8 +288,8 @@ def _composer() -> rx.Component:
             align_items="start",
             justify_items="center",
             column_gap=var("sp-14"),
-            row_gap=var("sp-10"),
-            margin_block=var("sp-8"),
+            row_gap=var("v-10"),
+            margin_block=var("v-8"),
             style={"& > :nth-child(n+3)": {"justify_self": "stretch"}},
         ),
     )
@@ -315,15 +315,15 @@ def _conversation() -> rx.Component:
             class_name="allegro-control",
             height="clamp(220px, 40vh, 480px)",
             overflow_y="auto",
-            margin_block=var("sp-14"),
+            margin_block=var("v-14"),
             style={
                 "&&": {"border": "none"},
                 "& article, & header": {
                     "display": "flex",
                     "align_items": "center",
-                    "gap": var("sp-8"),
+                    "gap": f"{var('v-8')} {var('sp-8')}",
                 },
-                "& article": {"padding_block": var("sp-8"), "align_items": "start"},
+                "& article": {"padding_block": var("v-8"), "align_items": "start"},
                 "& article[data-turn='user']": {"flex_direction": "row-reverse"},
                 "& article > span": {
                     "display": "grid",
@@ -344,7 +344,7 @@ def _conversation() -> rx.Component:
                 "& article > div": {
                     "max_width": "85%",
                     "min_width": "0",
-                    "padding": f"{var('sp-10')} {var('sp-14')}",
+                    "padding": f"{var('v-10')} {var('sp-14')}",
                     "border": f"1px solid {var('line')}",
                     "border_radius": f"0 {var('r-14')} {var('r-14')} {var('r-14')}",
                 },
@@ -363,12 +363,15 @@ def _conversation() -> rx.Component:
                         },
                     }.items()
                 },
-                "& header": {"flex_wrap": "wrap", "margin_bottom": var("sp-6")},
+                "& header": {"flex_wrap": "wrap", "margin_bottom": var("v-6")},
                 "& header, & [data-kind='status']": {
                     "font_size": var("fs-13"),
                     "color": var("fg-muted"),
                 },
-                "& [data-kind='status']": {"text_align": "center", "padding": var("sp-8")},
+                "& [data-kind='status']": {
+                    "text_align": "center",
+                    "padding": f"{var('v-8')} {var('sp-8')}",
+                },
                 "& time": {"font_family": var("mono")},
                 "& [data-formatted]": {"overflow_x": "auto"},
                 **TURN_ROW_STYLE,
@@ -422,7 +425,7 @@ def _side_panel() -> rx.Component:
             panel.value,
             panels={
                 "trace": rx.fragment(turn_trace(on_open=panel.set("trace")), replay_actions()),
-                "session": rx.el.div(session_facts(), padding_top=var("sp-14")),
+                "session": rx.el.div(session_facts(), padding_top=var("v-14")),
             },
             on_change=panel.set,
             # A turn fills the Trace tab also while the other one is open.
@@ -475,7 +478,7 @@ def lab_content() -> rx.Component:
                     _side_panel(),
                     display="grid",
                     align_items="start",
-                    gap=var("sp-14"),
+                    gap=f"{var('v-14')} {var('sp-14')}",
                     grid_template_columns="minmax(0, 1fr) minmax(280px, 32%)",
                     style={
                         "@media (max-width: 1180px)": {"grid_template_columns": "minmax(0, 1fr)"}

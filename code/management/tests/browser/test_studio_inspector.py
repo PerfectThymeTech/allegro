@@ -23,7 +23,7 @@ pytestmark = pytest.mark.browser
 
 EDITOR = "inspector-one"
 ADDITION = "Added by keyboard."
-MINUTE = r"\d{4}-\d\d-\d\d \d\d:\d\d"
+MINUTE = r"\d{1,2} \w{3,4}, \d\d:\d\d"
 
 ADD_TARGET = "Add a handover target"
 
@@ -571,7 +571,7 @@ def test_history_lists_the_revisions_that_changed_an_agent(browser: Browser, ins
         panel = open_tab(page, "History")
         rows = panel.get_by_role("listitem")
         expect(rows.locator("strong")).to_have_text(changed[:10])
-        expect(rows.first).to_contain_text(re.compile(f"{MINUTE} UTC · Fixture inspector-one"))
+        expect(rows.first).to_contain_text(re.compile(f"{MINUTE} · Fixture inspector-one"))
         expect(panel.get_by_text("Created agent", exact=True)).to_have_count(0)
         older = panel.get_by_role("button", name="Show older", exact=True)
         older.click()
@@ -982,3 +982,18 @@ def test_keyboard_journey_through_header_tabs_and_history(
         expect(layer(page, "Text addition")).to_be_visible()
     finally:
         context.close()
+
+
+def test_compact_tightens_the_forms_shared_with_the_legacy_pages(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    fields = open_tab(studio, "Instructions").locator("input, select, textarea")
+    measure = """fields => {
+        const [first, second] = fields.map(field => field.getBoundingClientRect());
+        return [first.width, first.height, second.top - first.bottom];
+    }"""
+    width, height, space = fields.evaluate_all(measure)
+    studio.evaluate("document.documentElement.dataset.density = 'compact'")
+    dense = fields.evaluate_all(measure)
+    assert dense[0] == width
+    assert 24 <= dense[1] < height
+    assert dense[2] < space

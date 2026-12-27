@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any, Literal
 
 CHANNELS = {"text": "Text", "voice": "Voice"}
@@ -54,10 +54,13 @@ class Names:
 
 @dataclass(frozen=True, slots=True)
 class Entry:
+    # Since the start of the conversation.
     time: str
     title: str
     detail: str = ""
     tone: Tone = "normal"
+    # Instead of `time`: a moment that the browser shows in the chosen zone.
+    instant: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +68,7 @@ class Timeline:
     """All that the panel shows about one conversation."""
 
     start: str
+    duration: str
     channel: str
     p50: str
     p95: str
@@ -121,30 +125,34 @@ def _event(kind: str, row: Any, names: Names) -> Entry:
 
 
 def timeline(record: Mapping[str, Any], names: Names) -> Timeline:
-    started = datetime.fromisoformat(record["startedAt"]).astimezone(UTC)
+    start = record["startedAt"]
     channel = channel_label(record)
     rows = [(kind, row) for kind in _EVENTS for row in record.get(kind) or []]
     # Sorting keeps the order above, then the recorded order, for equal times.
     rows.sort(key=lambda item: item[1] if isinstance(item[1], int) else item[1]["offsetMs"])
     entries = [
-        Entry(f"{started:%H:%M}", "Started", f"{channel} · R{record['revision']['number']}"),
+        Entry("", "Started", f"{channel} · R{record['revision']['number']}", instant=start),
         *(_event(kind, row, names) for kind, row in rows),
     ]
     if any((record.get(count) or 0) > len(record.get(k) or []) for k, count in _EVENTS.items()):
         entries.append(Entry("", "Later events weren't recorded", tone="warning"))
-    start = f"{started:%H:%M}"
+    duration = ""
     if record["status"] == "active":
         entries.append(Entry("", "Still running"))
     else:
-        start = f"{start} · {_in_words(record['lengthSeconds'])}"
-        ended = (datetime.fromisoformat(record["endedAt"]) - started).total_seconds() * 1000
+        duration = _in_words(record["lengthSeconds"])
+        started, ended = (datetime.fromisoformat(at) for at in (start, record["endedAt"]))
         last = rows[-1][1] if rows else 0
-        offset = max(ended, last if isinstance(last, int) else last["offsetMs"])
+        offset = max(
+            (ended - started).total_seconds() * 1000,
+            last if isinstance(last, int) else last["offsetMs"],
+        )
         outcome = OUTCOMES.get(record["outcome"], "Other")
         entries.append(Entry(_since(offset), "Ended", outcome))
     audible = (record.get("latency") or {}).get("audible")
     return Timeline(
         start=start,
+        duration=duration,
         channel=channel,
         p50=f"{audible['p50Ms']:,} ms" if audible else "—",
         p95=f"{audible['p95Ms']:,} ms" if audible else "—",

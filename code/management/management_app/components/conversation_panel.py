@@ -15,6 +15,7 @@ from management_app.components.display import (
 )
 from management_app.components.frame import Delayed
 from management_app.components.states import error_state
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.conversation_panel import PANEL
 from management_app.state.conversation_timeline import Entry, Timeline
 from management_app.state.conversations import ConversationsState
@@ -30,12 +31,23 @@ _RETRY: Final = [rx.set_focus(PANEL), ConversationsState.read_again]
 
 def _entry(entry: rx.Var[Entry]) -> Any:
     shown = cast(Any, entry)
+    time = rx.cond(shown.instant != "", time_display(shown.instant), shown.time)
 
     def event(tone: EventTone) -> rx.Component:
-        return timeline_event(shown.time, shown.title, shown.detail, tone=tone, relative=True)
+        return timeline_event(cast(Any, time), shown.title, shown.detail, tone=tone, relative=True)
 
     return rx.match(
         shown.tone, ("warning", event("warn")), ("error", event("danger")), event("neutral")
+    )
+
+
+def _title(conversation: Any) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.fragment(
+            time_display(conversation.start),
+            rx.cond(conversation.duration != "", rx.fragment(" · ", conversation.duration)),
+        ),
     )
 
 
@@ -55,7 +67,7 @@ def _shown(conversation: Any) -> Any:
             role="group",
             aria_label="Events",
             tab_index=0,
-            margin_top=var("sp-12"),
+            margin_top=var("v-12"),
             style={
                 _BESIDE: {"max_height": "max(160px, calc(100vh - 340px))", "overflow_y": "auto"}
             },
@@ -84,8 +96,8 @@ def _copy_id() -> rx.Component:
             display="flex",
             flex_wrap="wrap",
             align_items="center",
-            gap=var("sp-8"),
-            margin_top=var("sp-12"),
+            gap=f"{var('v-8')} {var('sp-8')}",
+            margin_top=var("v-12"),
             font_size=var("fs-12"),
         ),
     )
@@ -124,7 +136,8 @@ def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
                 ),
             ),
             rx.cond(cast(Any, ConversationsState.conversation_id) != "", _copy_id()),
-            title=rx.cond(shown, cast(Any, conversation).start, "Timeline"),
+            title=cast(rx.Component, rx.cond(shown, _title(conversation), "Timeline")),
+            subtext=cast(rx.Component, rx.cond(shown, rx.fragment("Times in ", zone_name()))),
             right=rx.cond(shown, channel),
         ),
         id=PANEL,
@@ -132,7 +145,7 @@ def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
         aria_busy=cast(Any, state) == "loading",
         tab_index=-1,
         min_width="0",
-        style={_BESIDE: {"position": "sticky", "top": f"calc({var('top-h')} + {var('sp-14')})"}},
+        style={_BESIDE: {"position": "sticky", "top": f"calc({var('top-h')} + {var('v-14')})"}},
     )
     return cast(
         rx.Component,
@@ -141,7 +154,7 @@ def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
             panel,
             display="grid",
             align_items="start",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
             grid_template_columns="minmax(0, 1fr)",
             style={_BESIDE: {"grid_template_columns": "minmax(0, 1fr) minmax(280px, 340px)"}},
         ),
