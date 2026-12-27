@@ -135,7 +135,7 @@ function CallerZoneList({chosen, onChoose, children}) {
         autoComplete: "off", spellCheck: false
       })),
     createElement("p", {
-      role: "status", className: "caller-palette-empty", style: {paddingBlock: "10px"}
+      role: "status", className: "caller-palette-empty", style: {paddingBlock: "var(--v-10)"}
     }, found.length === 0 ? "No matching time zone"
       : `${found.length} time zone${found.length === 1 ? "" : "s"}`),
     createElement("div", {

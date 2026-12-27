@@ -982,3 +982,18 @@ def test_keyboard_journey_through_header_tabs_and_history(
         expect(layer(page, "Text addition")).to_be_visible()
     finally:
         context.close()
+
+
+def test_compact_tightens_the_forms_shared_with_the_legacy_pages(studio: Page):
+    node(studio, "a-agent-alpha").click()
+    fields = open_tab(studio, "Instructions").locator("input, select, textarea")
+    measure = """fields => {
+        const [first, second] = fields.map(field => field.getBoundingClientRect());
+        return [first.width, first.height, second.top - first.bottom];
+    }"""
+    width, height, space = fields.evaluate_all(measure)
+    studio.evaluate("document.documentElement.dataset.density = 'compact'")
+    dense = fields.evaluate_all(measure)
+    assert dense[0] == width
+    assert 24 <= dense[1] < height
+    assert dense[2] < space

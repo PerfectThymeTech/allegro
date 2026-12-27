@@ -806,6 +806,7 @@ Code for code), so no font file is downloaded. The page background is the `--glo
 gradient with white `--on-btn` text, which measures 5.2 to 5.7:1 on each gradient stop.
 
 On v2 pages, use the `v-` tokens for vertical padding, margins and gaps, not a fixed number.
+The `spacing` of Radix stacks and grids shrinks by itself.
 In Comfortable, `v-10` is 10 px; `COMPACT_TOKENS` holds the smaller sizes for
 `data-density="compact"`. The `sp-` tokens also set horizontal gaps and the 24 px minimum of
 targets, so they never change with the density.

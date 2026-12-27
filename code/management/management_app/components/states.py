@@ -29,7 +29,7 @@ def loading_state(*, card_sized: bool = False) -> rx.Component:
             display="flex",
             align_items="center",
             gap=f"{var('v-8')} {var('sp-8')}",
-            padding_block=var("sp-6" if card_sized else "sp-16"),
+            padding_block=var("v-6" if card_sized else "v-16"),
             color=var("fg-muted"),
         ),
     )

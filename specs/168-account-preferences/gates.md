@@ -12,9 +12,9 @@ accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
 implement: in-progress
-converge: pending
-converge_passes: 0
-converge_gap_passes: 0
+converge: in-progress
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-27
 ---
 
@@ -71,3 +71,5 @@ as a person's answer or approval.
 - 2026-12-27 — resumed: T003 (run ci.py quick to the end). Scope comparison of issue 168, the design approved at 44795cbb and the full diff: unchanged; main has nothing new
 - 2026-12-27 — T003 done: ci.py quick passed to the end (1760 tests), and so did all 11 browser tests of the preferences on the pinned Chromium, with the row test and the check of all v2 pages at 320 px. That check allows 2 px of overlap for the click area of the theme button, which is the same in Comfortable. Looked at Overview, Studio and Conversations in both densities and themes: nothing overlaps or is cut. Scope compared with issue 168, the approved design at 44795cbb and the diff: unchanged
 - 2026-12-27 — T004 done: docs/management-frontend.md describes the preferences, the one way to show a time, the UTC days of the Overview, the vertical tokens and the UTC values of copies and exports, checked against the code. verify_docs.py passed (750 documents, 141 diagrams rendered) and ci.py check passed (1955 tests). Scope compared with issue 168, the approved design at 44795cbb and the diff: unchanged
+- 2026-12-27 — implementation complete. Scope of the final diff compared with issue 168 and the approved design at 44795cbb: unchanged
+- 2026-12-27 — convergence pass 1 (initial, full, at 65a3c30): one gap, FR-008 partial, MEDIUM, in scope, outcome of T003. Compact does not reduce the vertical spacing of form parts that the v2 Studio inspector shares with the legacy pages (communities, community agent, agents, tools), of the Radix stacks on Settings and in the inspector, of the loading state and of the count line in the time zone list. All other requirements match. Scope unchanged against the issue and the approved design at 44795cb; next repair, T003 reopened
