@@ -1,7 +1,7 @@
 ---
 feature: 140-simulated-callers-page
 issue: 140
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): strip on top, list left, editor right; no diagram — the issue's images show this layout and docs/architecture.md already shows the storage
+- 2026-12-27 — clarify round 1: 3 question(s) posted (P140-C1)
