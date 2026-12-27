@@ -430,6 +430,8 @@ def _document(link, revision):
         return True
     # A repository document URL must name the approved version, not a branch or PR body.
     blob = re.fullmatch(r"/[^/]+/[^/]+/blob/([0-9a-fA-F]{7,64})/.+", source.path)
+    if re.fullmatch(r"commit:[0-9a-f]{40}", revision):
+        revision = revision.removeprefix("commit:")
     return bool(blob and blob[1] == revision)
 
 

@@ -154,12 +154,13 @@ tools:
   # only: "pwsh:*" allows any pwsh command, and a rule can't be narrowed to
   # one script (that grants no more than "python3:*" already does in the
   # sandbox). Add the command names your project checks run (the `Project
-  # checks` job in ci.yml), for example "npm:*" or "pwsh:*", and the
+  # checks` job in ci.yml) and your linter, for example "npm:*" or "ruff:*", and the
   # ecosystem for their packages to `network` above, then run
   # `gh aw compile`. After a round, a 🔔 on the pull request names any
   # command or URL triage was denied.
   # Allegro: `uv` runs every project check.
-  bash: ["git:*", "python3:*", "python:*", "uv:*", "mktemp:*", "node:*"]
+  bash: ["git:*", "python3:*", "python:*", "uv:*", "mktemp:*", "node:*",
+         "jq:*"]
   # web-fetch:
 pre-agent-steps:
   # Allegro: the Reflex frontend build and Mermaid rendering use the same
@@ -411,7 +412,7 @@ safe-outputs:
     max: 30
   add-labels:
     target: ${{ github.event.pull_request.number || inputs.item_number }}
-    allowed: [sdd:needs-input, sdd:re-review]
+    allowed: [sdd:needs-input]
     max: 2
   add-comment:
     target: ${{ github.event.pull_request.number || inputs.item_number }}
@@ -744,7 +745,10 @@ jobs:
               if decision:
                   sources[t["id"]] = decision.url
               bindings[t["id"]] = {"edited": decision.edited if decision else "",
-                                   "revision": triage_sweep.root_revision(comments[0])}
+                                   "revision": triage_sweep.root_revision(comments[0]),
+                                   # Any new, edited or hidden reply, as replies_revision in triage_sweep.py.
+                                   "replies": [len(comments), sum(c.get("isMinimized") is True for c in comments),
+                                               max(c.get("lastEditedAt") or "" for c in comments)]}
               pending = [i == newest for i in range(len(comments))]
               explain = [pending[i] and decision.action == "explain" for i in range(len(comments))]
               handoff_line = ""
@@ -753,7 +757,7 @@ jobs:
                   handoff_line = f"Handoff E{root}: [decision]({source}) on `{branch}` at `{head}`"
                   inline_guards.append({"thread": t["id"], "root": root, "source": source, "branch": branch,
                                         "head": head, "resolved": t["isResolved"], "action": decision.action,
-                                        "edited": decision.edited, "revision": triage_sweep.root_revision(comments[0]),
+                                        **bindings[t["id"]],
                                         "previous": handoff["line"] if handoff else ""})
               (resolved if t["isResolved"] else threads).append({
                   "thread_id": t["id"],
@@ -997,12 +1001,12 @@ jobs:
     # the pull request runs that a triage push started where GitHub holds them
     # (a GITHUB_TOKEN push, when GH_AW_AGENT_TOKEN isn't set), or dispatches CI
     # when such a push started none, reruns SDD gates,
-    # which label changes don't trigger, starts the next batch when threads are
-    # left, restarts the spec-conformance review when triage asked for it, and
-    # asks a person to approve runs still held.
+    # which label changes don't trigger, starts the next round when threads are
+    # left or the branch moved, says when the daily AI limit skipped the round,
+    # and asks a person to approve runs still held.
     # It also runs when the lock job failed or was cancelled after it may have
     # added the label (for example, its thread snapshot failed).
-    needs: [lock, agent, safe_outputs]
+    needs: [lock, activation, agent, safe_outputs]
     detection-gate: status-only
     if: always() && needs.lock.result != 'skipped'
     runs-on: ubuntu-latest
@@ -1028,6 +1032,11 @@ jobs:
       AGENT_RESULT: ${{ needs.agent.result }}
       # Threads that this round had no room for.
       OVERFLOW: ${{ needs.lock.outputs.overflow }}
+      # gh-aw skips the agent after a successful activation only because of its
+      # daily AI limit. This job can't read activation's own output about it.
+      LIMITED: ${{ needs.lock.outputs.run_agent == 'true' && needs.activation.result == 'success' && needs.agent.result == 'skipped' }}
+      AI_LIMIT: ${{ vars.GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS || '5000' }}
+      EVIDENCE: ${{ needs.lock.outputs.evidence }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Release the lock and rerun checks
@@ -1035,37 +1044,50 @@ jobs:
           set -euo pipefail
           repo="${GITHUB_REPOSITORY}"
           gh pr edit "${PR}" --repo "${repo}" --remove-label sdd:review-triage >/dev/null 2>&1 || true
-          # A round whose safe outputs failed may have landed only part of its
-          # work, often because someone pushed to the branch during the round,
-          # and gh-aw rejected the push and the replies that depend on it.
-          # After a failed lock job the agent never ran. No issue reports either.
-          if [ "${LOCK_RESULT}" = "failure" ] || [ "${SAFE_OUTPUTS_RESULT}" = "failure" ]; then
-            comment="Review triage couldn't finish this round ([run](${RUN_URL})). Check the failed step and which replies were published. If review history was incomplete, verify access and refresh the check on a stable PR head."
-            # When the check before publication names the cause (RoundStopped in
-            # tooling/ci/triage_decisions.py), its error annotation replaces that
-            # advice. It can quote the agent, so it's only ever expanded as data.
-            stopped=""
-            if [ "${SAFE_OUTPUTS_RESULT}" = "failure" ]; then
-              check="$(gh api "repos/${repo}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
-                --jq '.jobs[] | select(.name == "safe_outputs") | .check_run_url | split("/") | last')" || check=""
-              if [ -n "${check}" ]; then
-                stopped="$(gh api "repos/${repo}/check-runs/${check}/annotations" \
-                  --jq 'map(select(.title == "Review triage stopped"))[0].message // empty')" || stopped=""
-              fi
-            fi
-            if [ -n "${stopped}" ]; then
-              comment="Review triage stopped this round before it published anything ([run](${RUN_URL})). ${stopped}"
-            fi
-            gh pr comment "${PR}" --repo "${repo}" --body "${comment}" \
-              || echo "::warning::Couldn't comment about the failed round."
-          fi
           info="$(gh pr view "${PR}" --repo "${repo}" --json state,headRefName,headRefOid,labels)"
           if [ "$(jq -r .state <<<"${info}")" != "OPEN" ]; then
-            echo "PR #${PR} isn't open; nothing to rerun."
+            echo "PR #${PR} isn't open; nothing to report or rerun."
             exit 0
           fi
           head_ref="$(jq -r .headRefName <<<"${info}")"
           head_sha="$(jq -r .headRefOid <<<"${info}")"
+          # The check before publication leaves an annotation when another round
+          # must handle what changed (validate_live_decisions), or names what
+          # stopped the round (RoundStopped in tooling/ci/triage_decisions.py).
+          # It can quote the agent, so it's only ever expanded as data.
+          notes="[]"
+          if [ "${SAFE_OUTPUTS_RESULT}" = "success" ] || [ "${SAFE_OUTPUTS_RESULT}" = "failure" ]; then
+            check="$(gh api "repos/${repo}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "safe_outputs") | .check_run_url | split("/") | last')" || check=""
+            [ -z "${check}" ] || notes="$(gh api "repos/${repo}/check-runs/${check}/annotations?per_page=100")" || notes="[]"
+          fi
+          note() { jq -r --arg title "$1" 'map(select(.title == $title))[0].message // empty' <<<"${notes}"; }
+          again="$(note "Review triage continues")"
+          # A round can also fail because someone pushed: then it starts again on
+          # the new head. Other failures may have landed only part of the work.
+          # After a failed lock job the agent never ran. No issue reports either.
+          if [[ " ${LOCK_RESULT} ${AGENT_RESULT} ${SAFE_OUTPUTS_RESULT} " == *" failure "* ]]; then
+            started="$(jq -r '.head // empty' <<<"${EVIDENCE:-null}")"
+            if [ -z "${PUSHED_SHA}" ] && [ -n "${started}" ] && [ "${started}" != "${head_sha}" ]; then
+              again="The branch moved."
+            elif [ "${LOCK_RESULT}" = "failure" ] || [ "${SAFE_OUTPUTS_RESULT}" = "failure" ]; then
+              comment="Review triage couldn't finish this round ([run](${RUN_URL})). Check the failed step and which replies were published. If review history was incomplete, verify access and refresh the check on a stable PR head."
+              stopped="$(note "Review triage stopped")"
+              if [ -n "${stopped}" ]; then
+                comment="Review triage stopped this round before it published anything ([run](${RUN_URL})). ${stopped}"
+              fi
+              gh pr comment "${PR}" --repo "${repo}" --body "${comment}" \
+                || echo "::warning::Couldn't comment about the failed round."
+            fi
+          fi
+          # Say once in the limit's 24 hours that it skipped the round.
+          if [ "${LIMITED}" = "true" ]; then
+            limit="Review triage skipped its round ([run](${RUN_URL})): its daily limit of ${AI_LIMIT} AI credits is used up or couldn't be checked."
+            since="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+            told="$(gh api --paginate "repos/${repo}/issues/${PR}/comments?since=${since}&per_page=100" \
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and .created_at >= \"${since}\" and (.body | startswith(\"Review triage skipped its round\"))) | .id")" || told=""
+            [ -n "${told}" ] || gh pr comment "${PR}" --repo "${repo}" --body "${limit} To raise it, run \`gh variable set GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS --body <number>\` ([what it does](${GITHUB_SERVER_URL}/${repo}/blob/HEAD/docs/setup.md#daily-ai-credit-budget)), or wait until older use is more than 24 hours ago. Then add the \`sdd:re-triage\` label to start the round again."
+          fi
           # A push during this step moves the head; its own runs then gate the
           # merge box, and a rerun or dispatch (same cancel-in-progress group)
           # would cancel them (#52). Both need a fresh read that confirms the
@@ -1080,7 +1102,7 @@ jobs:
           # and in public repositories GitHub may hold those runs for approval
           # (github-actions[bot] counts as an outside contributor), while the
           # merge box counts only them. Approve them only when the head is the
-          # commit this round pushed. The poll also lets a push's runs appear
+          # commit this round pushed. One pass also lets a push's runs appear
           # before SDD gates is rerun or dispatched below.
           approved_gates=""
           if [ -n "${PUSHED_SHA}" ] && [ "${PUSHED_SHA}" = "${head_sha}" ]; then
@@ -1101,6 +1123,7 @@ jobs:
               done < <(gh api "repos/${repo}/actions/runs?head_sha=${head_sha}&event=pull_request&status=action_required" \
                 --jq ".workflow_runs[] | select(.head_repository.full_name == \"${repo}\") | \"\(.id) \(.name)\"")
               sleep 10
+              if [ "${AGENT_TOKEN_SET}" = "true" ]; then break; fi
             done
             if [ -n "${refused}" ]; then
               echo "::warning::GitHub refused to approve the held runs${refused} with GITHUB_TOKEN; the last step asks a person."
@@ -1129,17 +1152,18 @@ jobs:
           # SDD gates recomputes review threads, the lock, and sdd:needs-input.
           # Skip it when its pull request run was just approved: both share a
           # cancel-in-progress group, so a dispatch would cancel the merge box's run.
-          # The merge box counts only the runs from the pull request's own
-          # events, not dispatched ones. So rerun those on the head that failed
-          # or were cancelled (for example, before this round resolved the last
-          # thread), one at a time, and dispatch only when none needed it.
+          # The merge box counts only the newest run of each of the pull
+          # request's own events, not older or dispatched ones. So rerun those
+          # that failed or were cancelled (for example, before this round
+          # resolved the last thread), one at a time, and dispatch only when
+          # none needed it. Runs of Copilot's own reviews have no job.
           if [ -z "${approved_gates}" ]; then
             # One bounded loop that re-reads the head's runs each pass: wait
             # while a run from the pull request's events is queued or running
-            # (a rerun would cancel it), otherwise rerun the oldest failed or
-            # cancelled one not tried yet. Each run is rerun at most once, so
-            # a run that fails for a real reason (an open escalation) stays failed.
-            gates='.workflow_runs[] | select(.name == "SDD gates" and (.event == "pull_request" or .event == "pull_request_review"))'
+            # (a rerun would cancel it), otherwise rerun one not tried yet. Each
+            # run is rerun at most once, so a run that fails for a real reason
+            # (an open escalation) stays failed.
+            gates='.workflow_runs[] | select(.name == "SDD gates" and (.event == "pull_request" or (.event == "pull_request_review" and (.actor.login | IN("Copilot", "copilot-pull-request-reviewer", "copilot-pull-request-reviewer[bot]") | not))))'
             reran=""
             idle=""
             tried=" "
@@ -1153,8 +1177,9 @@ jobs:
                 sleep 10
                 continue
               fi
-              id="$(jq -r --arg tried "${tried}" "[${gates} | select(.conclusion == \"failure\" or .conclusion == \"cancelled\")
-                | select((\" \" + (.id | tostring) + \" \") as \$i | \$tried | contains(\$i) | not)] | sort_by(.created_at) | .[0].id // empty" <<<"${runs}")"
+              id="$(jq -r --arg tried "${tried}" "[${gates}] | group_by(.event) | map(max_by(.id)
+                | select(.conclusion == \"failure\" or .conclusion == \"cancelled\") | .id | tostring
+                | select((\" \" + . + \" \") as \$i | \$tried | contains(\$i) | not)) | .[0] // empty" <<<"${runs}")"
               if [ -z "${id}" ]; then
                 idle=1
                 break
@@ -1197,27 +1222,15 @@ jobs:
               '{item_type: "pull_request", item_number: $pr, repo: $repo, pr_head_sha: $sha, trigger_label: $trigger, actor: $actor}')"
             gh workflow run "$1" --repo "${repo}" --ref "${DEFAULT_BRANCH}" -f item_number="${PR}" -f aw_context="${context}"
           }
-          # One round answers at most 30 threads. The next one waits for this run
-          # to end (concurrency group). A failed round starts nothing, so rounds
-          # that publish nothing can't repeat.
-          if [ "${OVERFLOW:-0}" != "0" ] && [ "${AGENT_RESULT}" = "success" ] \
-            && [ "${SAFE_OUTPUTS_RESULT}" = "success" ] && ! start sdd-review-triage.lock.yml sdd:re-triage; then
-            gh pr comment "${PR}" --repo "${repo}" --body "Review triage has ${OVERFLOW} more thread(s) to answer, but couldn't start the next batch. Add the \`sdd:re-triage\` label to start it."
+          # One round answers at most 30 threads, and leaves out what changed
+          # meanwhile. The next one waits for this run to end (concurrency group),
+          # and its pre-check ends it when nothing is left. A failed round on an
+          # unchanged head starts nothing, so rounds can't repeat.
+          if [ "${OVERFLOW:-0}" != "0" ] && [ "${AGENT_RESULT}" = "success" ] && [ "${SAFE_OUTPUTS_RESULT}" = "success" ]; then
+            again="More threads wait."
           fi
-          # Restart the spec-conformance review when this round added sdd:re-review.
-          # A person adding the label starts that review directly.
-          if jq -e '.labels | any(.name == "sdd:re-review")' <<<"${info}" >/dev/null; then
-            by="$(gh api --paginate "repos/${repo}/issues/${PR}/events" \
-              --jq '.[] | select(.event == "labeled" and .label.name == "sdd:re-review") | .actor.login' | tail -n 1)"
-            if [ "${by}" = "github-actions[bot]" ]; then
-              if [ -n "${origin}" ]; then
-                start sdd-spec-review.lock.yml sdd:re-review
-              else
-                # A Copilot review started this round, so no person can be named.
-                gh pr edit "${PR}" --repo "${repo}" --remove-label sdd:re-review >/dev/null 2>&1 || true
-                gh pr comment "${PR}" --repo "${repo}" --body "Review triage fixed spec-conformance findings. Add the \`sdd:re-review\` label to run the spec-conformance review again (a Copilot review started this round, so it can't restart that review on its own)."
-              fi
-            fi
+          if [ -n "${again}" ] && ! start sdd-review-triage.lock.yml sdd:re-triage; then
+            gh pr comment "${PR}" --repo "${repo}" --body "Review triage has more threads to answer, but couldn't start the next round. Add the \`sdd:re-triage\` label to start it."
           fi
       - name: Name the model tier in the round summary
         # The lock job routed the round. Its line goes above gh-aw's footer in
@@ -1227,7 +1240,6 @@ jobs:
         if: always()
         env:
           ROUTE: ${{ needs.lock.outputs.route }}
-          EVIDENCE: ${{ needs.lock.outputs.evidence }}
         run: |
           python3 -I - <<'PY'
           import json, os, re, subprocess, sys
@@ -1322,54 +1334,6 @@ jobs:
             echo "::error::This attempt reused the thread snapshot of attempt ${SNAPSHOT_ATTEMPT}, so it published nothing. Add the sdd:re-triage label to the pull request (or re-run all jobs) instead of re-running only the failed jobs."
             exit 1
           fi
-  request_review:
-    # Requests one Copilot review of this round's material push, then
-    # starts the wait for it: a request made with the GITHUB_TOKEN starts no run.
-    # Requests for one pull request queue, and none is cancelled or dropped.
-    # The request re-reads its evidence right before writing, so it runs beside
-    # finish: gh-aw doesn't let a job depend on finish's status-only gate.
-    needs: [lock, safe_outputs]
-    if: always() && needs.lock.result != 'skipped' && needs.safe_outputs.outputs.push_commit_sha != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      group: sdd-code-review-pr-${{ github.event.pull_request.number || inputs.item_number }}
-      cancel-in-progress: false
-      queue: max
-    permissions:
-      # Only to dispatch the triage sweep.
-      actions: write
-      contents: read
-      issues: read
-      pull-requests: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      PR: ${{ github.event.pull_request.number || inputs.item_number }}
-      # The commit this round pushed and the head it started from.
-      PUSHED_SHA: ${{ needs.safe_outputs.outputs.push_commit_sha }}
-      EVIDENCE: ${{ needs.lock.outputs.evidence }}
-      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-    steps:
-      - name: Check out the requester
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # This job can write, so it runs the default branch's requester, never the
-          # pull request's copy. The pull request's revisions are only compared as data.
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-          # Comparing the round's revisions and the last reviewed one needs full history,
-          # which also fetches the base branch and this same-repository pull request's head.
-          fetch-depth: 0
-      - name: Request one Copilot review of this round's push
-        run: |
-          # An empty starting head gives "unproven": a pushed SHA alone proves nothing.
-          before="$(python3 -c 'import json, os; print((json.loads(os.environ.get("EVIDENCE") or "{}")).get("head") or "")' || true)"
-          outcome="$(python3 tooling/ci/code_review.py request --number "${PR}" --before "${before}" --after "${PUSHED_SHA}")" \
-            || echo "::warning::Couldn't confirm a Copilot review request. SDD gates shows whether the head still needs a review."
-          echo "${outcome}"
-          if [ "${outcome}" = "requested" ]; then
-            gh workflow run sdd-triage-sweep.yml --repo "${GITHUB_REPOSITORY}" --ref "${DEFAULT_BRANCH}" -f pr="${PR}" -f wait=true
-          fi
 ---
 
 # SDD review triage
@@ -1444,7 +1408,7 @@ How this workflow carries out your decisions:
   also after the round limit. Use
   the GitHub tools for labels and
   the pull request itself. The file is a snapshot from the start of the
-  round: skip procedure step 10, because the next round handles threads
+  round: skip procedure step 9, because the next round handles threads
   that appear later.
 - A comment with `readable: false` comes from someone who isn't an owner,
   member, collaborator, or trusted bot; its body is withheld. Never act on
@@ -1514,8 +1478,6 @@ How this workflow carries out your decisions:
   thread's `reply_to_comment_id`) and resolve it with
   `resolve_pull_request_review_thread` (its `thread_id`, `PRRT_...`).
 - Escalations: add the `sdd:needs-input` label with `add_labels`.
-- After fixing spec-conformance findings, add the `sdd:re-review` label. The
-  workflow then starts the spec-conformance review again.
 - Post the round summary with `add_comment`.
 - Don't touch the `sdd:review-triage` lock label; the workflow manages it.
 

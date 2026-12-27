@@ -19,8 +19,9 @@
 #   with `wait`.
 # - SDD gates find something for it to do on one of Copilot's branches: a
 #   finished session with work left, a continuation that must stop, or a
-#   Copilot thread without a triage reply. While a paused session still runs,
-#   they start sdd-continuation-wait.yml, which starts this sweep when the
+#   Copilot thread without a triage reply. On every branch they also start it
+#   when the next review is due. While a Copilot session still runs, they
+#   start sdd-continuation-wait.yml, which starts this sweep when the
 #   session ends. The end of the session can't start it directly: GitHub can
 #   hold the runs that Copilot's own session triggers for approval.
 #
@@ -28,6 +29,11 @@
 # pull requests (tooling/ci/auto_continue.py): when Copilot's session ended
 # with implement or converge work left, it posts one `@copilot continue` with
 # GH_AW_AGENT_TOKEN, up to 8 per approval, and a 🔔 when it stops.
+#
+# Last, it starts the review that is due (tooling/ci/code_review.py): a
+# spec-conformance review or a Copilot review after the findings are closed and
+# code changed, at most two automatic ones of each kind after the pull request
+# became ready. It also removes a stale `sdd:spec-changes-requested`.
 name: SDD triage sweep
 
 on:
@@ -104,7 +110,7 @@ jobs:
         needs.wait.result == 'success' ||
         (needs.wait.result == 'skipped' && github.event_name == 'workflow_dispatch' && !inputs.wait))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     # Each pull request has its own queue. Every sweep reads the live state and
     # does the same work, so a newer one replaces the waiting one.
     concurrency:
@@ -121,12 +127,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # This job can write, so it runs the default branch's scripts. Comparing
+          # the last reviewed commit with the head needs the full history of both
+          # branches; the pull request's commits are only compared as data.
           ref: ${{ github.event.repository.default_branch }}
-          # CODEOWNERS names the maintainers when automatic continuation stops.
-          sparse-checkout: |
-            tooling/ci
-            .github/CODEOWNERS
-          sparse-checkout-cone-mode: false
+          fetch-depth: 0
 
       - name: Dispatch review triage where Copilot threads wait
         env:
@@ -142,3 +147,11 @@ jobs:
           RELAY_TOKEN: ${{ secrets.GH_AW_AGENT_TOKEN }}
           SDD_MAINTAINERS: ${{ vars.SDD_MAINTAINERS }}
         run: python3 tooling/ci/triage_sweep.py
+
+      - name: Start the next review if one is due
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
+          BLOCKED_USERS: ${{ vars.GH_AW_GITHUB_BLOCKED_USERS }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 tooling/ci/code_review.py next --number "${PR}"

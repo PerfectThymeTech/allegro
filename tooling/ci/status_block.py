@@ -422,18 +422,19 @@ def new_body(issue: str, block: str) -> str:
 
 
 def move_footer(body: str, issue: str) -> str:
-    """Only a separately marked, exact reference after the status block belongs to us."""
-    footer = re.search(rf"^{re.escape(REFS)}(\r?\n)Refs #{issue}(?=\r?$)", body, re.M)
-    if (body.count(REFS) != 1 or not footer or footer.start() < body.index(END)
-            or body.splitlines()[0] != f"Closes #{issue}"):
-        raise ValueError("ambiguous managed issue reference")
-    suffix = body[footer.end():]
-    if not suffix.strip():
+    """Keep one marked, exact reference, at the end. Only those after the status block belong to us."""
+    footer_re = re.compile(rf"^{re.escape(REFS)}(\r?\n)Refs #{issue}(?=\r?$)", re.M)
+    first = footer = footer_re.search(body, body.index(END))
+    if not first or not body[first.end():].strip():
         return body
-    before, separator = body[:footer.start()], footer[1] * 2
-    if before.endswith(separator) and suffix.startswith(separator):
-        before = before[:-len(separator)]
-    return before + suffix + separator + footer[0]
+    separator = first[1] * 2
+    while footer:
+        before, suffix = body[:footer.start()], body[footer.end():]
+        if before.endswith(separator) and suffix.startswith(separator):
+            before = before[:-len(separator)]
+        body = before + suffix
+        footer = footer_re.search(body, body.index(END))
+    return body.rstrip("\r\n") + separator + first[0]
 
 
 def build_block(ledger_dir: Path, snapshot: dict, repo: str, head_sha: str, base_sha: str, *,

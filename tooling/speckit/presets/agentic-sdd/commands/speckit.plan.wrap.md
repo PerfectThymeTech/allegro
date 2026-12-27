@@ -19,7 +19,7 @@ not the current missing list. These rules override core output lists:
   `Compatibility:` in a populated `contracts/*.md` for an interface;
   `Integrity:` and `Transition:` in the model for data; `Flow:`, `Layout:`,
   `Reading order:` and `Accessible use:` in the plan for interactions.
-  Follow the human visual decision. Unless the spec's `Diagram decision:`
+  Follow the visual decision. Unless the spec's `Diagram decision:`
   line says `not required`, add substantive `Diagram:` and `Diagram index:`
   lines to the plan.
   For high risk also include `Impact:`, `Rollout:`, `Success and failure checks:`

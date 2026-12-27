@@ -273,13 +273,15 @@ class TextRelay:
         skew: float,
         transport: httpx.AsyncBaseTransport | None = None,
         telemetry: Telemetry | None = None,
-        turn_timing: bool = False,
+        v2: bool = False,
     ) -> None:
         self._origin, self._audience, self._credential = origin, audience, credential
         self._permits, self._active_revision = permits, active_revision
         self._utc_now, self._skew = utc_now, skew
         self._transport, self._telemetry = transport, telemetry
-        self._settings = {"turnTiming": True} if turn_timing else None
+        # Only Console v2 asks for turn timing and is told the conversation's id.
+        self._v2 = v2
+        self._settings = {"turnTiming": True} if v2 else None
 
     async def run(
         self,
@@ -370,6 +372,10 @@ class TextRelay:
             async with aclosing(turn_events):
                 async for kind, data in turn_events:
                     if kind == "conversation":
+                        if conversation_id is None and self._v2:
+                            await send(
+                                "conversation.started", conversationId=data["conversationId"]
+                            )
                         conversation_id = data["conversationId"]
                         continue
                     await send(kind, **data)

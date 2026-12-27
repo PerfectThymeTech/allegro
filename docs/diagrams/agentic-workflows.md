@@ -19,17 +19,18 @@ flowchart TD
     D --> SO["Safe outputs<br/>GITHUB_TOKEN writes"]
     SO --> W["Comments, labels,<br/>reviews, replies, push"]
     SO --> AS["Assign Copilot<br/>GH_AW_AGENT_TOKEN"]
-    SO --> J["Follow-up job:<br/>dispatch SDD gates, CI,<br/>triage, or spec review"]
+    SO --> J["Follow-up job:<br/>dispatch SDD gates, CI,<br/>or triage"]
 ```
 
 | Workflow | Starts on | Pre-activation | Writes (safe outputs) | Follow-up |
 | --- | --- | --- | --- | --- |
 | SDD intake, Assess intake | `sdd:ready` or `assess:ready` added by someone with write access | Secrets; author gate (issue author and every comment, after locking the conversation) | Comment, labels, assign Copilot with the custom agent | — |
-| SDD spec-conformance review | Ready for review, `sdd:re-review`, or dispatch | The live PR isn't from a fork (every trigger, fail-closed), secret | Review with inline comments, conformance labels, Copilot code review request | Dispatches review triage |
-| SDD review triage | A review, a `triage:` reply, `sdd:re-triage`, or dispatch | The live PR isn't from a fork; threads that need triage (all pages); secret; then the lock label | Push to the PR branch, thread replies and resolutions, labels, summary | Lock label off; dispatches `SDD gates` and `CI`, and the spec review after spec fixes |
+| SDD spec-conformance review | Ready for review, `sdd:re-review`, or dispatch | The live PR isn't from a fork (every trigger, fail-closed), secret | Review with inline comments, conformance labels | Dispatches review triage |
+| SDD review triage | A review, a `triage:` reply, `sdd:re-triage`, or dispatch | The live PR isn't from a fork; threads that need triage (all pages); secret; then the lock label | Push to the PR branch, thread replies and resolutions, labels, summary | Lock label off; dispatches `SDD gates` and `CI` |
 | SDD daily dashboard | Daily (when `SDD_DASHBOARD` is `on`) or by hand | Secret | Create or update the dashboard issue | — |
 
 The **SDD triage sweep** (`sdd-triage-sweep.yml`) isn't an agentic workflow:
 it has no agent. After a Copilot code review with findings, it dispatches
 review triage for that pull request, because GitHub doesn't run workflows for Copilot's review events
-([details](../setup.md#copilot-code-reviews-and-the-triage-sweep)).
+([details](../setup.md#copilot-code-reviews-and-the-triage-sweep)). It also
+starts the [next review](../process.md#the-next-review-after-fixes) after fixes.
