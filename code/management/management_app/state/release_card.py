@@ -214,7 +214,7 @@ class ReleaseCardState(rx.State):
             self.note, self.note_edit = text, edit_id
 
     async def _check(self, review: DraftReviewState, *, again: bool = False) -> bool:
-        """Check the draft that the page shows. True if it changed, so the page loaded it again."""
+        """Check the draft that the page shows. True if it changed and the page loaded it again."""
         self._reset()
         draft_id = review.selected
         if not (draft_id and review.own and review.live):
@@ -247,6 +247,7 @@ class ReleaseCardState(rx.State):
                 return review.selected == draft_id and await self._check(review, again=True)
             self._reset()
             self.error = "The check isn't available"
+            return False
         return again
 
     def _show(self, body: Document) -> None:
@@ -322,6 +323,9 @@ class ReleaseCardState(rx.State):
     async def publish(self) -> AsyncIterator[Any]:
         review = await self.get_state(DraftReviewState)
         if self.busy or not self._versions or self.reason or not (review.own and review.live):
+            return
+        if review.selected != self._note_draft:
+            # The check of the draft that was just opened hasn't started yet.
             return
         self.busy, self.refusal, self.status = True, "", ""
         yield

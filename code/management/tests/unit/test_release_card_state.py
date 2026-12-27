@@ -441,6 +441,15 @@ def test_a_shown_draft_that_changes_twice_is_not_checked_a_third_time(card):
     card.check()
     assert card.checks() == [CHECK, checks]
     assert card.card.error == "The check isn't available" and not card.card.result
+    assert card.card.refusal == ""
+    card.publish()
+    assert card.commands == []
+
+
+def test_a_shown_draft_without_its_own_check_is_not_published(card):
+    card.start()
+    write(card, "Synthetic note")
+    card.state.selected = "b" * 32
     card.publish()
     assert card.commands == []
 
