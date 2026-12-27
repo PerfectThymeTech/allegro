@@ -1,7 +1,7 @@
 ---
 feature: 139-judge-scoring
 issue: 139
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -44,3 +44,4 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): Try it card in a third column right of the editor, below it on narrow screens — it is what the issue's images show and what #131 Q1 left room for
 - 2026-12-27 — agent decision (visual): one diagram, from a finished conversation to a stored result — scoring crosses two apps and two stores
+- 2026-12-27 — clarify round 1: 5 question(s) posted (P139-C1)
