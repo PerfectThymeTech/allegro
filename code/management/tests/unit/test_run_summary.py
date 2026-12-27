@@ -184,6 +184,7 @@ def test_the_rate_of_a_judge_and_the_verdict_of_a_run(judges, talks, options, ve
     assert found.verdict == verdict
     rows = [(row.passed, row.errors, row.counted, row.percentage) for row in found.judges]
     assert rows[:1] == ([rate] if rate else [])
+    assert all((row.id, row.version) in VERSIONS for row in found.judges)
 
 
 def test_a_judge_that_cannot_be_read_gives_no_verdict(monkeypatch):

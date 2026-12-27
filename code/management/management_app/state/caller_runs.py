@@ -18,10 +18,11 @@ from management_app.state import callers
 from management_app.state.caller_try import RESULTS as ENDINGS
 from management_app.state.caller_try import SIGN_IN, shown_messages, why
 from management_app.state.callers import SECONDS, CallersState
-from management_app.state.judge_try import CAUSES
+from management_app.state.judge_try import CAUSES as CASE_CAUSES
 from management_app.state.judge_try import RESULTS as OUTCOMES
 
 SHOWN_FAILURES = 3
+CAUSES = CASE_CAUSES | {"no_expected_agent": "Nobody says which agent a caller should end with."}
 # Where the focus goes when a dialog closes.
 RUN_BUTTON, LATEST_CARD = "callers-run", "callers-latest-run"
 NO_CALLERS = "There is no text caller to run. Add one, or give a caller the channel Text."

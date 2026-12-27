@@ -82,3 +82,6 @@ as a person's answer or approval.
 - 2026-12-27 — converge pass 1 started and not completed: the diffs of the engine, the shared conversation, tries, judging and the store were reread against the spec and plan without a gap, and scope is unchanged since the approval. Not done: ci.py quick was stopped by the session at about 26 percent of the backend suite with no failure so far, the management part had not started, and no complete comparison is recorded. CodeQL did not analyze the code locally because the database is too large
 - 2026-12-27 — merged main with issue 158; on the merge the 265 tests of the quickstart and all 9 browser tests of Simulated callers pass
 - 2026-12-27 — paused in converge after pass 0: session time budget
+- 2026-12-27 — resumed: converge pass 1
+- 2026-12-27 — converge pass 1, scope compared: issue 167, answers P167-C1 and Q11, the design approved at b0f2276 and the full diff against main match; no new impact, high-risk evidence unchanged
+- 2026-12-27 — converge pass 1, two small points fixed in the same pass as the approval asks: the counting now names the version of each judge as the data model says, and a judge that does not apply to a caller explains it in words that fit a caller

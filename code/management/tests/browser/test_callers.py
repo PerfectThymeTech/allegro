@@ -358,6 +358,7 @@ def test_an_editor_runs_all_callers_with_the_keyboard_and_a_tester_reads_the_res
         results = dialog.get_by_role("list", name="Results")
         expect(results).to_contain_text("Nobody named the new date.")
         expect(results).to_contain_text("Correct handover")
+        expect(results).to_contain_text("Nobody says which agent a caller should end with.")
         check_accessible(page)
         page.keyboard.press("Escape")
         expect(opener).to_be_focused()

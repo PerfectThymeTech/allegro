@@ -32,6 +32,7 @@ class JudgeSummary:
     """The conversations that one judge counts. An error counts, but not as passed."""
 
     id: str
+    version: int
     name: str
     gate: bool
     threshold: int
@@ -139,6 +140,7 @@ def summarize(
     judges = [
         JudgeSummary(
             ref.id,
+            ref.version,
             version.name,
             version.gate,
             version.gate_threshold,
