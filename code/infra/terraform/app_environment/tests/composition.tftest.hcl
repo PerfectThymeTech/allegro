@@ -373,6 +373,43 @@ run "reject_malformed_display_binding" {
   expect_failures = [var.app_environment]
 }
 
+run "notifications_are_off_without_a_value" {
+  command = plan
+  assert {
+    condition     = !contains(keys(module.management_app.settings), "CALLER_NOTIFICATION_STORAGE")
+    error_message = "Without the value, the console must not get the setting."
+  }
+}
+
+run "notifications_switched_off_again" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      data_store = merge(var.app_environment.data_store, { notifications_enabled = false })
+    })
+  }
+  assert {
+    condition     = !contains(keys(module.management_app.settings), "CALLER_NOTIFICATION_STORAGE")
+    error_message = "Switched off, the console must not get the setting."
+  }
+}
+
+run "notifications_need_the_explicit_switch" {
+  command = plan
+  variables {
+    app_environment = merge(var.app_environment, {
+      data_store = merge(var.app_environment.data_store, { notifications_enabled = true })
+    })
+  }
+  assert {
+    condition = (
+      module.management_app.settings["CALLER_NOTIFICATION_STORAGE"] == "enabled" &&
+      !contains(keys(module.runtime_app.settings), "CALLER_NOTIFICATION_STORAGE")
+    )
+    error_message = "The switch must add one setting, and only to the console."
+  }
+}
+
 run "metadata_requires_explicit_opt_in" {
   command = plan
   variables {

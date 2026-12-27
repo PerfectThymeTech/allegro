@@ -42,6 +42,9 @@ flowchart LR
 | Management | Read of the two vault secrets; data access to `configuration`, `configuration-audit` and `call-audit`; the `management` application role on the runtime registration | Any model role, any access to `text-conversations` |
 | Runtime | Data access to `call-sessions` and `text-conversations`; the least model role on the account; the `runtime` application role on the management registration | Any vault access; any secret |
 
+With [notifications](platform.md#notifications-of-the-console) switched on, the management identity
+also gets data access to `notifications`. No other identity does.
+
 Data roles are scoped to single containers, and the data store has no key or connection string in use.
 
 ## Network

@@ -103,6 +103,53 @@ run "reject_evaluation_audit_grant" {
   expect_failures = [var.data_roles]
 }
 
+run "notifications_off_is_the_same_as_absent" {
+  command = plan
+  variables {
+    notifications_enabled = false
+  }
+  assert {
+    condition = (
+      toset(keys(azurerm_cosmosdb_sql_container.this)) == toset(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"]) &&
+      toset(keys(azurerm_cosmosdb_sql_role_assignment.this)) == toset(["runtime/call-sessions", "runtime/text-conversations", "management/configuration", "management/configuration-audit", "management/call-audit"])
+    )
+    error_message = "Switched off, there must be no container and no access for notifications."
+  }
+}
+
+run "notifications_add_one_expiring_container_for_the_console" {
+  command = plan
+  variables {
+    notifications_enabled = true
+    data_roles = merge(var.data_roles, {
+      management = { principal_id = "00000000-0000-4000-8000-000000000011", containers = ["configuration", "configuration-audit", "call-audit", "notifications"] }
+    })
+  }
+  assert {
+    condition = (
+      length(azurerm_cosmosdb_sql_container.this) == 6 &&
+      azurerm_cosmosdb_sql_container.this["notifications"].partition_key_paths == tolist(["/owner"]) &&
+      azurerm_cosmosdb_sql_container.this["notifications"].default_ttl == 2592000
+    )
+    error_message = "One container must be added, by owner and with an expiry of 30 days."
+  }
+  assert {
+    condition = (
+      length(azurerm_cosmosdb_sql_role_assignment.this) == 6 &&
+      azurerm_cosmosdb_sql_role_assignment.this["management/notifications"].principal_id == "00000000-0000-4000-8000-000000000011"
+    )
+    error_message = "Only the console may read and write notifications."
+  }
+}
+
+run "reject_a_notifications_grant_while_off" {
+  command = plan
+  variables {
+    data_roles = { management = { principal_id = "00000000-0000-4000-8000-000000000011", containers = ["notifications"] } }
+  }
+  expect_failures = [var.data_roles]
+}
+
 run "legacy_partitions_and_ttls" {
   command = plan
   assert {

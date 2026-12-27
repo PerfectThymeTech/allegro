@@ -145,7 +145,11 @@ Don't set it in any environment yet. The independent privacy and security review
 - **Upgrade:** without the setting, the reviewed fingerprint stays the same.
 - **Turn on:** the fingerprint of the v2 console changes, so the new settings need their own review.
 - **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
-  together. Stored notifications stay until they expire.
+  together. Stored notifications stay until they expire, or go at once when Terraform removes the
+  container.
+
+Terraform sets it together with the container and the console's access. See
+[how to switch it on and off](runbooks/platform.md#notifications-of-the-console).
 
 ### Send an event from another feature
 

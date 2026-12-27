@@ -17,6 +17,9 @@ procedure and dedicated role and assignment. The switch does not control voice a
 `evaluation_storage` defaults to false. When selected, it creates three empty containers without
 TTL: `evaluation-control` (`/organizationId`), `evaluation-records` (`/bucket`) and
 `evaluation-audit` (`/dayBucket`). None is a valid role target.
+`notifications_enabled` defaults to false. When selected, it creates `notifications` (`/owner`),
+whose items expire after 30 days, and allows it as a role target. Switched off again, the container
+and its items are deleted.
 
 ## Outputs
 
