@@ -263,6 +263,33 @@ def test_a_revision_that_fails_todays_validation_is_not_loaded(draft_api, valida
     assert access.authority.container.items == before
 
 
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_refused_load_names_the_item_but_no_refused_name(
+    draft_api, validator, monkeypatch, caplog, refused
+):
+    client, access, _ = draft_api
+    auth = headers(access)
+    old = release(client, access, auth, maxOutputTokens=2000)
+    release(client, access, auth, maxOutputTokens=500)
+    name = old["agents"][3]["name"]
+    paths = ["agents[3].prompt"] + ["agents[3].name"] * refused
+    issues = [
+        validator.detector.issue(path, "credential_literal_prohibited", "bearer_token")
+        for path in paths
+    ]
+    monkeypatch.setattr(validator, "validate", lambda *args, **kw: issues)
+    with caplog.at_level("DEBUG"):
+        response = load(client, auth, old)
+    assert response.status_code == 422
+    errors = response.json()["errors"]
+    assert [error["path"] for error in errors] == paths
+    assert [error.get("name") for error in errors] == ([None, None] if refused else [name])
+    assert (name in response.text) is not refused and old["agents"][3][
+        "prompt"
+    ] not in response.text
+    assert name not in caplog.text
+
+
 def test_a_problem_that_only_blocks_publishing_loads_and_shows_at_publish(
     draft_api, validator, monkeypatch
 ):

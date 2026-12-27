@@ -251,7 +251,29 @@ def test_an_ended_draft_returns_only_how_it_ended(host, finish):
     state = "published" if finish == "publish" else "discarded"
     for auth in (ada, ben):
         assert drafts(client, auth) == []
-        assert read(client, auth, draft) == {"state": state}
+        assert read(client, auth, draft) == {"state": state} | (
+            {"revision": 2} if finish == "publish" else {}
+        )
+
+
+@pytest.mark.parametrize("fault", [None, "missing", "unreadable"])
+def test_a_published_draft_names_its_own_revision_not_the_live_one(host, monkeypatch, fault):
+    client, access, ada, ben = host
+    save(client, ada, graph=edited(client, ada, prompt=PROMPT))
+    draft = drafts(client, ada)[0]["id"]
+    for auth, timeout in ((ada, 45), (ben, 55)):
+        save(client, auth, conversationSettings={"idleTimeoutSeconds": timeout})
+        review = client.get(PATH + "/review", headers=auth).json()
+        assert publish(client, auth, review).status_code == 200
+        if auth is ada:
+            first = access.authority.container.items["active"]["revisionId"]
+    assert access.authority.container.items["active"]["revisionNumber"] == 3
+    if fault == "missing":
+        del access.authority.container.items[first]
+    elif fault == "unreadable":
+        access.authority.container.items[first]["graphHash"] = "0" * 64
+    answer = {"state": "published"} | ({} if fault else {"revision": 2})
+    assert read(client, ada, draft) == answer
 
 
 def test_unknown_expired_and_foreign_drafts_are_gone(host):
@@ -475,8 +497,8 @@ def test_a_draft_that_ends_during_the_read_returns_only_how_it_ended(host, monke
         return original(opened)
 
     monkeypatch.setattr(draft_review, "_changes", ending)
-    state = "published" if finish == "publish" else "discarded"
-    assert read(client, ben, draft) == {"state": state}
+    ended = {"state": "published", "revision": 2} if finish == "publish" else {"state": "discarded"}
+    assert read(client, ben, draft) == ended
     assert statuses == [200]
 
 

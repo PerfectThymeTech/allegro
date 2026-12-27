@@ -5,10 +5,10 @@ remove. The scans suit only the disposable in-memory partition: a live store nee
 """
 
 from collections.abc import Iterable, Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from time import monotonic
-from typing import Literal
 
 from management_app.adapters import draft_repository
 from management_app.adapters.configuration_repository import (
@@ -27,8 +27,6 @@ from management_app.adapters.draft_repository import (
 from management_app.security import DraftScope
 from management_app.services.audit import DraftReceipt
 from management_app.services.configuration_validation import encoded
-
-Ended = Literal["published", "discarded", "gone"]
 
 
 def _bounded_scan[Item](items: Iterable[Item]) -> Iterator[Item]:
@@ -117,13 +115,21 @@ class DraftReader:
     def history(self, scope: DraftScope, draft_id: str) -> list[DraftReceipt]:
         return [stored.receipt for stored in self._commands(scope, draft_id)]
 
-    def outcome(self, scope: DraftScope, draft_id: str) -> Ended:
-        """How a draft that isn't open any more ended."""
+    async def outcome(self, scope: DraftScope, draft_id: str) -> Document:
+        """How a draft that isn't open any more ended, and as which revision it was published."""
         for stored in self._commands(scope, draft_id):
-            if stored.ended:
-                published = stored.receipt.action == "draft.publish"
-                return "published" if published else "discarded"
-        return "gone"
+            if not stored.ended:
+                continue
+            if stored.receipt.action != "draft.publish":
+                return {"state": "discarded"}
+            answer: Document = {"state": "published"}
+            # Without its number, the draft was published all the same.
+            with suppress(Exception):
+                revision = await self._repository.writer.read_revision(stored.receipt.revision_id)
+                if revision is not None:
+                    answer["revision"] = revision["revisionNumber"]
+            return answer
+        return {"state": "gone"}
 
 
 def saved_at(stored: StoredDraft) -> datetime:

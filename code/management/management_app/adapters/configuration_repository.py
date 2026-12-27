@@ -234,7 +234,9 @@ class LocalConfigurationRepository:
         authority: Document = json.loads(self._state[2])
         return authority
 
-    def _commit(self, payload: Document, actor: str, actor_name: str = "") -> Publication:
+    def _commit(
+        self, payload: Document, actor: str, actor_name: str = "", note: str = ""
+    ) -> Publication:
         previous = json.loads(self._state[0]) if self._state else None
         authority = json.loads(self._state[2]) if self._state else None
         snapshot, pointer, permission = publication(
@@ -244,6 +246,7 @@ class LocalConfigurationRepository:
             previous=previous,
             authority=authority,
             actor_name=actor_name,
+            note=note,
         )
         pointer["_etag"] = '"local-' + uuid4().hex + '"'
         permission["_etag"] = '"local-' + uuid4().hex + '"'
@@ -315,13 +318,19 @@ class LocalConfigurationRepository:
             return current if current is not None else self._commit(payload, actor_id)
 
     async def publish(
-        self, payload: Document, *, if_match: str, actor_id: str, actor_name: str = ""
+        self,
+        payload: Document,
+        *,
+        if_match: str,
+        actor_id: str,
+        actor_name: str = "",
+        note: str = "",
     ) -> Publication | None:
         async with self._lock:
             current = await self.read_active()
             if current is None or current[1] != if_match:
                 return None
-            return self._commit(payload, actor_id, actor_name)
+            return self._commit(payload, actor_id, actor_name, note)
 
 
 class CosmosConfigurationRepository:
@@ -554,7 +563,13 @@ class CosmosConfigurationRepository:
             raise RuntimeError("configuration_store_unavailable") from None
 
     async def publish(
-        self, payload: Document, *, if_match: str, actor_id: str, actor_name: str = ""
+        self,
+        payload: Document,
+        *,
+        if_match: str,
+        actor_id: str,
+        actor_name: str = "",
+        note: str = "",
     ) -> Publication | None:
         try:
             async with asyncio.timeout(5):
@@ -570,6 +585,7 @@ class CosmosConfigurationRepository:
                         previous=current[0],
                         authority=authority,
                         actor_name=actor_name,
+                        note=note,
                     )
                     operations: list[BatchOperation] = [
                         ("create", (snapshot,)),
@@ -847,12 +863,13 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         if_match: str,
         marker_tag: str,
         consume: Callable[[Document], list[BatchOperation]],
+        note: str = "",
     ) -> Publication | None:
         # Preserve the original conditions across authority-only retries.
         observed = self._observed.set((if_match, marker_tag))
         pending = self._consume.set(consume)
         try:
-            return await self.publish(graph, if_match=if_match, actor_id=actor_id)
+            return await self.publish(graph, if_match=if_match, actor_id=actor_id, note=note)
         finally:
             self._consume.reset(pending)
             self._observed.reset(observed)
