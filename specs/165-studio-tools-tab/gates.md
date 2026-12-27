@@ -11,8 +11,8 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -97,3 +97,5 @@ as a person's answer or approval.
 - 2026-12-27 — scope reassessment: issue 165 is unchanged and issue 338 is still open, so the warnings stay; spec, plan, contracts and tasks equal the design at 8739f7a8 except for ticks; the diff holds only what T001 to T007 name; no gate reopens
 - 2026-12-27 — T007 done: on the merged code all 45 Studio browser tests passed in 141 s, then the dialog got a small gap between its parts and the keyboard journey passed twice more in both themes at 1440 and 360 px; tab and dialog looked at in both themes, matching the picture; ci.py quick passed in the backend (1669) and the management quick tests passed (3216)
 - 2026-12-27 — T008 done: both guides describe the tab, the four states, the dialog, the endpoint and the v2 switch. ci.py check first failed with two mypy errors in studio_inspector/tools.py (type of the click handler of two buttons, from T005); both are cast like elsewhere in the file and ci.py check passes. Management quick tests 3216 passed
+- 2026-12-27 — implementation complete: T001 to T008 ticked; main merged again with the command palette (360), whose new agent address and shortcut work with the tab without a change
+- 2026-12-27 — scope reassessment before converge pass 1: issue 165 text and linked authority unchanged, 338 open; spec, plan, contracts and data model equal the design at 8739f7a8, tasks differ only in ticks; the diff against main holds only the files that the plan and T001 to T008 name; no follow-up task; no gate reopens
