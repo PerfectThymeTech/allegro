@@ -69,7 +69,7 @@ def _coverage(datasets: Mapping[str, Any], scenarios: Mapping[str, Sequence[str]
     return {
         "scenarios": [name for name, _ in shown],
         "counts": [counts for _, counts in shown],
-        "gaps": f"{gaps} gap{'' if gaps == 1 else 's'}",
+        "gaps": f"{gaps} gap{'' if gaps == 1 else 's'}" if gaps else "",
         "more": len(rows) - len(shown),
         "sentence": _sentence(rows),
     }

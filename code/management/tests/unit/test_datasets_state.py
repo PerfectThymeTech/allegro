@@ -867,7 +867,7 @@ def test_known_scenarios_last_until_the_next_answer(page, monkeypatch):
 @pytest.mark.parametrize(
     ("made_up", "called", "chats", "gaps", "sentence"),
     [
-        ("a", "a", "a", "0 gaps", "Every scenario has cases from every source."),
+        ("a", "a", "a", "", "Every scenario has cases from every source."),
         ("ab", "ab", "a", "1 gap", "No chats for b."),
         ("abc", "", "c", "5 gaps", "No simulated callers for a, b and c; no chats for a and b."),
         (

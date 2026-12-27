@@ -15,6 +15,7 @@ from management_app.theme import var
 
 def coverage_card() -> rx.Component:
     shown = cast(Any, DatasetsState.coverage)
+    gaps = shown["gaps"].to(str)
     ready = shown.contains("scenarios")
     waiting = cast(Any, DatasetsState.coverage_loading) | (DatasetsState.coverage_error != "")
     return cast(
@@ -30,7 +31,7 @@ def coverage_card() -> rx.Component:
                 ),
                 title="Coverage",
                 subtext="Cases per scenario and source, in the latest versions",
-                right=rx.cond(ready, chip(shown["gaps"].to(str), variant="warn", size="sm")),
+                right=rx.cond(gaps, chip(gaps, variant="warn", size="sm")),
             ),
             aria_label="Coverage",
             min_width="0",

@@ -300,5 +300,12 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         expect(versions).to_be_focused()
         expect(names).to_have_text(cases)
         expect(add).to_be_visible()
+
+        # With cases from every source, the sentence says so and no number of gaps is shown.
+        datasets_host["start_again"](covered=True)
+        page.reload()
+        check_coverage(page, "1", "1", "1")
+        expect(coverage(page)).to_contain_text("Every scenario has cases from every source.")
+        expect(coverage(page).get_by_text(re.compile(r"\bgaps?$"))).to_have_count(0)
     finally:
         context.close()
