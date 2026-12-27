@@ -78,7 +78,7 @@ Evidence: {"track": "high-risk", "reason": "intentChanged, interaction, access",
 
 | Risk | Control |
 | --- | --- |
-| A user without a role gets values | The existing checks before and after the read on both pages; a refusal shows no value |
+| A user without a role gets values | The Overview checks the role before and after the read; Conversations checks it before, and with this change also after the read of its rows; a refusal shows no value |
 | A slow answer is hidden, or an old one shown | Unrounded comparison with the target; no value from another range; minimums of 20 and 100 turns |
 | Usage leaks through counts | The numbers of turns stay on the server; the browser gets texts and bar widths |
 | More load on the runtime | No additional read |
@@ -110,7 +110,8 @@ All paths are under `code/management/` unless they start with `docs/`.
 - `management_app/components/audible_latency.py` (new): the card.
 - `management_app/components/audible_column.py` (new): the column and its cell.
 - `management_app/components/charts.py`: `percentile_meters` as described above.
-- `management_app/state/conversations.py`: two fields of `Row`.
+- `management_app/state/conversations.py`: two fields of `Row`, and the role check after
+  the read of the rows.
 - `management_app/pages/overview.py` and `pages/conversations.py`: only the lines that place
   the card and the column, because #143 edits the Conversations page at the same time.
 - `tests/editor_app.py` and `tests/conversation_records.py`: latency in the controlled answers.

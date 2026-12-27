@@ -4,6 +4,12 @@
   number of turns and p50, p95 and p99 of the whole period, for the period and the one before.
   Rejected: a read of its own, which the issue excludes; and percentiles from buckets, which
   must never be averaged.
+- **A range covers the conversations started in it.** The totals of #350 select conversations
+  by their start and add all their turns, as the cards of #148 do. Rejected: turns by their
+  own time, which needs other stored data and a read of its own.
+- **Role check after the read of the rows, too.** Conversations checks the role only before its
+  read, so a user who loses it meanwhile would still get those rows once. The Overview already
+  checks twice.
 - **Third entry of `Figures`.** `figures` is the one place that sees both answers. Rejected:
   returning the earlier answer from `read` too, which changes every caller; and a service of
   its own, which needs a second cache and role check.

@@ -2,12 +2,12 @@
 feature: 149-overview-audible-latency
 issue: 149
 awaiting: agent
-clarify: passed
+clarify: pending
 clarify_rounds: 1
-plan: done
-tasks: done
+plan: pending
+tasks: pending
 analyze: pending
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -50,3 +50,9 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created
 - 2026-12-27 — tasks created
+- 2026-12-27 — analyze pass 1 on 4d79d1e4129081e5bf0955d3d2b3e27f35d63a97: 4 findings (F1-F3 MEDIUM, F4 LOW), all settled as agent decisions; an independent review found F1-F3 and rated F1 and F2 HIGH. Rated MEDIUM here: F1 concerns one read of a user who still had the role when it began, and F2 only wording, because the issue already fixes the totals of #350 as the source. The approval question names both
+- 2026-12-27 — agent decision Q3 (F1, MEDIUM): check the role again after the read of the rows in Conversations (T003) — the plan relied on a check that only the Overview has, and one line closes the gap
+- 2026-12-27 — agent decision Q4 (F2, MEDIUM): a range covers all timed turns of the conversations started in it — the totals of #350 and the cards of #148 count this way
+- 2026-12-27 — agent decision Q5 (F3, MEDIUM): the docs promise the accuracy of 10 percent from 0.1 to 60 seconds — this is what #350 guarantees
+- 2026-12-27 — agent decision Q6 (F4, LOW): T001 is checked with ci.py test — quick leaves out the browser test that it changes
+- 2026-12-27 — spec, plan and tasks changed by Q3-Q6; clarify and every later gate reopened

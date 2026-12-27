@@ -48,6 +48,11 @@ Decided by Copilot under the [standing instruction](https://github.com/PerfectTh
 - Q: Is it enough to say in the docs that stored waiting times can be up to 10% off, or should the console say it too? → A: In the docs only (Q1, FR-002, FR-004, FR-011)
 - Q: May the independent security review of this new access wait until just before Console v2 is first switched on (#297)? → A: Yes, wait for #297 (Q2, FR-008)
 
+Settled by the analysis:
+
+- Q: Which turns belong to a range? → A: All timed turns of the conversations started in it, as the totals of #350 and the cards of #148 count (FR-001) (agent decision Q4)
+- Q: For which waiting times do the docs promise the accuracy of 10 percent? → A: From 0.1 to 60 seconds, as #350 guarantees (FR-011) (agent decision Q5)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - See whether callers wait too long (Priority: P2)
@@ -126,9 +131,9 @@ conversation and one without a value.
 
 ### Functional Requirements
 
-- **FR-001**: The card MUST show p95 of all timed voice turns in the range selected
-  on the Overview (#148), from the total of the whole period. Percentiles of
-  buckets or conversations MUST NOT be averaged.
+- **FR-001**: The card MUST show p95 of all timed voice turns of the conversations
+  started in the range selected on the Overview (#148), from the total of the whole
+  period. Percentiles of buckets or conversations MUST NOT be averaged.
 - **FR-002**: The card MUST compare p50, p95 and p99 with the target. Every value
   above it MUST be marked by color and with "above target".
 - **FR-003**: The target MUST be 2.0 seconds, held once and used by the card and
@@ -175,8 +180,9 @@ conversation and one without a value.
 ## Assumptions
 
 - "Voice turns" are the timed voice turns of #350: completed ones, including
-  estimated ones, but not interrupted or failed ones.
-- Values have the accuracy of #350: at most 10 percent off up to 60 seconds. They are
+  estimated ones, but not interrupted or failed ones. Those "in" a range or period
+  belong to the conversations started in it, also when a turn itself came later.
+- Values have the accuracy of #350: at most 10 percent off from 0.1 to 60 seconds. They are
   compared and marked as stored, so a real 2.04 seconds can show as "1.9 s", unmarked.
 - All conversations count, as in #148. All are console tests today.
 - The card shows measured values and doesn't prove capacity.

@@ -7,7 +7,8 @@ seconds. The column comes from the records that the Conversations page reads.
 ## Card
 
 `turns`, `p50Ms`, `p95Ms` and `p99Ms` are those of `totals.latency.audible` in the current
-period. The first row that applies counts.
+period: all timed voice turns of the conversations started in it. The first row that applies
+counts.
 
 | Case | Value | Next to it | Percentiles |
 | --- | --- | --- | --- |
