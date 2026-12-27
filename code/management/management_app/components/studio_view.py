@@ -142,7 +142,7 @@ function useStudioMemory({actor, nodes, area, flow, onLens}) {
             place, area.clientWidth, area.clientHeight, nodes, callerReadView(actor));
         if (moved.current) flow.setViewport(place);
         const observer = new ResizeObserver(() => {
-            if (!moved.current) flow.fitView(studioFit);
+            if (!moved.current) studioFit(area, flow);
         });
         observer.observe(area);
         return () => observer.disconnect();
@@ -168,18 +168,76 @@ function StudioMinimap({flow, nodes, onMoved}) {
         onClick: (_event, {x, y}) => flow?.setCenter(x, y, {zoom: flow.getZoom()})
     }));
 }
-// The keyboard can reach a card behind the toolbar or the minimap; it then moves to the middle.
-const studioUncover = (card, flow) => {
-    if (!flow || !card.matches(".react-flow__node:focus-visible")) return;
-    const box = card.getBoundingClientRect();
-    const covers = card.closest(".studio-canvas").querySelectorAll(
-        ".studio-toolbar, .studio-minimap .react-flow__minimap");
-    if (![...covers].map(cover => cover.getBoundingClientRect()).some(cover =>
-        cover.left <= box.left && cover.right >= box.right &&
-        cover.top <= box.top && cover.bottom >= box.bottom)) return;
-    const {x, y} = flow.screenToFlowPosition(
-        {x: box.left + box.width / 2, y: box.top + box.height / 2});
-    flow.setCenter(x, y, {zoom: flow.getZoom()});
+// Where the canvas and the parts in front of it are on the page; a hidden minimap takes no space.
+const studioParts = canvas => {
+    const box = part => canvas.querySelector(part).getBoundingClientRect();
+    const map = box(".studio-minimap .react-flow__minimap");
+    return {
+        area: canvas.getBoundingClientRect(), toolbar: box(".studio-toolbar"),
+        legend: box(".studio-legend"), map: map.width ? map : null
+    };
+};
+// Fits everything above the toolbar and either above or left of the minimap, whichever shows it
+// larger. The space for the legend goes first when 20 percent is still too large. If that isn't
+// enough either, an item with the keyboard focus comes first.
+const studioFit = async (canvas, flow) => {
+    const {area, toolbar, map} = studioParts(canvas);
+    const gap = 18, bottom = area.bottom - toolbar.top + gap;
+    const padding = {top: 144, right: 24, bottom, left: 24};
+    const places = !map ? [padding] : [
+        {...padding, bottom: Math.max(bottom, area.bottom - map.top + gap)},
+        {...padding, right: area.right - map.left + gap}
+    ];
+    // The declared sizes, because the first fit runs before React Flow has measured the cards.
+    const boxes = flow.getNodes().filter(node => !node.hidden).map(({id, style}) => {
+        const {x, y} = flow.getInternalNode(id).internals.positionAbsolute;
+        return {x, y, right: x + style.width, bottom: y + style.height};
+    });
+    const span = (from, to) => Math.max(...boxes.map(box => box[to])) -
+        Math.min(...boxes.map(box => box[from]));
+    const wide = span("x", "right"), tall = span("y", "bottom");
+    const zoom = ({top, right, bottom, left}) => Math.min(
+        (area.width - left - right) / wide, (area.height - top - bottom) / tall);
+    const largest = places.reduce((one, other) => zoom(other) > zoom(one) ? other : one);
+    const best = zoom(largest) < 0.2 ? {...largest, top: gap} : largest;
+    await flow.fitView({
+        padding: Object.fromEntries(
+            Object.entries(best).map(([side, space]) => [side, Math.ceil(space) + "px"])),
+        maxZoom: 1
+    });
+    requestAnimationFrame(() => studioUncover(document.activeElement, flow));
+};
+// The keyboard can reach a card or a button that is off the canvas or behind something. A card
+// that shows nothing of itself and a button that isn't fully visible then move to the middle.
+const studioUncover = (item, flow) => {
+    const card = item.matches(".react-flow__node:focus-visible");
+    if (!flow || !(card || item.matches(".react-flow__node button:focus-visible"))) return;
+    const canvas = item.closest(".studio-canvas");
+    // The browser scrolls to an item off the canvas; React Flow undoes that, but only later.
+    canvas.querySelector(".react-flow").scrollTo(0, 0);
+    const {area, toolbar, legend, map} = studioParts(canvas);
+    const box = item.getBoundingClientRect();
+    const within = (one, other) => one.left >= other.left && one.right <= other.right &&
+        one.top >= other.top && one.bottom <= other.bottom;
+    const meets = (one, other) => one.left < other.right && one.right > other.left &&
+        one.top < other.bottom && one.bottom > other.top;
+    const shown = {
+        left: Math.max(box.left, area.left), right: Math.min(box.right, area.right),
+        top: Math.max(box.top, area.top), bottom: Math.min(box.bottom, area.bottom)
+    };
+    const covers = [toolbar, legend, map].filter(Boolean);
+    if (card ? meets(box, area) && !covers.some(cover => within(shown, cover))
+        : within(box, area) && !covers.some(cover => meets(box, cover))) return;
+    // The middle between the legend and the toolbar. Without enough room there, the legend closes,
+    // and an item that is still too large shows its start.
+    const room = () => toolbar.top - studioParts(canvas).legend.bottom;
+    if (room() < box.height) canvas.querySelector(".studio-legend").open = false;
+    const top = room() < box.height ? area.top : studioParts(canvas).legend.bottom;
+    const {x, y, zoom} = flow.getViewport();
+    flow.setViewport({
+        x: x + area.left - box.left + Math.max(0, (area.width - box.width) / 2),
+        y: y + top - box.top + Math.max(0, (toolbar.top - top - box.height) / 2), zoom
+    });
 };
 """
 
