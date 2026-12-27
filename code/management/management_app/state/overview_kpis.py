@@ -1,4 +1,4 @@
-"""State of the Overview's time range and its two cards; later cards read `range` as well."""
+"""State of the Overview's time range and its reads, with the cards Conversations and Resolved."""
 
 from collections.abc import AsyncIterator
 from typing import Any, Final
@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
 from management_app.services.overview_kpis import KEEP_SECONDS, RANGES, Figure, OverviewKpis
+from management_app.state.overview_traffic import OverviewTrafficState, hand_over, keep_focus
 
 # The label of the Conversations card, and what both changes are compared with.
 TEXTS: Final[dict[str, tuple[str, str]]] = {
@@ -19,11 +20,7 @@ RESOLVED: Final = "Resolved by agents"
 UNAVAILABLE: Final = "Metrics unavailable"
 EMPTY: Final[dict[str, str]] = dict.fromkeys((*Figure.__annotations__, "note"), "")
 
-# Retry disappears with the failure, so its card takes the focus first.
-KEEP_FOCUS: Final = (
-    "document.activeElement?.closest('#kpi-conversations, #kpi-resolved')"
-    "?.focus({preventScroll: true})"
-)
+KEEP_FOCUS: Final = keep_focus("kpi-conversations", "kpi-resolved")
 
 
 def _shown(figure: Figure, comparison: str) -> dict[str, str]:
@@ -52,10 +49,12 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
         key, session = page.range, page.router.session
         if announce:
             page._clear()
+        number = (await page.get_state(OverviewTrafficState))._begin(clear=announce)
+    who = (session.session_id, session.client_token)
     try:
-        found, _, seconds = await _reader().read(session.session_id, session.client_token, key)
+        found, answer, seconds = await _reader().read(*who, key)
     except Exception:
-        found, seconds = None, KEEP_SECONDS
+        found, answer, seconds = None, None, KEEP_SECONDS
     async with page:
         recovered = page.range == key and page.error and found is not None
     if recovered:
@@ -76,6 +75,8 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
             # A silent refresh drops the text, which would name outdated figures.
             page.announcement = " ".join(said) if announce else ""
         page.seconds, page.loading = seconds, False
+    async for sent in hand_over(page, number, key, who, answer, announce=announce):
+        yield sent
 
 
 class OverviewKpiState(rx.State):

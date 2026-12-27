@@ -647,6 +647,7 @@ def _plot(drawn: Any, tones: tuple[str, str]) -> rx.Component:
                         position="absolute",
                         right="calc(100% + 6px)",
                         transform="translateY(-50%)",
+                        white_space="nowrap",
                     ),
                     position="absolute",
                     bottom=tick["at"],

@@ -38,7 +38,7 @@ Merge `main` again before the last push.
   service use in `docs/security.md`.
   Check: `uv run --project code/tools --no-sync python code/tools/scripts/ci.py quick`
   passes; the new cases fail before the change.
-- [ ] T003 [US3] Add `management_app/state/overview_traffic.py` and
+- [X] T003 [US3] Add `management_app/state/overview_traffic.py` and
   `management_app/components/overview_traffic.py` with the page state and card states in
   [data-model.md](data-model.md), let `management_app/state/overview_kpis.py` hand over each
   result and failure, and place both cards after the cards of #148 in
