@@ -2,10 +2,15 @@
 feature: 355-release-approval
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
-# Open question: approval
+# Answered question: approval
+
+**Answer:** [Q19 A](https://github.com/PerfectThymeTech/allegro/pull/435#issuecomment-8115971347), approved for the design at e3be1dd, with agent decisions Q5
+to Q18 and the deferral of the security and privacy reviews to #298. Decided by Copilot
+under the standing instruction and posted from the account of marvinbuss, not his
+personal decision. It doesn't cover merging or switching anything on.
 
 Reply in a pull request comment: `@copilot Q19: A` or `@copilot approve`.
 To change something, answer `Q19: B` and describe it, or name the decision to

@@ -1,7 +1,7 @@
 ---
 feature: 355-release-approval
 issue: 355
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -38,7 +38,9 @@ as a person's answer or approval.
 
 ## Enhanced review decision — proposed
 
-**Constitution X:** proposed, and granted only with the approval. It follows
+**Constitution X:** granted with the approval of the design at e3be1dd
+([Q19 A](https://github.com/PerfectThymeTech/allegro/pull/435#issuecomment-8115971347)),
+decided by Copilot under the standing instruction. It follows
 [P355-C1 Q1 A](https://github.com/PerfectThymeTech/allegro/pull/435#issuecomment-8115612160),
 decided by Copilot under the standing instruction.
 
@@ -94,3 +96,5 @@ decided by Copilot under the standing instruction.
 - 2026-12-27 — analyze pass 2 on e3be1dd: no findings, no size finding, remediations of pass 1 verified
 - 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-27 — approval requested as Q19 for the design at e3be1dd; the clarify answers P355-C1 stay in spec.md and in questions.md at e3be1dd
+- 2026-12-27 — approved for implementation (Q19 A) for the design at e3be1dd, with agent decisions Q5 to Q18 and the review deferral to #298 — decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows, not his personal decision: https://github.com/PerfectThymeTech/allegro/pull/435#issuecomment-8115971347
+- 2026-12-27 — resumed: T001; merged main (#422); scope compared with issue #355, approved design and full diff — unchanged
