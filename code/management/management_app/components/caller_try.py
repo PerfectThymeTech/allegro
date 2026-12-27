@@ -22,7 +22,7 @@ STACK = {
 SECONDS_BETWEEN_READS = 2
 
 
-def _message(message: Any) -> rx.Component:
+def message_bubble(message: Any) -> rx.Component:
     caller = message["speaker"].to(str) == "caller"
     return cast(
         rx.Component,
@@ -50,7 +50,7 @@ def _transcript() -> rx.Component:
         rx.Component,
         rx.el.div(
             rx.el.ol(
-                rx.foreach(CallerTryState.messages, _message),
+                rx.foreach(CallerTryState.messages, message_bubble),
                 style=STACK,
                 margin="0",
                 padding="0",

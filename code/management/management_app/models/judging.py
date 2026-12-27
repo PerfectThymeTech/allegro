@@ -5,7 +5,8 @@ from typing import Annotated, Final, Literal, Self
 from pydantic import AwareDatetime, Field, StringConstraints, model_validator
 
 from management_app.models.capabilities import Identifier
-from management_app.models.evaluation_runs import Count, DatasetId, JudgeRef, Stored
+from management_app.models.evaluation import HandoverJudge, Judge
+from management_app.models.evaluation_runs import CallerRef, Count, DatasetId, JudgeRef, Stored
 
 Verdict = Literal["pass", "fail", "unsure", "score"]
 Cause = Literal[
@@ -56,6 +57,16 @@ class Finding(Stored):
         return self
 
 
+def misfit(judge: Judge, *, caller: bool) -> Cause | None:
+    """Why a judge can never score this kind of text conversation, if it can't."""
+    if judge.channels == "voice":
+        return "channel"
+    # Nobody says which agent a simulated caller should end with.
+    if caller and isinstance(judge, HandoverJudge):
+        return "no_expected_agent"
+    return None
+
+
 class Result(Finding):
     """It's only ever created. Its ID has the run, the conversation and the judge."""
 
@@ -63,10 +74,18 @@ class Result(Finding):
     run: int = Field(ge=1)
     item: Count
     judge: JudgeRef
-    case: CaseRef
+    # Either the case or the simulated caller of the conversation.
+    case: CaseRef | None = Field(default=None, exclude_if=lambda value: value is None)
+    simulated_caller: CallerRef | None = Field(default=None, exclude_if=lambda value: value is None)
     revision_id: Identifier
     revision_number: int = Field(ge=1)
     at: AwareDatetime
+
+    @model_validator(mode="after")
+    def check_conversation(self) -> Self:
+        if (self.case is None) == (self.simulated_caller is None):
+            raise ValueError("invalid_conversation")
+        return self
 
     @property
     def id(self) -> str:

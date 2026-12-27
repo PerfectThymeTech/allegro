@@ -94,6 +94,8 @@ from management_app.security import (
 )
 from management_app.services.audit import AuditService
 from management_app.services.bootstrap import bootstrap
+from management_app.services.caller_conversation import ask_caller
+from management_app.services.caller_runs import CallerRuns
 from management_app.services.caller_tries import CallerTries
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
@@ -842,20 +844,6 @@ async def compose_management(
                     repository.read_active,
                     environment=settings.mode,
                 )
-                startup.evaluation = EvaluationTask(
-                    api.state.evaluation_runs,
-                    partial(
-                        send_turn,
-                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
-                        audience=request.tests.runtime_audience,
-                        credential=resolved.tests.credential,
-                        permits=TurnPermits(signer, lambda: datetime.now(UTC)),
-                        transport=resolved.tests.transport,
-                    ),
-                    issuer=request.tests.issuer,
-                    audience=request.tests.permit_audience,
-                    tenant_id=request.policy.tenant_id,
-                )
                 client = JudgeClient(
                     origin=urlsplit(request.tests.runtime_endpoint).netloc,
                     audience=request.tests.runtime_audience,
@@ -876,6 +864,26 @@ async def compose_management(
                     repository.read_revision,
                     api.state.evaluation.checked,
                 )
+                startup.evaluation = EvaluationTask(
+                    api.state.evaluation_runs,
+                    partial(
+                        send_turn,
+                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                        audience=request.tests.runtime_audience,
+                        credential=resolved.tests.credential,
+                        permits=TurnPermits(signer, lambda: datetime.now(UTC)),
+                        transport=resolved.tests.transport,
+                    ),
+                    # As background work, so that tries go first.
+                    partial(
+                        ask_caller, client, partial(api.state.judging.places.taken, trying=False)
+                    ),
+                    repository.read_revision,
+                    issuer=request.tests.issuer,
+                    audience=request.tests.permit_audience,
+                    tenant_id=request.policy.tenant_id,
+                )
+                api.state.caller_runs = CallerRuns(api.state.evaluation_runs)
                 startup.judging = JudgingTask(api.state.judging)
                 api.state.caller_tries = startup.tries = CallerTries(
                     api.state.evaluation_runs,

@@ -62,11 +62,17 @@ def test_the_other_versions_are_offered_and_the_confirmed_one_is_named(replaying
     drafting.draft()
     state = replaying(live)
     state.ask_replay("compare", 3)
+    # Until the version is checked, the button is off and an early click starts nothing.
+    check(state, start=True)
+    assert (state.checking, state.asking, state.replays) == (True, True, 0)
     check(state)
+    assert not state.checking
     assert (names(state), state.version, state.version_problem) == (["My draft", "R1"], DRAFT, "")
     state.choose_version(live)
     assert state.version == DRAFT
     state.choose_version(first)
+    assert state.checking
+    check(state)
     # The next publication doesn't change what was confirmed.
     store.publish()
     check(state, start=True)
@@ -79,6 +85,7 @@ def test_the_other_versions_are_offered_and_the_confirmed_one_is_named(replaying
 
     # The session's own version goes by its id too, although another one is live by now.
     state.ask_replay("text", 3)
+    check(state)
     check(state, start=True)
     assert (state.replays, state.replay["version"]) == (2, live)
 
@@ -88,6 +95,7 @@ def test_a_tester_without_the_editor_role_gets_no_draft_and_no_names(replaying, 
     drafting.draft()
     state = replaying(live, TESTER)
     state.ask_replay("compare", 1)
+    check(state)
     check(state, start=True)
     assert (names(state), state.replay["version"]) == (["R1"], first)
     assert state.replay["names"] == {"revisionId": first, "agents": {}, "tools": {}}
@@ -100,6 +108,7 @@ def test_only_a_session_on_the_same_draft_is_replayed_as_text(replaying, draftin
     state = replaying(COPY_ID)
     assert state.blocked == {"compare": "", "text": ""}
     state.ask_replay("text", 2)
+    check(state)
     # The draft is saved again while the question is open.
     drafting.draft(item_tag='"two"')
     check(state, start=True)
@@ -110,6 +119,7 @@ def test_only_a_session_on_the_same_draft_is_replayed_as_text(replaying, draftin
     assert not state.asking
     # The draft as it is now is another version, and the names tell them apart.
     state.ask_replay("compare", 2)
+    check(state)
     check(state, start=True)
     assert (state.replay["version"], state.replay["original"], state.replay["name"]) == (
         DRAFT,
@@ -123,11 +133,13 @@ def test_a_version_that_is_gone_or_unreadable_starts_nothing(replaying, drafting
     drafting.draft()
     state = replaying(live)
     state.ask_replay("compare", 1)
+    check(state)
     drafting.copies.draft = None
     check(state, start=True)
     assert (names(state), state.replays) == (["R1"], 0)
     assert "no longer there" in state.version_problem
     state.choose_version(first)
+    check(state)
     store.broken.add("content")
     check(state, start=True)
     assert state.asking and state.replays == 0 and "can't be read" in state.version_problem
@@ -138,6 +150,7 @@ def test_a_question_that_was_closed_during_its_check_starts_nothing(replaying, s
     live = store.publish()
     state = replaying(live)
     state.ask_replay("compare", 1)
+    check(state)
     read = state._lab().view
 
     async def closed_meanwhile(*arguments, **choice):

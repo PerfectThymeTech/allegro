@@ -562,6 +562,7 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
             state = managed.api.state
             assert hasattr(state, "judging") == bool(changes)
             assert hasattr(state, "caller_tries") == bool(changes)
+            assert hasattr(state, "caller_runs") == bool(changes)
             return await use(getattr(state, "evaluation", None))
 
     async def save(service):

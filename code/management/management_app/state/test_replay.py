@@ -130,6 +130,12 @@ class TestReplayState(TestSessionState):
         self.version_limits = limited_sentence(view.tested.limited)
         self.version_notes = view.tested.notes
 
+    def _check(self) -> EventSpec:
+        """Read the versions again. No replay can start until the answer is here."""
+        self._checks += 1
+        self.checking = True
+        return cast(EventSpec, TestReplayState.check_version(False))
+
     @rx.event
     def ask_replay(self, kind: str, turns: int) -> EventSpec | None:
         try:
@@ -145,7 +151,7 @@ class TestReplayState(TestSessionState):
         self.more_offered = self.more_revisions
         self._pick(own if kind == "text" else self.offered[0]["id"] if self.offered else "")
         self.asking = True
-        return cast(EventSpec, TestReplayState.check_version(False))
+        return self._check()
 
     @rx.event
     def choose_version(self, version: str) -> EventSpec | None:
@@ -154,12 +160,12 @@ class TestReplayState(TestSessionState):
         if not self.asking or all(row["id"] != version for row in self.offered):
             return None
         self._pick(version)
-        return cast(EventSpec, TestReplayState.check_version(False))
+        return self._check()
 
     @rx.event
     def offer_more(self) -> EventSpec:
         self._offer_count += PAGE_SIZE
-        return cast(EventSpec, TestReplayState.check_version(False))
+        return self._check()
 
     @rx.event
     def close_replay(self, opened: bool) -> None:
