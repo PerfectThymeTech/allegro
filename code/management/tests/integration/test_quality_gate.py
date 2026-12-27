@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import json
 from dataclasses import replace
 
 import pytest
@@ -336,3 +337,55 @@ def test_without_the_editor_role_no_result_is_read(lab, monkeypatch, roles):
         assert publish(lab.client, auth, review, **extra).status_code == 403
 
     play(scenario)
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+def test_the_check_says_the_result_of_the_own_draft_only(lab):
+    async def scenario():
+        gate = Gate(lab)
+        await gate.prepared()
+        await gate.scored(replies=[PASS, FAIL])
+        client, mine = lab.client, {"headers": gate.cookies[0]}
+        said = client.get("/draft/v1/review", **mine).json()["quality"]
+        assert said == {"state": "failed", "passed": 1, "total": 2, "required": False}
+        assert "quality" not in json.dumps(client.get("/draft/v1/drafts", **mine).json())
+        # A colleague's own draft with the same change has no result, and neither list tells.
+        lab.save(gate.cookies[1], rename("My draft"))
+        theirs = {"headers": gate.cookies[1]}
+        said = client.get("/draft/v1/review", **theirs).json()["quality"]
+        assert said == {"state": "none", "required": False}
+        assert "quality" not in json.dumps(client.get("/draft/v1/drafts", **theirs).json())
+        assert await dataset_result(gate.service, gate.colleague, DATASET_ID) is None
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("lab", [OPTIONAL], indirect=True)
+@pytest.mark.parametrize("broken", ["result", "fingerprint"])
+def test_a_result_that_cannot_be_read_never_fails_the_check(lab, caplog, monkeypatch, broken):
+    async def lost(*_arguments):
+        raise RuntimeError(PRIVATE)
+
+    def damaged(*_arguments):
+        raise RuntimeError(PRIVATE)
+
+    async def scenario():
+        gate = Gate(lab)
+        await gate.prepared()
+        if broken == "result":
+            monkeypatch.setattr("management_app.services.quality_gate.result_of", lost)
+        else:
+            monkeypatch.setattr("management_app.services.drafts.DraftCopies.fingerprint", damaged)
+        answer = lab.client.get("/draft/v1/review", headers=gate.cookies[0])
+        assert answer.status_code == 200
+        assert answer.json()["quality"] == {"state": "unavailable", "required": False}
+        assert PRIVATE not in caplog.text + answer.text
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("lab", [{}], indirect=True)
+def test_without_the_evaluation_setting_the_check_is_as_before(lab):
+    gate = Gate(lab)
+    lab.save(gate.cookies[0], rename("My draft"))
+    assert "quality" not in lab.client.get("/draft/v1/review", headers=gate.cookies[0]).json()

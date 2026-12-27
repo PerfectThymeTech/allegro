@@ -7,9 +7,10 @@ from playwright.sync_api import Browser, Page, expect
 
 from tests.browser.test_draft_review import check_page, press, publish
 from tests.browser.test_drafts import review_host, save  # noqa: F401
-from tests.browser.test_frame import USERS, signed_in
+from tests.browser.test_frame import DISPLAY, USERS, signed_in
 from tests.browser.test_releases import check_axe, rows, tab_to
 from tests.browser.test_theme import expect_theme
+from tests.conftest import configuration_graph_document
 
 pytestmark = pytest.mark.browser
 
@@ -123,3 +124,73 @@ def test_keyboard_journey_from_check_to_history(browser: Browser, review_host, t
     finally:
         context.close()
         other.close()
+
+
+@pytest.fixture(scope="module")
+def quality_host(editor_host_factory):
+    with editor_host_factory(
+        graph=configuration_graph_document(),
+        identities=USERS,
+        mode="local",
+        shell_v2=DISPLAY,
+        synthetic_drafts=True,
+        quality=True,
+    ) as host:
+        yield host
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_keyboard_journey_from_a_failed_result_to_publish(browser: Browser, quality_host, theme):
+    context, page = signed_in(browser, quality_host, target="/channels")
+
+    def step(name: str) -> None:
+        assert context.request.get(f"{quality_host['management']}/_test/quality/{name}").ok
+
+    def run(*steps: str) -> None:
+        """Run all on the draft; the made-up run ends when the test says so."""
+        result = page.get_by_role("region", name="Result", exact=True)
+        press(page, result.get_by_role("button", name=re.compile("^Run all on Draft")))
+        press(page, page.get_by_role("alertdialog").get_by_role("button", name="Start run"))
+        expect(result).to_contain_text("0 of 3 done")
+        for name in steps:
+            step(name)
+
+    review = page.get_by_role("button", name="Review and publish", exact=True)
+    try:
+        step("new")
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        if theme == "dark":
+            page.get_by_test_id("theme-toggle").click()
+        expect_theme(page, theme)
+        save(page, 75 if theme == "light" else 77)
+        press(page, review)
+        card = page.get_by_role("region", name="Ready to publish?", exact=True)
+        quality = card.get_by_role("group", name="Quality", exact=True)
+        action = card.get_by_role("button", name=re.compile("^Publish R"))
+        expect(quality).to_contain_text("Not run")
+        press(page, quality.get_by_role("link", name="Open Quality"))
+        run("end")
+        result = page.get_by_role("region", name="Result", exact=True)
+        expect(result).to_contain_text("fails the gate", timeout=15_000)
+
+        press(page, review)
+        expect(quality).to_contain_text("Failed")
+        expect(quality).to_contain_text("2 of 3 conversations")
+        expect(action).to_be_disabled()
+        expect(action).to_have_accessible_description("The draft fails the gate.")
+        check_page(page)
+        page.set_viewport_size({"width": 320, "height": 900})
+        check_page(page)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_viewport_size({"width": 1440, "height": 1000})
+
+        press(page, quality.get_by_role("link", name="Open Quality"))
+        run("pass", "end")
+        expect(result).to_contain_text("passes the gate", timeout=15_000)
+        press(page, review)
+        expect(quality).to_contain_text("Passed")
+        expect(quality).to_contain_text("3 of 3 conversations")
+        press(page, action)
+        expect(page.locator("#draft-review-status")).to_contain_text("Published R")
+    finally:
+        context.close()

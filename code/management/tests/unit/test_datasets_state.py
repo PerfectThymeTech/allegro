@@ -19,6 +19,7 @@ from management_app.models.evaluation import EvaluationRefused, new_item_id
 from management_app.page_registry import V2
 from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.evaluation_clips import Clips
+from management_app.services.quality_result import DatasetResult
 from management_app.state import datasets as module
 from management_app.state.datasets import DatasetsState
 from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, BlobsDouble, ControlDouble
@@ -1116,3 +1117,36 @@ def test_a_case_without_its_clip_is_a_text_case(page):
         assert (await page.saved(item_id))[-1] == "Another typed case"
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("found", "shown"),
+    [
+        (DatasetResult("scored", 1, (5, 5), False, 14), "5 of 5 passed on R14"),
+        (DatasetResult("scored", 1, (4, 5), True, 14), "4 of 5 passed on Draft R14"),
+        (DatasetResult("scoring", 1, None, False, 14), "Scores missing on R14"),
+        (DatasetResult("damaged", 1, None, False, 14), "Can't be read on R14"),
+        (None, "Not run"),
+        (RuntimeError(PRIVATE), "Can't be read right now"),
+    ],
+)
+def test_a_dataset_shows_its_last_result_and_opens_without_it(page, monkeypatch, found, shown):
+    async def dataset_result(_runs, _actor, dataset_id):
+        assert dataset_id == page.state.selected
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    async def scenario():
+        item_id = await page.store("Cards")
+        assert (await page.open(EDITOR)).details["lastResult"] == ""
+        page.app.evaluation_runs = object()
+        monkeypatch.setattr(module, "dataset_result", dataset_result)
+        state = await page.open(EDITOR)
+        assert state.details["lastResult"] == shown and state.detail_error == ""
+        await page.colleague_saves(item_id)
+        if isinstance(found, DatasetResult):
+            state = await page.open(EDITOR)
+            assert state.details["lastResult"] == f"{shown}, version 1"
+
+    asyncio.run(scenario())

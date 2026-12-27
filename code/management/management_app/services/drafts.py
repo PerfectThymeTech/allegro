@@ -37,7 +37,7 @@ from management_app.services.notifications import (
     send_published,
     send_requested,
 )
-from management_app.services.quality_gate import QualityGate, refusal
+from management_app.services.quality_gate import QualityGate, refusal, told
 from management_app.services.quality_result import QualityResult, TestedDraft
 from management_app.services.release_approval import (
     NO_APPROVAL,
@@ -209,6 +209,7 @@ class DraftService:
         blockers = self.repository.writer.validator.validate(
             view.graph, previous_revision=view.live[0], publishing=True
         )
+        quality = await self._quality(self.quality, view) if self.quality else None
         self.access.recheck(scope)
         self.repository.check_deadline(view)
         return (
@@ -223,12 +224,16 @@ class DraftService:
                 "confirmations": unconfirmed_platform_changes(view.graph, view.live[0]),
             }
             | ({"approval": status(view.approval)} if self.approval.required else {})
+            | ({"quality": told(quality, required=self.quality.required)} if self.quality else {})
         )
 
     async def _quality(self, gate: QualityGate, view: DraftView) -> QualityResult | None:
         """The result for exactly this content, or None if it can't be read now."""
         # What is published can be written in a newer format, so only the draft is compared.
-        content = DraftCopies(self.access, self.repository).fingerprint(view)
+        try:
+            content = DraftCopies(self.access, self.repository).fingerprint(view)
+        except Exception:
+            return None
         return await gate.result(TestedDraft(view.scope.actor_id, view.created, content))
 
     async def request_review(self, scope: DraftScope, command: Document) -> tuple[Document, bool]:

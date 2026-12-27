@@ -449,3 +449,46 @@ def test_retry_checks_the_status_again_only_when_the_voice_check_has_failed(host
     page = host.open(EDITOR)
     page._look(VOICE, Check(problem=FAILED), announce=True)
     assert OverviewState.retry.fn(page) == [OverviewState.load]
+
+
+UNREAD = RuntimeError("made-up")
+
+
+@pytest.mark.parametrize(
+    ("live", "draft", "titles", "incomplete"),
+    [
+        ("failed", "passed", ["The live version fails the gate"], False),
+        ("passed", "failed", ["Your draft fails the gate"], False),
+        ("failed", "failed", ["The live version and your draft fail the gate"], False),
+        ("outdated", "none", [], False),
+        (UNREAD, "failed", ["Your draft fails the gate"], True),
+        ("failed", "unavailable", ["The live version fails the gate"], True),
+        (UNREAD, "passed", [], True),
+    ],
+)
+def test_one_line_says_whether_the_live_version_or_the_own_draft_fails(
+    host, monkeypatch, live, draft, titles, incomplete
+):
+    async def live_result(runs, actor):
+        assert runs is host.state.evaluation_runs and actor.key
+        if isinstance(live, Exception):
+            raise live
+        return 13, SimpleNamespace(state=live)
+
+    monkeypatch.setattr(module, "live_result", live_result)
+    host.state.evaluation_runs = object()
+    host.draft(quality={"state": draft, "required": False})
+    assert attention(host.open(EDITOR)) == (titles, False, "", incomplete)
+    # A tester learns of the live version only.
+    if live == "failed":
+        host.requests.clear()
+        said = attention(host.open(TESTER))
+        assert said == (["The live version fails the gate"], False, "", False)
+        assert host.requests == ["live"]
+
+
+def test_nothing_published_is_no_failed_quality_check(host, monkeypatch):
+    monkeypatch.setattr(module, "live_result", AsyncMock(side_effect=UNREAD))
+    host.state.evaluation_runs = object()
+    host.graph = None
+    assert attention(host.open(TESTER)) == ([], False, "", False)

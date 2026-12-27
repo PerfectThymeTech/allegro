@@ -23,6 +23,7 @@ from management_app.state.draft_review import ENDED, STATUS, DraftReviewState
 from management_app.state.drafts import DraftState
 from management_app.state.editor_draft import Document
 from management_app.state.releases import ReleasesState
+from management_app.state.run_view import STOPS
 from management_app.state.settings import TEXT_FIELDS
 
 RESULT = "release-result"
@@ -30,6 +31,27 @@ ROUTED = "Every community has a routing description"
 REVIEWED = "Only reviewed tools are used"
 REACHED = "Every community can be reached"
 UNREVIEWED = {"unreviewed_action", "reviewed_actions", "capability_review", "approved_destination"}
+# In this environment nobody asks for a result, or the draft wasn't checked.
+NO_QUALITY = {"state": "", "label": "", "share": "", "text": "", "reason": "", "warning": ""}
+QUALITY_LABELS = {
+    "passed": "Passed",
+    "failed": "Failed",
+    "outdated": "Out of date",
+    "none": "Not run",
+    "going_on": "Run goes on",
+    "scoring": "Scoring goes on",
+    "no_verdict": "No verdict",
+}
+# What stands in the way of publishing, at the button or as a warning.
+QUALITY_REASONS = {
+    "failed": "The draft fails the gate.",
+    "outdated": "The draft has changed since its run.",
+    "none": "The draft is not run.",
+    "going_on": "The run isn't finished.",
+    "scoring": "The run isn't finished.",
+    "no_verdict": "The run has no verdict.",
+    "damaged": "The result can't be read. Run all again.",
+}
 # After one of these, the validator didn't look at the rest.
 STOPPED = {"schema", "document_depth"}
 LABELS = {field: label for field, _section, label in TEXT_FIELDS}
@@ -76,6 +98,26 @@ def _conflict(key: str, pair: Document, changes: list[Document]) -> dict[str, st
     }
 
 
+def _quality(body: Document) -> dict[str, str]:
+    """The result of the Quality page in words; `reason` only where it prevents the publish."""
+    found = body.get("quality")
+    if found is None:
+        return NO_QUALITY
+    state, text = found["state"], ""
+    if state != "passed":
+        text = QUALITY_REASONS.get(state, "The result can't be read. Try again.")
+    return {
+        "state": state,
+        "label": QUALITY_LABELS.get(state, "Unknown"),
+        "share": f"{found['passed']} of {counted(found['total'], 'conversation')}"
+        if "total" in found
+        else "",
+        "text": STOPS.get(found.get("reason", ""), ""),
+        "reason": text if found["required"] else "",
+        "warning": "" if found["required"] else text,
+    }
+
+
 def _warnings(body: Document, names: dict[str, str]) -> list[str]:
     warnings = []
     for community in body["unreachable"]:
@@ -89,6 +131,8 @@ def _warnings(body: Document, names: dict[str, str]) -> list[str]:
             warnings.append(f"{item}: a colleague's draft changes it too. Talk to each other.")
     if body["overlapUnavailable"]:
         warnings.append("Couldn't check whether another draft changes the same items.")
+    if warning := _quality(body)["warning"]:
+        warnings.append(warning)
     return warnings
 
 
@@ -144,6 +188,8 @@ class ReleaseCardState(rx.State):
 
     # The state of the approval as the check read it.
     approval: str = ""
+    # What the Quality page says about exactly this draft.
+    quality: dict[str, str] = NO_QUALITY
 
     @rx.var
     def unready(self) -> str:
@@ -176,6 +222,8 @@ class ReleaseCardState(rx.State):
             return self.unready
         if self.approval not in ("", "free", "approved"):
             return "An approval is needed first."
+        if self.quality["reason"]:
+            return self.quality["reason"]
         if self.confirmations and not self.confirmed:
             return "Confirm the changed instructions or rules first."
         if self.note_long:
@@ -199,7 +247,8 @@ class ReleaseCardState(rx.State):
         return ""
 
     def _reset(self) -> None:
-        self.result = self.confirmations = self.error = self.approval = ""
+        self.result = self.confirmations = self.error = self.approval = self.revision = ""
+        self.quality = NO_QUALITY
         self.problems, self.warnings, self.passed, self.conflicts = [], [], [], []
         self.confirmed = self.outdated = self.unsaved = False
         self._versions, self._graph = {}, {}
@@ -252,6 +301,7 @@ class ReleaseCardState(rx.State):
 
     def _show(self, body: Document) -> None:
         self.revision = f"R{body['nextRevision']}"
+        self.quality = _quality(body)
         self.outdated = body["updateRequired"]
         self.warnings = _warnings(body, item_names(body["graph"], body["blockers"]))
         if self.outdated:

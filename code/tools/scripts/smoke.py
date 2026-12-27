@@ -268,6 +268,7 @@ def _running_configuration_editor(
     shell_v2: dict[str, str] | None = None,
     synthetic_drafts: bool = False,
     approval: bool = False,
+    quality: bool = False,
     privacy_marker: str = "",
     phase: Phase | None = None,
 ) -> Iterator[dict]:
@@ -304,6 +305,7 @@ def _running_configuration_editor(
                     "mode": mode,
                     "synthetic_drafts": synthetic_drafts,
                     "approval": approval,
+                    "quality": quality,
                     "shell_v2": shell_v2,
                     "graph": graph,
                     "identities": identities,

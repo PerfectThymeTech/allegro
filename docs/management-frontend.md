@@ -143,6 +143,12 @@ a linked dataset's ID, and nothing else, until sign-in is done. The navigation s
 datasets that the app read last, and no number before the first read. Without the evaluation
 setting, the page says that datasets aren't set up.
 
+**Last result** in the details of a dataset is the newest Quality run that used it, for example
+"5 of 5 passed on R14". A run on a draft shows only to the person who has the draft. The version of
+the dataset is added when there is a newer one. If the result can't be read, the line says so and
+the dataset still opens. Releases, the Overview and Datasets get their answer from
+`services/quality_result.py`, as the Quality page does; none of them counts again.
+
 The import of text cases has three files of its own. `components/datasets_import.py` shows the
 button and the dialog and sends the file, `state/datasets_import.py` collects and saves it, and
 `services/evaluation_import.py` checks it with the rules of saving and knows nothing about the page.
@@ -688,6 +694,7 @@ The **Needs attention** card (same module) lists what the user can act on, in th
 | Item | When | Button |
 |---|---|---|
 | "2 communities can't be reached", with up to three names | In the own draft, or in the live revision without one | **Fix** opens Agent Studio |
+| "The live version fails the gate", "Your draft fails the gate" or one line for both | Quality says so for the newest run of this content; only with the evaluation setting | **Open** opens Quality |
 | No voice call | The last voice call is at least 72 hours old, or there was none | **Test** opens the Test Lab |
 
 - The server leaves out an item whose page the user may not open and doesn't count it. The Test Lab
@@ -698,8 +705,10 @@ The **Needs attention** card (same module) lists what the user can act on, in th
 - The checks run apart from each other. If one fails or takes longer than two seconds, the others
   still show and the card says **Some checks are unavailable.** with **Retry**. A late answer still
   appears, and the note goes away. If every check fails, the card says **Checks unavailable**.
-- Nothing is read twice: the first item uses the answers of the Release card and the second the
-  status of Service health. The 60-second refresh reads no status.
+- Nothing is read twice: the first item and the draft in the second use the answers of the Release
+  card, and the third the status of Service health. Only the result of the live version is a read of
+  its own, which ends after 5 seconds. If one of the two results can't be read, a failure of the
+  other one still shows. The 60-second refresh reads no status.
 - **To add an item**, write a function in `services/attention.py` that returns an item or nothing,
   and add its rule to `RULES` at its place in the order. The rule names the page that the user must
   be allowed to open.
@@ -805,6 +814,11 @@ confirmation. From top to bottom it shows:
 - A checkbox to confirm changed voice instructions or platform rules.
 - **Approval:** whether this environment needs one and, if it does, the state with name, time and
   reason, and **Request review**. See [Approval](#approval).
+- **Quality** (only with the evaluation setting): what the Quality page says about exactly this
+  draft, with "178 of 180 conversations" for passed and failed and a link to Quality. Where the
+  environment requires a passed result, anything else is the reason next to the button, after the
+  approval; elsewhere it's a warning. See
+  [Quality Result before Publishing](configuration-guide.md#quality-result-before-publishing).
 - **Release note** (optional, up to 1,000 characters) with its count. It stays while the page
   is open, also after a refusal, a conflict or an unknown result. It isn't saved in the draft.
   The revision's details show the whole note as plain text.

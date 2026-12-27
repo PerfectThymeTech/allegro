@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 from management_app.services.evaluation_runs import EvaluationRuns
 from management_app.services.quality_result import (
@@ -41,6 +41,18 @@ class QualityGate:
                 return await result_of(self.runs(), draft)
         except Exception:
             return None
+
+
+def told(result: QualityResult | None, *, required: bool) -> dict[str, Any]:
+    """What the check of a draft says about its result, without anything of the run itself."""
+    if result is None:
+        return {"state": "unavailable", "required": required}
+    answer: dict[str, Any] = {"state": result.state, "required": required}
+    if result.share:
+        answer["passed"], answer["total"] = result.share
+    if result.stopped:
+        answer["reason"] = result.stopped
+    return answer
 
 
 def refusal(result: QualityResult | None) -> str | None:
