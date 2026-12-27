@@ -1,7 +1,7 @@
 ---
 feature: 145-import-text-cases
 issue: 145
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): secondary Import button left of New dataset; dialog in the order dataset, file, result, actions — matches the issue image and the existing dialogs
+- 2026-12-27 — clarify round 1: 2 question(s) posted (P145C1)
