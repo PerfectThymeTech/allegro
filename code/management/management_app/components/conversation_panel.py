@@ -3,7 +3,9 @@
 from typing import Any, Final, cast
 
 import reflex as rx
+from reflex.vars.function import FunctionVar
 
+from management_app.components.controls import button
 from management_app.components.display import (
     EventTone,
     card,
@@ -19,6 +21,10 @@ from management_app.state.conversations import ConversationsState
 from management_app.theme import var
 
 _BESIDE: Final = "@media (min-width: 1181px)"
+_COPY: Final = rx.Var(
+    "(async (id) => { try { await navigator.clipboard.writeText(id); return [id, 'copied']; } "
+    "catch { return [id, 'refused']; } })"
+).to(FunctionVar)
 _RETRY: Final = [rx.set_focus(PANEL), ConversationsState.read_again]
 
 
@@ -57,6 +63,34 @@ def _shown(conversation: Any) -> Any:
     )
 
 
+def _copy_id() -> rx.Component:
+    state, record = ConversationsState, ConversationsState.conversation_id
+    copy = rx.run_script(cast(Any, _COPY).call(record), callback=state.show_copy_result)
+    refused = cast(Any, state.copy_result) == "refused"
+    return cast(
+        rx.Component,
+        rx.el.div(
+            button("Copy id", icon="i-copy", size="sm", on_click=copy),
+            rx.el.span(
+                rx.match(
+                    state.copy_result,
+                    ("copied", "Id copied"),
+                    ("refused", "Couldn't copy. Select the id and copy it."),
+                    "",
+                ),
+                role="status",
+            ),
+            rx.cond(refused, rx.el.code(record, user_select="all", overflow_wrap="anywhere")),
+            display="flex",
+            flex_wrap="wrap",
+            align_items="center",
+            gap=var("sp-8"),
+            margin_top=var("sp-12"),
+            font_size=var("fs-12"),
+        ),
+    )
+
+
 def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
     """The table with the panel beside it, or below it when narrow.
 
@@ -89,6 +123,7 @@ def conversation_panel(table: rx.Component, *, channel: Any) -> rx.Component:
                     color=var("fg-muted"),
                 ),
             ),
+            rx.cond(cast(Any, ConversationsState.conversation_id) != "", _copy_id()),
             title=rx.cond(shown, cast(Any, conversation).start, "Timeline"),
             right=rx.cond(shown, channel),
         ),

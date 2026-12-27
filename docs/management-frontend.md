@@ -339,6 +339,8 @@ arguments or results, or who called. Times are in UTC.
   handover, tool call, interruption and failed turn in order. A refused handover and a failed or
   denied tool call say so in words. It doesn't update by itself; select the row again to read it
   again. A selection survives new rows while its conversation is still listed.
+- **Copy id** copies the id of the selected conversation, for example for a bug report. If the
+  browser refuses, the page shows the id so that it can be copied by hand.
 - **The number** counts every match, not only the rows shown. "At least" and a notice appear when
   the runtime reports that a result may be incomplete. The notice also appears when no rows were
   found; the page then says "No matching conversations found".

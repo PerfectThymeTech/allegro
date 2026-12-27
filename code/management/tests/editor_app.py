@@ -73,7 +73,7 @@ from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
-from tests.conversation_records import Records, fixture_conversations
+from tests.conversation_records import RecordReadError, Records, fixture_conversations
 from tests.evaluation_double import (
     DATASET,
     DATASET_ID,
@@ -521,6 +521,8 @@ async def conversation_reads(kind):
         conversations.items = fixture_conversations(now, revision)
     fault = faults.get("conversations" if kind == "list" else f"conversations-{kind}", {})
     await asyncio.sleep(fault.get("delay", 0))
+    if kind == "detail" and fault.get("nothing"):
+        raise RecordReadError("record_not_found")
     conversations.failing = {kind} if fault.get("fail") else set()
     conversations.incomplete = {kind} if fault.get("incomplete") else set()
 

@@ -19,6 +19,8 @@ class ConversationPanel(rx.State, mixin=True):
     panel: str = "none"
     # Only after the role check of the read that asked for it.
     conversation_id: str = ""
+    # "copied" or "refused", for the id that is shown now.
+    copy_result: str = ""
     timeline: Timeline = NOTHING
     # The id behind each listed row, by a key that this tab never uses twice.
     _ids: dict[str, str] = {}
@@ -36,6 +38,7 @@ class ConversationPanel(rx.State, mixin=True):
         """Forget what is shown, and the answer that is still on its way."""
         self._asked += 1
         self.panel, self.conversation_id, self.timeline = panel, "", NOTHING
+        self.copy_result = ""
 
     def _list(self, ids: list[str]) -> None:
         self._ids = self._ids | {str(self._next_key + n): key for n, key in enumerate(ids)}
@@ -62,6 +65,13 @@ class ConversationPanel(rx.State, mixin=True):
     @rx.event(background=True)
     async def read_again(self) -> None:
         await self._read_chosen()
+
+    @rx.event
+    def show_copy_result(self, answer: list[str]) -> None:
+        """Say whether the browser copied the id, unless another selection came in between."""
+        conversation_id, result = answer
+        if conversation_id == self.conversation_id:
+            self.copy_result = result
 
     async def _read_chosen(self) -> None:
         async with self:

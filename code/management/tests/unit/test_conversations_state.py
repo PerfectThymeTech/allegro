@@ -776,3 +776,12 @@ def test_a_role_lost_between_two_selections_leaves_no_id_in_the_browser(tab):
     browser = json.dumps(tab.state.dict(), default=str)
     assert shown(tab) == ("failed", second, "") and "Handover to" not in browser
     assert f"{1:032x}" not in browser and f"{2:032x}" not in browser
+
+
+def test_a_late_copy_result_says_nothing_about_another_conversation(tab):
+    copied = ConversationsState.show_copy_result
+    first, second = listed(tab, record(1, minutes=1), record(2))
+    tab.go((SELECT, first), (copied, [f"{1:032x}", "copied"]))
+    assert tab.state.copy_result == "copied"
+    tab.go((SELECT, second), (copied, [f"{1:032x}", "copied"]))
+    assert tab.state.copy_result == ""

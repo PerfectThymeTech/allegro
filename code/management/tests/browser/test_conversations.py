@@ -13,6 +13,19 @@ from tests.browser.test_theme import expect_theme, tab_to
 pytestmark = pytest.mark.browser
 
 PATH = "/conversations"
+# Everything the page says from now on.
+LISTEN = """() => {
+    const live = '[aria-live], [role=status], [role=alert]';
+    window.said = [];
+    new MutationObserver(changes => {
+        for (const {target, addedNodes} of changes) {
+            const added = [...addedNodes].flatMap(
+                node => node.querySelectorAll ? [node, ...node.querySelectorAll(live)] : []);
+            for (const node of [target.closest?.(live), ...added])
+                if (node?.matches(live) && node.textContent) window.said.push(node.textContent);
+        }
+    }).observe(document.body, {subtree: true, childList: true});
+}"""
 
 
 @pytest.fixture(scope="module")
@@ -217,5 +230,68 @@ def test_an_editor_finds_conversations_with_the_keyboard(browser: Browser, host,
         expect(page.get_by_text("The other filters are not applied.")).to_be_visible()
         expect(rows(page)).to_have_count(1)
         expect(rows(page)).to_contain_text("Running")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_reads_a_timeline_and_copies_the_id_with_the_keyboard(
+    browser: Browser, host, theme
+):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=host["ui"])
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
+        tab_to(page, rows(page).first)
+        page.evaluate(LISTEN)
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        events = panel(page).locator("ol[aria-label=Timeline]").get_by_role("listitem")
+        expect(events).to_have_count(6)
+        expect(rows(page).nth(1)).to_be_focused()
+        assert page.evaluate("window.said") == ["Row 2 selected"]
+        check_axe(page)
+
+        fixture_call(host, "/_test/fault", path="conversations-detail", fail=True)
+        page.keyboard.press("Enter")
+        expect(panel(page).get_by_role("alert")).to_contain_text("Timeline unavailable")
+        expect(rows(page).nth(1)).to_be_focused()
+        check_axe(page)
+        fixture_call(host, "/_test/fault", path="conversations-detail")
+        tab_to(page, panel(page).get_by_role("button", name="Retry", exact=True))
+        page.keyboard.press("Enter")
+        expect(events).to_have_count(6)
+        expect(panel(page)).to_be_focused()
+
+        copy = panel(page).get_by_role("button", name="Copy id", exact=True)
+        tab_to(page, copy)
+        page.keyboard.press("Enter")
+        expect(panel(page).get_by_role("status")).to_have_text("Id copied")
+        copied = page.evaluate("navigator.clipboard.readText()")
+        page.evaluate("""() => {
+            navigator.clipboard.writeText = () => Promise.reject(Error('refused'));
+        }""")
+        page.keyboard.press("Enter")
+        expect(panel(page).get_by_role("status")).to_contain_text("Couldn't copy")
+        expect(panel(page).get_by_text(copied, exact=True)).to_be_visible()
+
+        page.set_viewport_size({"width": 320, "height": 800})
+        check_axe(page)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        table = page.get_by_role("grid", name="Conversations").bounding_box()
+        assert panel(page).bounding_box()["y"] >= table["y"] + table["height"]
+
+        fixture_call(host, "/_test/fault", path="conversations-detail", nothing=True)
+        rows(page).nth(1).press("Enter")
+        expect(panel(page).get_by_role("alert")).to_have_text(
+            "This conversation is no longer available."
+        )
+        expect(copy).to_be_visible()
+        expect(panel(page).get_by_text(copied, exact=True)).to_have_count(0)
+        page.get_by_role("textbox", name="Search agent, tool or id").fill(copied)
+        expect(rows(page)).to_have_count(1)
+        expect(rows(page)).to_contain_text("Tool timeout")
     finally:
         context.close()

@@ -77,7 +77,7 @@ isn't correct without them.
 
 Independent test: the id is copied and confirmed, or shown if the browser refuses.
 
-- [ ] T004 [US2] Add **Copy id** to `management_app/components/conversation_panel.py` and
+- [X] T004 [US2] Add **Copy id** to `management_app/components/conversation_panel.py` and
   `management_app/state/conversation_panel.py`, offered only when the browser has the id
   (FR-009, FR-010). Extend
   `tests/browser/test_conversations.py` to one keyboard journey in both themes with axe:
