@@ -100,6 +100,7 @@ composes another registry.
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
 | TEST | Datasets `/datasets` | None; editors and testers | — |
 | TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
+| OPERATE | Conversations `/conversations` | None; editors and testers, [own content](#conversations) | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
@@ -271,6 +272,7 @@ every 5 seconds while the browser tab is visible and once when the tab becomes v
 the elapsed times keep counting in the browser. All browsers share one result per management
 process (`LiveNowServices` in `state/live_now.py`), which reads the conversation service at most
 once every 5 seconds. See [what the browser receives](security.md#threats-and-controls).
+**Open conversations** opens the Conversations page, whatever state the card is in.
 
 | State | What the card shows |
 |---|---|
@@ -315,6 +317,32 @@ cards read it there. All times are UTC:
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
 [Channels](#channels-page); testers see the states and the last calls here.
+
+### Conversations
+
+Editors and testers look back at running and past conversations, newest first, 50 rows at a time
+up to 1,000. The page shows events, timings and outcomes only; it never shows what was said, tool
+arguments or results, or who called. Times are in UTC.
+
+- **Search** offers agents and tools of the published revision; pick one to filter by it. A
+  complete conversation id is searched at once in the last 30 days, without the other filters.
+- **Filters** combine: channel, outcome, community, revision and time (the last 24 hours at first).
+  Communities come from the published revision. The outcome doesn't offer "Running". The filters
+  stay while you move between pages in the same browser tab.
+- **Clear filters** shows the last 30 days.
+- **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
+  All agents are in the tooltip and for a screen reader. Names come from the revision that the
+  conversation started with; a name that can't be found shows as "Unknown agent".
+- **The number** counts every match, not only the rows shown. "At least" and a notice appear when
+  the runtime reports that a result may be incomplete. The notice also appears when no rows were
+  found; the page then says "No matching conversations found".
+- **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
+  the button tries again for the same period.
+- "No conversations yet" appears only when the last 30 days hold none.
+
+`state/conversations.py` reads the conversation records and the agents' names on the server and
+checks the role on every read; `pages/conversations.py` shows them. The page adds no HTTP endpoint.
+See also [who may see what](security.md).
 
 ### Activation
 
@@ -1049,14 +1077,52 @@ One browser engine owns the channel, clock, draft, media and thread. Reflex
 receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
 bubbles and announcements say “Agent”, never an ID. The server sends the names
-of the running revision's agents to editors only; other testers get none. A name
-that arrives late is added to earlier bubbles, and all names go with the editor
-role. A handover updates **Now with** and turns an unfinished reply's earlier name
+of the running revision's agents and tools to editors only; other testers get none. A
+name that arrives late is added to earlier bubbles and chips, and all names go with the
+editor role. A handover updates **Now with** and turns an unfinished reply's earlier name
 neutral, without a handover row. The streaming region is not live; a separate
 polite region announces each completed turn once. For example, “Your balance”
 at 0 ms and “is zero” at 500 ms produce one announcement at 1500 ms unless
 the speaker changes or the session ends sooner. Later words start a new row.
 This display rule does not imply recognition finality or consent.
+
+Every ended turn shows its `turn.timing` event as a row of chips below the caller's
+message: each handover, each tool call with its duration, then “Reply in 0.9 s” for text or
+“Audible 1.6 s” for voice. A refused handover and a failed tool call say so in words.
+Voice counts from the end of the caller's sentence to the first audio of the answer;
+above the target in `targets.py` (2.0 seconds) the chip changes color and says so.
+“About” marks an estimated time, and “Interrupted” an answer the caller cut off before
+it started. The browser measures nothing: `components/lab_turns_js.py` only matches an
+event to its turn and keeps it as long as the conversation. A text event names its
+reply and can come late. The greeting that opens a text session is no turn: messages sent
+before it is complete keep waiting for their own answers. A voice event belongs to the
+newest turn, unless that has already ended, and ends the caller's message, so words that
+follow start a new one. A turn that failed, or whose numbers contradict each other, has
+no chips. Without a name, an agent reads “Agent” and a tool “Tool”. The chips are ordinary
+text outside the announcements, so they don't interrupt a reply being read. See the
+[measured moments](conversation-endpoints.md#turn-timing) for what the numbers mean.
+
+Console v2 asks for the timing in every test, so it needs a runtime that knows the
+`turnTiming` setting (#125). An older runtime refuses the test with
+`settings_not_supported`. Deploy the runtime before switching v2 on, and switch v2 off
+before going back to an older runtime.
+
+The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in
+the browser. It shows the last ended turn: text or voice, the agents it passed through,
+each step with its duration, start and bar, and the total. A turn that went to the agents
+also shows the time and model steps used with the limits from the event. A voice turn
+splits the time to first audio into “End of turn”, “Agents” and “Speech starts”. An
+interrupted turn has no total and no split. The tab keeps the turn before until the
+newest one has ended, and says when a turn has no timing. The script copies the shared
+charts and changes only their text, order and widths, so no timing reaches Reflex state,
+storage or logs. The [sequence of a turn](conversation-endpoints.md#turn-timing) shows
+where the event comes from.
+
+Every ended turn, also one without timing, has a **Show trace** button below the caller's
+message. It opens the tab with that turn, and the conversation marks the turn with a
+color and the word “Selected”. The focus stays on the button. New turns don't change the
+selection. **Show last turn** returns to the last ended turn and moves the focus to the
+tab's heading. Clearing the conversation also clears the selection.
 
 Normal service endings keep the goodbye and reason. Departure, hidden pages,
 loss of authorization and replacement purge even ended views, announcements
@@ -1072,7 +1138,7 @@ the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), i
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
 page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
-the component gallery (`test_display.py` and `test_controls.py`) and the two
-themes (`test_theme.py`). They run
+the v2 Conversations page (`test_conversations.py`), the component gallery
+(`test_display.py` and `test_controls.py`) and the two themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
 a runtime status double and delayed or failing responses. See [testing](testing.md).
