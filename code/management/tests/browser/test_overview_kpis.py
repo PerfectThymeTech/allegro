@@ -224,7 +224,11 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(resolved.get_by_text("85%", exact=True)).to_be_visible()
         expect(resolved).to_contain_text(re.compile(r"up 5 pts, better\s*vs\. previous 7 days"))
         expect(resolved).to_be_focused()
+        expect(waits.get_by_text("2.3 s", exact=True)).to_be_visible()
         expect(waits).to_contain_text("No earlier data")
+        expect(waits.get_by_role("listitem")).to_have_text(
+            ["p50 1.4 s", "p95 2.3 s · above target", "p99 3.1 s · above target"]
+        )
 
         # Without the waits only their card fails. Retry reads again once the result is outdated.
         fixture_call(host, "/_test/fault", path="overview-kpis", no_waits=True)

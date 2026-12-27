@@ -192,7 +192,7 @@ class Runtime:
 
     def __init__(self):
         self.reads, self.active, self.most = 0, 0, 0
-        self.gate, self.fail = asyncio.Event(), False
+        self.gate, self.fail, self.waits = asyncio.Event(), False, False
         self.clock = 100.0
         self.refused_sessions: set[str] = set()
         self.telemetry = Telemetry("management", "local")
@@ -216,7 +216,8 @@ class Runtime:
             await self.gate.wait()
             if self.fail:
                 raise RuntimeError("Synthetic failure")
-            return answer(params, (5, 2, 1))
+            found = answer(params, (5, 2, 1))
+            return with_latency(found) if self.waits else found
         finally:
             self.active -= 1
 
@@ -326,6 +327,7 @@ def test_a_period_without_conversations_has_no_waits():
 def test_a_session_revoked_while_waiting_receives_no_figures():
     async def scenario():
         runtime = Runtime()
+        runtime.waits = True
         revoked = asyncio.create_task(runtime.read())
         allowed = asyncio.create_task(runtime.read(sid="other-session"))
         await settle()
@@ -337,7 +339,9 @@ def test_a_session_revoked_while_waiting_receives_no_figures():
         with pytest.raises(HTTPException) as refused:
             await revoked
         assert refused.value.status_code == 403
-        assert (await allowed)[0]["conversations"]["value"] == "5"
+        found = (await allowed)[0]
+        assert found["conversations"]["value"] == "5"
+        assert found["latency"] and found["latency"]["value"] == "1.9 s"
         assert runtime.reads == 2
 
     asyncio.run(scenario())

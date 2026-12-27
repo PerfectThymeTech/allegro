@@ -28,6 +28,7 @@ EMPTY: Final[dict[str, str]] = dict.fromkeys((*Figure.__annotations__, "note"), 
 LATENCY: Final = "Audible latency, p95"
 LATENCY_UNAVAILABLE: Final = "Latency data unavailable"
 NO_LATENCY: Final[dict[str, Any]] = EMPTY | {"percentiles": [], "marker": 0}
+UNREAD_LATENCY: Final[dict[str, Any]] = NO_LATENCY | {"value": "—"}
 
 
 def _note(figure: Figure | Latency, comparison: str) -> dict[str, str]:
@@ -82,6 +83,7 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
         if found is None:
             page._clear()
             page.error, page.latency_error = UNAVAILABLE, LATENCY_UNAVAILABLE
+            page.latency = dict(UNREAD_LATENCY)
         else:
             label, comparison = TEXTS[key]
             page.error = ""
@@ -90,7 +92,7 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
             said = [_said(label, page.conversations), _said(RESOLVED, page.resolved)]
             latency = found["latency"]
             page.latency_error = "" if latency else LATENCY_UNAVAILABLE
-            page.latency = dict(NO_LATENCY)
+            page.latency = dict(UNREAD_LATENCY)
             if latency:
                 page.latency = {**latency, **_note(latency, comparison)}
                 said.append(_said(LATENCY, page.latency))
