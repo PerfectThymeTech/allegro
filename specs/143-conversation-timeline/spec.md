@@ -151,16 +151,17 @@ fail, and repeat with a record that no longer exists.
   or keyboard. The row MUST be marked as selected, not by color alone, and focus MUST
   stay in the table. The table MUST be one stop for the Tab key, besides its scroll area.
 - **FR-002**: The panel MUST show the start, the length unless it is running, the
-  channel, p50, p95, Interrupts and Tools of the selected conversation. p50 and p95 MUST be the audible times of a
-  voice conversation and "—" for text or without timing. Interrupts and Tools MUST count
-  every event, also those that weren't recorded singly.
+  channel, p50, p95, Interrupts and Tools of the selected conversation. p50 and p95 MUST
+  be the audible times of a voice conversation and "—" for text or without timing.
+  Interrupts and Tools MUST count every event, also those that weren't recorded singly.
 - **FR-003**: The timeline MUST list the start, handovers, tool calls, interruptions,
   failed turns, each time a text conversation continued after a break, and the end,
   ordered by their time since the start. The start MUST show the time of day, channel and
   revision, and every other entry the time since the start.
 - **FR-004**: A handover MUST name the community if it led into one that can be found,
-  otherwise the agent, and MUST show the agents that it went from and to. A tool call MUST name the tool and show duration and outcome. The end MUST show the
-  outcome. A continued text conversation MUST say "Conversation continued".
+  otherwise the agent, and MUST show the agents that it went from and to. A tool call
+  MUST name the tool and show duration and outcome. The end MUST show the outcome. A
+  continued text conversation MUST say "Conversation continued".
 - **FR-005**: Refused handovers, failed or denied tool calls and failed turns MUST say so
   in words and have the warning or error color.
 - **FR-006**: A running conversation MUST have no end entry and MUST say "Still running".
