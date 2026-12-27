@@ -1,7 +1,7 @@
 ---
 feature: 173-overview-release-attention
 issue: 173
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): one column each to the right of Service health, Release first; results in words with an icon — this is the layout of the issue images, and the row has two free columns
+- 2026-12-27 — clarify round 1: 1 question(s) posted as P173-C1 (Q1)
