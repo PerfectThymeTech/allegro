@@ -80,6 +80,8 @@ waiting, and compare what is sent and whether the test goes on.
   press don't count as waiting audio.
 - I unmute within the 2 seconds: new audio follows the waiting audio in order.
 - I press **Mute** again within the 2 seconds: the earlier limit still applies.
+- The runtime discards the waiting audio itself within the 2 seconds: the test
+  goes on.
 - The test ends within the 2 seconds: nothing more happens when they are over.
 
 ## Requirements

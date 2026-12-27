@@ -1,0 +1,51 @@
+---
+feature: 400-mute-waiting-audio
+issue: 400
+awaiting: agent
+clarify: passed
+clarify_rounds: 0
+plan: done
+tasks: done
+analyze: passed
+analyze_passes: 2
+accepted_risks: 0
+approval: pending
+approved_by:
+implement: pending
+converge: pending
+converge_passes: 0
+converge_gap_passes: 0
+updated: 2026-12-27
+---
+
+# Gate ledger: 400-mute-waiting-audio
+
+This file records the human-gated loops for this feature. Agents update the
+front matter with `.specify/extensions/agentic/scripts/python/gates.py`, and
+the `SDD gates` CI check reads it before merge. Mark a gate as passed only
+after its requirements are met. *Who decided* in `REVIEW.md` says what counts
+as a person's answer or approval.
+
+| Key | Meaning |
+| --- | --- |
+| `awaiting` | Who must act next: `human` (open questions), `agent`, or `none` |
+| `clarify` | `passed` only when a fresh clarify scan finds **no** remaining questions |
+| `analyze` | `passed` only when a fresh analyze pass reports **no** unresolved findings |
+| `accepted_risks` | LOW/MEDIUM analyze findings that the human explicitly accepted (listed below) |
+| `approval` | The human approved the plan and tasks for implementation |
+| `converge` | `/speckit-converge` reported `Converged` |
+| `converge_gap_passes` | Nonconverging passes since the last explicit answer to the converge gate, across sessions |
+
+## Accepted risks
+
+<!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
+
+## History
+
+- 2026-12-27 — source verification: FR-004 of specs/132-test-lab-conversation/spec.md at 3f9c96aeacab990b3d52a070664f01bd1283d205 requires mutes that act locally; the feature is approved and merged
+- 2026-12-27 — maintainer decisions: https://github.com/PerfectThymeTech/allegro/issues/400#issuecomment-8131227886 by @marvinbuss settles the outcome, the 2-second limit, push to talk, the test table, the contract sentence and an unchanged runtime
+- 2026-12-27 — clarify scan 1: no open question; the maintainer's comment settles the behavior, and principle XIII settles that spec.md replaces the contract sentence instead of editing the directory of issue 132
+- 2026-12-27 — agent decision Q1 (F1, MEDIUM): audio that a new generation drops from the queue counts as gone, because otherwise the 2-second check would end a healthy test
+- 2026-12-27 — agent decision Q2 (F2, LOW): tasks.md says that FR-004 in the task lines is the restored requirement of issue 132, because this spec has its own FR-004
+- 2026-12-27 — clarify scan 2 after the added edge case: no open question
+- 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
