@@ -414,7 +414,7 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 
 | Tab | Holds |
 |---|---|
-| Instructions | Name, community, prompt, additions and **Restore default** |
+| Instructions | Name, community, the [prompt stack](#prompt-stack-console-v2) and the description |
 | Handovers | Everyone the agent can hand over to, and why |
 | Tools | The agent's tools |
 | History | The published revisions that changed the agent |
@@ -452,6 +452,40 @@ is there.
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
 the setting, so a disabled or invalid community can carry it too. A default community shows
 **Fixed** and has no switch or tabs.
+
+### Prompt stack (console v2)
+
+The Instructions tab shows every text the agent receives, from top to bottom, with its size. Switch
+between **Voice** and **Text**; the choice stays when you select another agent. Select a layer to
+open it.
+
+| Layer | Where you change it |
+|---|---|
+| Voice frontend (Voice only) | Channels. It speaks with the caller, passes each request to the agent and never sees the agent's texts |
+| Platform rules, with the rule added by **Announce agent changes** | Channels |
+| Global prompt | Channels |
+| Agent prompt | Here. **Restore default** resets a pre-defined agent |
+| Voice or text addition | Here, with **Add** and **Remove** |
+
+- **Set in Channels** opens the section that holds the text. Your unsaved Studio changes stay.
+- A layer without text says **empty**, and the agent doesn't receive it.
+- **New** and **Changed** compare an addition with the loaded version.
+- A text over its own limit says so. It stays in the draft, but publishing refuses it.
+- Shared layers show the version the Studio has loaded, not unsaved changes in Channels.
+- The total below the stack is the full text with your unsaved changes and the blank lines between
+  the layers. The voice frontend doesn't count. If voice or text is over 36 KiB, a warning names it,
+  also when the other mode is selected.
+- **Preview full prompt** shows that text for the selected mode, read-only, with **Copy**.
+- **Try in Test Lab** opens the Test page. It needs the tester role and tests the published version.
+- **Handover description** isn't part of the instructions. Colleagues in the same community read it
+  to decide on a handover. Routing and other communities read the community's routing description
+  instead. Pre-defined agents have no such field.
+
+The **Standard system** bar below the canvas shows what applies to every agent: the voice model with
+the voice, and the sizes of the shared texts for text. Each part opens its section in Channels. If
+the model can't be read, the bar says **model unknown**.
+
+The [limits and the order](#voice-and-text-behavior-schema-220) are the same as on the legacy page.
 
 ## Settings Page
 

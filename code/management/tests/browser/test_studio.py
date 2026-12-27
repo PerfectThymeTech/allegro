@@ -148,7 +148,8 @@ def test_selecting_editing_and_publishing_beside_the_canvas(studio: Page, studio
     node(studio, "a-agent-alpha").click()
     expect(node(studio, "a-agent-alpha")).to_have_attribute("aria-label", re.compile("selected$"))
     settings = panel.get_by_test_id("agent-settings")
-    settings.get_by_label("Prompt", exact=True).fill("Edited beside the canvas")
+    settings.get_by_role("button", name=re.compile("^Agent prompt")).click()
+    settings.get_by_label("Agent prompt", exact=True).fill("Edited beside the canvas")
     node(studio, "c-community-alpha").locator("strong").click()
     expect(panel.get_by_test_id("community-settings")).to_be_visible()
     expect(status(studio)).to_have_text("Unsaved")
@@ -238,12 +239,15 @@ def test_editing_with_the_keyboard_only(studio: Page, width: int, theme: str):
     studio.set_viewport_size({"width": width, "height": 900})
     panel, card = inspector(studio), node(studio, "a-agent-alpha")
     close = panel.get_by_role("button", name="Close inspector", exact=True)
-    prompt = panel.get_by_test_id("agent-settings").get_by_label("Prompt", exact=True)
+    layer = panel.get_by_role("button", name=re.compile("^Agent prompt"))
+    prompt = panel.get_by_label("Agent prompt", exact=True)
     tab_to(studio, card)
     studio.keyboard.press("Enter")
-    expect(prompt).to_be_visible()
+    expect(layer).to_be_visible()
     if drawer:
         expect(panel).to_be_focused()
+    tab_to(studio, layer)
+    studio.keyboard.press("Enter")
     tab_to(studio, prompt)
     studio.keyboard.type("Edited by keyboard. ")
     if drawer:
@@ -627,7 +631,10 @@ def test_a_view_fades_exactly_the_agents_without_that_addition(lenses: Page):
     card = node(lenses, "a-agent-alpha").locator(".studio-card")
     card.click()
     expect(card).to_have_css("box-shadow", re.compile(ring))
-    addition = inspector(lenses).get_by_label("Text addition", exact=False)
+    stack = inspector(lenses).get_by_role("region", name="Prompt stack", exact=True)
+    stack.get_by_role("button", name="Text", exact=True).click()
+    stack.get_by_role("button", name="Add Text addition", exact=True).click()
+    addition = stack.get_by_label("Text addition", exact=True)
     addition.fill("Use short sentences")
     addition.press("Tab")
     expect(card).to_have_attribute("data-text", "true")
@@ -764,7 +771,8 @@ def test_keys_work_on_the_canvas_and_nowhere_else(studio: Page):
     expect(shown).to_have_text("100%")
 
     card.press("Enter")
-    field = inspector(studio).get_by_label("Voice addition", exact=False)
+    inspector(studio).get_by_role("button", name=re.compile("^Voice addition")).click()
+    field = inspector(studio).get_by_label("Voice addition", exact=True)
     kept = placed(studio)
     field.fill("")
     field.press_sequentially("+-0f")
@@ -1134,6 +1142,10 @@ def test_toolbar_legend_and_minimap_never_cover_each_other(
                 or one["y"] + one["height"] <= other["y"]
                 or other["y"] + other["height"] <= one["y"]
             ), (one, other)
+    # The standard system is a bar of its own under the canvas.
+    bar = studio.get_by_role("region", name="Standard system").bounding_box()
+    assert bar and canvas and bar["y"] >= canvas["y"] + canvas["height"]
+    assert bar["y"] + bar["height"] <= size[1]
 
 
 def test_the_editor_finds_the_view_again(browser: Browser, lenses: Page, studio_host):

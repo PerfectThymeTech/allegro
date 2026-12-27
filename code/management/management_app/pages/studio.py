@@ -15,6 +15,7 @@ from management_app.components.configuration_graph import ConfigurationLeaveGuar
 from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
 from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu, test_agent
+from management_app.components.studio_standard import STANDARD_CSS, standard_bar
 from management_app.components.studio_view import view_control
 from management_app.components.studio_warnings import (
     WARNINGS_CSS,
@@ -30,6 +31,7 @@ from management_app.pages.community_agent import (
     publish_actions,
 )
 from management_app.pages.studio_inspector import INSPECTOR_CSS, selected_item
+from management_app.pages.studio_inspector.instructions import STACK_CSS
 from management_app.pages.tools import tools
 from management_app.services import graph_view
 from management_app.state.configuration_editor import ConfigurationEditorState as Editor
@@ -182,7 +184,14 @@ def studio_content(*, personal: bool = False) -> rx.Component:
         rx.Component,
         rx.el.div(
             rx.el.style(
-                CANVAS_CSS + PAGE_CSS + INSPECTOR_CSS + OUTLINE_CSS + MENU_CSS + WARNINGS_CSS
+                CANVAS_CSS
+                + PAGE_CSS
+                + INSPECTOR_CSS
+                + OUTLINE_CSS
+                + MENU_CSS
+                + WARNINGS_CSS
+                + STACK_CSS
+                + STANDARD_CSS
             ),
             ConfigurationLeaveGuard.create(dirty=Editor.dirty),
             None
@@ -224,6 +233,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                                         on_link=Editor.link,
                                         on_pick=Editor.pick,
                                     ),
+                                    standard_bar(),
                                     warnings_bar(),
                                     class_name="studio-main",
                                 ),

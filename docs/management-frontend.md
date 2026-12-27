@@ -931,6 +931,20 @@ it remembers removed handovers for the browser session, so that adding one again
 draft. **Changed in draft** compares the item with the revision the editor
 loaded. All tabs stay mounted, which keeps typed text when the tab changes.
 
+**Prompt stack.** The Instructions tab lists the layers of `default_prompts.layers`, which `compose`
+joins for publishing and which a contract test compares with the runtime. The page never puts the
+text together itself. Shared layers come from the settings of the loaded revision, or of the saved
+draft where personal drafts are on. A closed layer sends only its size to the browser, and typed
+text is sent after 500 ms without typing or when the field loses the focus. The selected mode and the
+open layer (`PromptStackState`) aren't stored. The total, the warning and the preview come from
+`compose`, so they count what publishing checks. The preview text reaches the browser only while the
+dialog is open.
+
+**Standard system.** `components/studio_standard.py` is the bar between the canvas and the warnings.
+It reads `/v1/status` in the background after the page has loaded. If that fails, the bar says
+"model unknown" and the page shows no error. Its links open `/channels?section=voice` or
+`section=text`; Channels opens Voice for any other value.
+
 `GET /v2/agents/{id}/revisions` (`api/agent_history.py`) is read-only and only the v2 shell mounts
 it. It follows `publication.agentStamps`, which record an agent's own settings and tools but not its
 handovers. Each call checks editor access and returns up to ten revision numbers, dates and editor

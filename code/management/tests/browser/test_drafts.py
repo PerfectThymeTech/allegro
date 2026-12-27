@@ -66,7 +66,8 @@ def test_keyboard_review_update_and_publish(browser: Browser, review_host, theme
         page.get_by_test_id("graph-outline").get_by_role(
             "button", name="agent-alpha (Custom, Entry)"
         ).click()
-        page.locator("#agent-alpha-prompt").fill(f"Synthetic {theme} edit")
+        page.get_by_role("button", name=re.compile("^Agent prompt")).click()
+        page.get_by_label("Agent prompt", exact=True).fill(f"Synthetic {theme} edit")
         page.get_by_role("button", name="Save draft").click()
         pill = page.get_by_role("button", name=f"Draft R{number} · 2 changes")
         expect(pill).to_have_text(f"Draft R{number} · 2 changes")
