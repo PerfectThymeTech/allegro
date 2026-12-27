@@ -31,7 +31,14 @@ from management_app.models.evaluation_runs import (
 )
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
-from tests.evaluation_double import DATASET, PRIVATE, AuditDouble, ControlDouble, RecordsDouble
+from tests.evaluation_double import (
+    DATASET,
+    JUDGE,
+    PRIVATE,
+    AuditDouble,
+    ControlDouble,
+    RecordsDouble,
+)
 from tests.unit.test_backend_connection import sse
 from tests.unit.test_metrics import points
 
@@ -298,29 +305,37 @@ class Setup:
         content = parse(
             "dataset", DATASET | {"cases": [case | {"channel": channel} for channel in channels]}
         )
+        await self.store_item(item_id, "dataset", content, len(channels), number, archived)
+
+    async def store_item(self, item_id, kind, content, cases, number, archived):
         who = {"changed_at": NOW, "changed_by": "made-up-author-id", "changed_by_name": "Author"}
         item = Item(
             id=item_id,
-            kind="dataset",
+            kind=kind,
             latest_version=number,
             archived=archived,
-            cases=len(channels),
+            cases=cases,
             summary=summary(content),
             **who,
         )
         version = Version(
             id=f"{item_id}-v{number}",
-            kind="dataset",
+            kind=kind,
             item_id=item_id,
             version=number,
             created_at=NOW,
             created_by="made-up-author-id",
             created_by_name="Author",
-            cases=len(channels),
+            cases=cases,
             content=content,
         )
         found = await self.datasets.item(item_id)
         assert await self.datasets.commit(item, version, found and found[1])
+
+    async def add_judge(self, digit, content=JUDGE, *, number=1, archived=False):
+        item_id, content = f"judge-{digit:032x}", parse("judge", content)
+        await self.store_item(item_id, "judge", content, 0, number, archived)
+        return item_id
 
 
 async def refused(operation, code, problems=()):
@@ -349,6 +364,26 @@ def test_a_run_has_one_item_per_case_of_the_exact_versions():
         assert [name for _, name in setup.audit.documents] == ["run-1-started"]
         assert DATASET["cases"][0]["turns"][0] not in json.dumps(setup.records.run(1))
         assert (await setup.service.start(EDITOR, [(OTHER_ID, 1)])).number == 2
+
+    asyncio.run(scenario())
+
+
+def test_a_run_remembers_the_judges_of_datasets_in_their_current_version():
+    async def scenario():
+        setup = Setup()
+        await setup.add()
+        await setup.service.start(EDITOR, [(DATASET_ID, 1)])
+        judge = await setup.add_judge(1, number=3)
+        other = await setup.add_judge(2, JUDGE | {"appliesTo": "datasets"})
+        await setup.add_judge(3, JUDGE | {"appliesTo": "callers"})
+        await setup.add_judge(4, archived=True)
+        await setup.service.start(EDITOR, [(DATASET_ID, 1)])
+        await setup.add_judge(1, number=4)
+        run, _ = await setup.store.run(2)
+        assert {(found.id, found.version) for found in run.judges} == {(judge, 3), (other, 1)}
+        # A run without judges has the form of a run from before judges existed.
+        assert not {"judges", "judgedAt"} & {*setup.records.run(1)}
+        assert (await setup.store.run(1))[0].judges is None
 
     asyncio.run(scenario())
 

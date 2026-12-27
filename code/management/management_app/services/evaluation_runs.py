@@ -41,6 +41,7 @@ from management_app.models.evaluation_runs import (
     DatasetRef,
     ItemReason,
     ItemState,
+    JudgeRef,
     LiveRevision,
     Run,
     RunDetails,
@@ -147,6 +148,11 @@ class EvaluationRuns:
             )
             for position, (dataset, case) in enumerate(chosen)
         ]
+        judges = [
+            JudgeRef(id=judge.id, version=judge.latest_version)
+            for judge in await self.datasets.items("judge")
+            if judge.summary["appliesTo"] != "callers"
+        ]
         async with self.changes:
             revision = await self.live_revision()
             moment = self.clock()
@@ -164,6 +170,7 @@ class EvaluationRuns:
                     started_by_name=actor.name,
                     counts=Counts.of(items),
                     items=items,
+                    judges=judges or None,
                 )
 
             run = await self.store.start(build)

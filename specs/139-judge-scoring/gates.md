@@ -71,3 +71,4 @@ as a person's answer or approval.
 - 2026-12-27 — T001 checked: test_judging, test_judge_vector and test_permit_vector pass, the older permit test is unchanged; ruff and mypy are clean
 - 2026-12-27 — T002 checked: scope unchanged; the judge, text and route tests of the runtime pass, ruff and mypy are clean; the tests were written before the code but their first run was after it. The 400 of the provider counts as an unusable answer, because its content filter refuses that way
 - 2026-12-27 — T003 checked: scope unchanged; both new unit tests failed before the code because the switch was missing and pass now with their files, and the 4 browser tests of the Judges page pass; ruff and mypy are clean
+- 2026-12-27 — T004 checked: scope unchanged; the run and result tests pass and nothing is stored twice; the first run of the new files stopped because the result model was missing, so the test in the run file was not seen failing by itself; ruff and mypy are clean

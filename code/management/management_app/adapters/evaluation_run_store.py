@@ -31,6 +31,7 @@ from management_app.models.evaluation_runs import (
     Run,
     RunInfo,
 )
+from management_app.models.judging import Result
 from management_app.services.configuration_validation import encoded
 
 BUCKET: Final = "runs"
@@ -51,6 +52,7 @@ UNSETTLED: Final = (
     "AND c.settled = false ORDER BY c.number"
 )
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
+RESULTS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-result-v1' AND c.item = @item"
 
 
 class _Counter(ConfigurationModel):
@@ -270,6 +272,27 @@ class EvaluationRunStore:
             ]
 
         return sorted(await self._guarded(read), key=lambda answer: answer.turn)
+
+    async def add_result(self, result: Result) -> bool:
+        """Store a result unless the judge has one for this conversation already."""
+        bucket = f"run-{result.run}"
+        document = _document(result, bucket, id=result.id)
+        return await self._write(("create", (document,)), bucket=bucket)
+
+    async def results(self, number: int, item: int) -> list[Result]:
+        """The results of one item, by the ID of the judge."""
+
+        async def read() -> list[Result]:
+            found = []
+            async for row in self._query(RESULTS, f"run-{number}", item=item):
+                identifier = row.pop("id")
+                result = _parse(Result, row)
+                if result.id != identifier:
+                    raise ValueError("invalid_result_id")
+                found.append(result)
+            return found
+
+        return sorted(await self._guarded(read), key=lambda result: result.judge.id)
 
     async def settle(self, run: Run) -> Run:
         """Write the audit records that are due and missing, and mark an ended run as settled."""
