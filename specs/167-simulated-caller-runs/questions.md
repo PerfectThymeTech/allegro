@@ -2,7 +2,7 @@
 feature: 167-simulated-caller-runs
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval
@@ -38,3 +38,9 @@ Why it matters:
 | A | Approve: start implementation, and defer both reviews to #273 |
 | B | Request changes: describe them, or name an agent decision to overturn |
 | C | Do both reviews first, then start implementation |
+
+**Answer:** A. The design at `b0f2276` is approved, with the agent decisions above. Both reviews are deferred to
+#273 and stay due before the evaluation setting is switched on. Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8126409130); not a personal decision
+of @marvinbuss.

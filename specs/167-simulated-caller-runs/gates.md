@@ -1,7 +1,7 @@
 ---
 feature: 167-simulated-caller-runs
 issue: 167
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 3
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -68,3 +68,5 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 3 (scan of b0f2276): 0 findings, also from the independent agent; 4 tasks, no size limit exceeded, no unchecked checklist item
 - 2026-12-27 — analyze passed after 3 pass(es); waiting for approval
 - 2026-12-27 — approval question Q11 posted for the design at b0f2276, with the deferral of both independent reviews to #273; main merged
+- 2026-12-27 — approval Q11 A: spec, plan and tasks at b0f2276 approved with the listed agent decisions; the independent security and privacy reviews are deferred to #273 and stay due before the evaluation setting is switched on. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss in https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8126409130; not a personal decision of his
+- 2026-12-27 — resumed: T001. Scope compared with issue #167, its linked authority, the design at b0f2276 and the diff: unchanged, only the ledger and the questions changed since; main merged
