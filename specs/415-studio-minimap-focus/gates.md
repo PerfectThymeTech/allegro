@@ -11,7 +11,7 @@ analyze_passes: 1
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-27 — approved for implementation by the account of @marvinbuss, Q1: A at https://github.com/PerfectThymeTech/allegro/pull/438#issuecomment-8117125685: spec, plan and tasks at 5f0271f9, including the visual agent decision. Decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685 and posted from the account of @marvinbuss, as principle XI allows since version 8.1.0. Not a personal decision of @marvinbuss. Merging is not covered. The same reply accepts showing the wrong fit and the wrong removal in scratch copies.
 - 2026-12-27 — scope compared before T001 and T002: issue #415 is unchanged since it was specified, spec, plan and tasks equal the design approved at 5f0271f9, and the diff to origin/main at 7f6e6833 outside this directory is the same six files the plan names. No impact was added, so the standard track and all its evidence stay. No checklist gained an open item.
 - 2026-12-27 — T001 done: the tests are byte-identical to those that failed at 038eb6e; the reproduction and the two results from scratch copies are recorded above and were accepted with the approval
+- 2026-12-27 — regression {"requirement":"specs/162-studio-lenses-zoom/spec.md#FR-012","test":"code/management/tests/browser/test_studio.py::test_the_focused_button_and_all_cards_stay_clear_of_the_toolbar_and_the_minimap","revision":"snapshot:a59f3293a1824e6a8d5f07a5c37c74c6b8128154c005edee8726d36e9b0f4d45","expected":"Whatever gets the keyboard focus on the Studio canvas is visible, Fit to screen puts no card behind the toolbar or the minimap, and removing a handover removes only the confirmed row.","actual":"Whatever gets the keyboard focus on the Studio canvas is visible, Fit to screen puts no card behind the toolbar or the minimap, and removing a handover removes only the confirmed row.","result":"pass"}
+- 2026-12-27 — T002 done: the fix is unchanged since 139471c; test_studio.py and test_handover_rows.py pass (91 passed) and ci.py check passes (1955 passed, 9 skipped)
