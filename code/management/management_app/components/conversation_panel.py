@@ -42,9 +42,12 @@ def _entry(entry: rx.Var[Entry]) -> Any:
 
 
 def _title(conversation: Any) -> rx.Component:
-    return rx.fragment(
-        time_display(conversation.start),
-        rx.cond(conversation.duration != "", rx.fragment(" · ", conversation.duration)),
+    return cast(
+        rx.Component,
+        rx.fragment(
+            time_display(conversation.start),
+            rx.cond(conversation.duration != "", rx.fragment(" · ", conversation.duration)),
+        ),
     )
 
 
