@@ -17,7 +17,7 @@ from management_app.components.display import card, facts, page_header, section_
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
 from management_app.components.table import TableColumn, TableRow, data_table
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.datasets import ALL, CHANNELS, SOURCES, USES, DatasetsState
 from management_app.theme import var
 
@@ -122,8 +122,8 @@ def _list() -> rx.Component:
             flex_wrap="wrap",
             align_items="center",
             justify_content="space-between",
-            gap=var("sp-10"),
-            margin_bottom=var("sp-12"),
+            gap=f"{var('v-10')} {var('sp-10')}",
+            margin_bottom=var("v-12"),
         ),
         data_table(
             "Datasets",
@@ -133,7 +133,7 @@ def _list() -> rx.Component:
                 TableColumn("Cases", numeric=True),
                 TableColumn("Version", numeric=True),
                 TableColumn("Use"),
-                TableColumn("Last change"),
+                TableColumn(rx.fragment("Last change · ", zone_name())),
             ],
             cast(rx.Var[list[dict[str, Any]]], DatasetsState.rows),
             empty="No dataset has this source. Choose All.",
@@ -171,11 +171,11 @@ def _case(case: Any, index: Any) -> rx.Component:
                     case["turnCount"].to(str),
                     color=var("fg-subtle"),
                 ),
-                rx.el.div(turns[0], margin_top=var("sp-6")),
+                rx.el.div(turns[0], margin_top=var("v-6")),
                 rx.el.div(
                     "Expected: ",
                     case["expectedOutcome"].to(str),
-                    margin_top=var("sp-6"),
+                    margin_top=var("v-6"),
                     color=var("fg-muted"),
                 ),
                 cursor="pointer",
@@ -205,10 +205,10 @@ def _case(case: Any, index: Any) -> rx.Component:
                     ),
                 ),
                 display="grid",
-                gap=var("sp-10"),
-                margin_top=var("sp-10"),
+                gap=f"{var('v-10')} {var('sp-10')}",
+                margin_top=var("v-10"),
             ),
-            padding=var("sp-12"),
+            padding=f"{var('v-12')} {var('sp-12')}",
             border=f"1px solid {var('line')}",
             border_radius=var("r-6"),
             font_size=var("fs-13"),
@@ -264,7 +264,7 @@ def _loaded_details() -> rx.Component:
                 flex_wrap="wrap",
                 align_items="center",
                 justify_content="space-between",
-                gap=var("sp-8"),
+                gap=f"{var('v-8')} {var('sp-8')}",
             ),
             rx.cond(
                 note != "",
@@ -278,7 +278,7 @@ def _loaded_details() -> rx.Component:
             style=CLIP_STYLE,
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
-            gap=var("sp-12"),
+            gap=f"{var('v-12')} {var('sp-12')}",
         ),
     )
 
@@ -303,7 +303,7 @@ def _older_notice() -> rx.Component:
                     )
                 ),
                 display="grid",
-                gap=var("sp-10"),
+                gap=f"{var('v-10')} {var('sp-10')}",
             ),
         ),
     )
@@ -330,7 +330,7 @@ def _details() -> rx.Component:
             style={"@media (min-width: 1181px)": {"grid_column": "2", "grid_row": "1 / span 2"}},
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
             min_width="0",
         ),
     )
@@ -350,7 +350,7 @@ def _datasets() -> rx.Component:
                 coverage_card(),
                 display="grid",
                 align_items="start",
-                gap=var("sp-14"),
+                gap=f"{var('v-14')} {var('sp-14')}",
                 grid_template_columns="minmax(0, 3fr) minmax(0, 2fr)",
                 grid_template_rows="auto 1fr",
                 style={
@@ -359,7 +359,7 @@ def _datasets() -> rx.Component:
             ),
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
-            gap=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
         ),
     )
 
@@ -451,12 +451,12 @@ def _dialog_body(save: str, *fields: rx.Component) -> rx.Component:
                 ),
                 display="flex",
                 justify_content="flex-end",
-                gap=var("sp-10"),
+                gap=f"{var('v-10')} {var('sp-10')}",
             ),
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
-            gap=var("sp-14"),
-            margin_top=var("sp-14"),
+            gap=f"{var('v-14')} {var('sp-14')}",
+            margin_top=var("v-14"),
         ),
     )
 
@@ -498,7 +498,7 @@ def _versions_dialog() -> rx.Component:
                                 "Versions",
                                 [
                                     TableColumn("Version", numeric=True),
-                                    TableColumn("Saved"),
+                                    TableColumn(rx.fragment("Saved · ", zone_name())),
                                     TableColumn("Author"),
                                     TableColumn("Cases", numeric=True),
                                 ],
@@ -518,8 +518,8 @@ def _versions_dialog() -> rx.Component:
                     ),
                     display="grid",
                     grid_template_columns="minmax(0, 1fr)",
-                    gap=var("sp-14"),
-                    margin_top=var("sp-14"),
+                    gap=f"{var('v-14')} {var('sp-14')}",
+                    margin_top=var("v-14"),
                 ),
                 max_width="520px",
                 on_close_auto_focus=_RETURN_FOCUS,
@@ -628,7 +628,7 @@ def datasets_content() -> rx.Component:
             _dialogs(),
             rx.cond(
                 DatasetsState.dialog == "",
-                rx.el.div(_notice(), style={"&:not(:empty)": {"margin_bottom": var("sp-14")}}),
+                rx.el.div(_notice(), style={"&:not(:empty)": {"margin_bottom": var("v-14")}}),
             ),
             page_content(
                 loading=cast(rx.Var[bool], DatasetsState.loading),
@@ -661,7 +661,7 @@ def datasets_content() -> rx.Component:
                                     ),
                                 ),
                                 display="grid",
-                                gap=var("sp-14"),
+                                gap=f"{var('v-14')} {var('sp-14')}",
                             ),
                             _datasets(),
                         ),

@@ -1,17 +1,21 @@
-"""Browser-local absolute times shared by Console views."""
+"""Absolute times in the browser's or the chosen time zone, shared by Console views."""
 
-from typing import Literal
+from typing import Any, Literal
 
 import reflex as rx
 from reflex_base.utils.imports import ImportDict, ImportVar
 
-TimeMode = Literal["minute", "second", "date", "recent", "zone", "stamp"]
+from management_app.components.preferences import PREFERENCE_CODE
+
+TimeMode = Literal["minute", "second", "datetime", "date", "recent", "zone", "stamp"]
 
 _TIME_CODE = r"""
 let callerFormat;
-function callerTimeFormatter() {
-  if (callerFormat) return callerFormat;
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let callerFormatZone;
+function callerTimeFormatter(choice) {
+  if (callerFormatZone === choice) return callerFormat;
+  const timeZone = callerZone(choice);
+  callerFormatZone = choice;
   callerFormat = new Intl.DateTimeFormat("en-GB", {
     timeZone, calendar: "gregory", hourCycle: "h23",
     year: "numeric", month: "short", day: "numeric",
@@ -32,8 +36,8 @@ function callerInstant(value) {
   return date;
 }
 
-function callerFormatTime(date, mode) {
-  const format = callerTimeFormatter();
+function callerFormatTime(date, mode, choice) {
+  const format = callerTimeFormatter(choice);
   const parts = Object.fromEntries(format.formatToParts(date).map(p => [p.type, p.value]));
   const minute = `${parts.hour}:${parts.minute}`;
   if (mode === "minute") return minute;
@@ -52,31 +56,58 @@ function callerFormatTime(date, mode) {
     return minute;
   }
   const day = `${parts.day} ${parts.month}` + (parts.year === today.year ? "" : ` ${parts.year}`);
+  if (mode === "datetime") return `${day}, ${minute}`;
   return mode === "date" || mode === "recent" ? day : `${day}, ${second} ${label}`;
 }
 
 function CallerTime({instant, mode}) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const date = mounted && callerInstant(instant);
+  const choice = useCallerPreference("timeZone");
+  const date = choice && callerInstant(instant);
   if (!date) return "–";
-  return createElement("time", {dateTime: instant}, callerFormatTime(date, mode));
+  return createElement("time", {dateTime: instant}, callerFormatTime(date, mode, choice));
+}
+
+function CallerMoment({instant, text}) {
+  const at = instant ? text.indexOf("{time}") : -1;
+  if (at < 0) return text;
+  const time = createElement(CallerTime, {instant, mode: "minute"});
+  return createElement(Fragment, null, text.slice(0, at), time, text.slice(at + 6));
+}
+
+function CallerZoneName() {
+  const choice = useCallerPreference("timeZone");
+  return choice ? callerZoneName(choice) : "–";
 }
 """
 
 
-class _Time(rx.Component):
+class _Shared(rx.Component):
+    def add_imports(self) -> ImportDict:
+        return {
+            "react": [
+                ImportVar(tag=name)
+                for name in ("createElement", "Fragment", "useSyncExternalStore")
+            ]
+        }
+
+    def add_custom_code(self) -> list[str]:
+        return [PREFERENCE_CODE, _TIME_CODE]
+
+
+class _Time(_Shared):
     tag = "CallerTime"
     instant: rx.Var[str]
     mode: rx.Var[str]
 
-    def add_imports(self) -> ImportDict:
-        return {
-            "react": [ImportVar(tag=name) for name in ("createElement", "useEffect", "useState")]
-        }
 
-    def add_custom_code(self) -> list[str]:
-        return [_TIME_CODE]
+class _Moment(_Shared):
+    tag = "CallerMoment"
+    instant: rx.Var[str]
+    text: rx.Var[str]
+
+
+class _ZoneName(_Shared):
+    tag = "CallerZoneName"
 
 
 def time_display(
@@ -84,3 +115,14 @@ def time_display(
 ) -> rx.Component:
     """Render an offset-bearing ISO instant, or an en dash until a valid time is available."""
     return _Time.create(instant="" if instant is None else instant, mode=mode)
+
+
+def moment_text(moment: Any) -> rx.Component:
+    """Render an `area_points.Moment`, whose text can have a clock time inside."""
+    shown: Any = moment.to(dict) if isinstance(moment, rx.Var) else moment
+    return _Moment.create(instant=shown["instant"], text=shown["text"])
+
+
+def zone_name() -> rx.Component:
+    """The place that names the zone of several times, such as Europe/Stockholm."""
+    return _ZoneName.create()

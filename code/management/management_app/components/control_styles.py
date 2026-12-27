@@ -64,7 +64,7 @@ CONTROL_CSS = f"""
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   max-width: 100%;
-  gap: {var("sp-6")};
+  gap: {var("v-6")} {var("sp-6")};
 }}
 .allegro-label-frame:has(> .allegro-size-wide) {{ width: 100%; }}
 .allegro-full-label {{
@@ -79,7 +79,7 @@ CONTROL_CSS = f"""
   display: inline-flex;
   align-items: center;
   justify-content: safe center;
-  gap: {var("sp-6")};
+  gap: {var("v-6")} {var("sp-6")};
   max-width: 100%;
   height: 34px;
   padding: 0 13px;
@@ -148,7 +148,7 @@ CONTROL_CSS = f"""
 .allegro-chip, .allegro-badge, .allegro-status {{
   display: inline-flex;
   align-items: center;
-  gap: {var("sp-6")};
+  gap: {var("v-6")} {var("sp-6")};
   max-width: 100%;
 }}
 .allegro-chip, .allegro-badge {{
@@ -215,7 +215,7 @@ CONTROL_CSS = f"""
   gap: {var("sp-2")};
 }}
 .allegro-segments {{
-  padding: 3px;
+  padding: {var("v-3")} 3px;
   border-radius: {var("r-9")};
   background: {var("surface-2")};
 }}
@@ -223,7 +223,7 @@ CONTROL_CSS = f"""
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: {var("sp-6")};
+  gap: {var("v-6")} {var("sp-6")};
   max-width: 100%;
   min-height: 26px;
   padding: 0 {var("sp-10")};
@@ -257,7 +257,7 @@ CONTROL_CSS = f"""
 }}
 .allegro-tab .rt-TabsTriggerInner {{
   position: static;
-  padding: {var("sp-4")} 0;
+  padding: {var("v-4")} 0;
   white-space: normal;
   color: inherit;
   font-weight: inherit;
@@ -278,7 +278,7 @@ CONTROL_CSS = f"""
 .allegro-switch-label {{
   display: inline-flex;
   align-items: center;
-  gap: {var("sp-8")};
+  gap: {var("v-8")} {var("sp-8")};
   overflow-wrap: anywhere;
 }}
 .allegro-switch-label .allegro-switch {{
@@ -325,8 +325,8 @@ CONTROL_CSS = f"""
   max-width: 100%;
   min-height: 34px;
   height: auto;
-  gap: {var("sp-8")};
-  padding: 7px {var("sp-10")};
+  gap: {var("v-8")} {var("sp-8")};
+  padding: {var("v-7")} {var("sp-10")};
   border: 1px solid {var("control-line")};
   border-radius: {var("r-8")};
   background: {var("surface-2")};
@@ -338,7 +338,7 @@ CONTROL_CSS = f"""
 .allegro-select .rt-SelectTriggerInner {{
   display: flex;
   align-items: center;
-  gap: {var("sp-8")};
+  gap: {var("v-8")} {var("sp-8")};
   white-space: normal;
   overflow-wrap: anywhere;
 }}
@@ -376,7 +376,7 @@ CONTROL_CSS = f"""
   width: 100%;
   display: flex;
   align-items: center;
-  gap: {var("sp-12")};
+  gap: {var("v-12")} {var("sp-12")};
   overflow-wrap: anywhere;
 }}
 .allegro-slider-row span {{
@@ -419,7 +419,7 @@ CONTROL_CSS = f"""
 }}
 .allegro-step:enabled:hover {{ background: {var("hover")}; }}
 .allegro-key {{
-  padding: 3px {var("sp-6")};
+  padding: {var("v-3")} {var("sp-6")};
   border: 1px solid {var("line")};
   border-bottom-width: 2px;
   border-radius: {var("r-5")};
@@ -432,12 +432,12 @@ CONTROL_CSS = f"""
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
   min-width: 0;
-  gap: {var("sp-6")};
+  gap: {var("v-6")} {var("sp-6")};
 }}
 .allegro-label-row, .allegro-hint {{
   display: flex;
   align-items: center;
-  gap: {var("sp-6")};
+  gap: {var("v-6")} {var("sp-6")};
   overflow-wrap: anywhere;
 }}
 .allegro-label-row {{ flex-wrap: wrap; }}
@@ -470,7 +470,7 @@ CONTROL_CSS = f"""
   display: block;
   width: 100%;
   min-height: 34px;
-  padding: {var("sp-10")} {var("sp-12")};
+  padding: {var("v-10")} {var("sp-12")};
   background: {var("code-bg")};
   color: {var("fg-2")};
   border-radius: {var("r-9")};
@@ -484,7 +484,7 @@ textarea.allegro-editor {{
 }}
 .allegro-prose {{ font: {var("fs-13")}/1.5 {var("font")}; }}
 .allegro-input {{
-  padding: 7px {var("sp-10")};
+  padding: {var("v-7")} {var("sp-10")};
   border-radius: {var("r-8")};
   background: {var("surface-2")};
   color: {var("fg")};
@@ -507,7 +507,7 @@ textarea.allegro-editor {{
   box-sizing: border-box;
   max-width: 620px;
   min-width: 0;
-  padding: {var("sp-12")} {var("sp-16")};
+  padding: {var("v-12")} {var("sp-16")};
   border-radius: {var("r-10")};
   background: {var("fg")};
   color: {var("bg")};

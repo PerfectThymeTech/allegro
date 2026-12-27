@@ -166,8 +166,8 @@ def _confirmation() -> rx.Component:
                         )
                     ),
                     justify="end",
-                    gap="10px",
-                    margin_top="20px",
+                    gap=f"{var('v-10')} 10px",
+                    margin_top=var("v-20"),
                 ),
             ),
             open=SettingsState.confirm_open,
@@ -226,7 +226,7 @@ def settings_content(*, personal: bool = False) -> rx.Component:
                                 ),
                                 role="status",
                                 data_testid="settings-revision-notice",
-                                padding="10px 12px",
+                                padding=f"{var('v-10')} 12px",
                                 color=var("warn-ink"),
                                 background=var("warn-soft"),
                                 border_radius=var("r-6"),
@@ -313,7 +313,7 @@ def settings_content(*, personal: bool = False) -> rx.Component:
                                     "Quiet update on delegation",
                                     display="flex",
                                     align_items="center",
-                                    gap="8px",
+                                    gap=f"{var('v-8')} 8px",
                                     font_weight=var("fw-legacy-500"),
                                 ),
                                 rx.cond(
@@ -376,7 +376,7 @@ def settings_content(*, personal: bool = False) -> rx.Component:
                                 "Announce agent changes",
                                 display="flex",
                                 align_items="center",
-                                gap="8px",
+                                gap=f"{var('v-8')} 8px",
                                 font_weight=var("fw-legacy-500"),
                             ),
                             rx.text(
@@ -393,7 +393,7 @@ def settings_content(*, personal: bool = False) -> rx.Component:
                                     SettingsState.environment,
                                     lambda row: rx.fragment(
                                         rx.el.dt(row["label"], color=var("fg-muted")),
-                                        rx.el.dd(row["value"], margin="0 0 8px 0"),
+                                        rx.el.dd(row["value"], margin=f"0 0 {var('v-8')} 0"),
                                     ),
                                 ),
                                 margin="0",

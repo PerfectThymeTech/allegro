@@ -72,9 +72,10 @@ function CallerSessionWarning({warningSeconds = 300, route}) {
 
 WARNING_CSS = f"""
 .caller-session-warning {{ position: fixed; right: 16px; bottom: 16px; z-index: 50;
-  max-width: 360px; padding: 16px; border-radius: {var("r-8")}; background: {var("surface")};
+  max-width: 360px; padding: {var("v-16")} 16px; border-radius: {var("r-8")};
+  background: {var("surface")};
   border: 2px solid {var("warn-ink")}; box-shadow: {var("shadow")};
-  display: grid; gap: 10px; }}
+  display: grid; gap: {var("v-10")} 10px; }}
 """
 
 

@@ -24,7 +24,7 @@ def manage_tools(opener: rx.Component | None = None) -> rx.Component:
                     rx.dialog.close(rx.button("Close", variant="outline")),
                     justify="between",
                     align="start",
-                    gap=var("sp-10"),
+                    gap=f"{var('v-10')} {var('sp-10')}",
                 ),
                 rx.dialog.description(
                     "The reviewed tools and connections that agents can use.", size="2"
@@ -42,7 +42,7 @@ def manage_tools(opener: rx.Component | None = None) -> rx.Component:
                 # The badges of today's section have too little contrast on the light dialog.
                 style={
                     "& .rt-Badge": {"color": var("fg")},
-                    "& > * + *": {"margin_top": var("sp-12")},
+                    "& > * + *": {"margin_top": var("v-12")},
                 },
                 max_width="min(960px, 95vw)",
             ),

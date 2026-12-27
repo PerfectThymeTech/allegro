@@ -42,6 +42,7 @@ def create_app(
     registry: Registry = RELEASE,
 ) -> rx.App:
     from management_app.components.frame import frame, redirect_page
+    from management_app.components.preferences import preference_script
     from management_app.pages.login import login_page
     from management_app.state.editor_draft import personal_drafts
 
@@ -69,7 +70,10 @@ def create_app(
         application = rx.App(
             api_transformer=api,
             style={"letter_spacing": "0"},
-            head_components=[rx.el.style(theme.theme_css())],
+            head_components=[
+                rx.el.style(theme.theme_css()),
+                *([preference_script()] if selected.v2 else []),
+            ],
         )
         application.app_wraps[(5, "Overlay")] = _signed_in_overlay
         application.register_lifespan_task(lifecycle, api=api, settings=configuration)

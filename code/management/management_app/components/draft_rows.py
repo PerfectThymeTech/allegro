@@ -66,10 +66,10 @@ def draft_rows() -> rx.Component:
                     section_label("Published"),
                     display="grid",
                     grid_template_columns="minmax(0, 1fr)",
-                    gap=var("sp-8"),
+                    gap=f"{var('v-8')} {var('sp-8')}",
                 ),
             ),
             on_mount=DraftReviewState.load,
-            style={"&:not(:empty)": {"margin_bottom": var("sp-10")}},
+            style={"&:not(:empty)": {"margin_bottom": var("v-10")}},
         ),
     )

@@ -4,7 +4,7 @@ import asyncio
 import json
 from math import inf, nan
 from typing import get_args
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import reflex as rx
@@ -35,6 +35,7 @@ from management_app.components import (
 from management_app.components.frame import page_content
 from management_app.components.icons import ICONS
 from management_app.state.configuration_editor import ConfigurationEditorState
+from management_app.state.overview import OverviewState
 from management_app.state.settings import SettingsState
 from management_app.state.status import StatusState
 from tests.icon_reference import DESIGN_NAMES, assert_design_drawings
@@ -66,10 +67,16 @@ def _elements(node, tag):
 def test_page_content_preserves_owner_content_safe_copy_and_retry(monkeypatch, owner, message):
     service = Mock(side_effect=RuntimeError("HTTP 503, trace-private, request-private"))
     monkeypatch.setattr(owner, "_services", service)
+    if owner is StatusState:  # It reads in the background and tells the Overview.
+        monkeypatch.setattr(owner, "__aenter__", AsyncMock(), raising=False)
+        monkeypatch.setattr(owner, "__aexit__", AsyncMock(return_value=None), raising=False)
+        monkeypatch.setattr(
+            owner, "get_state", AsyncMock(return_value=OverviewState(_reflex_internal_init=True))
+        )
     state = owner(_reflex_internal_init=True)
 
     async def load():
-        async for _ in state.load():
+        async for _ in owner.load.fn(state):
             assert state.loading and not state.error
 
     asyncio.run(load())
@@ -237,6 +244,10 @@ def test_page_header_keeps_inline_items_and_actions_outside_the_heading():
     assert page.index("Overview") < page.index("Preview") < page.index("Today")
     assert page.index("Today") < page.index("Edit") < page.index("Save")
     assert '"button"' not in str(page_header("Overview").render())
+
+
+def test_page_container_inset_shrinks_only_vertically_in_compact():
+    assert "var(--v-18) 24px var(--v-20)" in str(page_container().render())
 
 
 def test_card_slots_and_optional_header():
