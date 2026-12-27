@@ -4,7 +4,7 @@ issue: 158
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 3 answered, 0 deferred (P158-C1 Q1: B, Q2: A, Q3: A) — decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from @marvinbuss's account, not his personal decisions: https://github.com/PerfectThymeTech/allegro/pull/451#issuecomment-8122433313
 - 2026-12-27 — merged main (#436, account preferences); scope compared with issue #158, its links and the answers of round 1: unchanged
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — planned disabled increment (constitution X), not yet approved: both buttons need the v2 shell (#297) and the evaluation setting (#273), both off everywhere, so merging activates nothing. Proof: step 5 of quickstart.md. Undo: leave either unselected or revert. Deferred: the independent privacy and security review of saving test sessions, due before the evaluation setting is first switched on. Owner: @marvinbuss, who adds it to #273
+- 2026-12-27 — plan created or updated
