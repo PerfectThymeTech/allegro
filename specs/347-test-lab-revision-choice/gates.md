@@ -11,8 +11,8 @@ analyze_passes: 4
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -101,3 +101,5 @@ as a person's answer or approval.
 - 2026-12-27 — T008 done: the keyboard journey passes in dark and light. On the final code both browser test pages, the formatting tests and the unit tests of the test page pass (254). After the list change and before the focus fix, 274 management tests of tickets, permit, copies, revision boundary, endpoint, composition and state and 239 runtime tests of permit, text endpoint and named revision pass. ci.py quick for both services passed before these two page changes and was not repeated after them. The complete ci.py test was left to CI, as the approval says
 - 2026-12-27 — T008 look: compared with the image in 347 in both themes at 1440 and 320 px. Revision and Voice have the same height, background, border, radius and font, and nothing scrolls sideways. Screenshots: dark 1440 https://github.com/user-attachments/assets/808eae31-6cf3-4503-9554-e5301b19bd35 , light 1440 https://github.com/user-attachments/assets/fe89dc32-c4ef-4a27-babf-6b1edaa3c2a5 , dark 320 https://github.com/user-attachments/assets/ef7a0562-9f9c-4e9c-a931-4acb078fb752
 - 2026-12-27 — T008 off: the default page frame is still the first console; no environment, workflow or image selects v2 or a draft store, and this branch changes nothing in infrastructure, workflows or images. Only a composition that tests call builds the store of copies, the list of revisions exists only with v2, and the test page of the first console never sends a choice
+- 2026-12-27 — scope compared for the end of implementation: issue 347, the approved design and the final diff match; the only change outside the revision choice is the focus fix in the restart question that it shares with the voice choice
+- 2026-12-27 — implementation complete: T001 to T008, commit c586d05

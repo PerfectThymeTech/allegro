@@ -2,7 +2,7 @@
 
 The browser receives only what its role may see: `LabServices` leaves out the published voice for
 a tester without the editor role, instead of the page hiding it. The choices live in this
-page's state alone, so they never reaches the configuration, another session or a caller.
+page's state alone, so they never reach the configuration, another session or a caller.
 """
 
 import asyncio
