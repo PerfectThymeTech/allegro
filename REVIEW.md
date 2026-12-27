@@ -88,7 +88,7 @@ then success. An unrelated failure doesn't count.
 
 | Scope | Review evidence |
 | --- | --- |
-| Lightweight | Only an internal repair restoring one requirement from a verified approved spec, with unchanged intent and no other impact, may omit research, data model, quickstart, contracts and diagrams. |
+| Lightweight | Only an internal repair of one fault (one cause), with unchanged intent and no other impact, may omit research, data model, quickstart, contracts and diagrams. It may restore several requirements if all are in verified approved specs: the scope cites one, **Restores** names all. |
 | Standard | Otherwise require substantive research, data model and quickstart. Add every applicable row below. |
 | Interaction | Visual decision (the agent's own pick counts once the approval confirms it), flow, layout, reading order and accessible use. A diagram and its diagram index entry are required unless the spec's `Diagram decision:` says `not required`; a missing, duplicate or unknown decision keeps them. Group them in the same task and commit. Don't demand a diagram for nonvisual work. |
 | Interface | Populated contract and caller compatibility, even for a backward-compatible addition. |

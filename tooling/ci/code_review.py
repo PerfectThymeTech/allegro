@@ -57,7 +57,7 @@ CHANGES_REQUESTED = ("a Copilot review requests changes; it blocks until Copilot
                      "it")
 SHOWN_PATHS = 10
 LIMIT = 2
-SPEC_WORKFLOW = "sdd-spec-review.lock.yml"
+SPEC_WORKFLOW = sweep.SPEC_WORKFLOW
 SPEC_LABEL = "sdd:spec-changes-requested"
 SPEC_REQUEST = "sdd:re-review"
 SPEC_FOOTER = re.compile(r"workflow_id:\s*sdd-spec-review[\s,]")
@@ -375,15 +375,6 @@ def ready_at(events: list[dict]) -> str:
     return notify.latest(events, lambda e: e.get("event") == "ready_for_review")
 
 
-def spec_runs(repo: str, pr: dict, since: str) -> list[dict]:
-    """The runs of the spec-conformance review for the pull request since `since`. A run for another label doesn't
-    name the pull request. A branch that lacks this version's workflow names none, so all of its runs count."""
-    pages = sweep.gh_pages(f"repos/{repo}/actions/workflows/{SPEC_WORKFLOW}/runs?created=%3E%3D{since}&per_page=100")
-    runs = [run for page in pages for run in page["workflow_runs"]]
-    return sweep._runs_for(runs, pr["number"]) + [
-        r for r in runs if r["display_title"] == "SDD spec-conformance review" and r["head_branch"] == pr["head"]["ref"]]
-
-
 def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
     """What the review flow should do now for the pull request, what only a person can do, and the live pull
     request with its timeline. The steps:
@@ -410,7 +401,7 @@ def due(api: GitHub, number: int) -> tuple[list[str], str, dict, list[dict]]:
 
     steps, person, ready = [], [], ready_at(timeline)
     all_closed = not still_open(threads)
-    runs = spec_runs(api.repo, pr, ready or pr["created_at"])
+    runs = sweep.spec_runs(api.repo, pr, ready or pr["created_at"])
     if all(run["status"] == "completed" for run in runs):
         done = spec_reviews(reviews, ready)
         # The review skips a commit that it already reviewed, for example before a return to draft.
@@ -454,7 +445,7 @@ def next_review(repo: str, number: int) -> str:
     if "spec" in steps:
         actor = next(filter(sweep.decision_checker(repo), sweep.candidates(pr, timeline)))
         since = (datetime.now(timezone.utc) - sweep.DISPATCH_CLOCK_SKEW).strftime("%Y-%m-%dT%H:%M:%SZ")
-        known = {run["id"] for run in spec_runs(repo, pr, since)}
+        known = {run["id"] for run in sweep.spec_runs(repo, pr, since)}
         command = sweep.dispatch_command(repo, os.environ["DEFAULT_BRANCH"], number, pr["head"]["sha"], actor,
                                          SPEC_WORKFLOW, SPEC_REQUEST)
         earlier = spec_reviews(api.pages(f"pulls/{number}/reviews"), ready_at(timeline))
@@ -467,7 +458,7 @@ def next_review(repo: str, number: int) -> str:
             command += ["-f", f"since={earlier[-1]['commit_id']}"]
         sweep.gh_text(command)
         # Until the run is listed, the next sweep would start another one.
-        sweep.wait_until_dispatched(lambda: spec_runs(repo, pr, since), number, since, known, time.sleep)
+        sweep.wait_until_dispatched(lambda: sweep.spec_runs(repo, pr, since), number, since, known, time.sleep)
         done.append(f"started a spec-conformance review for @{actor}")
     if "label" in steps:
         sweep.gh_text(["pr", "edit", str(number), "--repo", repo, "--remove-label", SPEC_LABEL])

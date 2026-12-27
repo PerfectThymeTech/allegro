@@ -120,6 +120,14 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   `SDD gates` no longer fails in the merge queue when several queued pull
   requests change neighbouring lines. Open pull requests need no update
   ([upgrade notes](docs/versioning.md#230-to-231)).
+- Upgraded from 2.3.1 to
+  [agentic-engineering 2.3.2](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.2)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  A repair of one fault stays lightweight when the fault breaks several approved
+  requirements. When both reviews of a pull request run at the same time, one
+  triage round handles the findings of both. Merge `main` into open pull
+  requests so that this round also starts after a failed or cancelled
+  spec-conformance review ([upgrade notes](docs/versioning.md#231-to-232)).
 
 ### Changed (Allegro differences from the template)
 

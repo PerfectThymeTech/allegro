@@ -594,7 +594,9 @@ Each pull request has its own queue, where a newer sweep replaces the waiting
 one; GitHub shows the replaced one as cancelled.
 
 It starts triage for unresolved Copilot findings that have no triage reply,
-and refreshes `SDD gates` when a review has none. There's no schedule: if a
+and refreshes `SDD gates` when a review has none. While a spec-conformance
+review still runs, it starts no triage: the round after that review handles the
+findings of both, also when the review fails or is cancelled. There's no schedule: if a
 review came late and nothing happens, add `sdd:re-triage` or run the sweep.
 After you dismiss a Copilot change request, rerun `SDD gates` yourself. In a
 private repository, the wait uses Actions minutes, usually 2 to 5 per review.

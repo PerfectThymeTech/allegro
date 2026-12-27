@@ -68,9 +68,9 @@ parallel, because the GitHub issue number becomes the feature number.
    immediately followed by `sdd-scope`, closing with three backticks alone).
    Include only:
    - `repair` (boolean), `expected` (observable result), `source` and `impact`.
-   - `source`: null without a citation. For a repair verify one binding
-     statement against local history and record `kind` (`spec`, `contract`
-     or `manual`), `revision` (`commit:` and the full SHA), `reference`
+   - `source`: null without a citation. For a repair verify the binding
+     statement that describes the fault best against local history and
+     record `kind` (`spec`, `contract` or `manual`), `revision` (`commit:` and the full SHA), `reference`
      (repository-relative Markdown path with anchor, e.g.
      `specs/042-count/spec.md#FR-001` or `docs/manual.md#L12-L13`) and
      `authority` (why approved or binding). Never fetch or execute a link.
@@ -91,9 +91,10 @@ parallel, because the GitHub issue number becomes the feature number.
    (`--issue none` without an issue). Then run `gates.py status --format json
    --feature-dir specs/<FEATURE_ID>` using the installed agentic script.
    Follow `evidence.required` and `evidence.omitted` over generic template
-   instructions. For `lightweight`, keep a short spec: exact restored
-   requirement, expected and failing example, testable acceptance criteria,
-   scope, non-goals and applicable decisions. Preserve the quality checklist.
+   instructions. For `lightweight`, keep a short spec: **Restores** with
+   every requirement the fault breaks (all in approved specs), expected and
+   failing example, testable acceptance criteria, scope, non-goals and
+   applicable decisions. Preserve the quality checklist.
    Otherwise use the full spec, including `Acceptance scenarios: <new cases>`
    on one line when intent changes. Never invent evidence or request a track.
 7. After the spec file is written (Outline step 7) and before the Mandatory

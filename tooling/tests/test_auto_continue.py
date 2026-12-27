@@ -451,6 +451,7 @@ class SweepWiringTest(unittest.TestCase):
                  ({"labels": ["sdd:re-triage"]}, "sdd:re-triage"),
                  ({"runs": [queued]}, "a review triage run is queued or active"),
                  ({"triage_action": "dispatch"}, "review triage was dispatched in this sweep"),
+                 ({"triage_action": "wait"}, "review triage follows the running spec-conformance review"),
                  ({"stale": True}, "an escalated review thread waits for a human decision"))
         for kwargs, reason in cases:
             with self.subTest(kwargs=kwargs):
