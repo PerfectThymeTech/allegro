@@ -512,7 +512,8 @@ arguments or results, or who called. Times are in UTC.
 - "No conversations yet" appears only when the last 30 days hold none.
 
 `state/conversations.py` reads the conversation records and the agents' names on the server and
-checks the role on every read, for the rows again right before they are shown;
+checks the role on every read, for the rows and the selected conversation again right before they
+are shown;
 `pages/conversations.py` shows them, with **Audible p95** from `components/audible_column.py` and
 `services/audible_latency.py`. `state/conversation_panel.py` reads the last selected row and drops a
 late answer, `state/conversation_timeline.py` turns its record into entries, and

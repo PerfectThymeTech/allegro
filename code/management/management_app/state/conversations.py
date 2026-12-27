@@ -307,17 +307,17 @@ class ConversationsServices:
             revision = record["revision"]["id"]
             names = await self._names_of([revision])
             result = Detail(key, "shown", timeline(record, names[revision]))
-        except RecordReadError as error:
-            if str(error) == "record_not_found":
+        except Exception as error:
+            # The state says that the read failed, unless the record is gone.
+            if isinstance(error, RecordReadError) and str(error) == "record_not_found":
                 result = Detail(key, "gone")
-        except Exception:
-            # The state says that the read failed.
-            return result
         finally:
             self.telemetry.conversation_detail(
                 outcome="failure" if result.state == "failed" else "success",
                 seconds=time.monotonic() - started,
             )
+        # The role can be lost while the record is read. The id needs it in every state.
+        self.authorize(sid, token)
         return result
 
     async def offer(self, sid: str, token: str) -> Offer:

@@ -124,7 +124,9 @@ def test_the_keyboard_reaches_the_last_column_on_a_narrow_screen(browser: Browse
         tab_to(page, page.get_by_role("region", name="Conversations data", exact=True))
         for _ in range(20):
             page.keyboard.press("ArrowRight")
-        expect(last).to_be_in_viewport(ratio=1)
+        # Scrolling stops at whole pixels, so part of a pixel of the cell's padding can stay out.
+        expect(last.locator("> div")).to_be_in_viewport(ratio=1)
+        expect(last).to_be_in_viewport(ratio=0.99)
     finally:
         context.close()
 

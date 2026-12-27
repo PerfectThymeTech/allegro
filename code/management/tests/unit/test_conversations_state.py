@@ -81,6 +81,10 @@ class Tab:
     def sign_in(self, *roles):
         self.session = connect(self.app, *roles)
 
+    async def lose_role(self, kind):
+        self.app.overview_services.guard.disconnect(self.session[0])
+        self.sign_in()
+
     async def read_revision(self, revision_id):
         self.read.append(revision_id)
         self.reading.set()
@@ -408,12 +412,7 @@ def test_every_read_needs_the_editor_or_tester_role(tab):
 
 def test_a_role_lost_during_the_read_shows_no_row_and_stops_the_number(tab):
     tab.records.items = [record(1)]
-
-    async def lose(kind):
-        tab.app.overview_services.guard.disconnect(tab.session[0])
-        tab.sign_in()
-
-    tab.records.during = lose
+    tab.records.during = tab.lose_role
     tab.go(LOAD)
     assert tab.records.of("number") == []
     assert tab.state.rows == [] and tab.state.failed
@@ -832,18 +831,28 @@ def test_a_key_outside_the_table_or_of_a_replaced_row_selects_nothing(tab):
     assert shown(tab) == ("none", "", "") and tab.records.of("detail") == []
 
 
-def test_a_role_lost_between_two_selections_leaves_no_id_in_the_browser(tab):
+def test_a_role_lost_before_or_during_a_read_leaves_no_id_in_the_browser(tab):
     first, second = listed(tab, record(1, minutes=1), record(2))
     tab.go((SELECT, first))
     browser = json.dumps(tab.state.dict(), default=str)
     assert "Handover to" in browser and f"{1:032x}" in browser
     for private in ("SECRET", "a-billing", "t-invoice", "r13", f"{2:032x}"):
         assert private not in browser
+
+    def select_without_a_trace():
+        tab.go((SELECT, second))
+        browser = json.dumps(tab.state.dict(), default=str)
+        assert shown(tab) == ("failed", second, "") and "Handover to" not in browser
+        assert f"{1:032x}" not in browser and f"{2:032x}" not in browser
+
     tab.sign_in()
-    tab.go((SELECT, second))
-    browser = json.dumps(tab.state.dict(), default=str)
-    assert shown(tab) == ("failed", second, "") and "Handover to" not in browser
-    assert f"{1:032x}" not in browser and f"{2:032x}" not in browser
+    select_without_a_trace()
+    tab.records.during = tab.lose_role
+    for items, failing in ((tab.records.items, set()), ([], set()), ([], {"detail"})):
+        tab.sign_in(EDITOR)
+        tab.records.items, tab.records.failing = items, failing
+        select_without_a_trace()
+    assert len(tab.records.of("detail")) == 4
 
 
 def test_a_late_copy_result_says_nothing_about_another_conversation(tab):
