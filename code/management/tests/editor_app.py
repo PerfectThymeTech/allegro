@@ -71,6 +71,7 @@ from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
+from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
 from tests.evaluation_double import DATASET, DATASET_ID, AuditDouble, ControlDouble
 from tests.gallery import gallery
@@ -478,6 +479,13 @@ if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
     )
+    api.state.lab_services = LabServices(
+        guard=guard,
+        test_role=test_role,
+        read_active=repository.read_active,
+        read_revision=repository.read_revision,
+        fetch_status=lambda: fixture_status(),
+    )
     api.state.evaluation = made_up_evaluation()
     api.state.live_now_services = LiveNowServices(
         authorize=api.state.overview_services.authorize,
@@ -637,6 +645,7 @@ test_relay = (
         permits=TurnPermits(test_signer, lambda: datetime.now(UTC)),
         active_revision=fixture_revision,
         http_transport=FixtureRuntimeTransport(),
+        v2=registry.v2,
     )
     if fixture.get("runtime_port")
     else None
@@ -653,6 +662,7 @@ api.include_router(
         monotonic=time.monotonic,
         max_clock_skew_seconds=0.1,
         relay=test_relay,
+        fetch_voices=(lambda: fixture_status()) if registry.v2 else None,
     )
 )
 # The runtime status double: "up", "voice-down" or "down"; switching it expires the cache.
