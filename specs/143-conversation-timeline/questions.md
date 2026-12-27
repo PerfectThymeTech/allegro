@@ -2,16 +2,17 @@
 feature: 143-conversation-timeline
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P143-C1
 ---
 
 # Open questions: clarify round 1
 
-Four decisions are open for the [spec](spec.md). Answer them in one comment on
-[the pull request](https://github.com/PerfectThymeTech/allegro/pull/428), for example
-`@copilot P143-C1 Q1: A, Q2: yes, Q3: yes, Q4: B`. `yes` accepts the recommendation.
-Questions you leave out stay open. No product code has been written.
+All four questions are answered with option A. The
+[answers](https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8112682184) came from @marvinbuss's account.
+Copilot decided them under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+they aren't his personal decisions. They are integrated in the [spec](spec.md#clarifications).
+The questions below are unchanged.
 
 Already chosen, so say so if you disagree: the layout follows the issue's images (table
 left, panel right, and below the table on narrow screens), and there is no diagram.

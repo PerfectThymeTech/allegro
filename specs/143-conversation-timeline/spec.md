@@ -32,11 +32,25 @@ in the selected conversation, without anything that was said.
 }
 ```
 
-Acceptance scenarios: US1 1-9, US2 1-3 and US3 1-4 below are new cases.
+Acceptance scenarios: US1 1-11, US2 1-3 and US3 1-4 below are new cases.
 
 Visual decision: the issue's images. The table is on the left and the panel on the right; on narrow screens the panel follows the table. Read start and length with the channel, the four values, the timeline from top to bottom, then **Copy id**. At a glance, a reader sees which event went wrong, by its words and its color.
 
 Diagram decision: not required
+
+## Clarifications
+
+### Session 2026-12-27
+
+[Round 1 answers](https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8112682184) to P143-C1, posted from
+@marvinbuss's account. Copilot decided them under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+they aren't his personal decisions.
+
+- Q: Can the independent security review of what testers newly see wait? → A: Yes, until #297. It must be done before v2 is first switched on or used live. Reviews of the pull request aren't postponed (Q1 A).
+- Q: Does the timeline of a finished, cut-off conversation still show how it ended? → A: Yes. "Later events weren't recorded" follows the last recorded event, then comes the end with its outcome (Q2 A).
+- Q: Does the timeline show that a text conversation continued after a break? → A: Yes, with an entry "Conversation continued" at that time (Q3 A).
+- Q: Does the panel of a running conversation update by itself? → A: No. It shows the state at the time of the selection. Selecting the row again reads it again (Q4 A).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -67,13 +81,18 @@ timeline with its record.
 5. **Given** a refused handover, a failed or denied tool call or a failed turn, **Then**
    its entry says so in words and has the warning or error color.
 6. **Given** a conversation that is still running, **Then** the timeline has no end and
-   says "Still running".
+   says "Still running". It shows the state at the time of the selection, and selecting
+   the row again reads it again.
 7. **Given** a record that was cut off at its size limit, **Then** the timeline says
-   "Later events weren't recorded" after the last recorded event, and the four values
-   still count everything.
+   "Later events weren't recorded" after the last recorded event, then shows the end with
+   its outcome, or "Still running". The four values still count everything.
 8. **Given** a name can't be found, **Then** the panel shows "Unknown agent" or "Unknown
    tool".
 9. **Given** a user who is neither editor nor tester, **Then** the server returns nothing.
+10. **Given** a text conversation that ended after a pause and was continued later,
+    **Then** the timeline has an entry "Conversation continued" at that time.
+11. **Given** a running conversation that stays selected, **Then** the panel doesn't
+    change by itself.
 
 ### User Story 2 - Report a conversation (Priority: P2)
 
@@ -133,16 +152,19 @@ fail, and repeat with a record that no longer exists.
   voice conversation and "—" for text or without timing. Interrupts and Tools MUST count
   every event, also those that weren't recorded singly.
 - **FR-003**: The timeline MUST list the start, handovers, tool calls, interruptions,
-  failed turns and the end, ordered by their time since the start. The start MUST show
-  the time of day, channel and revision, and every other entry the time since the start.
+  failed turns, each time a text conversation continued after a break, and the end,
+  ordered by their time since the start. The start MUST show the time of day, channel and
+  revision, and every other entry the time since the start.
 - **FR-004**: A handover MUST name the community if it led into one, otherwise the agent.
   A tool call MUST name the tool and show duration and outcome. The end MUST show the
-  outcome.
+  outcome. A continued text conversation MUST say "Conversation continued".
 - **FR-005**: Refused handovers, failed or denied tool calls and failed turns MUST say so
   in words and have the warning or error color.
 - **FR-006**: A running conversation MUST have no end entry and MUST say "Still running".
+  The panel MUST NOT update by itself. Selecting the row again MUST read it again.
 - **FR-007**: If events are missing because the record reached its size limit, the
-  timeline MUST say "Later events weren't recorded" after the last recorded event.
+  timeline MUST say "Later events weren't recorded" after the last recorded event and
+  before the end or "Still running".
 - **FR-008**: Names MUST come from the revision that the conversation started with. What
   can't be found MUST show as "Unknown agent" or "Unknown tool".
 - **FR-009**: **Copy id** MUST put the conversation's id in the clipboard and confirm it,
@@ -195,6 +217,10 @@ fail, and repeat with a record that no longer exists.
 - Failed turns are listed in the timeline, because the issue asks how their entry looks.
 - The page never says who called or tested, also not next to a copied id.
 - The v2 shell stays off by default; nothing here activates or deploys it.
+- The independent security review of what testers newly see is due in #297, before v2 is
+  first switched on or used live (Q1).
+- The length leaves out the breaks of a continued text conversation, as in the table. The
+  times in the timeline include them.
 - Out of scope: the table and its filters apart from the fixes in FR-015 to FR-017 (#133),
   insights (#174), **Turn into test case** (#158), replaying a conversation (#159), the
   change of channel (#121), the latency of single turns and delegations (#350), and

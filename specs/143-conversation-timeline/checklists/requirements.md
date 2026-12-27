@@ -14,10 +14,10 @@
 ## Requirement Completeness
 
 - [x] No [NEEDS CLARIFICATION] markers remain
-- [ ] Requirements are testable and unambiguous
+- [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
-- [ ] All acceptance scenarios are defined
+- [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
 - [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Two items wait for clarify round 1: the end of a cut-off record, continued text
-  conversations and the refresh of a running one.
+- Clarify round 1 settled the end of a cut-off record, continued text conversations and
+  running ones.
