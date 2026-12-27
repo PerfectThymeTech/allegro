@@ -140,6 +140,28 @@ def test_optional_storage_accepts_only_enabled(monkeypatch, name, value):
             start()
 
 
+def test_a_storage_address_switches_on_audio_and_nothing_else(monkeypatch):
+    address = "https://madeup1.blob.core.windows.net"
+
+    def start(name, value):
+        settings = load(monkeypatch, complete() | {name: value})
+        settings.validate_startup()
+        return settings.live()
+
+    assert start("CALLER_EVALUATION_STORAGE", address).clip_endpoint == address
+    assert start("CALLER_EVALUATION_STORAGE", "enabled").clip_endpoint is None
+    assert load(monkeypatch, complete()).live().clip_endpoint is None
+    for name, value in (
+        ("CALLER_EVALUATION_STORAGE", "https://madeup1.example.com"),
+        ("CALLER_EVALUATION_STORAGE", "https://madeup1.blob.core.windows.net.example.com"),
+        ("CALLER_EVALUATION_STORAGE", address + "/evaluation"),
+        ("CALLER_EVALUATION_STORAGE", "http://madeup1.blob.core.windows.net"),
+        ("CALLER_NOTIFICATION_STORAGE", address),
+    ):
+        with pytest.raises(StartupError, match="^settings_invalid$"):
+            start(name, value)
+
+
 def test_notification_storage_changes_the_review_only_in_the_v2_shell(monkeypatch):
     from management_app.live import reviewed_fingerprint
     from management_app.page_registry import LEGACY, V2

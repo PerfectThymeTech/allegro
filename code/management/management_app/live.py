@@ -17,18 +17,21 @@ import json
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import suppress
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
+from azure.storage.blob.aio import ContainerClient
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from msal import ConfidentialClientApplication  # type: ignore[import-untyped]
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from management_app.adapters.azure_clients import AzureClients
+from management_app.adapters.clip_store import CONTAINER, ClipStore
 from management_app.adapters.entra_oidc import BoundedEntraHttp, EntraSigningKeys, MsalCodeFlow
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
@@ -203,12 +206,19 @@ def build_resources(
         store = RecordingStore(live.recording_endpoint, clients.credential, environment)
         recordings = Recordings(store, audit, environment, clock)
 
-    evaluation, evaluation_runs = None, None
+    evaluation, evaluation_runs, clips = None, None, None
     if live.evaluation_storage:
         evaluation_audit = clients.container("evaluation-audit")
         evaluation = EvaluationStore(clients.container("evaluation-control"), evaluation_audit)
         evaluation_runs = EvaluationRunStore(
             clients.container("evaluation-records"), evaluation_audit
+        )
+
+    if live.clip_endpoint:
+        clips = ClipStore(
+            ContainerClient(
+                live.clip_endpoint, CONTAINER, credential=clients.credential, retry_total=0
+            )
         )
 
     notifications = None
@@ -222,6 +232,10 @@ def build_resources(
                 async with asyncio.timeout(2):
                     await recordings.store.close()
         finally:
+            if clips is not None:
+                with suppress(Exception):
+                    async with asyncio.timeout(2):
+                        await clips.close()
             await clients.close()
             await http.aclose()
 
@@ -246,6 +260,7 @@ def build_resources(
             recordings=recordings,
             evaluation=evaluation,
             evaluation_runs=evaluation_runs,
+            clips=clips,
             notifications=notifications,
             signing_keys=EntraSigningKeys(policy=request.policy, client=http),
             oidc=MsalCodeFlow(policy=request.policy, application_factory=application),

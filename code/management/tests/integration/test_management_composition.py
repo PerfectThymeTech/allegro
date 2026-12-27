@@ -540,6 +540,8 @@ def test_composed_cosmos_app_authenticates_publishes_preserves_conflicts_and_run
             "/auth/session/extend",
             "/auth/logout",
             "/v1/status",
+            "/v1/evaluation/clips",
+            "/v1/evaluation/clips/{clip_id}/audio",
             "/v2/configuration",
             "/v2/runtime/configuration",
             "/v1/runtime/capabilities/execute",

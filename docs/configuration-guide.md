@@ -206,11 +206,17 @@ only, never prompts, notes, conversations or data about callers.
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's
 [evaluation module](architecture.md#evaluation-module), including the background tasks for
-evaluation runs and for judging. `enabled` is the only valid value. Without the setting, the module is off, no
-evaluation container is opened, no task starts, and the
-[Datasets](#read-and-change-datasets-console-v2), [Judges](management-frontend.md#judges) and
-[Simulated callers](management-frontend.md#simulated-callers) pages say that they aren't set up here.
-Any other value, even an empty one, stops the start with `settings_invalid`.
+evaluation runs and for judging.
+
+| Value | Effect |
+| --- | --- |
+| Missing | The module is off: no evaluation container is opened, no task starts, and the [Datasets](#read-and-change-datasets-console-v2), [Judges](management-frontend.md#judges) and [Simulated callers](management-frontend.md#simulated-callers) pages say that they aren't set up here |
+| `enabled` | The module is on, without audio clips |
+| `https://<account>.blob.core.windows.net` | The module is on, and dataset cases can have [made-up audio clips](security.md#audio-clips-of-dataset-cases). They are stored in the `evaluation` container of this account |
+| Anything else, also an empty value | The start stops with `settings_invalid` |
+
+After changing the address back to `enabled` or removing it, delete the unused clips by hand within
+24 hours, as the [runbook](runbooks/evaluation.md#after-switching-audio-off) describes.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
 data in them. The privacy and security reviews in
@@ -222,6 +228,9 @@ Before turning it on, deploy a runtime version that accepts the `origin` field i
 [judge endpoint](conversation-endpoints.md#judge-a-test-conversation). Without the field, the runtime
 refuses every conversation of a run. Without the endpoint, judging waits, and after 60 minutes the
 results become **Error** and stay so.
+
+Test runs leave [audio cases](security.md#audio-clips-of-dataset-cases) out. The details of a dataset
+and the estimate of a run say how many there are. A run without any text case is refused.
 
 Judges read handovers and tool calls from the runtime's own text history, which Terraform keeps for
 1 day after the last turn (`text_history_ttl`). A conversation that isn't scored by then, for example
