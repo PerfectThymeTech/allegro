@@ -637,6 +637,7 @@ def test_the_guard_accepts_every_registered_event_and_no_other(caplog) -> None:
     from unittest.mock import AsyncMock, Mock
 
     from pydantic import TypeAdapter, ValidationError
+    from reflex.state import EventHandlerSetVar, State
 
     from management_app.frontend_export import export_editor
     from management_app.management_app import create_app
@@ -644,7 +645,8 @@ def test_the_guard_accepts_every_registered_event_and_no_other(caplog) -> None:
     from management_app.reflex_security import SecureEventNamespace
 
     applications = [create_app(editor=export_editor(), registry=page) for page in (RELEASE, V2)]
-    values = (None, False, True, 7, 0.5, "private", ["private"], {"private": "private"})
+    known = {f"{State.get_full_name()}.private": "private"}
+    values = (None, False, True, 7, 0.5, "private", ["private"], known)
 
     def fits(value: object, hint: Any) -> bool:
         try:
@@ -681,9 +683,17 @@ def test_the_guard_accepts_every_registered_event_and_no_other(caplog) -> None:
                 argument: next(value for value in (*get_args(hint), *values) if fits(value, hint))
                 for argument, hint in hints.items()
             }
+            if setter := isinstance(handler, EventHandlerSetVar):
+                payload = {"var_name": "is_hydrated", "value": True}
             assert await accepted(name, payload), name
             assert not await accepted(name + "_private", payload)
             assert not await accepted(name, payload | {"private": "private"})
+            if setter:
+                assert not await accepted(name, payload | {"var_name": "private"})
+                assert not await accepted(name, payload | {"value": "private"})
+                continue
+            if "vars" in hints:
+                assert not await accepted(name, {"vars": {"private.private": "private"}}), name
             for argument, hint in hints.items():
                 for value in values:
                     changed = payload | {argument: value}

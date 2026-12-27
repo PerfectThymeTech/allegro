@@ -515,7 +515,8 @@ someone's text. So `SecureEventNamespace` in `reflex_security.py` checks every e
 management application first. It looks the name up in Reflex's own registry, converts the
 values as Reflex would (text from a number field becomes a number) and compares them with the
 types of the handler. An unknown name, an extra or missing value or a wrong type is refused,
-and the log gets only `reflex_event_refused`. If the first event of a new connection is
+and so is one of Reflex's own events that names a field or state that doesn't exist. The log
+gets only `reflex_event_refused`. If the first event of a new connection is
 refused, only this event is dropped, so that Reflex can still tell a page from before an
 update to reload. There is no list of events to maintain.
 

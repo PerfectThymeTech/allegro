@@ -18,6 +18,7 @@ from fastapi import HTTPException, Request
 from reflex import constants
 from reflex.app import EventNamespace
 from reflex.middleware.middleware import Middleware
+from reflex.state import EventHandlerSetVar
 from reflex_base.event.processor.base_state_processor import _transform_event_payload
 from reflex_base.utils.types import _isinstance
 from starlette.datastructures import Headers
@@ -195,9 +196,19 @@ class SecureEventNamespace(EventNamespace):
     def known_event(self, data: Any) -> bool:
         """Reflex logs an event that it can't run together with its values, so refuse it first."""
         try:
-            handler = self.app._registration_context.event_handlers[data["name"]].handler
+            registry = self.app._registration_context
+            handler = registry.event_handlers[data["name"]].handler
             payload = data.get("payload", {})
             signature(handler.fn).bind(None, **payload)
+            # Some of Reflex's own events name a field or a state, which has to exist too.
+            if isinstance(handler, EventHandlerSetVar):
+                handler = getattr(handler.state, constants.SETTER_PREFIX + payload["var_name"])
+                payload = signature(handler.fn).bind(None, payload["value"]).arguments
+            if any(
+                name.rpartition(".")[0] not in registry.base_states
+                for name in payload.get("vars") or ()
+            ):
+                raise KeyError
             hints = handler._get_type_hints()
             # Text for a number, for example, is fine, because Reflex converts it.
             for name, value in _transform_event_payload(payload, hints).items():
