@@ -597,16 +597,23 @@ if registry.v2:
 
 
 @api.get("/_test/datasets")
-async def fixture_datasets(empty: bool = False):
-    """Start again with two made-up datasets, or none; `DATASET_ID` isn't listed first."""
+async def fixture_datasets(empty: bool = False, covered: bool = False):
+    """Start again with two made-up datasets, or none; `DATASET_ID` isn't listed first.
+
+    If `covered`, there are three instead, and the scenario has a case from every source.
+    """
     api.state.evaluation = made_up_evaluation()
     if empty:
         return {"datasets": 0}
     editor = Actor("fixture-editor", "Fixture editor", editor=True, tester=False)
     other = DATASET | {"name": "Made-up small talk", "source": "chats", "cases": []}
-    for item_id, content in ((DATASET_ID, DATASET), (f"dataset-{2:032x}", other)):
+    datasets = [(DATASET_ID, DATASET), (f"dataset-{2:032x}", other)]
+    if covered:
+        other["cases"] = DATASET["cases"]
+        datasets.append((f"dataset-{3:032x}", DATASET | {"source": "simulated_callers"}))
+    for item_id, content in datasets:
         await api.state.evaluation.save(editor, "dataset", item_id, content, 0)
-    return {"datasets": 2}
+    return {"datasets": len(datasets)}
 
 
 @api.get("/_test/datasets/colleague")

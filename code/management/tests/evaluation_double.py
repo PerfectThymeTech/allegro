@@ -8,7 +8,12 @@ from typing import Any
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
 
 from management_app.adapters.evaluation_run_store import ANSWERS, OPEN_NUMBERS, RUNS, UNSETTLED
-from management_app.adapters.evaluation_store import ITEMS, KINDS_IN_USE, VERSIONS
+from management_app.adapters.evaluation_store import (
+    ITEMS,
+    KINDS_IN_USE,
+    VERSIONS,
+    scenarios_query,
+)
 
 JUDGE_ID = f"judge-{1:032x}"
 DATASET_ID = f"dataset-{1:032x}"
@@ -101,7 +106,7 @@ class _Double:
 
 @dataclass
 class ControlDouble(_Double):
-    """`evaluation-control`: point reads, the three queries, and all-or-nothing batches."""
+    """`evaluation-control`: point reads, the four queries, and all-or-nothing batches."""
 
     sequence: int = 0
 
@@ -136,6 +141,16 @@ class ControlDouble(_Double):
             found: list[Any] = [row for row in items if row["kind"] == values["@kind"]]
         elif query == KINDS_IN_USE:
             found = [row["kind"] for row in items]
+        elif query == scenarios_query(len(values)):
+            found = [
+                {
+                    "itemId": row["itemId"],
+                    "version": row["version"],
+                    "scenarios": [case["scenario"] for case in row["content"]["cases"]],
+                }
+                for row in rows
+                if row["recordType"] == "evaluation-version-v1" and row["id"] in values.values()
+            ]
         else:
             assert query == VERSIONS
             fields = ("version", "createdAt", "createdByName", "cases")

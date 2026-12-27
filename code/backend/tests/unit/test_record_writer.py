@@ -352,3 +352,82 @@ async def test_sweep_race_and_stale_checkpoint_cannot_revert_a_new_turn():
         assert store._container.records["t"]["endReason"] == "idle"
         assert store._container.records["t"]["outcome"] != "error"
         assert len([v for v in store._versions["t"] if v.document.get("endReason") == "idle"]) == 1
+
+
+def waits(row):
+    """Counted and estimated turns for each kind in a stored record."""
+    kinds = row.get("latency", {"steps": 1})
+    assert kinds["steps"] == 1
+    return {k: (sum(v["counts"]), v["estimated"]) for k, v in kinds.items() if k != "steps"}
+
+
+async def test_latency_of_voice_and_text_travels_with_the_existing_writes():
+    store = RecordStore()
+    async with worker(store) as writer:
+        voice = writer.begin(start(store, "chat"), new=True)
+        await writer.flush()
+        assert "latency" not in store._container.records["chat"]
+        voice.timed("audible", 800, estimated=True)
+        voice.timed("audible", 900, estimated=False)
+        assert len(store.attempts) == 1
+        store.clock.advance(10)
+        writer.tick()
+        await writer.flush()
+        assert waits(store._container.records["chat"]) == {"audible": (2, 1)}
+        voice.timed("audible", 1000, estimated=False)
+        voice.waiting()
+        voice.timed("audible", 1000, estimated=False)  # After the end of the turn.
+        await writer.flush()
+        store.clock.advance(1)
+        text = writer.begin(start(store, "chat", "text"), new=False)
+        text.timed("reply", 2000, estimated=False)
+        text.waiting()
+        await writer.flush()
+    assert waits(store._container.records["chat"]) == {"audible": (3, 1), "reply": (1, 0)}
+    assert not writer.counts["dropped"] and not writer.counts["failed"]
+
+
+async def test_a_repeated_write_counts_a_turn_once():
+    store = RecordStore()
+    replica = store.replica("a")
+    now = store.clock.utc_now
+    async with RecordWriter(
+        RecordRepository(container=replica, utc_now=now), utc_now=now
+    ) as writer:
+        turn = writer.begin(start(store, "chat", "text"), new=True)
+        await writer.flush()
+        write = replica.replace_item
+
+        async def lost_after_commit(*args, **kwargs):
+            replica.replace_item = write
+            await write(*args, **kwargs)
+            raise CosmosHttpResponseError(status_code=503)
+
+        replica.replace_item = lost_after_commit
+        turn.timed("reply", 700, estimated=False)
+        turn.waiting()
+        await writer.flush()
+        store.clock.advance(5)
+        writer.tick()
+        await writer.flush()
+    assert waits(store._container.records["chat"]) == {"reply": (1, 0)}
+
+
+async def test_a_truncated_or_older_record_still_counts_its_turns():
+    store = RecordStore()
+    async with worker(store) as writer:
+        voice = writer.begin(start(store), new=True)
+        for _ in range(400):
+            voice.tool("t" * 100, "a" * 100, monotonic_ns(), "ok")
+        voice.timed("audible", 800, estimated=False)
+        voice.end("stopped")
+        writer.begin(start(store, "chat", "text"), new=True).waiting()
+        await writer.flush()
+        assert "latency" not in store._container.records["chat"]
+        store.clock.advance(1)
+        later = writer.begin(start(store, "chat", "text"), new=False)
+        later.timed("reply", 800, estimated=False)
+        later.waiting()
+    long = store._container.records["v"]
+    assert long["truncated"] and waits(long) == {"audible": (1, 0)}
+    assert waits(store._container.records["chat"]) == {"reply": (1, 0)}

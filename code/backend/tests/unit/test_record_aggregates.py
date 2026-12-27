@@ -1,7 +1,10 @@
-"""Synthetic turn samples only: v1.0.0 has no timing fields."""
+"""Synthetic turn samples only."""
 
 from itertools import chain
 
+import pytest
+
+from caller_runtime.domain.latency import Histogram, Tally
 from caller_runtime.services.record_aggregates import percentiles
 
 
@@ -17,3 +20,18 @@ def test_range_ranks_use_all_turns_not_bucket_summaries():
     assert percentiles(large) == {"p50": 50, "p95": 95, "p99": 99}
     assert percentiles(chain(small, large)) == {"p50": 51, "p95": 97, "p99": 1000}
     assert large == list(range(100, 0, -1))
+
+
+def test_totals_match_the_exact_ranks_over_all_turns_and_not_an_average():
+    conversations = [[400] * 40, [9000], [9000, 12_000], []]
+    totals = Tally()
+    for waits in conversations:
+        conversation = Tally()
+        for wait_ms in waits:
+            conversation.add(Histogram.of(wait_ms, estimated=False))
+        totals.add(conversation)
+    exact = percentiles(chain(*conversations))
+    assert exact == {"p50": 400, "p95": 9000, "p99": 12_000}
+    summary = totals.summary(50, 95, 99)
+    assert summary["turns"] == 43
+    assert [summary[f"{p}Ms"] for p in exact] == [pytest.approx(v, rel=0.1) for v in exact.values()]

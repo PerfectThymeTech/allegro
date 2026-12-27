@@ -25,6 +25,7 @@ from management_app.models.evaluation import (
 )
 from management_app.observability import Telemetry
 from management_app.services.evaluation import Actor, EvaluationService, FullVersion, actor_for
+from management_app.state.datasets_coverage import DatasetsCoverage
 from management_app.state.overview import OverviewServices
 
 Document = dict[str, Any]
@@ -84,7 +85,7 @@ def _reason(field: str, code: str) -> str:
     return "This value isn't allowed."
 
 
-class DatasetsState(rx.State):
+class DatasetsState(DatasetsCoverage, rx.State):
     available: bool = True
     loading: bool = True
     error: str = ""
@@ -174,6 +175,7 @@ class DatasetsState(rx.State):
         self._want_latest()
         self.unknown_link = self.loading = self.detail_loading = self.can_create = False
         self.notice = self.result = ""
+        self._clear_coverage()
         self._close()
 
     def _close(self) -> None:
@@ -213,6 +215,7 @@ class DatasetsState(rx.State):
         self.selected = "" if self.unknown_link else linked
         if not self.unknown_link:
             self._keep_or_move_selection()
+        yield DatasetsState.load_coverage
         yield DatasetsState.load_details
 
     async def _read_list(self) -> None:
@@ -239,6 +242,7 @@ class DatasetsState(rx.State):
         _last_count = self.count = len(found)
         self.can_create = actor.editor
         self._show_rows()
+        self._expect_coverage(found)
 
     def _show_rows(self) -> None:
         self.rows = [row for row in self._items if self.source in (ALL, row["source"])]
@@ -449,12 +453,14 @@ class DatasetsState(rx.State):
         self.edits = self.edits | {field: edit_id}
 
     @rx.event
-    async def close_dialog(self) -> None:
+    async def close_dialog(self) -> Any:
         unclear, dataset_id = self.unclear, self._dataset_id
         self._close()
         self.notice = ""
-        if unclear:
-            await self._show_latest(dataset_id)
+        if not unclear:
+            return None
+        await self._show_latest(dataset_id)
+        return DatasetsState.load_coverage
 
     def _draft(self) -> Document:
         """The content that the open dialog would save."""
@@ -469,12 +475,13 @@ class DatasetsState(rx.State):
             del cases[self._position]
         else:
             case: Document = {key: form[field] for key, field in CASE_FIELDS.items()}
+            case["scenario"] = self._known_scenario(case["scenario"])
             turns = [line.strip() for line in form["turns"].split("\n") if line.strip()]
             cases.append(case | {"turns": turns, "expectedAgent": form["agent"] or None})
         return base
 
     @rx.event
-    async def save(self) -> AsyncIterator[None]:
+    async def save(self) -> AsyncIterator[Any]:
         if self.dialog in ("", "versions"):
             return
         self.saving, self.notice, self.problems = True, "", {}
@@ -489,6 +496,7 @@ class DatasetsState(rx.State):
                 self.notice = UNCLEAR if self.unclear else "Nothing was saved. Try again."
         finally:
             self.saving = False
+        yield DatasetsState.load_coverage
 
     async def _save(self, actor: Actor, service: EvaluationService) -> None:
         repeated = self._sent is not None
