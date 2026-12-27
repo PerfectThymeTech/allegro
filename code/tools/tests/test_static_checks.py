@@ -1823,7 +1823,8 @@ def test_workflow_has_unprivileged_native_jobs() -> None:
     )
     browser = workflow["jobs"]["browser"]
     assert browser["runs-on"] == "ubuntu-24.04"
-    assert browser["name"] == "Console browser tests (ubuntu-24.04)"
+    assert browser["name"] == "Console browser tests ${{ matrix.half }} of 2 (ubuntu-24.04)"
+    assert browser["strategy"] == {"fail-fast": "false", "matrix": {"half": ["1", "2"]}}
     assert browser["steps"][0]["with"]["persist-credentials"] == "false"
     runtime = workflow["jobs"]["runtime"]
     assert runtime["runs-on"] == "ubuntu-24.04"
@@ -2528,7 +2529,7 @@ def test_native_ci_collects_complete_apps_docs_and_no_live_endurance(monkeypatch
     suites = [s["run"].split("ci.py ")[1] for s in steps if "ci.py test" in s.get("run", "")]
     assert suites == [
         "test --only management-core",
-        "test --only management-browser",
+        "test --only management-browser-${{ matrix.half }}",
         "test --only backend",
     ]
     # Apart from the split suites, the jobs together run exactly the Windows steps.
@@ -2574,6 +2575,30 @@ def test_only_selects_one_suite_or_half(monkeypatch, generation, suite, selectio
     expected = [backend] if suite == "backend" else management
     expected[-1] += selection
     assert [c[1:] for c in commands] == [c[1:] for c in expected]
+
+
+def test_the_browser_halves_run_every_browser_test_once(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    import ci
+
+    project = SCRIPTS.parents[1] / "management"
+    commands = []
+    monkeypatch.setattr(ci, "clear_editor_diagnostic", lambda: None)
+    monkeypatch.setattr(ci, "management", lambda *steps, snapshot: commands.append(steps[-1]))
+    for number in (1, 2):
+        ci._tests(quick=False, only=f"management-browser-{number}")
+    assert {command[:6] for command in commands} == {
+        ("-m", "pytest", "-q", "--tb=short", "-m", "browser")
+    }
+    halves = [command[6:] for command in commands]
+    marked = [
+        path.relative_to(project).as_posix()
+        for path in project.glob("tests/**/test_*.py")
+        if "mark.browser" in path.read_text(encoding="utf-8")
+    ]
+    assert sorted(halves[0] + halves[1]) == sorted(marked)
+    sizes = [sum((project / name).stat().st_size for name in half) for half in halves]
+    assert max(sizes) < 1.1 * min(sizes)
 
 
 @pytest.mark.parametrize("arguments", [["quick", "--only", "backend"], ["test", "--only", "e2e"]])
