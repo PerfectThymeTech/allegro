@@ -27,7 +27,7 @@ and a zone that is half an hour off.
 Independent test: compare a long table and every v2 page in both densities, wide and at
 320 px.
 
-- [ ] T003 [US2] Make Compact reduce vertical spacing (FR-008, SC-002). First add to `code/management/tests/browser/test_preferences.py` that a long table shows more rows at the same width and text size, and one check over all v2 pages in Compact at 320 px: no overlap, no hidden content, no target below 24 px. Then add the vertical tokens with today's sizes and their Compact values to `theme.py`, and use them for vertical padding, margins and gaps in the components and pages of v2, also where a fixed number stands today. Comfortable and the legacy shell keep their exact sizes.
+- [X] T003 [US2] Make Compact reduce vertical spacing (FR-008, SC-002). First add to `code/management/tests/browser/test_preferences.py` that a long table shows more rows at the same width and text size, and one check over all v2 pages in Compact at 320 px: no overlap, no hidden content, no target below 24 px. Then add the vertical tokens with today's sizes and their Compact values to `theme.py`, and use them for vertical padding, margins and gaps in the components and pages of v2, also where a fixed number stands today. Comfortable and the legacy shell keep their exact sizes.
   Check: the new tests, the existing browser and theme tests and `ci.py quick` pass; look at the Overview, Studio and Conversations in both densities and themes next to the issue's images.
 
 ## Phase 4: Documentation
