@@ -14,6 +14,7 @@ _GRID_CODE = """
 function CallerTableGrid({children, ...props}) {
   const host = useRef(null);
   const announcement = useRef(null);
+  const chosen = useRef(null);
   const rows = () => Array.from(host.current.querySelectorAll(
     ':scope > table > tbody > tr[aria-selected]'
   ));
@@ -26,13 +27,17 @@ function CallerTableGrid({children, ...props}) {
   useEffect(() => {
     // Reflex can update the rows independently of this wrapper.
     const refresh = (changes = []) => {
-      const focused = document.activeElement;
-      entry(focused);
+      entry(document.activeElement);
+      const marked = changes.filter(change => change.attributeName === 'aria-selected')
+        .map(change => change.target);
+      if (!marked.length) return;
       // Some readers announce aria-selected on Space but not Enter or click.
-      if (changes.some(change => change.attributeName === 'aria-selected'
-          && change.target === focused && focused.matches('tr'))) {
-        announcement.current.textContent = focused.getAttribute('aria-selected') === 'true'
-          ? `Row ${focused.sectionRowIndex + 1} selected` : '';
+      const row = chosen.current;
+      if (marked.includes(row) && row.getAttribute('aria-selected') === 'true') {
+        announcement.current.textContent = `Row ${row.sectionRowIndex + 1} selected`;
+        chosen.current = null;
+      } else {
+        announcement.current.textContent = '';
       }
     };
     const observer = new MutationObserver(refresh);
@@ -42,6 +47,16 @@ function CallerTableGrid({children, ...props}) {
     refresh();
     return () => observer.disconnect();
   }, []);
+  function choose(event) {
+    const row = event.target.closest('tr[aria-selected]');
+    if (!row) return;
+    // Only the person's own choice is announced, even if the focus has moved on by then.
+    if (chosen.current || row.getAttribute('aria-selected') !== 'true') {
+      chosen.current = row;
+      announcement.current.textContent = '';
+    }
+    row.focus();
+  }
   function navigate(event) {
     const items = rows();
     const index = items.indexOf(event.target);
@@ -63,14 +78,14 @@ function CallerTableGrid({children, ...props}) {
     items[next]?.focus();
   }
   return createElement('div', {
-    ...props, ref: host, tabIndex: -1,
+    ...props, ref: host,
     onKeyDown: navigate,
     onFocus: event => entry(event.target),
     onBlur: event => {
       announcement.current.textContent = '';
       entry(event.relatedTarget);
     },
-    onClickCapture: event => event.target.closest('tr[aria-selected]')?.focus()
+    onClickCapture: choose
   }, children, createElement('span', {
     ref: announcement, 'aria-live': 'polite', 'aria-atomic': true,
     style: {position: 'absolute', clipPath: 'inset(50%)', width: 1, height: 1, overflow: 'hidden'}
@@ -250,4 +265,12 @@ def data_table[T](
         },
     )
     container = _Grid.create if selectable else rx.el.div
-    return cast(rx.Component, container(table, min_width="0", overflow_x="auto"))
+    return cast(
+        rx.Component,
+        container(
+            table,
+            min_width="0",
+            overflow_x="auto",
+            custom_attrs={"tabIndex": 0, "role": "region", "aria-label": f"{name} data"},
+        ),
+    )

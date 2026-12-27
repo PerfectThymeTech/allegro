@@ -414,3 +414,18 @@ def test_a_conversations_read_logs_only_closed_values(caplog):
                 telemetry.conversations_read(**valid | unsafe)
     finally:
         telemetry.close()
+
+
+def test_a_conversation_detail_logs_only_outcome_and_duration(caplog):
+    caplog.set_level("INFO", logger="management.events")
+    telemetry = Telemetry("management", "local")
+    try:
+        telemetry.conversation_detail(outcome="failure", seconds=0.25)
+        event = json.loads(caplog.records[-1].getMessage())
+        assert (event["event"], event["outcome"]) == ("conversations.detail", "failure")
+        assert (event["severity"], event["duration_ms"]) == ("WARNING", "250")
+        assert not event.keys() & {"rows", "filters"}
+        with pytest.raises(ValueError, match="unsafe_conversations_read"):
+            telemetry.conversation_detail(outcome="0" * 32, seconds=0.25)
+    finally:
+        telemetry.close()

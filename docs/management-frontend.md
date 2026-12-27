@@ -582,6 +582,14 @@ arguments or results, or who called. Times are in UTC.
   above the target of 2.0 seconds (`targets.py`) is colored and says "above target". The target is
   compared with the unrounded value, so 2.001 seconds shows as "2.0 s above target". Text
   conversations and those without a timed turn show "—".
+- **A selected row** shows its timeline in the panel beside the table, or below it when the
+  content is narrow. Select by click, or with the arrow keys and Enter; the focus stays in the
+  table. The panel shows start, length, channel, p50, p95, interruptions and tool calls, then every
+  handover, tool call, interruption and failed turn in order. A refused handover and a failed or
+  denied tool call say so in words. It doesn't update by itself; select the row again to read it
+  again. A selection survives new rows while its conversation is still listed.
+- **Copy id** copies the id of the selected conversation, for example for a bug report. If the
+  browser refuses, the page shows the id so that it can be copied by hand.
 - **The number** counts every match, not only the rows shown. "At least" and a notice appear when
   the runtime reports that a result may be incomplete. The notice also appears when no rows were
   found; the page then says "No matching conversations found".
@@ -590,9 +598,13 @@ arguments or results, or who called. Times are in UTC.
 - "No conversations yet" appears only when the last 30 days hold none.
 
 `state/conversations.py` reads the conversation records and the agents' names on the server and
-checks the role on every read, for the rows again right before they are shown;
+checks the role on every read, for the rows and the selected conversation again right before they
+are shown;
 `pages/conversations.py` shows them, with **Audible p95** from `components/audible_column.py` and
-`services/audible_latency.py`. The page adds no HTTP endpoint.
+`services/audible_latency.py`. `state/conversation_panel.py` reads the last selected row and drops a
+late answer, `state/conversation_timeline.py` turns its record into entries, and
+`components/conversation_panel.py` draws them. The browser gets only what the panel shows. The page
+adds no HTTP endpoint.
 See also [who may see what](security.md).
 
 ### Activation
@@ -743,15 +755,20 @@ inputs and feedback, see [Actions and form controls](#actions-and-form-controls)
 
 Give `data_table` a name, `TableColumn` headers and `TableRow` values in column order. Mark
 numeric columns for end alignment and allow wrapping where needed. Wide tables scroll locally.
+The scroll area is a region named "<name> data" and a tab stop, so the left and right arrow keys
+reach every column.
 Without `on_select` this is a native table; the empty message spans all columns.
 
 With `on_select` it is a single-select grid. Supply stable, unique row keys, no interactive
 cells, and the selected key. The owner updates selection on activation and clears it if that
 row disappears. Focus stays in the browser, independent of selection.
 
+A screen reader hears once that the row a person chose is selected, also when the focus has moved on
+by then. A deselection, or a row that the page marks by itself, isn't announced.
+
 | Key | Result |
 | --- | --- |
-| Tab or Shift+Tab | Enter at the selected row or the first row; leave on the next Tab or Shift+Tab. |
+| Tab or Shift+Tab | Stop at the scroll area, then at the selected row or the first row. |
 | Up / Down / Home / End | Move focus without wrapping or selecting. |
 | Enter / Space | Request selection once by key, like a row click. The selected row exposes `aria-selected`. |
 

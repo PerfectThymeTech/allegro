@@ -5,6 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Page, expect
 
+from tests.browser.test_command_palette import relay
 from tests.browser.test_frame import DISPLAY, signed_in
 from tests.browser.test_releases import check_axe
 from tests.browser.test_status_page import fixture_call
@@ -13,6 +14,19 @@ from tests.browser.test_theme import expect_theme, tab_to
 pytestmark = pytest.mark.browser
 
 PATH = "/conversations"
+# Everything the page says from now on.
+LISTEN = """() => {
+    const live = '[aria-live], [role=status], [role=alert]';
+    window.said = [];
+    new MutationObserver(changes => {
+        for (const {target, addedNodes} of changes) {
+            const added = [...addedNodes].flatMap(
+                node => node.querySelectorAll ? [node, ...node.querySelectorAll(live)] : []);
+            for (const node of [target.closest?.(live), ...added])
+                if (node?.matches(live) && node.textContent) window.said.push(node.textContent);
+        }
+    }).observe(document.body, {subtree: true, childList: true});
+}"""
 
 
 @pytest.fixture(scope="module")
@@ -31,18 +45,22 @@ def conversations_host(editor_host_factory):
 @pytest.fixture
 def host(conversations_host):
     yield conversations_host
-    for path in ("conversations", "conversations-number"):
+    for path in ("conversations", "conversations-number", "conversations-detail"):
         fixture_call(conversations_host, "/_test/fault", path=path)
 
 
 def rows(page: Page):
-    return page.get_by_role("table", name="Conversations").locator("tbody tr")
+    return page.get_by_role("grid", name="Conversations").locator("tbody tr")
+
+
+def panel(page: Page):
+    return page.get_by_role("region", name="Selected conversation", exact=True)
 
 
 def audible(page: Page, index: int):
-    headings = page.get_by_role("table", name="Conversations").get_by_role("columnheader")
+    headings = page.get_by_role("grid", name="Conversations").get_by_role("columnheader")
     column = headings.all_text_contents().index("Audible p95")
-    return rows(page).nth(index).get_by_role("cell").nth(column)
+    return rows(page).nth(index).locator("td").nth(column)
 
 
 def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, host):
@@ -56,16 +74,16 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
         )
         expect(privacy).to_be_visible()
         above = privacy.bounding_box()
-        table = page.get_by_role("table", name="Conversations").bounding_box()
+        table = page.get_by_role("grid", name="Conversations").bounding_box()
         assert above["y"] + above["height"] <= table["y"]
         expect(rows(page).nth(0)).to_contain_text(re.compile("Text.*—.*Running"))
         expect(rows(page).nth(1)).to_contain_text("Tool timeout")
         expect(rows(page).nth(2)).to_contain_text(re.compile("Voice.*3:12.*Resolved"))
-        path = rows(page).nth(2).locator("[tabindex='0']")
+        path = rows(page).nth(2).locator("span:has(> .allegro-sr-only)")
         everyone = "agent-welcome › agent-routing › agent-alpha"
         expect(path.locator("[aria-hidden]")).to_have_text("agent-routing › agent-alpha")
         expect(path.locator(".allegro-sr-only")).to_have_text(everyone)
-        path.focus()
+        path.hover()
         expect(page.locator(".allegro-tooltip").first).to_contain_text(everyone)
 
         fixture_call(host, "/_test/fault", path="conversations", fail=True)
@@ -88,7 +106,7 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
         tab_to(page, retry)
         page.keyboard.press("Enter")
         expect(rows(page)).to_have_count(50)
-        expect(page.get_by_role("region", name="Conversations")).to_be_focused()
+        expect(page.get_by_role("region", name="Conversations", exact=True)).to_be_focused()
         expect(page.get_by_text("Number unavailable")).to_be_visible()
         fixture_call(host, "/_test/fault", path="conversations-number")
         retry.press("Enter")
@@ -97,11 +115,91 @@ def test_a_tester_looks_back_and_recovers_from_failed_reads(browser: Browser, ho
         context.close()
 
 
+def test_the_keyboard_reaches_the_last_column_on_a_narrow_screen(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        page.set_viewport_size({"width": 320, "height": 800})
+        last = rows(page).first.locator("td").last
+        expect(last).not_to_be_in_viewport()
+        tab_to(page, page.get_by_role("region", name="Conversations data", exact=True))
+        for _ in range(20):
+            page.keyboard.press("ArrowRight")
+        # Scrolling stops at whole pixels, so part of a pixel of the cell's padding can stay out.
+        expect(last.locator("> div")).to_be_in_viewport(ratio=1)
+        expect(last).to_be_in_viewport(ratio=0.99)
+    finally:
+        context.close()
+
+
+def test_a_click_shows_the_order_of_events_beside_the_table(browser: Browser, host):
+    context, page = signed_in(browser, host, roles="tester", target=PATH)
+    try:
+        page.set_viewport_size({"width": 1440, "height": 700})
+        expect(panel(page)).to_contain_text("Select a conversation to see its timeline.")
+        rows(page).nth(1).click()
+        expect(rows(page).nth(1)).to_have_attribute("aria-selected", "true")
+        expect(
+            panel(page).get_by_role("list", name="Timeline").get_by_role("listitem")
+        ).to_have_text(
+            [
+                re.compile(r"^\d\d:\d\dStartedVoice · R1$"),
+                "+0:04Handover to agent-routingFrom agent-welcome to agent-routing",
+                "+0:06Interrupted",
+                "+0:09Handover to agent-alpha refusedFrom agent-routing to agent-alpha",
+                "+0:11Unknown toolTimed out · 8.0 s",
+                "+3:12EndedTool timeout",
+            ]
+        )
+        expect(panel(page).get_by_role("heading")).to_have_text(re.compile("· 3 min 12 s$"))
+        table = page.get_by_role("region", name="Conversations data", exact=True).bounding_box()
+        assert panel(page).bounding_box()["x"] >= table["x"] + table["width"]
+        rows(page).nth(40).click()
+        expect(rows(page).nth(40)).to_have_attribute("aria-selected", "true")
+        expect(panel(page).get_by_role("heading")).to_be_in_viewport()
+        values = panel(page).get_by_role("group", name="Timings and counts").locator("> div")
+        expect(values).to_have_text(["p50840 ms", "p951,520 ms", "Interrupts3", "Tools2"])
+        rows(page).filter(has_text="Text").click()
+        expect(values).to_have_text(["p50—", "p95—", "Interrupts0", "Tools0"])
+    finally:
+        context.close()
+
+
+def test_a_selection_is_announced_once_after_the_focus_has_moved_on(browser: Browser, host):
+    context, page = signed_in(browser, host, target=PATH)
+    late: list[str] = []
+    holding = False
+
+    def arrives(message: str) -> bool:
+        if holding:
+            late.append(message)
+        return not holding
+
+    try:
+        _servers, pages = relay(page, to_page=arrives)
+        tab_to(page, rows(page).first)
+        page.keyboard.press("ArrowDown")
+        page.evaluate(LISTEN)
+        holding = True
+        page.keyboard.press("Enter")
+        page.keyboard.press("Tab")
+        more = page.get_by_role("button", name="Show 50 more", exact=True)
+        expect(more).to_be_focused()
+        expect(rows(page).nth(1)).to_have_attribute("aria-selected", "false")
+        for message in late:
+            pages[-1].send(message)
+        holding = False
+        expect(panel(page).get_by_role("list", name="Timeline")).to_be_visible()
+        expect(more).to_be_focused()
+        assert page.evaluate("window.said") == ["Row 2 selected"]
+    finally:
+        context.close()
+
+
 def test_without_a_role_the_page_shows_and_reads_nothing(browser: Browser, host):
     context, page = signed_in(browser, host, roles="none", target=PATH)
     try:
         expect(page.get_by_role("heading", name="No access")).to_be_visible()
-        expect(page.get_by_role("region", name="Conversations")).to_have_count(0)
+        expect(page.get_by_role("region", name="Conversations", exact=True)).to_have_count(0)
         expect(page.get_by_text("agent-alpha")).to_have_count(0)
     finally:
         context.close()
@@ -180,5 +278,68 @@ def test_an_editor_finds_conversations_with_the_keyboard(browser: Browser, host,
         expect(page.get_by_text("The other filters are not applied.")).to_be_visible()
         expect(rows(page)).to_have_count(1)
         expect(rows(page)).to_contain_text("Running")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_an_editor_reads_a_timeline_and_copies_the_id_with_the_keyboard(
+    browser: Browser, host, theme
+):
+    context, page = signed_in(browser, host, target=PATH)
+    try:
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=host["ui"])
+        page.emulate_media(color_scheme=theme)
+        expect_theme(page, theme)
+        expect(page.get_by_text("60 conversations", exact=True)).to_be_visible()
+        tab_to(page, rows(page).first)
+        page.evaluate(LISTEN)
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        events = panel(page).locator("ol[aria-label=Timeline]").get_by_role("listitem")
+        expect(events).to_have_count(6)
+        expect(rows(page).nth(1)).to_be_focused()
+        assert page.evaluate("window.said") == ["Row 2 selected"]
+        check_axe(page)
+
+        fixture_call(host, "/_test/fault", path="conversations-detail", fail=True)
+        page.keyboard.press("Enter")
+        expect(panel(page).get_by_role("alert")).to_contain_text("Timeline unavailable")
+        expect(rows(page).nth(1)).to_be_focused()
+        check_axe(page)
+        fixture_call(host, "/_test/fault", path="conversations-detail")
+        tab_to(page, panel(page).get_by_role("button", name="Retry", exact=True))
+        page.keyboard.press("Enter")
+        expect(events).to_have_count(6)
+        expect(panel(page)).to_be_focused()
+
+        copy = panel(page).get_by_role("button", name="Copy id", exact=True)
+        tab_to(page, copy)
+        page.keyboard.press("Enter")
+        expect(panel(page).get_by_role("status")).to_have_text("Id copied")
+        copied = page.evaluate("navigator.clipboard.readText()")
+        page.evaluate("""() => {
+            navigator.clipboard.writeText = () => Promise.reject(Error('refused'));
+        }""")
+        page.keyboard.press("Enter")
+        expect(panel(page).get_by_role("status")).to_contain_text("Couldn't copy")
+        expect(panel(page).get_by_text(copied, exact=True)).to_be_visible()
+
+        page.set_viewport_size({"width": 320, "height": 800})
+        check_axe(page)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 320
+        table = page.get_by_role("grid", name="Conversations").bounding_box()
+        assert panel(page).bounding_box()["y"] >= table["y"] + table["height"]
+
+        fixture_call(host, "/_test/fault", path="conversations-detail", nothing=True)
+        rows(page).nth(1).press("Enter")
+        expect(panel(page).get_by_role("alert")).to_have_text(
+            "This conversation is no longer available."
+        )
+        expect(copy).to_be_visible()
+        expect(panel(page).get_by_text(copied, exact=True)).to_have_count(0)
+        page.get_by_role("textbox", name="Search agent, tool or id").fill(copied)
+        expect(rows(page)).to_have_count(1)
+        expect(rows(page)).to_contain_text("Tool timeout")
     finally:
         context.close()

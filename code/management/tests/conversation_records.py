@@ -1,4 +1,4 @@
-"""Synthetic conversation records and the runtime's two reads over them."""
+"""Synthetic conversation records and the runtime's reads over them."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -7,8 +7,34 @@ from management_app.adapters.record_client import RecordReadError
 NOW = datetime(2026, 12, 26, 12, tzinfo=UTC)
 
 
-def handover(target, result="applied"):
-    return {"fromAgentId": "a-hello", "toAgentId": target, "result": result}
+COUNTERS = {
+    "handovers": "handoverCount",
+    "toolCalls": "toolCallCount",
+    "interruptOffsetsMs": "interruptCount",
+    "failedTurns": "failedTurnCount",
+    "reopenOffsetsMs": "reopenCount",
+}
+
+
+def handover(target, result="applied", at=0, **values):
+    return {
+        "fromAgentId": "a-hello",
+        "toAgentId": target,
+        "communityId": None,
+        "result": result,
+        "offsetMs": at,
+    } | values
+
+
+def tool_call(outcome="ok", at=0, took=840, tool="t-invoice"):
+    return {
+        "toolId": tool,
+        "actionName": "SECRET",
+        "arguments": "SECRET",
+        "offsetMs": at,
+        "durationMs": took,
+        "outcome": outcome,
+    }
 
 
 def waits(p95):
@@ -18,9 +44,11 @@ def waits(p95):
 
 
 def record(number, minutes=5, now=NOW, **values):
-    return {
+    """One conversation; its counters count what it holds unless a test sets them."""
+    result = {
         "id": f"{number:032x}",
         "startedAt": (now - timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z"),
+        "endedAt": (now - timedelta(minutes=minutes, seconds=-192.4)).isoformat(),
         "channels": ["voice"],
         "status": "ended",
         "revision": {"id": "r13", "number": 13},
@@ -30,13 +58,15 @@ def record(number, minutes=5, now=NOW, **values):
         "truncated": False,
         "lengthSeconds": 192.4,
         "outcome": "resolved",
-        "toolCalls": [{"toolId": "t-invoice", "arguments": "SECRET"}],
-        "latency": waits(1900),
+        "toolCalls": [tool_call()],
+        "interruptOffsetsMs": [],
+        "latency": None,
     } | values
+    return {name: len(result.get(kind, [])) for kind, name in COUNTERS.items()} | result
 
 
 class Records:
-    """The runtime's two reads over a list: fixed period, newest first, resumable."""
+    """The runtime's reads over a list: fixed period, newest first, resumable."""
 
     def __init__(self):
         self.items, self.calls, self.failing, self.incomplete = [], [], set(), set()
@@ -85,12 +115,23 @@ class Records:
         total = len(await self._matching("number", params))
         return {"totals": {"total": total}, "potentiallyIncomplete": "number" in self.incomplete}
 
+    async def detail(self, key):
+        self.calls.append(("detail", key))
+        if self.during is not None:
+            await self.during("detail")
+        if "detail" in self.failing:
+            raise RecordReadError("records_unavailable")
+        for item in self.items:
+            if item["id"] == key:
+                return item
+        raise RecordReadError("record_not_found")
+
     def of(self, kind):
         return [params for name, params in self.calls if name == kind]
 
 
 def fixture_conversations(now, revision):
-    """Sixty for the browser tests: two shown agents, a running one, then a tool timeout."""
+    """Sixty for the browser tests: a running one, a tool timeout, and one with four values."""
     values = {
         "revision": {"id": revision, "number": 1},
         "entryAgentId": "agent-welcome",
@@ -98,6 +139,7 @@ def fixture_conversations(now, revision):
         "handovers": [handover("agent-routing"), handover("agent-alpha")],
         "firstCommunityId": "community-alpha",
         "toolCalls": [],
+        "latency": waits(1900),
     }
     rows = [record(n, minutes=2 + n, now=now, **values) for n in range(60)]
     rows[0] |= {"status": "active", "channels": ["text"]}
@@ -108,7 +150,19 @@ def fixture_conversations(now, revision):
         "outcome": "tool_timeout",
         "latency": waits(2600),
         "currentAgentId": "agent-routing",
-        "handovers": [handover("agent-routing")],
+        "handovers": [
+            handover("agent-routing", at=4000, fromAgentId="agent-welcome"),
+            handover("agent-alpha", "refused", at=9000, fromAgentId="agent-routing"),
+        ],
         "firstCommunityId": "community-beta",
+        "toolCalls": [tool_call("timeout", at=11000, took=8000)],
+        "interruptOffsetsMs": [6000],
     }
+    rows[1] |= {"handoverCount": 2, "toolCallCount": 1, "interruptCount": 1}
+    rows[40] |= {
+        "latency": {"audible": {"p50Ms": 840, "p95Ms": 1520}},
+        "interruptOffsetsMs": [5000, 7000, 9000],
+        "toolCalls": [tool_call(at=12000), tool_call(at=15000)],
+    }
+    rows[40] |= {"toolCallCount": 2, "interruptCount": 3}
     return rows
