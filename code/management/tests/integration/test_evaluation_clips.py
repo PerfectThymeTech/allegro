@@ -15,7 +15,9 @@ from fastapi.testclient import TestClient
 from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.api.clips import create_router
+from management_app.observability import Telemetry
 from management_app.services import evaluation_clips
+from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_clips import MAX_BYTES, Clips
 from tests.contract.test_recordings import EDITOR, TESTER, browser
 from tests.evaluation_double import (
@@ -27,7 +29,8 @@ from tests.evaluation_double import (
     BlobsDouble,
     ControlDouble,
 )
-from tests.integration.test_evaluation import documents
+from tests.integration.test_evaluation import EDITOR as ACTOR
+from tests.integration.test_evaluation import ITEM_IDS, documents, spoken
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
 from tests.wav import wav
@@ -358,3 +361,34 @@ def test_a_fifth_playback_at_a_time_is_refused(setup):
         setup.clips.playing -= 1
         for _ in range(2):
             assert client.get(path, headers=setup.headers).status_code == 200
+
+
+def test_nothing_private_is_in_logs_audit_record_or_addresses(setup, validator, caplog):
+    caplog.set_level(logging.DEBUG)
+    setup.clips.telemetry = Telemetry("management", "local")
+    name, spoken_text, file_name, audio = private = (
+        "Invented name of a case",
+        "Invented words of a caller.",
+        "invented-file-name.wav",
+        "Invented sound, even",
+    )
+    # The last samples of the clip.
+    data = wav()[: -len(audio)] + audio.encode()
+    # The page sends no file name, but another client could.
+    headers = setup.headers | {"Content-Disposition": f'attachment; filename="{file_name}"'}
+    audit = AuditDouble()
+    store = EvaluationStore(setup.control, audit)
+    service = EvaluationService(store, validator.detector, clips=setup.clips)
+    with player(setup, setup.clips) as client:
+        sent = client.post("/v1/evaluation/clips", content=data, headers=headers)
+        ((address, blob),) = setup.blobs.blobs.items()
+        clip = sent.json() | {"digest": blob.metadata["digest"]}
+        content = spoken(clip, name=name, turns=[spoken_text])
+        asyncio.run(service.save(ACTOR, "dataset", ITEM_IDS["dataset"], content, 0))
+        played = client.get(f"/v1/evaluation/clips/{clip['id']}/audio", headers=setup.headers)
+    stored = str(setup.control.documents)
+    assert name in stored and spoken_text in stored and played.content == data
+    assert caplog.text and audit.documents
+    answers = str([sent.headers, sent.text, played.headers, str(played.url)])
+    seen = caplog.text + str(audit.documents) + address + str(blob.metadata) + answers
+    assert not [text for text in private if text in seen]
