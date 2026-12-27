@@ -2,11 +2,13 @@
 
 from management_app.components.lab_trace_js import TRACE_CODE
 from management_app.components.lab_turns_js import TURNS_CODE
+from management_app.components.save_case_js import SAVE_CASE_CODE
 
 # Reflex emits child component code before its parent's engine declaration.
 LAB_CODE = (
     TURNS_CODE
     + TRACE_CODE
+    + SAVE_CASE_CODE
     + r"""
 const createLabBudget = () => new class extends CallerAudioBudget {
     peaks = {user: [], assistant: []};
@@ -264,6 +266,7 @@ const createLabEngine = (events, authorized = null) =>
         if (this.keepThread) return;
         this.discardVoice();
         this.turns.clear();
+        updateSaveCase(this);
         super.purge();
         clearInterval(this.elapsedTimer);
         this.admittedAt = null;
@@ -403,6 +406,7 @@ const createLabEngine = (events, authorized = null) =>
                 this.turns.asked(body.closest("article"));
             } else this.turns.answered(identifier);
         });
+        if (speaker === "user") updateSaveCase(this);
     }
 
     message(raw, epoch) {
@@ -510,9 +514,11 @@ const createLabEngine = (events, authorized = null) =>
     }
 }(events);
 
-function CallerLabAudio({authorized, voice, revision, restarts, names, onBegin, onControl}) {
+function CallerLabAudio({
+    authorized, voice, revision, restarts, names, savable, onBegin, onControl, onSaveCase
+}) {
     const callbacks = useRef(), running = useRef(null);
-    callbacks.current = {onBegin, onControl, voice, revision};
+    callbacks.current = {onBegin, onControl, onSaveCase, voice, revision};
     useEffect(() => {
         if (!authorized) return;
         const engine = createLabEngine({
@@ -554,6 +560,12 @@ function CallerLabAudio({authorized, voice, revision, restarts, names, onBegin, 
         engine.element("end-action").querySelector("button").addEventListener("click", () => {
             engine.stop();
             engine.element("messages").focus();
+        }, options);
+        // The button comes and goes with the editor role, so the page listens for it.
+        document.addEventListener("click", event => {
+            if (!event.target.closest?.("#test-save-case")) return;
+            const {turns, agent} = labCase(engine);
+            if (turns.length) callbacks.current.onSaveCase?.(turns, agent);
         }, options);
         engine.disclosure = engine.element("record-note").textContent;
         void engine.refreshRecording();
@@ -642,6 +654,8 @@ function CallerLabAudio({authorized, voice, revision, restarts, names, onBegin, 
     }, [authorized]);
     const known = JSON.stringify(names);
     useEffect(() => { running.current?.rename(JSON.parse(known)); }, [authorized, known]);
+    useEffect(() => { if (running.current) updateSaveCase(running.current); },
+        [authorized, savable]);
     // Each confirmed change ends the running session once. Voice then waits for the microphone.
     useEffect(() => {
         const engine = running.current;

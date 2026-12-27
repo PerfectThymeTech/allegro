@@ -1159,6 +1159,15 @@ or tester alone when `TESTER_ONLY_TESTS` permits it.
   draft allows them; publish the change to try such a tool. If you save the draft during a
   test, the test keeps its copy and the **Session** tab says that the draft has changed.
   See [Test of a draft](architecture.md#test-of-a-draft).
+- **Save to dataset:** Editors can turn the session into a test case if
+  [datasets](#read-and-change-datasets-console-v2) are set up. The button is off until you have
+  said or typed something. The dialog shows your turns, one per line, as they were typed or
+  understood. Correct or remove them, enter a name, the scenario and the expected outcome, and
+  pick a dataset. **Test Lab saves** is created with the first save. Everyone who can read
+  datasets will see the case, so confirm that it contains no real personal data. Only your turns
+  and what you enter are saved. The session goes on meanwhile, and the page links to the dataset
+  afterwards. If someone else changed the dataset, both changes are kept. If nothing was saved,
+  the dialog says why and keeps your text.
 - **New session:** Choose Text or Voice. During a live test, Cancel or Escape
   returns to the same conversation. **End and start new** waits for confirmed
   cleanup, then starts fresh. For Voice, review the choice and press the mic

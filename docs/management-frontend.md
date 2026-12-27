@@ -1446,8 +1446,15 @@ reduces the revision to what the role may see before it reaches the page's state
 conversation id is part of `ConsoleSnapshot`: a voice session's own id, or the one text
 gets with its first turn. A revision that can't be read shows “Not available”.
 
-One browser engine owns the channel, clock, draft, media and thread. Reflex
-receives only the mode and bounded control metadata. Without a display name
+**Save to dataset** in the header opens the dialog of `components/save_case.py` with its state in
+`state/save_case.py`. It is offered only to editors while the evaluation setting is present.
+`components/save_case_js.py` reads the caller's turns and the agent that answered last from the
+page when the button is chosen, so the server gets no turn before that. Replies, handovers and
+tool results stay in the browser. The save adds the case to the latest version of the dataset and
+tries again if someone else saved in between.
+
+One browser engine owns the channel, clock, draft, media and thread. Apart from the turns that an
+editor chooses to save, Reflex receives only the mode and bounded control metadata. Without a display name
 already authorized for the pinned revision and current agent, the bar,
 bubbles and announcements say “Agent”, never an ID. The server sends the names
 of the running revision's agents and tools to editors only; other testers get none. A

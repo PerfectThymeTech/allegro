@@ -36,7 +36,7 @@ Independent test: the state tests of the dialog against the store double, withou
 
 Independent test: have a test session, save it and find the case in the dataset.
 
-- [ ] T002 [US1] Place **Save to dataset** in Test Lab. `management_app/components/save_case_js.py`
+- [X] T002 [US1] Place **Save to dataset** in Test Lab. `management_app/components/save_case_js.py`
   reads the caller's turns and the agent that answered last from the turn list when the button is
   chosen, sends them in an event with exact types, and turns the button off with its reason while
   there is no caller turn (FR-001, FR-002, FR-005). `management_app/pages/test_lab.py` and

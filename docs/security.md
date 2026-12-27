@@ -700,6 +700,20 @@ on.
 | A draft calls a real service that isn't allowed live | A tool must be allowed by the tested and the live revision, and not be blocked. |
 | A test leaves no trace | The audit record names the person, the copy or revision, the time and the result, and is written first. Without it nothing is stored or signed. |
 
+### Test cases saved from real use
+
+**Save to dataset** in Test Lab copies the caller's turns of a test session into a dataset. It
+needs the evaluation setting, which is off everywhere until the independent privacy and security
+review in [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is recorded.
+
+| Risk | Control |
+| --- | --- |
+| Someone saves the words of a real person | The editor sees every turn, can change or remove it, and has to confirm that the case contains no real personal data. The server refuses a save without this. A text that looks like a credential is refused too. |
+| More is saved than intended | Only the caller's turns and the editor's entries are saved. The browser sends no reply, handover or tool result with them. |
+| Someone without the right reads or saves a case | Every editor and tester can read datasets, and the dialog says so. The server checks the editor role when the dialog opens and again for the save. |
+| The text reaches a log or an audit record | An audit record names the dataset and its version, never a text. The event that carries the turns has exact types, so a malformed one is refused before it could be logged. |
+| A case is kept too long | Datasets have no expiry. Removing a case or archiving its dataset hides it from new use, but earlier versions keep it. Never save personal data on the assumption that it can be deleted here. |
+
 ## Conversation records and model last calls
 
 Metadata is disabled by default and in all reviewed inputs. A fresh disabled installation

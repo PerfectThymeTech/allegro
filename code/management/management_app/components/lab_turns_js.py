@@ -40,12 +40,15 @@ class LabTurns {
     }
 
     // A text message starts a turn. The runtime answers one message after the other.
-    asked(message) { this.turns.push({number: this.turns.length + 1, message}); }
+    asked(message) {
+        this.turns.push({number: this.turns.length + 1, message, messages: [message]});
+    }
 
     // Voice: the caller's messages in a row are one turn until an answer or an event.
     heard(message) {
         const turn = this.turns.at(-1);
         if (turn && !turn.replied && !turn.reported) {
+            if (turn.message !== message) turn.messages.push(message);
             turn.message = message;
             return;
         }

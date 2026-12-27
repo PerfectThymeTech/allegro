@@ -1,6 +1,6 @@
 """Test Lab conversation page of Console v2."""
 
-from typing import cast
+from typing import Any, cast
 
 import reflex as rx
 
@@ -18,9 +18,10 @@ from management_app.components.lab_trace import turn_trace
 from management_app.components.lab_turns import TURN_ROW_STYLE, turn_samples
 from management_app.components.lab_voice import restart_dialog, voice_picker
 from management_app.components.live_audio import LiveAudio, recording_controls
-from management_app.components.save_case import save_case_dialog
+from management_app.components.save_case import save_case_dialog, save_case_result
 from management_app.components.states import empty_state, inline_notice
 from management_app.pages.test_console import TEXT_RETENTION_NOTICE, device_control, icon_control
+from management_app.state.save_case import SaveCaseState
 from management_app.state.test_console import TestConsoleState as Console
 from management_app.state.test_session import AgentNames
 from management_app.state.test_session import TestSessionState as Session
@@ -30,15 +31,27 @@ from management_app.theme import var
 DRAFT_SECONDS = 15
 
 
+def save_case_args(
+    turns: rx.Var[list[str]], agent: rx.Var[str]
+) -> tuple[rx.Var[list[str]], rx.Var[str]]:
+    return (turns, agent)
+
+
 class LabAudio(LiveAudio):
     tag = "CallerLabAudio"
     voice: rx.Var[str]
     revision: rx.Var[str]
     restarts: rx.Var[int]
     names: rx.Var[AgentNames]
+    savable: rx.Var[bool]
+    on_save_case: rx.EventHandler
 
     def add_custom_code(self) -> list[str]:
         return [LAB_CODE]
+
+    @classmethod
+    def get_event_triggers(cls) -> dict[str, Any]:
+        return super().get_event_triggers() | {"on_save_case": save_case_args}
 
 
 def _session_bar() -> rx.Component:
@@ -390,6 +403,8 @@ def _conversation() -> rx.Component:
             revision=Session.tested,
             restarts=Session.restarts,
             names=Session.names,
+            savable=SaveCaseState.offered,
+            on_save_case=SaveCaseState.open_session,
         ),
     )
 
@@ -413,6 +428,35 @@ def _side_panel() -> rx.Component:
     )
 
 
+def _save_case_action() -> rx.Component:
+    """The engine turns it on with the first caller turn; its reason is text, as it has no focus."""
+    return cast(
+        rx.Component,
+        rx.cond(
+            SaveCaseState.offered,
+            rx.el.div(
+                rx.el.span(
+                    "No caller turn to save yet.",
+                    id="test-save-case-reason",
+                    color=var("fg-muted"),
+                    font_size=var("fs-12"),
+                ),
+                button(
+                    "Save to dataset",
+                    icon="i-dataset",
+                    element_id="test-save-case",
+                    on_click=rx.noop(),
+                    disabled=True,
+                ),
+                display="flex",
+                flex_wrap="wrap",
+                align_items="center",
+                gap=f"{var('v-8')} {var('sp-8')}",
+            ),
+        ),
+    )
+
+
 def lab_content() -> rx.Component:
     return cast(
         rx.Component,
@@ -425,6 +469,7 @@ def lab_content() -> rx.Component:
                     actions=[
                         revision_picker(),
                         voice_picker(),
+                        _save_case_action(),
                         rx.el.span(
                             button(
                                 "New session",
@@ -437,6 +482,7 @@ def lab_content() -> rx.Component:
                         ),
                     ],
                 ),
+                save_case_result(),
                 revision_notes(),
                 rx.cond(
                     Session.draft_running,
