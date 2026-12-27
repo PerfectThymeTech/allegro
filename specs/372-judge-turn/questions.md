@@ -2,7 +2,7 @@
 feature: 372-judge-turn
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P372-1
 ---
 
@@ -34,6 +34,8 @@ Why it matters: the timing of a turn names the agents and tools, but not what th
 
 Depends on: none. Covers: [FR-004](spec.md#functional-requirements).
 
+**Answer:** A. Ask the judge and tell it that the tool results are missing. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in [this comment](https://github.com/PerfectThymeTech/allegro/pull/462#issuecomment-8126757810).
+
 ## Q2: Agent and tool names
 
 **Question:** How should agent and tool names stay hidden from testers without the editor role, when a judge can write them in its sentence? (FR-011)
@@ -50,6 +52,8 @@ Why it matters: Test Lab shows these testers only "Agent" and "Tool" today (#141
 
 Depends on: none. Covers: [FR-011](spec.md#functional-requirements).
 
+**Answer:** B. Only editors can judge a turn. Testers without the editor role don't see the section. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in [this comment](https://github.com/PerfectThymeTech/allegro/pull/462#issuecomment-8126757810).
+
 ## Q3: Counting the limits
 
 **Question:** How should Try it's limit of 10 tries a minute and the limit of 20 turns count here? (FR-008)
@@ -65,6 +69,8 @@ Why it matters: one click can ask up to ten judges. If each judge were a try, a 
 | C | Only the 20 turns count. There is no limit per minute in Test Lab |
 
 Depends on: none. Covers: [FR-008](spec.md#functional-requirements).
+
+**Answer:** A. One click is one try, shared with **Try it**. Retry doesn't count toward the 20 turns. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in [this comment](https://github.com/PerfectThymeTech/allegro/pull/462#issuecomment-8126757810).
 
 ## Good to know
 

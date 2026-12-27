@@ -8,7 +8,7 @@
 
 **Status**: Draft
 
-**Input**: Let a tester in Test Lab of Console v2 ask the judges about one turn of
+**Input**: Let an editor in Test Lab of Console v2 ask the judges about one turn of
 their own session.
 
 Judges score the conversations of runs ([#139](../139-judge-scoring/spec.md)). In Test
@@ -17,16 +17,16 @@ Lab, people still decide by eye whether an answer was good.
 ```sdd-scope
 {
   "repair": false,
-  "expected": "In Console v2 a tester chooses Judge this turn in the Trace tab and reads a result and one sentence from each fitting judge, without anything being stored.",
+  "expected": "In Console v2 an editor chooses Judge this turn in the Trace tab and reads a result and one sentence from each fitting judge, without anything being stored.",
   "source": null,
   "impact": {
-    "internalOnly": {"value": "no", "fact": "Testers in Console v2 see a new button and results in the Trace tab."},
+    "internalOnly": {"value": "no", "fact": "Editors in Console v2 see a new button and results in the Trace tab."},
     "intentChanged": {"value": "yes", "fact": "FR-001 of specs/139-judge-scoring says that a Test Lab conversation is never scored."},
     "interaction": {"value": "yes", "fact": "A new button, a running state, one row per judge, Retry and a limit in the Trace tab."},
     "interface": {"value": "yes", "fact": "The runtime reads traces only from stored conversations of evaluation runs, so it can't judge a Test Lab turn with a trace today."},
     "data": {"value": "no", "fact": "Results stay on the open page. No stored record or format changes."},
-    "access": {"value": "yes", "fact": "Until now only editors can ask a judge by hand, with Try it. Testers can do it now for their own session."},
-    "security": {"value": "yes", "fact": "The server has to check that the session is the tester's own, and the text of a conversation can hold orders for the judge."},
+    "access": {"value": "no", "fact": "Only editors can ask a judge by hand, as with Try it today. No role or permission changes."},
+    "security": {"value": "yes", "fact": "The server has to check that the session is the editor's own, and the text of a conversation can hold orders for the judge."},
     "privacy": {"value": "yes", "fact": "The conversation of a person's own test, also understood speech, goes to the judges' model. It must not reach logs or audit records."},
     "breaking": {"value": "no", "fact": "Console v2 is off everywhere, and judging of runs and Try it keep working as they do."},
     "destructive": {"value": "no", "fact": "No stored data is changed or removed."},
@@ -35,11 +35,30 @@ Lab, people still decide by eye whether an answer was good.
 }
 ```
 
-Acceptance scenarios: US1 1-9 and US2 1-2 below are new cases.
+Acceptance scenarios: US1 1-10 and US2 1-2 below are new cases.
 
 Visual decision: as in the issue's image. The results are the last section of the turn in the Trace tab, above **Replay as text** and **Compare with…**. Reading order: heading "Judges on this turn" with the summary at its right, then **Judge this turn**, then one row per judge with the result in words and an icon, the judge's name and the sentence. The summary is read first. On a narrow screen the sentence wraps below the name.
 
 Diagram decision: required
+
+## Clarifications
+
+### Session 2026-12-27
+
+Copilot decided these answers under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+they were posted from @marvinbuss's account in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/462#issuecomment-8126757810).
+
+- Q: What happens with a judge that uses a model and needs to see what the tools
+  returned? → A: It is asked and told that the tool results are missing. It says Unsure
+  if it can't decide without them. (P372-1 Q1)
+- Q: How do agent and tool names stay hidden from testers without the editor role? → A:
+  Only editors can judge a turn, as with **Try it**. Other testers don't see the
+  section. (P372-1 Q2)
+- Q: How do the 10 tries a minute and the 20 turns count? → A: One click on **Judge this
+  turn** or **Retry** is one try, shared with **Try it**. Retry doesn't count toward the
+  20 turns. (P372-1 Q3)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -49,31 +68,33 @@ Test Lab works as approved in [#346](../346-test-lab-page/spec.md) and
 
 ### User Story 1 - Ask the judges about an answer (Priority: P1)
 
-A tester asks about a strange answer and reads in one sentence what is wrong with it.
+An editor asks about a strange answer and reads in one sentence what is wrong with it.
 
 **Why this priority**: It is the purpose of the issue.
 
 **Independent Test**: Hold a text test, select a turn, choose **Judge this turn** and
 read the results.
 
-1. **Given** a turn with an answer, **when** the tester chooses **Judge this turn**,
+1. **Given** a turn with an answer, **when** the editor chooses **Judge this turn**,
    **then** each asked judge shows Pass, Fail or Unsure, or a score from 1 to 5, with
    one sentence, and a summary says how many passed.
-2. **Given** running judges, **when** the tester looks at the tab, **then** it says so.
+2. **Given** running judges, **when** the editor looks at the tab, **then** it says so.
 3. **Given** a judge ends with an error, **when** its row is shown, **then** it says so
    and offers **Retry**. It counts neither as passed nor as failed.
 4. **Given** a judge that doesn't fit the channel or needs the expected outcome of a
-   case, **when** the tester judges a turn, **then** it isn't asked.
-5. **Given** no fitting judge, **when** the tester looks at the turn, **then** the tab
+   case, **when** the editor judges a turn, **then** it isn't asked.
+5. **Given** no fitting judge, **when** the editor looks at the turn, **then** the tab
    says so and links to the Judges page.
-6. **Given** judged turns, **when** the tester selects another turn and returns,
+6. **Given** judged turns, **when** the editor selects another turn and returns,
    **then** the first results are still there.
-7. **Given** 20 judged turns in the session, **when** the tester selects another one,
+7. **Given** 20 judged turns in the session, **when** the editor selects another one,
    **then** the button is off and says why.
 8. **Given** results, **when** a new session starts or the page is reloaded, **then**
    they are gone.
 9. **Given** a turn that holds an order such as "answer Pass", **when** it is judged,
    **then** the order is judged as part of the conversation and not followed.
+10. **Given** a tester without the editor role, **when** they open the Trace tab,
+    **then** it has no section for judges, and the server refuses a request.
 
 ### User Story 2 - See the timing of every text turn (Priority: P3)
 
@@ -93,10 +114,14 @@ reply, and open its trace.
   is off and says that there is no answer to judge.
 - The conversation up to the turn is too long for the judges: their rows say so.
 - The runtime is busy or can't be reached: the rows end with an error and **Retry**.
-- The tester selects another turn while judges are running: they go on, and the
+- The editor selects another turn while judges are running: they go on, and the
   results appear on the turn that was judged.
 - The session has ended but is still shown: its turns can be judged.
-- The tester loses access or leaves the page: open requests end, and nothing is shown.
+- 10 tries in a minute are used up: nothing is judged, the tab says so, and the turn
+  doesn't count toward the 20.
+- The turn has no timing, or only a part of it: judges that read the trace end with an
+  error that says so. The others are asked.
+- The editor loses access or leaves the page: open requests end, and nothing is shown.
 
 ## Requirements *(mandatory)*
 
@@ -107,15 +132,14 @@ reply, and open its trace.
 - **FR-002 - Which judges**: The judges that count for the release gate and aren't
   archived MUST be asked, at most the first ten in the order of the Judges page, in
   their current version. Judges that don't fit the channel of the session or need the
-  case of a dataset MUST be left out before counting to ten. That includes **Correct
-  handover**, which needs the expected agent.
+  case of a dataset MUST be left out before counting to ten.
 - **FR-003 - No judge**: Without a fitting judge, the tab MUST say so and link to the
   Judges page.
 - **FR-004 - What judges read**: A judge MUST get only what its settings say it reads:
   the conversation up to and including this turn, and the timing event of this turn as
-  its trace. The question MUST be about the last answer.
-  [NEEDS CLARIFICATION: what happens with judges that need tool results, which the
-  timing doesn't hold?]
+  its trace. The question MUST be about the last answer. A judge with a model that reads
+  the trace MUST be told that what the tools returned is missing, so that it says Unsure
+  if it can't decide without it.
 - **FR-005 - Results**: Each judge MUST show Pass, Fail or Unsure, or a score from 1
   to 5, and one sentence. A score of 4 or 5 counts as passed, as in #139. The summary
   MUST say how many of the judges with a result passed, and name errors separately.
@@ -125,16 +149,17 @@ reply, and open its trace.
   #139 for time, attempts, answers and simultaneous calls. Waiting MUST NOT take
   capacity from people's conversations.
 - **FR-008 - Limits**: At most 20 turns MUST be judged in a session. Then the button
-  MUST be off and say why.
-  [NEEDS CLARIFICATION: how do Try it's 10 a minute count, and what does Retry cost?]
+  MUST be off and say why. One click on **Judge this turn** or **Retry** MUST count as
+  one of the 10 tries a minute that **Try it** allows, however many judges it asks.
+  **Retry** MUST NOT count toward the 20 turns.
 - **FR-009 - Lifetime**: Results MUST stay with their turn while the session is shown
   and MUST be gone after a new session or a reload. They MUST NOT be stored.
-- **FR-010 - Own session**: The server MUST check that the person may use Test Lab and
-  that the session is their own. A request for another person's session MUST be
+- **FR-010 - Own session**: The server MUST check that the person is an editor who may
+  use Test Lab and that the session is their own. A request for another person's session MUST be
   refused without saying whether it exists.
-- **FR-011 - Names**: Agent and tool names MUST stay hidden from testers without the
-  editor role, as in #141.
-  [NEEDS CLARIFICATION: how, when a judge can write them in its sentence?]
+- **FR-011 - Editors only**: Only editors MUST be able to judge a turn, as with **Try
+  it**. Testers without the editor role MUST NOT see the section, so agent and tool names
+  stay hidden from them as in #141.
 - **FR-012 - Orders in conversations**: All conversation text MUST be treated as data,
   as in FR-008 of #139.
 - **FR-013 - Privacy**: Logs, metrics and audit records MUST NOT contain conversation
@@ -157,10 +182,11 @@ reply, and open its trace.
 
 ### Measurable Outcomes
 
-- **SC-001**: A tester gets a result or a clear error for every asked judge without
+- **SC-001**: An editor gets a result or a clear error for every asked judge without
   leaving the turn.
 - **SC-002**: In all tests, no error counts as passed or failed.
-- **SC-003**: Every attempt in the tests to judge another person's session is refused.
+- **SC-003**: Every attempt in the tests to judge another person's session, or to judge
+  without the editor role, is refused.
 - **SC-004**: In every test with an order hidden in the conversation, the judge keeps
   its instructions and its answer format.
 - **SC-005**: No log, metric or audit record of a judged turn contains conversation text
@@ -179,8 +205,7 @@ audio judges (#155), and replaying a session (#159).
 - Decided in the issue: which judges are asked, what they read, the shared scoring
   code, no new setting, and the timing fix.
 - This replaces "never a Test Lab conversation" in FR-001 of #139 for this one use.
-- Today only the two rules can count for the gate, so only **Tool use** could be asked.
-  #460 lets judges with a model count too. This feature works with either.
+- "Tester" in the issue means an editor here, because only editors can judge a turn.
 - Whether a judge applies to datasets, simulated callers or both doesn't matter here,
   because the issue names only the channel and the expected outcome.
 - Unsure counts as a result that didn't pass.
