@@ -11,10 +11,12 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from caller_runtime.adapters.identity import JudgePermitVerifier, TestPermitVerifier
+from caller_runtime.domain.caller_turn import parse_turn
 from caller_runtime.domain.conversation import owner_key
 
 CONTRACTS = Path(__file__).parents[3] / "contracts"
-VECTOR = runpy.run_path(str(CONTRACTS / "judge_vector.py"))["VECTOR"]
+SHARED = runpy.run_path(str(CONTRACTS / "judge_vector.py"))
+VECTOR = SHARED["VECTOR"]
 START = runpy.run_path(str(CONTRACTS / "permit_vector.py"))["VECTOR"]
 NOW = datetime(2026, 11, 5, 12, tzinfo=UTC)
 BODY = VECTOR["body"].encode()
@@ -95,3 +97,23 @@ def test_neither_kind_of_permit_passes_the_check_of_the_other(signer):
     # Also refused when only the audience differs, so the claims alone keep them apart.
     start_claims = jwt.decode(start["token"], options={"verify_signature": False})
     refused(judge_verifier(public), sign(start_claims | {"aud": VECTOR["audience"] + "/judge"}))
+
+
+def test_the_shared_permit_of_a_caller_is_accepted_only_for_its_own_path():
+    vector = SHARED["CALLER_VECTOR"]
+
+    def verifier(kind):
+        return JudgePermitVerifier(
+            issuer=vector["issuer"],
+            audience=f"{vector['audience']}/{kind}",
+            keys={vector["key_id"]: vector["public_key_pem"].encode()},
+            utc_now=lambda: NOW,
+            max_clock_skew_seconds=1,
+        )
+
+    body = vector["body"].encode()
+    refused(verifier("judge"), vector["token"], body)
+    accepted = verifier("caller")
+    assert accepted.verify(vector["token"], body).conversation_id == vector["conversation_id"]
+    refused(accepted, vector["token"], body)
+    assert parse_turn(body).transcript[0].speaker == "agent"

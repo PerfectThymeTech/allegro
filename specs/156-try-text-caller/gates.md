@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -69,3 +69,4 @@ as a person's answer or approval.
 - 2026-12-27 — approved for implementation: Q17 A for the design at 7fb9ec5 with the agent decisions Q5 to Q16 (https://github.com/PerfectThymeTech/allegro/pull/446#issuecomment-8121503780). Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss, as principle XI allows since version 8.1.0; not a personal decision of his. The independent security review of the new path and the privacy review of the stored conversations are deferred to #273 and stay due before the evaluation setting is switched on. Doesn't cover merging or switching anything on
 - 2026-12-27 — instructions with the approval: times go through components/time_display.py, which is on main now (#436); the shared turn, permit and places move unchanged first, with the existing tests green; after each task ci.py check, the named test files and for T003 the browser tests of the page run, and ci.py quick once at the end; the whole ci.py test is left to CI. This counts as the check of the tasks
 - 2026-12-27 — resumed: T001; merged main at cf7fc65; scope compared with issue 156, the design approved at 7fb9ec5 and the diff (artifacts only): unchanged
+- 2026-12-27 — T001 done: the named tests pass in both apps and ci.py check passes (1959 tests of the tools). adapters/identity.py needed no change, because its permit check already takes the audience as a parameter; the planned file list stays as it is

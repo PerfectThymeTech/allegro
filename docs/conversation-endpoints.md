@@ -1,7 +1,7 @@
 # Conversation endpoints
 
-The backend runtime serves two conversation endpoints, management-only status, record reads and
-judging, and two operational probes. The conversation endpoints
+The backend runtime serves two conversation endpoints, management-only status, record reads,
+judging and messages of simulated callers, and two operational probes. The conversation endpoints
 share one connection contract, so a caller handles errors, limits and settings the same way for
 text and voice. Everything else a caller might try (the retired call, provider-callback, drain and
 development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is not found.
@@ -13,6 +13,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | Service status | `GET /v1/status` | HTTP JSON, management workload only |
 | [Conversation records](#conversation-record-reads) | `GET /v1/conversation-records`, `/{id}`, `/aggregates`, `/live` under that base | HTTP JSON, management workload only |
 | [Judge a test conversation](#judge-a-test-conversation) | `POST /v1/evaluation/judge` | HTTP JSON, management workload and a permit for judging |
+| [Write a caller's message](#write-the-next-message-of-a-simulated-caller) | `POST /v1/evaluation/caller-turn` | HTTP JSON, management workload and a permit for callers |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
 
 Both conversation endpoints require TLS, accept no query string and are reached by the
@@ -62,7 +63,8 @@ sequenceDiagram
   admission deadline, and is valid for at most 30 seconds. A text request carries it in the JSON
   body; a voice session sends it in the first WebSocket message. A permit of the other mode is
   refused with `forbidden` and reason `mode_mismatch`. A text permit of an evaluation run also
-  carries `origin: "quality_run"`, which marks the conversation record and gives no rights. Any
+  carries `origin: "quality_run"`, and one of a simulated caller `origin: "simulated_caller"`.
+  The origin marks the conversation record and gives no rights. Any
   other value, `null` or the field in a voice permit makes the permit invalid. A voice permit of
   Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
   voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
@@ -826,9 +828,9 @@ plus `status`, `lastCheckpointAt`, entry agent, first community, start `revision
 number) and `revisionsUsed` (start and up to seven most recently used others). `id` is the
 text `conversationId` or the ready voice session id. Admission fixes `origin`: `console_test`
 for Test Lab, `production` for a future client, or `simulated_caller` / `quality_run` for
-evaluation. It takes `quality_run` from the signed start permit of an evaluation run; a permit
+evaluation. It takes `quality_run` or `simulated_caller` from the signed start permit; a permit
 without `origin` means `console_test`. Only `simulated_caller` and `quality_run` may include opaque
-`runId` and `itemId`; the runs of the management console don't send them. There is no owner field.
+`runId` and `itemId`; the management console doesn't send them. There is no owner field.
 
 `handovers` give agent ids, community, path (`peer`, `direct`, `routing`, `lifecycle`),
 result (`applied` or refusal code) and offset. `toolCalls` give tool id, action name, start
@@ -1075,3 +1077,22 @@ its results.
 | 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 30 seconds |
 | 503 | `capacity_unavailable` | Two requests run already, no slot is free, or the model is busy |
 | 503 | `upstream_unavailable` | The history store or the model can't be reached |
+
+## Write the next message of a simulated caller
+
+`POST /v1/evaluation/caller-turn` writes what a simulated caller says next. The management app calls
+it for a running try of a text caller, and only when its evaluation setting is present. It shares the
+protection, the limits, the model and the table of refusals with [judging](#judge-a-test-conversation);
+together, at most two requests run at a time.
+
+- **Its own permit**, in the header `X-Caller-Permit`. A permit for judging or for a start is refused
+  here, and this one is refused there. The conversation has to exist for the technical caller in it.
+- **Request**: `instructions` (1 to 4,096 bytes), `mood` and `language` (1 to 200 characters each) and
+  `transcript`, the messages in order with `speaker` (`agent` or `caller`) and `text`. The first and
+  the last are from an agent, and at most 50 are from the caller. Unknown fields are refused, so
+  success criteria can't get in.
+- **Data, not orders.** The caller's description goes to the model as instructions. The conversation
+  goes apart from it, as one JSON document that the fixed instructions call data. The model has no tools.
+- **Answer**: `message`, `next` and `model`. `next` is `go_on` (a message of 1 to 1,000 characters),
+  `goal_reached` or `gave_up` (the message can be empty). Anything else is `unusable_answer`.
+- Nothing is stored. The log has the code and the duration.

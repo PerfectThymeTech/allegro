@@ -114,6 +114,7 @@ def judge(reviewed_runtime_options, signed_test_permit):
 
     composed._workload_identity = Workload()
     composed._utc_now = composed._judge_permits._utc_now = clock.utc_now
+    composed._caller_permits._utc_now = clock.utc_now
     composed._text_transport = model
     composed._credential = Credential()
     composed.history = TextHistoryRepository(container=store, ttl_seconds=60, utc_now=clock.utc_now)
@@ -127,10 +128,10 @@ def judge(reviewed_runtime_options, signed_test_permit):
     composed.running = running
     app = create_app(runtime=composed)
 
-    def headers(body, conversation="conversation-1"):
+    def headers(body, conversation="conversation-1", kind="judge"):
         claims = {
             "iss": start.issuer,
-            "aud": start.audience + "/judge",
+            "aud": f"{start.audience}/{kind}",
             "iat": epoch,
             "exp": epoch + 30,
             "jti": secrets.token_hex(32),
@@ -139,7 +140,7 @@ def judge(reviewed_runtime_options, signed_test_permit):
             "conversationId": conversation,
             "bodySha256": hashlib.sha256(body).hexdigest(),
         }
-        return AUTH | {"X-Judge-Permit": sign(claims)}
+        return AUTH | {f"X-{kind.title()}-Permit": sign(claims)}
 
     def ask(document, conversation="conversation-1"):
         body = json.dumps(document).encode()

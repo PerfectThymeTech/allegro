@@ -1,18 +1,28 @@
-"""Judges one conversation of an evaluation run for the management app. Never echo any content."""
+"""Judges one conversation of an evaluation run, and writes the next message of a simulated caller,
+for the management app. Never echo any content."""
 
 import asyncio
-from typing import Final
+from collections.abc import Awaitable, Callable, Mapping
+from typing import Any, Final
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from caller_runtime.adapters.identity import JudgePermitVerifier
 from caller_runtime.api.connection import WorkloadIdentity
-from caller_runtime.domain.judging import JudgeRefused, RefusalCode, parse_request
+from caller_runtime.domain.caller_turn import CallerTurnRequest, parse_turn
+from caller_runtime.domain.judging import (
+    JudgePermit,
+    JudgeRefused,
+    JudgeRequest,
+    RefusalCode,
+    parse_request,
+)
 from caller_runtime.observability import Telemetry
 from caller_runtime.services.judging import JudgeService
 
 PATH = "/v1/evaluation/judge"
+CALLER_PATH = "/v1/evaluation/caller-turn"
 HEADERS = {"Cache-Control": "no-store"}
 MAX_REQUEST_BYTES = 1024 * 1024
 BODY_SECONDS = 3
@@ -43,15 +53,24 @@ async def _body(request: Request) -> bytes:
 
 
 def create_router(
-    *, workload_identity: WorkloadIdentity, permits: JudgePermitVerifier, service: JudgeService
+    *,
+    workload_identity: WorkloadIdentity,
+    permits: JudgePermitVerifier,
+    caller_permits: JudgePermitVerifier,
+    service: JudgeService,
 ) -> APIRouter:
     router = APIRouter()
 
-    @router.post(PATH)
-    async def judge(request: Request) -> JSONResponse:
-        loop = asyncio.get_running_loop()
-        started, kind = loop.time(), "unknown"
-        code: RefusalCode | None = None
+    async def answer[Asked: (JudgeRequest, CallerTurnRequest)](
+        request: Request,
+        verifier: JudgePermitVerifier,
+        header: str,
+        parse: Callable[[bytes], Asked],
+        ask: Callable[[JudgePermit, Asked], Awaitable[dict[str, Any]]],
+    ) -> tuple[JSONResponse, RefusalCode | None, Asked | None]:
+        """The protection of both paths: sign-in, a permit for exactly this body, the limits."""
+        asked: Asked | None = None
+        code: RefusalCode
         try:
             if request.url.scheme != "https":
                 raise JudgeRefused("unauthorized")
@@ -61,37 +80,71 @@ def create_router(
                 raise JudgeRefused("unauthorized") from None
             if not isinstance(principal, str) or not principal.strip() or len(principal) > 128:
                 raise JudgeRefused("unauthorized")
-            raw = request.headers.get("x-judge-permit")
+            raw = request.headers.get(header)
             if raw is None:
                 raise JudgeRefused("invalid_permit")
             body = await _body(request)
             try:
-                permit = permits.verify(raw, body)
+                permit = verifier.verify(raw, body)
             except PermissionError:
                 raise JudgeRefused("invalid_permit") from None
-            asked = parse_request(body)
-            kind = asked.kind
-            verdict, model = await service.judge(permit, asked)
-            response = JSONResponse(verdict.model_dump() | {"model": model}, headers=HEADERS)
+            asked = parse(body)
+            return JSONResponse(await ask(permit, asked), headers=HEADERS), None, asked
         except JudgeRefused as refusal:
             code = refusal.code
         except Exception:
             code = "upstream_unavailable"
-        if code is not None:
-            response = JSONResponse(
-                {"error": {"code": code}}, status_code=STATUS[code], headers=HEADERS
-            )
+        refused = JSONResponse({"error": {"code": code}}, status_code=STATUS[code], headers=HEADERS)
+        return refused, code, asked
+
+    def record(
+        request: Request,
+        event: str,
+        started: float,
+        reason: str,
+        *,
+        success: bool,
+        fields: Mapping[str, str] | None = None,
+    ) -> None:
         telemetry = getattr(request.app.state, "telemetry", None)
         if isinstance(telemetry, Telemetry):
             telemetry.event(
-                "evaluation.judge",
-                outcome="success" if code is None else "failure",
+                event,
+                outcome="success" if success else "failure",
                 correlation_id=getattr(request.state, "correlation_id", None),
-                reason=code or "judged",
-                fields={"judge": kind},
+                reason=reason,
+                fields=fields,
                 measurement="latency_ms",
-                value=(loop.time() - started) * 1000,
+                value=(asyncio.get_running_loop().time() - started) * 1000,
             )
+
+    async def ask_judge(permit: JudgePermit, asked: JudgeRequest) -> dict[str, Any]:
+        verdict, model = await service.judge(permit, asked)
+        return verdict.model_dump() | {"model": model}
+
+    async def ask_caller(permit: JudgePermit, asked: CallerTurnRequest) -> dict[str, Any]:
+        turn, model = await service.caller_turn(permit, asked)
+        return turn.model_dump() | {"model": model}
+
+    @router.post(PATH)
+    async def judge(request: Request) -> JSONResponse:
+        started = asyncio.get_running_loop().time()
+        response, code, asked = await answer(
+            request, permits, "x-judge-permit", parse_request, ask_judge
+        )
+        kind = {"judge": asked.kind if asked else "unknown"}
+        reason = code or "judged"
+        record(request, "evaluation.judge", started, reason, success=code is None, fields=kind)
+        return response
+
+    @router.post(CALLER_PATH)
+    async def caller_turn(request: Request) -> JSONResponse:
+        started = asyncio.get_running_loop().time()
+        response, code, _ = await answer(
+            request, caller_permits, "x-caller-permit", parse_turn, ask_caller
+        )
+        reason = code or "written"
+        record(request, "evaluation.caller_turn", started, reason, success=code is None)
         return response
 
     return router
