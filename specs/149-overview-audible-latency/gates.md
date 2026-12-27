@@ -2,12 +2,12 @@
 feature: 149-overview-audible-latency
 issue: 149
 awaiting: agent
-clarify: pending
+clarify: passed
 clarify_rounds: 1
-plan: pending
-tasks: pending
-analyze: pending
-analyze_passes: 1
+plan: done
+tasks: done
+analyze: in-progress
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,9 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q5 (F3, MEDIUM): the docs promise the accuracy of 10 percent from 0.1 to 60 seconds — this is what #350 guarantees
 - 2026-12-27 — agent decision Q6 (F4, LOW): T001 is checked with ci.py test — quick leaves out the browser test that it changes
 - 2026-12-27 — spec, plan and tasks changed by Q3-Q6; clarify and every later gate reopened
+- 2026-12-27 — clarify passed again: fresh scan of the changed spec found no remaining questions; Q1 and Q2 stay settled
+- 2026-12-27 — plan updated for Q3 and Q4
+- 2026-12-27 — tasks updated for Q3-Q6
+- 2026-12-27 — analyze pass 2 on e98314563bfb00ec861519795edea9c25e626611: F1-F4 resolved, 1 new finding (F5, MEDIUM), settled as an agent decision
+- 2026-12-27 — agent decision Q7 (F5, MEDIUM): an automatic refresh moves the focus only to the card whose focused Retry it removes — data model, tasks and the cards of #148 already say so, only the plan said never
+- 2026-12-27 — plan updated for Q7; the tasks already cover it and stay unchanged

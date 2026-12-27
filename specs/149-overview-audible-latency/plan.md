@@ -31,8 +31,9 @@ then "above target".
 
 Accessible use: the change is read as "down 0.3 s, better", and a percentile as "p99 2.6 s ·
 above target". After a range change or **Retry** the polite status of the page also names
-the p95 and its change; the automatic refresh says nothing and moves no focus. Failure is an
-alert, and **Retry** moves focus to its card. Bars and marker only decorate the text.
+the p95 and its change; the automatic refresh says nothing and moves focus only to the card
+whose focused **Retry** it removes. Failure is an alert, and **Retry** moves focus to its
+card. Bars and marker only decorate the text.
 
 Checks: unit tests for the texts and limits, state tests for a failed and a refused read,
 and the existing keyboard journeys of the Overview and of Conversations in both themes,
