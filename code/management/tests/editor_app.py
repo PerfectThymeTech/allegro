@@ -50,6 +50,8 @@ from management_app.api.voice_samples import create_router as voice_samples_rout
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
+from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation_runs import Message
 from management_app.models.judging import Finding
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, V2, Badge
@@ -66,6 +68,7 @@ from management_app.security import (
     create_auth_router,
 )
 from management_app.services.audit import AuditService
+from management_app.services.caller_tries import Conversation
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
@@ -506,6 +509,66 @@ async def fixture_judges(mode: str):
 CALLER_ID = f"caller-{1:032x}"
 
 
+class MadeUpTries:
+    """One conversation per caller, which goes on only when a test asks for the next message."""
+
+    def __init__(self) -> None:
+        self.talks: dict[str, Conversation] = {}
+        self.busy = False
+
+    async def start(self, actor, caller_id, version):
+        if not actor.editor:
+            raise EvaluationRefused("forbidden")
+        if self.busy:
+            raise EvaluationRefused("busy")
+        number = len(self.talks) + 1
+        now = datetime.now(UTC)
+        self.talks[caller_id] = Conversation(
+            number, version, 7, now, actor.name, None, "running", []
+        )
+        self.say("agent", "Welcome to the made-up hotel line.")
+        return number
+
+    def say(self, speaker, text):
+        for caller_id, talk in self.talks.items():
+            position = len(talk.messages)
+            message = Message(
+                run=talk.number,
+                position=position,
+                turn=(position + 1) // 2,
+                speaker=speaker,
+                agent_name="Made-up reception" if speaker == "agent" else None,
+                text=text,
+                at=datetime.now(UTC),
+            )
+            self.talks[caller_id] = replace(talk, messages=[*talk.messages, message])
+
+    async def end(self, actor, number):
+        if not actor.editor:
+            raise EvaluationRefused("forbidden")
+        for caller_id, talk in self.talks.items():
+            if talk.number == number:
+                ended = replace(talk, result="cancelled", ended_at=datetime.now(UTC))
+                self.talks[caller_id] = ended
+
+    async def last(self, _actor, caller_id):
+        return self.talks.get(caller_id)
+
+
+@api.get("/_test/tries/{step}")
+async def fixture_tries(step: str):
+    """Let the running conversation go on, or let all places be taken or free."""
+    tries = api.state.caller_tries
+    if step in {"agent", "caller"}:
+        texts = {"agent": "Which day would you like? " * 12, "caller": "I need another room."}
+        tries.say(step, texts[step])
+    elif step in {"busy", "free"}:
+        tries.busy = step == "busy"
+    else:
+        raise HTTPException(400, "unknown_fixture_tries")
+    return {"step": step}
+
+
 @api.get("/_test/callers/{mode}")
 async def fixture_callers(mode: str):
     """Made-up callers in memory: judges only, two callers, or a change by someone else."""
@@ -519,6 +582,7 @@ async def fixture_callers(mode: str):
             hotel = CALLER | {"name": "Booked hotel", "channel": "text", "judges": JUDGE_IDS[1:]}
             await service.save(SOMEONE, "caller", CALLER_ID, CALLER, 0)
             await service.save(SOMEONE, "caller", f"caller-{2:032x}", hotel, 0)
+            api.state.caller_tries = MadeUpTries()
     elif mode == "change":
         latest = await api.state.evaluation.read(SOMEONE, "caller", CALLER_ID)
         content = latest.content | {"summary": "Changed by someone else"}

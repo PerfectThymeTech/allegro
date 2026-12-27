@@ -225,3 +225,71 @@ def test_an_editor_adds_changes_and_archives_a_caller_with_the_keyboard_only(
         check()
     finally:
         context.close()
+
+
+@pytest.mark.parametrize(("theme", "width"), [("light", 1440), ("dark", 320)])
+def test_an_editor_tries_a_caller_with_the_keyboard_and_a_tester_reads_it(
+    browser: Browser, callers_host, theme, width
+):
+    prepare(callers_host, "callers/some")
+    hotel = f"caller-{2:032x}"
+    look = {"color_scheme": theme, "viewport": {"width": width, "height": 900}}
+    context, page = open_callers(browser, callers_host, link=hotel, **look)
+
+    def panel(page: Page) -> Locator:
+        return page.get_by_role("region", name="Last conversation", exact=True)
+
+    def button(name: str) -> Locator:
+        return panel(page).get_by_role("button", name=name, exact=True)
+
+    def check(page: Page) -> None:
+        page.evaluate("scrollTo(0, 0)")
+        check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    try:
+        log = panel(page).get_by_role("log", name="Messages")
+        messages = log.get_by_role("listitem")
+        expect(panel(page)).to_contain_text("This caller has had no conversation yet.")
+        prepare(callers_host, "tries/busy")
+        reach(page, button("Try one call")).press("Enter")
+        refusal = panel(page).get_by_role("alert")
+        expect(refusal).to_have_text("All test slots are in use. Try again in a minute.")
+        expect(button("Try again")).to_be_focused()
+        check(page)
+
+        prepare(callers_host, "tries/free")
+        page.keyboard.press("Enter")
+        expect(messages).to_have_count(1)
+        expect(button("End conversation")).to_be_focused()
+        expect(refusal).to_be_empty()
+        expect(log).to_have_attribute("aria-live", "polite")
+        for number, speaker in enumerate(("caller", "agent", "caller", "agent", "agent"), 2):
+            prepare(callers_host, f"tries/{speaker}")
+            expect(messages).to_have_count(number)
+        expect(messages.nth(1)).to_contain_text("Caller")
+        expect(messages.nth(2)).to_contain_text("Made-up reception")
+        expect(panel(page)).to_contain_text("Made-up reception is answering")
+        log.scroll_into_view_if_needed()
+        expect(messages.last).to_be_in_viewport()
+        check(page)
+
+        page.reload()
+        expect(messages).to_have_count(6)
+        prepare(callers_host, "tries/caller")
+        expect(messages).to_have_count(7)
+        reach(page, button("End conversation")).press("Enter")
+        ended = "An editor ended the conversation."
+        expect(panel(page).get_by_role("status")).to_have_text(ended)
+        expect(button("Try one call")).to_be_focused()
+
+        reading, tester = open_callers(browser, callers_host, roles="tester", link=hotel, **look)
+        expect(panel(tester).get_by_role("status")).to_have_text(ended)
+        expect(panel(tester).get_by_role("listitem")).to_have_count(7)
+        expect(panel(tester).get_by_role("log")).to_have_attribute("aria-live", "off")
+        expect(panel(tester).get_by_role("button")).to_have_count(0)
+        check(tester)
+        reading.close()
+    finally:
+        context.close()
