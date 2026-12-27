@@ -261,7 +261,8 @@ def thread_states(repo: str, number: int, threads: list[dict]) -> dict[str, str]
             if found.state == "human":
                 state = "handoff" if found.reason == "handoff" else ""
             elif found.state == "follow":
-                state = "awaiting triage"
+                state = ("decided, add `sdd:re-triage` to start triage" if sweep.auto_continue.triage_on_request()
+                         else "awaiting triage")
             else:
                 state = "decision recorded" if thread["isResolved"] else "resolution pending"
             states[thread["id"]] = state

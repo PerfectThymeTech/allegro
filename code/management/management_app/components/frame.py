@@ -95,6 +95,7 @@ function CallerSessionGate({when, page, pages, children}) {
     let shown = status === when;
     if (when === "signed_in") shown = status === "allowed" || status === "role_required";
     if (when === "has_page") shown = !!session && session.pages.includes(page);
+    if (when === "has_notifications") shown = !!session?.notifications;
     if (when === "has_group") shown = !!session && pages.some(id => session.pages.includes(id));
     return shown ? createElement(Fragment, null, children) : null;
 }
@@ -826,8 +827,14 @@ def frame(
         raise ValueError("unknown_page")
     if registry.v2:
         from management_app.components.command_palette import command_palette, keyboard_help
+        from management_app.components.notifications import notification_bell
 
-        slots = replace(slots, search=command_palette(registry), help=keyboard_help(page))
+        slots = replace(
+            slots,
+            search=command_palette(registry),
+            help=keyboard_help(page),
+            notifications=gate("has_notifications", notification_bell()),
+        )
     review: tuple[rx.Component, ...] = ()
     revision = None
     if personal and registry.v2:

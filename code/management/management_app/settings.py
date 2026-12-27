@@ -98,6 +98,7 @@ class LiveSettings:
     recording_account: str | None = None
     recording_environment: str | None = None
     evaluation_storage: str | None = None
+    notification_storage: str | None = None
     display: Display | None = field(default=None, repr=False)
 
     @property
@@ -180,6 +181,7 @@ class Settings(BaseSettings):
     recording_account: str | None = None
     recording_environment: str | None = None
     evaluation_storage: str | None = Field(default=None, repr=False)
+    notification_storage: str | None = Field(default=None, repr=False)
     management_shell: str = Field(default="legacy", repr=False)
     environment_code: str | None = Field(default=None, repr=False)
     environment_name: str | None = Field(default=None, repr=False)
@@ -202,8 +204,8 @@ class Settings(BaseSettings):
             raise StartupError("settings_invalid")
         return V2
 
-    def _check_evaluation_storage(self) -> None:
-        if self.evaluation_storage not in {None, "enabled"}:
+    def _check_optional_storage(self) -> None:
+        if {self.evaluation_storage, self.notification_storage} - {None, "enabled"}:
             raise StartupError("settings_invalid")
 
     def _display(self) -> Display:
@@ -248,7 +250,7 @@ class Settings(BaseSettings):
                 r"[a-z0-9]{3,24}", account
             ):
                 raise StartupError("settings_invalid")
-        self._check_evaluation_storage()
+        self._check_optional_storage()
         selected = registry if registry is not None else self.release_registry()
         return LiveSettings(
             azure_client_id=client,
@@ -277,6 +279,8 @@ class Settings(BaseSettings):
             recording_account=account,
             recording_environment=environment,
             evaluation_storage=self.evaluation_storage,
+            # The older console has no notifications, so there the setting changes nothing.
+            notification_storage=self.notification_storage if selected.v2 else None,
             display=self._display() if selected.v2 else None,
         )
 
@@ -290,7 +294,7 @@ class Settings(BaseSettings):
         if self.mode == "live":
             self.live()
         else:
-            self._check_evaluation_storage()
+            self._check_optional_storage()
             self.release_registry()
 
     def composition_fingerprint(self, manifest: Mapping[str, Any]) -> str:

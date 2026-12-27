@@ -26,6 +26,26 @@ flowchart LR
     S --> T[Three empty containers without TTL or grants]
 ```
 
+## Notifications
+
+The v2 console can tell editors and testers what happened, for example that a revision was
+published. It is off unless [its storage is enabled](configuration-guide.md#notification-storage).
+
+```mermaid
+flowchart LR
+    F[Feature, after its change succeeded] -->|send, never waits| N[Notifications service]
+    N -->|one event per role group| C[(notifications<br/>30 days)]
+    B[Bell in the browser] -->|list, mark as read| A[Notifications API<br/>signed-in person only]
+    A --> N
+    N -->|one reading record per person| C
+```
+
+- An event is stored once for its roles, and only its values are stored. The text comes from a
+  template in the code.
+- A list has the newest 100 events of the last 30 days for the person's current roles.
+- A reading record changes only if nobody else changed it, so two tabs never undo each other.
+- A failed write is logged without content. It never delays or fails the change it reports.
+
 ## Evaluation Module
 
 The management app contains one module that stores callers, datasets and judges for testing

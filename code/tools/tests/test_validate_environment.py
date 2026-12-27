@@ -131,6 +131,12 @@ def test_recordings_require_a_dedicated_account_and_explicit_int_only_enablement
         assert any(key.startswith(setting) for key, _ in problems(base))
 
 
+def test_notifications_stay_off_and_the_switch_is_a_valid_input(base):
+    assert "notifications_enabled" not in read(base)["app_environment"]["data_store"]
+    mutate(base, "app_environment.data_store.notifications_enabled", True)
+    assert not problems(base)
+
+
 def test_evaluation_selects_empty_storage_only(base):
     app = read(base)["app_environment"]
     assert app["evaluation"] == {"storage_account": "callerintevaluation"}

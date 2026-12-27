@@ -85,7 +85,7 @@ body as follows:
 1. **BLOCKING / MAJOR / MINOR**: <finding> (<file:line>, <FR/T id>). Fix: <concrete fix>.
 
 ### Next step
-<For example: "The SDD review triage applies, rejects, or escalates each finding automatically. Answer any escalated thread with `triage: apply` or `triage: reject <reason>`.">
+<For example: "The SDD review triage applies, rejects, or escalates each finding in its next round. Answer any escalated thread with `triage: apply` or `triage: reject <reason>`.">
 ```
 
 Put every finding that needs a code change in an inline comment on the

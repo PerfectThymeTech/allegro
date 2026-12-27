@@ -32,6 +32,7 @@ from management_app.adapters.azure_clients import AzureClients
 from management_app.adapters.entra_oidc import BoundedEntraHttp, EntraSigningKeys, MsalCodeFlow
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.recording_audit import RecordingAudit
 from management_app.adapters.recording_store import RecordingStore
 from management_app.composition import (
@@ -208,6 +209,10 @@ def build_resources(
             clients.container("evaluation-records"), evaluation_audit
         )
 
+    notifications = None
+    if live.notification_storage:
+        notifications = NotificationStore(clients.container("notifications"))
+
     async def close() -> None:
         try:
             if recordings is not None:
@@ -239,6 +244,7 @@ def build_resources(
             recordings=recordings,
             evaluation=evaluation,
             evaluation_runs=evaluation_runs,
+            notifications=notifications,
             signing_keys=EntraSigningKeys(policy=request.policy, client=http),
             oidc=MsalCodeFlow(policy=request.policy, application_factory=application),
             reviewed=ApprovedCapabilities(),
