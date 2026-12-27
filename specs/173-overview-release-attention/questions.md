@@ -2,18 +2,11 @@
 feature: 173-overview-release-attention
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P173-C1
 ---
 
-# Open question: clarify round 1
-
-One decision needs a person. Answer it in one pull request comment, with the
-presentation ID `P173-C1`:
-
-`@copilot P173-C1 Q1: A`
-
-`Q1: yes` accepts the recommendation. A short answer has at most five words.
+# Answered question: clarify round 1
 
 ## Ready
 
@@ -30,6 +23,11 @@ Why it matters: the issue gives testers **Open Releases**, but that page refuses
 | A | Only the live revision, no button |
 | B | Open Releases, and testers may read the revisions there |
 | Short | Provide a different short answer (5 words) |
+
+**Answer:** A, in [this reply](https://github.com/PerfectThymeTech/allegro/pull/443#issuecomment-8117126419).
+Decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+not a personal decision of @marvinbuss.
 
 Depends on: none. Covers: [FR-005](https://github.com/PerfectThymeTech/allegro/blob/4a829ae3c9f7fc6d32b2172dfcc16b19403d97b7/specs/173-overview-release-attention/spec.md#functional-requirements), [SC-002](https://github.com/PerfectThymeTech/allegro/blob/4a829ae3c9f7fc6d32b2172dfcc16b19403d97b7/specs/173-overview-release-attention/spec.md#measurable-outcomes).
 

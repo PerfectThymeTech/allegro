@@ -1,9 +1,9 @@
 ---
 feature: 173-overview-release-attention
 issue: 173
-awaiting: human
-clarify: in-progress
-clarify_rounds: 0
+awaiting: agent
+clarify: passed
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,10 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): one column each to the right of Service health, Release first; results in words with an icon — this is the layout of the issue images, and the row has two free columns
 - 2026-12-27 — clarify round 1: 1 question(s) posted as P173-C1 (Q1)
+- 2026-12-27 — resumed for the answer to P173-C1; scope comparison: issue 173 and its linked authority are unchanged, main has no newer commit, the branch holds only this feature's artifacts and no design is approved yet
+- 2026-12-27 — clarify round 1: 1 answered, 0 deferred — Q1 A (testers see only the live revision, without a button; nobody gets new access). Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision of @marvinbuss; reply: https://github.com/PerfectThymeTech/allegro/pull/443#issuecomment-8117126419
+- 2026-12-27 — agent decision Q2 (clarify): the voice call item changes together with Service health and isn't read again every 60 seconds — the issue asks for the status data that the page already loads and leaves that card unchanged
+- 2026-12-27 — agent decision Q3 (clarify): the card says Nothing live, the header keeps Nothing is live yet — the first is the wording of the issue, the second the one of #431
+- 2026-12-27 — agent decision Q4 (clarify): the check result uses the words of Releases, problems instead of errors — both pages show the same check
+- 2026-12-27 — agent decision Q5 (clarify): a check that answers after two seconds still appears — hiding a known problem helps nobody
+- 2026-12-27 — clarify passed: fresh scan of the changed spec found no remaining questions; Q1 settled, Q2-Q5 are agent decisions
