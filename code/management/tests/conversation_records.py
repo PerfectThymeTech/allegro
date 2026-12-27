@@ -11,6 +11,12 @@ def handover(target, result="applied"):
     return {"fromAgentId": "a-hello", "toAgentId": target, "result": result}
 
 
+def waits(p95):
+    """The waiting times of one conversation; a stored one has no p99."""
+    timed = {"turns": 3, "estimated": 0, "p50Ms": 900, "p95Ms": p95}
+    return {"audible": timed, "reply": None}
+
+
 def record(number, minutes=5, now=NOW, **values):
     return {
         "id": f"{number:032x}",
@@ -25,6 +31,7 @@ def record(number, minutes=5, now=NOW, **values):
         "lengthSeconds": 192.4,
         "outcome": "resolved",
         "toolCalls": [{"toolId": "t-invoice", "arguments": "SECRET"}],
+        "latency": waits(1900),
     } | values
 
 
@@ -94,10 +101,12 @@ def fixture_conversations(now, revision):
     }
     rows = [record(n, minutes=2 + n, now=now, **values) for n in range(60)]
     rows[0] |= {"status": "active", "channels": ["text"]}
+    rows[0]["latency"] = {"audible": None, "reply": None}
     rows[0].pop("outcome")
     rows[0].pop("lengthSeconds")
     rows[1] |= {
         "outcome": "tool_timeout",
+        "latency": waits(2600),
         "currentAgentId": "agent-routing",
         "handovers": [handover("agent-routing")],
         "firstCommunityId": "community-beta",
