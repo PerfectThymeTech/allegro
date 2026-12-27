@@ -144,9 +144,7 @@ def test_items_and_paths_are_told_apart_by_text_icon_or_line(studio: Page):
 
 def test_selecting_editing_and_publishing_beside_the_canvas(studio: Page, studio_host):
     panel = inspector(studio)
-    expect(
-        panel.get_by_role("button", name="Manage tools and connections", exact=True)
-    ).to_be_visible()
+    expect(panel.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
     node(studio, "a-agent-alpha").click()
     expect(node(studio, "a-agent-alpha")).to_have_attribute("aria-label", re.compile("selected$"))
     settings = panel.get_by_test_id("agent-settings")
@@ -163,9 +161,7 @@ def test_selecting_editing_and_publishing_beside_the_canvas(studio: Page, studio
         agents = client.get("/v2/configuration").json()["agents"]
     assert "Edited beside the canvas" in {agent["prompt"] for agent in agents}
     panel.get_by_role("button", name="Close inspector", exact=True).click()
-    expect(
-        panel.get_by_role("button", name="Manage tools and connections", exact=True)
-    ).to_be_visible()
+    expect(panel.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
 
 
 def test_links_follow_the_same_rules_as_the_legacy_canvas(studio: Page):
@@ -460,17 +456,18 @@ def test_warnings_disable_or_open_the_named_community_and_a_missing_agent_has_no
         context.close()
 
 
-def test_the_narrow_tools_button_opens_the_dialog_without_a_selection(studio: Page):
+def test_the_drawer_offers_only_tools_without_a_selection(studio: Page):
     studio.set_viewport_size({"width": 800, "height": 900})
-    expect(inspector(studio)).to_be_hidden()
+    panel = inspector(studio)
+    expect(panel).to_be_hidden()
     opener = studio.get_by_role("button", name="Tools", exact=True)
     opener.click()
-    dialog = studio.get_by_role("dialog", name="Manage tools and connections", exact=True)
-    expect(dialog.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
-    studio.keyboard.press("Escape")
-    expect(dialog).to_have_count(0)
+    expect(panel).to_be_focused()
+    expect(panel.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
+    expect(panel.get_by_text("Add a community", exact=True)).to_have_count(0)
+    panel.get_by_role("button", name="Close inspector", exact=True).click()
+    expect(panel).to_be_hidden()
     expect(opener).to_be_focused()
-    expect(inspector(studio)).to_be_hidden()
 
 
 def test_phone_drawer_keeps_keyboard_focus_out_of_the_covered_canvas_and_outline(studio: Page):

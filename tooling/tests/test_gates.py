@@ -2216,6 +2216,23 @@ esac
             read = lambda name: Path(tmp, name).read_text(encoding="utf-8").splitlines()
             return result, [json.loads(line) for line in read("posted.json")], read("gh.log")
 
+    def test_on_request_only_the_label_starts_triage(self):
+        lock = (ROOT / ".github/workflows/sdd-review-triage.lock.yml").read_text(encoding="utf-8")
+        # The condition has to be the pre-check job's own, or every event still takes a runner. gh-aw puts it there
+        # only while it reads no output of that job.
+        job = lock.split("\n  pre_activation:\n", 1)[1].split("\n    runs-on:", 1)[0]
+        self.assertIn("github.event_name != 'pull_request_review' || vars.SDD_TRIAGE != 'on-request'", job)
+        # A skipped run in the pull request's own group would replace a requested round that waits there.
+        self.assertRegex(lock, r"\n  group: sdd-review-triage-.*vars\.SDD_TRIAGE == 'on-request' && format\('-\{0\}', github\.run_id\)")
+        spec = (ROOT / ".github/workflows/sdd-spec-review.lock.yml").read_text(encoding="utf-8")
+        self.assertRegex(spec, r"- name: Start the SDD review triage\n +if: vars\.SDD_TRIAGE != 'on-request'\n")
+        sweep = TriageSweepTest()
+        for value, action, text in (("On-Request", "skip", "1 open: fix and resolve them, or add `sdd:re-triage`"),
+                                    ("sometimes", "dispatch", "1 waiting for triage: the SDD review triage handles them")):
+            with self.subTest(value), patch.dict(os.environ, {"SDD_TRIAGE": value}):
+                self.assertEqual(sweep.plan()[0], action)
+                self.assertIn(text, sdd_gates.review_problems(False, 1, 0, False)[0], "an open finding still blocks")
+
     def test_changes_requested_without_inline_comments_block_until_a_decision_is_carried_out(self):
         result, posted, calls = self.start_triage([self.review("\u2705 Conforms", run=76, rid=4)], [self.review()])
         self.assertEqual(result.returncode, 0, result.stderr)

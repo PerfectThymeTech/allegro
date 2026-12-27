@@ -806,11 +806,9 @@ def test_only_the_v2_shell_serves_the_revision_history(composition_case, name, m
         "/v2/revisions",
         "/v2/revisions/{revision_id}/changes",
         "/v2/agents/{agent_id}/revisions",
-        "/v2/agents/{agent_id}/blocked-tools",
         "/v2/voices/{voice}/sample",
     }
     assert served & paths == (served if mounted else set())
-    assert application.api.state.editor_services.v2 is mounted
 
 
 def test_a_publish_names_only_a_browser_user_and_the_script_sends_nothing(

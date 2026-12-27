@@ -27,6 +27,8 @@ gh() {
             if [[ -n "${MOCK_AUTO_CONTINUE:-}" ]]; then echo "$MOCK_AUTO_CONTINUE"; fi
             ;;
         'variable set SDD_AUTO_CONTINUE --repo example/project --body '*) echo "$*" >>"${MOCK_VAR_LOG:-/dev/null}" ;;
+        'api --paginate repos/example/project/actions/variables?per_page=100 --jq .variables[] | select(.name == "SDD_TRIAGE") | .value') echo "${MOCK_TRIAGE:-}" ;;
+        'variable set SDD_TRIAGE --repo example/project --body '*) echo "$*" >>"${MOCK_VAR_LOG:-/dev/null}" ;;
         'api --paginate repos/example/project/actions/variables?per_page=100 --jq .variables[] | select(.name == "GH_AW_DEFAULT_MAX_DAILY_AI_CREDITS") | "  \(.value) (unchanged)"')
             if [[ "${MOCK_AI_LIMIT:-}" == 'read error' ]]; then return 1; fi
             if [[ -n "${MOCK_AI_LIMIT:-}" ]]; then echo "$MOCK_AI_LIMIT"; fi
@@ -129,6 +131,14 @@ class SetupRepoTest(unittest.TestCase):
                     self.assertEqual([line for line in log.read_text().splitlines() if "SDD_AUTO_CONTINUE" in line],
                                      [logged] if logged else [])
                     self.assertEqual("must be 'off' or 'on'" in stderr, requested == "always")
+
+    def test_review_triage_keeps_on_request_and_replaces_an_unknown_value(self):
+        for current, expected in (("", "auto"), ("on-request", "on-request (unchanged)"), ("sometimes", "auto")):
+            with self.subTest(current=current):
+                output, stderr = self.run_setup(MOCK_TRIAGE=current)
+                section = output.split("== Review triage (repository variable SDD_TRIAGE)\n", 1)[1]
+                self.assertEqual(section.splitlines()[0], f"  {expected}")
+                self.assertEqual("must be 'auto' or 'on-request'" in stderr, current == "sometimes")
 
     def test_the_daily_ai_limit_is_set_only_when_none_exists(self):
         with tempfile.TemporaryDirectory() as tmp:

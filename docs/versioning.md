@@ -20,14 +20,16 @@
 > [2.1.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.1.0)
 > on 2026-12-26 (diffed from `v2.0.1`), to
 > [2.2.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.2.0)
-> on 2026-12-26 (diffed from `v2.1.0`), and to
+> on 2026-12-26 (diffed from `v2.1.0`), to
 > [2.2.1](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.2.1)
-> on 2026-12-27 (diffed from `v2.2.0`).
-> `tooling/TEMPLATE_VERSION` is `2.2.1`, so the next upgrade diffs from the
-> `v2.2.1` tag as step 2 describes. "This repository uses …" in the upgrade
+> on 2026-12-27 (diffed from `v2.2.0`), and to
+> [2.3.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.0)
+> on 2026-12-27 (diffed from `v2.2.1`).
+> `tooling/TEMPLATE_VERSION` is `2.3.0`, so the next upgrade diffs from the
+> `v2.3.0` tag as step 2 describes. "This repository uses …" in the upgrade
 > notes below means the template's repository; Allegro's choices for
-> `SDD_INTAKE_ASSIGN` and `SDD_AUTO_CONTINUE` are the repository variables
-> that `tooling/repo/setup-repo.sh` sets. Allegro's own
+> `SDD_INTAKE_ASSIGN`, `SDD_AUTO_CONTINUE` and `SDD_TRIAGE` are the repository
+> variables that `tooling/repo/setup-repo.sh` sets. Allegro's own
 > [CHANGELOG.md](../CHANGELOG.md) records harness adoptions, upgrades, and
 > local changes to the harness; the template's history stays in the
 > template's repository.
@@ -83,7 +85,7 @@ changes in GitHub even if all workflow runs passed.
    # The template's tags go to their own namespace, so they never clash with yours.
    git fetch --no-tags template '+refs/tags/*:refs/template/tags/*'
    from="refs/template/tags/v$(cat tooling/TEMPLATE_VERSION)"
-   to=refs/template/tags/v2.2.1
+   to=refs/template/tags/v2.3.0
    paths=(.github tooling docs .specify REVIEW.md ':(exclude).specify/assessments')
    # Changed and new files. Conflicts make this command fail; that's expected.
    git diff --no-renames --diff-filter=d "$from" "$to" -- "${paths[@]}" | git apply --3way
@@ -136,6 +138,34 @@ changes in GitHub even if all workflow runs passed.
 ## Upgrade notes
 
 Upgrading across several releases? Follow every section from your version on.
+
+### 2.2.1 to 2.3.0
+
+A minor release. Follow the
+[upgrade steps](#upgrade-a-repository-created-from-the-template), including
+`gh aw compile`. There's no new secret or label, and the constitution is
+unchanged. You can skip **Spec Kit sync** and `setup-repo.sh`.
+
+After the upgrade is merged, the spec-conformance review that starts by itself
+after fixes is a
+[smaller follow-up](process.md#the-next-review-after-fixes), also for pull
+requests that are already open. They need no update for this.
+
+**Optional: start review triage only on request.** Set the
+[repository variable](setup.md#review-triage-on-request) after the upgrade is
+merged. Then merge the upgraded default branch into open pull requests. Until
+then, reviews and replies can still start triage there, because GitHub may run
+an older copy of the workflow.
+
+**Only if you customized these files:**
+
+- **`sdd-spec-review.md`.** Take it together with `tooling/ci/`. The new scripts
+  start a follow-up review with an input, `since`, that the old workflow doesn't
+  have, so with a mix the follow-up doesn't start.
+- **`sdd-review-triage.md`, `sdd-gates.yml` or `sdd-triage-sweep.yml`.** Take the
+  changes for `SDD_TRIAGE` in all of them before you set the variable. Otherwise
+  triage can still start by itself, or messages promise a round that doesn't
+  come.
 
 ### 2.2.0 to 2.2.1
 

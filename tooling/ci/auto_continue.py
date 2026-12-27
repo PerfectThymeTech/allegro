@@ -391,6 +391,11 @@ def branch_runs(repo: str, branch: str, *, deadline: float | None = None) -> lis
     return runs
 
 
+def triage_on_request() -> bool:
+    """SDD_TRIAGE=on-request: only `sdd:re-triage` starts review triage. Any other value is `auto`."""
+    return os.environ.get("SDD_TRIAGE", "").lower() == "on-request"
+
+
 def triage_busy_reason(pr: dict) -> str:
     labels = {label.get("name") for label in pr.get("labels") or []}
     return next((f"`{label}` is set" for label in TRIAGE_BUSY_LABELS if label in labels), "")
