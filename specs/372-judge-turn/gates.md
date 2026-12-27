@@ -1,13 +1,13 @@
 ---
 feature: 372-judge-turn
 issue: 372
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -60,3 +60,7 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed again: fresh scan of the whole spec after Q7 found no remaining question
 - 2026-12-27 — plan created or updated: contract and data model follow Q7
 - 2026-12-27 — tasks created or updated: T002 covers both scales
+- 2026-12-27 — analyze pass 2: full pass at a38c8605, 0 findings
+- 2026-12-27 — approval question Q8 posted for the design at a38c8605
+- 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-27 — planned disabled increment (constitution X), not yet approved: the section needs the v2 shell (#297) and the evaluation setting (#273), both off everywhere, so merging activates nothing. Proof: the checks without the setting in quickstart.md. Undo: revert the pull request; nothing is stored. Deferred: the independent privacy and security review of judging a turn, due before the evaluation setting is first switched on, to be listed in #273. Owner: @marvinbuss
