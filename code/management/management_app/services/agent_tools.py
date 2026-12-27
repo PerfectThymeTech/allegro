@@ -60,6 +60,13 @@ def choosable_actions(
     return [action for action in actions if action in declared]
 
 
+def is_on(tool: Mapping[str, Any] | None, connection: Mapping[str, Any] | None) -> bool:
+    """Whether the configured tool and the connection it needs are both turned on."""
+    if tool is None or not tool["enabled"]:
+        return False
+    return tool["mcpConnectionId"] is None or bool(connection and connection["enabled"])
+
+
 def _matches_review(
     assignment: Document,
     tool: Document,
@@ -122,7 +129,8 @@ def _state(
     if tool is None or not _matches_review(assignment, tool, connection, reviewed, destinations):
         return (
             NOT_REVIEWED,
-            "The tool no longer matches its review. Calls and publishing are refused.",
+            "The tool, its constraints or its destination don't pass the runtime's checks. "
+            "Calls are refused.",
         )
     if not tool["enabled"]:
         return OFF, "The tool is turned off."
@@ -169,6 +177,7 @@ def rows(
                 else "",
                 "state": state,
                 "detail": detail,
+                "available": is_on(tool, connection),
                 "published": tool_id in published,
                 "actions": [
                     {

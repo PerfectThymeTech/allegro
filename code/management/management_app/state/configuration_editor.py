@@ -26,7 +26,7 @@ from reflex_base.registry import RegistrationContext
 
 from management_app.models.configuration import DESCRIPTION_LIMIT
 from management_app.services import graph_view
-from management_app.services.agent_tools import choosable_actions, shown_name
+from management_app.services.agent_tools import choosable_actions, is_on, shown_name
 from management_app.services.configuration_validation import (
     DESCRIPTION_REQUIRED,
     description_message,
@@ -582,9 +582,6 @@ class ConfigurationEditorState(rx.State):
                 assignment = assignments.get(tool["toolId"])
                 selected = set(assignment["permittedActionNames"]) if assignment else set()
                 connection = connections.get(tool["mcpConnectionId"])
-                available = tool["enabled"] and (
-                    tool["mcpConnectionId"] is None or bool(connection and connection["enabled"])
-                )
                 if not self._draft.v2:
                     # Raises for a tool that left the reviewed catalog.
                     self._draft.reviewed.tool(tool["toolId"])
@@ -593,7 +590,7 @@ class ConfigurationEditorState(rx.State):
                     {
                         "id": tool["toolId"],
                         "name": tool["name"],
-                        "available": available,
+                        "available": is_on(tool, connection),
                         "assigned": assignment is not None,
                         "constraints": json.dumps(
                             assignment["allowedInputConstraints"] if assignment else {},

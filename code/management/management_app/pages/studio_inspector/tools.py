@@ -117,7 +117,8 @@ def _action(row: Any, action: Any) -> rx.Component:
             rx.el.input(
                 type="checkbox",
                 checked=action["permitted"].to(bool),
-                disabled=~action["reviewed"].to(bool),
+                disabled=~action["reviewed"].to(bool)
+                | (~row["available"].to(bool) & ~action["permitted"].to(bool)),
                 on_change=cast(Any, Tools.change_action)(row["id"].to(str), name),
             ),
             rx.el.span(name, overflow_wrap="anywhere"),
@@ -167,7 +168,7 @@ def _constraints(row: Any) -> rx.Component:
 
 
 def _editor(row: Any) -> rx.Component:
-    detail = row["detail"].to(str)
+    detail, available = row["detail"].to(str), row["available"].to(bool)
     return cast(
         rx.Component,
         rx.el.div(
@@ -177,6 +178,16 @@ def _editor(row: Any) -> rx.Component:
                 rx.foreach(
                     row["actions"].to(list[dict[str, Any]]), lambda action: _action(row, action)
                 ),
+                rx.cond(
+                    ~available,
+                    rx.text(
+                        "The tool and its connection must be on to permit another action.",
+                        id="agent-tool-unavailable",
+                        size="2",
+                        color=var("fg-muted"),
+                    ),
+                ),
+                aria_describedby=rx.cond(available, "", "agent-tool-unavailable"),
                 border="0",
                 margin="0",
                 padding="0",
@@ -347,6 +358,16 @@ def tools_tab() -> rx.Component:
                     focus=Tools.focus,
                     on_open=Tools.close_tools,
                     on_load=load,
+                ),
+                # One message for the whole tab. Each row shows its own chip.
+                rx.el.span(
+                    rx.cond(
+                        Tools.states_loading | (Tools.states_agent != _agent_id()),
+                        "Reading the states of the tools…",
+                        "",
+                    ),
+                    role="status",
+                    class_name="allegro-sr-only",
                 ),
                 rx.cond(
                     Tools.states_failed & (Tools.states_agent == _agent_id()),

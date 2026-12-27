@@ -155,6 +155,25 @@ def test_constraints_that_no_input_meets_can_show_reviewed(capability_graph, con
     assert not call_allowed(policy, graph, blocks())
 
 
+@pytest.mark.parametrize("flaw", ["constraints", "output"])
+def test_a_tool_that_can_be_published_but_not_called_says_only_that(
+    capability_graph, validator, flaw
+):
+    from management_app.models.capabilities import ApprovedCapabilities
+
+    graph = copy.deepcopy(capability_graph)
+    if flaw == "constraints":
+        assignment(graph)["allowedInputConstraints"] = INVALID
+    else:
+        graph["mcpConnections"][0]["reviewedCapabilityCatalog"][0]["outputAllowlist"] = ["other"]
+    reviewed = validator.reviewed = ApprovedCapabilities.from_reviewed(graph)
+    assert validator.validate(graph, publishing=True) == []
+    [row] = rows(graph, reviewed, blocks())
+    assert row["state"] == "Not reviewed"
+    assert "Calls are refused." in row["detail"]
+    assert "ublish" not in row["detail"]
+
+
 def test_unreadable_blocks_make_every_state_unknown(capability_graph):
     from management_app.models.capabilities import ApprovedCapabilities
 
@@ -373,6 +392,56 @@ def test_a_tool_with_several_actions_waits_for_a_choice(editor, allowed):
     change(editor, "choose_tool", "tool-public")
     change(editor, "choose_action", "search", True)
     assert editor._assignments()[0]["permittedActionNames"] == ["search"]
+
+
+def test_only_actions_that_the_configured_connection_lists_can_be_added(editor, allowed):
+    change(editor, "remove_tool", "tool-public")
+    change(editor, "toggle_adding")
+    [connection] = editor._draft.graph["mcpConnections"]
+    listed = connection["reviewedCapabilityCatalog"]
+    search = listed.pop()
+    assert search["actionName"] == "search"
+    with pytest.raises(ValueError, match="unreviewed_capability"):
+        editor._draft.assign_tool("agent-alpha", "tool-public", "search")
+    # One action is left, so it needs no question.
+    assert editor.offered_tools[0]["refusal"] == ""
+    change(editor, "choose_tool", "tool-public")
+    assert editor._assignments()[0]["permittedActionNames"] == ["lookup"]
+    change(editor, "change_action", "tool-public", "search", True)
+    assert editor._assignments()[0]["permittedActionNames"] == ["lookup"]
+
+    change(editor, "remove_tool", "tool-public")
+    change(editor, "toggle_adding")
+    listed.clear()
+    assert "no reviewed action" in editor.offered_tools[0]["refusal"]
+    change(editor, "choose_tool", "tool-public")
+    assert (editor._assignments(), editor.pending_tool) == ([], "")
+
+    # The connection can go while the question is open.
+    listed.append(search)
+    editor.pending_tool = "tool-public"
+    assert editor.pending["actions"] == ["search"]
+    editor._draft.graph["mcpConnections"] = []
+    assert editor.pending["actions"] == []
+    change(editor, "choose_action", "search", True)
+    assert editor._assignments() == []
+
+
+@pytest.mark.parametrize("off", ["tools", "mcpConnections"])
+def test_no_action_is_added_while_the_tool_or_its_connection_is_off(editor, allowed, off):
+    given = assignment(editor._draft.graph)
+    change(editor, "change_action", "tool-public", "search", False)
+    editor._draft.graph[off][0]["enabled"] = False
+    change(editor, "change_action", "tool-public", "search", True)
+    assert given["permittedActionNames"] == ["lookup"]
+    assert editor.error
+    editor._draft.graph[off][0]["enabled"] = True
+    change(editor, "change_action", "tool-public", "search", True)
+    assert given["permittedActionNames"] == ["lookup", "search"]
+    # Taking an action away stays possible.
+    editor._draft.graph[off][0]["enabled"] = False
+    change(editor, "change_action", "tool-public", "search", False)
+    assert given["permittedActionNames"] == ["lookup"]
 
 
 def test_a_tool_that_cannot_be_added_says_why_and_is_refused(editor, allowed, capability_graph):

@@ -25,6 +25,7 @@ from reflex.event import EventSpec
 from management_app.models.capabilities import ApprovedCapabilities
 from management_app.models.configuration import SCHEMA_VERSION, GraphPosition
 from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
+from management_app.services.agent_tools import choosable_actions, is_on
 from management_app.services.configuration_validation import (
     ACTION_LIMIT,
     GRAPH_FIELDS,
@@ -511,12 +512,35 @@ class EditorDraft:
             raise ValueError("assignment_required")
         assignment["allowedInputConstraints"] = constraints
 
+    def addable_actions(self, tool_id: str) -> list[str]:
+        """The reviewed actions that a new assignment can permit; none without the connection."""
+        configured = (item for item in self.graph["tools"] if item["toolId"] == tool_id)
+        needed = (next(configured, None) or self.reviewed.tool(tool_id))["mcpConnectionId"]
+        if needed is None:
+            return choosable_actions(self.reviewed, tool_id, None)
+        for connection in self.graph["mcpConnections"]:
+            if connection["connectionId"] == needed:
+                return choosable_actions(self.reviewed, tool_id, connection)
+        return []
+
+    def permit_action(self, agent_id: str, tool_id: str, action: str) -> None:
+        """Permit one more action, which needs the tool and its connection to be on."""
+        tool = self._capability("tools", "toolId", tool_id)
+        needed, connection = tool["mcpConnectionId"], None
+        if needed is not None:
+            connection = self._capability("mcpConnections", "connectionId", needed)
+        if not is_on(tool, connection):
+            raise ValueError("capability_disabled")
+        if action not in choosable_actions(self.reviewed, tool_id, connection):
+            raise ValueError("unreviewed_capability")
+        self.set_action(agent_id, tool_id, action, True)
+
     def assign_tool(self, agent_id: str, tool_id: str, action: str) -> None:
         """Give a reviewed tool to an agent, and turn on one that wasn't configured yet."""
         assignments = self._agent(agent_id)["capabilityAssignments"]
         if sum(len(item["permittedActionNames"]) for item in assignments) >= ACTION_LIMIT:
             raise ValueError("effective_tool_count")
-        if action not in self.reviewed.actions(tool_id):
+        if action not in self.addable_actions(tool_id):
             raise ValueError("unreviewed_capability")
         if all(tool["toolId"] != tool_id for tool in self.graph["tools"]):
             if len(self.graph["tools"]) >= TOOL_LIMIT:

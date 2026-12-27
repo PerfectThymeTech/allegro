@@ -415,7 +415,7 @@ This tab, too, exists only in the v2 shell. It lists the tools of the selected a
 | State | Meaning |
 |---|---|
 | **Blocked** | Calls are refused because of an earlier change or a security decision. One blocked action is enough; the open row names it |
-| **Not reviewed** | The tool no longer matches its review, or the server doesn't know its destination. Calls and publishing are refused |
+| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
 | **Off** | The tool or its connection is turned off |
 | **Reviewed** | None of these. Each call still checks its input against the constraints |
 
@@ -423,12 +423,14 @@ If the server can't read what is blocked, every tool shows **State unknown** and
 again. You can still edit the tools.
 
 - **Open a row** to choose the permitted actions and enter the input constraints. A tool keeps at
-  least one action; to take away the last one, use **Remove from agent**. Constraints must be a valid
-  JSON Schema; otherwise the earlier ones stay.
+  least one action; to take away the last one, use **Remove from agent**. While the tool or its
+  connection is off, no other action can be permitted. Constraints must be a valid JSON Schema;
+  otherwise the earlier ones stay.
 - **Add a reviewed tool** lists the reviewed tools that the agent doesn't have. If a connection is
-  missing, the entry names it; add it first in the dialog. A tool that isn't configured yet is turned
-  on in the draft. A configured tool that is off stays off. An agent can have at most 128 tools and
-  actions.
+  missing, the entry names it; add it first in the dialog. For a tool with several actions, choose
+  the first one. Only reviewed actions that the configured connection lists are offered. A tool that
+  isn't configured yet is turned on in the draft. A configured tool that is off stays off. An agent
+  can have at most 128 tools and actions.
 - **Manage tools and connections** opens the Tools section for all agents in a dialog. The button is
   in this tab and in the inspector when nothing is selected. In narrow windows, **Tools** in the
   studio bar opens it too.

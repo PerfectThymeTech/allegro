@@ -127,8 +127,8 @@ class AgentToolsState(Editor):
                 refusal = f"Add the connection {name} first."
             elif identifier not in configured and len(configured) >= TOOL_LIMIT:
                 refusal = f"The configuration reached the limit of {TOOL_LIMIT} tools."
-            elif not draft.reviewed.actions(identifier):
-                refusal = "It has no reviewed action."
+            elif not draft.addable_actions(identifier):
+                refusal = "It has no reviewed action that can be permitted."
             offered.append(
                 {
                     "id": identifier,
@@ -145,7 +145,7 @@ class AgentToolsState(Editor):
             return {"name": "", "actions": []}
         return {
             "name": self._draft.reviewed.tool(self.pending_tool)["name"],
-            "actions": self._draft.reviewed.actions(self.pending_tool),
+            "actions": self._draft.addable_actions(self.pending_tool),
         }
 
     def _assignments(self) -> list[Document]:
@@ -201,7 +201,7 @@ class AgentToolsState(Editor):
         if any(item["id"] == tool_id and item["refusal"] for item in self.offered_tools):
             return
         try:
-            actions = self._editing().reviewed.actions(tool_id)
+            actions = self._editing().addable_actions(tool_id)
         except ValueError:
             return
         if len(actions) == 1:
@@ -239,7 +239,13 @@ class AgentToolsState(Editor):
             self.action_message = f"An agent can use at most {ACTION_LIMIT} actions."
         else:
             draft, agent = self._editing(), self.selected_agent_id
-            self._capability_change(lambda: draft.set_action(agent, tool_id, action, permitted))
+            self._capability_change(
+                lambda: (
+                    draft.permit_action(agent, tool_id, action)
+                    if permitted
+                    else draft.set_action(agent, tool_id, action, False)
+                )
+            )
 
     @rx.event
     def apply_constraints(self, data: dict[str, Any]) -> None:

@@ -279,13 +279,23 @@ def limit_tool(page: Page, constraints: str) -> None:
     inspector(page).get_by_role("button", name="Apply constraints", exact=True).click()
 
 
-def test_the_tools_tab_says_which_tools_an_agent_has_and_whether_they_work(studio: Page):
-    node(studio, "a-agent-alpha").click()
-    tools = open_tab(studio, "Tools")
-    expect(tool_rows(studio)).to_have_count(1)
-    expect(tool_rows(studio)).to_contain_text(
-        re.compile("Public lookup.*read only · Reviewed connection.*Reviewed$")
-    )
+def test_the_tools_tab_says_which_tools_an_agent_has_and_whether_they_work(
+    studio: Page, inspector_host
+):
+    set_history_fault(inspector_host, "agent-alpha", "blocked-tools", delay=4)
+    try:
+        node(studio, "a-agent-alpha").click()
+        tools = open_tab(studio, "Tools")
+        reading = tools.get_by_role("status")
+        expect(reading).to_have_text("Reading the states of the tools…")
+        expect(tool_rows(studio)).to_have_count(1)
+        expect(tool_rows(studio)).to_contain_text(re.compile("Checking$"))
+        expect(tool_rows(studio)).to_contain_text(
+            re.compile("Public lookup.*read only · Reviewed connection.*Reviewed$"), timeout=10_000
+        )
+        expect(reading).to_have_text("")
+    finally:
+        set_history_fault(inspector_host, "agent-alpha", "blocked-tools")
     node(studio, "a-agent-peer").click()
     expect(tools.get_by_text("This agent has no tools yet.", exact=True)).to_be_visible()
     node(studio, "a-agent-welcome").click()
@@ -395,7 +405,22 @@ def test_adding_a_reviewed_tool_opens_its_row(studio: Page):
     question.get_by_role("checkbox", name="record-1", exact=True).click()
     expect(tool_rows(studio)).to_have_count(1)
     expect(tools.get_by_role("checkbox", name="record-1", exact=True)).to_be_checked()
-    expect(tools.get_by_role("checkbox", name="record-2", exact=True)).not_to_be_checked()
+    other = tools.get_by_role("checkbox", name="record-2", exact=True)
+    expect(other).not_to_be_checked()
+    expect(other).to_be_enabled()
+
+    # A tool that is off gets no other action.
+    tools.get_by_role("button", name="Manage tools and connections", exact=True).click()
+    dialog = studio.get_by_role("dialog", name="Manage tools and connections", exact=True)
+    records = dialog.get_by_role("group", name="Tool Records", exact=True)
+    records.get_by_label("Enabled", exact=True).click()
+    studio.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(other).to_be_disabled()
+    expect(tools.get_by_role("checkbox", name="record-1", exact=True)).to_be_enabled()
+    expect(
+        tools.get_by_role("group", name="Permitted actions", exact=True)
+    ).to_have_accessible_description(re.compile("^The tool and its connection must be on"))
 
 
 def test_the_dialog_manages_the_tools_and_connections_of_all_agents(studio: Page):
@@ -627,6 +652,14 @@ def test_keyboard_journey_through_header_tabs_and_history(
         keys.press("Enter")
         expect(limits).to_have_attribute("aria-invalid", "true")
         check()
+        keyboard_reach(page, limits)
+        keys.press("ControlOrMeta+a")
+        keys.type('{"type":"object"}')
+        keyboard_reach(page, tools.get_by_role("button", name="Apply constraints", exact=True))
+        keys.press("Enter")
+        # The draft's own spelling shows that the constraints were applied.
+        expect(limits).to_have_value('{"type": "object"}')
+        expect(limits).not_to_have_attribute("aria-invalid", "true")
         manage = tools.get_by_role("button", name="Manage tools and connections", exact=True)
         keyboard_reach(page, manage)
         keys.press("Enter")
@@ -634,9 +667,15 @@ def test_keyboard_journey_through_header_tabs_and_history(
         expect(dialog.get_by_role("heading", name="MCP connections", exact=True)).to_be_visible()
         _check_visual_contrast(dialog)
         check_axe(page)
+        connection = dialog.get_by_role("group", name="MCP connection Reviewed connection")
+        enabled = connection.get_by_label("Enabled", exact=True)
+        keyboard_reach(page, enabled)
+        keys.press("Space")
+        expect(enabled).not_to_be_checked()
         keys.press("Escape")
         expect(manage).to_be_focused()
         expect(dialog).to_have_count(0)
+        expect(tool_button(page)).to_contain_text(re.compile("Off$"))
         keyboard_reach(page, tools.get_by_role("button", name="Remove from agent", exact=True))
         keys.press("Enter")
         expect(tool_rows(page)).to_have_count(0)
