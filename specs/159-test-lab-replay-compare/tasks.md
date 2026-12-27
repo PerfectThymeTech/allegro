@@ -11,6 +11,11 @@ Keep edits to existing Test Lab files small, and don't change `lab_voice.py` or
 `lab_session.py`. Test what can break, not each field, label or size. Browser tests wait
 for what the page shows, never for a time. Keep v2 off everywhere.
 
+## Phase 1: US1 and US2 - Replay and compare
+
+**Independent test**: hold a text test on the live revision, compare it with another one,
+then replay an ended voice test as text. Every caller turn appears once with both answers.
+
 - [ ] T001 [US1] [US2] Pair the turns, and replay them beside the session (FR-002,
   FR-004, FR-005, FR-008 to FR-010, FR-012, FR-013; data-model.md, all sections).
   Tests first in `tests/browser/test_test_lab_replay.py`, driving the page's code without
@@ -27,13 +32,14 @@ for what the page shows, never for a time. Keep v2 off everywhere.
   In `tests/unit/test_test_replay_state.py`: the offered versions, a version that wasn't
   offered, a changed and a discarded draft at the opening and at the confirmation, live
   named by its id while another revision is published (N4), and no conversation text in
-  the state (N7). In `tests/contract/test_browser_tests.py`, only if no test there covers
-  it yet: another person's draft is refused (N5).
+  the state (N7). The replay's request for a draft names nothing but "my draft" (N5). That
+  the server refuses a request with an owner is already tested by
+  `test_a_malformed_choice_is_refused_without_a_record`.
   Then add `mgmt/components/lab_replay_js.py` and `mgmt/state/test_replay.py`, and change
   `mgmt/components/lab_turns_js.py` and `mgmt/components/lab_audio_js.py`.
   Check: `ci.py check` and `ci.py test` pass.
 - [ ] T002 [US1] [US2] Show the buttons, the confirmation and the comparison (FR-001 to
-  FR-003, FR-006 to FR-010, FR-014, FR-015; plan.md, *Layout*, *Reading order* and
+  FR-003, FR-006 to FR-011, FR-014, FR-015; plan.md, *Layout*, *Reading order* and
   *Accessible use*). Tests first in `tests/browser/test_test_lab_replay.py`, on the real
   page:
   - One journey with the keyboard only, in both themes and once at 320 px: a text test,

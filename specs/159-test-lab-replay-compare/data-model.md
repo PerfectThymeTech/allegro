@@ -35,7 +35,8 @@ replay exists at a time, and a new one replaces the last comparison.
 | compared | Yes only if both sides have timing that is neither interrupted nor shortened, and neither failed |
 
 There is one row for each of the first 20 caller turns from the start of the replay, so a
-stop or a failure never changes the number of rows. A turn that failed in the original
+stop or a failure never changes the number of rows. The turn that was waiting when the
+replay was stopped says that it was stopped, and the turns after it "Not replayed". A turn that failed in the original
 keeps its row and is replayed too.
 
 Integrity: rows are matched by number only. An answer belongs to the turn that was

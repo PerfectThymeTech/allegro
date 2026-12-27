@@ -5,9 +5,9 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
-analyze: pending
-analyze_passes: 0
+tasks: done
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -52,3 +52,7 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q5 (clarify, FR-008): agents and tools are compared only when the steps of both turns are complete, otherwise the turn says so; a voice answer without an agent counts as no agent — incomplete steps would mark differences that don't exist
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan written: replay as a second text test in the page, one pairing function, no runtime change; Enhanced (X), privacy and page owner reviews due or deferred with the approval
+- 2026-12-27 — analyze pass 1: 3 findings (F1, F2, F3; all LOW), no CRITICAL or HIGH
+- 2026-12-27 — agent decision Q6 (F1, LOW): the three tasks form one phase for US1 and US2 — both stories share the replay, and the size check needs a phase
+- 2026-12-27 — agent decision Q7 (F2, LOW): the turn that was waiting at Stop says that it was stopped, later turns say Not replayed — it was reached, so FR-009 doesn't cover it
+- 2026-12-27 — agent decision Q8 (F3, LOW): T002 also traces FR-011, and T001 names the existing test that refuses a draft with an owner — no second test for the same rule

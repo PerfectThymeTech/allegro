@@ -11,8 +11,9 @@ means `uv run --project code/tools --no-sync python code/tools/scripts/ci.py`.
    other tool is marked.
 3. **Voice**: end a voice test and choose **Replay as text**. The understood words are
    sent, on the same version. While the voice session is open, both buttons are off.
-4. **Stop**: stop while an answer is on its way. Finished turns stay, the rest say "Not
-   replayed", and a new test can start once the end is confirmed.
+4. **Stop**: stop while an answer is on its way. Finished turns stay, that turn
+   says that it was stopped, and the rest say "Not replayed". A new test can start once
+   the end is confirmed.
 5. **Failures**: let one turn fail, then let the runtime be full at the start and in the
    middle. The rows stay in place, and a refused start leaves the session as it was.
 6. **Draft**: change the draft after a voice test on it. **Replay as text** is off and
