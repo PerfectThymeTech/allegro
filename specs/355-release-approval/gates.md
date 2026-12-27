@@ -51,3 +51,8 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q7 (visibility): every editor sees status and reason on a colleague's draft, only approvers get actions — the issue makes the reason visible to editors
 - 2026-12-27 — agent decision Q8 (setting off): open requests have no effect and new requests and decisions are refused — publishing then works as with #166
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — clarify reopened before the plan: the code of #146 and the user card showed three gaps in the spec
+- 2026-12-27 — agent decision Q9 (names): notifications keep the person's name for 30 days, as #146 decided — only the draft's own record can go with the draft
+- 2026-12-27 — agent decision Q10 (user card): the approver role is listed only together with the editor role — alone it has no effect
+- 2026-12-27 — agent decision Q11 (live moved on): an approver can still decide — publishing needs Update draft anyway, which ends an approval, so no extra rule is needed
+- 2026-12-27 — clarify passed again; fresh scan of the changed spec found no remaining questions

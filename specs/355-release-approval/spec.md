@@ -67,6 +67,13 @@ his personal decisions.
   editor, read-only. Only an approver gets the actions (agent decision Q7).
 - Q8: What happens to requests when the setting is switched off? → A: they have
   no effect, and the server refuses new requests and decisions (agent decision Q8).
+- Q9: Are names in notifications deleted with the draft too? → A: no.
+  Notifications keep the name for 30 days, as #146 decided (agent decision Q9).
+- Q10: Does the user card list the role for someone who isn't an editor? → A: no,
+  because the role has no effect then (agent decision Q10).
+- Q11: Can an approver decide after live has moved on? → A: yes. The page says so,
+  and publishing still needs **Update draft**, which ends an approval (agent
+  decision Q11).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -136,8 +143,8 @@ approval and publish, and read one audit record for each step.
   decision, and the page loads the current draft.
 - An approver loses the role before deciding: refused. After deciding: the
   approval still counts.
-- Live moves on after the approval: publishing needs **Update draft** as today,
-  which ends the approval.
+- Live moves on after the request or the approval: an approver can still decide, but
+  publishing needs **Update draft** as today, which ends the request or approval.
 - The draft is discarded, published or expires: its request and approval go with it.
 - A notification leads to a request that has ended: the page says so.
 - The result of a decision is unknown: the page reads the current state and
@@ -161,7 +168,7 @@ approval and publish, and read one audit record for each step.
   is required while drafts are off or no approver role is set.
 - **FR-002 Role**: A new app role allows approving. It counts only together with
   the editor role. The existing identity script creates it with preview, and
-  assigns it to nobody. The user card lists it for people who have it.
+  assigns it to nobody. The user card lists it for people who have both roles.
 - **FR-003 Request**: Only the owner can request a review, and only for a draft
   with changes and without validation errors that is based on live. Otherwise the
   button is disabled and says why. The server checks the same.
@@ -185,17 +192,18 @@ approval and publish, and read one audit record for each step.
   needed, requested, given, rejected or lost, with name and time where there is
   one. Where it isn't required, say that no approval is needed.
 - **FR-010 Approver's view**: On a colleague's draft with a request or a result,
-  every editor sees its status. Only an approver other than the owner gets
-  **Approve** and **Reject**, and only while the request is open. The list of drafts shows which
-  drafts wait for approval, so that a missed notification hides none.
+  every editor sees its status. Only an approver other than the owner
+  gets **Approve** and **Reject**, and only while the request is open. The list of
+  drafts shows which drafts wait for approval, so that a missed notification hides none.
 - **FR-011 Notifications**: A request notifies every approver except the owner. An
-  approval or rejection notifies the owner. A lost approval notifies nobody. Each leads to the draft on Releases,
-  names the person and holds no content or reason.
+  approval or rejection notifies the owner. A lost approval notifies nobody.
+  Each leads to the draft on Releases, names the person and holds no content or reason.
 - **FR-012 Audit**: Write one record for each request, approval, rejection, lost
-  approval, request ended by a change, and publish. The publish record also names the draft, so that an
-  auditor finds the approval behind a revision.
+  approval, request ended by a change, and publish. The publish record also names
+  the draft, so that an auditor finds the approval behind a revision.
 - **FR-013 Privacy**: The reason and the draft's content never appear in logs,
-  audit records or notifications. Names and reason are deleted with the draft.
+  audit records or notifications. Names and reason are kept with the draft and
+  deleted with it. A notification keeps the person's name for 30 days, as in #146.
 - **FR-014 Use and reading**: Only in v2. Everything works by keyboard and screen
   reader, in both themes and on narrow screens, and meets WCAG 2.2 AA. Color is
   never the only signal.
