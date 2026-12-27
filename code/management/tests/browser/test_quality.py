@@ -96,7 +96,9 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         prepare(callers_host, "quality/fail")
         first_read, fresh = open_quality(browser, callers_host, **look)
         try:
-            retry = fresh.get_by_role("button", name="Try again", exact=True)
+            error = fresh.get_by_role("main").get_by_role("alert")
+            expect(error).to_contain_text("Try again.")
+            retry = error.get_by_role("button", name="Retry", exact=True)
             expect(retry).to_be_visible()
             expect(fresh.get_by_text("Nothing to run.", exact=False)).to_have_count(0)
             expect(fresh.get_by_role("button", name="Cancel run", exact=True)).to_have_count(0)
