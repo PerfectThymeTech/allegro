@@ -77,7 +77,8 @@ directory. A `frontend_lock_conflict` preserves the original edits: inspect them
 
 On failure, `management_pytest_failed` reports at most eight JSON records. Each
 identifies a repository-relative management test path and function verified against
-the Git index, the failed outcome and, when recognized, a fixed exception class.
+the Git index, the failed outcome and, when known, a fixed exception class and the
+number of the last line that ran inside the test function.
 Parameter IDs and values, assertion and exception text, captured output, local
 settings and tracebacks are never forwarded. The disposable pytest invocation
 disables the node-ID cache. An unverifiable location is omitted; if none can be
@@ -607,12 +608,12 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_studio_inspector.py` | Inspector of the Agent Studio: header, tabs and history of agents and communities, adding and removing handovers with their list, dialog and focus, input kept across tabs, how often typing sends an edit, **Try in Test Lab** with and without the tester role, **Copy** with exact line endings, and one keyboard journey in both themes and in the narrow drawer, through the prompt stack, its preview and the standard system bar to Channels and back |
 | `test_test_page.py` | Text and voice console on `/test`, leaving during a test, role checks |
 | `test_test_lab.py`, `test_test_console_formatting.py` | [Test Lab page of Console v2](#test-lab-verification), published console controls, safe formatting, announcements and cleanup |
-| `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version, in both themes and at 320 px |
+| `test_datasets.py` | Datasets page of the v2 console: a linked dataset after sign-in, a read-only tester, and an editor's keyboard journey through adding a case, a conflict, removing a case, the Coverage card and an older version. Another one downloads the template and imports a file: too large, nearly 1 MB with a bad line, a conflict and one saved version. Both run in both themes and at 320 px |
 | `test_status_page.py` | Browser-local Status timestamps, changed and missing history, runtime down, loading and Retry |
 | `test_overview.py` | Console v2 Overview: both roles and no role, live revision states, Service health states, independent loading, and Refresh, failure and Retry by keyboard in both themes |
 | `test_live_now.py` | Live now on the Console v2 Overview: counts and rows with a running clock, nothing running, failed refreshes before and after 30 seconds, a hidden tab, what the browser receives, the sidebar badge on other pages, the legacy shell, **Open conversations** by keyboard, and Retry by keyboard in both themes |
-| `test_overview_kpis.py` | Overview time range and its four cards by keyboard in both themes: figures, chart, shares and announcements, a range change, return to the page, refresh while visible or hidden, missing community names, failure and Retry, 320 px |
-| `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, and search and filters with the keyboard in both themes |
+| `test_overview_kpis.py` | Overview time range and its cards by keyboard in both themes: figures, chart, shares, waiting times and announcements, a range change, return to the page, refresh while visible or hidden, missing community names or waiting times, failure and Retry, 320 px |
+| `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, **Audible p95** above the target and without a value, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, and search and filters with the keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_judges.py` | The v2 Judges page: a link opened by a tester, the states without storage, with a failure and Retry, and an editor who saves, meets a conflict and leaves with unsaved changes. Where the focus goes when a dialog closes. With the keyboard only, in the light theme and in the dark theme at 320 px: the starter set, a new judge, a change, archiving, and the release gate of a rule-based judge with its pass rate |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |

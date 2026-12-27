@@ -4,6 +4,7 @@ from typing import cast
 
 import reflex as rx
 
+from management_app.components.audible_latency import audible_latency
 from management_app.components.display import card_grid, page_header
 from management_app.components.live_now import live_now
 from management_app.components.overview_kpis import overview_kpis, time_range
@@ -29,7 +30,12 @@ def overview_content() -> rx.Component:
                 actions=[time_range()],
             ),
             card_grid(
-                live_now(), *overview_kpis(), *overview_traffic(), service_health(), columns=4
+                live_now(),
+                *overview_kpis(),
+                *overview_traffic(),
+                audible_latency(),
+                service_health(),
+                columns=4,
             ),
             on_mount=[OverviewState.load, StatusState.load, OverviewKpiState.load],
         ),

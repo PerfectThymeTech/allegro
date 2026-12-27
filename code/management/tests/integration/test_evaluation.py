@@ -427,6 +427,16 @@ def test_version_limit_includes_the_stored_document_envelope(evaluation, expecte
             (("cases", "too_long"),),
         )
         assert not evaluation.audit.calls
+        # The check without saving comes to the same answer, and tells a tester nothing.
+        check = evaluation.service.check
+        with pytest.raises(EvaluationRefused) as refused:
+            check(EDITOR, "dataset", item_id, content, expected_version)
+        assert refused.value.problems == (("cases", "too_long"),)
+        turns[0] = "a"
+        check(EDITOR, "dataset", item_id, content, expected_version)
+        await save(EDITOR, "dataset", item_id, content, expected_version)
+        with pytest.raises(EvaluationRefused, match="^forbidden$"):
+            check(TESTER, "dataset", item_id, content, expected_version)
 
     asyncio.run(scenario())
 
