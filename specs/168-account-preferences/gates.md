@@ -1,8 +1,8 @@
 ---
 feature: 168-account-preferences
 issue: 168
-awaiting: agent
-clarify: pending
+awaiting: human
+clarify: in-progress
 clarify_rounds: 0
 plan: pending
 tasks: pending
@@ -41,3 +41,6 @@ as a person's answer or approval.
 <!-- One bullet per accepted finding: `- <ID> (<SEVERITY>) <summary> — accepted by @user on YYYY-MM-DD: <reason>` -->
 
 ## History
+
+- 2026-12-27 — agent decision (visual): three groups in the existing account menu, a dialog for the searchable zone list, the zone named once per card or table — follows the issue's images and also fits narrow windows
+- 2026-12-27 — clarify round 1: 2 question(s) posted (P168-C1)
