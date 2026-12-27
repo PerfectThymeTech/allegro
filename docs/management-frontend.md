@@ -345,11 +345,29 @@ module](architecture.md#evaluation-module) directly, `state/callers.py` holds th
 and the typed text on the server, and without the
 [setting](configuration-guide.md#evaluation-storage) the page says that simulated callers aren't set
 up here. What both pages share is in `state/evaluation_page.py` and `components/evaluation_page.py`.
-`components/caller_editor.py` shows one caller. No caller can be started yet.
+`components/caller_editor.py` shows and edits one caller. No caller can be started yet.
 
 A strip above the list explains the steps and names the live revision. That revision is read in the
 background, so a slow or failed answer changes only this step. The number in the navigation follows
 the same rules as the one of Judges.
+
+An editor changes every value on one form:
+
+- A name has up to 128 characters, a summary and each other short text up to 200, and the
+  instructions up to 4,096 bytes with a size counter.
+- Language and accent, background, mood and interruptions suggest common answers and accept any
+  other text.
+- A call lasts 1 to 10 minutes and has 1 to 50 turns. There are 1 to 10 success criteria.
+- The channel is Voice or Text.
+- **Scored by** needs at least one judge and offers only those that fit the channel and don't score
+  datasets only. A chosen judge that stops fitting or was archived is marked, and has to be removed.
+
+A field with a problem says so, and **Save** waits until everything is right. The server checks the
+same rules. Each save stores the next version, and earlier versions stay as they were. When someone
+else saved first, nothing is stored, the typed text stays, and **Load current version** shows what
+is stored now. A lost answer is looked up once before the page calls it unclear. Opening another
+caller or page, loading the current version, and closing or reloading the tab ask first when there
+are unsaved changes.
 
 ### Overview
 

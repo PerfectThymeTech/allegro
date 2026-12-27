@@ -34,7 +34,7 @@ data. Paths below are under `code/management/`, except those that start with `co
 
 ## Phase 3: US2 — change a caller
 
-- [ ] T003 [US2] Change a caller (FR-006 to FR-009, FR-011 to FR-014, FR-016, SC-001, SC-002, SC-005).
+- [X] T003 [US2] Change a caller (FR-006 to FR-009, FR-011 to FR-014, FR-016, SC-001, SC-002, SC-005).
   - Tests first, in `tests/unit/test_callers_state.py`: a save stores exactly the next version and names it; a tester's save is refused on the server; a conflict stores nothing and keeps the text; a lost answer is looked up and counts as saved, also when a short text had spaces around it; an answer that stays unclear keeps the text; a suspected secret is refused without being repeated or logged; a channel change marks a judge that stops fitting, and saving waits until it is removed; saving an archived caller is refused and keeps the text; a chosen judge that was archived is marked with its name; selecting another caller with unsaved changes asks first.
   - Add `Page.draft`, `Page.problems`, `Page.question` and the save to `management_app/state/callers.py`, with the results in [data-model.md](data-model.md#results-of-a-change). Add the fields to `management_app/components/caller_editor.py`: `Caller.name`, `Caller.summary`, `Caller.instructions`, `Caller.channel`, `Caller.persona` with its [suggestions](research.md#suggestions), `Caller.limits`, `Caller.successCriteria` and `Caller.judges` as [data-model.md](data-model.md#values-of-a-caller) limits them.
   - Ask before typed text is lost: on another caller or link, on **Load current version**, on another page of the console, and on closing or reloading.

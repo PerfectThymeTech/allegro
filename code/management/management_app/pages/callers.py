@@ -1,13 +1,16 @@
 """Simulated callers page at `/callers` (v2 shell): who calls like a customer, and the editor."""
 
+from functools import partial
 from typing import Any, cast
 
 import reflex as rx
 
 from management_app.components.caller_editor import caller_editor
+from management_app.components.configuration_graph import ConfigurationLeaveGuard
+from management_app.components.control_toast import toast_region
 from management_app.components.controls import chip
 from management_app.components.display import card, page_header, row_group, selectable_row
-from management_app.components.evaluation_page import CountProbe
+from management_app.components.evaluation_page import CountProbe, LeaveQuestion, ask
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
 from management_app.state.callers import CallersState
@@ -151,6 +154,19 @@ def _content() -> rx.Component:
     )
 
 
+def _questions() -> rx.Component:
+    dialog = partial(ask, on_keep=CallersState.keep, on_closed=CallersState.restore_focus)
+    question = cast(rx.Var[str], CallersState.question)
+    return dialog(
+        "Discard your unsaved changes?",
+        "What you typed for this simulated caller isn't stored yet.",
+        "Keep editing",
+        "Discard changes",
+        on_go=cast(Any, CallersState.discard),
+        is_open=(question == "select") | (question == "current"),
+    )
+
+
 def callers_content() -> rx.Component:
     return cast(
         rx.Component,
@@ -165,6 +181,12 @@ def callers_content() -> rx.Component:
                 on_retry=CallersState.load,
                 content=_content(),
             ),
+            _questions(),
+            toast_region(
+                cast(rx.Var[int], CallersState.message_id), cast(rx.Var[str], CallersState.message)
+            ),
+            ConfigurationLeaveGuard.create(dirty=CallersState.dirty),
+            LeaveQuestion.create(dirty=CallersState.dirty, on_leave=cast(Any, CallersState.leave)),
             CountProbe.create(page="", title_stem="", key=CallersState.count),
             width="100%",
         ),

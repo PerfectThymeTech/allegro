@@ -4,17 +4,42 @@ from typing import Any, cast
 
 import reflex as rx
 
-from management_app.components.controls import chip
+from management_app.components.control_fields import field, text_input, textarea
+from management_app.components.control_selection import Choice, segmented, stepper
+from management_app.components.controls import button, chip
 from management_app.components.display import card, facts, section_label
-from management_app.state.callers import CallersState
+from management_app.components.evaluation_page import refused
+from management_app.components.icons import icon
+from management_app.state.callers import CHANNELS, CURRENT_BUTTON, MOST_CRITERIA, CallersState
 from management_app.theme import var
 
 STACK = {"display": "grid", "grid_template_columns": "minmax(0, 1fr)", "gap": var("sp-14")}
+GROUP = {"display": "grid", "justify_items": "start", "gap": var("sp-8"), "min_width": "0"}
+COLUMNS = {
+    "display": "grid",
+    "grid_template_columns": "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
+    "gap": var("sp-14"),
+}
+MUTED = {"margin": "0", "font_size": var("fs-12"), "color": var("fg-muted")}
+INPUT = "allegro-control allegro-editor allegro-input"
 PERSONA = {
     "languageAccent": "Language and accent",
     "background": "Background",
     "mood": "Mood",
     "interruptions": "Interruptions",
+}
+
+# Any other text is fine too.
+SUGGESTIONS = {
+    "languageAccent": (
+        "English, neutral",
+        "English, Scottish",
+        "English, Indian",
+        "German, neutral",
+    ),
+    "background": ("Quiet", "Train, light noise", "Street", "Busy office"),
+    "mood": ("Neutral", "Impatient", "Worried", "Friendly"),
+    "interruptions": ("None", "Once, during amounts", "Often"),
 }
 
 
@@ -68,12 +93,253 @@ def _reading() -> rx.Component:
     )
 
 
+def _problem(key: str | rx.Var[str]) -> rx.Var[str]:
+    problems = cast(Any, CallersState.problems)
+    return cast(rx.Var[str], rx.cond(problems.contains(key), problems[key], "").to(str))
+
+
+def _text(name: str, label: str) -> rx.Component:
+    return field(
+        f"caller-{name}",
+        label,
+        text_input(
+            cast(Any, CallersState.draft)[name].to(str),
+            on_change=cast(Any, CallersState.write)(name),
+            reset_id=cast(rx.Var[int], CallersState.reset_id),
+        ),
+        error=_problem(name),
+    )
+
+
+def _trait(key: str, label: str) -> rx.Component:
+    """A text field that suggests common answers and also accepts any other."""
+    control, problem = f"caller-{key}", _problem(key)
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.el.div(rx.el.label(label, html_for=control), class_name="allegro-label-row"),
+            # The browser keeps the text, so an answer never replaces newer typing.
+            rx.el.input(
+                id=control,
+                key=f"{key}-{CallersState.reset_id}",
+                list=f"{control}-options",
+                default_value=cast(Any, CallersState.draft)["persona"].to(dict)[key].to(str),
+                on_change=cast(Any, CallersState.describe)(key, CallersState.reset_id),
+                auto_complete="off",
+                aria_invalid=problem != "",
+                aria_describedby=f"{control}-problem",
+                class_name=INPUT,
+            ),
+            rx.el.datalist(
+                *(rx.el.option(value=text) for text in SUGGESTIONS[key]), id=f"{control}-options"
+            ),
+            rx.el.span(problem, id=f"{control}-problem", class_name="allegro-error"),
+            class_name="allegro-field",
+        ),
+    )
+
+
+def _limit(name: str, label: str, maximum: int, unit: str) -> rx.Component:
+    return cast(
+        rx.Component,
+        rx.el.div(
+            section_label(label),
+            stepper(
+                label,
+                cast(Any, CallersState.draft)["limits"].to(dict)[name].to(int),
+                minimum=1,
+                maximum=maximum,
+                decrease=f"One {unit} less",
+                increase=f"One {unit} more",
+                on_change=cast(Any, CallersState.limit)(name),
+                reset_id=cast(rx.Var[int], CallersState.reset_id),
+            ),
+            style=GROUP,
+        ),
+    )
+
+
+def _criterion(text: Any, index: Any) -> rx.Component:
+    problem = _problem(f"successCriteria.{index}")
+    control = f"caller-criterion-{index}"
+    criteria = cast(Any, CallersState.draft)["successCriteria"].to(list[str])
+    return cast(
+        rx.Component,
+        rx.el.li(
+            rx.el.div(
+                rx.el.input(
+                    id=control,
+                    default_value=text,
+                    on_change=cast(Any, CallersState.write_criterion)(
+                        index, CallersState.criteria_id
+                    ),
+                    auto_focus=index == CallersState.focused,
+                    auto_complete="off",
+                    aria_label=f"Criterion {index + 1}",
+                    aria_invalid=problem != "",
+                    aria_describedby=f"{control}-problem",
+                    class_name=INPUT,
+                ),
+                rx.icon_button(
+                    icon("i-x", size=14),
+                    type="button",
+                    aria_label=f"Remove criterion {index + 1}",
+                    on_click=cast(Any, CallersState.remove_criterion)(index),
+                    disabled=criteria.length() == 1,
+                    variant="ghost",
+                    color_scheme="gray",
+                ),
+                display="grid",
+                grid_template_columns="minmax(0, 1fr) auto",
+                align_items="center",
+                gap=var("sp-10"),
+            ),
+            rx.el.span(problem, id=f"{control}-problem", class_name="allegro-error"),
+            key=f"{CallersState.criteria_id}-{index}",
+        ),
+    )
+
+
+def _criteria() -> rx.Component:
+    criteria = cast(Any, CallersState.draft)["successCriteria"].to(list[str])
+    return cast(
+        rx.Component,
+        rx.el.div(
+            section_label("Success criteria"),
+            rx.el.ol(
+                rx.foreach(criteria, _criterion),
+                aria_label="Success criteria",
+                margin="0",
+                padding="0",
+                list_style="none",
+                display="grid",
+                width="100%",
+                gap=var("sp-8"),
+            ),
+            button(
+                "Add criterion",
+                icon="i-plus",
+                size="sm",
+                on_click=cast(Any, CallersState.add_criterion),
+                disabled=criteria.length() >= MOST_CRITERIA,
+            ),
+            style=GROUP | {"justify_items": "stretch"},
+        ),
+    )
+
+
+def _scoring() -> rx.Component:
+    """More than one judge can be on, so every button is a toggle."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            section_label("Scored by"),
+            rx.el.div(
+                rx.foreach(
+                    CallersState.scoring,
+                    lambda judge: rx.el.button(
+                        judge["name"].to(str),
+                        " ",
+                        _marks(judge),
+                        key=judge["id"].to(str),
+                        type="button",
+                        aria_pressed=judge["chosen"].to(bool),
+                        on_click=cast(Any, CallersState.score_with)(
+                            judge["id"].to(str), ~judge["chosen"].to(bool)
+                        ),
+                        class_name="allegro-control allegro-segment",
+                    ),
+                ),
+                role="group",
+                aria_label="Scored by",
+                aria_describedby="caller-judges-problem",
+                class_name="allegro-control allegro-segments",
+            ),
+            rx.el.span(_problem("judges"), id="caller-judges-problem", class_name="allegro-error"),
+            rx.el.p(
+                "Only judges that fit the channel are offered. ",
+                rx.link("Open Judges", href="/judges", underline="always"),
+                style=MUTED,
+            ),
+            style=GROUP,
+        ),
+    )
+
+
+def _editing() -> rx.Component:
+    dirty = cast(rx.Var[bool], CallersState.dirty)
+    problems = cast(Any, CallersState.problems)
+    return cast(
+        rx.Component,
+        rx.el.div(
+            _text("name", "Name"),
+            rx.el.div(
+                section_label("Channel"),
+                segmented(
+                    "Channel",
+                    [Choice(key, label) for key, label in CHANNELS.items()],
+                    cast(Any, CallersState.draft)["channel"].to(str),
+                    on_change=lambda key: cast(Any, CallersState.pick_channel)(key),
+                ),
+                rx.el.span(_problem("channel"), class_name="allegro-error"),
+                style=GROUP,
+            ),
+            _text("summary", "Summary"),
+            field(
+                "caller-instructions",
+                "Instructions",
+                textarea(
+                    cast(Any, CallersState.draft)["instructions"].to(str),
+                    mode="prose",
+                    max_height=360,
+                    on_change=cast(Any, CallersState.write)("instructions"),
+                    reset_id=cast(rx.Var[int], CallersState.reset_id),
+                ),
+                hint="Say what the caller wants and how they behave. "
+                "Don't enter secrets or personal data.",
+                error=_problem("instructions"),
+                byte_limit=4096,
+            ),
+            rx.el.div(*(_trait(key, label) for key, label in PERSONA.items()), style=COLUMNS),
+            rx.el.div(
+                _limit("minutes", "Longest call in minutes", 10, "minute"),
+                _limit("turns", "Most turns", 50, "turn"),
+                style=COLUMNS,
+            ),
+            _criteria(),
+            _scoring(),
+            refused(
+                cast(rx.Var[str], CallersState.refusal),
+                cast(rx.Var[bool], CallersState.outdated),
+                on_load=CallersState.load_current,
+                button_id=CURRENT_BUTTON,
+            ),
+            rx.el.div(
+                button(
+                    "Save",
+                    variant="primary",
+                    on_click=cast(Any, CallersState.save),
+                    disabled=~dirty | (problems.length() > 0),
+                    busy=cast(rx.Var[bool], CallersState.saving),
+                ),
+                rx.cond(dirty, chip("Unsaved changes", variant="draft", size="sm")),
+                rx.el.span(f"Saving stores version {CallersState.version + 1}.", style=MUTED),
+                display="flex",
+                flex_wrap="wrap",
+                align_items="center",
+                gap=var("sp-10"),
+            ),
+            style=STACK,
+        ),
+    )
+
+
 def caller_editor() -> rx.Component:
     return cast(
         rx.Component,
         rx.el.section(
             card(
-                _reading(),
+                rx.cond(CallersState.can_edit, _editing(), _reading()),
                 title=cast(Any, CallersState.saved)["name"].to(str),
                 subtext=f"{CallersState.channel} · Version {CallersState.version}",
             ),

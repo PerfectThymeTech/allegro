@@ -6,7 +6,9 @@ import reflex as rx
 from reflex_base.constants.compiler import MemoizationDisposition, MemoizationMode
 from reflex_base.utils.imports import ImportDict, ImportVar
 
+from management_app.components.controls import button
 from management_app.components.frame import SessionProbe
+from management_app.components.states import inline_notice
 from management_app.theme import var
 
 LEAVE_CODE = """
@@ -53,6 +55,36 @@ class CountProbe(SessionProbe):
 
     # Its own module would have another callerSessionStore than the navigation.
     _memoization_mode = MemoizationMode(disposition=MemoizationDisposition.NEVER)
+
+
+def refused(
+    text: rx.Var[str], outdated: rx.Var[bool], *, on_load: Any, button_id: str
+) -> rx.Component:
+    """Why a change wasn't stored, and the way to what is stored now."""
+    return cast(
+        rx.Component,
+        rx.el.div(
+            rx.cond(
+                text != "",
+                rx.el.div(
+                    inline_notice("danger", text),
+                    rx.cond(
+                        outdated,
+                        button(
+                            "Load current version",
+                            on_click=on_load,
+                            size="sm",
+                            element_id=button_id,
+                        ),
+                    ),
+                    display="grid",
+                    justify_items="start",
+                    gap=var("sp-10"),
+                ),
+            ),
+            role="alert",
+        ),
+    )
 
 
 def ask(

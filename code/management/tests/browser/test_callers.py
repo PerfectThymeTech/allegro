@@ -87,3 +87,68 @@ def test_a_tester_opens_a_link_and_only_reads(browser: Browser, callers_host):
         expect(editor(page)).to_contain_text("Booked hotel")
     finally:
         context.close()
+
+
+def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
+    browser: Browser, callers_host
+):
+    prepare(callers_host, "callers/some")
+    context, page = open_callers(browser, callers_host, link=LOST_CARD)
+    page.on("dialog", lambda dialog: dialog.dismiss())
+    try:
+        text = page.get_by_role("textbox", name="Instructions", exact=True)
+        mood = page.get_by_role("combobox", name="Mood", exact=True)
+        save = page.get_by_role("button", name="Save", exact=True)
+        expect(text).to_have_value("You lost your card. Ask for a new one.")
+        expect(save).to_be_disabled()
+        text.fill("Ask twice for a new card.")
+        mood.fill("")
+        expect(editor(page)).to_contain_text("This can't be empty.")
+        expect(save).to_be_disabled()
+        mood.fill("Somewhat tired")
+        page.get_by_role("button", name="Add criterion").click()
+        criteria = page.get_by_role("list", name="Success criteria").get_by_role("textbox")
+        expect(criteria).to_have_count(2)
+        expect(criteria.last).to_be_focused()
+        criteria.last.fill("The caller says goodbye.")
+        page.get_by_role("button", name="Remove criterion 1").click()
+        expect(criteria).to_have_count(1)
+        expect(criteria).to_have_value("The caller says goodbye.")
+        expect(criteria).to_be_focused()
+        judge = page.get_by_role("group", name="Scored by").get_by_role(
+            "button", name="Correct handover"
+        )
+        judge.click()
+        expect(judge).to_have_attribute("aria-pressed", "true")
+        check_accessible(page)
+        save.click()
+        stored = page.get_by_role("status").filter(has_text="Version 2 of Made-up lost card")
+        expect(stored).to_be_visible()
+        page.reload()
+        expect(mood).to_have_value("Somewhat tired")
+        expect(criteria).to_have_value("The caller says goodbye.")
+        expect(judge).to_have_attribute("aria-pressed", "true")
+
+        text.fill("My own words.")
+        expect(page.get_by_text("Unsaved changes", exact=True)).to_be_visible()
+        prepare(callers_host, "callers/change")
+        save.click()
+        refusal = editor(page).get_by_role("alert")
+        expect(refusal).to_contain_text("changed in the meantime")
+        expect(text).to_have_value("My own words.")
+
+        with page.expect_event("dialog"):
+            page.get_by_test_id("nav-studio").click()
+        expect(text).to_have_value("My own words.")
+        question = page.get_by_role("alertdialog")
+        hotel = rows(page).filter(has_text="Booked hotel")
+        hotel.click()
+        question.get_by_role("button", name="Keep editing").click()
+        expect(hotel).to_be_focused()
+        expect(text).to_have_value("My own words.")
+        refusal.get_by_role("button", name="Load current version").click()
+        question.get_by_role("button", name="Discard changes").click()
+        expect(text).to_have_value("Ask twice for a new card.")
+        expect(editor(page)).to_contain_text("Version 3")
+    finally:
+        context.close()

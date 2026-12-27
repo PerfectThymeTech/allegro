@@ -18,7 +18,7 @@ from management_app.components.display import (
     section_label,
     selectable_row,
 )
-from management_app.components.evaluation_page import CountProbe, LeaveQuestion, ask
+from management_app.components.evaluation_page import CountProbe, LeaveQuestion, ask, refused
 from management_app.components.frame import page_content
 from management_app.components.icons import icon
 from management_app.components.judge_try import judge_try
@@ -250,33 +250,6 @@ def _threshold() -> rx.Component:
     )
 
 
-def _refused() -> rx.Component:
-    return cast(
-        rx.Component,
-        rx.el.div(
-            rx.cond(
-                JudgesState.refusal != "",
-                rx.el.div(
-                    inline_notice("danger", cast(rx.Var[str], JudgesState.refusal)),
-                    rx.cond(
-                        JudgesState.outdated,
-                        button(
-                            "Load current version",
-                            on_click=cast(Any, JudgesState.load_current),
-                            size="sm",
-                            element_id=CURRENT_BUTTON,
-                        ),
-                    ),
-                    display="grid",
-                    justify_items="start",
-                    gap=var("sp-10"),
-                ),
-            ),
-            role="alert",
-        ),
-    )
-
-
 def _editing() -> rx.Component:
     draft, dirty = cast(Any, JudgesState.draft), cast(rx.Var[bool], JudgesState.dirty)
     asks_a_model = draft["type"].to(str) == "model"
@@ -316,7 +289,12 @@ def _editing() -> rx.Component:
             _choice("Applies to", "appliesTo", APPLIES_TO),
             _choice("Channels", "channels", CHANNELS),
             _threshold(),
-            _refused(),
+            refused(
+                cast(rx.Var[str], JudgesState.refusal),
+                cast(rx.Var[bool], JudgesState.outdated),
+                on_load=JudgesState.load_current,
+                button_id=CURRENT_BUTTON,
+            ),
             rx.el.div(
                 button(
                     "Save",
