@@ -1,10 +1,10 @@
 """The Simulated callers page in a real browser: a tester reads, an editor changes callers."""
 
 import pytest
-from playwright.sync_api import Browser, Page, expect
+from playwright.sync_api import Browser, Locator, Page, expect
 
 from tests.browser.test_display import _check_visual_contrast
-from tests.browser.test_judges import check_accessible
+from tests.browser.test_judges import check_accessible, reach
 from tests.browser.test_releases import DISPLAY, client
 
 pytestmark = pytest.mark.browser
@@ -150,5 +150,78 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
         question.get_by_role("button", name="Discard changes").click()
         expect(text).to_have_value("Ask twice for a new card.")
         expect(editor(page)).to_contain_text("Version 3")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize(("theme", "width"), [("light", 1280), ("dark", 320)])
+def test_an_editor_adds_changes_and_archives_a_caller_with_the_keyboard_only(
+    browser: Browser, callers_host, theme, width
+):
+    prepare(callers_host, "callers/empty")
+    context, page = open_callers(
+        browser, callers_host, color_scheme=theme, viewport={"width": width, "height": 800}
+    )
+
+    def button(name: str) -> Locator:
+        return page.get_by_role("button", name=name, exact=True)
+
+    def write(role, name: str, text: str) -> None:
+        reach(page, page.get_by_role(role, name=name, exact=True))
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type(text)
+
+    def check() -> None:
+        # A message and the top bar can cover a part of the page.
+        expect(page.locator(".allegro-toast")).to_have_count(0, timeout=10_000)
+        page.evaluate("scrollTo(0, 0)")
+        check_accessible(page)
+        _check_visual_contrast(page.locator("#caller-content"))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    try:
+        expect(page.get_by_text("No simulated callers yet", exact=True)).to_be_visible()
+        check()
+        reach(page, button("New caller")).press("Enter")
+        heading = editor(page).get_by_role("heading", level=2)
+        expect(heading).to_have_text("New simulated caller")
+        expect(button("New caller")).to_be_focused()
+        write("textbox", "Name", "Made-up refund")
+        expect(editor(page)).to_contain_text("This can't be empty.")
+        check()
+        write("textbox", "Summary", "Wants the money back")
+        write("textbox", "Instructions", "Ask for a refund. Stay polite.")
+        write("combobox", "Mood", "Impatient")
+        reach(page, button("One minute more")).press("Enter")
+        write("textbox", "Criterion 1", "The refund is confirmed.")
+        reach(page, button("Save")).press("Enter")
+        expect(editor(page)).to_contain_text("Text · Version 1")
+        expect(heading).to_have_text("Made-up refund")
+        expect(rows(page)).to_have_count(1)
+        badge = page.get_by_test_id("nav-callers").locator(".allegro-badge")
+        expect(badge).to_have_text("1")
+        check()
+
+        judges = page.get_by_role("group", name="Scored by")
+        reach(page, judges.get_by_role("button", name="Task success"))
+        page.keyboard.press("Space")
+        reach(page, button("Save")).press("Enter")
+        expect(editor(page)).to_contain_text("Text · Version 2")
+
+        more = reach(page, button("More for this caller"))
+        question = page.get_by_role("alertdialog", name="Archive Made-up refund?")
+        for keep in (True, False):
+            page.keyboard.press("Enter")
+            expect(page.get_by_role("menuitem", name="Archive")).to_be_focused()
+            page.keyboard.press("Enter")
+            expect(question).to_be_visible()
+            if keep:
+                page.keyboard.press("Escape")
+                expect(more).to_be_focused()
+        reach(page, question.get_by_role("button", name="Archive caller")).press("Enter")
+        expect(page.get_by_text("No simulated callers yet", exact=True)).to_be_visible()
+        expect(button("New caller")).to_be_focused()
+        expect(badge).to_have_text("0")
+        check()
     finally:
         context.close()

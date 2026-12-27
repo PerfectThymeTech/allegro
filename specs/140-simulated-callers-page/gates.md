@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -73,3 +73,7 @@ as a person's answer or approval.
 - 2026-12-27 — T003 evidence: 106 state, model and browser tests of callers and Judges passed, among them a save, a conflict, a lost answer, an archived judge and leaving with unsaved text; the accessibility check found a link without underline, which is fixed; mypy and ruff clean
 - 2026-12-27 — scope compared before T004: issue 140, approved design at 57333b0 and the diff agree; no new impact
 - 2026-12-27 — T004 evidence: 114 state, model and browser tests of callers and Judges passed, among them a new caller with and without a fitting judge, a repeated first save, a tester who opens a new caller and an archived caller; a judge mark was cut off at 320 px, which is fixed; the archive menu is shared with Judges; mypy and ruff clean. The browser part of adding and archiving is the journey of T005
+- 2026-12-27 — scope compared before T005: issue 140, approved design at 57333b0 and the diff agree; no new impact
+- 2026-12-27 — T005 evidence: the keyboard journey passed in the light theme at 1280 px and the dark theme at 320 px, with the axe and contrast checks; screenshots of both looked at; it found the cut-off judge mark that T004 fixed. The complete ci.py check ended with exit 0 on this state (1944 passed, 9 skipped)
+- 2026-12-27 — off everywhere (constitution X): the settings contract test passed (7), so no Terraform file names the evaluation setting; this pull request adds nothing under code/infra to the branch of #418, which was compared because it is merged here and not yet on main; the page has no legacy entry in the page registry, so the legacy console does not show it
+- 2026-12-27 — implementation complete

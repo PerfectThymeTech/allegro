@@ -51,7 +51,7 @@ data. Paths below are under `code/management/`, except those that start with `co
   - Docs (FR-019): adding and archiving in `docs/management-frontend.md`.
 
   Check: the quickstart state and browser tests and `ci.py check` pass.
-- [ ] T005 Add the one keyboard journey to `tests/browser/test_callers.py` (FR-018, SC-004, SC-006): from an empty list through a new caller, a change and archiving, in both themes and at 320 px, with the existing axe and contrast checks. Fix what it finds in `management_app/pages/callers.py` and `management_app/components/caller_editor.py`, and complete the tests' row in `docs/testing.md`. Collect the proof that the page is off everywhere (constitution X) and record it with `gates.py log`.
+- [X] T005 Add the one keyboard journey to `tests/browser/test_callers.py` (FR-018, SC-004, SC-006): from an empty list through a new caller, a change and archiving, in both themes and at 320 px, with the existing axe and contrast checks. Fix what it finds in `management_app/pages/callers.py` and `management_app/components/caller_editor.py`, and complete the tests' row in `docs/testing.md`. Collect the proof that the page is off everywhere (constitution X) and record it with `gates.py log`.
   Check: the quickstart browser tests and `ci.py check` pass; look at the page in both themes. `code/tools/tests/test_application_settings_contract.py` still finds the evaluation setting in no Terraform file, `git diff origin/main -- code/infra` is empty, and the legacy console has no Simulated callers page.
 
 ## Dependencies and order
