@@ -2,7 +2,7 @@
 feature: 139-judge-scoring
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P139-C1
 ---
 

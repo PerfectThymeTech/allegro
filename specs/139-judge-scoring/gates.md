@@ -1,7 +1,7 @@
 ---
 feature: 139-judge-scoring
 issue: 139
-awaiting: human
+awaiting: agent
 clarify: in-progress
 clarify_rounds: 1
 plan: pending
@@ -45,3 +45,8 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision (visual): Try it card in a third column right of the editor, below it on narrow screens — it is what the issue's images show and what #131 Q1 left room for
 - 2026-12-27 — agent decision (visual): one diagram, from a finished conversation to a stored result — scoring crosses two apps and two stores
 - 2026-12-27 — clarify round 1: 5 question(s) posted (P139-C1)
+- 2026-12-27 — resumed: clarify round 1 answers; scope compared with the issue, the approved design (none yet) and the diff (artifacts only): the issue is unchanged, the answer comment adds the two open points of #414
+- 2026-12-27 — clarify round 1: Q1-Q5 decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/pull/418#issuecomment-8109673971), 0 deferred; no person answered them one by one
+- 2026-12-27 — agent decision Q6: Correct handover counts the expected agent as reached when it took part at any point — the issue asks for reaching it, not for ending there
+- 2026-12-27 — agent decision Q7: Correct handover fails when the tested revision has no expected agent — a missing specialist is what the rule should find
+- 2026-12-27 — agent decision Q8: runs without remembered judges are not scored — no environment has any

@@ -37,6 +37,24 @@ Visual decision: a **Try it** card in a third column to the right of the editor,
 
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-27
+
+Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) to apply the recommended option, in [this comment](https://github.com/PerfectThymeTech/allegro/pull/418#issuecomment-8109673971). No person answered these questions one by one.
+
+- Q: Where should a judge get the handovers and tool calls of a conversation? → A: The runtime reads them from its own text conversations while it judges and returns only the result. Nothing more is stored. Once they are gone, a judge that needs them gives Error with a clear reason (Q1, FR-004, FR-005).
+- Q: Which judges, in which version, should score the conversations of a run? → A: All judges that aren't archived and apply to datasets, in the version they have when the run starts (Q2, FR-002, FR-010).
+- Q: How should a Tool use judge say whether failed calls count against it? → A: With the switch "Failed calls count as a fail", on for new and existing judges (Q3, FR-005).
+- Q: Where should people see the stored results until #167 adds the page for a run? → A: Nowhere yet. Store them and check who may read them (Q4, FR-012).
+- Q: When should the runtime's new endpoint accept requests? → A: Always, but only with the app's sign-in and a permit signed for judging, which the management app signs only when the evaluation setting is present (Q5, FR-016, FR-017).
+
+The same comment adds the two open points of #414 (FR-020, FR-021) if they stay small.
+
+- Q: When has a conversation reached the expected agent? → A: When that agent took part at any point. All handovers of the conversation count, refused ones don't (agent decision Q6).
+- Q: What does Correct handover give when the tested revision has no agent with the expected name? → A: Fail, because a missing specialist is what this rule should find (agent decision Q7).
+- Q: What happens to runs that started before judges were remembered? → A: They aren't scored. No environment has such runs (agent decision Q8).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Conversations of a run are scored (Priority: P1)
@@ -92,20 +110,20 @@ An editor changes a judge and sees at once how it scores a real test conversatio
 **Scoring**
 
 - **FR-001 What is scored**: Score only finished conversations from evaluation runs, never a Test Lab conversation, a voice call or a real customer conversation.
-- **FR-002 Judges of a conversation**: Every judge that applies to the conversation gives exactly one result. *Which judges and versions apply is open: Q2.*
+- **FR-002 Judges of a conversation**: Every judge that applies to the conversation gives exactly one result. These are all judges that aren't archived and apply to datasets, in the version they have when the run starts. The run remembers them, so all its conversations are scored alike.
 - **FR-003 Result**: A Pass or fail judge answers Pass, Fail or Unsure. A 1 to 5 judge answers with a whole number, and 4 or more counts as passed. Each result has one sentence of at most 300 characters and the turn it is about.
-- **FR-004 What a judge sees**: Give a judge only its own instructions and what its settings say it reads: transcript, trace or case. *Where the trace comes from is open: Q1.*
-- **FR-005 Rules**: **Correct handover** passes when the conversation reached the expected agent with at most the chosen number of handovers. **Tool use** passes when every called tool was assigned to the agent that called it and only read data and, if the judge says so, no call failed. *How a judge says so is open: Q3.* Neither asks a model.
+- **FR-004 What a judge sees**: Give a judge only its own instructions and what its settings say it reads: transcript, trace or case. The runtime reads the trace from its own text conversations while it judges and returns only the result, so no second copy is stored. It reads only conversations of evaluation runs. If the trace is gone or was shortened, a judge that needs the missing part gives Error with the reason.
+- **FR-005 Rules**: **Correct handover** passes when the expected agent took part at any point and the whole conversation had at most the chosen number of handovers. If the tested revision has no such agent, it fails. **Tool use** passes when every called tool was assigned to the agent that called it and only read data and, if the judge says so, no call failed. The switch **Failed calls count as a fail** says so; it is on for new and existing judges. A conversation without tool calls passes. Neither rule asks a model.
 - **FR-006 Not applicable**: A judge that doesn't fit the channel or the case gives "Not applicable", which is left out of every count.
 - **FR-007 Failures**: Ask the model at most twice, 30 seconds each. If both answers are unusable or late, store Error.
 - **FR-008 Orders in conversations**: Treat all conversation, tool and case text as data. A judge has no tools, and only a valid answer in the fixed structure is accepted.
-- **FR-009 Pace**: Score in the background after conversations finish, with at most two judge calls at a time, including tries. A try goes before waiting background work.
+- **FR-009 Pace**: Score in the background after conversations finish, with at most two judge calls at a time, including tries. A try goes before waiting background work. Judging waits when the runtime is busy, so that people keep their capacity.
 
 **Results**
 
 - **FR-010 Stored once**: Store each result once, next to its run, with the versions of the judge and the case, the tested revision and the model. A result never changes.
 - **FR-011 Restart**: After a restart, make up exactly the results that are missing.
-- **FR-012 Reading**: Editors and testers can read results. Everyone else is refused on the server. *Where people see them is open: Q4.*
+- **FR-012 Reading**: Editors and testers can read results. Everyone else is refused on the server. No page shows them yet; #167 adds it.
 
 **Try it**
 
@@ -115,10 +133,15 @@ An editor changes a judge and sees at once how it scores a real test conversatio
 
 **Protection**
 
-- **FR-016 Endpoint**: The runtime judges through one endpoint with the same sign-in and signed permit as a test session. It uses the text model that is already there. *When it accepts requests is open: Q5.*
+- **FR-016 Endpoint**: The runtime judges through one endpoint with the same sign-in and signed permit as a test session. It uses the text model that is already there. It is always there, but accepts only the app's sign-in together with a permit signed for judging. The management app signs one only when the evaluation setting is present. A permit for judging can't start a test session, and a test session's permit can't judge.
 - **FR-017 Off by default**: Without the evaluation setting of #119, nothing is scored, stored or offered. Merging changes nothing in any environment.
 - **FR-018 Logs and audit**: Never write instructions, conversation text or reasons to logs, metrics or audit records.
 - **FR-019 Documentation**: Describe scoring, results, the endpoint and Try it in the maintained documentation, with a diagram of the path from a finished conversation to a stored result.
+
+**Judges page**
+
+- **FR-020 After a conflict**: When a save was refused because someone else saved first, decide by content and author whether the stored version is the editor's own, without sending a user ID to the browser. This is the first open point of [#414](https://github.com/PerfectThymeTech/allegro/issues/414).
+- **FR-021 Browser checks**: Check in the browser that what a judge reads, where it applies and the allowed handovers of a rule are kept after saving. This is the second open point of #414.
 
 ### Key Entities
 
@@ -139,6 +162,7 @@ An editor changes a judge and sees at once how it scores a real test conversatio
 - Runs have text conversations only today, so voice judges are not applicable to them.
 - A 1 to 5 judge always gives a score; Unsure exists only for Pass or fail, because the issue lists them as alternatives.
 - The gate and its threshold don't affect scoring; #169 uses them.
+- Runs that started before this feature remember no judges and aren't scored.
 - Results keep no person's name or ID. Like the runs, they have no expiry until #273 sets one.
 - The evaluation setting stays off until the reviews in #273 are done. This feature adds a new endpoint and a new use of conversation text, so whether to defer its independent security and privacy reviews is asked together with the approval.
 
