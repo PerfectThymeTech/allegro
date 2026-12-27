@@ -22,6 +22,7 @@ from management_app.services.configuration_validation import (
 )
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
 from management_app.services.graph_view import unreachable
+from management_app.services.issue_wording import named
 
 COMMON = {"operation", "version", "liveEtag", "action"}
 RECOVERY_LIMIT = 8
@@ -187,7 +188,9 @@ class DraftService:
     async def publish(
         self, scope: DraftScope, command: Document, *, if_match: str, confirmed: bool
     ) -> tuple[Document, bool]:
-        if command.keys() != COMMON or not all(isinstance(v, str) for v in command.values()):
+        if command.keys() - {"note"} != COMMON or not all(
+            isinstance(v, str) for v in command.values()
+        ):
             raise ValueError("invalid_command")
         view = await self.repository.load(scope)
         self.repository.check_version(view, command["version"], reviewed=True)
@@ -205,6 +208,7 @@ class DraftService:
             replace(view, version=command["version"]),
             command["operation"],
             recheck=self.access.recheck,
+            note=command.get("note", ""),
         )
         pending = not await self._deliver(scope, command["operation"])
         self.access.recheck(scope)
@@ -222,7 +226,8 @@ class DraftService:
         graph = graph_document(revision)
         issues = validator.validate(graph, previous_revision=live)
         if issues:
-            raise ConfigurationRejected(issues)
+            # The page has no copy of that revision to look the names up in.
+            raise ConfigurationRejected(named(issues, graph))
         graph = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
         if not compare(live, graph, actor="", now=datetime.now(UTC)):
             raise ConfigurationRejected(

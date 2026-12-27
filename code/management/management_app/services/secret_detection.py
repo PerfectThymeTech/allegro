@@ -7,7 +7,7 @@ aliases. Unknown field names are reported as `unknown` so attacker-chosen keys a
 """
 
 import re
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 from urllib.parse import parse_qs, urlsplit
 
 from pydantic import Field
@@ -33,6 +33,8 @@ class Issue(TypedDict):
     code: str
     rule_id: str
     policy_version: int
+    # Only in a refused load, for the editor who asked: the item's name, never a refused one.
+    name: NotRequired[str]
 
 
 class PolicyRule(ConfigurationModel):

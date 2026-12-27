@@ -97,6 +97,35 @@ def test_v2_publication_keeps_atomic_authority_and_full_hash(publication_store, 
     asyncio.run(scenario())
 
 
+def test_a_release_note_changes_neither_hash_nor_what_the_runtime_reads(
+    publication_store, graph_v2
+):
+    from management_app.adapters.configuration_repository import graph_document
+    from management_app.services.configuration_publication import runtime_projection
+
+    repository, _container = publication_store
+
+    async def scenario():
+        _first, etag = await repository.initialize(graph_v2, actor_id="manager-fixture")
+        plain, etag = await repository.publish(graph_v2, if_match=etag, actor_id="manager-fixture")
+        note = "Synthetic note\nSecond line"
+        noted, _etag = await repository.publish(
+            graph_v2, if_match=etag, actor_id="manager-fixture", note=note
+        )
+        assert noted["publication"]["releaseNote"] == note
+        assert "releaseNote" not in plain["publication"]
+        assert (await repository.read_active())[0] == noted
+        assert await repository.read_revision(noted["id"]) == noted
+        assert noted["graphHash"] == plain["graphHash"]
+        assert noted["schemaVersion"] == plain["schemaVersion"]
+        assert graph_document(noted) == graph_document(plain)
+        projected = runtime_projection(noted)
+        assert projected["policyHash"] == runtime_projection(plain)["policyHash"]
+        assert "Synthetic note" not in str(projected) and "releaseNote" not in str(projected)
+
+    asyncio.run(scenario())
+
+
 def test_agent_stamps_follow_changes_across_three_publications(publication_store, graph_v2):
     from management_app.adapters.configuration_repository import graph_document
     from management_app.services.configuration_validation import encoded

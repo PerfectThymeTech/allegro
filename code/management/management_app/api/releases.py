@@ -130,8 +130,9 @@ def create_router(
                     raise HTTPException(503)
                 other = previous[0]["id"]
             before = await revision(other) if other is not None else None
+            note = (after.get("publication") or {}).get("releaseNote")
             return {
-                "revision": revision_row(after, active["id"]),
+                "revision": revision_row(after, active["id"]) | ({"note": note} if note else {}),
                 "against": revision_row(before, active["id"]) if before is not None else None,
                 "changes": await asyncio.to_thread(compare, before, after) if before else [],
             }

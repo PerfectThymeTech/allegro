@@ -2,6 +2,7 @@
 
 import asyncio
 import copy
+import json
 import logging
 
 import pytest
@@ -18,6 +19,12 @@ class Audit(AuditDouble):
     async def record(self, record):
         self.revisions.append((record.action, record.outcome, record.actor_ref))
         return True
+
+
+def repository_graph(repository, identifier):
+    from management_app.adapters.configuration_repository import graph_document
+
+    return graph_document(asyncio.run(repository.read_revision(identifier)))
 
 
 @pytest.fixture
@@ -82,6 +89,79 @@ def test_changes_default_to_the_previous_revision_and_read_from_against(releases
 
     first = client.get(f"{LIST}/{ids[1]}/changes").json()
     assert first["against"] is None and first["changes"] == []
+
+
+def test_a_release_note_titles_the_list_and_is_whole_only_in_the_detail(releases):
+    client, _identity, _audit, repository, publish = releases
+    ids = publish(2)
+    graph = copy.deepcopy(repository_graph(repository, ids[2]))
+    graph["agents"][3]["prompt"] = f"{PRIVATE_TEXT} 3"
+    _live, etag = asyncio.run(repository.read_active())
+    note = "Clearer answers\nThe desk asks first."
+    asyncio.run(repository.publish(graph, if_match=etag, actor_id="manager", note=note))
+    rows = client.get(LIST).json()["revisions"]
+    assert [row["title"] for row in rows] == ["Clearer answers", "agent-alpha", "First revision"]
+    assert "The desk asks first" not in str(rows)
+    detail = client.get(f"{LIST}/{rows[0]['id']}/changes").json()
+    assert detail["revision"]["note"] == note and "note" not in detail["against"]
+    assert "note" not in client.get(f"{LIST}/{ids[2]}/changes").json()["revision"]
+
+
+def test_a_tester_never_receives_a_release_note(releases, validator):
+    from management_app.api.configuration import create_router
+
+    class ReaderIdentity(IdentityDouble):
+        async def require_reader(self, request, *, reader_role):
+            return "tester-application"
+
+    client, identity, audit, repository, publish = releases
+    ids = publish(2)
+    _live, etag = asyncio.run(repository.read_active())
+    graph = repository_graph(repository, ids[1])
+    note = "Clearer answers\nThe desk asks first."
+    asyncio.run(repository.publish(graph, if_match=etag, actor_id="manager", note=note))
+    live = client.get(LIST).json()["revisions"][0]
+    assert live["title"] == "Clearer answers"
+    identity.mode = "forbidden"
+    refused = [client.get(LIST), client.get(f"{LIST}/{live['id']}/changes")]
+    for response in refused:
+        problem(response, 403)
+    app = FastAPI()
+    app.include_router(
+        create_router(
+            repository=repository,
+            identity=ReaderIdentity(mode="forbidden"),
+            validator=validator,
+            audit=audit,
+            reader_role="Conversation.Tester",
+        )
+    )
+    with TestClient(app) as tester:
+        configuration = tester.get("/v2/configuration")
+    assert configuration.status_code == 200 and configuration.json()["revisionNumber"] == 3
+    for response in (*refused, configuration):
+        assert not any(line in response.text for line in note.splitlines())
+
+
+def test_an_unknown_field_in_an_earlier_record_costs_only_its_details(releases):
+    """What an older console does with a revision whose record has a field it doesn't know."""
+    from management_app.adapters.configuration_repository import verified_revision
+
+    client, _identity, _audit, repository, publish = releases
+    ids = publish(3)
+    earlier = json.loads(repository._revisions[ids[2]])
+    earlier["publication"]["laterField"] = "synthetic"
+    repository._revisions[ids[2]] = json.dumps(earlier).encode()
+    read = repository.read_revision
+
+    async def verified(identifier):  # as the Cosmos repository reads
+        return verified_revision(await read(identifier))
+
+    repository.read_revision = verified
+    assert [row["number"] for row in client.get(LIST).json()["revisions"]] == [3, 2, 1]
+    problem(client.get(f"{LIST}/{ids[2]}/changes"), 503)
+    against = client.get(f"{LIST}/{ids[3]}/changes", params={"against": ids[1]})
+    assert against.status_code == 200
 
 
 @pytest.mark.parametrize("missing", [(3,), (1, 2, 3)], ids=["gap", "nothing-older"])
