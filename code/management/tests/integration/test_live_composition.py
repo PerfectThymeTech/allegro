@@ -478,7 +478,9 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
         settings = settings_for(monkeypatch, changes)
         managed = await compose(settings)
         async with lifecycle(managed.api, settings):
-            return await use(getattr(managed.api.state, "evaluation", None))
+            state = managed.api.state
+            assert hasattr(state, "judging") == bool(changes)
+            return await use(getattr(state, "evaluation", None))
 
     async def save(service):
         assert {"evaluation-control", "evaluation-records", "evaluation-audit"} <= set(opened)

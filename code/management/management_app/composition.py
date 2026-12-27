@@ -43,6 +43,7 @@ from management_app.adapters.draft_reader import DraftReader
 from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.adapters.judge_client import JudgeClient, JudgePermits
 from management_app.adapters.mcp import McpTransport
 from management_app.adapters.public_tools import (
     PublicReadTransport,
@@ -93,6 +94,7 @@ from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
+from management_app.services.judging import Judging
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
@@ -742,6 +744,24 @@ async def compose_management(
                     issuer=request.tests.issuer,
                     audience=request.tests.permit_audience,
                     tenant_id=request.policy.tenant_id,
+                )
+                api.state.judging = Judging(
+                    api.state.evaluation_runs,
+                    JudgeClient(
+                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                        audience=request.tests.runtime_audience,
+                        credential=resolved.tests.credential,
+                        permits=JudgePermits(
+                            issuer=request.tests.issuer,
+                            audience=request.tests.permit_audience,
+                            tenant_id=request.policy.tenant_id,
+                            key_id=signer.key_id,
+                            signing_key=resolved.tests.signing_key,
+                            utc_now=lambda: datetime.now(UTC),
+                        ),
+                        transport=resolved.tests.transport,
+                    ),
+                    repository.read_revision,
                 )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics

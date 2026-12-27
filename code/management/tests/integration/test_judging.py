@@ -2,16 +2,39 @@
 
 import asyncio
 import copy
-from datetime import UTC, datetime
+import hashlib
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
+from management_app.adapters.judge_client import JudgeClient
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.judging import Result
-from tests.evaluation_double import DATASET_ID, JUDGE_ID, AuditDouble, RecordsDouble
-
-NOW = datetime(2026, 12, 26, 23, 59, tzinfo=UTC)
+from management_app.services.judging import Judging
+from tests.evaluation_double import (
+    DATASET,
+    HANDOVER_JUDGE,
+    JUDGE,
+    JUDGE_ID,
+    PRIVATE,
+    TOOL_USE_JUDGE,
+    AuditDouble,
+    RecordsDouble,
+)
+from tests.integration.test_evaluation_runs import (
+    DATASET_ID,
+    EDITOR,
+    NOBODY,
+    NOW,
+    TESTER,
+    Queue,
+    play,
+    refused,
+)
 
 
 def made_up_result(**fields):
@@ -48,3 +71,203 @@ def test_a_second_result_for_the_same_conversation_and_judge_changes_nothing():
             await store.results(1, 0)
 
     asyncio.run(scenario())
+
+
+REVISION = {
+    "agents": [
+        {
+            "agentId": "agent-welcome",
+            "name": "Welcome",
+            "capabilityAssignments": [],
+        },
+        {
+            "agentId": "agent-cards",
+            "name": "Cards",
+            "capabilityAssignments": [
+                {"toolId": "tool-cards", "permittedActionNames": ["search"]},
+                {"toolId": "tool-gone", "permittedActionNames": ["search"]},
+            ],
+        },
+    ],
+    "tools": [{"toolId": "tool-cards", "name": "Card help", "effect": "read_only"}],
+}
+SEARCH = "public_" + hashlib.sha256(b"tool-cards:search").hexdigest()[:32]
+PASS = {"outcome": "pass", "score": None, "turn": 1, "reason": "It is ordered.", "model": "made-up"}
+
+
+def refusal(status, code):
+    return httpx.Response(status, json={"error": {"code": code}})
+
+
+UNUSABLE = refusal(502, "unusable_answer")
+BUSY = refusal(503, "capacity_unavailable")
+
+
+class Bench(Queue):
+    """Finished conversations, and a stand-in for the runtime that answers as a test says."""
+
+    def __init__(self):
+        super().__init__()
+        self.asked, self.replies, self.revisions = [], [], []
+        client = JudgeClient(
+            origin="runtime.example",
+            audience="made-up-audience",
+            credential=SimpleNamespace(
+                get_token=AsyncMock(return_value=SimpleNamespace(token="synthetic-token"))
+            ),
+            permits=SimpleNamespace(sign=lambda _body, **who: json.dumps(who)),
+            transport=httpx.MockTransport(self.judge),
+        )
+        self.judging = Judging(self.service, client, self.read_revision)
+
+    async def read_revision(self, revision_id):
+        self.revisions.append(revision_id)
+        return REVISION
+
+    async def judge(self, request):
+        assert str(request.url) == "https://runtime.example/v1/evaluation/judge"
+        assert request.headers["Authorization"].split() == ["Bearer", "synthetic-token"]
+        self.asked.append(
+            (json.loads(request.content), json.loads(request.headers["X-Judge-Permit"]))
+        )
+        await asyncio.sleep(2)
+        reply = self.replies.pop(0) if self.replies else PASS
+        return reply if isinstance(reply, httpx.Response) else httpx.Response(200, json=reply)
+
+    async def talked(self, *judges, items=1):
+        """Run the conversations of a run that remembers these judges."""
+        self.judges = [
+            await self.add_judge(digit, content) for digit, content in enumerate(judges, 1)
+        ]
+        await self.started(items)
+        async with self.working():
+            assert await self.ended() == ("finished", None)
+
+    async def scored(self, judge=0):
+        run, _ = await self.store.run(1)
+        talk = await self.judging.conversation(run, run.items[0])
+        ref = next(ref for ref in run.judges if ref.id == self.judges[judge])
+        return await self.judging.score(run, run.items[0], talk, ref)
+
+
+def test_a_model_judge_gets_what_it_reads_and_its_result_is_stored_with_the_versions():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE)
+        # Another revision went live after the run.
+        bench.live = {"id": "made-up-newer-revision", "revisionNumber": 5}
+        result = await bench.scored()
+        ((body, permit),) = bench.asked
+        case = DATASET["cases"][0]
+        assert body == {
+            "kind": "model",
+            "turns": 2,
+            "scale": "pass_fail",
+            "rubric": JUDGE["rubric"],
+            "reads": ["transcript", "case"],
+            "transcript": [
+                {"assistant": [f"{PRIVATE} answer to None"]},
+                *(
+                    {"caller": text, "assistant": [f"{PRIVATE} answer to {text}"]}
+                    for text in case["turns"]
+                ),
+            ],
+            "case": {
+                "scenario": "cards",
+                "expectedOutcome": "A replacement is ordered",
+                "expectedAgent": "Cards",
+            },
+        }
+        assert permit == {"actor_id": "evaluation-1", "conversation_id": "conversation-1"}
+        assert (result.revision_id, result.revision_number) == ("made-up-revision", 4)
+        assert (result.outcome, result.model) == ("pass", "made-up")
+        assert result.case.model_dump() == {
+            "dataset_id": DATASET_ID,
+            "dataset_version": 1,
+            "position": 0,
+        }
+        assert await bench.store.add_result(result)
+        for reader in (EDITOR, TESTER):
+            assert await bench.judging.results(reader, 1, 0) == [result]
+            await refused(bench.judging.results(reader, 1, 1), "not_found")
+        assert EDITOR.key not in result.model_dump_json()
+        await refused(bench.judging.results(NOBODY, 1, 0), "forbidden")
+
+    play(scenario)
+
+
+def test_rules_get_the_agents_and_read_only_tools_of_the_tested_revision():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(HANDOVER_JUDGE, TOOL_USE_JUDGE | {"failedCallsFail": False})
+        bench.live = {"id": "made-up-newer-revision", "revisionNumber": 5}
+        await bench.scored(0)
+        await bench.scored(1)
+        assert [body for body, _ in bench.asked] == [
+            {
+                "kind": "correct_handover",
+                "turns": 2,
+                "expectedAgentId": "agent-cards",
+                "maxHandovers": 1,
+            },
+            {
+                "kind": "tool_use",
+                "turns": 2,
+                "failedCallsFail": False,
+                "agents": [
+                    {"id": "agent-welcome", "name": "Welcome", "tools": []},
+                    {
+                        "id": "agent-cards",
+                        "name": "Cards",
+                        "tools": [{"name": SEARCH, "label": "Card help: search"}],
+                    },
+                ],
+            },
+        ]
+        assert {*bench.revisions} == {"made-up-revision"}
+
+    play(scenario)
+
+
+def test_a_judge_that_does_not_fit_is_not_applicable_and_asks_nobody(monkeypatch):
+    case = DATASET["cases"][0]
+    monkeypatch.setitem(
+        DATASET, "cases", [{key: case[key] for key in case if key != "expectedAgent"}]
+    )
+
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE | {"channels": "voice"}, HANDOVER_JUDGE)
+        found = [await bench.scored(judge) for judge in (0, 1)]
+        assert [(result.outcome, result.cause) for result in found] == [
+            ("not_applicable", "channel"),
+            ("not_applicable", "no_expected_agent"),
+        ]
+        assert bench.asked == []
+
+    play(scenario)
+
+
+@pytest.mark.parametrize(
+    ("replies", "outcome", "cause"),
+    [
+        ([UNUSABLE], "pass", None),
+        ([PASS | {"score": 9}], "pass", None),
+        ([UNUSABLE, httpx.Response(200, text=PRIVATE)], "error", "no_usable_answer"),
+        ([BUSY, UNUSABLE, BUSY, refusal(503, "upstream_unavailable")], "pass", None),
+        ([httpx.Response(404, text="Not Found")], "pass", None),
+        ([refusal(409, "trace_gone")], "error", "trace_gone"),
+        ([refusal(403, "invalid_permit")], "error", "refused"),
+    ],
+)
+def test_only_unusable_answers_count_and_the_second_one_is_an_error(replies, outcome, cause):
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE)
+        bench.replies = [*replies]
+        result = await bench.scored()
+        assert (result.outcome, result.cause) == (outcome, cause)
+        assert bench.replies == [] and len(bench.asked) == len(replies) + (outcome == "pass")
+        assert PRIVATE not in result.model_dump_json()
+
+    play(scenario)
