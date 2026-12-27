@@ -9,7 +9,7 @@ import pytest
 from management_app.adapters.notification_store import NotificationStore, NotificationsUnavailable
 from management_app.services.notifications import Notifications, Reader
 from tests.evaluation_double import PRIVATE
-from tests.notifications_double import NOW, NotificationsDouble, event
+from tests.notifications_double import FAILED, NOW, Log, NotificationsDouble, event
 
 KIM = Reader("made-up-kim", ("editor", "tester"))
 ALEX = Reader("made-up-alex", ("editor",))
@@ -21,17 +21,6 @@ PUBLISHED = {
     "revision": 13,
     "person": "Kim Lee",
 }
-
-
-class Log:
-    def __init__(self):
-        self.events = []
-
-    def event(self, name, outcome, *, fields):
-        self.events.append((name, outcome, *fields))
-
-
-FAILED = ("notification", "failure", "duration_ms")
 
 
 @pytest.fixture

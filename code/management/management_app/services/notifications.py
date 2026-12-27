@@ -30,6 +30,20 @@ class Sender(Protocol):
     def send(self, event: NewEvent) -> None: ...
 
 
+def send_published(sender: Sender | None, revision: Mapping[str, Any], person: str) -> None:
+    """Tell every editor and tester; the same revision is one event, however often it is sent."""
+    if sender is not None:
+        sender.send(
+            {
+                "type": "revision-published",
+                "subject": revision["id"],
+                "audience": ["editor", "tester"],
+                "revision": revision["revisionNumber"],
+                "person": person,
+            }
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class Reader:
     """The signed-in person and the roles they have right now."""

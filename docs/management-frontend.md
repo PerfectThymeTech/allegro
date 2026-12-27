@@ -184,6 +184,40 @@ shortcut also works while Help is open and replaces it.
 The list is `HELP_CODE` in `components/command_palette.py`. When you add, change or remove a
 shortcut, update the list in the same change.
 
+### Notifications
+
+When a signed-in person publishes, every editor and tester gets one notification, "R13 published",
+with the name of that person. A publish with an access token says "Published by a colleague".
+Publishing a draft sends it too; the default prompts script doesn't.
+
+The event is sent only after the revision is live, and the publish never waits for it. If it can't
+be stored, the publish still counts, the log says only that a notification failed, and nobody tries
+again. The [configuration guide](configuration-guide.md#notification-storage) says how to switch
+notifications on and how another feature sends an event.
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant Console as Console API
+    participant Revisions as Configuration storage
+    participant Store as Notification storage
+
+    Editor->>Console: Publish
+    Console->>Revisions: Write the revision
+    alt Published
+        Revisions-->>Console: R13 is live
+        Console-)Store: Add "R13 published" once
+        Console-->>Editor: Published
+        opt Storing fails or takes more than two seconds
+            Store--xConsole: Not stored
+            Console->>Console: Log the failure without content
+        end
+    else Refused or unknown result
+        Revisions-->>Console: No confirmed revision
+        Console-->>Editor: The problem, and no notification
+    end
+```
+
 ### Header, sidebar and account menu
 
 Use **Skip to content** to bypass navigation. Above 1180 px the sidebar shows permitted

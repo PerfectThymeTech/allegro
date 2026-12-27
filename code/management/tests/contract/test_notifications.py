@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from management_app.adapters.notification_store import NotificationStore
 from management_app.services.notifications import Notifications
 from tests.contract.test_configuration_api import AuditDouble, problem
-from tests.notifications_double import NOW, NotificationsDouble, event
+from tests.notifications_double import NOW, Log, NotificationsDouble, event
 from tests.unit.test_security import (  # noqa: F401 - shared fixtures
     ORIGIN,
     security,
@@ -20,11 +20,6 @@ from tests.unit.test_session_profile import TESTER, complete, sign_in_app
 EDITOR = "Configuration.Manager"
 LIST, READ = "/v2/notifications", "/v2/notifications/read"
 FIRST = "revision-published:revision-1"
-
-
-class Log:
-    def event(self, *_args, **_fields):
-        return None
 
 
 @pytest.fixture

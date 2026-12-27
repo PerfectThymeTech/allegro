@@ -95,7 +95,7 @@ from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
-from management_app.services.notifications import Notifications
+from management_app.services.notifications import Notifications, Sender
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
@@ -163,6 +163,7 @@ def compose_synthetic_drafts(
     clock: RecoveryClock,
     *,
     parameters: RecoveryParameters | None = None,
+    notifications: Sender | None = None,
 ) -> SyntheticDrafts:
     """Only the owned test fixture supplies a disposable partition, sink and synthetic authority.
 
@@ -201,7 +202,7 @@ def compose_synthetic_drafts(
         tenant_id=access.identity.policy.tenant_id,
         parameters=RecoveryParameters() if parameters is None else parameters,
     )
-    api.include_router(draft_router(DraftService(access, repository, audit)))
+    api.include_router(draft_router(DraftService(access, repository, audit, notifications)))
     api.include_router(draft_review_router(DraftReview(access, DraftReader(repository))))
     return SyntheticDrafts(DraftEventGuard(access=access), recovery)
 
@@ -612,6 +613,7 @@ async def compose_management(
                     validator=validator,
                     audit=audit,
                     reader_role=request.tests.test_role if request.tests is not None else None,
+                    notifications=startup.notifications,
                 )
             )
             if registry.v2:

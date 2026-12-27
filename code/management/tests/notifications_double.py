@@ -29,6 +29,19 @@ def event(number: int, *, audience: tuple[str, ...] = ("editor", "tester"), **ch
     } | changes
 
 
+class Log:
+    """Keeps the names of what was logged."""
+
+    def __init__(self) -> None:
+        self.events: list[tuple[str, ...]] = []
+
+    def event(self, name, outcome, *, fields=None):
+        self.events.append((name, outcome, *(fields or {})))
+
+
+FAILED = ("notification", "failure", "duration_ms")
+
+
 @dataclass
 class NotificationsDouble(_Double):
     """Keyed by partition and ID, with ETags. `racing` changes a record right before a write."""
