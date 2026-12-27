@@ -162,6 +162,31 @@ def test_judges_of_the_release_gate_that_fit_are_asked(tab):
     play(scenario)
 
 
+@pytest.mark.parametrize(
+    ("archived", "changes"),
+    [
+        (True, {}),
+        (False, {"gate": False}),
+        (False, {"channels": "voice"}),
+        (False, {"reads": ["case"]}),
+    ],
+)
+def test_a_queued_judge_that_no_longer_fits_ends_with_an_error(tab, archived, changes):
+    async def scenario():
+        for digit, name in enumerate(("Alpha", "Beta", "Gamma", "Omega", "Theta"), 1):
+            await tab.add_judge(digit, ASKS | {"name": name})
+        queued = await tab.click()
+        await tab.add_judge(3, ASKS | {"name": "Gamma"} | changes, number=2, archived=archived)
+        await queued
+
+        assert len(tab.asked) == 4
+        row = next(row for row in tab.state.rows if row["name"] == "Gamma")
+        assert row["state"] == "error" and row["reason"] == module.NO_LONGER
+        assert tab.state.summary == "4 of 4 passed · 1 error"
+
+    play(scenario)
+
+
 def test_each_judge_gets_only_what_it_reads(tab):
     async def scenario():
         for digit, content in enumerate((ASKS, READS_TRACE, RULE), 1):

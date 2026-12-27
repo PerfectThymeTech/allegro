@@ -12,9 +12,11 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from management_app.models.evaluation import (
+    Content,
     EvaluationRefused,
     HandoverJudge,
     Judge,
+    ModelJudgeSummary,
     ToolUseJudge,
     judge_order,
     judge_summary,
@@ -34,6 +36,20 @@ SESSIONS: Final = 1000
 
 # The id and name of an agent, and the id and name of each read-only tool that is assigned to it.
 AgentTools = tuple[str, str, tuple[tuple[str, str], ...]]
+
+
+class JudgeNoLongerFits(Exception):
+    """The judge stopped being eligible before it could be asked."""
+
+
+def _fits(judge: Content | ModelJudgeSummary, mode: Mode) -> bool:
+    channel = "voice" if mode == "speech" else "text"
+    return (
+        isinstance(judge, (ModelJudgeSummary, HandoverJudge, ToolUseJudge))
+        and judge.gate
+        and judge.channels in (channel, "both")
+        and not judge.needs_case
+    )
 
 
 class OwnSessions:
@@ -162,11 +178,11 @@ class TurnJudging:
     async def fitting(self, actor: Actor, session_id: str) -> list[tuple[str, str]]:
         """The ID and name of the judges for a turn of this session, in the order of their page."""
         self._judging.require_editor(actor)
-        channel = "voice" if self._sessions.mode(session_id, actor.key) == "speech" else "text"
+        mode = self._sessions.mode(session_id, actor.key)
         found = []
         for item in await self._judges.items(actor, "judge"):
             judge = judge_summary(item.summary)
-            if judge.gate and judge.channels in (channel, "both") and not judge.needs_case:
+            if _fits(judge, mode):
                 found.append((item.id, judge.name))
         found.sort(key=lambda item: judge_order(item[1], item[0]))
         return found[:MAX_JUDGES]
@@ -192,6 +208,8 @@ class TurnJudging:
         async with self._waiting, self._judging.one_try():
             version = await self._judges.read(actor, "judge", judge_id)
             judge = parse("judge", version.content)
+            if version.item.archived or not _fits(judge, mode):
+                raise JudgeNoLongerFits
             turn = LastTurn(texts, steps(timing, mode), agents)
             finding = await self._judging.try_on(judge, turn, session_id)
         return finding

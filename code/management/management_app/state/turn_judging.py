@@ -11,7 +11,7 @@ import reflex as rx
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.judging import Finding
 from management_app.services.evaluation import Actor
-from management_app.services.turn_judging import AgentTools, TurnJudging
+from management_app.services.turn_judging import AgentTools, JudgeNoLongerFits, TurnJudging
 from management_app.state.evaluation_page import actor_of, app_state
 from management_app.state.judge_try import CAUSES, REFUSED, RESULTS
 from management_app.state.test_session import TestSessionState
@@ -50,6 +50,8 @@ def _running(judge_id: str, name: str) -> Row:
 
 
 def _refused(error: BaseException) -> str:
+    if isinstance(error, JudgeNoLongerFits):
+        return NO_LONGER
     code = error.code if isinstance(error, EvaluationRefused) else "unavailable"
     return TURN_REFUSED.get(code, REFUSED["unavailable"])
 
