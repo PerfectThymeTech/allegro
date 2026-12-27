@@ -31,6 +31,12 @@ def _error(status: int, code: str) -> JSONResponse:
     return JSONResponse({"error": {"code": code}}, status_code=status, headers=HEADERS)
 
 
+def _latency_wanted(request: Request) -> bool:
+    """Clients of contract 1.0.0 reject unknown fields, so `latency` is sent only on request."""
+    preferences = ",".join(request.headers.getlist("prefer")).split(",")
+    return "turn-latency" in (value.strip().lower() for value in preferences)
+
+
 async def _disconnect(request: Request, budget: asyncio.Timeout) -> None:
     while (await request.receive())["type"] != "http.disconnect":
         pass
@@ -72,16 +78,17 @@ def create_router(
             return _error(503, "records_unavailable")
         async with capacity:
             store = await repository()
+            latency = _latency_wanted(request)
             if key is not None:
-                result = await detail(store, key, utc_now)
+                result = await detail(store, key, utc_now, latency=latency)
                 if result is None:
                     return _error(404, "record_not_found")
             elif route == "record_live":
                 result = await live(store, utc_now)
             elif query.bucket is not None:
-                result = await aggregates(store, query, utc_now)
+                result = await aggregates(store, query, utc_now, latency=latency)
             else:
-                result = await page(store, query, utc_now)
+                result = await page(store, query, utc_now, latency=latency)
             response = JSONResponse(result.data, headers=HEADERS)
             if len(response.body) > MAX_BYTES:
                 return _error(503, "records_unavailable")

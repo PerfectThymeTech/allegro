@@ -7,8 +7,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from caller_runtime.adapters.record_repository import RecordRepository
+from caller_runtime.domain.latency import Kind, Latency, Tally
 from caller_runtime.domain.records import RecordSummary
-from caller_runtime.services.record_queries import BUCKETS, Query, ReadResult
+from caller_runtime.services.record_queries import BUCKETS, KINDS, Query, ReadResult
 
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -52,8 +53,28 @@ class _Counts:
         }
 
 
+class _Waits:
+    """Turns, not conversations: percentiles need the added up counts."""
+
+    def __init__(self) -> None:
+        self.tallies: dict[Kind, Tally] = {kind: Tally() for kind in KINDS}
+
+    def add(self, waits: Latency | _Waits) -> None:
+        for kind, tally in self.tallies.items():
+            turns = waits.tallies[kind] if isinstance(waits, _Waits) else getattr(waits, kind)
+            if turns is not None:
+                tally.add(turns)
+
+    def data(self) -> dict[str, Any]:
+        return {kind: tally.summary(50, 95, 99) for kind, tally in self.tallies.items()}
+
+
 async def aggregates(
-    repository: RecordRepository, query: Query, utc_now: Callable[[], datetime]
+    repository: RecordRepository,
+    query: Query,
+    utc_now: Callable[[], datetime],
+    *,
+    latency: bool = False,
 ) -> ReadResult:
     assert query.bucket is not None
     width, _ = BUCKETS[query.bucket]
@@ -62,6 +83,7 @@ async def aggregates(
     last = (end - first - timedelta.resolution) // width
     buckets = [_Counts() for _ in range(last + 1)]
     totals = _Counts()
+    waits = [_Waits() for _ in buckets] if latency else []
     expires = None
     incomplete = False
     async for record, expiry in query.matches(repository, utc_now()):
@@ -69,20 +91,28 @@ async def aggregates(
         if record is None:
             incomplete = True
             continue
-        buckets[(record.started_at - first) // width].add(record)
+        index = (record.started_at - first) // width
+        buckets[index].add(record)
         totals.add(record)
+        if latency and record.latency:
+            waits[index].add(record.latency)
 
+    counts = [bucket.data() for bucket in buckets]
+    total = totals.data()
+    if latency:
+        all_waits = _Waits()
+        for data, bucket_waits in zip(counts, waits, strict=True):
+            data["latency"] = bucket_waits.data()
+            all_waits.add(bucket_waits)
+        total["latency"] = all_waits.data()
     result = ReadResult(
         {
             "bucket": query.bucket,
             "buckets": [
-                {
-                    "start": (first + i * width).isoformat().replace("+00:00", "Z"),
-                    "counts": counts.data(),
-                }
-                for i, counts in enumerate(buckets)
+                {"start": (first + i * width).isoformat().replace("+00:00", "Z"), "counts": data}
+                for i, data in enumerate(counts)
             ],
-            "totals": totals.data(),
+            "totals": total,
             "potentiallyIncomplete": incomplete,
         },
         expires,
