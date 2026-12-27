@@ -12,7 +12,8 @@ and the stored format in [data-model.md](../data-model.md).
 | cancel, with the number of the run | editor | the run. An ended run stays as it is. `not_found`: no such run with callers |
 | conversation, with the number of the run and the position of the item | editor, tester | caller, ending, messages and all results. `not_found`: no such conversation of a caller |
 
-Without the role the answer is `forbidden`, before anything is read. After a `conflict` the page reads the
+Without the role the answer is `forbidden`, before anything is read. The total is
+compared before the limit of 200, with the same list of callers. After a `conflict` the page reads the
 overview again, which shows the new total or the open run.
 
 ## For #169

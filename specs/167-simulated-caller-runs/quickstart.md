@@ -21,7 +21,7 @@ uv run --project code/tools --locked python code/tools/scripts/ci.py check
 | A second run with callers is refused while one is open | FR-004 |
 | After a cancel the finished conversation keeps its results, the running one ends after its turn, and the waiting one never starts | FR-007, SC-004 |
 | After a restart or a new live version nothing is repeated, and the run has no wrong verdict | FR-005, FR-015 |
-| Judges get the summary and the success criteria, but no message that was never sent | FR-008 |
+| Judges get the summary and the success criteria, but no message without an answer | FR-008 |
 | Stored dataset runs keep their exact form | FR-003 |
 | Testers read, others are refused | FR-018, SC-006 |
 | Known test text is in no log, trace or audit record | FR-020, SC-007 |

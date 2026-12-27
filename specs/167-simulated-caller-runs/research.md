@@ -20,8 +20,10 @@ Checked in the code on 2026-12-27.
 - The runtime needs no change. Its path for judges takes the number of turns, a transcript, a scenario
   and an expected outcome without a length limit of their own, and the path for the caller's messages is
   that of #156.
-- `converse` returns only when the assistant has answered every message that was sent. So a finished
-  conversation is complete, and only a last message that was never sent has to be left out for judges.
+- In a finished conversation only the last caller message can be without an answer: it was never sent, or
+  the caller's minutes ended while waiting. The runtime's judges accept fewer turns than the trace has,
+  also 0, but not more.
+- `converse` checks once for each turn whether it may go on, and the engine before every attempt.
 - `judge_fits` picks the judges of a caller. Dataset runs already leave out judges that are only for
   callers. Whether a judge can block is a setting that every judge has.
 - **Correct handover** already answers "doesn't apply" when no agent is expected.
@@ -33,5 +35,6 @@ Checked in the code on 2026-12-27.
 - Callers can't be switched off, only archived. Old ones can have the channel `both`. They aren't text
   callers until someone saves them, as in #156.
 - The refusal `limit_reached` already means both too many conversations and a full queue. The page checks
-  the first before the start, so after a click it means the queue.
+  the first before the start, and a changed total is refused before the limit is checked. So after a click it
+  means the queue.
 - No page for dataset runs exists on `main`, so no other page shows runs with callers.

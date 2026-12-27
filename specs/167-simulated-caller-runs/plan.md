@@ -62,7 +62,8 @@ Checked before and after design; no violation.
   `text`, in their latest version, and adds one item for each conversation. The first conversation of
   every caller comes before the second of any. The limit of 200 counts all items.
 - **What the editor saw**: the page sends the total that it shows. If callers were added or archived
-  since, the start is refused and the page shows the new total. So nobody starts more than they saw.
+  since, the start is refused and the page shows the new total. So nobody starts more than they saw. This
+  is checked before the limit of 200.
 - **One at a time**: in the step that creates the run, the store refuses a second open run with callers.
 - **Judges**: the run keeps, for each caller, the versions of the judges that the caller names, that
   aren't archived and that fit its channel. `run.judges_of(item)` gives the judges for both kinds.
@@ -72,8 +73,12 @@ Checked before and after design; no violation.
 ### One conversation
 
 `EvaluationTask._converse` branches once: for a case it sends the turns as today, for a caller it calls
-`converse`. All around it stays: place, permit, waiting while the runtime is full, the check of the live
-version before each turn, storing the state and the end.
+`converse`. All around it stays: place, permit, waiting while the runtime is full, storing the state and
+the end.
+
+- `converse` checks today only once for each turn whether it may go on. It now checks before every request
+  to the runtime: the greeting, each caller message and each new attempt while the runtime is full. So
+  after a cancel or a new live version no further request goes out, as for cases. Tries get the same check.
 
 - What `CallerTries` has for this moves to `services/caller_conversation.py`: the names and roles of the
   agents, and asking for the next message with a place at the model. Tries use it from there. A run asks
@@ -96,9 +101,13 @@ version before each turn, storing the state and the end.
 | expected agent | expected agent, if any | none, so **Correct handover** doesn't apply |
 | transcript | turns and answers | the stored messages |
 
-The last message of a caller can be stored but not sent (goal reached or gave up). The assistant never
-saw it and the trace doesn't have it, so the judges don't get it either. The number of turns is the
-number of messages that the assistant answered.
+The last message of a caller can be stored without an answer: it was never sent (goal reached or gave up),
+or the caller's minutes were over before the answer came. The judges don't get it, and the number of turns
+is the number of messages that the assistant answered, which can be 0. The runtime needs the trace of
+every turn that is counted, and an unanswered one may have none. The dialog shows the message.
+
+**Try it** on the Judges page stays with cases (Q7): its list leaves out items of callers, also in a run
+with both kinds, and the service refuses them.
 
 ### What passed
 
@@ -113,8 +122,8 @@ One conversation, the first match wins:
 | Cancelled, or not finished when the run stopped | Cancelled |
 | It broke | Error |
 | A judge that can block didn't pass it: fail, below 4 or unsure | Failed |
-| A judge that can block has no result yet, and the run is still being scored | Open |
 | A judge that can block has an error, or no result although scoring has ended | Error |
+| A judge that can block has no result yet, and the run is still being scored | Open |
 | No judge that can block applies | No verdict |
 | All judges that can block passed it | Passed |
 

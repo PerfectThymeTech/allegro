@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -55,3 +55,9 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q4 refined while planning (FR-012): it is an error only for judges that apply to callers — otherwise Correct handover, which never applies to them, would turn one broken conversation into Failed. The spec was rescanned; no question remains
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1 (scan of 5033276, F1-F6): 0 CRITICAL, 1 HIGH, 5 MEDIUM; an independent agent read the design against the code and rated F1-F4 HIGH too; all were checked in the code and are true, but none changes the spec, the scope or an answer, so F1-F4 count as MEDIUM; the plan changes reopened tasks
+- 2026-12-27 — agent decision Q8 (F1, MEDIUM): the judges don't get a last caller message without an answer, also when the caller's minutes ended while waiting — the runtime refuses more turns than its trace has; the dialog shows the message
+- 2026-12-27 — agent decision Q9 (F2, MEDIUM): converse checks before every request whether it may go on, for tries too — otherwise a request could go out after a cancel while the runtime was full
+- 2026-12-27 — agent decision Q10 (F6, MEDIUM): a changed total is refused before the limit of 200 is checked — otherwise the page would name a full queue
+- 2026-12-27 — analyze fixes without a choice: F3 (MEDIUM), T001 keeps conversations of callers out of Try it, as Q7 decided; F4 (MEDIUM), a judge error comes before a missing score, as FR-011 says; F5 (HIGH by the letter of the severity rules), T001 cites six more fields of data-model.md. F5 has nothing to decide and was settled under the instruction for small points in https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8125723076; the approval question names it
+- 2026-12-27 — plan and tasks updated after analyze pass 1
