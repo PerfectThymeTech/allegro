@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: in-progress
 converge_passes: 1
 converge_gap_passes: 1
@@ -74,3 +74,4 @@ as a person's answer or approval.
 - 2026-12-27 — implementation complete. Scope of the final diff compared with issue 168 and the approved design at 44795cbb: unchanged
 - 2026-12-27 — convergence pass 1 (initial, full, at 65a3c30): one gap, FR-008 partial, MEDIUM, in scope, outcome of T003. Compact does not reduce the vertical spacing of form parts that the v2 Studio inspector shares with the legacy pages (communities, community agent, agents, tools), of the Radix stacks on Settings and in the inspector, of the loading state and of the count line in the time zone list. All other requirements match. Scope unchanged against the issue and the approved design at 44795cb; next repair, T003 reopened
 - 2026-12-27 — T003 reopened work: two tests first seen failing, then passing. The shared Studio form kept its row height in Compact (browser test of the Studio inspector), and the Channels page kept its fixed page inset (unit test of the page container). Both now use the vertical tokens; Radix stacks shrink their row gap
+- 2026-12-27 — T003 done again: ci.py quick (backend and management) and ci.py check passed, and so did the browser tests of the preferences, Studio inspector, Studio, editor and Channels, with the check of all v2 pages at 320 px. Correction to the earlier entries: 1760 is the number of backend tests in ci.py quick; it also ran the management tests, which report only success or failure. A new search for fixed vertical spacing leaves only legacy functions, the graph and values of 1 to 2 px. Scope compared with issue 168, the approved design at 44795cbb and the diff: unchanged
