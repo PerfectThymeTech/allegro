@@ -4,7 +4,7 @@ issue: 355
 awaiting: agent
 clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -56,3 +56,7 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q10 (user card): the approver role is listed only together with the editor role — alone it has no effect
 - 2026-12-27 — agent decision Q11 (live moved on): an approver can still decide — publishing needs Update draft anyway, which ends an approval, so no extra rule is needed
 - 2026-12-27 — clarify passed again; fresh scan of the changed spec found no remaining questions
+- 2026-12-27 — agent decision Q12 (notification address): events can also address one person and leave one out — the issue asks that the owner gets the result, which a role alone can't do
+- 2026-12-27 — agent decision Q13 (Terraform): only the role name is passed, and #297 adds the setting that requires approval — every deployed console refuses it until drafts are on
+- 2026-12-27 — agent decision Q14 (page opened before a decision): a save gets the existing 409 and keeps the edits — otherwise it would end an approval the owner never saw
+- 2026-12-27 — plan created or updated
