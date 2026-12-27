@@ -35,7 +35,7 @@ out stay open. To defer one, write `defer Qn: <reason>`.
 }
 ```
 
-# Ready
+## Ready
 
 ## Q1: Slots during a dataset run
 
@@ -111,10 +111,10 @@ Depends on: none. Covers: [FR-016](spec.md#functional-requirements).
 
 Scope: Stored conversations of simulated callers. Premises: The evaluation setting is off in every environment; #273 decides the expiry of runs and answers. Consequences: B stores less text but adds deletion, which the evaluation storage doesn't have today.
 
-# Blocked
+## Blocked
 
 None.
 
-# Settled
+## Settled
 
 None.
