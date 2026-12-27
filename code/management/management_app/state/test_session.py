@@ -77,7 +77,8 @@ class LabView(NamedTuple):
 
 
 TEXT_KEPT = (
-    "The conversation is kept for 30 days after the last message. Only its owner can see it."
+    "The conversation is kept for at most 30 days after the last message. "
+    "Only its owner can see it."
 )
 VOICE_KEPT = (
     "No transcript is stored. A recording is kept only if you turned it on, for 30 days. "
