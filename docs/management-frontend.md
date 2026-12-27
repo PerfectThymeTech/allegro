@@ -328,8 +328,10 @@ and refresh together with the two cards above:
   renamed one shows its current name.
 - `services/overview_traffic.py` uses the totals that `OverviewKpis` has read, so the cards add no
   read of conversations. It looks up the published names on the server and checks the role before
-  and after the lookup. `state/overview_traffic.py` checks it once more before it shows a result,
-  and only the newest load may write. Only counts, shares and community names reach the browser.
+  and after the lookup. `state/overview_traffic.py` checks it once more before it shows a result.
+  Only counts, shares and community names reach the browser.
+- When loads overlap, only the newest one may write, in all four cards. If a refresh takes the
+  chart away while **Show data** has the focus, the focus moves to the card.
 - If the totals can't be read, the cards show **Traffic data unavailable** and **Routing data
   unavailable** with **Retry**. If only the names can't be read, the chart stays.
 

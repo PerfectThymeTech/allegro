@@ -13,7 +13,7 @@ from reflex_base.registry import RegistrationContext
 from management_app.services.area_points import Area
 from management_app.services.overview_traffic import OverviewTraffic, TrafficCards
 
-# The ids of the cards, which take the focus from a Retry that disappears.
+# The ids of the cards, which take the focus from a control that disappears.
 TRAFFIC, ROUTING = "overview-traffic", "overview-routing"
 TRAFFIC_UNAVAILABLE: Final = "Traffic data unavailable"
 ROUTING_UNAVAILABLE: Final = "Routing data unavailable"
@@ -33,7 +33,7 @@ _NO_AREA: Final = Area(
 
 
 def keep_focus(*cards: str) -> str:
-    """Retry disappears with the failure, so its card takes the focus first."""
+    """The card takes the focus first when the control inside it is about to disappear."""
     selector = ", ".join(f"#{card}" for card in cards)
     return f"document.activeElement?.closest('{selector}')?.focus({{preventScroll: true}})"
 
@@ -88,16 +88,28 @@ class OverviewTrafficState(rx.State):
         self.traffic_error = "" if traffic else TRAFFIC_UNAVAILABLE
         self.routing_error = "" if routes is not None else ROUTING_UNAVAILABLE
 
-    def _recovered(self, cards: TrafficCards) -> list[str]:
-        """The cards whose Retry is about to disappear."""
+    def _losing(self, cards: TrafficCards) -> list[str]:
+        """The cards whose Retry, or Show data with the chart, is about to disappear."""
+        traffic = cards.traffic
+        drawn = traffic is not None and traffic["area"] is not None
         return [
             card
-            for card, error, found in (
-                (TRAFFIC, self.traffic_error, cards.traffic),
-                (ROUTING, self.routing_error, cards.routes),
+            for card, gone in (
+                (TRAFFIC, self.traffic_error and traffic is not None),
+                (TRAFFIC, self.summary and not drawn),
+                (ROUTING, self.routing_error and cards.routes is not None),
             )
-            if self.shown_for and error and found is not None
+            if self.shown_for and gone
         ]
+
+
+async def is_current(page: Any, number: int, key: str) -> bool:
+    """Whether no newer load is on the way, for this range or for another one.
+
+    Call it under the lock of `page`. All four cards write only while it is true.
+    """
+    state = await page.get_state(OverviewTrafficState)
+    return bool(state._newest == number and page.range == key)
 
 
 async def hand_over(
@@ -122,14 +134,13 @@ async def hand_over(
             cards = TrafficCards()
     async with page:
         state = await page.get_state(OverviewTrafficState)
-        recovered = state._recovered(cards) if state._newest == number else []
-    if recovered:
-        yield rx.call_script(keep_focus(*recovered))
+        losing = state._losing(cards) if await is_current(page, number, key) else []
+    if losing:
+        yield rx.call_script(keep_focus(*losing))
     async with page:
-        state = await page.get_state(OverviewTrafficState)
-        # A newer load is on the way, for this range or for another one.
-        if state._newest != number or page.range != key:
+        if not await is_current(page, number, key):
             return
+        state = await page.get_state(OverviewTrafficState)
         if answer is not None:
             try:
                 _service().authorize(*who)

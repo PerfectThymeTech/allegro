@@ -71,7 +71,8 @@ class Reader:
 
 def result(key, total, seconds=60):
     current, earlier = periods(key, NOON)
-    rows = (answer(current.params, (total, 4, 3)), answer(earlier.params, (10, 4, 2)))
+    counts = (total, 4, 3) if total else (0, 0, 0)
+    rows = (answer(current.params, counts), answer(earlier.params, (10, 4, 2)))
     return figures(key, NOON, *rows), rows[0], seconds
 
 

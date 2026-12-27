@@ -8,7 +8,12 @@ from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
 from management_app.services.overview_kpis import KEEP_SECONDS, RANGES, Figure, OverviewKpis
-from management_app.state.overview_traffic import OverviewTrafficState, hand_over, keep_focus
+from management_app.state.overview_traffic import (
+    OverviewTrafficState,
+    hand_over,
+    is_current,
+    keep_focus,
+)
 
 # The label of the Conversations card, and what both changes are compared with.
 TEXTS: Final[dict[str, tuple[str, str]]] = {
@@ -56,12 +61,11 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
     except Exception:
         found, answer, seconds = None, None, KEEP_SECONDS
     async with page:
-        recovered = page.range == key and page.error and found is not None
+        recovered = await is_current(page, number, key) and page.error and found is not None
     if recovered:
         yield rx.call_script(KEEP_FOCUS)
     async with page:
-        # The user chose another range in the meantime, and its own read is on the way.
-        if page.range != key:
+        if not await is_current(page, number, key):
             return
         if found is None:
             page._clear()

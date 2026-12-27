@@ -90,6 +90,11 @@ class Host:
         rows = [(row["label"], row["percent"]) for row in cards.routes]
         return cards.summary.partition(":")[0], rows, cards.traffic_error, cards.routing_error
 
+    async def figures(self):
+        """What Conversations and Resolved by agents show."""
+        page = await self.state(OverviewKpiState)
+        return page.conversations["value"], page.resolved["value"], page.error, page.loading
+
 
 @pytest.fixture
 def scenario(monkeypatch):
@@ -143,7 +148,7 @@ def test_only_the_newest_load_writes(scenario, keys, late):
         newest = len(keys) - 1
         await host.found(newest, keys[-1], 22)
         await host.named(-1)
-        assert await host.shown() == ready(22)
+        assert (await host.shown(), await host.figures()) == (ready(22), ("22", "75%", "", False))
         for index in range(newest):
             if late == "failure":
                 host.reads[index].set_exception(KpisUnavailable())
@@ -156,13 +161,27 @@ def test_only_the_newest_load_writes(scenario, keys, late):
                         lookup.set_result(PUBLISHED)
             await settle()
         cards = await host.cards()
-        assert await host.shown() == ready(22)
+        assert (await host.shown(), await host.figures()) == (ready(22), ("22", "75%", "", False))
         assert cards.shown_for == keys[-1]
         assert cards.announcement == (
             f"Voice and text: peak 22 at {'11:30' if keys[-1] == '1h' else '00:00'}. "
             "Where calls go: most to Billing, 100%."
         )
         assert "c-1" not in str(cards.dict())
+
+    scenario(steps)
+
+
+def test_an_earlier_result_leaves_the_newest_failure_and_the_focus_on_retry(scenario):
+    async def steps(host):
+        await host.start()
+        await host.start()
+        host.reads[1].set_exception(KpisUnavailable())
+        await settle()
+        await host.found(0, "24h", 11)
+        assert await host.shown() == FAILED
+        assert await host.figures() == ("", "", "Metrics unavailable", False)
+        assert (host.tasks[0].result(), host.lookups) == ([], [])
 
     scenario(steps)
 
@@ -212,5 +231,26 @@ def test_a_refresh_is_silent_and_a_failed_lookup_leaves_the_chart(scenario):
         (moved,) = host.tasks[2].result()
         assert "#overview-routing" in str(moved)
         assert "#overview-traffic" not in str(moved)
+
+    scenario(steps)
+
+
+@pytest.mark.parametrize("ends", ["empty", "failure"])
+def test_a_refresh_without_a_chart_moves_the_focus_from_show_data_to_the_card(scenario, ends):
+    async def steps(host):
+        await host.start()
+        await host.found(0, "24h", 11)
+        await host.named(0)
+        await host.start(OverviewKpiState.refresh)
+        if ends == "empty":
+            await host.found(1, "24h", 0)
+            assert (await host.cards()).text == "No conversations in this period"
+        else:
+            host.reads[1].set_exception(KpisUnavailable())
+            await settle()
+            assert await host.shown() == FAILED
+        (moved,) = host.tasks[1].result()
+        assert "#overview-traffic" in str(moved)
+        assert "#overview-routing" not in str(moved)
 
     scenario(steps)
