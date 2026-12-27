@@ -162,6 +162,10 @@ class QualityState(RunView, rx.State):
         return self._runs_unread if self._seen is None else ""
 
     @rx.var
+    def has_overview(self) -> bool:
+        return self._seen is not None
+
+    @rx.var
     def banner(self) -> dict[str, Any]:
         seen = self._seen
         if seen is None:

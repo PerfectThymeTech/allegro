@@ -94,11 +94,18 @@ def test_an_editor_runs_everything_with_the_keyboard_and_a_tester_reads_the_resu
         check(page)
 
         prepare(callers_host, "quality/fail")
-        page.reload()
-        retry = page.get_by_role("button", name="Try again", exact=True)
-        expect(retry).to_be_visible()
-        prepare(callers_host, "quality/work")
-        reach(page, retry).press("Enter")
-        expect(says).to_contain_text("out of date")
+        first_read, fresh = open_quality(browser, callers_host, **look)
+        try:
+            retry = fresh.get_by_role("button", name="Try again", exact=True)
+            expect(retry).to_be_visible()
+            expect(fresh.get_by_text("Nothing to run.", exact=False)).to_have_count(0)
+            expect(fresh.get_by_role("button", name="Cancel run", exact=True)).to_have_count(0)
+            prepare(callers_host, "quality/work")
+            reach(fresh, retry).press("Enter")
+            result = part(fresh, "Result")
+            expect(result.get_by_role("status")).to_contain_text("out of date")
+            expect(result.get_by_role("button", name="Run all on Draft R14")).to_be_visible()
+        finally:
+            first_read.close()
     finally:
         context.close()

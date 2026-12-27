@@ -30,7 +30,11 @@ def quality_content() -> rx.Component:
                 on_retry=QualityState.load,
                 content=cast(
                     rx.Component,
-                    rx.cond(QualityState.status == "missing", missing, quality_board()),
+                    rx.cond(
+                        QualityState.status == "missing",
+                        missing,
+                        rx.cond(QualityState.has_overview, quality_board()),
+                    ),
                 ),
             ),
             width="100%",

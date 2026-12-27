@@ -101,6 +101,24 @@ def test_lab_guards_the_entire_workspace_and_keeps_the_composer_before_the_tabs(
     assert '["@media (max-width: 1180px)"] : ({ ["gridTemplateColumns"] : "minmax(0, 1fr)"' in css
 
 
+def test_quality_keeps_run_actions_and_empty_results_out_of_the_initial_read_states():
+    from management_app.pages.quality import quality_content
+    from management_app.state.quality import QualityState
+
+    _, content = quality_content().render()["children"]
+    loading, error, configured = content["children"]
+    assert str(QualityState.loading) in str(loading)
+    (error,) = error["children"]
+    assert str(QualityState.error) in error["cond_state"]
+    (configured,) = configured["children"]
+    (overview,) = configured["false_value"]["children"]
+    assert overview["cond_state"] == str(QualityState.has_overview)
+    for message in ("quality-run", "Nothing to run."):
+        assert message in str(overview["true_value"])
+        for branch in (loading, error, overview["false_value"]):
+            assert message not in str(branch)
+
+
 def test_v2_registry_has_only_delivered_pages_and_fixed_redirects():
     from management_app.page_registry import V2
 
