@@ -8,6 +8,7 @@ import struct
 
 import pytest
 
+from caller_runtime.api.voice import VoiceWire
 from caller_runtime.services import turn_timing
 from caller_runtime.services.conversation import WORK_FAILED_LINE
 from caller_runtime.services.listening import ListeningState
@@ -557,6 +558,62 @@ def test_an_undelegated_turn_whose_client_left_is_only_logged(voice_endpoint, cl
         wait_for(lambda: turns(endpoint.client.app.state.telemetry))
     (entry,) = turns(endpoint.client.app.state.telemetry)
     assert (entry["outcome"], entry["reason_code"]) == ("success", "completed")
+
+
+@pytest.mark.parametrize("ending", ["lost client", "failed call"])
+@pytest.mark.parametrize("heard", [True, False], ids=["answered", "unanswered"])
+def test_without_recording_the_last_voice_turn_ends_when_the_session_closes(
+    voice_endpoint, clock, monkeypatch, ending, heard
+):
+    endpoint = voice_endpoint
+    telemetry = endpoint.client.app.state.telemetry
+    assert endpoint.runtime.records is None
+    before = []
+    dispose = VoiceWire.dispose
+
+    def cleanup(wire):
+        before.extend(telemetry.events)
+        clock.advance(1)
+        dispose(wire)
+
+    monkeypatch.setattr(VoiceWire, "dispose", cleanup)
+    endpoint.controls.update(clarity=True, stream_block=True)
+    with endpoint.connect() as socket:
+        browser, provider = start(endpoint, socket)
+        endpoint.controls["prepare"] = False
+        browser.capture()
+        wait_for(lambda: forwarded(provider) == 1)
+        wait_for_failed_greeting(endpoint)
+        if heard:
+            reply(endpoint, clock, 0, 1000)
+        else:
+            clock.recorded("caller_words", words, endpoint, 0, 1000)
+            clock.advance(0.3)
+            delegate(endpoint, "delegation-1", 1300)
+            release_model(endpoint)
+            wait_for(lambda: ANSWER in commentary(provider, "delegation-1"))
+            wait_for(lambda: not endpoint.runtime._sessions[browser.ready["sessionId"]].working)
+        if ending == "lost client":
+            socket.close()
+        else:
+            browser.command({"type": "unsupported"})
+            assert browser.until_ended()[-1]["type"] == "error"
+        wait_for(lambda: "test.slot" in [event["event"] for event in telemetry.events])
+    assert before and "test.turn" not in [event["event"] for event in before]
+    closing = telemetry.events[len(before) :]
+    assert [event["event"] for event in closing] == [
+        "test.turn",
+        "test.usage",
+        "test.session",
+        "test.latency",
+        "test.cleanup",
+        "test.slot",
+    ]
+    # A turn that nobody heard answered lasts until the session closes, after the cleanup.
+    turn = closing[0]
+    assert (turn["reason_code"], float(turn["value"])) == (
+        ("completed", 0.3) if heard else ("failed", 1.3)
+    )
 
 
 def test_a_greeting_and_words_without_an_answer_are_no_turns(voice_endpoint, clock):

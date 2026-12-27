@@ -5,8 +5,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
+from caller_runtime.domain.latency import LIMITS, MAX_COUNT, Histogram, Latency
 from caller_runtime.domain.records import (
     DETAIL_BYTES,
+    ROW_BYTES,
     FailedTurn,
     Handover,
     Record,
@@ -157,7 +159,7 @@ def test_exact_escaped_byte_boundary_and_latched_overflow():
     current = record()
     large = tool('雪"\\' * 42)
     size = len(large.model_dump_json(by_alias=True).encode())
-    remaining = DETAIL_BYTES
+    remaining = ROW_BYTES
     while remaining > size + 200:
         current = current.add_tool(large)
         remaining -= size + (current.tool_call_count > 1)
@@ -169,9 +171,69 @@ def test_exact_escaped_byte_boundary_and_latched_overflow():
     exact = current.add_tool(tool("x" * (remaining - overhead + 1)))
     assert not exact.truncated
     assert len(b",".join(t.model_dump_json(by_alias=True).encode() for t in exact.tool_calls)) == (
-        DETAIL_BYTES
+        ROW_BYTES
     )
     assert len(exact.model_dump_json(by_alias=True).encode()) <= 32768
     overflow = current.add_tool(tool("x" * (remaining - overhead + 2))).add_reopen(1)
     assert overflow.truncated and overflow.tool_calls == current.tool_calls
     assert overflow.reopen_count == 1 and not overflow.reopen_offsets_ms
+
+
+def test_the_largest_record_with_timing_fits_in_one_document():
+    name = "x" * 128
+    steps = len(LIMITS) + 1
+    full = Histogram(counts=(MAX_COUNT,) * steps, estimated=MAX_COUNT * steps)
+    timing = Latency(steps=1, audible=full, reply=full)
+    current = record(run_id=name, item_id=name, origin="quality_run").add_latency(timing)
+    # Counts stay at their maximum.
+    current = current.add_latency(timing)
+    assert current.latency == timing
+    while not current.truncated:
+        current = current.add_tool(tool("x" * 128))
+    assert current._detail_bytes > ROW_BYTES - 400
+    order = "f" * 32
+    last = NOW + timedelta(days=90)
+    current = current.visit_community(name, 2**63 - 1, order=order).model_copy(
+        update={
+            "id": name,
+            "entry_agent_id": name,
+            "current_agent_id": name,
+            "current_community_id": name,
+            "tool_call_count": 2**63 - 1,
+            "recent": (order,) * 16,
+            "turn_id": order,
+            "ordered": True,
+            "sequence": 2**63 - 1,
+            "periodic_at": last,
+        }
+    )
+    for number in range(8):
+        revision = Revision(id=f"{number}{name[1:]}", number=2**63 - 1)
+        current = current.use_revision(revision, at=last, nonce=order, ordered=True)
+    current = current.finish(last, "settings_not_supported", current.facts)
+    body = current.model_dump_json(by_alias=True)
+    assert Record.model_validate_json(body, by_name=False) == current
+    storage = len('"kind":"record","ttl":2147483647,"mutationId":"",') + 32
+    assert len(body.encode()) + storage <= 32 * 1024
+
+
+def test_timing_adds_up_and_a_record_without_it_keeps_its_form():
+    before = record()
+    assert "latency" not in before.model_dump(by_alias=True)
+    first, second = (Latency.of("reply", wait, estimated=False) for wait in (400, 9_000))
+    current = before.add_latency(first).add_latency(second)
+    assert current.latency == first.plus(second)
+    assert Record.model_validate_json(current.model_dump_json(by_alias=True)) == current
+
+
+def test_an_old_record_whose_rows_use_the_room_for_timing_stays_valid_without_it():
+    row = tool("x" * 128)
+    size = len(row.model_dump_json(by_alias=True)) + 1
+    rows = (DETAIL_BYTES + 1) // size
+    assert rows * size - 1 > ROW_BYTES
+    old = record().model_copy(update={"tool_calls": (row,) * rows, "tool_call_count": rows})
+    old = Record.model_validate_json(old.model_dump_json(by_alias=True))
+    assert old.add_latency(Latency.of("reply", 400, estimated=False)) is old
+    more = old.add_tool(row)
+    assert more.truncated and more.tool_calls == old.tool_calls
+    assert more.tool_call_count == rows + 1
