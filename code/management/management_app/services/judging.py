@@ -7,7 +7,8 @@ conversation text nor a reason is ever logged.
 
 import asyncio
 import hashlib
-from collections.abc import Awaitable, Callable
+import logging
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Final
@@ -25,7 +26,7 @@ from management_app.models.evaluation import (
 from management_app.models.evaluation_runs import JudgeRef, Run, RunItem
 from management_app.models.judging import CaseRef, Finding, Result
 from management_app.services.evaluation import Actor
-from management_app.services.evaluation_runs import EvaluationRuns, pause_seconds
+from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns, pause_seconds
 
 # People keep the runtime's capacity.
 PLACES: Final = 2
@@ -214,3 +215,70 @@ class Judging:
             if loop.time() - self._outage >= OUTAGE_SECONDS:
                 raise JudgeFailed("unavailable")
             await asyncio.sleep(next(pauses))
+
+
+class JudgingTask:
+    """Makes the missing results of all runs, the oldest first. The stored runs are the queue."""
+
+    def __init__(self, judging: Judging) -> None:
+        self._judging, self._runs = judging, judging.runs
+        # Conversations that have all their results, by run and position.
+        self._done: set[tuple[int, int]] = set()
+
+    async def run(self) -> None:
+        """Work until cancelled. A call that is cut off is made again after the next start."""
+        while True:
+            worked = False
+            try:
+                for number in await _stored(self._runs.store.unjudged):
+                    worked |= await self._judge(number)
+            except Exception as error:
+                # The text of an error can hold content, so only its type is logged.
+                self._runs.log("evaluation.judging", logging.ERROR, error=type(error).__name__)
+            if not worked:
+                await asyncio.sleep(IDLE_SECONDS)
+
+    async def _judge(self, number: int) -> bool:
+        """Score what has finished by now; False when there was nothing to do."""
+        found = await _stored(partial(self._runs.store.run, number))
+        if found is None:
+            return False
+        run = found[0]
+        finished = [item for item in run.items if item.state == "finished"]
+        missing = [item for item in finished if (number, item.position) not in self._done]
+        waiting = iter(missing)
+        async with asyncio.TaskGroup() as workers:
+            for _ in range(PLACES):
+                workers.create_task(self._worker(run, waiting))
+        if run.ended_at is None:
+            return bool(missing)
+
+        def judged(current: Run) -> Run:
+            return current.changed(judged_at=self._runs.clock())
+
+        async def store() -> None:
+            async with self._runs.changes:
+                await self._runs.store.change(number, judged)
+
+        await _stored(store)
+        self._done = {key for key in self._done if key[0] != number}
+        self._runs.log(
+            "evaluation.judged",
+            run=number,
+            conversations=len(finished),
+            judges=len(run.judges or []),
+        )
+        return True
+
+    async def _worker(self, run: Run, waiting: Iterator[RunItem]) -> None:
+        for item in waiting:
+            store = self._runs.store
+            results = await _stored(partial(store.results, run.number, item.position))
+            known = {result.judge.id for result in results}
+            missing = [ref for ref in run.judges or [] if ref.id not in known]
+            if missing:
+                talk = await _stored(partial(self._judging.conversation, run, item))
+                for ref in missing:
+                    result = await self._judging.score(run, item, talk, ref)
+                    await _stored(partial(store.add_result, result))
+            self._done.add((run.number, item.position))

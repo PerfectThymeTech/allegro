@@ -29,7 +29,8 @@ flowchart LR
 ## Evaluation Module
 
 The management app contains one module that stores callers, datasets and judges for testing
-agents, and runs the text cases of datasets from a queue. It has no public API or service of its
+agents, runs the text cases of datasets from a queue and lets judges score the finished
+conversations. It has no public API or service of its
 own. The Datasets and [Judges](management-frontend.md#judges) pages call it directly, and later
 pages will too.
 
@@ -80,6 +81,39 @@ flowchart LR
   stops.
 - Runs keep the starter's name and ID, and the assistant's answers. There is no expiry yet. Logs
   and audit records hold no conversation content.
+
+**Judging**
+
+```mermaid
+flowchart LR
+    F[Finished conversation of a run] --> J{Judge fits the channel<br/>and the case?}
+    J -->|no| N[Not applicable]
+    J -->|yes| P[Signed permit for judging,<br/>at most two requests at once]
+    P --> E[Judge endpoint of the runtime]
+    E -->|Correct handover, Tool use| H[Rule reads the stored<br/>handovers and tool calls]
+    E -->|other judges| M[Text model, without tools]
+    H --> R[Result]
+    M --> R
+    N --> R
+    R -->|background task| S[(evaluation-records<br/>stored once)]
+    R -->|Try it| V[Shown to the editor, never stored]
+```
+
+- A run remembers every judge that applies to datasets and isn't archived, in the version it has
+  at the start. A second background task scores each conversation as soon as it has finished, also
+  while the run goes on. Failed and cancelled conversations get no result.
+- A result has the versions of the judge and the case, the tested revision and the model. Its key is
+  made of the run, the conversation and the judge, so a restart makes only the missing results and
+  none exists twice.
+- An unusable or late answer is asked for once more, then the result is **Error**. A busy or
+  unreachable runtime doesn't count as an answer: judging waits. After 60 minutes without any
+  answer, results become **Error** until one attempt succeeds.
+- The largest run (200 conversations, 50 judges) causes 10,000 model calls, or 20,000 if every first
+  answer is unusable. The largest run with the starter set causes 600, or 1,200. Requests that a
+  restart or a broken connection cuts off come on top. The two rules cause none.
+- The runtime reads only conversations of runs and treats their text as data, never as orders. The
+  [endpoint](conversation-endpoints.md#judge-a-test-conversation) describes both.
+- Results keep a reason of at most 300 characters. There is no expiry yet. Logs hold only numbers.
 
 The module is off by default. Its
 [setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both

@@ -4,6 +4,7 @@ import asyncio
 import copy
 import hashlib
 import json
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -14,7 +15,7 @@ from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.evaluation import EvaluationRefused
 from management_app.models.judging import Result
-from management_app.services.judging import Judging
+from management_app.services.judging import Judging, JudgingTask
 from tests.evaluation_double import (
     DATASET,
     HANDOVER_JUDGE,
@@ -109,6 +110,7 @@ class Bench(Queue):
     def __init__(self):
         super().__init__()
         self.asked, self.replies, self.revisions = [], [], []
+        self.busy, self.full, self.seen = 0, False, lambda: None
         client = JudgeClient(
             origin="runtime.example",
             audience="made-up-audience",
@@ -118,7 +120,30 @@ class Bench(Queue):
             permits=SimpleNamespace(sign=lambda _body, **who: json.dumps(who)),
             transport=httpx.MockTransport(self.judge),
         )
-        self.judging = Judging(self.service, client, self.read_revision)
+        self.parts = self.service, client, self.read_revision
+        self.judging = Judging(*self.parts)
+
+    @asynccontextmanager
+    async def scoring(self):
+        """The background task of a freshly started app."""
+        task = asyncio.create_task(JudgingTask(Judging(*self.parts)).run())
+        try:
+            yield
+            assert not task.done()
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            self.busy = 0
+
+    def stored(self):
+        return [
+            document
+            for document in self.records.documents.values()
+            if document["recordType"] == "evaluation-result-v1"
+        ]
+
+    async def judged(self):
+        await self.until(lambda: self.run().get("judgedAt"), minutes=24 * 60)
 
     async def read_revision(self, revision_id):
         self.revisions.append(revision_id)
@@ -130,16 +155,22 @@ class Bench(Queue):
         self.asked.append(
             (json.loads(request.content), json.loads(request.headers["X-Judge-Permit"]))
         )
+        self.busy += 1
+        self.seen()
         await asyncio.sleep(2)
-        reply = self.replies.pop(0) if self.replies else PASS
+        self.busy -= 1
+        reply = BUSY if self.full else self.replies.pop(0) if self.replies else PASS
         return reply if isinstance(reply, httpx.Response) else httpx.Response(200, json=reply)
 
-    async def talked(self, *judges, items=1):
-        """Run the conversations of a run that remembers these judges."""
+    async def queued(self, *judges, items=1):
+        """Start a run that remembers these judges."""
         self.judges = [
             await self.add_judge(digit, content) for digit, content in enumerate(judges, 1)
         ]
         await self.started(items)
+
+    async def talked(self, *judges, items=1):
+        await self.queued(*judges, items=items)
         async with self.working():
             assert await self.ended() == ("finished", None)
 
@@ -270,4 +301,119 @@ def test_only_unusable_answers_count_and_the_second_one_is_an_error(replies, out
         assert bench.replies == [] and len(bench.asked) == len(replies) + (outcome == "pass")
         assert PRIVATE not in result.model_dump_json()
 
+    play(scenario)
+
+
+def test_finished_conversations_are_scored_while_the_run_goes_on_two_calls_at_a_time():
+    async def scenario():
+        bench, seen = Bench(), []
+        await bench.queued(JUDGE, HANDOVER_JUDGE, items=8)
+
+        def look():
+            assert "judgedAt" not in bench.run()
+            seen.append((bench.busy, bench.run()["endedAt"] is None))
+
+        bench.seen = look
+        async with bench.working(), bench.scoring():
+            await bench.judged()
+        assert max(busy for busy, _ in seen) == 2
+        assert seen[0][1], "the first conversation is scored before the last one has ended"
+        assert len(bench.stored()) == len(bench.asked) == 16
+
+    play(scenario)
+
+
+def test_after_a_restart_only_missing_results_are_made():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE, HANDOVER_JUDGE, items=3)
+        async with bench.scoring():
+            await bench.until(lambda: len(bench.asked) == 4)
+        before = copy.deepcopy(bench.stored())
+        assert len(before) == 2, "two calls were cut off"
+        bench.asked.clear()
+        for _ in range(2):
+            async with bench.scoring():
+                await bench.judged()
+        assert len(bench.asked) == 4 and len(bench.stored()) == 6
+        assert [document for document in bench.stored() if document in before] == before
+
+    play(scenario)
+
+
+def test_only_finished_conversations_of_a_cancelled_run_are_scored():
+    async def scenario():
+        bench = Bench()
+        await bench.queued(JUDGE, items=12)
+        bench.runtime.answer = lambda sent: (
+            httpx.Response(500) if len(bench.runtime.requests) == 3 else None
+        )
+        async with bench.working(), bench.scoring():
+            await bench.until(lambda: bench.item(3)[0] == "finished")
+            await bench.service.cancel(EDITOR, 1)
+            await bench.judged()
+        states = [item["state"] for item in bench.run()["items"]]
+        assert {*states} == {"finished", "failed", "cancelled"}
+        assert sorted(document["item"] for document in bench.stored()) == [
+            position for position, state in enumerate(states) if state == "finished"
+        ]
+
+    play(scenario)
+
+
+def test_an_hour_without_an_answer_gives_errors_until_one_attempt_succeeds():
+    async def scenario():
+        bench, loop = Bench(), asyncio.get_running_loop()
+        await bench.talked(JUDGE, JUDGE, JUDGE)
+        bench.full, began = True, loop.time()
+        async with bench.scoring():
+            await bench.until(bench.stored)
+            assert 3600 <= loop.time() - began < 3700
+            await bench.until(lambda: len(bench.stored()) == 2)
+            assert loop.time() - began < 3710, "the next judge gets one attempt"
+            bench.full = False
+            await bench.judged()
+        assert [(found["outcome"], found["cause"]) for found in bench.stored()] == [
+            ("error", "unavailable"),
+            ("error", "unavailable"),
+            ("pass", None),
+        ]
+
+    play(scenario)
+
+
+def test_a_result_waits_for_the_storage_without_another_question():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE)
+        bench.seen = lambda: setattr(bench.records, "failing", True)
+        async with bench.scoring():
+            await bench.until(lambda: bench.asked)
+            await asyncio.sleep(300)
+            assert bench.stored() == []
+            bench.records.failing = False
+            await bench.judged()
+        assert len(bench.asked) == len(bench.stored()) == 1
+
+    play(scenario)
+
+
+def test_scoring_writes_no_content_to_logs_or_audit_records(caplog):
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE)
+        audit = copy.deepcopy(bench.audit.documents)
+        bench.replies = [PASS | {"reason": PRIVATE}]
+        caplog.clear()
+        async with bench.scoring():
+            await bench.judged()
+        assert bench.stored()[0]["reason"] == PRIVATE
+        assert bench.audit.documents == audit
+        for text in (PRIVATE, JUDGE["rubric"], *DATASET["cases"][0]["turns"], EDITOR.key):
+            assert text not in caplog.text
+        (line,) = [json.loads(record.message) for record in caplog.records]
+        assert (line["event"], line["run"]) == ("evaluation.judged", 1)
+        assert (line["conversations"], line["judges"]) == (1, 1)
+
+    caplog.set_level("INFO", "management.evaluation")
     play(scenario)

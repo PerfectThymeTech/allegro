@@ -12,6 +12,7 @@ from management_app.adapters.evaluation_run_store import (
     OPEN_NUMBERS,
     RESULTS,
     RUNS,
+    UNJUDGED,
     UNSETTLED,
 )
 from management_app.adapters.evaluation_store import (
@@ -241,6 +242,10 @@ class RecordsDouble(_Double):
             found = sorted(row["number"] for row in runs if row["endedAt"] is None)
         elif query == UNSETTLED:
             found = sorted(row["number"] for row in runs if row["settled"] is False)
+        elif query == UNJUDGED:
+            found = sorted(
+                row["number"] for row in runs if "judges" in row and "judgedAt" not in row
+            )
         else:
             kind = {ANSWERS: "evaluation-answer-v1", RESULTS: "evaluation-result-v1"}[query]
             found = [

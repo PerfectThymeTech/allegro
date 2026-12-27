@@ -51,6 +51,10 @@ UNSETTLED: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
     "AND c.settled = false ORDER BY c.number"
 )
+UNJUDGED: Final = (
+    "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
+    "AND IS_DEFINED(c.judges) AND NOT IS_DEFINED(c.judgedAt) ORDER BY c.number"
+)
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
 RESULTS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-result-v1' AND c.item = @item"
 
@@ -232,6 +236,10 @@ class EvaluationRunStore:
     async def unsettled(self) -> list[int]:
         """The numbers of the runs that haven't ended or miss an audit record, oldest first."""
         return await self._numbers(UNSETTLED)
+
+    async def unjudged(self) -> list[int]:
+        """The numbers of the runs with judges that miss results, oldest first."""
+        return await self._numbers(UNJUDGED)
 
     async def _numbers(self, query: str) -> list[int]:
         async def read() -> list[int]:

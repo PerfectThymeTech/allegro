@@ -94,7 +94,7 @@ from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
-from management_app.services.judging import Judging
+from management_app.services.judging import Judging, JudgingTask
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
@@ -389,7 +389,9 @@ class ManagedStartup:
         self.expiry: Expiry | None = None
         self.sweep: asyncio.Task[None] | None = None
         self.evaluation: EvaluationTask | None = None
+        self.judging: JudgingTask | None = None
         self.evaluating: asyncio.Task[None] | None = None
+        self.scoring: asyncio.Task[None] | None = None
 
     async def require(self, settings: Settings, *, deadline: float | None = None) -> None:
         if (
@@ -404,13 +406,15 @@ class ManagedStartup:
             self.sweep = asyncio.create_task(self.expiry.run(), name="recording-expiry")
         if deadline is None and self.evaluation and self.evaluating is None:
             self.evaluating = asyncio.create_task(self.evaluation.run(), name="evaluation-runs")
+        if deadline is None and self.judging and self.scoring is None:
+            self.scoring = asyncio.create_task(self.judging.run(), name="evaluation-judging")
 
     async def shutdown(self) -> None:
         if not self.closed:
             self.closed = True
             try:
                 async with asyncio.timeout(10):
-                    tasks = [task for task in (self.sweep, self.evaluating) if task]
+                    tasks = [task for task in (self.sweep, self.evaluating, self.scoring) if task]
                     for task in tasks:
                         task.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
@@ -763,6 +767,7 @@ async def compose_management(
                     ),
                     repository.read_revision,
                 )
+                startup.judging = JudgingTask(api.state.judging)
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
                 startup.expiry = Expiry(resolved.recordings, telemetry)
