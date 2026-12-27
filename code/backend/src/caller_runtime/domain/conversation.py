@@ -115,8 +115,8 @@ class StartPermit(Metadata):
     nonce: Digest
     auth_expires_at: AwareTime = Field(alias="authExpiresAt")
     recording: RecordingRequest | None = Field(default=None, exclude_if=lambda value: value is None)
-    # Only text conversations of an evaluation run carry it; without it: `console_test`.
-    origin: Literal["quality_run"] | None = Field(
+    # Only text conversations of the evaluation carry it; without it: `console_test`.
+    origin: Literal["quality_run", "simulated_caller"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     # Only a voice test carries it; without it: the voice of the published revision.

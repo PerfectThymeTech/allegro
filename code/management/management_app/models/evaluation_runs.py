@@ -18,6 +18,8 @@ RunState = Literal["waiting", "active", "finished", "cancelled", "stopped"]
 RunReason = Literal["revision_changed", "no_item_started"]
 ItemState = Literal["waiting", "running", "finished", "failed", "cancelled"]
 ItemReason = Literal["refused", "conversation_broke", "time_limit", "interrupted", "not_stored"]
+TryReason = ItemReason | Literal["caller_failed"]
+CallerEnding = Literal["goal_reached", "gave_up", "turn_limit", "minute_limit", "ended_by_agents"]
 
 # One active run and five that wait.
 OPEN_RUNS: Final = 6
@@ -77,7 +79,7 @@ class Counts(Stored):
     cancelled: Count
 
     @classmethod
-    def of(cls, items: Sequence[RunItem]) -> Self:
+    def of(cls, items: Sequence[RunItem | TryItem]) -> Self:
         found = Counter(item.state for item in items)
         return cls(**{state: found[state] for state in cls.model_fields})  # type: ignore[index]
 
@@ -153,3 +155,103 @@ class Answer(Stored):
     turn: Count
     at: AwareDatetime
     texts: list[str] = Field(repr=False)
+
+
+class CallerRef(Stored):
+    id: Annotated[str, StringConstraints(pattern=r"^caller-[0-9a-f]{32}$")]
+    version: int = Field(ge=1)
+
+
+class TryItem(Stored):
+    """The conversation of a simulated caller; `caller` is the technical caller, as in a run."""
+
+    position: Literal[0] = 0
+    simulated_caller: CallerRef
+    state: Literal["running", "finished", "failed", "cancelled"] = "running"
+    reason: TryReason | None = None
+    ending: CallerEnding | None = None
+    messages: Count = 0
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None = None
+    caller: str
+    conversation_id: str | None = None
+
+
+class CallerTry(Stored):
+    """One conversation of a simulated caller: a run with one item and its own kind of ID."""
+
+    id: str
+    record_type: Literal["evaluation-try-v1"] = "evaluation-try-v1"
+    number: int = Field(ge=1)
+    state: Literal["active", "finished", "cancelled", "stopped"] = "active"
+    reason: Literal["revision_changed"] | None = None
+    revision_id: Identifier
+    revision_number: int = Field(ge=1)
+    datasets: list[DatasetRef] = Field(default_factory=list, max_length=0)
+    started_at: AwareDatetime
+    started_by: UserId = Field(repr=False)
+    started_by_name: UserName = Field(repr=False)
+    active_at: AwareDatetime
+    cancelled_at: AwareDatetime | None = None
+    cancelled_by: UserId | None = Field(default=None, repr=False)
+    ended_at: AwareDatetime | None = None
+    counts: Counts
+    items: list[TryItem] = Field(min_length=1, max_length=1)
+    # The try has ended and both of its audit records are stored.
+    settled: bool = False
+
+    @property
+    def item(self) -> TryItem:
+        return self.items[0]
+
+    @model_validator(mode="after")
+    def check_stored(self) -> Self:
+        if self.id != f"try-{self.number}":
+            raise ValueError("invalid_try_id")
+        if self.counts != Counts.of(self.items):
+            raise ValueError("invalid_try_counts")
+        if (self.reason is not None) != (self.state == "stopped"):
+            raise ValueError("invalid_try_reason")
+        item = self.item
+        if (item.ending is not None) != (item.state == "finished"):
+            raise ValueError("invalid_ending")
+        if (item.reason is not None) != (item.state == "failed"):
+            raise ValueError("invalid_item_reason")
+        running = [item.state == "running", self.state == "active", self.ended_at is None]
+        if len(set(running)) != 1:
+            raise ValueError("invalid_try_end")
+        return self
+
+    def changed(self, **fields: Any) -> CallerTry:
+        """The checked try after a change of the try or, by `item`, of its conversation."""
+        items = [self.item.model_copy(update=fields.pop("item", {}))]
+        values = {name: getattr(self, name) for name in type(self).model_fields}
+        return type(self)(**values | {"items": items, "counts": Counts.of(items)} | fields)
+
+
+class Message(Stored):
+    """One message of a try; `turn` 0 is the greeting. It's only ever created."""
+
+    record_type: Literal["evaluation-message-v1"] = "evaluation-message-v1"
+    run: int = Field(ge=1)
+    item: Literal[0] = 0
+    position: Count
+    turn: Count
+    speaker: Literal["caller", "agent"]
+    agent_name: str | None = None
+    text: str = Field(repr=False)
+    at: AwareDatetime
+
+
+class CallerTurn(ConfigurationModel):
+    """What the runtime answers for a caller: its next message and what comes next."""
+
+    message: str = Field(max_length=1000, repr=False)
+    next: Literal["go_on", "goal_reached", "gave_up"]
+    model: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def says_something_to_go_on(self) -> Self:
+        if self.next == "go_on" and not self.message.strip():
+            raise ValueError("empty_message")
+        return self

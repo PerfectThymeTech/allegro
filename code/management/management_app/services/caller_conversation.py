@@ -1,0 +1,121 @@
+"""One conversation of a simulated caller with the agents, from the greeting to its ending.
+
+It knows no page, no run and no storage: whoever starts it says how to reach them.
+"""
+
+import asyncio
+from collections.abc import Awaitable, Callable, Set
+from typing import Any, Literal, Protocol
+
+from management_app.adapters.judge_client import WAITING, JudgeFailed
+from management_app.models.evaluation import Caller
+from management_app.models.evaluation_runs import CallerEnding, CallerTurn
+from management_app.services.evaluation_talk import (
+    Ended,
+    Said,
+    Talk,
+    Talks,
+    Waits,
+    pause_seconds,
+)
+
+
+class KeepMessage(Protocol):
+    def __call__(
+        self, turn: int, speaker: Literal["caller", "agent"], agent: str | None, text: str
+    ) -> Awaitable[None]: ...
+
+
+async def patiently[Found](talk: Talk, operation: Callable[[], Awaitable[Found | None]]) -> Found:
+    """Try again until there is an answer or the time of the conversation is over."""
+    try:
+        async with asyncio.timeout(max(talk.left, 0)):
+            for pause in pause_seconds():
+                found = await operation()
+                if found is not None:
+                    return found
+                await asyncio.sleep(pause)
+    except TimeoutError:
+        pass
+    raise Ended("failed", "time_limit")
+
+
+def _messages(answer: list[Said]) -> list[tuple[str | None, str]]:
+    """One message for each agent that spoke, in order; a handover starts the next one."""
+    spoken: list[tuple[str | None, list[Said]]] = []
+    for said in answer:
+        if not spoken or spoken[-1][0] != said.agent:
+            spoken.append((said.agent, []))
+        spoken[-1][1].append(said)
+    found = []
+    for agent, parts in spoken:
+        texts: dict[str, str] = {}
+        for said in parts:
+            texts[said.message] = texts.get(said.message, "") + said.text
+        if text := "\n".join(filter(None, map(str.strip, texts.values()))):
+            found.append((agent, text))
+    return found
+
+
+async def converse(
+    caller: Caller,
+    talk: Talk,
+    talks: Talks,
+    *,
+    ask: Callable[[dict[str, Any]], Awaitable[CallerTurn]],
+    keep: KeepMessage,
+    go_on: Callable[[], Awaitable[None]],
+    closing: Set[str],
+) -> CallerEnding:
+    """Hold the conversation; `Waits` when it couldn't begin, `Ended` when it can't go on."""
+    transcript: list[dict[str, str]] = []
+
+    async def hear(turn: int, answer: list[Said]) -> bool:
+        """Keep the agents' messages; True when one of them says goodbye."""
+        messages = _messages(answer)
+        if not messages:
+            raise Ended("failed", "conversation_broke")
+        for agent, text in messages:
+            transcript.append({"speaker": "agent", "text": text})
+            await keep(turn, "agent", agent, text)
+        return any(agent in closing for agent, _ in messages)
+
+    async def next_message() -> CallerTurn | None:
+        try:
+            return await ask(
+                {
+                    "instructions": caller.instructions,
+                    "mood": caller.persona.mood,
+                    "language": caller.persona.language_accent,
+                    "transcript": transcript,
+                }
+            )
+        except JudgeFailed as failure:
+            if failure.code in WAITING:
+                return None
+            raise Ended("failed", "caller_failed") from None
+
+    greeting = await talks.attempt(talk, None)
+    if greeting is None:
+        raise Waits
+    over, turn = await hear(0, greeting), 0
+    while not over:
+        turn += 1
+        said = await patiently(talk, next_message)
+        text = said.message.strip()
+        if said.next != "go_on":
+            if text:
+                await keep(turn, "caller", None, text)
+            return said.next
+        # The caller was asked once more, so a goal that it just reached wins over the limit.
+        if turn > caller.limits.turns:
+            return "turn_limit"
+        transcript.append({"speaker": "caller", "text": text})
+        await keep(turn, "caller", None, text)
+        await go_on()
+
+        async def send(text: str = text) -> list[Said] | None:
+            return await talks.attempt(talk, text)
+
+        over = await hear(turn, await patiently(talk, send))
+    return "ended_by_agents"

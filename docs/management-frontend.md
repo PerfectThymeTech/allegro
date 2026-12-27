@@ -435,7 +435,8 @@ module](architecture.md#evaluation-module) directly, `state/callers.py` holds th
 and the typed text on the server, and without the
 [setting](configuration-guide.md#evaluation-storage) the page says that simulated callers aren't set
 up here. What both pages share is in `state/evaluation_page.py` and `components/evaluation_page.py`.
-`components/caller_editor.py` shows and edits one caller. No caller can be started yet.
+`components/caller_editor.py` shows and edits one caller, and `components/caller_try.py` lets an
+editor [try it once](#try-one-call).
 
 A strip above the list explains the steps and names the live revision. That revision is read in the
 background, so a slow or failed answer changes only this step. Without the setting it isn't read.
@@ -466,6 +467,26 @@ save stores the caller. Repeating a save after a lost answer doesn't add a secon
 
 **Archive** in the caller's menu asks first, and says so if unsaved changes would be lost. The
 caller then leaves the list and the count. This can't be undone, but its versions stay stored.
+
+#### Try one call
+
+**Last conversation**, next to the form, starts one conversation between the saved caller and the live
+version and shows it turn by turn. `components/caller_try.py` draws the panel and
+`state/caller_try.py` holds it; the [try service](architecture.md#evaluation-module) runs the
+conversation, with its limits, model calls and storage.
+
+- Only editors see the button. It says **Try one call**, **End conversation** or, after an error,
+  **Try again**, and keeps the focus when it changes. Testers can read the conversation.
+- The button is off with a reason while the caller has unsaved changes or uses voice.
+- While a conversation runs, the page asks for new messages every 2 seconds. A screen reader
+  announces the new ones politely. The conversation goes on without the page, and every editor can
+  end it.
+- "… is answering" names the agent that answers next, also right after a handover. A page that is
+  served by another instance than the conversation names the last speaker.
+- The panel names how the conversation ended, the version of the caller, the live version that ran,
+  the start and who started it. Without an earlier conversation it says so.
+- When all test slots are in use or something fails, the page says so and offers to try again.
+  Nothing is repeated by itself. An answer for a caller that is no longer open is dropped.
 
 ### Overview
 

@@ -70,8 +70,11 @@ def test_open_first_turn_and_continuation_are_console_tests(text_endpoint):
     assert_origin(endpoint, opened, first_turn)
 
 
+@pytest.mark.parametrize("origin", ["quality_run", "simulated_caller"])
 @pytest.mark.parametrize("text_endpoint", [RecordStore()], indirect=True)
-def test_a_conversation_of_an_evaluation_run_is_a_quality_run(text_endpoint, signed_test_permit):
+def test_a_conversation_of_the_evaluation_has_the_origin_of_its_permit(
+    text_endpoint, signed_test_permit, origin
+):
     endpoint = text_endpoint
 
     def permit(number):
@@ -82,14 +85,14 @@ def test_a_conversation_of_an_evaluation_run_is_a_quality_run(text_endpoint, sig
                 "requestId": f"request-{number}",
                 "nonce": digest,
                 "managementSessionDigest": digest,
-                "origin": "quality_run",
+                "origin": origin,
             }
         )
 
     opened = identifier(open_conversation(endpoint, 1, permit=permit(1)))
     assert identifier(endpoint.post(2, permit=permit(2), conversationId=opened)) == opened
     by_hand = identifier(open_conversation(endpoint, 3))
-    assert_origin(endpoint, opened, origin="quality_run")
+    assert_origin(endpoint, opened, origin=origin)
     assert_origin(endpoint, by_hand)
 
 

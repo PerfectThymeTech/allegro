@@ -219,7 +219,11 @@ def test_a_model_judge_gets_what_it_reads_and_its_result_is_stored_with_the_vers
                 "expectedAgent": "Cards",
             },
         }
-        assert permit == {"actor_id": "evaluation-1", "conversation_id": "conversation-1"}
+        assert permit == {
+            "actor_id": "evaluation-1",
+            "conversation_id": "conversation-1",
+            "purpose": "judge",
+        }
         assert (result.revision_id, result.revision_number) == ("made-up-revision", 4)
         assert (result.outcome, result.model) == ("pass", "made-up")
         assert result.case.model_dump() == {

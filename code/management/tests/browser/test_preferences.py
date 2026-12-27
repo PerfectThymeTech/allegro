@@ -392,8 +392,8 @@ def open_notifications(page: Page) -> Locator:
     return page.get_by_role("dialog", name="Notifications")
 
 
-# Every place in v2 with times: its route, how it names the zone and how to get there. Judges and
-# Simulated callers show no time. In v2, Status is a card of the Overview.
+# Every place in v2 with times: its route, how it names the zone and how to get there. Judges show
+# no time, and a caller's conversation only after a try. In v2, Status is a card of the Overview.
 ZONED = {
     "overview": ("/", "times in {}", lambda page: card(page, "Voice and text")),
     "status": ("/", "Times in {} · checked", lambda page: card(page, "Service health")),

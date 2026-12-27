@@ -636,14 +636,14 @@ class Runtime:
 
     def __init__(self):
         self.requests, self.busy, self.conversations = [], set(), 0
-        self.answer = lambda sent: None
+        self.answer, self.origins = lambda sent: None, {"quality_run"}
         self.seen = lambda: None
 
     async def handle(self, request):
         body = json.loads(request.content)
         permit = json.loads(body["permit"])
         assert (permit["mode"], permit["tenantId"]) == ("text", "made-up-tenant")
-        assert permit["origin"] == "quality_run", "every turn says that it belongs to a run"
+        assert permit["origin"] in self.origins, "every turn says that it belongs to a run"
         sent = SimpleNamespace(
             caller=permit["actorId"],
             conversation=body.get("conversationId"),
@@ -722,7 +722,7 @@ class Queue(Setup):
         )
         task = asyncio.create_task(engine.run())
         try:
-            yield
+            yield engine.talks
             assert not task.done()
         finally:
             task.cancel()

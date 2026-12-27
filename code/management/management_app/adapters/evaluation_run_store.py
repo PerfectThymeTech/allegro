@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import AsyncIterable, Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext, suppress
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, Final, Literal
 
 from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpResponseError
@@ -29,6 +30,8 @@ from management_app.models.evaluation_runs import (
     LISTED_RUNS,
     OPEN_RUNS,
     Answer,
+    CallerTry,
+    Message,
     Run,
     RunInfo,
 )
@@ -57,6 +60,17 @@ UNJUDGED: Final = (
     "AND IS_DEFINED(c.judges) AND NOT IS_DEFINED(c.judgedAt) ORDER BY c.number"
 )
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
+# A try whose conversation never opened isn't the last one, so the one before stays.
+LAST_TRY: Final = (
+    "SELECT TOP 1 VALUE c.number FROM c WHERE c.recordType = 'evaluation-try-v1' "
+    "AND c.items[0].simulatedCaller.id = @caller "
+    "AND (IS_NULL(c.endedAt) OR c.items[0].messages > 0) ORDER BY c.number DESC"
+)
+UNSETTLED_TRIES: Final = (
+    "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-try-v1' "
+    "AND c.settled = false ORDER BY c.number"
+)
+MESSAGES: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-message-v1' AND c.run = @run"
 RESULTS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-result-v1' AND c.item = @item"
 
 
@@ -90,8 +104,13 @@ def _etag(document: Document) -> str:
     return etag
 
 
-def _audit_records(run: Run) -> list[Document]:
+def _audit_records(run: Run | CallerTry) -> list[Document]:
     """The records that are due now, derived from the run, so each can be written again."""
+    tested: dict[str, object] = (
+        {"datasets": [dataset.model_dump(by_alias=True) for dataset in run.datasets]}
+        if isinstance(run, Run)
+        else {"simulatedCaller": run.item.simulated_caller.model_dump(by_alias=True)}
+    )
 
     def record(name: str, action: str, moment: datetime, **fields: object) -> Document:
         moment = moment.astimezone(UTC)
@@ -102,7 +121,7 @@ def _audit_records(run: Run) -> list[Document]:
             "action": action,
             "run": run.number,
             "revisionId": run.revision_id,
-            "datasets": [dataset.model_dump(by_alias=True) for dataset in run.datasets],
+            **tested,
             "timestamp": moment.isoformat(),
             **fields,
         }
@@ -181,6 +200,28 @@ class EvaluationRunStore:
     async def start(self, build: Callable[[int], Run]) -> Run:
         """Store the run that `build` returns for the next number, unless too many are open."""
 
+        async def check() -> None:
+            if len(await self.open_runs()) >= OPEN_RUNS:
+                raise EvaluationRefused("limit_reached")
+
+        return await self._start(build, check, self.run)
+
+    async def start_try(self, build: Callable[[int], CallerTry], caller_id: str) -> CallerTry:
+        """Store the try for the next number, unless this caller has one that runs."""
+
+        async def check() -> None:
+            last = await self.last_try(caller_id)
+            if last is not None and last.ended_at is None:
+                raise EvaluationRefused("conflict")
+
+        return await self._start(build, check, self.caller_try)
+
+    async def _start[Kept: (Run, CallerTry)](
+        self,
+        build: Callable[[int], Kept],
+        check: Callable[[], Awaitable[None]],
+        read: Callable[[int], Awaitable[tuple[Kept, str] | None]],
+    ) -> Kept:
         async def last_number() -> tuple[int, str | None]:
             document = await self._read(COUNTER)
             if document is None:
@@ -190,8 +231,7 @@ class EvaluationRunStore:
         for _ in range(ATTEMPTS):
             # The counter comes first: another start after this read makes the batch below fail.
             last, etag = await self._guarded(last_number)
-            if len(await self.open_runs()) >= OPEN_RUNS:
-                raise EvaluationRefused("limit_reached")
+            await check()
             run = build(last + 1)
             counter = _document(_Counter(lastNumber=run.number), BUCKET)
             change: BatchOperation = (
@@ -204,7 +244,7 @@ class EvaluationRunStore:
                     return run
             except EvaluationRefused:
                 # The run can be stored although the reply was lost.
-                found = await self.run(run.number)
+                found = await read(run.number)
                 if found is None or found[0] != run:
                     raise
                 return run
@@ -212,17 +252,41 @@ class EvaluationRunStore:
 
     async def run(self, number: int) -> tuple[Run, str] | None:
         """The run with the ETag that its next change needs."""
+        return await self._found(Run, f"run-{number}")
 
-        async def read() -> tuple[Run, str] | None:
-            document = await self._read(f"run-{number}")
+    async def caller_try(self, number: int) -> tuple[CallerTry, str] | None:
+        """The try with the ETag that its next change needs."""
+        return await self._found(CallerTry, f"try-{number}")
+
+    async def _found[Kept: (Run, CallerTry)](
+        self, model: type[Kept], identifier: str
+    ) -> tuple[Kept, str] | None:
+        async def read() -> tuple[Kept, str] | None:
+            document = await self._read(identifier)
             if document is None:
                 return None
-            run = _parse(Run, document)
-            if run.number != number:
+            run = _parse(model, document)
+            if run.id != identifier:
                 raise ValueError("invalid_run")
             return run, _etag(document)
 
         return await self._guarded(read)
+
+    async def last_try(self, caller_id: str) -> CallerTry | None:
+        """The running try of a caller, or else its newest one with a conversation."""
+
+        async def read() -> list[int]:
+            rows = self._query(LAST_TRY, caller=caller_id)
+            return [_NUMBER.validate_python(row) async for row in rows]
+
+        for number in await self._guarded(read):
+            found = await self.caller_try(number)
+            return found and found[0]
+        return None
+
+    async def unsettled_tries(self) -> list[int]:
+        """The numbers of the tries that haven't ended or miss an audit record, oldest first."""
+        return await self._numbers(UNSETTLED_TRIES)
 
     async def runs(
         self, parsing: Callable[[], AbstractContextManager[None]] = nullcontext
@@ -258,8 +322,29 @@ class EvaluationRunStore:
 
     async def change(self, number: int, update: Callable[[Run], Run]) -> Run:
         """Replace the run with what `update` returns; after a conflict it is read again."""
+        return await self._change(partial(self.run, number), update)
+
+    async def change_try(
+        self,
+        number: int,
+        update: Callable[[CallerTry], CallerTry],
+        message: Message | None = None,
+    ) -> CallerTry:
+        """Change a try and, when that changes anything, create a message in the same step."""
+        added: list[BatchOperation] = []
+        if message is not None:
+            identifier = f"try-{number}-item-{message.item}-message-{message.position}"
+            added.append(("create", (_document(message, BUCKET, id=identifier),)))
+        return await self._change(partial(self.caller_try, number), update, *added)
+
+    async def _change[Kept: (Run, CallerTry)](
+        self,
+        read: Callable[[], Awaitable[tuple[Kept, str] | None]],
+        update: Callable[[Kept], Kept],
+        *added: BatchOperation,
+    ) -> Kept:
         for _ in range(ATTEMPTS):
-            found = await self.run(number)
+            found = await read()
             if found is None:
                 raise EvaluationRefused("not_found")
             run, etag = found
@@ -267,7 +352,8 @@ class EvaluationRunStore:
             if changed == run:
                 return run
             document = _document(changed, BUCKET)
-            if await self._write(("replace", (run.id, document), {"if_match_etag": etag})):
+            replace: BatchOperation = ("replace", (run.id, document), {"if_match_etag": etag})
+            if await self._write(replace, *added):
                 return changed
         raise EvaluationRefused("unavailable")
 
@@ -289,6 +375,17 @@ class EvaluationRunStore:
             ]
 
         return sorted(await self._guarded(read), key=lambda answer: answer.turn)
+
+    async def messages(self, number: int) -> list[Message]:
+        """The messages of a try in the order of its conversation."""
+
+        async def read() -> list[Message]:
+            return [
+                _parse(Message, {key: value for key, value in row.items() if key != "id"})
+                async for row in self._query(MESSAGES, run=number)
+            ]
+
+        return sorted(await self._guarded(read), key=lambda message: message.position)
 
     async def add_result(self, result: Result) -> bool:
         """Store a result unless the judge has one for this conversation already."""
@@ -313,13 +410,22 @@ class EvaluationRunStore:
 
     async def settle(self, run: Run) -> Run:
         """Write the audit records that are due and missing, and mark an ended run as settled."""
-        if run.settled:
-            return run
-        for body in _audit_records(run):
-            await self._record(body)
-        if run.ended_at is None:
+        if not await self._recorded(run):
             return run
         return await self.change(run.number, lambda current: current.changed(settled=True))
+
+    async def settle_try(self, run: CallerTry) -> CallerTry:
+        if not await self._recorded(run):
+            return run
+        return await self.change_try(run.number, lambda current: current.changed(settled=True))
+
+    async def _recorded(self, run: Run | CallerTry) -> bool:
+        """Write the records that are due; True when the run has ended and isn't settled yet."""
+        if run.settled:
+            return False
+        for body in _audit_records(run):
+            await self._record(body)
+        return run.ended_at is not None
 
     async def _record(self, body: Document) -> None:
         async def write() -> None:

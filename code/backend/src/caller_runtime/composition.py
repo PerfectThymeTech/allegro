@@ -261,12 +261,15 @@ class ConversationRuntime:
             utc_now=utc_now,
             max_clock_skew_seconds=options.max_clock_skew_seconds,
         )
-        self._judge_permits = JudgePermitVerifier(
-            issuer=options.manager_issuer,
-            audience=options.manager_audience + "/judge",
-            keys=verification_keys,
-            utc_now=utc_now,
-            max_clock_skew_seconds=options.max_clock_skew_seconds,
+        self._judge_permits, self._caller_permits = (
+            JudgePermitVerifier(
+                issuer=options.manager_issuer,
+                audience=options.manager_audience + path,
+                keys=verification_keys,
+                utc_now=utc_now,
+                max_clock_skew_seconds=options.max_clock_skew_seconds,
+            )
+            for path in ("/judge", "/caller")
         )
         self._running = False
         self._used = False
@@ -370,6 +373,7 @@ class ConversationRuntime:
             create_judge_router(
                 workload_identity=self._workload_identity,
                 permits=self._judge_permits,
+                caller_permits=self._caller_permits,
                 service=JudgeService(
                     history=lambda: self.history,
                     admission=lambda: self.admission,

@@ -94,6 +94,7 @@ from management_app.security import (
 )
 from management_app.services.audit import AuditService
 from management_app.services.bootstrap import bootstrap
+from management_app.services.caller_tries import CallerTries
 from management_app.services.capability_gateway import CapabilityGateway
 from management_app.services.capability_policy import CapabilityPolicy
 from management_app.services.configuration_validation import ConfigurationValidator
@@ -417,6 +418,8 @@ class ManagedStartup:
         self.judging: JudgingTask | None = None
         self.evaluating: asyncio.Task[None] | None = None
         self.scoring: asyncio.Task[None] | None = None
+        self.tries: CallerTries | None = None
+        self.trying: asyncio.Task[None] | None = None
         self.clips: Clips | None = None
         self.cleaning: asyncio.Task[None] | None = None
         self.notifications: Notifications | None = None
@@ -436,6 +439,8 @@ class ManagedStartup:
             self.evaluating = asyncio.create_task(self.evaluation.run(), name="evaluation-runs")
         if deadline is None and self.judging and self.scoring is None:
             self.scoring = asyncio.create_task(self.judging.run(), name="evaluation-judging")
+        if deadline is None and self.tries and self.trying is None:
+            self.trying = asyncio.create_task(self.tries.run(), name="evaluation-tries")
         if deadline is None and self.clips and self.cleaning is None:
             self.cleaning = asyncio.create_task(self.clips.run(), name="evaluation-clips")
 
@@ -444,7 +449,13 @@ class ManagedStartup:
             self.closed = True
             try:
                 async with asyncio.timeout(10):
-                    started = (self.sweep, self.evaluating, self.scoring, self.cleaning)
+                    started = (
+                        self.sweep,
+                        self.evaluating,
+                        self.scoring,
+                        self.trying,
+                        self.cleaning,
+                    )
                     tasks = [task for task in started if task]
                     for task in tasks:
                         task.cancel()
@@ -845,26 +856,34 @@ async def compose_management(
                     audience=request.tests.permit_audience,
                     tenant_id=request.policy.tenant_id,
                 )
+                client = JudgeClient(
+                    origin=urlsplit(request.tests.runtime_endpoint).netloc,
+                    audience=request.tests.runtime_audience,
+                    credential=resolved.tests.credential,
+                    permits=JudgePermits(
+                        issuer=request.tests.issuer,
+                        audience=request.tests.permit_audience,
+                        tenant_id=request.policy.tenant_id,
+                        key_id=signer.key_id,
+                        signing_key=resolved.tests.signing_key,
+                        utc_now=lambda: datetime.now(UTC),
+                    ),
+                    transport=resolved.tests.transport,
+                )
                 api.state.judging = Judging(
                     api.state.evaluation_runs,
-                    JudgeClient(
-                        origin=urlsplit(request.tests.runtime_endpoint).netloc,
-                        audience=request.tests.runtime_audience,
-                        credential=resolved.tests.credential,
-                        permits=JudgePermits(
-                            issuer=request.tests.issuer,
-                            audience=request.tests.permit_audience,
-                            tenant_id=request.policy.tenant_id,
-                            key_id=signer.key_id,
-                            signing_key=resolved.tests.signing_key,
-                            utc_now=lambda: datetime.now(UTC),
-                        ),
-                        transport=resolved.tests.transport,
-                    ),
+                    client,
                     repository.read_revision,
                     api.state.evaluation.checked,
                 )
                 startup.judging = JudgingTask(api.state.judging)
+                api.state.caller_tries = startup.tries = CallerTries(
+                    api.state.evaluation_runs,
+                    startup.evaluation.talks,
+                    client,
+                    api.state.judging.places,
+                    repository.read_revision,
+                )
             if resolved.recordings is not None:
                 resolved.recordings.metrics = metrics
                 startup.expiry = Expiry(resolved.recordings, telemetry)

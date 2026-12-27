@@ -1,0 +1,231 @@
+"""The Last conversation panel on the Simulated callers page: start, follow and end one try.
+
+The messages stay in this state and go to nobody but the reader. No log repeats them.
+"""
+
+import asyncio
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+import reflex as rx
+from fastapi import HTTPException
+from reflex.istate.data import SessionData
+
+from management_app.models.evaluation import EvaluationRefused
+from management_app.services.caller_tries import Conversation
+from management_app.state import callers
+from management_app.state.callers import SECONDS, CallersState
+
+# The greeting takes at most a minute. The service then says so itself.
+START_SECONDS = 75
+SAVE_FIRST = "Save the caller first."
+VOICE_LATER = "Voice calls come later. Only text callers can be tried now."
+# How a conversation ended: in one word, and as a sentence.
+RESULTS = {
+    "running": ("Running", "The caller and Allegro are writing to each other."),
+    "goal_reached": ("Goal reached", "The caller reached its goal."),
+    "gave_up": ("Gave up", "The caller gave up."),
+    "minute_limit": ("Time is up", "It ended at the caller's limit of minutes."),
+    "turn_limit": ("No turns left", "It ended at the caller's limit of turns."),
+    "ended_by_agents": ("Ended by Allegro", "Allegro ended the conversation."),
+    "cancelled": ("Ended by hand", "An editor ended the conversation."),
+    "revision_changed": ("Ended early", "It ended because another version went live."),
+    "error": ("Error", "It ended with an error. Nothing is repeated by itself."),
+}
+REFUSED_START = {
+    "forbidden": "Only editors can start a conversation.",
+    "not_found": "This caller doesn't exist any more.",
+    "archived": "This caller was archived.",
+    "conflict": "This caller changed in the meantime. Reload the page to see what is stored.",
+    "invalid": VOICE_LATER,
+    "busy": "All test slots are in use. Try again in a minute.",
+}
+REFUSED_END = {
+    "forbidden": "Only editors can end a conversation.",
+    "unavailable": "The conversation has stopped, but its end isn't stored yet.",
+}
+FAILED_START = "The conversation couldn't be started. Nothing is repeated by itself."
+FAILED_END = "The conversation couldn't be ended. Try again."
+FAILED_READ = "The conversation can't be read right now."
+SIGN_IN = "Your session has ended. Sign in again."
+
+
+def _why(error: Exception, known: dict[str, str], otherwise: str) -> str:
+    if isinstance(error, HTTPException) and error.status_code == 401:
+        return SIGN_IN
+    code = error.code if isinstance(error, EvaluationRefused) else ""
+    return known.get(code, otherwise)
+
+
+def _length(talk: Conversation) -> str:
+    seconds = max(0, int(((talk.ended_at or datetime.now(UTC)) - talk.started_at).total_seconds()))
+    return f"{seconds // 60}:{seconds % 60:02}"
+
+
+def _shown(talk: Conversation) -> dict[str, Any]:
+    agents = [message.agent_name for message in talk.messages if message.speaker == "agent"]
+    label, sentence = RESULTS[talk.result]
+    return {
+        "number": talk.number,
+        "result": talk.result,
+        "label": label,
+        "sentence": sentence,
+        "agent": talk.answering or (agents[-1] if agents else None) or "Allegro",
+        "length": _length(talk),
+        "version": f"Version {talk.version}",
+        "revision": f"R{talk.revision_number}",
+        "by": talk.started_by_name,
+        "started": talk.started_at.isoformat(),
+        "messages": [
+            {
+                "position": str(message.position),
+                "speaker": message.speaker,
+                "name": "Caller"
+                if message.speaker == "caller"
+                else message.agent_name or "Allegro",
+                "text": message.text,
+                "at": message.at.isoformat(),
+            }
+            for message in talk.messages
+        ],
+    }
+
+
+class CallerTryState(CallersState):
+    # The caller that everything below is about, so that a late answer never shows with another.
+    _about: str = ""
+    _talk: dict[str, Any] = {}
+    _known: bool = False
+    _unread: str = ""
+    _refused: str = ""
+    _doing: str = ""
+    # The try that this page saw running. Its last messages are announced too.
+    _followed: int = 0
+    # A read that began later is newer, also when it answers first.
+    _asked: int = 0
+    _answered: int = 0
+
+    @rx.var
+    def panel(self) -> dict[str, str]:
+        """What the panel says about the chosen caller, without the messages."""
+        if not self.selected or self._about != self.selected:
+            return {"state": "loading"}
+        talk = self._talk
+        if self._doing == "start":
+            state = "starting"
+        elif talk:
+            state = "running" if talk["result"] == "running" else "ended"
+        else:
+            state = "none" if self._known else "loading"
+        shown = {key: value for key, value in talk.items() if isinstance(value, str)}
+        return shown | {
+            "state": state,
+            "announce": "polite" if talk and talk["number"] == self._followed else "off",
+            "refused": self._refused,
+            "unread": self._unread,
+        }
+
+    @rx.var
+    def messages(self) -> list[dict[str, str]]:
+        return list(self._talk.get("messages", ())) if self._about == self.selected else []
+
+    @rx.var
+    def busy(self) -> bool:
+        return self._about == self.selected and self._doing != ""
+
+    @rx.var
+    def action(self) -> str:
+        """What the button does now. It stays the same button, so that it keeps the focus."""
+        return "end" if self.panel["state"] == "running" else "start"
+
+    @rx.var
+    def action_label(self) -> str:
+        if self.action == "end":
+            return "End conversation"
+        again = self.panel.get("refused") or self.panel.get("result") == "error"
+        return "Try again" if again else "Try one call"
+
+    @rx.var
+    def off(self) -> str:
+        """Why no conversation can start. One that runs can always be ended."""
+        if not self.draft or self.action == "end":
+            return ""
+        if self.draft["channel"] != "text":
+            return VOICE_LATER
+        return SAVE_FIRST if self.dirty or not self.version else ""
+
+    @rx.event(background=True)
+    async def open_panel(self) -> None:
+        async with self:
+            self._about, self._talk = self.selected, {}
+            # A caller that isn't stored yet has no conversation.
+            self._known = not self.version
+            self._unread, self._refused, self._doing, self._followed = "", "", "", 0
+        await _read(self)
+
+    @rx.event(background=True)
+    async def read_again(self) -> None:
+        await _read(self)
+
+    @rx.event(background=True)
+    async def act(self, action: Literal["start", "end"]) -> None:
+        """Start or end, whichever the button said when it was pressed."""
+        async with self:
+            caller, version, number = self.selected, self.version, self._talk.get("number", 0)
+            if self._about != caller or self._doing or (action == "start" and self.off):
+                return
+            self._doing, self._refused = action, ""
+            session = self.router.session
+        refused = ""
+        try:
+            state = callers._app_state()
+            actor = callers._actor(state, session, mutation=True)
+            async with asyncio.timeout(START_SECONDS if action == "start" else SECONDS):
+                if action == "start":
+                    await state.caller_tries.start(actor, caller, version)
+                else:
+                    await state.caller_tries.end(actor, number)
+        except Exception as error:
+            refused = (
+                _why(error, REFUSED_START, FAILED_START)
+                if action == "start"
+                else _why(error, REFUSED_END, FAILED_END)
+            )
+        await _read(self)
+        async with self:
+            if self._about == caller and self._doing == action:
+                self._doing, self._refused = "", refused
+
+
+async def _last(session: SessionData, caller: str) -> Conversation | None:
+    state = callers._app_state()
+    actor = callers._actor(state, session, mutation=False)
+    async with asyncio.timeout(SECONDS):
+        talk: Conversation | None = await state.caller_tries.last(actor, caller)
+    return talk
+
+
+async def _read(page: CallerTryState) -> None:
+    """Read the last conversation of the caller that the page shows."""
+    async with page:
+        caller, session = page.selected, page.router.session
+        if not page.version or page._about != caller:
+            return
+        page._asked += 1
+        number = page._asked
+    talk, unread, denied = None, "", False
+    try:
+        talk = await _last(session, caller)
+    except Exception as error:
+        unread = _why(error, {}, FAILED_READ)
+        denied = unread == SIGN_IN or getattr(error, "code", "") == "forbidden"
+    async with page:
+        if page._about != caller or number < page._answered:
+            return
+        page._answered, page._unread = number, unread
+        if denied:
+            page._talk, page._known = {}, False
+        elif not unread:
+            page._talk, page._known = _shown(talk) if talk else {}, True
+            if talk and talk.result == "running":
+                page._followed = talk.number
