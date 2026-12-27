@@ -106,6 +106,14 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   `SDD gates` no longer counts features that are already on `main` as part of
   a pull request. Open pull requests need no update for this, unless they
   change `tooling/ci/` ([upgrade notes](docs/versioning.md#220-to-221)).
+- Upgraded from 2.2.1 to
+  [agentic-engineering 2.3.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.3.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)).
+  The spec-conformance review that starts by itself after fixes is now a
+  smaller follow-up. Read its notes before you merge, because they block
+  nothing. The new repository variable `SDD_TRIAGE` can make review triage wait
+  for `sdd:re-triage`; Allegro hasn't set it, so nothing changes there. Open
+  pull requests need no update ([upgrade notes](docs/versioning.md#221-to-230)).
 
 ### Changed (Allegro differences from the template)
 
