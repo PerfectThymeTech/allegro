@@ -2,9 +2,9 @@
 feature: 169-quality-page
 issue: 169
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -46,3 +46,6 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 4 question(s) posted
 - 2026-12-27 — resumed: clarify round 1 answers arrived. Scope compared with issue #169, its linked authority and the diff: only feature artifacts and no approved design yet. The answers move FR-023 (label of the publish button) to #465; nothing else changed in scope
 - 2026-12-27 — clarify round 1: 4 answered (Q1 A, Q2 B with one change, Q3 A, Q4 A), 0 deferred. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in https://github.com/PerfectThymeTech/allegro/pull/466#issuecomment-8128383535; not personal decisions of @marvinbuss
+- 2026-12-27 — agent decision Q5 (FR-008, FR-017): while a run on someone's draft goes on, another editor learns only that another Quality run is going on — Q2 needs a reason for the refusal, and Q1 keeps everything else with the owner
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan created or updated
