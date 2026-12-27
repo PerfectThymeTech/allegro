@@ -26,7 +26,7 @@ from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
 from tests.unit.test_backend_connection import reply, run_text_session
-from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete
+from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, NOTIFICATIONS, complete
 from tests.unit.test_test_console import build_active_relay_case, run_relay
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -50,7 +50,7 @@ def settings_for(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None
 ) -> Settings:
     entries = {**values(), **(changes or {})}
-    for name in values() | INT_SHELL | EVALUATION:
+    for name in values() | INT_SHELL | EVALUATION | NOTIFICATIONS:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)
@@ -827,13 +827,14 @@ def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_
 
 
 @pytest.mark.parametrize("registry", [LEGACY, V2])
-def test_only_the_v2_shell_composes_the_reader_of_the_overview_figures(monkeypatch, registry):
+def test_only_the_v2_shell_composes_the_services_of_the_overview_cards(monkeypatch, registry):
     settings = settings_for(monkeypatch, INT_SHELL if registry.v2 else {})
 
     async def scenario() -> None:
         managed = await compose(settings, registry=registry)
         async with lifecycle(managed.api, settings):
-            assert hasattr(managed.api.state, "overview_kpis") is registry.v2
+            for name in ("overview_kpis", "overview_traffic"):
+                assert hasattr(managed.api.state, name) is registry.v2
 
     asyncio.run(scenario())
 
@@ -1070,3 +1071,37 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
         run_relay(client, socket, permit)
         start = json.loads(sent[0])
         assert start.get("settings") == settings and ("settings" in start) is bool(settings)
+
+
+@pytest.mark.parametrize(
+    "registry,changes", [(V2, {}), (LEGACY, NOTIFICATIONS), (V2, NOTIFICATIONS)]
+)
+def test_notifications_exist_only_in_v2_with_the_storage_enabled(monkeypatch, registry, changes):
+    from tests.notifications_double import NotificationsDouble
+
+    container = NotificationsDouble()
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "notifications": container,
+    }
+    opened = []
+
+    def client(self, name):
+        opened.append(name)
+        return self.containers[name]
+
+    monkeypatch.setattr(Cosmos, "get_container_client", client)
+    enabled = registry.v2 and bool(changes)
+    base = INT_SHELL if registry.v2 else {}
+
+    async def scenario():
+        settings = settings_for(monkeypatch, base | changes)
+        managed = await compose(settings, registry=registry)
+        async with lifecycle(managed.api, settings):
+            pass
+        return managed.api.openapi()["paths"]
+
+    paths = asyncio.run(scenario())
+    assert ("/v2/notifications" in paths) == ("notifications" in opened) == enabled
+    assert ("/v2/notifications/read" in paths) == enabled and container.calls == []

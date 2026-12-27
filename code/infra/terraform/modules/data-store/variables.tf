@@ -64,6 +64,13 @@ variable "evaluation_storage" {
   default     = false
 }
 
+variable "notifications_enabled" {
+  description = "Add the container for the console's notifications, which expire after 30 days."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
 variable "data_roles" {
   description = "Data role assignments by name. Each principal may use only the listed containers."
   type = map(object({
@@ -74,11 +81,11 @@ variable "data_roles" {
 
   validation {
     condition = alltrue([
-      for role in values(var.data_roles) : alltrue([
-        for c in role.containers : contains(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"], c)
+      for name, role in var.data_roles : alltrue([
+        for c in role.containers : contains(["configuration", "configuration-audit", "call-sessions", "call-audit", "text-conversations"], c) || (c == "notifications" && name == "management" && var.notifications_enabled)
       ])
     ])
-    error_message = "A data role may name only the five application containers, not conversation-records."
+    error_message = "A data role may name only the five application containers, not conversation-records. Only the management role may also name notifications, while they are enabled."
   }
 }
 

@@ -10,6 +10,7 @@ from management_app.components.configuration_graph import Interval
 from management_app.services.overview_kpis import KpisUnavailable, figures, periods
 from management_app.state import overview_kpis as module
 from management_app.state.overview_kpis import EMPTY, OverviewKpiState
+from management_app.state.overview_traffic import OverviewTrafficState
 from tests.unit.test_overview_kpis import NOON, answer
 
 
@@ -19,7 +20,8 @@ class Page:
     def __init__(self):
         state = OverviewKpiState(_reflex_internal_init=True)
         session = SimpleNamespace(session_id="sid", client_token="token")
-        self.__dict__.update(state=state, router=SimpleNamespace(session=session))
+        cards = OverviewTrafficState(_reflex_internal_init=True)
+        self.__dict__.update(state=state, cards=cards, router=SimpleNamespace(session=session))
 
     def __getattr__(self, name):
         return getattr(self.state, name)
@@ -32,6 +34,9 @@ class Page:
 
     async def __aexit__(self, *_):
         return None
+
+    async def get_state(self, _):
+        return self.cards
 
     def shown(self):
         return self.conversations["value"], self.resolved["value"], self.error, self.loading
@@ -66,8 +71,9 @@ class Reader:
 
 def result(key, total, seconds=60):
     current, earlier = periods(key, NOON)
-    rows = (answer(current.params, (total, 4, 3)), answer(earlier.params, (10, 4, 2)))
-    return figures(key, NOON, *rows), seconds
+    counts = (total, 4, 3) if total else (0, 0, 0)
+    rows = (answer(current.params, counts), answer(earlier.params, (10, 4, 2)))
+    return figures(key, NOON, *rows), rows[0], seconds
 
 
 @pytest.fixture

@@ -24,6 +24,7 @@ ALLOWED_CONTAINERS: Final = frozenset(
         "evaluation-control",
         "evaluation-audit",
         "evaluation-records",
+        "notifications",
     }
 )
 

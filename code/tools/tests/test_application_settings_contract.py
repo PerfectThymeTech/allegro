@@ -18,6 +18,8 @@ SHELL_SETTINGS = {
 }
 # Off in every environment until the review in #273 is recorded, so Terraform doesn't know it.
 EVALUATION_STORAGE = "CALLER_EVALUATION_STORAGE"
+# Off in every environment until the reviews in #297. Terraform sets it only behind its switch.
+NOTIFICATION_STORAGE = "CALLER_NOTIFICATION_STORAGE"
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -94,9 +96,10 @@ def test_runtime_names_match_in_the_contract_terraform_and_application() -> None
 def test_management_names_match_in_the_contract_terraform_and_application() -> None:
     expected = contract_names("Management")
     assert expected, "the contract table was not found"
-    assert terraform_names("management_app") == expected | RECORDING_STORE | SHELL_SETTINGS
+    optional = RECORDING_STORE | SHELL_SETTINGS | {NOTIFICATION_STORAGE}
+    assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | RECORDING_STORE | SHELL_SETTINGS | {EVALUATION_STORAGE}
+    assert management == expected | optional | {EVALUATION_STORAGE}
     assert RECORDING_FLAG not in management
 
 
@@ -136,7 +139,20 @@ def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object()
         assert re.search(rf'{key}\s*=\s*local\.tuning\.{key} == null \? "" :', main)
 
 
-def test_no_environment_sets_the_evaluation_storage() -> None:
+def test_only_the_switch_sets_the_notification_storage_and_no_environment_uses_it() -> None:
+    switch = re.search(
+        r"notifications_enabled \? \{\s+(\w+) = \"enabled\"\s+\} : \{\}",
+        TERRAFORM.read_text(encoding="utf-8"),
+    )
+    assert switch is not None and switch.group(1) == NOTIFICATION_STORAGE
+    files = [path for path in (ROOT / "code/infra/environments").rglob("*") if path.is_file()]
+    assert files
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        assert "notifications_enabled" not in text and NOTIFICATION_STORAGE not in text, path.name
+
+
+def test_no_environment_sets_the_optional_storage() -> None:
     files = [
         path
         for path in (ROOT / "code/infra").rglob("*")

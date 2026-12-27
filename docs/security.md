@@ -437,7 +437,7 @@ approvals behind them.
 | An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or revocation, which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
 | A tester's browser learns more than the live revision | The Console v2 Overview shows testers which revision is live, but `GET /v2/configuration` stays closed to their browsers. The server reads the configuration in process, checks the session and its role on every read, and returns only the revision number and whether a community is enabled. The reader exists only in the v2 shell, which is off by default; tests in `code/management/tests/unit/test_overview_state.py` |
 | A browser learns who is talking to the service from **Live now** | The server checks the editor or tester role on every read and returns only counts, the time of the last update and at most three rows with channel, agent name, community name and start time. Testers therefore see the published names of agents and communities in use, and nothing else from the configuration. Identifiers never leave `state/live_now.py`. All browsers share one runtime read per five seconds. The reader exists only in the v2 shell; the independent security review of this access is due before v2 is first switched on ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_live_now.py` |
-| A user learns how much the service is used | The Console v2 Overview shows editors and testers how many conversations took place and what share was resolved. The server checks the session and its role on every read, also when it answers from a result it kept for 60 seconds, and accepts only three fixed ranges. Only finished texts and a line leave it, never content, identifiers or counts per community, channel or outcome, and the log holds no count. The reader exists only in the v2 shell; tests in `code/management/tests/unit/test_overview_kpis.py` |
+| A user learns how much the service is used | The Console v2 Overview shows editors and testers how many conversations took place, when and by which channel, what share was resolved, and what share each published community received. The server checks the session and its role on every read, also when it answers from a result it kept for 60 seconds, and accepts only three fixed ranges. Finished texts, lines, the voice and text counts per interval and the shares leave it, never content, identifiers, counts per community or outcome, or the name of a removed community, and the log holds no count or name. For the shares the server looks up the published names and checks the role again before it shows them. Both services exist only in the v2 shell; tests in `code/management/tests/unit/test_overview_kpis.py` and `test_overview_traffic.py` |
 | A tester learns more than intended from past conversations | The Console v2 Conversations page newly shows testers when conversations took place, their channel, length and outcome, and the names of agents, communities and published tools with the revision numbers. Prompts, settings, conversation content and callers stay closed to them. The server checks the session and its role on every read and sends no ids, content, tool arguments or caller data. The page exists only in the v2 shell, which is off by default. An independent security review must finish before v2 is first switched on or used live ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_conversations_state.py` |
 | Configuration drift or a manual change | `expect_no_changes` plans fail on any difference, and the environment check compares services and settings with the configuration |
 
@@ -684,6 +684,23 @@ executed writes (#170).
 - **Backups:** continuous backups can retain deleted data until the configured backup tier
   ages it out. TTL does not erase backups. Follow the [record runbook](runbooks/conversation-records.md)
   for restore checks, exceptional deletion and rollback.
+
+## Notifications
+
+Off everywhere. The reviews in [#297](https://github.com/PerfectThymeTech/allegro/issues/297) must
+be recorded before [the setting](configuration-guide.md#notification-storage) is turned on.
+
+- **Collection:** an event holds its type, time, target roles, the revision and the name of the
+  person who published it. A reading record holds the signed-in person's ID and which events they
+  have read. Neither holds a prompt, a note, a conversation or data about callers.
+- **Access:** only the management app reads and writes the container. The two requests work only
+  with a browser sign-in and the editor or tester role, and marking also needs the origin and CSRF
+  token. The person and roles come from the session and never from the request, so nobody can read
+  or change another person's state. Someone who lost a role no longer sees what was sent to it.
+- **Deletion:** every item expires 30 days after its last write. The app also ignores older events
+  and removes them from a reading record at each change. Backups can keep deleted items until the
+  configured backup tier ages them out, seven days by default.
+- **Logs:** a failed write or read is logged with its duration only, never an ID, name or revision.
 
 ## Test voice recordings
 

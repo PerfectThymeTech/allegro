@@ -132,6 +132,45 @@ run also verifies isolated backend work directories and rejects frontend-install
 the tracked frontend lock and private-feed configuration are unchanged. These are local
 results, not new hosted CI, image publication or live-environment acceptance.
 
+## Notification Storage
+
+`CALLER_NOTIFICATION_STORAGE` turns on the [notifications](architecture.md#notifications) of the
+v2 console. `enabled` is the only valid value. Without the setting there is no bell, no API, no
+session field and no client for the container. The older console ignores a valid value. Any other
+value, even an empty one, stops the start with `settings_invalid`.
+
+Don't set it in any environment yet. The independent privacy and security reviews in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297) must be recorded first.
+
+- **Upgrade:** without the setting, the reviewed fingerprint stays the same.
+- **Turn on:** the fingerprint of the v2 console changes, so the new settings need their own review.
+- **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
+  together. Stored notifications stay until they expire, or go at once when Terraform removes the
+  container.
+
+Terraform sets it together with the container and the console's access. See
+[how to switch it on and off](runbooks/platform.md#notifications-of-the-console).
+
+### Send an event from another feature
+
+Call `send` once, after the feature's own change has succeeded:
+
+```python
+notifications.send({
+    "type": "revision-published",
+    "subject": "revision-13",
+    "audience": ["editor", "tester"],
+    "revision": 13,
+    "person": "Kim Lee",
+})
+```
+
+`send` returns at once and never raises. The event is stored in the background within two seconds,
+without a retry; a failure is logged without content and the event is lost. The type and subject
+form the ID, so sending the same event twice stores it once. A new event needs its type, values and
+text template in `management_app/models/notifications.py`. Use labels, counts and a colleague's name
+only, never prompts, notes, conversations or data about callers.
+
 ## Evaluation Storage
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's
@@ -383,8 +422,9 @@ is never replaced silently, and **Reload** is your choice.
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
 the graph, **Show outline** in the toolbar of the canvas opens the list of communities and agents,
-and the Tools section shows when nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
-Routing link. An agent or a connection starts at the selected community and a handover at the
+and **Manage tools and connections** opens the Tools section in a dialog. **Add** opens a menu for a
+community, agent, handover, community connection or Routing link. An agent or a connection starts at
+the selected community and a handover at the
 selected agent; an entry that can't be used now says why and keeps the menu open. A bar below the canvas lists the problems
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
 **Add handover from Routing** and **Disable** fix all communities that callers can't reach at once,
@@ -424,7 +464,7 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 |---|---|
 | Instructions | Name, community, the [prompt stack](#prompt-stack-console-v2) and the description |
 | Handovers | Everyone the agent can hand over to, and why |
-| Tools | The agent's tools |
+| Tools | [The agent's tools](#tools-tab-console-v2) and whether their calls work |
 | History | The published revisions that changed the agent |
 
 The open tab stays open when you select another agent, and text you typed survives a change of tab.
@@ -494,6 +534,41 @@ the voice, and the sizes of the shared texts for text. Each part opens its secti
 the model can't be read, the bar says **model unknown**.
 
 The [limits and the order](#voice-and-text-behavior-schema-220) are the same as on the legacy page.
+
+### Tools tab (console v2)
+
+This tab, too, exists only in the v2 shell. It lists the tools of the selected agent, each with
+"read only", its connection if it has one, and its state. The first state that applies is shown:
+
+| State | Meaning |
+|---|---|
+| **Blocked** | Calls are refused because of an earlier change or a security decision. One blocked action is enough; the open row names it |
+| **Not reviewed** | The tool, its constraints or its destination don't pass the runtime's checks: for example, the tool no longer matches its review. Calls are refused |
+| **Off** | The tool or its connection is turned off |
+| **Reviewed** | None of these. Each call still checks its input against the constraints |
+
+If the server can't read what is blocked, every tool shows **State unknown** and **Retry** reads it
+again. You can still edit the tools.
+
+- **Open a row** to choose the permitted actions and enter the input constraints. A tool keeps at
+  least one action; to take away the last one, use **Remove from agent**. While the tool or its
+  connection is off, no other action can be permitted. Constraints must be a valid JSON Schema;
+  otherwise the earlier ones stay.
+- **Add a reviewed tool** lists the reviewed tools that the agent doesn't have. If a connection is
+  missing, the entry names it; add it first in the dialog. For a tool with several actions, choose
+  the first one. Only reviewed actions that the configured connection lists are offered. A tool that
+  isn't configured yet is turned on in the draft. A configured tool that is off stays off. An agent
+  can have at most 128 tools and actions.
+- **Manage tools and connections** opens the Tools section for all agents in a dialog. The button is
+  in this tab and in the inspector when nothing is selected. In narrow windows, **Tools** in the
+  studio bar opens it too.
+
+Publishing can block calls for good, and the page warns where you make such a change. If an agent's
+published tool was removed from the agent or given other actions or constraints, its published actions
+are blocked for this agent. A tool or connection that is off or was removed in the dialog is blocked
+for every agent.
+
+Pre-defined agents can't use tools.
 
 ## Settings Page
 
