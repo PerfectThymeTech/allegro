@@ -1,7 +1,7 @@
 ---
 feature: 145-import-text-cases
 issue: 145
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 6
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -84,3 +84,7 @@ as a person's answer or approval.
 - 2026-12-27 — review deferral proposed for the approval (constitution X): the independent security review of the design moves to #273; owner: security owner; due before the evaluation setting is first switched on. Reason: no environment can reach the import and it can be reverted; the guard works from the merge on but only refuses more. Proof before merge: the tests in quickstart.md (Stays off) and test_the_guard_accepts_every_registered_event_and_no_other. Not deferred: the code and spec reviews of this pull request, and CodeQL
 - 2026-12-27 — analyze passed after 6 pass(es); waiting for approval
 - 2026-12-27 — approval question posted (Q16), with the deferral of the security review to #273
+- 2026-12-27 — approved for implementation at design revision c57698a (Q16: A, https://github.com/PerfectThymeTech/allegro/pull/422#issuecomment-8111708286), including the rollback limit and agent decisions Q3 to Q7 and Q9 to Q15; decided by Copilot under the standing instruction in #176 and posted from the account of marvinbuss, as principle XI allows since version 8.1.0; not a personal decision of marvinbuss
+- 2026-12-27 — review deferral approved in the same comment: the independent security review of the design moves to #273, due before the evaluation setting is first switched on; marvinbuss adds the entry there; it covers neither merging nor switching anything on
+- 2026-12-27 — guidance with the approval: the guard lets a value through that Reflex would convert; each task is checked with ci.py quick, the changed test files and the browser tests of the page, for T001 also frame, Test Lab, Studio, Channels and Releases; CI runs the full suite
+- 2026-12-27 — resumed: scope compared with issue #145, #176, the answers on the pull request and the full diff; unchanged, spec, plan and tasks still match c57698a; next T001

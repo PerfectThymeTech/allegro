@@ -2,7 +2,7 @@
 feature: 145-import-text-cases
 gate: analyze
 round: 6
-status: open
+status: answered
 ---
 
 # Open questions: approval
