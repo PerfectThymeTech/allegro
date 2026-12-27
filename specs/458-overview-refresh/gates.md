@@ -9,8 +9,8 @@ tasks: done
 analyze: passed
 analyze_passes: 1
 accepted_risks: 0
-approval: pending
-approved_by:
+approval: approved
+approved_by: marvinbuss
 implement: pending
 converge: pending
 converge_passes: 0
@@ -46,3 +46,4 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 0 round(s): issue 458, FR-009 of specs 148 and 173 and the decisions Q1 and Q2 settle cause, outcome, test and exclusions, and nothing visual is new, so no question is open.
 - 2026-12-27 — plan and tasks created: T001 failing test, T002 fix. The comment asks for one task; the gates accept a repair only with the failing test and its fix as two linked tasks, so the one task is split and nothing is added.
 - 2026-12-27 — analyze passed after 1 pass(es), no finding: FR-001 and FR-002 map to T001 and T002, FR-003 to the hidden page steps that the two Overview tests of T002 already have, SC-001 to T001, SC-002 to T002; spec, plan and tasks hold only the points of the comment.
+- 2026-12-27 — approved for implementation in advance by the account of marvinbuss in this [comment](https://github.com/PerfectThymeTech/allegro/pull/459#issuecomment-8126702982), as long as spec, plan and tasks contain only its points. Checked at aad829a0: they do. Decided by Copilot under the [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), as principle XI allows since version 8.1.0; not a personal decision by him. No merge.
