@@ -7,6 +7,7 @@ again when it publishes, and an answer that never came is read, not sent again.
 import json
 from collections.abc import AsyncIterator
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 import reflex as rx
@@ -32,6 +33,7 @@ UNREVIEWED = {"unreviewed_action", "reviewed_actions", "capability_review", "app
 # After one of these, the validator didn't look at the rest.
 STOPPED = {"schema", "document_depth"}
 LABELS = {field: label for field, _section, label in TEXT_FIELDS}
+CHANGED = "Your draft changed, or this page was open for too long. It was loaded again."
 RELOAD = "Reload the page to see what is live."
 REFUSED = (
     "Access was refused, so the result can't be shown. "
@@ -211,21 +213,23 @@ class ReleaseCardState(rx.State):
         if reset_id == self.note_reset:
             self.note, self.note_edit = text, edit_id
 
-    async def _check(self, review: DraftReviewState) -> None:
+    async def _check(self, review: DraftReviewState, *, again: bool = False) -> bool:
+        """Check the draft that the page shows. True if it changed, so the page loaded it again."""
         self._reset()
         draft_id = review.selected
         if not (draft_id and review.own and review.live):
-            return
+            return again
         if draft_id != self._note_draft:
             self._drop_note()
             self._note_draft = draft_id
         if await review._unsaved():
             self.unsaved = True
-            return
+            return again
         try:
-            body = await review._get("/draft/v1/review")
+            shown = urlencode({"draftId": draft_id, "version": review._view["version"]})
+            body = await review._get(f"/draft/v1/review?{shown}")
             if review.selected != draft_id:
-                return
+                return False
             (await self.get_state(DraftState))._summary(body)
             if body["changes"]:
                 self._show(body)
@@ -233,10 +237,17 @@ class ReleaseCardState(rx.State):
                 self.approval = review.approval["state"]
             else:
                 self.error = "This draft has no saved changes"
-        except Exception:
-            if review.selected == draft_id:
-                self._reset()
-                self.error = "The check isn't available"
+        except Exception as error:
+            if review.selected != draft_id:
+                return False
+            refused = isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 409
+            if refused and not again:
+                await review._read_rows()
+                await review._read()
+                return review.selected == draft_id and await self._check(review, again=True)
+            self._reset()
+            self.error = "The check isn't available"
+        return again
 
     def _show(self, body: Document) -> None:
         self.revision = f"R{body['nextRevision']}"
@@ -257,14 +268,21 @@ class ReleaseCardState(rx.State):
         self._versions = {key: body[key] for key in ("version", "operation", "liveEtag")}
 
     @rx.event
-    async def check(self) -> AsyncIterator[None]:
+    async def check(self) -> AsyncIterator[Any]:
         """Check the selected draft again. This clears an earlier confirmation."""
         self.refusal = self.status = ""
         self._reset()
         self.checking = True
         yield
-        await self._check(await self.get_state(DraftReviewState))
+        review = await self.get_state(DraftReviewState)
+        changed = await self._check(review)
         self.checking = False
+        if changed and review.live:
+            self.refusal = CHANGED
+        elif changed:
+            yield DraftState.refresh
+            # The card with the button that started this is gone.
+            yield rx.set_focus(STATUS)
 
     @rx.event
     def choose(self, key: str, choice: str) -> None:
@@ -307,7 +325,7 @@ class ReleaseCardState(rx.State):
             return
         self.busy, self.refusal, self.status = True, "", ""
         yield
-        command: Document = {"action": "publish"}
+        command: Document = {"action": "publish", "draftId": review.selected}
         if note := plain_note(self.note):
             command["note"] = note
         try:

@@ -56,7 +56,7 @@ def checked(**values) -> dict:
 class Card(Page):
     def start(self, **values) -> None:
         """Open the user's draft and check it, as the page does."""
-        self.answers["/draft/v1/review"] = self.answers[CHECK] = checked(**values)
+        self.answers[CHECK] = checked(**values)
         self.answers["/v2/revisions"] = {"revisions": self.releases.revisions, "next": None}
         self.open(ALPHA["key"])
         self.check()
@@ -145,12 +145,12 @@ def test_no_check_is_called_passed_when_the_validator_stopped_early(card):
 
 def test_a_check_that_cannot_be_read_says_so_and_can_be_repeated(card):
     card.start()
-    del card.answers["/draft/v1/review"]
+    del card.answers[CHECK]
     card.check()
     assert card.card.error and not card.card.result and card.card.reason
     card.publish()
     assert card.commands == []
-    card.answers["/draft/v1/review"] = checked()
+    card.answers[CHECK] = checked()
     card.check()
     assert card.card.result == "Passed" and not card.card.error
 
@@ -159,7 +159,7 @@ def test_unsaved_edits_stop_the_check(card):
     card.settings.dirty = True
     card.start()
     assert "unsaved edits" in card.card.reason and not card.card.result
-    assert ("GET", "/draft/v1/review") not in card.requests
+    assert card.checks() == []
 
 
 def test_an_outdated_draft_is_updated_with_one_choice_per_conflict(card):
@@ -175,7 +175,7 @@ def test_an_outdated_draft_is_updated_with_one_choice_per_conflict(card):
     card.card.choose(prompt, "other")
     assert card.card.update_reason
     card.card.choose(prompt, "mine")
-    card.answers["/draft/v1/review"] = checked()
+    card.answers[CHECK] = checked()
     card.put = (200, checked())
     card.update()
     assert card.commands == [VIEW | {"action": "update", "choices": {prompt: "mine"}}]
@@ -208,7 +208,7 @@ def test_a_publish_selects_the_new_live_revision_and_says_who_uses_it(card, audi
     card.published()
     card.put = (200, {"publishedRevision": 4}, {"X-Audit-Status": audit})
     events = card.publish()
-    assert card.commands == [VIEW | {"action": "publish"}]
+    assert card.commands == [VIEW | {"action": "publish", "draftId": MINE["id"]}]
     assert card.sent == [{"etag": VIEW["liveEtag"], "headers": {}}]
     assert card.state.selected == "" and card.releases.selected == "revision-4"
     assert card.state.published == "revision-4"
@@ -251,7 +251,7 @@ def test_a_publish_reads_a_revision_list_that_the_page_could_not(card):
 
 def test_a_draft_or_live_that_changed_is_checked_again(card):
     card.start()
-    card.answers["/draft/v1/review"] = checked(
+    card.answers[CHECK] = checked(
         blockers=[{"path": "agents[0].prompt", "rule_id": "enabled_prompt"}], version="w" * 32
     )
     card.put = (409, {})
@@ -307,7 +307,7 @@ def test_the_note_is_counted_as_it_is_stored_and_sent_only_when_there_is_one(car
     card.put = (200, {"publishedRevision": 4})
     card.publish()
     note = "Clearer answers\nThe desk asks first."
-    assert card.commands == [VIEW | {"action": "publish", "note": note}]
+    assert card.commands == [VIEW | {"action": "publish", "draftId": MINE["id"], "note": note}]
     assert card.card.note == ""
 
 
@@ -491,7 +491,7 @@ def test_a_late_check_for_another_selection_is_dropped(card):
     card.start()
 
     def closes(path):
-        if path == "/draft/v1/review":
+        if path == CHECK:
             card.state.selected = "b" * 32
 
     card.during = closes
