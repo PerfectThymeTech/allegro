@@ -167,6 +167,10 @@ Testers and editors can read:
 - The table lists every dataset, and the source filter narrows it. Select a dataset to see its
   cases, and open a case to see every caller turn. Copy the address to share the dataset; the link
   always opens its latest version.
+- **Coverage** counts the cases of each scenario per source, in the latest versions. A cell without
+  cases is marked as a gap, and a sentence names the gaps. Archived datasets and those for judges
+  don't count, and the source filter doesn't change the card. With more than 50 scenarios, the
+  card shows the 50 with the most gaps and says how many more there are.
 - **Versions** lists who saved each version and when. An older version opens read-only, also for
   editors. **Back to latest** returns to the current one.
 - If a case names an agent that is no longer live, the page marks that stored name. Testers get

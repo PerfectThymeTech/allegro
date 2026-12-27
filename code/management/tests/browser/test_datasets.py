@@ -48,6 +48,22 @@ def details(page: Page):
     return page.get_by_role("region", name="Dataset details", exact=True)
 
 
+def coverage(page: Page):
+    return page.get_by_role("region", name="Coverage", exact=True)
+
+
+def check_coverage(page: Page, *counts: str) -> None:
+    """The only scenario has these counts; the sources without cases are gaps."""
+    row = (
+        coverage(page).get_by_role("table", name="Cases by scenario and source").locator("tbody tr")
+    )
+    expect(row).to_have_count(1)
+    expect(row.get_by_role("rowheader")).to_have_text("cards")
+    expect(row.locator("td")).to_have_text(counts)
+    gaps = row.get_by_role("cell", name="0 · No cases yet", exact=True)
+    expect(gaps).to_have_count(counts.count("0"))
+
+
 def check_fit(page: Page, dialog=None) -> None:
     """Nothing is wider than the window; a dialog scrolls down but never sideways."""
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -151,6 +167,12 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         page.keyboard.press("Enter")
         expect(details(page).get_by_role("heading", name=DATASET["name"])).to_be_visible()
         expect(listed.nth(1)).to_have_attribute("aria-selected", "true")
+        check_coverage(page, "1", "0", "0")
+        expect(coverage(page)).to_contain_text("2 gaps")
+        expect(coverage(page)).to_contain_text(
+            "No simulated callers for cards; no chats for cards."
+        )
+        _check_visual_contrast(coverage(page))
         check_fit(page)
         check_axe(page)
 
@@ -192,6 +214,7 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         expect(page.get_by_text("Version 3 is saved.")).to_be_visible()
         expect(add).to_be_focused()
         expect(names).to_have_text([*cases, "Lost phone"])
+        check_coverage(page, "3", "0", "0")
 
         tab_to(page, details(page).locator("summary").last)
         page.keyboard.press("Enter")
@@ -212,6 +235,27 @@ def test_an_editor_changes_the_cases_by_keyboard(browser: Browser, datasets_host
         expect(page.get_by_text("Version 4 is saved.")).to_be_visible()
         expect(names).to_have_text(cases)
         expect(details(page).get_by_role("heading", name="Cases", exact=True)).to_be_focused()
+        check_coverage(page, "2", "0", "0")
+
+        # The card follows the details, and in a wide window it is below the table beside them.
+        placed = """wide => {
+            const [table, details, coverage] = [
+                "[role=grid]", "[aria-label='Dataset details']", "[aria-label=Coverage]"
+            ].map(selector => document.querySelector(selector));
+            const [above, beside, card] = [table, details, coverage].map(
+                element => element.getBoundingClientRect()
+            );
+            const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+            return (details.compareDocumentPosition(coverage) & follows) !== 0
+                && card.top >= above.bottom
+                && (wide ? beside.left >= card.right && beside.top < above.bottom
+                    : card.top >= beside.bottom);
+        }"""
+        page.wait_for_function(placed, arg=False)
+        page.set_viewport_size({"width": 1400, "height": 800})
+        page.wait_for_function(placed, arg=True)
+        check_fit(page)
+        page.set_viewport_size({"width": 320, "height": 800})
 
         # An older version takes the place of the details and can't be changed.
         versions = page.get_by_role("button", name="Versions", exact=True)

@@ -10,6 +10,7 @@ from management_app.components.control_fields import field, text_input, textarea
 from management_app.components.control_selection import Choice, segmented
 from management_app.components.control_toast import toast_region
 from management_app.components.controls import button, chip
+from management_app.components.datasets_coverage import coverage_card
 from management_app.components.display import card, facts, page_header, section_label
 from management_app.components.frame import page_content
 from management_app.components.states import empty_state, inline_notice
@@ -313,6 +314,7 @@ def _details() -> rx.Component:
                 title=rx.cond(loaded, shown["name"].to(str), "Dataset"),
             ),
             aria_label="Dataset details",
+            style={"@media (min-width: 1181px)": {"grid_column": "2", "grid_row": "1 / span 2"}},
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
             gap=var("sp-14"),
@@ -332,10 +334,12 @@ def _datasets() -> rx.Component:
             rx.el.div(
                 _list(),
                 rx.cond(DatasetsState.selected != "", _details()),
+                coverage_card(),
                 display="grid",
                 align_items="start",
                 gap=var("sp-14"),
                 grid_template_columns="minmax(0, 3fr) minmax(0, 2fr)",
+                grid_template_rows="auto 1fr",
                 style={
                     "@media (max-width: 1180px)": {"grid_template_columns": "minmax(0, 1fr)"},
                 },

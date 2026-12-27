@@ -15,7 +15,7 @@ implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Gate ledger: 144-datasets-coverage
@@ -71,3 +71,5 @@ as a person's answer or approval.
 - 2026-12-26 — scope reassessed before T001: issue 144, the approval comment, spec, plan and tasks at 4059af1 and the diff agree; no application code changed yet, main has nothing new; scope unchanged
 - 2026-12-26 — implement session: T001–T003 (Phases 1 and 2); the approval comment asks for all tasks in one session, so the limit of one phase does not apply; task checks are ci.py quick, the changed test files and the Datasets browser tests, as that comment decides
 - 2026-12-26 — T001 done: the changed unit test files, the Datasets browser tests (188 together), mypy and ci.py quick (exit 0, about 9 minutes) passed. The new tests were written before the code but were first run with it, so no failing run was observed. The whole ci.py test was not run, as the approval says; CI runs it.
+- 2026-12-26 — scope reassessed before T002: issue 144, the approval comment, spec, plan and tasks at 4059af1 and the diff agree; main has nothing new; scope unchanged
+- 2026-12-27 — T002 done: 189 unit and Datasets browser tests, ci.py check and ci.py quick (both exit 0) passed. The card was looked at in both themes at 320 px and in a wide window next to the images of the issue; its column colours were then matched to them. The whole ci.py test was not run, as the approval says; CI runs it.
