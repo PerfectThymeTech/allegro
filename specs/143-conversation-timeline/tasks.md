@@ -32,7 +32,7 @@ below behaves as described.
 Independent test: conversations with a tool timeout, a refused handover, a failed turn, no
 timing, a running one and one that was cut off show the timeline of their record.
 
-- [ ] T002 [US1] Add `management_app/state/conversation_timeline.py`, which turns a record
+- [X] T002 [US1] Add `management_app/state/conversation_timeline.py`, which turns a record
   and names into `data-model.md` `Panel.Start and length`, `Panel.Channel`, `Panel.p50,
   p95`, `Panel.Interrupts, Tools` and `Panel.Entries`, with `Entry.Time`, `Entry.Title`,
   `Entry.Detail` and `Entry.Tone` for each event (FR-002 to FR-008). Add `detail` to the

@@ -1,6 +1,7 @@
 """The Conversations page's reads: who may read, what the browser gets and what the logs hold."""
 
 import asyncio
+import dataclasses
 import json
 import logging
 from datetime import timedelta
@@ -46,6 +47,9 @@ class Telemetry:
         self.events = []
 
     def conversations_read(self, **fields):
+        self.events.append(fields)
+
+    def conversation_detail(self, **fields):
         self.events.append(fields)
 
 
@@ -610,6 +614,57 @@ def test_clear_filters_removes_every_choice(tab):
     tab.go((SEARCH, f"{9:032x}"), CLEAR)
     assert tab.last_filters() == {} and tab.state.search == "" and not tab.state.by_id
     assert tab.state.period == "Last 30 days"
+
+
+@pytest.mark.parametrize("role", [EDITOR, TESTER])
+def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
+    caplog.set_level(logging.DEBUG)
+    tab.sign_in(role)
+    tab.revisions["r13"] = PUBLISHED
+    tab.records.items = [record(1)]
+    detail = asyncio.run(tab.services.detail(*tab.session, f"{1:032x}"))
+    assert dataclasses.asdict(detail) == {
+        "record_id": f"{1:032x}",
+        "state": "shown",
+        "timeline": {
+            "start": "11:55 · 3 min 12 s",
+            "channel": "Voice",
+            "p50": "—",
+            "p95": "—",
+            "interrupts": 0,
+            "tools": 1,
+            "entries": [
+                {"time": time, "title": title, "detail": said, "tone": "normal"}
+                for time, title, said in [
+                    ("11:55", "Started", "Voice · R13"),
+                    ("+0:00", "Handover to Routing", "From Reception to Routing"),
+                    ("+0:00", "Handover to Billing Desk", "From Reception to Billing Desk"),
+                    ("+0:00", "lookup_billing", "Succeeded · 840 ms"),
+                    ("+3:12", "Ended", "Resolved"),
+                ]
+            ],
+        },
+    }
+    (event,) = tab.telemetry.events
+    assert event.pop("seconds") >= 0 and event == {"outcome": "success"}
+    assert f"{1:032x}" not in caplog.text and f"{1:032x}" not in repr(detail)
+
+
+@pytest.mark.parametrize(
+    "failing,state,outcome", [(set(), "gone", "success"), ({"detail"}, "failed", "failure")]
+)
+def test_a_record_that_is_gone_is_no_failed_read(tab, failing, state, outcome):
+    tab.records.failing = failing
+    detail = asyncio.run(tab.services.detail(*tab.session, f"{1:032x}"))
+    assert (detail.state, detail.timeline) == (state, None)
+    assert tab.telemetry.events[0]["outcome"] == outcome
+
+
+def test_without_a_role_no_record_is_read(tab):
+    tab.sign_in()
+    with pytest.raises(HTTPException):
+        asyncio.run(tab.services.detail(*tab.session, f"{1:032x}"))
+    assert tab.records.calls == [] and tab.telemetry.events == []
 
 
 def test_no_search_text_or_filter_value_reaches_the_logs(tab, caplog):

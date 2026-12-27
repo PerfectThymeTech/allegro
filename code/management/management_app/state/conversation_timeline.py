@@ -1,0 +1,154 @@
+"""One conversation record as the texts of its panel: events, times and names only."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+CHANNELS = {"text": "Text", "voice": "Voice"}
+OUTCOMES = {
+    "error": "Error",
+    "tool_timeout": "Tool timeout",
+    "ended_at_routing": "Ended at routing",
+    "caller_left": "Caller left",
+    "resolved": "Resolved",
+    "unresolved": "Unresolved",
+}
+UNKNOWN_AGENT, UNKNOWN_TOOL = "Unknown agent", "Unknown tool"
+Tone = Literal["normal", "warning", "error"]
+_CALLS: dict[str, tuple[str, Tone]] = {
+    "ok": ("Succeeded", "normal"),
+    "error": ("Failed", "error"),
+    "timeout": ("Timed out", "error"),
+    "denied": ("Denied", "warning"),
+}
+# Every kind of event and its counter, in the order for equal times.
+_EVENTS = {
+    "reopenOffsetsMs": "reopenCount",
+    "handovers": "handoverCount",
+    "toolCalls": "toolCallCount",
+    "interruptOffsetsMs": "interruptCount",
+    "failedTurns": "failedTurnCount",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Names:
+    """The names in one revision; an agent also has its role."""
+
+    agents: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    communities: Mapping[str, str] = field(default_factory=dict)
+    tools: Mapping[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def of(cls, revision: Mapping[str, Any]) -> Names:
+        return cls(
+            {agent["agentId"]: (agent["name"], agent["role"]) for agent in revision["agents"]},
+            {row["communityId"]: row["name"] for row in revision.get("communities", [])},
+            {row["toolId"]: row["name"] for row in revision.get("tools", [])},
+        )
+
+    def agent(self, key: str) -> str:
+        return self.agents.get(key, (UNKNOWN_AGENT, ""))[0]
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    time: str
+    title: str
+    detail: str = ""
+    tone: Tone = "normal"
+
+
+@dataclass(frozen=True, slots=True)
+class Timeline:
+    """All that the panel shows about one conversation."""
+
+    start: str
+    channel: str
+    p50: str
+    p95: str
+    interrupts: int
+    tools: int
+    entries: list[Entry]
+
+
+def channel_label(record: Mapping[str, Any]) -> str:
+    return " and ".join(CHANNELS[channel] for channel in record["channels"])
+
+
+def length(seconds: float) -> str:
+    minutes, rest = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02}:{rest:02}" if hours else f"{minutes}:{rest:02}"
+
+
+def _in_words(seconds: float) -> str:
+    minutes, rest = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    parts = [f"{hours} h"] if hours else []
+    if hours or minutes:
+        parts.append(f"{minutes} min")
+    return " ".join([*parts, f"{rest} s"])
+
+
+def _duration(milliseconds: int) -> str:
+    return f"{milliseconds} ms" if milliseconds < 1000 else f"{milliseconds / 1000:.1f} s"
+
+
+def _since(milliseconds: float) -> str:
+    return f"+{length(milliseconds / 1000)}"
+
+
+def _event(kind: str, row: Any, names: Names) -> Entry:
+    time = _since(row if isinstance(row, int) else row["offsetMs"])
+    if kind == "handovers":
+        target = names.communities.get(row["communityId"]) or names.agent(row["toAgentId"])
+        refused = row["result"] != "applied"
+        return Entry(
+            time,
+            f"Handover to {target}{' refused' if refused else ''}",
+            f"From {names.agent(row['fromAgentId'])} to {names.agent(row['toAgentId'])}",
+            "warning" if refused else "normal",
+        )
+    if kind == "toolCalls":
+        said, tone = _CALLS[row["outcome"]]
+        name = names.tools.get(row["toolId"], UNKNOWN_TOOL)
+        return Entry(time, name, f"{said} · {_duration(row['durationMs'])}", tone)
+    if kind == "failedTurns":
+        return Entry(time, "Turn failed", tone="error")
+    return Entry(time, "Conversation continued" if kind == "reopenOffsetsMs" else "Interrupted")
+
+
+def timeline(record: Mapping[str, Any], names: Names) -> Timeline:
+    started = datetime.fromisoformat(record["startedAt"]).astimezone(UTC)
+    channel = channel_label(record)
+    rows = [(kind, row) for kind in _EVENTS for row in record.get(kind) or []]
+    # Sorting keeps the order above, then the recorded order, for equal times.
+    rows.sort(key=lambda item: item[1] if isinstance(item[1], int) else item[1]["offsetMs"])
+    entries = [
+        Entry(f"{started:%H:%M}", "Started", f"{channel} · R{record['revision']['number']}"),
+        *(_event(kind, row, names) for kind, row in rows),
+    ]
+    if any((record.get(count) or 0) > len(record.get(k) or []) for k, count in _EVENTS.items()):
+        entries.append(Entry("", "Later events weren't recorded", tone="warning"))
+    start = f"{started:%H:%M}"
+    if record["status"] == "active":
+        entries.append(Entry("", "Still running"))
+    else:
+        start = f"{start} · {_in_words(record['lengthSeconds'])}"
+        ended = (datetime.fromisoformat(record["endedAt"]) - started).total_seconds() * 1000
+        last = rows[-1][1] if rows else 0
+        offset = max(ended, last if isinstance(last, int) else last["offsetMs"])
+        outcome = OUTCOMES.get(record["outcome"], "Other")
+        entries.append(Entry(_since(offset), "Ended", outcome))
+    audible = (record.get("latency") or {}).get("audible")
+    return Timeline(
+        start=start,
+        channel=channel,
+        p50=f"{audible['p50Ms']:,} ms" if audible else "—",
+        p95=f"{audible['p95Ms']:,} ms" if audible else "—",
+        interrupts=record["interruptCount"],
+        tools=record["toolCallCount"],
+        entries=entries,
+    )

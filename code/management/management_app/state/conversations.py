@@ -7,18 +7,27 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 import reflex as rx
 from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
-from management_app.adapters.record_client import RecordClient
+from management_app.adapters.record_client import RecordClient, RecordReadError
 from management_app.observability import Telemetry
+from management_app.state.conversation_timeline import (
+    CHANNELS,
+    OUTCOMES,
+    UNKNOWN_AGENT,
+    Names,
+    Timeline,
+    channel_label,
+    length,
+    timeline,
+)
 from management_app.state.overview import READ_SECONDS
 
 Document = dict[str, Any]
-Names = Mapping[str, tuple[str, str]]
 
 PAGE_ROWS = 50
 MAX_ROWS = 1000
@@ -31,17 +40,7 @@ PERIODS = {
 }
 DEFAULT_PERIOD = "Last 24 hours"
 LONGEST_PERIOD = "Last 30 days"
-OUTCOMES = {
-    "error": "Error",
-    "tool_timeout": "Tool timeout",
-    "ended_at_routing": "Ended at routing",
-    "caller_left": "Caller left",
-    "resolved": "Resolved",
-    "unresolved": "Unresolved",
-}
 TABLE, MORE, SEARCH = "conversations-table", "conversations-more", "conversations-search"
-CHANNELS = {"text": "Text", "voice": "Voice"}
-UNKNOWN_AGENT = "Unknown agent"
 # The runtime's parameters, and the names that the logs use for them.
 FILTER_NAMES = {
     "channel": "channel",
@@ -138,10 +137,13 @@ class Number:
     incomplete: bool
 
 
-def length(seconds: float) -> str:
-    minutes, rest = divmod(int(seconds), 60)
-    hours, minutes = divmod(minutes, 60)
-    return f"{hours}:{minutes:02}:{rest:02}" if hours else f"{minutes}:{rest:02}"
+@dataclass(frozen=True, slots=True)
+class Detail:
+    """One read of a conversation; it exists only if the reader has a role."""
+
+    record_id: str = field(repr=False)
+    state: Literal["shown", "gone", "failed"]
+    timeline: Timeline | None = None
 
 
 def _visited(record: Document) -> list[str]:
@@ -156,14 +158,14 @@ def _visited(record: Document) -> list[str]:
 
 
 def _row(record: Document, names: Names, key: str) -> Row:
-    agents = [names.get(agent, (UNKNOWN_AGENT, "")) for agent in _visited(record)]
+    agents = [names.agents.get(agent, (UNKNOWN_AGENT, "")) for agent in _visited(record)]
     shown = [agent for agent in agents if agent[1] not in {"welcome", "goodbye"}] or agents
     started = datetime.fromisoformat(record["startedAt"]).astimezone(UTC)
     running = record["status"] == "active"
     return Row(
         key=key,
         start=f"{started.day} {started:%b, %H:%M}",
-        channel=" and ".join(CHANNELS[channel] for channel in record["channels"]),
+        channel=channel_label(record),
         duration="—" if running else length(record["lengthSeconds"]),
         previous=shown[-2][0] if len(shown) > 1 else "",
         last=shown[-1][0],
@@ -196,10 +198,10 @@ class ConversationsServices:
             async with asyncio.timeout(READ_SECONDS):
                 document = await self.read_revision(revision)
             if document is None:
-                return {}
-            names = {a["agentId"]: (a["name"], a["role"]) for a in document["agents"]}
+                return Names()
+            names = Names.of(document)
         except Exception:
-            return {}
+            return Names()
         self._names[revision] = names
         if len(self._names) > NAMED_REVISIONS:
             self._names.popitem(last=False)
@@ -277,6 +279,30 @@ class ConversationsServices:
             return Number(answer["totals"]["total"], answer["potentiallyIncomplete"])
 
         return await self._measured(query, read, lambda number: None)
+
+    async def detail(self, sid: str, token: str, key: str) -> Detail:
+        self.authorize(sid, token)
+        started = time.monotonic()
+        result = Detail(key, "failed")
+        try:
+            if self.records is None:
+                raise RuntimeError("records_unavailable")
+            record = await self.records.detail(key)
+            revision = record["revision"]["id"]
+            names = await self._names_of([revision])
+            result = Detail(key, "shown", timeline(record, names[revision]))
+        except RecordReadError as error:
+            if str(error) == "record_not_found":
+                result = Detail(key, "gone")
+        except Exception:
+            # The state says that the read failed.
+            return result
+        finally:
+            self.telemetry.conversation_detail(
+                outcome="failure" if result.state == "failed" else "success",
+                seconds=time.monotonic() - started,
+            )
+        return result
 
     async def offer(self, sid: str, token: str) -> Offer:
         """The published revision's names, and the newest revisions by number."""
