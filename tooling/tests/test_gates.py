@@ -1488,6 +1488,16 @@ class TriageSweepTest(unittest.TestCase):
                 self.assertEqual("PR #14: wait: 1 Copilot thread(s) wait for the running spec-conformance review" in out,
                                  not started)
 
+    def test_spec_review_appearing_before_publication_takes_over_triage(self):
+        requested = dict(self.timeline()[0], actor={"login": "maintainer", "type": "User"})
+        spec = {"event": "workflow_dispatch", "status": "queued", "created_at": "2026-12-05T21:30:00Z"}
+        for blocked in ("", "maintainer"):
+            with self.subTest(blocked=blocked), patch.object(triage_sweep, "spec_runs", side_effect=[[], [spec]]):
+                calls, out = self.run_reopen([], [self.thread()], {"BLOCKED_USERS": blocked},
+                                             timeline=[requested, self.timeline()[1]], dispatched=[[]])
+                self.assertEqual(calls, [])
+                self.assertIn("PR #14: wait:", out)
+
     def test_retries_failed_dispatches_three_times(self):
         failed = {"display_title": "SDD review triage: PR #14", "created_at": "2026-12-05T22:23:00Z",
                   "status": "completed", "conclusion": "failure"}
