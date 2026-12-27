@@ -1,23 +1,47 @@
-"""Test Lab state: the voice choice and the facts of the running test.
+"""Test Lab state: the revision and voice choices and the facts of the running test.
 
 The browser receives only what its role may see: `LabServices` leaves out the published voice for
-a tester without the editor role, instead of the page hiding it. The choice lives in this
-page's state alone, so it never reaches the configuration, another session or a caller.
+a tester without the editor role, instead of the page hiding it. The choices live in this
+page's state alone, so they never reach the configuration, another session or a caller.
 """
 
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple, TypedDict, cast
+from typing import Any, Final, NamedTuple, TypedDict, cast
 
 import reflex as rx
 from fastapi import FastAPI
 from reflex.event import EventSpec
 from reflex_base.registry import RegistrationContext
 
-from management_app.reflex_security import ReflexEventGuard
+from management_app.adapters.configuration_repository import verified_revision
+from management_app.adapters.draft_repository import DraftView
+from management_app.adapters.test_copies import COPY, DraftCopies, StoredCopy
+from management_app.reflex_security import DraftEventGuard, ReflexEventGuard
+from management_app.services.configuration_publication import ConfigurationRejected
+from management_app.services.configuration_validation import ConfigurationValidator
+from management_app.services.issue_wording import sentences
+from management_app.services.test_revisions import checked_graph, limited_tools
 from management_app.state.settings import voice_cards
 from management_app.state.test_console import TestConsoleState, require_tester
+from management_app.state.test_revision import (
+    DRAFT,
+    DRAFT_GONE,
+    DRAFT_REJECTED,
+    MORE,
+    MY_DRAFT,
+    NO_DRAFTS,
+    PAGE_SIZE,
+    REJECTED,
+    RevisionRow,
+    Tested,
+    draft_row,
+    limited_sentence,
+    revision_rows,
+    tested_draft,
+    unreadable,
+)
 
 READ_SECONDS = 10
 # Not a voice id: a colon is outside the pattern of `VoiceId`.
@@ -58,6 +82,8 @@ class AgentNames(TypedDict):
 class SessionFacts(TypedDict):
     revision: str
     revision_id: str
+    earlier: bool
+    changed: bool
     conversation_id: str
     agent: str
     voice: str
@@ -71,11 +97,21 @@ class LabView(NamedTuple):
 
     editor: bool
     published: bool = False
-    # The published revision, and the one the running or ended test is pinned to.
+    # The revision of the next test, and the one the running or ended test is pinned to.
     next: Facts = Facts()
     run: Facts | None = None
     voices: list[VoiceGroup] | None = None
     own_voice: str = ""
+    # The live revision and earlier ones, newest first, or None if they can't be read.
+    revisions: list[RevisionRow] | None = None
+    more: bool = False
+    tested: Tested = Tested()
+    # An editor's own draft and its version, unless it couldn't be read.
+    draft: RevisionRow | None = None
+    draft_tag: str = ""
+    draft_unread: bool = False
+    # The version of the draft that the running test was frozen from.
+    run_source: str = ""
 
 
 TEXT_KEPT = (
@@ -93,10 +129,16 @@ def seconds(value: int) -> str:
     return f"{count} {unit}" + ("" if count == 1 else "s")
 
 
+def revision_label(identifier: str, number: int) -> str:
+    """Only a draft has no id, and a test on one runs on its frozen copy."""
+    draft = not identifier or COPY.fullmatch(identifier)
+    return MY_DRAFT if draft else f"Revision {number}"
+
+
 def revision_facts(
     document: dict[str, Any], status: dict[str, Any] | None, *, editor: bool
 ) -> Facts:
-    identity = document["id"], f"Revision {document['revisionNumber']}"
+    identity = document["id"], revision_label(document["id"], document["revisionNumber"])
     if not editor:
         return Facts(*identity)
     settings = document.get("conversationSettings") or {}
@@ -128,13 +170,28 @@ def voice_groups(cards: list[dict[str, Any]]) -> list[VoiceGroup]:
     return [VoiceGroup(language=language, voices=voices) for language, voices in groups.items()]
 
 
+# The place around the revision button, for the focus while the button or Retry can't have it.
+CHOICE: Final = "test-revision"
+
+# Radix opens a list on this key; a click opens it only after a pointer press.
+REOPEN = """(() => {
+    const list = document.getElementById("test-revision-choice");
+    if (document.activeElement === list)
+        list.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}));
+})()"""
+
+
 @dataclass(frozen=True, slots=True)
 class LabServices:
     guard: ReflexEventGuard = field(repr=False)
     test_role: str | None
     read_active: Callable[[], Awaitable[tuple[dict[str, Any], str] | None]] = field(repr=False)
     read_revision: Callable[[str], Awaitable[dict[str, Any] | None]] = field(repr=False)
+    list_revisions: Callable[..., Awaitable[list[dict[str, Any]]]] = field(repr=False)
+    validator: ConfigurationValidator = field(repr=False)
     fetch_status: Callable[[], Awaitable[dict[str, Any]]] | None = field(default=None, repr=False)
+    # Only a host with drafts has them.
+    copies: DraftCopies | None = field(default=None, repr=False)
 
     def editor(self, sid: str, token: str) -> bool:
         """Whether the signed-in tester is also an editor; refuses anyone who may not test."""
@@ -167,13 +224,86 @@ class LabServices:
         except Exception:
             return None
 
-    async def view(self, sid: str, token: str, revision_id: str = "") -> LabView:
-        self.editor(sid, token)
-        active, run, status = await asyncio.gather(
-            self._active(), self._revision(revision_id), self._status()
-        )
-        # Read the role again: it can change while the reads are under way.
+    async def _earlier(self, active: dict[str, Any], limit: int) -> list[dict[str, Any]] | None:
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                return await self.list_revisions(
+                    before=active["revisionNumber"], limit=limit, exclude=active["id"]
+                )
+        except Exception:
+            return None
+
+    async def _draft(
+        self, sid: str, token: str, run: str
+    ) -> tuple[DraftView | None, StoredCopy | None, bool]:
+        """The editor's own draft, the copy of it that the test uses, and whether reading failed."""
+        if self.copies is None or not isinstance(self.guard, DraftEventGuard):
+            return None, None, False
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                session = self.guard.draft_scope(sid, token).session_digest
+                return await self.copies.own(session), await self.copies.mine(session, run), False
+        except Exception:
+            return None, None, True
+
+    async def _tested_draft(
+        self, draft: DraftView | None, live: dict[str, Any] | None, unread: bool
+    ) -> tuple[dict[str, Any] | None, Tested]:
+        if draft is None:
+            return (None, Tested(unreadable=True)) if unread else (live, Tested())
+        try:
+            tested = await asyncio.to_thread(tested_draft, draft, self.validator)
+        except Exception:
+            return None, Tested(unreadable=True)
+        return draft.graph | {"id": "", "revisionNumber": 0}, tested
+
+    async def _tested(
+        self, revision: dict[str, Any] | None, active: dict[str, Any] | None
+    ) -> tuple[dict[str, Any] | None, Tested]:
+        """The picked revision if it can be read, and what the page says before a test on it."""
+        try:
+            if revision is None or active is None:
+                raise LookupError("revision_not_readable")
+            revision = verified_revision(revision)
+            limited = limited_tools(revision, active)
+            await asyncio.to_thread(checked_graph, revision, active, self.validator)
+        except ConfigurationRejected as error:
+            return revision, Tested(rejected=True, issues=sentences(error.issues, revision))
+        except Exception:
+            return None, Tested(unreadable=True)
+        return revision, Tested(limited=limited)
+
+    async def view(
+        self,
+        sid: str,
+        token: str,
+        revision_id: str = "",
+        *,
+        picked: str = "",
+        count: int = PAGE_SIZE,
+    ) -> LabView:
         editor = self.editor(sid, token)
+        copied = COPY.fullmatch(revision_id) is not None
+        live, run, status, chosen = await asyncio.gather(
+            self._active(),
+            self._revision("" if copied else revision_id),
+            self._status(),
+            self._revision("" if picked == DRAFT else picked),
+        )
+        draft, source, unread = (
+            await self._draft(sid, token, revision_id) if editor else (None, None, False)
+        )
+        if source is not None:
+            run = source.revision
+        earlier = await self._earlier(live, count + 1) if live is not None else None
+        # What the next test runs on: the picked revision, and never live in its place.
+        if picked == DRAFT:
+            active, tested = await self._tested_draft(draft, live, unread)
+        else:
+            active, tested = await self._tested(chosen, live) if picked else (live, Tested())
+        # Read the role again: it can change while the reads are under way.
+        if editor and not self.editor(sid, token):
+            return await self.view(sid, token, revision_id, picked=picked, count=count)
         own_voice, voices = "", None
         if status is not None:
             catalog = status["supportedVoices"]
@@ -185,11 +315,20 @@ class LabServices:
             voices = voice_groups(voice_cards(catalog, own_voice, ()))
         return LabView(
             editor,
-            active is not None,
+            live is not None,
             revision_facts(active, status, editor=editor) if active is not None else Facts(),
             revision_facts(run, status, editor=editor) if run is not None else None,
             voices,
             own_voice,
+            revision_rows(live, earlier[:count], editor=editor)
+            if live is not None and earlier is not None
+            else None,
+            earlier is not None and len(earlier) > count,
+            tested if editor else tested._replace(issues=[]),
+            draft_row(draft) if draft is not None else None,
+            (draft.item_tag or "") if draft is not None else "",
+            unread,
+            source.source if source is not None else "",
         )
 
 
@@ -207,12 +346,35 @@ class TestSessionState(TestConsoleState):
     # Counts copies, so that a repeated one is confirmed again.
     copies: int = 0
     copy_message: str = ""
+    revisions: list[RevisionRow] = []
+    more_revisions: bool = False
+    # The last read of the list failed. Rows from an earlier one stay, but none can be picked.
+    unlisted: bool = False
+    # The revision the person picked, or nothing for whichever is live when a test starts.
+    tested: str = ""
+    tested_name: str = ""
+    # What the page says before a test on the picked revision.
+    revision_problem: str = ""
+    revision_issues: list[str] = []
+    limited_tools: str = ""
+    revision_notes: list[str] = []
+    # Why the choice went from the draft back to live.
+    draft_gone: str = ""
+    # The name of the revision that the open restart question is about, or nothing for a voice.
+    restart_revision: str = ""
+    _live: str = ""
+    _count: int = PAGE_SIZE
+    # The list closes on "Show more", so the page opens it again with the longer list.
+    _reopen: bool = False
     _pending: str = ""
     _next: Facts = Facts()
     # The facts of the running or ended test, and the voice picked for it.
     _run: Facts | None = None
     _run_session: str = ""
     _run_voice: str = ""
+    # The version of the draft now, and the one that the test was frozen from.
+    _draft_tag: str = ""
+    _run_source: str = ""
     _editor: bool = False
     _reads: int = 0
 
@@ -267,6 +429,42 @@ class TestSessionState(TestConsoleState):
         gone = "The chosen voice is no longer available. Tests use the published voice."
         return self.voice_disabled or (gone if self.voice_gone else "")
 
+    def _running(self) -> str:
+        """The revision of a running session, which a newer publication or choice can't change."""
+        running = (self.metadata.get("revisionId") or "") if self.status == "ready" else ""
+        return DRAFT if COPY.fullmatch(running) else running
+
+    @rx.var
+    def draft_running(self) -> bool:
+        return self._running() == DRAFT
+
+    @rx.var
+    def revision_value(self) -> str:
+        return self._running() or self.tested or self._live
+
+    @rx.var
+    def revision_name(self) -> str:
+        running = self._running()
+        if running:
+            name = MY_DRAFT if running == DRAFT else f"R{self.metadata['revisionNumber']}"
+        else:
+            name = self.tested_name or next(
+                (row["name"] for row in self.revisions if row["live"]), ""
+            )
+        live = (running or self.tested or self._live) == self._live
+        return " · ".join(filter(None, (name, "Live" if live else "")))
+
+    @rx.var
+    def revision_disabled(self) -> str:
+        """Why the revision can't be changed now, or nothing."""
+        if self.status in {"permission", "starting"}:
+            return "The session is starting. Change the revision when it is live."
+        if self.status in {"stopping", "cleanup_pending"}:
+            return "The session is stopping. Change the revision when it has ended."
+        if self.unlisted:
+            return f"Revisions can't be read. Tests use {self.tested_name or 'the live revision'}."
+        return "" if self.revisions else "Reading the revisions…"
+
     @rx.var
     def facts(self) -> SessionFacts:
         """The running or ended test; before one, what the next one will use."""
@@ -274,7 +472,8 @@ class TestSessionState(TestConsoleState):
         unknown = "Not available"
         if revision_id:
             own = self._run or Facts()
-            revision, picked = f"Revision {self.metadata['revisionNumber']}", self._run_voice
+            revision = revision_label(revision_id, self.metadata["revisionNumber"])
+            picked = self._run_voice
             kept = VOICE_KEPT if self.mode == "speech" else TEXT_KEPT
         else:
             own, picked = self._next, self.choice
@@ -284,6 +483,8 @@ class TestSessionState(TestConsoleState):
         return SessionFacts(
             revision=revision,
             revision_id=revision_id,
+            earlier=revision_id not in {"", self._live} and revision != MY_DRAFT,
+            changed=self._run_source not in {"", self._draft_tag},
             conversation_id=self.metadata.get("conversationId") or "",
             agent=own.agent or ("Agent" if revision_id else unknown),
             voice=(voice["name"] if voice else picked)
@@ -304,7 +505,35 @@ class TestSessionState(TestConsoleState):
 
     def _apply(self, view: LabView) -> None:
         if self._editor != view.editor:
-            self._run = None
+            self._run, self._run_source = None, ""
+            if not view.editor:
+                self.revisions = [row | {"title": ""} for row in self.revisions]
+        # A failed read keeps the list and the choice, because a test never falls back to live.
+        self.unlisted = view.revisions is None
+        drafts = [view.draft] if view.draft is not None else []
+        if view.draft_unread:
+            drafts = [row for row in self.revisions if row["id"] == DRAFT]
+        else:
+            self._draft_tag = view.draft_tag
+        if view.revisions is not None:
+            self.revisions, self.more_revisions = view.revisions, view.more
+            self._live = view.revisions[0]["id"]
+        self.revisions = drafts + [row for row in self.revisions if row["id"] != DRAFT]
+        self._run_source = view.run_source or self._run_source
+        if self.tested == DRAFT and not drafts and not view.draft_unread:
+            self.tested = self.tested_name = ""
+            self.draft_gone = DRAFT_GONE if view.editor else NO_DRAFTS
+        name = self.tested_name
+        self.revision_problem = (
+            unreadable(name)
+            if view.tested.unreadable
+            else (DRAFT_REJECTED if self.tested == DRAFT else REJECTED.format(name))
+            if view.tested.rejected
+            else ""
+        )
+        self.revision_issues = view.tested.issues
+        self.limited_tools = limited_sentence(view.tested.limited)
+        self.revision_notes = view.tested.notes
         self._editor = view.editor
         self._next = view.next
         # A revision never changes, so a failed read keeps what an earlier one found.
@@ -323,34 +552,59 @@ class TestSessionState(TestConsoleState):
     def _clear(self) -> None:
         self.restart_open = self.voice_gone = False
         self._pending = self.picked = ""
+        self._choose("")
+        self.revisions, self.more_revisions, self._live = [], False, ""
+        self.draft_gone = self._draft_tag = self._run_source = ""
         self._apply(LabView(editor=False))
+
+    def _choose(self, revision: str) -> None:
+        """Take a revision, or live, for the next test; the caller reads its facts again."""
+        self.tested = revision
+        self.tested_name = next(
+            (row["name"] for row in self.revisions if row["id"] == revision), ""
+        )
+        self.revision_problem = self.limited_tools = self.draft_gone = ""
+        self.revision_issues, self.revision_notes = [], []
+        label = MY_DRAFT if revision == DRAFT else f"Revision {self.tested_name[1:]}"
+        self._next = Facts("" if revision == DRAFT else revision, label) if revision else Facts()
 
     @rx.event
     def enter(self) -> EventSpec:
         self.picked = self._pending = self._run_session = self._run_voice = ""
         self.restart_open = self.voice_gone = False
-        self._run = None
+        self._run, self._run_source = None, ""
+        self._count = PAGE_SIZE
+        self._choose("")
         return cast(EventSpec, TestSessionState.load())
 
     # In the background, so that a slow read cannot hold up the controls of a test.
     @rx.event(background=True)
-    async def load(self) -> None:
+    async def load(self) -> EventSpec | None:
         async with self:
             self._reads += 1
             read = self._reads
             session = self.router.session
             revision = self.metadata.get("revisionId") or ""
+            picked, count = self.tested, self._count
         try:
-            view = await self._lab().view(session.session_id, session.client_token, revision)
+            view = await self._lab().view(
+                session.session_id, session.client_token, revision, picked=picked, count=count
+            )
         except Exception:
             view = None
         async with self:
             if read != self._reads:
-                return
+                return None
             if view is None:
                 self._clear()
             else:
                 self._apply(view)
+            reopen, self._reopen = self._reopen, False
+            unlisted = self.unlisted
+        if not reopen:
+            return None
+        # The disabled button can't keep the focus.
+        return rx.set_focus(CHOICE) if unlisted else rx.call_script(REOPEN)
 
     @rx.event
     def follow(self) -> EventSpec | None:
@@ -365,7 +619,7 @@ class TestSessionState(TestConsoleState):
         test = self.metadata.get("sessionId") or ""
         started = test not in {"", self._run_session}
         if started:
-            self._run_session, self._run = test, None
+            self._run_session, self._run, self._run_source = test, None, ""
             self._run_voice = (
                 self.metadata.get("voice") or "" if self.mode == "speech" else self.choice
             )
@@ -387,7 +641,7 @@ class TestSessionState(TestConsoleState):
             return None
         if self.status == "ready" and self.mode == "speech":
             if voice != (self.metadata.get("voice") or ""):
-                self._pending = voice
+                self._pending, self.restart_revision = voice, ""
                 self.restart_open = True
                 return None
         self.picked, self.voice_gone = voice, False
@@ -396,12 +650,40 @@ class TestSessionState(TestConsoleState):
         return None
 
     @rx.event
-    def confirm_restart(self) -> None:
+    def pick_revision(self, value: str) -> EventSpec | None:
+        try:
+            self._role()
+        except Exception:
+            self._clear()
+            return None
+        if value == MORE:
+            self._count += PAGE_SIZE
+            self._reopen = True
+            return cast(EventSpec, TestSessionState.load())
+        row = next((row for row in self.revisions if row["id"] == value), None)
+        if self.revision_disabled or row is None:
+            return None
+        revision, running = "" if value == self._live else value, self._running()
+        if running and value != running:
+            self._pending, self.restart_revision = revision, row["name"]
+            self.restart_open = True
+            return None
+        if revision == self.tested:
+            return None
+        self._choose(revision)
+        return cast(EventSpec, TestSessionState.load())
+
+    @rx.event
+    def confirm_restart(self) -> EventSpec | None:
         if not self.restart_open:
-            return
+            return None
         self.restart_open = False
-        self.picked, self.voice_gone = self._pending, False
         self.restarts += 1
+        if self.restart_revision:
+            self._choose(self._pending)
+            return cast(EventSpec, TestSessionState.load())
+        self.picked, self.voice_gone = self._pending, False
+        return None
 
     @rx.event
     def cancel_restart(self) -> None:

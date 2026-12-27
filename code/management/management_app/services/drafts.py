@@ -20,7 +20,6 @@ from management_app.adapters.draft_repository import (
     StoredDraft,
     owner_key,
 )
-from management_app.models.configuration import ConfigurationGraph
 from management_app.observability import draft_alert
 from management_app.security import DraftAccess, DraftScope
 from management_app.services.configuration_publication import ConfigurationRejected
@@ -30,7 +29,6 @@ from management_app.services.configuration_validation import (
 )
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
 from management_app.services.graph_view import unreachable
-from management_app.services.issue_wording import named
 from management_app.services.notifications import (
     Sender,
     send_decided,
@@ -45,6 +43,7 @@ from management_app.services.release_approval import (
     ended_operation,
     status,
 )
+from management_app.services.test_revisions import checked_graph
 
 COMMON = {"operation", "version", "liveEtag", "action"}
 RECOVERY_LIMIT = 8
@@ -346,12 +345,7 @@ class DraftService:
         if revision is None:
             raise ValueError("unknown_revision")
         validator = self.repository.writer.validator
-        graph = graph_document(revision)
-        issues = validator.validate(graph, previous_revision=live)
-        if issues:
-            # The page has no copy of that revision to look the names up in.
-            raise ConfigurationRejected(named(issues, graph))
-        graph = ConfigurationGraph.model_validate(graph).model_dump(mode="json", by_alias=True)
+        graph = checked_graph(revision, live, validator)
         if not compare(live, graph, actor="", now=datetime.now(UTC)):
             raise ConfigurationRejected(
                 [validator.detector.issue("revision", "revision_matches_live", "revision")]

@@ -28,7 +28,11 @@ class AuditRecord(ConfigurationModel):
     organization_id: Literal["default"] = Field(default="default", alias="organizationId")
     timestamp: datetime
     action: Literal[
-        "configuration.publish", "security.revoke", "authorization.check", "capability.denied"
+        "configuration.publish",
+        "security.revoke",
+        "authorization.check",
+        "capability.denied",
+        "test.revision",
     ]
     outcome: Literal["success", "denied", "error"]
     actor_ref: Identifier
@@ -40,6 +44,10 @@ class AuditRecord(ConfigurationModel):
         "policy_revoked",
         "dependency_unavailable",
         "request_rejected",
+        "test_allowed",
+        "test_not_permitted",
+        "test_not_found",
+        "test_content_rejected",
     ]
 
     @field_validator("timestamp")

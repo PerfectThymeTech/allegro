@@ -84,7 +84,7 @@ class TestSessionClient:
         socket_factory: Callable[..., Awaitable[RuntimeSocket]] = direct_socket,
         telemetry: Telemetry | None = None,
         permits: TurnPermits | None = None,
-        active_revision: Callable[[], Awaitable[ActiveRevision]] | None = None,
+        active_revision: Callable[..., Awaitable[ActiveRevision]] | None = None,
         http_transport: httpx.AsyncBaseTransport | None = None,
         v2: bool = False,
     ) -> None:
@@ -229,6 +229,8 @@ class TestSessionClient:
             set(envelope) != expected | {"audioFormat"}
             or envelope["type"] != "ready"
             or envelope["mode"] != permit.mode
+            or permit.revision is not None
+            and envelope["revisionId"] != permit.revision.id
             or type(envelope["sequence"]) is not int
             or envelope["sequence"] != 1
             or envelope["bounds"]

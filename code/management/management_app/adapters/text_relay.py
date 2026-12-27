@@ -268,7 +268,7 @@ class TextRelay:
         audience: str,
         credential: Any,
         permits: TurnPermits,
-        active_revision: Callable[[], Awaitable[ActiveRevision]],
+        active_revision: Callable[..., Awaitable[ActiveRevision]],
         utc_now: Callable[[], datetime],
         skew: float,
         transport: httpx.AsyncBaseTransport | None = None,
@@ -293,7 +293,9 @@ class TextRelay:
         current: Callable[[], object],
     ) -> None:
         now = utc(self._utc_now())
-        revision = await self._active_revision()
+        # The tested revision of the permit, or the live one.
+        chosen = () if permit.revision is None else (permit.revision.id,)
+        revision = await self._active_revision(*chosen)
         # Why: the console session window is its own; the browser requires expiry within 10 minutes.
         expires = min(
             now + timedelta(seconds=SESSION_SECONDS),
@@ -305,10 +307,11 @@ class TextRelay:
         correlation = correlation_for(permit.request_id)
         sequence = 0
         conversation_id: str | None = None
-        queue: asyncio.Queue[str | None] = asyncio.Queue(maxsize=MAX_QUEUED_TURNS)
+        queue: asyncio.Queue[str | None] = asyncio.Queue()
         ended = asyncio.Event()
         seen: dict[int, str] = {}
         client_sequence = 0
+        stopping = False
 
         async def send(kind: str, **fields: Any) -> None:
             nonlocal sequence
@@ -322,19 +325,27 @@ class TextRelay:
             await browser.close(code=1000, reason="stopped")
             ended.set()
 
-        async def failure(error: TurnFailure) -> None:
-            if error.code in TERMINAL_CODES:
+        async def failure(error: TurnFailure, *, opening: bool = False) -> None:
+            # A session can't go on without the revision that it names. A new start reads it again.
+            refused = opening and permit.revision is not None
+            if refused and stopping:
+                await finish()
+                return
+            if error.code in TERMINAL_CODES and not refused:
                 await browser.close(code=1008, reason=error.code)
                 ended.set()
                 return
             fields: dict[str, Any] = {
                 "code": error.code,
-                "cleanupStatus": "active",
+                "cleanupStatus": "complete" if refused else "active",
                 "correlationId": correlation,
             }
             if error.reason is not None:
                 fields["reason"] = error.reason
             await send("error", **fields)
+            if refused:
+                await browser.close(code=1000, reason="stopped")
+                ended.set()
 
         async def formatted(message_id: str, text: str) -> None:
             """Send the reply's allowlisted tree once; without one the plain-text row stays."""
@@ -391,9 +402,10 @@ class TextRelay:
                 async with asyncio.timeout(TURN_SECONDS + 5):
                     await turn(text)
             except TurnFailure as error:
-                await failure(error)
+                await failure(error, opening=text is None)
             except TimeoutError, httpx.HTTPError:
-                await failure(TurnFailure("upstream_unavailable", "runtime_unavailable"))
+                unavailable = TurnFailure("upstream_unavailable", "runtime_unavailable")
+                await failure(unavailable, opening=text is None)
 
         async def worker() -> None:
             # The open request comes first, so the greeting precedes any early user message,
@@ -406,7 +418,7 @@ class TextRelay:
                 await attempt(text)
 
         async def reader() -> None:
-            nonlocal client_sequence
+            nonlocal client_sequence, stopping
             while True:
                 message = await browser.receive()
                 if message["type"] == "websocket.disconnect":
@@ -452,9 +464,9 @@ class TextRelay:
                         or len(text.encode("utf-8")) > MAX_TEXT_BYTES
                     ):
                         raise PermissionError("invalid_test_control")
-                    try:
+                    if queue.qsize() < MAX_QUEUED_TURNS:
                         queue.put_nowait(text)
-                    except asyncio.QueueFull:
+                    else:
                         await failure(TurnFailure("capacity_unavailable", "work_busy"))
                 elif kind == "ping":
                     nonce = value["nonce"]
@@ -465,6 +477,7 @@ class TextRelay:
                         raise PermissionError("invalid_test_control")
                     await send("pong", nonce=nonce)
                 elif kind == "stop":
+                    stopping = True
                     return
 
         async def watch() -> None:
@@ -505,9 +518,10 @@ class TextRelay:
                 # The browser asked to stop: let an in-flight turn finish before the session ends,
                 # so the backend slot is released before the console reports a clean end.
                 async with asyncio.timeout(TURN_SECONDS):
-                    await queue.put(None)
+                    queue.put_nowait(None)
                     await worker_task
-                await finish()
+                if not ended.is_set():
+                    await finish()
         finally:
             ended.set()
             for task in tasks:

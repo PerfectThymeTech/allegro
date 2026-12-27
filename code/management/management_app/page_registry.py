@@ -285,7 +285,7 @@ V2 = Registry(
             "i-test",
             "test",
             bind=_test,
-            description="Run text and voice tests against the published configuration.",
+            description="Test the live or an earlier configuration by text and voice.",
             aliases=("/configuration/test",),
             legacy=Legacy(2, "test", "/test", "Test", "messages-square"),
         ),

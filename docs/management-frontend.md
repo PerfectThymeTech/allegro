@@ -1236,7 +1236,7 @@ flowchart TD
     Live -->|New session| Choose[Choose channel and confirm]
     Choose -->|Cancel or Escape| Live
     Choose -->|Confirm| Stop[Stop media and await cleanup]
-    Live -->|Another voice in a voice session| Restart[Ask to restart]
+    Live -->|Another revision, or another voice in a voice session| Restart[Ask to restart]
     Restart -->|Cancel or Escape| Live
     Restart -->|Confirm| Stop
     Live -->|End| Stop
@@ -1260,6 +1260,27 @@ catalog no longer has the voice. The browser sends it with the next voice ticket
 [signs it into the start permit](conversation-endpoints.md). It never reaches the
 configuration, another session or a caller. A confirmed restart ends the session
 once; the next one needs a fresh press of the microphone.
+
+**Revision** is `components/lab_revision.py` with its rows and sentences in
+`state/test_revision.py`. `LabServices.list_revisions` reads the published revisions
+page by page. The server reduces a row to number and date for testers without the editor
+role before it reaches the page's state. A choice is read and checked once when it is
+made, so the page can say early what is wrong; the ticket request checks it again and
+decides. `limited_tools` in `services/test_revisions.py` names the tools that the tested
+revision allows an agent and the live one doesn't. The browser sends the chosen id with
+each ticket. Without a choice it sends none, and the test uses the live revision. A start
+that fails with a choice says that the live revision wasn't used instead. A text test
+is ready before the runtime reads the revision for its greeting. If that first request
+fails, the relay ends the session, and the person starts a new one.
+
+If the last read of the list failed, also after **Show more**, the button is disabled and
+says why, even if older rows are known. The choice stays, and **Retry** reads the list again.
+
+In a host with drafts, `LabServices.copies` adds the editor's own draft as the first
+entry, with `:draft` as its value. The ticket request then only says that it wants the
+draft; the server knows whose. The page finds the draft that a running test came from by
+the id of its copy, and only if the copy belongs to the same person. While such a test
+runs, the page checks every 15 seconds whether the draft has changed.
 
 The **Session** tab is `components/lab_session.py`. Its facts come from the revision
 the session is pinned to, read by id, and not from a newer published one. The server
@@ -1299,7 +1320,8 @@ text outside the announcements, so they don't interrupt a reply being read. See 
 Console v2 asks for the timing in every test, so it needs a runtime that knows the
 `turnTiming` setting (#125). An older runtime refuses the test with
 `settings_not_supported`. Deploy the runtime before switching v2 on, and switch v2 off
-before going back to an older runtime.
+before going back to an older runtime. The endpoint that gives the runtime the content of
+a tested revision exists only with v2; with v2 off it answers 404.
 
 The **Trace** tab is `components/lab_trace.py`, filled by `components/lab_trace_js.py` in
 the browser. It shows the last ended turn: text or voice, the agents it passed through,
