@@ -56,6 +56,9 @@ Copilot answered under the standing instruction in
 - Q3: What happens when a run includes a dataset that has only audio cases? → A: The run
   leaves it out and counts its cases. It is refused only when no text case is left at all
   (FR-009).
+- Q4 (agent decision): How does the app know where the evaluation storage is? → A: The existing
+  evaluation setting may name the storage account in place of `enabled`. With `enabled`,
+  datasets work as today, but without audio clips (FR-007).
 
 ## User Scenarios & Testing
 
@@ -170,7 +173,8 @@ check the file again for each mistake.
 
 - **FR-001 Audio case**: Editors can add a case with exactly one clip and a typed,
   required transcript. The transcript has one line for each thing the caller says and takes the
-  place of the typed caller turns, with their limits and secret check. The other parts of a case stay as they are. Saving works as in #130.
+  place of the typed caller turns, with their limits and secret check. The other parts of a
+  case stay as they are. Saving works as in #130.
 - **FR-002 Clip check**: Accept only WAV with 16-bit PCM, mono, at 8, 16 or 24 kHz, up to 10
   minutes and 30 MB. The server checks the content, not the name, and converts nothing.
   Anything else is refused with a reason that an editor understands, and isn't stored.
@@ -183,7 +187,9 @@ check the file again for each mistake.
 - **FR-006 Case rows**: A case with a clip shows its duration, a play button and the
   transcript.
 - **FR-007 Access**: The server checks the role on every upload and every playback:
-  editors upload, editors and testers play. Without the evaluation setting it refuses both.
+  editors upload, editors and testers play. It refuses both if the evaluation setting is
+  missing or doesn't name the storage. The page then says that audio isn't available, and
+  everything else on it works.
 - **FR-008 Unused clips**: Delete a clip that no saved version uses within 24 hours of its
   upload. Never delete a clip that a saved version uses.
 - **FR-009 Test runs**: A run leaves audio cases out, also a dataset that has nothing else.
