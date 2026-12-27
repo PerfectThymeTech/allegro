@@ -5,7 +5,7 @@ awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
-tasks: pending
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -50,3 +50,4 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision (visual) confirmed in the same comment
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created or updated
+- 2026-12-27 — tasks created or updated
