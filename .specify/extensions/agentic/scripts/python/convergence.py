@@ -25,6 +25,7 @@ OPTIONAL_SOURCES = {"success", "constitution"}
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW")
 OUTCOMES = ("success", "failure", "skipped", "cancelled", "pending", "unavailable")
 CHECK_ID = {"environment", "run", "attempt"}
+HASH_LABEL_RE = re.compile(r"\A(?:commit:(?=[0-9a-f]{40}\Z)|sha256:(?=[0-9a-f]{64}\Z))")
 
 
 class _Incomplete(ValueError):
@@ -384,7 +385,8 @@ def assess(request):
 
 
 def _unique_object(pairs):
-    result = dict(pairs)
+    # History comes from the ledger, where gates.py labels each full hash.
+    result = {key: HASH_LABEL_RE.sub("", value) if isinstance(value, str) else value for key, value in pairs}
     if len(result) != len(pairs):
         raise ValueError("duplicate JSON field")
     return result

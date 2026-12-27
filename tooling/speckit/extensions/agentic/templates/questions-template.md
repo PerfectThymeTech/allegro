@@ -72,8 +72,8 @@ Still ask, in any round, when:
 - you have no recommendation you can defend, or it is to defer the question
   or accept a risk;
 - a person was already asked and hasn't answered;
-- it is the visual question or sets a `Visual decision` or `Diagram decision`
-  line; or
+- it is a visual question, which clarify asks only without a clear
+  recommendation; or
 - a finding comes back after its fix, including a fix you chose.
 
 Apply the choice, run
@@ -92,8 +92,12 @@ Before applying replies and after every full scan run
 root. Send JSON as data on stdin, never interpolate text into a command.
 Project the following fields from these records; no additional store:
 
-- `feature` (directory name), `gate`, `revision` (artifact revision),
+- `feature` (directory name), `gate`, `revision` (artifact revision, the full
+  40-character Git SHA prefixed with `commit:`),
   `previous`, `candidates`, `replies` (arrays, even when empty).
+  Use the exact same revision string wherever it identifies that version,
+  including the scan, findings, presentation, replies and verification.
+  Preserve the recorded spelling for existing evidence and frozen presentations.
   Analyze also requires `scan` = {revision, pass, finding_ids}. Capture the
   complete independent inventory before grouping. Persist it with the round;
   reload it separately on restart. Never reconstruct it from candidates.
@@ -127,7 +131,8 @@ Project the following fields from these records; no additional store:
   and independently checked revision, answer, source, author, scope and
   premises. Match human answers to prior evidence. For rules include the
   exact `rule` and human `approval` link in both objects; cite the anchored
-  project path or commit-pinned blob as source. For an explicit human
+  project path or commit-pinned blob as source (use the full SHA without
+  `commit:` in the URL). For an explicit human
   replacement give the old source in `supersedes` in both objects and
   the new attributable answer as source evidence. Supply that replacement
   as the candidate, the original human source in previous. Never persist
@@ -198,7 +203,7 @@ remaining in Ready. Start a new inventory only on a new scan.
 ### Analysis scan
 
 ```json
-{"revision": "abc1234", "pass": 2, "finding_ids": ["F1", "F2"]}
+{"revision": "commit:0123456789abcdef0123456789abcdef01234567", "pass": 2, "finding_ids": ["F1", "F2"]}
 ```
 
 ## Ready
