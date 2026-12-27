@@ -23,7 +23,12 @@ from management_app.components.states import inline_notice
 from management_app.components.voice_sample import voice_sample
 from management_app.pages.community_agent import NOTICE_SECONDS
 from management_app.services.default_prompts import TEXT_LIMITS
-from management_app.state.settings import ALL_LANGUAGES, SettingsState
+from management_app.state.settings import (
+    ALL_LANGUAGES,
+    SECTION_LABELS,
+    SETTING_LABELS,
+    SettingsState,
+)
 from management_app.state.status import StatusState
 from management_app.theme import var
 
@@ -66,7 +71,7 @@ def _error(name: str) -> rx.Component:
     )
 
 
-def _setting(name: str, label: str, help_text: Any, *children: Any) -> rx.Component:
+def _setting(name: str, help_text: Any, *children: Any) -> rx.Component:
     """One setting as a named group, described by its visible help and any error."""
     return cast(
         rx.Component,
@@ -75,7 +80,7 @@ def _setting(name: str, label: str, help_text: Any, *children: Any) -> rx.Compon
             rx.el.p(help_text, id=f"channels-{name}-help", style=MUTED),
             _error(name),
             role="group",
-            aria_label=label,
+            aria_label=SETTING_LABELS[name],
             aria_describedby=f"channels-{name}-help channels-{name}-error",
             display="grid",
             align_content="start",
@@ -101,8 +106,9 @@ def _restore(on_click: Any, default: Any) -> rx.Component:
     )
 
 
-def _text(name: str, label: str, help_text: str) -> rx.Component:
+def _text(name: str, help_text: str) -> rx.Component:
     default = STATE.defaulted[name].to(bool)
+    label = SETTING_LABELS[name]
     return card(
         rx.el.div(
             text_field(
@@ -125,15 +131,17 @@ def _text(name: str, label: str, help_text: str) -> rx.Component:
     )
 
 
-def _switch(
-    name: str, label: str, help_text: str, checked: Any, on_change: Any, *extra: Any
-) -> rx.Component:
+def _switch(name: str, help_text: str, checked: Any, on_change: Any, *extra: Any) -> rx.Component:
     return _setting(
         name,
-        label,
         help_text,
         rx.el.div(
-            switch(label, checked, on_change=on_change, disabled=STATE.read_only),
+            switch(
+                SETTING_LABELS[name],
+                checked,
+                on_change=on_change,
+                disabled=STATE.read_only,
+            ),
             *extra,
             style=ROW,
         ),
@@ -232,7 +240,6 @@ def _voices() -> rx.Component:
     return card(
         _setting(
             "voice",
-            "Voice",
             "The voice spoken replies use in voice conversations.",
             rx.el.div(
                 rx.el.p(
@@ -276,13 +283,12 @@ def _timing() -> rx.Component:
         rx.el.div(
             _setting(
                 "idleTimeoutSeconds",
-                "Idle timeout",
                 "30 to 120 seconds. A conversation ends after this long without the caller "
                 "speaking or writing.",
                 rx.cond(
                     STATE.idle_seconds > 0,
                     slider(
-                        "Idle timeout",
+                        SETTING_LABELS["idleTimeoutSeconds"],
                         STATE.idle_seconds,
                         minimum=30,
                         maximum=120,
@@ -293,13 +299,12 @@ def _timing() -> rx.Component:
                         reset_id=STATE.reset_id,
                         disabled=STATE.read_only,
                     ),
-                    rx.el.span("Idle timeout: unknown"),
+                    rx.el.span(SETTING_LABELS["idleTimeoutSeconds"] + ": unknown"),
                 ),
                 rx.el.div(_marks("idleTimeoutSeconds")),
             ),
             _switch(
                 "quietHandover",
-                "Quiet update on delegation",
                 "When on, the speaking model gets a short silent note that the work started each "
                 "time it hands a request to the agents.",
                 STATE.quiet_handover,
@@ -370,7 +375,7 @@ def _voice_explainer() -> rx.Component:
                 "Frontend model",
                 "voice",
                 "Listens, speaks and manages turn-taking. It never sees the agents' instructions.",
-                _layer("A", "Frontend model instructions", "this page"),
+                _layer("A", SETTING_LABELS["voiceInstructions"], "this page"),
                 _layer("B", "What each community handles", "Studio"),
             ),
             rx.el.p(
@@ -383,8 +388,8 @@ def _voice_explainer() -> rx.Component:
                 "Backend agent",
                 "agent",
                 "Does the work. Parts that are empty are left out.",
-                _layer("1", "Voice platform rules", "this page"),
-                _layer("2", "Voice global prompt", "this page"),
+                _layer("1", SETTING_LABELS["voicePlatformRules"], "this page"),
+                _layer("2", SETTING_LABELS["voiceGlobalPrompt"], "this page"),
                 _layer("3", "Agent prompt", "Studio"),
                 _layer("4", "Voice addition", "Studio"),
             ),
@@ -424,18 +429,15 @@ def _voice_section() -> rx.Component:
             _timing(),
             _text(
                 "voiceInstructions",
-                "Frontend model instructions",
                 "Guide the model that speaks with the caller. It never sees the agents' "
                 "instructions.",
             ),
             _text(
                 "voicePlatformRules",
-                "Voice platform rules",
                 "Added first to every agent's instructions in voice conversations.",
             ),
             _text(
                 "voiceGlobalPrompt",
-                "Voice global prompt",
                 "Added after the platform rules for every agent in voice conversations.",
             ),
         ),
@@ -448,7 +450,7 @@ def _reply_limit() -> rx.Component:
         rx.el.div(
             text_field(
                 f"channels-{name}",
-                "Reply length limit (tokens)",
+                f"{SETTING_LABELS[name]} (tokens)",
                 text_input(
                     SettingsState.reply_limit,
                     on_change=lambda value, _edit, _reset: STATE.set_max_tokens(value),
@@ -460,7 +462,7 @@ def _reply_limit() -> rx.Component:
             ),
             rx.el.p(STATE.tokens_note, style=MUTED),
             role="group",
-            aria_label="Reply length limit",
+            aria_label=SETTING_LABELS[name],
             display="grid",
             gap=var("sp-8"),
         ),
@@ -475,12 +477,10 @@ def _text_section() -> rx.Component:
             _reply_limit(),
             _text(
                 "textPlatformRules",
-                "Text platform rules",
                 "Added first to every agent's instructions in text conversations.",
             ),
             _text(
                 "textGlobalPrompt",
-                "Text global prompt",
                 "Added after the platform rules for every agent in text conversations.",
             ),
         ),
@@ -491,13 +491,12 @@ def _handovers_section() -> rx.Component:
     return card(
         _switch(
             "announceAgentChanges",
-            "Announce agent changes",
             "When off, agents hand over to each other without saying so.",
             STATE.announce_changes,
             STATE.set_announce_changes,
             _marks("announceAgentChanges"),
         ),
-        title="Handovers",
+        title=SECTION_LABELS["handovers"],
     )
 
 
@@ -553,11 +552,11 @@ def _menu_item(key: str, label: str, symbol: IconName) -> rx.Component:
 def _menu() -> rx.Component:
     return card(
         rx.el.nav(
-            _menu_item("voice", "Voice", "i-mic"),
-            _menu_item("text", "Text", "i-chat"),
+            _menu_item("voice", SECTION_LABELS["voice"], "i-mic"),
+            _menu_item("text", SECTION_LABELS["text"], "i-chat"),
             _menu_item("telephony", "Telephony", "i-phone"),
-            _menu_item("handovers", "Handovers", "i-handover"),
-            _menu_item("service", "Service", "i-status"),
+            _menu_item("handovers", SECTION_LABELS["handovers"], "i-handover"),
+            _menu_item("service", SECTION_LABELS["service"], "i-status"),
             aria_label="Channel sections",
             display="grid",
             grid_template_columns="repeat(auto-fit, minmax(min(100%, 170px), 1fr))",
