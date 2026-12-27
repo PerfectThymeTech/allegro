@@ -5,7 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Browser, Locator, Page, expect
 
-from management_app.services.default_prompts import compose
+from management_app.services.default_prompts import WELCOME_PROMPT, compose
 from tests.browser.test_configuration_editor import (
     api_client,
     keyboard_reach,
@@ -101,7 +101,15 @@ def test_header_and_tabs_offer_every_control_of_todays_agent_form(studio: Page):
     expect(panel.get_by_role("switch", name="Enabled", exact=True)).to_be_disabled()
     expect(panel.get_by_role("button", name="Delete agent", exact=True)).to_have_count(0)
     restore = open_tab(studio, "Instructions").get_by_role("button", name="Restore default")
-    expect(restore).to_be_visible()
+    prompt_layer, changed = layer(studio, "Agent prompt"), "Synthetic edited prompt"
+    prompt_layer.click()
+    prompt = panel.get_by_label("Agent prompt", exact=True)
+    prompt.fill(changed)
+    keyboard_reach(studio, restore)
+    expect(prompt_layer).to_contain_text(f"{len(changed)} bytes")
+    studio.keyboard.press("Enter")
+    expect(prompt).to_have_value(WELCOME_PROMPT)
+    expect(prompt_layer).to_contain_text(f"{len(WELCOME_PROMPT.encode()):,} bytes")
     open_tab(studio, "Handovers")
     expect(rows).to_have_count(1)
     expect(rows).to_contain_text("Happens automatically after the greeting")
@@ -433,6 +441,25 @@ def test_try_in_test_lab_opens_it_or_names_the_missing_role(
         expect(instructions.get_by_role("link", name="Try in Test Lab")).to_have_count(0)
     finally:
         context.close()
+
+
+def test_shared_layers_and_the_voice_part_open_their_section_of_channels(studio: Page):
+    def follow(link: Locator, section: str) -> None:
+        # Channels also opens Voice for an unknown section, so the target counts as well.
+        expect(link).to_have_attribute("href", f"/channels?section={section.lower()}")
+        link.click()
+        sections = studio.get_by_role("navigation", name="Channel sections", exact=True)
+        opened = sections.get_by_role("button", name=re.compile(f"^{section}"))
+        expect(opened).to_have_attribute("aria-current", "true")
+        studio.go_back()
+
+    for mode in ("Voice", "Text"):
+        node(studio, "a-agent-peer").click()
+        instructions = open_tab(studio, "Instructions")
+        instructions.get_by_role("button", name=mode, exact=True).click()
+        follow(instructions.get_by_role("link", name="Global prompt"), mode)
+    standard = studio.get_by_role("region", name="Standard system", exact=True)
+    follow(standard.get_by_role("link", name=re.compile("^Voice")), "Voice")
 
 
 def test_copy_keeps_the_exact_line_endings_of_the_full_prompt(browser: Browser, inspector_host):
