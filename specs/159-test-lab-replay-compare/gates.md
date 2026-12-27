@@ -1,13 +1,13 @@
 ---
 feature: 159-test-lab-replay-compare
 issue: 159
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -56,3 +56,6 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q6 (F1, LOW): the three tasks form one phase for US1 and US2 — both stories share the replay, and the size check needs a phase
 - 2026-12-27 — agent decision Q7 (F2, LOW): the turn that was waiting at Stop says that it was stopped, later turns say Not replayed — it was reached, so FR-009 doesn't cover it
 - 2026-12-27 — agent decision Q8 (F3, LOW): T002 also traces FR-011, and T001 names the existing test that refuses a draft with an owner — no second test for the same rule
+- 2026-12-27 — analyze pass 2 on 1da1631f: no findings; 3 tasks in 1 phase, within the size limits
+- 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-27 — approval asked as the single question Q9, with the deferral of the privacy and page owner reviews to #298
