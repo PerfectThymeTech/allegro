@@ -11,7 +11,7 @@ analyze_passes: 5
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -60,3 +60,5 @@ as a person's answer or approval.
 - 2026-12-27 — analyze passed after 5 pass(es); waiting for approval (Q6) of the corrected spec, plan and tasks at 21b9cfd. The approval in Q3 no longer applies.
 - 2026-12-27 — Q6: A, the corrected spec, plan and tasks at 21b9cfd approved in https://github.com/PerfectThymeTech/allegro/pull/452#issuecomment-8122614428: decided by Copilot under the standing instruction https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685, posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his. It includes the visual decision and the agent decisions Q1, Q2, Q4 and Q5, not merging or switching drafts on.
 - 2026-12-27 — scope reassessed before T001: main has no newer commit than the merged 9d418da; issue 416, specs 154, 166 and 173 and the design at 21b9cfd are unchanged, and no code differs from main. Same scope.
+- 2026-12-27 — reproduction {"requirement":"specs/166-release-publish-card/spec.md#FR-009","test":"code/management/tests/contract/test_drafts.py::test_only_the_shown_draft_is_checked_and_published","revision":"snapshot:aba516731550f631b96e88142db19656bd2a910393932c34c0f69b6b86a7a795","expected":"The card checks and publishes only the draft that the page shows; otherwise nothing is published, the card says that the draft has changed and loads it again. A refused update names the refused item.","actual":"The check with the ID and version of the discarded draft answers 403 instead of 409, because the request cannot name a draft yet. The page requests the check without ID and version and publishes without the ID.","result":"fail"}
+- 2026-12-27 — T001 commit: the contract test of T003 is already in it, because the evidence for the reproducer is tied to its whole test file. Existing publish tests in that file name the shown draft, so 17 of them fail until T002; the test of T003 fails until T004.

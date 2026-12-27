@@ -4,9 +4,20 @@ import asyncio
 
 import httpx
 import pytest
+import reflex as rx
 
 from management_app.api.configuration import CONFIRMATION_HEADER
-from tests.unit.test_draft_review_state import DETAIL, LIVE, MINE, VIEW, Page, drain, opened
+from management_app.state.draft_review import STATUS
+from tests.unit.test_draft_review_state import (
+    CHECK,
+    DETAIL,
+    LIVE,
+    MINE,
+    VIEW,
+    Page,
+    drain,
+    opened,
+)
 
 ALPHA = {
     "key": "Agent:agents:alpha",
@@ -45,13 +56,16 @@ def checked(**values) -> dict:
 class Card(Page):
     def start(self, **values) -> None:
         """Open the user's draft and check it, as the page does."""
-        self.answers["/draft/v1/review"] = checked(**values)
+        self.answers["/draft/v1/review"] = self.answers[CHECK] = checked(**values)
         self.answers["/v2/revisions"] = {"revisions": self.releases.revisions, "next": None}
         self.open(ALPHA["key"])
         self.check()
 
-    def check(self) -> None:
-        asyncio.run(drain(self.card.check()))
+    def check(self) -> list:
+        return asyncio.run(drain(self.card.check()))
+
+    def checks(self) -> list[str]:
+        return [path for _method, path in self.requests if path.startswith("/draft/v1/review")]
 
     def publish(self) -> list:
         return asyncio.run(drain(self.card.publish()))
@@ -331,6 +345,93 @@ def test_a_note_never_moves_to_another_draft(card):
     card.state.selected = "b" * 32
     card.check()
     assert card.card.note == ""
+
+
+def test_the_check_and_the_publish_name_the_shown_draft(card):
+    card.start()
+    assert card.checks() == [CHECK]
+    card.published()
+    card.put = (200, {"publishedRevision": 4})
+    card.publish()
+    assert card.commands == [VIEW | {"action": "publish", "draftId": MINE["id"]}]
+
+
+@pytest.mark.parametrize("at", ["check", "publish"])
+def test_a_shown_draft_that_was_replaced_says_how_it_ended(card, at):
+    other = MINE | {"id": "b" * 32}
+    view = VIEW | {"version": "w" * 32}
+    card.start()
+    write(card, "Synthetic note")
+    card.requests.clear()
+    card.answers |= {
+        "/draft/v1/drafts": {"drafts": [other]},
+        "/draft/v1": view | {"changes": [{}]},
+        DETAIL: {"state": "discarded"},
+        CHECK: 409,
+    }
+    card.put = (409, {})
+    events = card.check() if at == "check" else card.publish()
+    assert card.checks() == ([CHECK] if at == "check" else [])
+    assert card.state.ended == "This draft was discarded." and card.state.live == ""
+    assert [row["id"] for row in card.state.rows] == [other["id"]]
+    assert not card.card.result and not card.card.error
+    assert str(rx.set_focus(STATUS).args) in [str(getattr(event, "args", "")) for event in events]
+    sent = [] if at == "check" else [VIEW | {"action": "publish", "draftId": MINE["id"]}]
+    assert [{k: v for k, v in c.items() if k != "note"} for c in card.commands] == sent
+    # Nothing is left to publish, and the note doesn't move to the new draft.
+    card.publish()
+    assert len(card.commands) == len(sent)
+    checks = f"/draft/v1/review?draftId={other['id']}&version={view['version']}"
+    card.answers |= {
+        DETAIL.replace(MINE["id"], other["id"]): opened(ALPHA["key"], draft=other),
+        checks: checked(**view),
+    }
+    asyncio.run(drain(card.state.open(other["id"])))
+    card.check()
+    assert card.card.result == "Passed" and card.card.note == ""
+    card.publish()
+    assert card.commands[-1] == view | {"action": "publish", "draftId": other["id"]}
+
+
+def changed(card, answer: dict | int) -> str:
+    """From now on, the shown draft has other content; `answer` is for its new version."""
+    view = VIEW | {"version": "w" * 32}
+    checks = CHECK.replace(VIEW["version"], view["version"])
+    card.answers |= {
+        "/draft/v1": view | {"changes": [{}]},
+        DETAIL: opened("Agent:agents:beta"),
+        CHECK: 409,
+        checks: answer,
+    }
+    card.requests.clear()
+    return checks
+
+
+def test_a_shown_draft_that_changed_is_loaded_and_checked_again(card):
+    card.start()
+    write(card, "Synthetic note")
+    checks = changed(card, checked(version="w" * 32))
+    card.check()
+    assert card.checks() == [CHECK, checks]
+    assert card.card.refusal == (
+        "Your draft changed, or this page was open for too long. It was loaded again."
+    )
+    assert [row["key"] for row in card.state.changes] == ["Agent:agents:beta"]
+    assert card.card.result == "Passed" and card.card.note == "Synthetic note"
+    # The sentence is about that check only.
+    card.answers[checks] = checked(version="w" * 32)
+    card.check()
+    assert card.card.refusal == "" and card.card.result == "Passed"
+
+
+def test_a_shown_draft_that_changes_twice_is_not_checked_a_third_time(card):
+    card.start()
+    checks = changed(card, 409)
+    card.check()
+    assert card.checks() == [CHECK, checks]
+    assert card.card.error == "The check isn't available" and not card.card.result
+    card.publish()
+    assert card.commands == []
 
 
 @pytest.mark.parametrize("answer", [httpx.ReadTimeout("late"), (503, {}), (504, {})])
