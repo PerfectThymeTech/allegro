@@ -42,6 +42,21 @@ Acceptance scenarios: add an audio case; refused clips; play and seek; tester, n
 Visual decision: the closed case row reads top to bottom: case name with the duration, transcript, expected outcome, with the play button at the right edge; the case name stands out first; the form asks for the clip before the transcript
 Diagram decision: not required
 
+### Session 2026-12-27
+
+Copilot answered under the standing instruction in
+[#176](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not
+@marvinbuss personally: [P318C1 answers](https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8116709307).
+
+- Q1: How does an editor type the transcript of a clip? → A: One line for each thing the
+  caller says, in place of the typed caller turns. The limits of a text case apply (FR-001).
+- Q2: Where do people see how many audio cases a test run leaves out, as long as no page
+  starts runs? → A: In the details of a dataset, now. The estimate of a run reports the
+  number too (FR-009).
+- Q3: What happens when a run includes a dataset that has only audio cases? → A: The run
+  leaves it out and counts its cases. It is refused only when no text case is left at all
+  (FR-009).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Add a spoken case (Priority: P1)
@@ -107,13 +122,19 @@ A tester sees how many audio cases a run won't cover.
 
 **Why this priority**: Otherwise a passed run seems to cover cases that it never ran.
 
-**Independent Test**: Ask for the estimate and start a run for a dataset with text and
-audio cases.
+**Independent Test**: Open a dataset with text and audio cases, ask for the estimate of a run
+with it and start the run.
 
 **Acceptance Scenarios**:
 
-1. **Given** a dataset with text and audio cases, **when** a run starts, **then** it has
-   only the text cases, and the number left out is known before the start.
+1. **Given** a dataset with audio cases, **then** its details say how many of its cases are
+   audio cases and that test runs leave them out.
+2. **Given** datasets with text and audio cases, **when** someone asks for the estimate,
+   **then** it has the number of audio cases left out, and the run that starts has only the
+   text cases.
+3. **Given** a run with several datasets of which one has only audio cases, **then** the run
+   leaves this dataset out and counts its cases.
+4. **Given** a run without any text case, **then** it is refused with the reason.
 
 ### User Story 5 - See every invalid turn of an import line (Priority: P3)
 
@@ -133,22 +154,23 @@ check the file again for each mistake.
 
 - The connection breaks during an upload: nothing incomplete can be played or saved. The
   editor can choose the file again.
-- A case is saved with a clip that is already deleted or unknown: nothing is saved, and the
-  editor is asked to choose the file again.
+- A case is saved with a clip that is unknown, already deleted or about to be deleted: nothing
+  is saved, and the editor is asked to choose the file again.
 - An upload is saved while the clean-up runs: the clip of a saved version is never deleted.
 - Someone else saved the dataset in the meantime: the chosen clip and the typed text stay
   for the next try, as in #130.
 - The storage can't be reached: the upload or the player says so and offers another try.
   The rest of the page keeps working.
 - Two clips: starting one stops the other.
+- A typed case for voice only still stops a run, as in #126. Only cases with a clip are left out.
 
 ## Requirements
 
 ### Functional Requirements
 
 - **FR-001 Audio case**: Editors can add a case with exactly one clip and a typed,
-  required transcript. The transcript has the limits and the secret check of the text of a
-  case. The other parts of a case stay as they are. Saving works as in #130.
+  required transcript. The transcript has one line for each thing the caller says and takes the
+  place of the typed caller turns, with their limits and secret check. The other parts of a case stay as they are. Saving works as in #130.
 - **FR-002 Clip check**: Accept only WAV with 16-bit PCM, mono, at 8, 16 or 24 kHz, up to 10
   minutes and 30 MB. The server checks the content, not the name, and converts nothing.
   Anything else is refused with a reason that an editor understands, and isn't stored.
@@ -164,8 +186,10 @@ check the file again for each mistake.
   editors upload, editors and testers play. Without the evaluation setting it refuses both.
 - **FR-008 Unused clips**: Delete a clip that no saved version uses within 24 hours of its
   upload. Never delete a clip that a saved version uses.
-- **FR-009 Test runs**: A run leaves audio cases out. The number left out is known before
-  the start.
+- **FR-009 Test runs**: A run leaves audio cases out, also a dataset that has nothing else.
+  It is refused only when no text case is left at all. The details of a dataset say how many
+  of its cases are audio cases and that test runs leave them out. The estimate of a run
+  reports the number too.
 - **FR-010 Import**: The import stays text only. It names every invalid turn of a line, not
   only the first.
 - **FR-011 Logs**: Never put audio, transcripts, file names or names of cases into logs,
@@ -203,5 +227,6 @@ check the file again for each mistake.
 - The app must run for the clean-up to happen. If it was stopped, it catches up after the start.
 - No new diagram. The existing Evaluation Module diagram in `docs/architecture.md` gets the
   clips.
+- No page starts test runs yet. The page of #169 will show the number from the estimate.
 - Merging activates nothing. #297 covers the v2 shell; #273 covers the evaluation setting, the
   access rights and the reviews.

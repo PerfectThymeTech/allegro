@@ -2,7 +2,7 @@
 feature: 318-datasets-audio-cases
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P318C1
 ---
 
@@ -10,12 +10,8 @@ presentation_id: P318C1
 
 Presentation ID: **P318C1**. The questions belong to the [specification](spec.md) at `7815d607`.
 
-- **On the pull request**, add one comment that starts with `@copilot`, for example:
-  `@copilot P318C1 Q1: A, Q2: yes, Q3: B`.
-- **In a live agent session**, answer in chat when the agent asks.
-
-Name any or all questions in one reply. Those you leave out stay open. `Q2: yes` accepts the
-recommendation. A short answer has up to five words. `defer Q2: <reason>` puts off a question.
+All three questions are answered. The answers are under [Settled](#settled) and in the
+[specification](spec.md#clarifications).
 
 ## Ready
 
@@ -76,7 +72,13 @@ None.
 
 ## Settled
 
-None.
+Copilot answered under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+not @marvinbuss personally.
+
+- **Q1**: A, one line for each thing the caller says ([answer](https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8116709307))
+- **Q2**: A, in the details of the dataset and in the estimate of a run ([answer](https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8116709307))
+- **Q3**: A, the run leaves the dataset out and counts its cases ([answer](https://github.com/PerfectThymeTech/allegro/pull/441#issuecomment-8116709307))
 
 ## Presentation
 
