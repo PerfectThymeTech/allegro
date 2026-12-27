@@ -907,6 +907,7 @@ def test_the_focused_button_and_all_cards_stay_clear_of_the_toolbar_and_the_mini
     group = node(studio, "c-community-alpha")
     button = group.get_by_role("button", name="Collapse alpha")
     items = studio.locator(".react-flow__node")
+    legend = studio.locator(COVERS[1])
 
     def behind(cover: str, zoom: float) -> dict[str, float]:
         """The position that puts the middle of the button behind the middle of the cover."""
@@ -929,13 +930,21 @@ def test_the_focused_button_and_all_cards_stay_clear_of_the_toolbar_and_the_mini
         for item in items.all():
             assert shown_whole(item, [COVERS[0], COVERS[2]]), item.get_attribute("data-id")
 
-    def reach_button() -> None:
+    def reach_button(legend_closes: bool = False) -> None:
         assert not shown_whole(button, COVERS)
         before = placed(studio)
         group.focus()
         two_frames(studio)
+        if legend_closes:
+            expect(legend).to_have_js_property("open", True)
+            over, under = legend.bounding_box(), studio.locator(COVERS[0]).bounding_box()
+            box = button.bounding_box()
+            assert over and under and box
+            assert under["y"] - over["y"] - over["height"] < box["height"]
         studio.keyboard.press("Tab")
         expect(button).to_be_focused()
+        if legend_closes:
+            expect(legend).to_have_js_property("open", False)
         assert moved_from(studio, before)[2] == before[2]
         assert shown_whole(button, COVERS)
 
@@ -953,9 +962,38 @@ def test_the_focused_button_and_all_cards_stay_clear_of_the_toolbar_and_the_mini
     expect(minimap(studio)).to_be_hidden()
     fit()
     return_to(studio, behind(COVERS[0], 1))
-    studio.locator(".studio-legend summary").click()
-    expect(studio.locator(".studio-legend")).to_have_attribute("open", "")
-    reach_button()
+    legend.locator("summary").click()
+    reach_button(legend_closes=True)
+
+
+def test_fit_to_screen_compares_both_places_again_without_the_space_for_the_legend(studio: Page):
+    # Far to the right and down, so that the cards need about 2400 x 1200 px at 100 percent.
+    fitted = placed(studio)
+    tool(studio, "Zoom out").focus()
+    for _step in range(8):
+        studio.keyboard.press("Enter")
+    expect(studio.get_by_test_id("studio-zoom-level")).to_have_text("20%")
+    moved_from(studio, fitted)
+    group = node(studio, "c-community-gamma")
+    box = group.bounding_box()
+    assert box is not None
+    x, y = box["x"] + box["width"] / 2, box["y"] + 3
+    studio.mouse.move(x, y)
+    studio.mouse.down()
+    # The drag starts with the first move, so that one is short.
+    studio.mouse.move(x + 2, y + 2)
+    studio.mouse.move(x + 254, y + 166, steps=5)
+    studio.mouse.up()
+
+    # With the space for the legend, the cards are larger left of the minimap, but below 20 percent.
+    # Without it, only the place above the minimap shows all of them.
+    studio.set_viewport_size({"width": 1280, "height": 720})
+    expect(minimap(studio)).to_be_visible()
+    before = placed(studio)
+    tool(studio, "Fit to screen").click()
+    moved_from(studio, before)
+    for item in studio.locator(".react-flow__node").all():
+        assert shown_whole(item, [COVERS[0], COVERS[2]]), item.get_attribute("data-id")
 
 
 def test_escape_closes_the_outline_and_returns_the_focus(studio: Page):

@@ -178,8 +178,8 @@ const studioParts = canvas => {
     };
 };
 // Fits everything above the toolbar and either above or left of the minimap, whichever shows it
-// larger. The space for the legend goes first when 20 percent is still too large. If that isn't
-// enough either, an item with the keyboard focus comes first.
+// larger. If neither place reaches 20 percent, both get the space for the legend before the choice.
+// If that isn't enough either, an item with the keyboard focus comes first.
 const studioFit = async (canvas, flow) => {
     const {area, toolbar, map} = studioParts(canvas);
     const gap = 18, bottom = area.bottom - toolbar.top + gap;
@@ -198,8 +198,9 @@ const studioFit = async (canvas, flow) => {
     const wide = span("x", "right"), tall = span("y", "bottom");
     const zoom = ({top, right, bottom, left}) => Math.min(
         (area.width - left - right) / wide, (area.height - top - bottom) / tall);
-    const largest = places.reduce((one, other) => zoom(other) > zoom(one) ? other : one);
-    const best = zoom(largest) < 0.2 ? {...largest, top: gap} : largest;
+    const usable = places.some(place => zoom(place) >= 0.2)
+        ? places : places.map(place => ({...place, top: gap}));
+    const best = usable.reduce((one, other) => zoom(other) > zoom(one) ? other : one);
     await flow.fitView({
         padding: Object.fromEntries(
             Object.entries(best).map(([side, space]) => [side, Math.ceil(space) + "px"])),
