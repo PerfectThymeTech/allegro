@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -52,3 +52,5 @@ as a person's answer or approval.
 - 2026-12-27 — approval requested as Q4 for the design at 04cf4f91
 - 2026-12-27 — approved for implementation by @marvinbuss's account [Q4: A](https://github.com/PerfectThymeTech/allegro/pull/434#issuecomment-8117124946) at 04cf4f91: spec, plan and T001-T002, including agent decisions Q1-Q3. Decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); not a personal decision by him. No merge.
 - 2026-12-27 — scope reassessed at the resume: issue #427, FR-007 of spec 126, FR-013 and SC-001 of spec 139 and the design are unchanged since 04cf4f91; main has nothing new since the last merge, and the diff holds the fix, its tests, two lines in docs/architecture.md and this feature's artifacts. No gate reopens.
+- 2026-12-27 — reproduction {"requirement":"specs/126-evaluation-runs/spec.md#FR-007","test":"code/management/tests/integration/test_evaluation_runs.py::test_a_damaged_run_doesnt_stop_the_others_after_a_restart","revision":"snapshot:968b07a6885e0c62b1853107fe74cdadcea2fb8d423209981a4b2d64434f3332","expected":"Damaged stored data of a test run affects only that run or conversation: after a restart the other runs continue, their conversations can be tried, and the other conversations of a run are scored.","actual":"The runs after the damaged one never end after a restart, so the test times out.","result":"fail"}
+- 2026-12-27 — T001 done: with the three source files of 203686a8 all 4 cases fail for the named reasons: the damaged run after a restart and the damaged answer time out, both cases of the damaged run in Try it raise EvaluationDamaged (4 failed, 91 deselected)

@@ -11,7 +11,7 @@ ledger, not here.
 
 **Independent test**: The regression tests of T001.
 
-- [ ] T001 [US1] Reproduce `FR-007` with `code/management/tests/integration/test_evaluation_runs.py::test_a_damaged_run_doesnt_stop_the_others_after_a_restart`; expected failure: the runs after the damaged one never end, so the test times out; fix task T002
+- [X] T001 [US1] Reproduce `FR-007` with `code/management/tests/integration/test_evaluation_runs.py::test_a_damaged_run_doesnt_stop_the_others_after_a_restart`; expected failure: the runs after the damaged one never end, so the test times out; fix task T002
   The tests are on the branch. For this commit only, take the three source files of the plan from `203686a8`, before the fix (SC-001).
   Check: `uv run --project code/management --locked python -m pytest code/management/tests/integration/test_evaluation_runs.py code/management/tests/integration/test_judging.py -k "a_damaged_run_doesnt or a_damaged_answer_is" -q` must fail in all 4 cases: the damaged run after a restart and the damaged answer (`test_judging.py`) time out, and the two cases of the damaged run in **Try it** (`test_judging.py`) raise `EvaluationDamaged`.
 - [ ] T002 [US1] Fix `FR-007` in `code/management/management_app/services/evaluation_runs.py`; rerun `code/management/tests/integration/test_evaluation_runs.py::test_a_damaged_run_doesnt_stop_the_others_after_a_restart`
