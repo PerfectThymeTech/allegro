@@ -69,3 +69,4 @@ as a person's answer or approval.
 - 2026-12-27 — resumed: T001; scope compared with the issue, the design at 477474d and the diff (artifacts only): unchanged; the approval also asks to correct the documented retention of 30 days (T006, documentation) and replaces the full test run by ci.py quick, the changed test files and the browser tests of the page
 - 2026-12-27 — scope compared before T001: issue, approved design at 477474d and the diff agree, nothing changed in scope
 - 2026-12-27 — T001 checked: test_judging, test_judge_vector and test_permit_vector pass, the older permit test is unchanged; ruff and mypy are clean
+- 2026-12-27 — T002 checked: scope unchanged; the judge, text and route tests of the runtime pass, ruff and mypy are clean; the tests were written before the code but their first run was after it. The 400 of the provider counts as an unusable answer, because its content filter refuses that way

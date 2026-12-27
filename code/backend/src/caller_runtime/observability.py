@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from threading import Lock, RLock
+from typing import get_args
 from uuid import uuid4
 
 from opentelemetry import trace
@@ -29,6 +30,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, Sp
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from opentelemetry.trace.status import Status, StatusCode
 
+from caller_runtime.domain.judging import RefusalCode
 from caller_runtime.metrics import RuntimeMetrics
 
 RECORD_REASONS = {
@@ -36,6 +38,7 @@ RECORD_REASONS = {
     "conversation_record.read": frozenset(
         {"read", "invalid", "denied", "not_found", "unavailable"}
     ),
+    "evaluation.judge": frozenset({"judged", *get_args(RefusalCode)}),
 }
 
 TEST_OPERATIONS = frozenset(
@@ -185,6 +188,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
         "handed_on": bool,
         "untranscribed": bool,
     },
+    "evaluation.judge": {"judge": frozenset({"model", "correct_handover", "tool_use", "unknown"})},
     "test.history": {"history_kib": HISTORY_RANGES},
     "test.latency": {"path": HANDOVER_PATHS},
     "test.slot": {"failure": SLOT_FAILURES, "unconfirmed": bool, "by": SLOT_RELEASERS},

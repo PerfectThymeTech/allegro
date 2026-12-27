@@ -22,6 +22,7 @@ LIVE_ROUTES = {
     ("GET", "/readyz"),
     ("POST", "/v1/conversations/text"),
     ("WEBSOCKET", "/v1/conversations/voice"),
+    ("POST", "/v1/evaluation/judge"),
     ("GET", "/v1/status"),
     ("GET", "/v1/conversation-records"),
     ("GET", "/v1/conversation-records/aggregates"),
