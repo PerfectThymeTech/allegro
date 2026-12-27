@@ -20,6 +20,8 @@ SHELL_SETTINGS = {
 EVALUATION_STORAGE = "CALLER_EVALUATION_STORAGE"
 # Off in every environment until the reviews in #297. Terraform sets it only behind its switch.
 NOTIFICATION_STORAGE = "CALLER_NOTIFICATION_STORAGE"
+# Off in every environment until #297.
+APPROVAL = {"CALLER_APPROVER_ROLE", "CALLER_DRAFT_APPROVAL"}
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -99,7 +101,7 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     optional = RECORDING_STORE | SHELL_SETTINGS | {NOTIFICATION_STORAGE}
     assert terraform_names("management_app") == expected | optional
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | optional | {EVALUATION_STORAGE}
+    assert management == expected | optional | {EVALUATION_STORAGE} | APPROVAL
     assert RECORDING_FLAG not in management
 
 

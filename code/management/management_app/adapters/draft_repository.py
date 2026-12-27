@@ -113,6 +113,14 @@ class DraftView:
     version: str
     approval: Approval | None = None
 
+    @property
+    def approved(self) -> bool:
+        """Whether another person approved exactly what publishing this view sends."""
+        if self.approval is None or self.approval.state != "approved" or self.draft_id is None:
+            return False
+        content = content_digest(self.draft_id, self.base["id"], self.base_etag, self.graph)
+        return self.approval.content == content
+
 
 class DecisionCommand(NamedTuple):
     """One approver's answer to one request."""
@@ -618,6 +626,7 @@ class DraftRepository:
                 marker_tag=view.marker_tag,
                 consume=consume,
                 note=note,
+                approved=view.approved,
             )
         except DraftCapacityExceeded:
             raise

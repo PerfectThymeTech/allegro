@@ -5,13 +5,24 @@ import copy
 from dataclasses import replace
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
+from management_app.adapters.audit_repository import LocalAuditRepository
+from management_app.adapters.configuration_repository import (
+    CosmosConfigurationRepository,
+    GuardedConfigurationRepository,
+    graph_document,
+)
+from management_app.api.configuration import create_router
+from management_app.services.apply_default_prompts import apply_default_prompts
+from management_app.services.audit import AuditService
+from management_app.services.configuration_publication import ConfigurationRejected
 from management_app.services.release_approval import ApprovalPolicy
 from tests.contract.test_drafts import command, draft_host, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
-from tests.unit.test_security import ORIGIN
+from tests.integration.test_configuration_persistence import ContainerDouble
+from tests.unit.test_security import ORIGIN, signed
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
 
@@ -29,6 +40,7 @@ class Desk:
         self.client, self.access, self.sink = client, access, sink
         self.store = access.authority.container
         self.auth = [headers(access, index) for index in (ADA, BEN, CLEO)]
+        self.owner = ADA
 
     def view(self, path="", who=ADA):
         response = self.client.get(PATH + path, headers=self.auth[who])
@@ -44,7 +56,7 @@ class Desk:
         assert response.status_code == 200
 
     def request(self):
-        return self.send(path="/review", action="request-review")
+        return self.send(self.owner, path="/review", action="request-review")
 
     @property
     def draft(self):
@@ -56,7 +68,7 @@ class Desk:
 
     @property
     def draft_id(self):
-        return next(row["id"] for row in self.view("/drafts")["drafts"] if row["mine"])
+        return next(row["id"] for row in self.view("/drafts", self.owner)["drafts"] if row["mine"])
 
     def seen(self, who=BEN):
         return self.view(f"/drafts/{self.draft_id}", who)["approval"]
@@ -71,6 +83,14 @@ class Desk:
         self.save()
         assert self.request().status_code == 200
         assert self.decide(self.seen()).status_code == 200
+
+    def release_of_ben(self):
+        """Live moves on: Ben publishes his own draft after Cleo approved it."""
+        self.owner = BEN
+        assert self.request().status_code == 200
+        assert self.decide(self.seen(CLEO), who=CLEO).status_code == 200
+        assert publish(self.client, self.auth[BEN], self.view("/review", BEN)).status_code == 200
+        self.owner = ADA
 
     def audited(self):
         return [row["action"] for row in self.sink.documents.values()]
@@ -204,8 +224,7 @@ def test_every_change_ends_a_request_and_an_approval(desk, change, approve):
     if change is update:
         ben = {"maxOutputTokens": 800}
         assert desk.send(BEN, conversationSettings=ben).status_code == 200
-        review = desk.view("/review", BEN)
-        assert publish(desk.client, desk.auth[BEN], review).status_code == 200
+        desk.release_of_ben()
     count = len(desk.sink.documents)
     assert change(desk).status_code == 200
     ended = desk.view("/review")["approval"]
@@ -309,6 +328,93 @@ def test_a_request_needs_a_valid_draft_that_is_based_on_live(desk):
     assert desk.request().status_code == 422
     desk.save()
     desk.save(60, BEN)
-    assert publish(desk.client, desk.auth[BEN], desk.view("/review", BEN)).status_code == 200
+    desk.release_of_ben()
     assert desk.request().status_code == 422
     assert "approval" not in desk.draft
+
+
+def refused(response):
+    return (response.status_code, response.json()["code"]) == (422, "approval_required")
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_every_publish_needs_the_approval_only_where_it_is_required(
+    desk, configuration_graph, validator, signing_key, required
+):
+    writer = CosmosConfigurationRepository(
+        container=ContainerDouble(), validator=validator, approval_required=required
+    )
+    # The first configuration of a new environment never needs an approval.
+    assert asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
+    audit = AuditService(repository=LocalAuditRepository())
+    app = FastAPI()
+    app.include_router(
+        create_router(
+            repository=writer, identity=desk.access.identity, validator=validator, audit=audit
+        )
+    )
+    token = {"Authorization": "Bearer " + signed(signing_key)}
+    with TestClient(app, base_url=ORIGIN) as client:
+        # Both consoles publish with the session, automation with an access token.
+        for number, auth in enumerate((desk.auth[ADA], token)):
+            live, etag = asyncio.run(writer.read_active())
+            graph = graph_document(live)
+            graph["agents"][3]["name"] = f"New name {number}"
+            response = client.put(
+                "/v2/configuration",
+                headers={"If-Match": etag, "X-Caller-Confirm-Platform-Rules": "confirmed"} | auth,
+                json=graph,
+            )
+            after = asyncio.run(writer.read_active())
+            if required:
+                assert refused(response) and after == (live, etag)
+            else:
+                assert response.status_code == 200 and after[0]["id"] != live["id"]
+    before = asyncio.run(writer.read_active())
+    if required:
+        with pytest.raises(ConfigurationRejected, match="^configuration_rejected$"):
+            asyncio.run(apply_default_prompts(writer, audit))
+        assert asyncio.run(writer.read_active()) == before
+    else:
+        asyncio.run(apply_default_prompts(writer, audit))
+        assert asyncio.run(writer.read_active()) != before
+
+
+@pytest.mark.parametrize("state", ["none", "requested", "rejected", "ended", "other-content"])
+def test_a_draft_is_published_only_with_an_approval_of_exactly_its_content(desk, state):
+    desk.save()
+    if state != "none":
+        desk.request()
+    if state == "rejected":
+        desk.decide(desk.seen(), "reject")
+    if state in ("ended", "other-content"):
+        desk.decide(desk.seen())
+    if state == "ended":
+        desk.save(46)
+    if state == "other-content":
+        # As if a write path had forgotten to end the approval.
+        item = desk.store.items[desk.draft["id"]]
+        item["approval"]["content"] = "0" * 64
+    pointer = copy.deepcopy(desk.store.items["active"])
+    assert refused(publish(desk.client, desk.auth[ADA], desk.view("/review")))
+    assert desk.store.items["active"] == pointer and desk.draft
+    assert "configuration.publish" not in desk.audited()
+
+
+def test_the_host_refuses_a_policy_that_its_publisher_does_not_enforce(
+    draft_access, configuration_graph, validator, monkeypatch
+):
+    monkeypatch.setattr(
+        "management_app.adapters.configuration_repository.GuardedConfigurationRepository",
+        lambda container, validator, approval_required: GuardedConfigurationRepository(
+            container, validator
+        ),
+    )
+    with pytest.raises(ValueError, match="^approval_policy_mismatch$"):
+        draft_host(
+            draft_access,
+            configuration_graph,
+            validator,
+            expect_pending=False,
+            approval=ApprovalPolicy(required=True, role=ROLE),
+        )

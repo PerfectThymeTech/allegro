@@ -335,9 +335,20 @@ class LocalConfigurationRepository:
 
 
 class CosmosConfigurationRepository:
-    def __init__(self, *, container: ContainerPort, validator: ConfigurationValidator) -> None:
+    def __init__(
+        self,
+        *,
+        container: ContainerPort,
+        validator: ConfigurationValidator,
+        approval_required: bool = False,
+    ) -> None:
         self.container = container
         self.validator = validator
+        self.approval_required = approval_required
+
+    def _approved(self) -> bool:
+        """Only a publisher that compared an approval with the content can answer yes."""
+        return False
 
     async def _read(self, identifier: str) -> Document | None:
         try:
@@ -575,6 +586,10 @@ class CosmosConfigurationRepository:
         actor_name: str = "",
         note: str = "",
     ) -> Publication | None:
+        if self.approval_required and not self._approved():
+            raise ConfigurationRejected(
+                [self.validator.detector.issue("configuration", "approval_required", "approval")]
+            )
         try:
             async with asyncio.timeout(5):
                 for _attempt in range(3):
@@ -851,15 +866,27 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
 
     container: SyntheticPartition
 
-    def __init__(self, container: SyntheticPartition, validator: ConfigurationValidator):
+    def __init__(
+        self,
+        container: SyntheticPartition,
+        validator: ConfigurationValidator,
+        *,
+        approval_required: bool = False,
+    ):
         if not isinstance(container, SyntheticPartition):
             raise ValueError("synthetic_partition_required")
-        super().__init__(container=container, validator=validator)
+        super().__init__(
+            container=container, validator=validator, approval_required=approval_required
+        )
         container.guarded = True
         self._observed: ContextVar[tuple[str, str] | None] = ContextVar("observed", default=None)
         self._consume: ContextVar[Callable[[Document], list[BatchOperation]] | None] = ContextVar(
             "consume", default=None
         )
+        self._approval: ContextVar[bool] = ContextVar("approval", default=False)
+
+    def _approved(self) -> bool:
+        return self._approval.get()
 
     async def publish_reviewed(
         self,
@@ -870,13 +897,16 @@ class GuardedConfigurationRepository(CosmosConfigurationRepository):
         marker_tag: str,
         consume: Callable[[Document], list[BatchOperation]],
         note: str = "",
+        approved: bool = False,
     ) -> Publication | None:
         # Preserve the original conditions across authority-only retries.
         observed = self._observed.set((if_match, marker_tag))
         pending = self._consume.set(consume)
+        approval = self._approval.set(approved)
         try:
             return await self.publish(graph, if_match=if_match, actor_id=actor_id, note=note)
         finally:
+            self._approval.reset(approval)
             self._consume.reset(pending)
             self._observed.reset(observed)
 

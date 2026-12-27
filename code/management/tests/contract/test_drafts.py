@@ -151,7 +151,10 @@ def draft_host(
     from tests.unit.test_configuration_bootstrap_audit import AuditContainerDouble
 
     env = access.authority
-    writer = GuardedConfigurationRepository(env.container, validator)
+    approval = options.get("approval")
+    writer = GuardedConfigurationRepository(
+        env.container, validator, approval_required=approval is not None and approval.required
+    )
     asyncio.run(writer.initialize(configuration_graph, actor_id="fixture"))
     repo = DraftRepository(writer, env.clock, 3600, 86400)
 

@@ -195,6 +195,8 @@ def compose_synthetic_drafts(
         or any(_claims_draft_namespace(route) for route in api.routes)
     ):
         raise ValueError("isolated_draft_host_required")
+    if repository.writer.approval_required != approval.required:
+        raise ValueError("approval_policy_mismatch")
     # Imported here so that live composition never loads the recovery task.
     from management_app.services.draft_recovery import DraftRecovery, RecoveryParameters
 
@@ -273,6 +275,7 @@ class ManagementRequest(BaseModel):
     runtime_role: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_.]{0,127}$")
     runtime_clients: tuple[str, ...] = Field(min_length=1, max_length=32)
     tests: ManagementTestRequest | None = None
+    approval_required: bool = False
 
     @model_validator(mode="after")
     def distinct_boundaries(self) -> ManagementRequest:
@@ -499,7 +502,9 @@ async def compose_management(
                 reviewed=resolved.reviewed,
             )
             repository = CosmosConfigurationRepository(
-                container=resolved.configuration_container, validator=validator
+                container=resolved.configuration_container,
+                validator=validator,
+                approval_required=request.approval_required,
             )
             audit = AuditService(
                 repository=CosmosAuditRepository(
