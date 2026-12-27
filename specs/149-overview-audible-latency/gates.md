@@ -1,7 +1,7 @@
 ---
 feature: 149-overview-audible-latency
 issue: 149
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): one column first in the second row; change with its comparison (such as vs. yesterday) as on the neighboring cards, then "Caller stops → first audio" as in the issue image, then the three meters; the column follows Length — the image leaves out what the change compares with, and the neighbors show it
+- 2026-12-27 — clarify round 1: 2 question(s) posted as P149-C1 (Q1-Q2)
