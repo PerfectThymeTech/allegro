@@ -11,10 +11,10 @@ analyze_passes: 6
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: done
+implement: in-progress
 converge: in-progress
-converge_passes: 0
-converge_gap_passes: 0
+converge_passes: 1
+converge_gap_passes: 1
 updated: 2026-12-27
 ---
 
@@ -99,3 +99,6 @@ as a person's answer or approval.
 - 2026-12-27 — scope unchanged after T004 and the merge of main: the issue, the approved design at c57698a and the final diff agree, and nothing was added
 - 2026-12-27 — implementation complete
 - 2026-12-27 — paused in converge after pass 0: session time budget. All four tasks are done and main is merged; no converge pass has started. The local CodeQL run timed out, so CodeQL is left to CI
+- 2026-12-27 — resumed: converge pass 1
+- 2026-12-27 — scope unchanged before converge pass 1: issue #145, the answers on the pull request, the approved design at c57698a and the full diff agree; nothing is uncommitted
+- 2026-12-27 — converge pass 1: full first comparison of 56 keys at 24f723d with base 5e8860c; next repair. One gap, MEDIUM, plan guard and FR-012: the guard lets three of Reflex's own events pass (setvar, update_vars_internal, hydrate_and_load) when they name a field or state that Reflex can't find, and Reflex logs that name. It is the outcome of T001, so T001 is reopened with unchanged wording. Unit and integration tests 198 passed, stays-off tests 169 and 2 passed, Harness checks passed in run 52061049102; the browser tests had no browser in this session yet
