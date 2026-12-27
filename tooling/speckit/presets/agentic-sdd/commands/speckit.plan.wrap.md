@@ -9,7 +9,7 @@ Stop for unresolved scope. Use `evidence.required` and `evidence.omitted`,
 not the current missing list. These rules override core output lists:
 
 - **lightweight**: instead of the core planning template, setup copy and
-  Phases 0–1, write only a short `plan.md` for the exact restored requirement,
+  Phases 0–1, write only a short `plan.md` for the restored requirements,
   bounded change, alternatives and test-first verification. Keep core hooks
   and both Constitution Checks; do not create research, data model,
   quickstart, contracts or diagrams, even temporarily; do not delete authored

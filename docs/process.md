@@ -229,7 +229,9 @@ re-request Copilot under **Reviewers**, whenever you want another review.
 ### Automated review triage
 
 After each review, the **SDD review triage** workflow takes every open thread
-and decides, following its [rubric](../.github/agents/review-triager.agent.md):
+and decides, following its [rubric](../.github/agents/review-triager.agent.md).
+If both reviews run at the same time, one round after the spec-conformance
+review handles the findings of both.
 
 | Decision | When | Result |
 | --- | --- | --- |
@@ -322,7 +324,7 @@ size of the diff:
 
 | Track | When | Documents besides spec, plan, tasks, and ledger |
 | --- | --- | --- |
-| **Lightweight** | Restores one approved requirement, cited by file, anchor, and commit, without any other impact | None. Don't create placeholders |
+| **Lightweight** | Repairs one fault without any other impact. Every requirement it breaks is in an approved spec, and the scope cites one by file, anchor, and commit | None. Don't create placeholders |
 | **Standard** | Everything else | `research.md`, `data-model.md`, `quickstart.md`, and whatever applies: `contracts/` with compatibility for interfaces, a diagram with its index entry and accessibility for visual output, transition rules for data |
 | **High-risk** | Changes to access, security, or privacy boundaries, breaking contracts, destructive writes, or anything irreversible | The standard ones, plus impact, rollout, success and failure checks, and recovery |
 
