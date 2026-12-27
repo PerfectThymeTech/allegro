@@ -88,3 +88,4 @@ as a person's answer or approval.
 - 2026-12-27 — T005 done: ci.py check with 1959 tests passed; the management tests without a browser passed as CI runs them; test_quality.py, test_callers.py and test_frame.py passed to their end, 52 tests; the four runtime files of quickstart.md passed, 377 tests. CI had found nine lists of pages and one rule for the browser double that T004 missed; 8c3b180 fixes them. main has nothing new since b16a9d1
 - 2026-12-27 — small points of the converge pass, fixed before it: tests for a result that ends with a published draft, for the tools that only the draft allows, and for showing all failed conversations
 - 2026-12-27 — implementation complete
+- 2026-12-27 — converge, small point fixed: while a run on a draft goes on, the banner names it as the draft and not like a published version; its test failed first and passes now

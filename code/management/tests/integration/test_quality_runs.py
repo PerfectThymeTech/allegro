@@ -344,6 +344,9 @@ def test_the_banner_of_each_situation(lab):
         await board.filled()
         before = await board.mine.overview(EDITOR)
         await board.started()
+        state = QualityState(_reflex_internal_init=True)
+        state._seen = await board.mine.overview(EDITOR)
+        assert state.banner["title"] == "Run 1 on Draft R2 is going on"
         async with board.working(), board.scoring():
             await board.judged()
         seen = await board.mine.overview(EDITOR)
