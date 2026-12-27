@@ -41,7 +41,7 @@ never into this file.
 
 ## Phase 3: Open points of the Judges page and proof
 
-- [ ] T009 Compare the author of the stored version after a refused or unclear save in `code/management/management_app/state/judges.py`, and extend the two journeys in `code/management/tests/browser/test_judges.py` (FR-020, FR-021)
+- [X] T009 Compare the author of the stored version after a refused or unclear save in `code/management/management_app/state/judges.py`, and extend the two journeys in `code/management/tests/browser/test_judges.py` (FR-020, FR-021)
   - Tests first in `code/management/tests/unit/test_judges_state.py`: the same change by two editors tells the second one that someone else saved first; the editor's own change after a lost answer still counts as stored; the page state has no user ID. The journeys change what a judge reads, where it applies and the allowed handovers once, and read them again after a reload.
   - Check: `uv run --locked pytest tests/unit/test_judges_state.py tests/browser/test_judges.py` passes in `code/management`.
 - [ ] T010 Merge `main`, run all checks and collect the proof that the feature is off everywhere (FR-017, FR-018)

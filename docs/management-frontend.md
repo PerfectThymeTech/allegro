@@ -218,7 +218,9 @@ console, and on closing or reloading the tab. When a dialog closes, the focus re
 control that opened it, or to **New judge** after that control is gone.
 
 A save or an archive can be stored although its answer never arrives. The page then reads the judge
-once more. If the change is there, it is reported as stored, with its record still pending.
+once more. If the change is there and comes from this editor, it is reported as stored, with its
+record still pending. The server compares the author, so no user ID reaches the page. The same
+change by someone else counts as a conflict.
 Otherwise the page says that it couldn't be confirmed, keeps the typed text and offers **Load
 current version**. It never sends the change again by itself.
 

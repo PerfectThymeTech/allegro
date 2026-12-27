@@ -678,7 +678,7 @@ class JudgesState(rx.State):
             item_id, number = self.selected, self.version + 1
 
             async def stored() -> bool:
-                return (await service.read(actor, "judge", item_id, number)).content == content
+                return await service.wrote(actor, "judge", item_id, number, content)
 
             change = service.save(actor, "judge", item_id, content, self.version)
             pending = await _send(change, stored)

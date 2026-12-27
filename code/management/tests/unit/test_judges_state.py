@@ -311,12 +311,11 @@ def test_a_save_that_was_not_stored_is_not_sent_again(library, monkeypatch):
 def test_saving_again_after_an_unclear_save_finds_the_stored_version(library, monkeypatch):
     page = library.page(EDITOR, link=JUDGE_ID)
     typed(page)
-    read = library.service.read
     with monkeypatch.context() as lost:
         lose_the_answer(library, lost, "answer lost")
-        lost.setattr(library.service, "read", _no_answer)
+        lost.setattr(library.service, "wrote", _no_answer)
         run(page.save())
-    assert "couldn't be confirmed" in page.refusal and library.service.read == read
+    assert "couldn't be confirmed" in page.refusal
     run(page.save())
     assert (page.version, page.dirty, page.refusal) == (2, False, "")
     assert library.version(JUDGE_ID) == 2
@@ -329,6 +328,16 @@ def test_another_editors_version_does_not_confirm_a_save(library, monkeypatch):
     monkeypatch.setattr(library.service, "save", _no_answer)
     run(page.save())
     assert "couldn't be confirmed" in page.refusal and page.draft["rubric"] == TEXT and page.dirty
+
+
+def test_the_same_change_by_someone_else_is_not_the_editors_own(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    library.store(JUDGE_ID, dict(page.draft), 1)
+    run(page.save())
+    assert "changed in the meantime" in page.refusal and page.outdated and page.dirty
+    assert not page.message and page.draft["rubric"] == TEXT
+    assert SOMEONE.key not in str(page.dict())
 
 
 async def _no_answer(*_arguments):

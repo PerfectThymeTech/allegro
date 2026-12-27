@@ -239,6 +239,17 @@ class EvaluationService:
             raise EvaluationRefused("not_found")
         return FullVersion(_view(item), _version_view(found), dump(found.content))
 
+    async def wrote(
+        self, actor: Actor, kind: Kind, item_id: str, version: int, content: object
+    ) -> bool:
+        """Whether this version has this content and comes from this person."""
+        self._require_reader(actor)
+        await self._current(kind, item_id)
+        found = await self._store.version(item_id, version)
+        if found is None:
+            raise EvaluationRefused("not_found")
+        return found.created_by == actor.key and dump(found.content) == content
+
     @staticmethod
     def _require_reader(actor: Actor) -> None:
         if not (actor.editor or actor.tester):
