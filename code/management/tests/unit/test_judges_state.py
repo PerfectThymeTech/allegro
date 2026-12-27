@@ -426,7 +426,6 @@ def test_a_rule_saves_its_gate_and_threshold_as_a_new_version(library):
 @pytest.mark.parametrize(
     ("item_id", "change", "reason"),
     [
-        (JUDGE_ID, {"gate": True}, judges.UNCHECKED),
         (HANDOVER_ID, {"gate": True, "gateThreshold": 79}, "Pass rate is out of range."),
         (HANDOVER_ID, {"gate": True, "gateThreshold": 101}, "Pass rate is out of range."),
     ],

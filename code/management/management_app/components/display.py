@@ -109,8 +109,12 @@ def card(
     subtext: Text | rx.Component | None = None,
     right: rx.Component | None = None,
     span: Literal[1, 2] = 1,
+    wraps: bool = False,
 ) -> rx.Component:
-    """A card with an optional heading row and a separately padded body."""
+    """A card with an optional heading row and a separately padded body.
+
+    With `wraps`, a wide `right` moves below the title instead of squeezing it.
+    """
     parts = []
     if any(slot is not None for slot in (tile, title, subtext, right)):
         heading = (
@@ -126,10 +130,11 @@ def card(
         parts.append(
             rx.el.div(
                 tile,
-                rx.el.div(heading, detail, flex="1", min_width="0"),
+                rx.el.div(heading, detail, flex="1 1 120px" if wraps else "1", min_width="0"),
                 right,
                 padding=f"{var('v-14')} 16px 0",
                 display="flex",
+                flex_wrap="wrap" if wraps else "nowrap",
                 align_items="center",
                 gap=f"{var('v-10')} {var('sp-10')}",
             )
