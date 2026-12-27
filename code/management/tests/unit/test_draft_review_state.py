@@ -16,6 +16,7 @@ MINE = {
 THEIRS = MINE | {"id": "c" * 32, "mine": False, "author": "Grace Example", "items": 1}
 VIEW = {"version": "v" * 32, "operation": "synthetic-operation", "liveEtag": '"etag-one"'}
 DETAIL = f"/draft/v1/drafts/{MINE['id']}"
+CHECK = f"/draft/v1/review?draftId={MINE['id']}&version={VIEW['version']}"
 EARLIER = {"id": "revision-earlier", "number": 2, "live": False}
 LIVE = {"id": "revision-live", "number": 3, "live": True}
 
@@ -90,10 +91,12 @@ class Page:
                     request=httpx.Request(method, "http://t"),
                 )
             self.during(path)
-            body = self.answers.get(path)
+            body = self.answers.get(path, 503)
+            # A number is the status of a refusal.
+            refused = isinstance(body, int)
             return httpx.Response(
-                200 if body is not None else 503,
-                json=body or {},
+                body if refused else 200,
+                json={} if refused else body,
                 request=httpx.Request(method, "http://t"),
             )
 

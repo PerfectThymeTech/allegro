@@ -214,7 +214,15 @@ def command(view, **fields):
     }
 
 
+def draft_id(client, auth) -> str:
+    """The ID of the user's open draft, or one that no draft has."""
+    rows = client.get("/draft/v1/drafts", headers=auth).json().get("drafts", [])
+    return next((row["id"] for row in rows if row["mine"]), "0" * 32)
+
+
 def publish(client, auth, review, **extra):
+    """Publish as the page does; without an ID, the user's open draft is the shown one."""
+    extra.setdefault("draftId", draft_id(client, auth))
     return client.put(
         "/draft/v1",
         headers={"If-Match": review["liveEtag"]} | auth,
@@ -237,7 +245,7 @@ def test_publish_requires_exact_review_and_explicit_sensitive_confirmation(draft
     assert publish(client, auth, review, graph=empty["graph"]).status_code == 422
     assert publish(client, auth, review).status_code == 422
     confirmed = auth | {CONFIRMATION_HEADER: "confirmed"}
-    request = command(review, action="publish")
+    request = command(review, action="publish", draftId=draft_id(client, auth))
     assert client.put(path, headers=confirmed, json=request).status_code == 428
     for value, status in (("*", 422), ('"old"', 409), ('"one", "two"', 422)):
         assert publish(client, confirmed | {"If-Match": value}, review).status_code == status
@@ -255,6 +263,112 @@ def test_publish_requires_exact_review_and_explicit_sensitive_confirmation(draft
         sink.documents["audit-" + store.items["active"]["revisionId"]]["action"]
         == "configuration.publish"
     )
+
+
+def test_only_the_shown_draft_is_checked_and_published(draft_api):
+    client, access, sink = draft_api
+    auth = headers(access)
+    path, check = "/draft/v1", "/draft/v1/review"
+
+    def view():
+        return client.get(path, headers=auth).json()
+
+    def save(seconds):
+        """Save, and return the ID and version that the page then shows."""
+        body = command(view(), conversationSettings={"idleTimeoutSeconds": seconds})
+        assert client.put(path, headers=auth, json=body).status_code == 200
+        (row,) = client.get("/draft/v1/drafts", headers=auth).json()["drafts"]
+        return {"draftId": row["id"], "version": view()["version"]}
+
+    def checked(shown):
+        return client.get(check, headers=auth, params=shown)
+
+    first = save(45)
+    discard = command(view(), action="discard", target="all", confirm="all")
+    assert client.put(path, headers=auth, json=discard).status_code == 200
+    older = save(55)
+    refused = checked(first)
+    assert refused.status_code == 409 and "changes" not in refused.json()
+    second = save(65)
+    assert second["draftId"] == older["draftId"] != first["draftId"]
+    assert checked(older).status_code == 409
+    # The Overview shows no draft, so it names none.
+    assert checked({}).status_code == 200
+    for field in second:
+        assert checked({field: second[field]}).status_code == 422
+    assert checked(second | {"draftId": [second["draftId"]] * 2}).status_code == 422
+    assert checked(second | {"owner": "other"}).status_code == 403
+    assert client.get(path, headers=auth, params=second).status_code == 403
+
+    review = checked(second).json()
+    before = copy.deepcopy(access.authority.container.items)
+    audited = len(sink.documents)
+    condition = {"If-Match": review["liveEtag"]} | auth
+    body = command(review, action="publish")
+    for extra, status in (({"draftId": first["draftId"]}, 409), ({}, 422)):
+        result = client.put(path, headers=condition, json=body | extra)
+        assert result.status_code == status
+    assert access.authority.container.items == before and len(sink.documents) == audited
+    result = client.put(path, headers=condition, json=body | {"draftId": second["draftId"]})
+    assert result.status_code == 200 and result.json()["publishedRevision"] == 2
+    # Now the user has no draft at all.
+    assert checked(second).status_code == 409
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_refused_update_names_the_refused_item(draft_api, validator, monkeypatch, refused):
+    from management_app.adapters.configuration_repository import GuardedConfigurationRepository
+
+    client, access, sink = draft_api
+    auth = headers(access)
+    path = "/draft/v1"
+    writer = GuardedConfigurationRepository(access.authority.container, validator)
+
+    def release(graph):
+        async def publish_live():
+            _, etag = await writer.read_active()
+            await writer.publish(graph, if_match=etag, actor_id="colleague")
+
+        asyncio.run(publish_live())
+
+    graph = client.get(path, headers=auth).json()["graph"]
+    billing = graph["agents"][3] | {"agentId": "agent-billing", "name": "Billing desk"}
+    graph["agents"].append(billing | {"enabled": False})
+    release(graph)
+    view = client.get(path, headers=auth).json()
+    # An agent that is off needs no instructions.
+    view["graph"]["agents"][5]["prompt"] = ""
+    saved = client.put(path, headers=auth, json=command(view, graph=view["graph"]))
+    assert saved.status_code == 200
+    # Now live has a new first agent, and the agent without instructions is on.
+    graph["agents"][5]["enabled"] = True
+    graph["agents"].insert(0, billing | {"agentId": "agent-new", "name": "New first agent"})
+    release(graph)
+    review = client.get(path + "/review", headers=auth).json()
+    assert review["updateRequired"] and review["graph"]["agents"][5]["name"] == "Billing desk"
+    if refused:
+        validate = validator.validate
+        issues = [
+            validator.detector.issue(path, "credential_literal_prohibited", "bearer_token")
+            for path in ("agents[6].prompt", "agents[6].name")
+        ]
+
+        def refuse(graph, **keywords):
+            """Refuse the updated draft: only it has the new agent and the empty instructions."""
+            updated = len(graph["agents"]) == 7 and not graph["agents"][6]["prompt"]
+            return issues if updated else validate(graph, **keywords)
+
+        monkeypatch.setattr(validator, "validate", refuse)
+    before = copy.deepcopy(access.authority.container.items)
+    result = client.put(path, headers=auth, json=command(review, action="update", choices={}))
+    assert result.status_code == 422
+    errors = result.json()["errors"]
+    paths = ["agents[6].prompt"] + ["agents[6].name"] * refused
+    assert [error["path"] for error in errors] == paths
+    names = [None, None] if refused else ["Billing desk"]
+    assert [error.get("name") for error in errors] == names
+    assert ("Billing desk" in result.text) is not refused and "agent-billing" not in result.text
+    assert access.authority.container.items == before and len(sink.documents) == 1
 
 
 def saved_review(client, auth):
@@ -329,7 +443,8 @@ def test_a_release_note_that_no_store_can_encode_is_refused(draft_api):
     review = saved_review(client, auth)
     before = copy.deepcopy(access.authority.container.items)
     # The JSON escape is valid input, although the text it stands for can't be encoded.
-    body = json.dumps(command(review, action="publish", note="before\ud800after"))
+    shown = draft_id(client, auth)
+    body = json.dumps(command(review, action="publish", draftId=shown, note="before\ud800after"))
     sent = {"If-Match": review["liveEtag"], "Content-Type": "application/json"} | auth
     result = client.put("/draft/v1", headers=sent, content=body)
     assert result.status_code == 422 and "after" not in result.text
@@ -423,10 +538,11 @@ def test_review_only_intersects_saved_targets_and_warning_failure_is_advisory(
     assert access.authority.owners[1].actor_id not in result.text
     assert result.headers["cache-control"] == "private, no-store"
 
+    shown = draft_id(client, auth)
     monkeypatch.setattr(draft_repository, "OVERLAP_SCAN_LIMIT", 1)
     body = client.get(review, headers=auth).json()
     assert body["overlapUnavailable"] and not body["blockers"] and not body["overlaps"]
-    assert publish(client, auth, body).status_code == 200
+    assert publish(client, auth, body, draftId=shown).status_code == 200
 
 
 @pytest.mark.parametrize("path", ["/draft/v1", "/draft/v1/review"])
@@ -862,6 +978,7 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
     else:
         review = DraftReviewState(_reflex_internal_init=True)
         review.selected, review.own, review.live = "a" * 32, True, "R1"
+        review._view = {"version": view["version"]}
         states = {DraftState: draft_state, DraftReviewState: review}
 
         async def review_get_state(self, owner):
@@ -920,6 +1037,7 @@ def test_capacity_refuses_every_mutation_once_without_reconciling(
     monkeypatch.setattr(DraftRepository, "command", reconcile)
     peer_view = client.get(path, headers=peer).json()
     review = client.get(path + "/review", headers=auth).json()
+    shown = draft_id(client, auth)
     stored = copy.deepcopy(env.container.items)
     batches = len(env.container.batches)
     graph["agents"][3]["prompt"] = "synthetic refused edit"
@@ -929,7 +1047,7 @@ def test_capacity_refuses_every_mutation_once_without_reconciling(
         (auth, command(saved, graph=graph), {}),
         (peer, command(peer_view, graph=peer_graph), {}),
         (auth, command(saved, action="discard", target="all", confirm="all"), {}),
-        (auth, command(review, action="publish"), {"If-Match": review["liveEtag"]}),
+        (auth, command(review, action="publish", draftId=shown), {"If-Match": review["liveEtag"]}),
     ]
     with caplog.at_level(logging.ERROR, logger="management.events"):
         for who, body, extra in attempts:

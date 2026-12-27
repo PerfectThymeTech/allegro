@@ -16,7 +16,20 @@ from management_app.api.configuration import (
 )
 from management_app.observability import draft_alert, sanitize_correlation_id
 from management_app.services.configuration_publication import ConfigurationRejected
-from management_app.services.drafts import COMMON, DraftService
+from management_app.services.drafts import PUBLISH, DraftService
+
+SHOWN = ("draftId", "version")
+
+
+def shown_draft(request: Request) -> tuple[str, str] | None:
+    """The ID and version of the draft that the page shows, both or neither."""
+    fields = request.query_params.multi_items()
+    if not fields:
+        return None
+    if sorted(name for name, _value in fields) != sorted(SHOWN):
+        raise ValueError("invalid_shown_draft")
+    values = dict(fields)
+    return values["draftId"], values["version"]
 
 
 def create_router(service: DraftService) -> APIRouter:
@@ -30,17 +43,20 @@ def create_router(service: DraftService) -> APIRouter:
         correlation = sanitize_correlation_id(request.headers.get("X-Correlation-ID"))
         try:
             async with asyncio.timeout(10):
-                scope = service.access.require(request)
+                review = request.url.path.endswith("/review")
+                scope = service.access.require(
+                    request, parameters=frozenset(SHOWN if review else ())
+                )
                 command = await read_graph(request) if request.method == "PUT" else None
                 draft_id = request.path_params.get("draft_id")
                 if draft_id is not None:
                     body, pending = await service.decide(scope, draft_id, command or {})
-                elif request.url.path.endswith("/review"):
-                    body, pending = await service.review(scope), False
+                elif review:
+                    body, pending = await service.review(scope, shown_draft(request)), False
                 elif command is not None and command.get("action") == "request-review":
                     body, pending = await service.request_review(scope, command)
                 elif command is not None and command.get("action") == "publish":
-                    if command.keys() - {"note"} != COMMON:
+                    if command.keys() - {"note"} != PUBLISH:
                         raise ValueError("invalid_command")
                     body, pending = await service.publish(
                         scope,
