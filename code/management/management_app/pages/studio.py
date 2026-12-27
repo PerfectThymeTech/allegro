@@ -1,8 +1,8 @@
 """Agent Studio at `/studio` in the v2 console: the canvas with the settings beside it.
 
-The page fills the window below the top bar. The studio bar holds the status and the actions, the
-outline opens at the left of the canvas and the inspector shows the settings of the selected
-item, or Tools when nothing is selected. New items come from the Add menu
+The page fills the window below the top bar. The studio bar holds the view, the status and the
+actions. The outline opens from the toolbar at the left of the canvas and the inspector shows the
+settings of the selected item, or Tools when nothing is selected. New items come from the Add menu
 (`components/studio_menu.py`). All panels, rules and events are those of the legacy page
 (`community_agent.py`).
 """
@@ -16,6 +16,7 @@ from management_app.components.frame import page_content, saved_changes
 from management_app.components.studio import CANVAS_CSS, StudioCanvas, StudioInspector
 from management_app.components.studio_menu import MENU_CSS, add_dialogs, add_menu, test_agent
 from management_app.components.studio_standard import STANDARD_CSS, standard_bar
+from management_app.components.studio_view import view_control
 from management_app.components.studio_warnings import (
     WARNINGS_CSS,
     warnings_announcer,
@@ -77,7 +78,6 @@ class StudioState(Editor):
     The legacy console never imports this module, so a fault here can't reach its editor.
     """
 
-    outline_open: bool = False
     drawer_open: bool = False
 
     @rx.var(cache=False)
@@ -116,10 +116,6 @@ class StudioState(Editor):
         return rows
 
     @rx.event
-    def toggle_outline(self) -> None:
-        self.outline_open = not self.outline_open
-
-    @rx.event
     def open_drawer(self) -> None:
         self.drawer_open = True
 
@@ -131,19 +127,13 @@ class StudioState(Editor):
 CLOSE_INSPECTOR = [StudioState.close_drawer, Editor.close_community]
 
 
-def _bar(*, personal: bool = False) -> rx.Component:
+def _bar(lens: Any, *, personal: bool = False) -> rx.Component:
     return cast(
         rx.Component,
         rx.el.div(
             rx.heading("Agent Studio", size="5"),
+            rx.cond(Editor.authorized, view_control(lens)),
             draft_status(),
-            rx.button(
-                rx.icon("list-tree", size=16),
-                "Outline",
-                variant="outline",
-                aria_expanded=StudioState.outline_open,
-                on_click=StudioState.toggle_outline,
-            ),
             rx.button(
                 rx.icon("wrench", size=16),
                 "Tools",
@@ -189,6 +179,7 @@ def _inspector() -> rx.Component:
 
 
 def studio_content(*, personal: bool = False) -> rx.Component:
+    lens, outline_open = rx.client_state("structure"), rx.client_state(False)
     return cast(
         rx.Component,
         rx.el.div(
@@ -206,7 +197,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
             None
             if personal
             else Interval.create(seconds=NOTICE_SECONDS, on_tick=Editor.check_revision),
-            _bar(personal=personal),
+            _bar(lens, personal=personal),
             warnings_announcer(),
             page_content(
                 loading=cast(rx.Var[bool], Editor.loading),
@@ -227,7 +218,7 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                         rx.el.div(
                             rx.el.div(
                                 rx.cond(
-                                    StudioState.outline_open,
+                                    outline_open.value,
                                     rx.el.div(outline(), class_name="studio-outline"),
                                 ),
                                 rx.el.div(
@@ -235,6 +226,10 @@ def studio_content(*, personal: bool = False) -> rx.Component:
                                         nodes=StudioState.studio_nodes,
                                         edges=StudioState.studio_paths,
                                         actor=Editor.actor_ref,
+                                        lens=lens.value,
+                                        on_lens=lens.set,
+                                        outline_open=outline_open.value,
+                                        on_outline=outline_open.set,
                                         on_link=Editor.link,
                                         on_pick=Editor.pick,
                                     ),

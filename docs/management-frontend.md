@@ -99,6 +99,7 @@ composes another registry.
 | BUILD | [Channels `/channels`](#channels-page) | Settings, laid out by section | `/settings` |
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
 | TEST | Datasets `/datasets` | None; editors and testers | — |
+| TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
@@ -189,6 +190,53 @@ groups and links. From 768 to 1180 px, focus or hover over a rail icon for its n
 The tenant hides before the environment and page on narrow screens. Open the account menu
 with Enter or Space, then use the arrow keys for **Profile** (read-only) or **Sign out**.
 Escape closes the menu or profile and restores focus.
+
+### Judges
+
+A judge scores a test conversation. Editors and testers see every judge; only editors can change
+one. The server checks the role on each read and change. `/judges?judge=<id>` opens one judge;
+without a link the first one opens. An archived or unknown judge is named as such, also when it
+is archived while the page reads it.
+
+The page calls the [evaluation module](architecture.md#evaluation-module) directly and adds no
+API. `state/judges.py` holds the list, the selection and the typed text, on the server.
+Without the [setting](configuration-guide.md#evaluation-storage) the page says that judges aren't
+set up here and reads nothing.
+
+An editor changes the instructions or the rule, the scale, what the judge reads, where it
+applies and its channels. On the 1 to 5 scale a score of 4 or more counts as passed. Every save
+stores the next version, and a message names it. If someone else saved or archived the judge in
+the meantime, nothing is stored, the typed text stays, and **Load current version** shows what is
+stored now. A refusal names the field and the problem, never the text. The page asks before
+unsaved changes are lost: on another judge, on **Load current version**, on another page of the
+console, and on closing or reloading the tab. When a dialog closes, the focus returns to the
+control that opened it, or to **New judge** after that control is gone.
+
+A save or an archive can be stored although its answer never arrives. The page then reads the judge
+once more. If the change is there, it is reported as stored, with its record still pending.
+Otherwise the page says that it couldn't be confirmed, keeps the typed text and offers **Load
+current version**. It never sends the change again by itself.
+
+A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
+conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
+gate at once. A judge that asks a model can't gate until it is checked against people. The switch
+is described by that explanation, and the evaluation module refuses the save. The gate and the
+threshold are part of the judge, so changing them also stores a version. Judges only store this
+rule; nothing computes it yet.
+
+**New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
+**Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
+policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest
+and offers **Add the missing ones**. A new judge keeps its ID while its dialog is open, and a missing
+one until it is added, so a retry can't add it twice. A judge that asks a model stores the
+name of the text model that the agents use, read from the Status answer. Without that name neither
+such a judge nor the starter set is added. There can be 50 judges.
+
+**Archive** in the judge's menu removes it from the list and the count after a question. It can't be
+undone, and simulated callers may still use the judge. Its versions stay stored.
+
+The number in the navigation is the last one this app process read. It is empty after a restart
+until someone opens Judges, and can differ between replicas.
 
 ### Overview
 
@@ -701,6 +749,54 @@ The Routing badge counts enabled, routable communities with a usable entry agent
 community with an unusable entry agent shows both **Invalid** and **Disabled** in the canvas;
 this does not change publishing validation.
 
+#### Views, zoom and position
+
+`components/studio_view.py` holds how an editor looks at the canvas. It runs in the browser only: no
+view setting reaches the server, a draft or a log.
+
+The **View** control next to the title offers Structure (the default), Voice and Text. Voice and Text
+fade the agents without that addition: the card loses its background and the name its weight, but the
+name keeps a contrast of at least 4.5:1. Communities, lines and warnings don't change, and a selected
+agent keeps its full marking. Every agent works in both channels, so a faded agent is not a
+restriction. A polite live region announces each change once with the number of agents, including those
+in collapsed communities.
+
+The toolbar at the bottom left of the canvas offers Show outline, Zoom out, the zoom level, Zoom in
+and Fit to screen. Each step changes the level by 10 percentage points between 20 and 200 percent. A
+button at its limit is marked as disabled but keeps the focus. Fit to screen never goes above 100
+percent. Esc in the outline closes it and returns the focus to its button.
+
+These keys work while the focus is on the canvas, one of its cards or the toolbar. They do nothing in
+a text field, elsewhere on the page, or together with Ctrl, Alt or Cmd:
+
+| Key | Action |
+|------|------|
+| `+` | Zoom in by 10 percentage points |
+| `-` | Zoom out by 10 percentage points |
+| `0` | Go to 100 percent |
+| `F` | Fit everything to the screen |
+
+Until the editor zooms or moves the canvas, everything fits again whenever the canvas changes its
+size, for example when the outline opens. After that the zoom and the position stay.
+
+View, zoom and position come back on the next visit in the same browser. They are one record in
+`localStorage` for each address and user, with the key prefix `caller-studio-view:`, apart from the
+card positions and their limit of 400 entries. Only the editor's own changes are saved. Damaged
+values, or a position that shows no item any more, are ignored and everything fits; without storage
+the page works like a first visit. A restored view is not announced.
+
+The minimap at the bottom right shows the communities and the visible part. A dashed outline marks
+an unreachable community, a dotted one an invalid community and a thick one the selected community
+or the community of the selected agent. A click centers the canvas there and a drag moves it; both
+keep the zoom. It is hidden from assistive technology and takes no focus, because the outline and
+the cards do the same with the keyboard. On a canvas below 600 × 420 px it is hidden. The legend
+scrolls in the height that the toolbar and the minimap leave, so none of the three covers another.
+
+When a card behind the toolbar or the minimap gets the keyboard focus, the canvas moves the card to
+the middle and keeps the zoom. A card that shows at least a part of itself stays where it is.
+
+#### Layout and focus
+
 The page fills the window without scrolling. From 960 px the inspector stays beside the canvas;
 below that it is a drawer that opens for a selection or with **Tools**. The drawer takes
 the focus and pauses interaction with the canvas and outline, while the studio bar remains
@@ -762,7 +858,12 @@ Only the v2 shell uses `pages/studio_inspector/`; the legacy page keeps its form
 | `state/agent_history.py` | The history rows of the selected agent |
 
 The controls call the actions of the configuration editor, and the rules stay in
-`services/graph_view.py`. **Changed in draft** compares the item with the revision the editor
+`services/graph_view.py`. `services/handover_rows.py` decides which handovers an agent has, why, and
+whether callers are offered them; the Handovers tab and the count in the header both use it. The
+examples in `code/contracts/handover_vectors.py` compare its offered rows with the runtime's
+`handover_rules.destinations`, so change both sides together. `handovers.py` adds the controls:
+it remembers removed handovers for the browser session, so that adding one again restores the same
+draft. **Changed in draft** compares the item with the revision the editor
 loaded. All tabs stay mounted, which keeps typed text when the tab changes.
 
 **Prompt stack.** The Instructions tab lists the layers of `default_prompts.layers`, which `compose`
@@ -918,7 +1019,8 @@ The browser suites under `code/management/tests/browser/` cover the frame (`test
 Community and Agent page (`test_configuration_editor.py`), the Test page (`test_test_page.py`),
 the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), its Live now card and
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
-page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`),
+page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
+page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
 the component gallery (`test_display.py` and `test_controls.py`) and the two
 themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,

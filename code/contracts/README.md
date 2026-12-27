@@ -169,3 +169,12 @@ each `CORRUPT` object under [media v1](../../specs/122-test-voice-recordings/con
 `SLICES` gives `(track, startMs, first, last, expected bytes)` for inclusive
 [WAV ranges](../../specs/122-test-voice-recordings/contracts/management.md#audio-and-peaks)
 after seeking. All samples are synthetic; neither app ships these fixtures.
+
+## Handover vectors
+
+Load [handover_vectors.py](handover_vectors.py) with `runpy.run_path` in tests only.
+`EXAMPLES` gives, per name, a graph, the selected agent and the handovers callers are
+offered as `(path, target agent, community, communities Routing reaches)`. The runtime's
+test compares `destinations` with them, and the management app's test compares the rows
+of the Handovers tab, so that both keep giving the same answer. Add an example here when
+the rules for handovers change.

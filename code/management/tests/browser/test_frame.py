@@ -182,7 +182,7 @@ def assert_no_display_labels(page: Page) -> None:
 
 def test_candidate_public_pages_and_login_returns(browser: Browser, candidate_host):
     origin = candidate_host["ui"]
-    canonical = ("/", "/studio", "/channels", "/test", "/datasets", "/releases")
+    canonical = ("/", "/studio", "/channels", "/test", "/datasets", "/judges", "/releases")
     with browser.new_context(ignore_https_errors=True) as context:
         for path in (*canonical, "/login"):
             response = context.request.get(origin + path)
@@ -247,6 +247,7 @@ def test_candidate_bookmarks_sign_in_and_navigation(browser: Browser, candidate_
             ("channels", "Channels", "Channels"),
             ("test", "Test Lab", "Test Lab"),
             ("datasets", "Datasets", "Datasets"),
+            ("judges", "Judges", "Judges"),
             ("releases", "Releases", "Releases"),
         ):
             link = page.get_by_test_id("nav-" + key)
@@ -296,7 +297,7 @@ def test_candidate_denied_destination_and_overview(browser: Browser, candidate_h
         expect(page.get_by_role("heading", name="Channels")).to_have_count(0)
         assert context.request.get(candidate_host["ui"] + "/v2/configuration").status == 403
         nav = page.get_by_role("navigation", name="Main")
-        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Datasets"])
+        expect(nav.locator(".caller-nav-label")).to_have_text(["Overview", "Datasets", "Judges"])
         expect(nav.locator(".caller-nav-group")).to_have_text(["TEST"])
         page.get_by_test_id("nav-overview").click()
         expect(page.get_by_role("heading", name="Overview", exact=True)).to_be_visible()
@@ -417,7 +418,7 @@ def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, 
     )
     answer_identity_provider(context, candidate_host, "frame-one:editor+tester")
     try:
-        page.get_by_role("button", name="Outline", exact=True).click()
+        page.get_by_role("button", name="Show outline", exact=True).click()
         draft_outline(page, "alpha").click()
         page.get_by_role("tabpanel", name="Settings", exact=True).get_by_label(
             "Name", exact=True
@@ -425,6 +426,8 @@ def test_candidate_reauthentication_preserves_same_user_draft(browser: Browser, 
         expect(page.get_by_test_id("editor-status")).to_have_text("Unsaved")
         with page.expect_request("**/auth/callback"):
             page.get_by_role("button", name="Stay signed in").click()
+        # The outline starts closed on every visit; the draft is what has to be kept.
+        page.get_by_role("button", name="Show outline", exact=True).click()
         expect(draft_outline(page, "Studio draft")).to_be_visible()
         expect(page.get_by_test_id("session-warning")).to_have_count(0)
         assert urlsplit(page.url).path.rstrip("/") == "/studio"

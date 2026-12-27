@@ -137,8 +137,10 @@ results, not new hosted CI, image publication or live-environment acceptance.
 `CALLER_EVALUATION_STORAGE` turns on the management app's
 [evaluation module](architecture.md#evaluation-module), including the background task for
 evaluation runs. `enabled` is the only valid value. Without the setting, the module is off, no
-evaluation container is opened and no task starts. Any other value, even an
-empty one, stops the start with `settings_invalid`.
+evaluation container is opened, no task starts, and the
+[Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages
+say that they aren't set up here. Any other value, even an empty one, stops the start with
+`settings_invalid`.
 
 Don't set it in any environment yet, and don't grant access to the evaluation containers or store
 data in them. The privacy and security reviews in
@@ -365,8 +367,8 @@ is never replaced silently, and **Reload** is your choice.
 
 In the [Console v2 candidate](management-frontend.md#console-v2-candidate) the same editor is
 **Agent Studio** (`/studio`). Its settings open in the inspector beside the canvas instead of under
-the graph, **Outline** opens the list of communities and agents, and the Tools section shows when
-nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
+the graph, **Show outline** in the toolbar of the canvas opens the list of communities and agents,
+and the Tools section shows when nothing is selected. **Add** opens a menu for a community, agent, handover, community connection or
 Routing link. An agent or a connection starts at the selected community and a handover at the
 selected agent; an entry that can't be used now says why and keeps the menu open. A bar below the canvas lists the problems
 of the draft, the ones that block publishing first. **Open** selects a community to correct;
@@ -376,6 +378,24 @@ in the draft only. All rules above apply unchanged. **Test agent** opens the
 the draft. The browser first warns about unsaved changes. Without the tester role the button is
 unavailable and says so. See
 [Agent Studio canvas](management-frontend.md#agent-studio-canvas-v2) for its symbols and lines.
+
+**View** next to the title changes only what you see. **Voice** and **Text** highlight the agents
+with a voice or text addition and fade the others. A faded agent still works in both channels.
+The toolbar at the bottom left zooms, and **Fit to screen** shows everything. While the canvas has
+the focus, these keys work too:
+
+| Key | Action |
+|------|------|
+| `+` or `-` | Zoom in or out by 10 percentage points, between 20 and 200 percent |
+| `0` | Go to 100 percent |
+| `F` | Fit everything to the screen |
+
+The minimap at the bottom right shows all communities and the part you see. Click or drag in it to
+jump to another part. Dashed means unreachable, dotted invalid and a thick outline selected. A small
+canvas doesn't show it.
+
+When you come back in the same browser, view, zoom and position are as you left them. Another browser
+or another user starts with everything on the screen.
 
 ### Inspector (console v2)
 
@@ -388,7 +408,7 @@ off; the inspector says why. **Delete agent**, next to the switch, asks for conf
 | Tab | Holds |
 |---|---|
 | Instructions | Name, community, the [prompt stack](#prompt-stack-console-v2) and the description |
-| Handovers | The agent's handovers |
+| Handovers | Everyone the agent can hand over to, and why |
 | Tools | The agent's tools |
 | History | The published revisions that changed the agent |
 
@@ -402,6 +422,25 @@ The open tab stays open when you select another agent, and text you typed surviv
   [Releases](#view-and-compare-revisions-console-v2).
 - The line at the bottom says when the agent was last published, by whom and in which revision, or
   **Not published yet**.
+
+**Handovers** lists where the agent can send a caller: colleagues, connected communities with their
+entry agent, Routing with the communities it can reach from here, and Goodbye. Each row says why it
+is there.
+
+- **Locked** rows are fixed and can't be removed, but they aren't always offered. For example,
+  Routing stays in the list when it can reach no other community from here.
+- **Not offered to callers** marks a row that callers don't get now, for example because the target
+  is disabled. If the agent or its community is disabled, a notice says that none is offered.
+- The number at the top counts the handovers you can remove, offered or not. Handovers *to* the
+  agent are listed at the colleague that has them.
+- **Add a handover target** opens a list with a filter. It offers only allowed targets: colleagues in
+  the same community that aren't in the list yet, and other communities. A connection to another
+  community applies to every agent of the agent's community, so removing it asks first. The bin
+  removes a handover, and a refused change shows its reason in the tab. At 1,000 handovers and
+  connections in total, nothing can be added.
+- Routing lists the communities it leads to. Adding or removing one changes only its **Routable**
+  setting, and removing asks first; the limit doesn't apply.
+- Welcome hands over to Routing automatically after the greeting, and Goodbye hands over to no one.
 
 A community has the same layout with the tabs **Settings** and **Connections**. **Routable** shows
 the setting, so a disabled or invalid community can carry it too. A default community shows
