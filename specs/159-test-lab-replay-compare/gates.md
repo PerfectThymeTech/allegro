@@ -1,7 +1,7 @@
 ---
 feature: 159-test-lab-replay-compare
 issue: 159
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -59,3 +59,6 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 2 on 1da1631f: no findings; 3 tasks in 1 phase, within the size limits
 - 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-27 — approval asked as the single question Q9, with the deferral of the privacy and page owner reviews to #298
+- 2026-12-27 — Q9 answered A with 299: spec, plan and tasks at ce1d2ac8 approved for implementation, with the visual decision and agent decisions Q3 to Q8. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss, as principle XI allows since version 8.1.0; not a personal decision of his (https://github.com/PerfectThymeTech/allegro/pull/447#issuecomment-8121504303). The place of the deferred reviews in the plan changes from 298 to 299 as part of this approval
+- 2026-12-27 — deferred with this approval, decided the same way: privacy and management page owner reviews to 299. marvinbuss owns both. Rationale: only the Test Lab page of v2 has the buttons, no environment selects v2, and the change can be reverted. Due before v2 is first switched on (297) or any affected live work. Merging and switching on are not covered
+- 2026-12-27 — resumed: T001. Scope compared: issue 159, its linked decisions, the approved design and the full diff are unchanged (feature artifacts only, no product code); main merged at cf7fc65 without changes to Test Lab, so nothing is reopened. As directed, each task is checked with ci.py check, the changed test files and the Test Lab browser tests, and ci.py quick runs once at the end; CI runs the whole test suite

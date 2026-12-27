@@ -2,10 +2,17 @@
 feature: 159-test-lab-replay-compare
 gate: analyze
 round: 2
-status: open
+status: answered
 ---
 
 # Implementation approval: #159
+
+Q9: A, with the reviews deferred to #299. The
+[answer](https://github.com/PerfectThymeTech/allegro/pull/447#issuecomment-8121504303)
+was decided by Copilot under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted from his account. It isn't a personal decision by him. The question is kept
+below as it was asked.
 
 One question with everything that is still open. Answer it in one pull request
 comment, for example `@copilot Q9: A`. Implementation starts with A.

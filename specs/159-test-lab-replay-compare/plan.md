@@ -134,15 +134,15 @@ understood words of a voice session, which aren't kept today, are stored as a te
 once the tester replays them. Two independent reviews are due before approval: privacy,
 and the owner of the management page as in #141 and #347.
 
-**Deferral, to be decided with the approval.** Nothing counts as deferred before a
-decision on the pull request.
+**Deferral, decided with the approval** in
+[this comment](https://github.com/PerfectThymeTech/allegro/pull/447#issuecomment-8121504303).
 
 | Item | Answer |
 | --- | --- |
 | Why it stays inactive | Only the Test Lab page of v2 has the buttons, and v2 is selected in no environment |
 | Proof | The existing tests that no checked-in environment, default or image selects v2, and that today's test page is unchanged |
 | Deferred reviews | Privacy, management page owner |
-| Owner and place | @marvinbuss, in [#298](https://github.com/PerfectThymeTech/allegro/issues/298) as he directed. Earlier Test Lab reviews are in [#299](https://github.com/PerfectThymeTech/allegro/issues/299) |
+| Owner and place | @marvinbuss, in [#299](https://github.com/PerfectThymeTech/allegro/issues/299), where the earlier Test Lab reviews are |
 | Due | Before v2 is first switched on (#297) or any affected live work |
 
 Pull request reviews aren't deferred.
