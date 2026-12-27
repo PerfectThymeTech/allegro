@@ -1003,6 +1003,19 @@ def _frontend(snapshot: dict | None = None) -> None:
     )
 
 
+def _browser_half(number: int) -> tuple[str, ...]:
+    """The browser test files of the first or the second half, for two jobs side by side.
+
+    The size of a file stands in for its duration, so a new file needs no entry here.
+    """
+    project = ROOT / "code/management"
+    halves: tuple[list[Path], list[Path]] = ([], [])
+    files = project.glob("tests/browser/test_*.py")
+    for path in sorted(files, key=lambda path: (-path.stat().st_size, path.name)):
+        min(halves, key=lambda half: sum(item.stat().st_size for item in half)).append(path)
+    return tuple(path.relative_to(project).as_posix() for path in halves[number - 1])
+
+
 def _tests(*, quick: bool, snapshot: dict | None = None, only: str | None = None) -> None:
     clear_editor_diagnostic()
     options = ("-m", "quick") if quick else ("--tb=short",)
@@ -1021,11 +1034,14 @@ def _tests(*, quick: bool, snapshot: dict | None = None, only: str | None = None
         if quick
         else ("-m", "reflex", "init", "--no-agents")
     )
-    half = {
-        "management-core": ("-m", "not browser"),
-        "management-browser": ("-m", "browser"),
-    }.get(only, ())
-    management(init, ("-m", *tests, *half), snapshot=snapshot)
+    part: tuple[str, ...] = ()
+    if only == "management-core":
+        part = ("-m", "not browser")
+    elif only is not None and only.startswith("management-browser"):
+        part = ("-m", "browser")
+        if only != "management-browser":
+            part += _browser_half(int(only[-1]))
+    management(init, ("-m", *tests, *part), snapshot=snapshot)
 
 
 def _local_profile() -> None:
@@ -1089,9 +1105,16 @@ def main() -> None:
     )
     parser.add_argument(
         "--only",
-        choices=("backend", "management", "management-core", "management-browser"),
-        help="run one suite of the test command, or the management suite without or with only "
-        "its browser tests",
+        choices=(
+            "backend",
+            "management",
+            "management-core",
+            "management-browser",
+            "management-browser-1",
+            "management-browser-2",
+        ),
+        help="run one suite of the test command, or the management suite without its browser "
+        "tests, with only them, or with one half of them",
     )
     arguments = parser.parse_args()
     if arguments.only and arguments.command != "test":
