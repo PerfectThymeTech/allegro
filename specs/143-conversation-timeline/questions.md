@@ -1,55 +1,31 @@
 ---
 feature: 143-conversation-timeline
 gate: analyze
-round: 3
-status: answered
-presentation_id: P143-A1
+round: 4
+status: open
 ---
 
-# Open question: analyze round 3
+# Open question: implementation approval
 
-The analysis of the [spec](https://github.com/PerfectThymeTech/allegro/blob/0c734ecca7ff3337ae2794c9dba145d89671ed73/specs/143-conversation-timeline/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/0c734ecca7ff3337ae2794c9dba145d89671ed73/specs/143-conversation-timeline/plan.md) and
-[tasks](https://github.com/PerfectThymeTech/allegro/blob/0c734ecca7ff3337ae2794c9dba145d89671ed73/specs/143-conversation-timeline/tasks.md) left one important finding. The constitution (XI) reserves it for a
-person. Answer in one comment on [the pull request](https://github.com/PerfectThymeTech/allegro/pull/428), for example
-`@copilot P143-A1 Q13: A`. The approval to implement is asked separately after that.
+The fourth analysis of the [spec](https://github.com/PerfectThymeTech/allegro/blob/26b262e/specs/143-conversation-timeline/spec.md), [plan](https://github.com/PerfectThymeTech/allegro/blob/26b262e/specs/143-conversation-timeline/plan.md) and
+[tasks](https://github.com/PerfectThymeTech/allegro/blob/26b262e/specs/143-conversation-timeline/tasks.md) at 26b262e found nothing left to fix. Answer in one comment on
+[the pull request](https://github.com/PerfectThymeTech/allegro/pull/428), for example `@copilot Q14: A`.
 
-### Analysis scan
+## Q14: Implementation approval
 
-```json
-{"revision": "commit:0c734ecca7ff3337ae2794c9dba145d89671ed73", "pass": 3, "finding_ids": ["F8"]}
-```
+**Question:** Do you approve the spec, plan and four tasks at 26b262e for implementation? Approving also confirms that the independent security review of what testers newly see (single events with their names, and the id of the selected conversation) waits until #297 and must be done before v2 is first switched on or used live, whichever comes first (Q1, owner @marvinbuss, who adds the entry there). It keeps your other answers: Q2: "Later events weren't recorded" comes before the end; Q3: "Conversation continued" is an entry; Q4: the panel doesn't update by itself; Q13: the id reaches the browser only after the role check. It also confirms these agent decisions: Q5: a handover always names the agents it went from and to (so the route can be checked); Q6: a running conversation shows no length (its record has none); Q7: the rows' list of all agents loses its own tab stop and stays in the tooltip and for screen readers (up to 50 stops would lie before the panel); Q8: after Retry the focus moves to the panel (the button disappears); Q9: a record that is gone is announced like a failed read (the focus is still in the table); Q10: four mistakes in plan and tasks are corrected (wrong or missing references); Q11: a late click on a row that was just replaced changes nothing (it would open its neighbor); Q12: the tasks name the keyboard tests that the new tab stop changes, and test the page's one message per selection (a browser test can't prove what a screen reader says).
 
-## Ready
-
-## Q13: Id after a lost role
-
-**Question:** When may the browser receive a conversation's id for **Copy id**? (FR-009, FR-012; F8, HIGH)
-
-Why it matters: the design offers **Copy id** for every selection, also when the server
-refuses the read. Someone who has just lost the editor or tester role could then still get
-the id of one more conversation, although the server must return nothing.
-
-**Recommended:** Option A: nobody without the role gets an id, and an editor or tester can still report a conversation whose timeline can't be read.
+Why it matters: implementation starts automatically once you approve. Good to know: failed turns are listed in the timeline too, the tables of Conversations and Datasets get one more tab stop for their scroll area, and the panel's state gets its own third file, so that the edits in the files that #149 also changes stay small.
 
 | Option | Description |
 | --- | --- |
-| A | Once the server has checked the role for this selection, also if the timeline can't be read or is gone. Without the role: "Timeline unavailable", no id and no **Copy id** |
-| B | Only once the timeline was read. A conversation whose timeline can't be read or is gone has no **Copy id** |
-| Short | Your own resolution (10 words or fewer) |
+| A | Approve: start implementation |
+| B | Request changes (describe them, or name an agent decision to overturn) |
 
-Depends on: none. Covers: [FR-009 and FR-012](https://github.com/PerfectThymeTech/allegro/blob/0c734ecca7ff3337ae2794c9dba145d89671ed73/specs/143-conversation-timeline/spec.md#functional-requirements); F8 (HIGH),
-[data model, Panel state](https://github.com/PerfectThymeTech/allegro/blob/0c734ecca7ff3337ae2794c9dba145d89671ed73/specs/143-conversation-timeline/data-model.md#panel-state).
-Scope, premises and consequences: only the panel of #143, while v2 is off everywhere. The
-answer changes the data model, the plan and T003 or T004, not the spec.
+## Earlier decisions
 
-## Blocked
-
-None.
-
-## Settled
-
-- Q1 to Q4: option A each, [answered](https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8112682184) from @marvinbuss's
-  account and decided by Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685). The
-  [questions and options](https://github.com/PerfectThymeTech/allegro/blob/21517f3/specs/143-conversation-timeline/questions.md) are unchanged.
-- Q5 to Q12: small points that the agent settled. They are in the [ledger](gates.md), and
-  the approval question will list them.
+- Q1 to Q4: [answers to P143-C1](https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8112682184) and Q13: [answer to P143-A1](https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8112995773), posted from
+  @marvinbuss's account. Copilot decided them under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685);
+  they aren't his personal decisions. The questions and options are unchanged at
+  [6b83711](https://github.com/PerfectThymeTech/allegro/blob/6b83711/specs/143-conversation-timeline/questions.md) (Q1 to Q4) and [d082ae1](https://github.com/PerfectThymeTech/allegro/blob/d082ae1/specs/143-conversation-timeline/questions.md) (Q13).
+- Agent decisions Q5 to Q12 with their findings are in the [ledger](gates.md).

@@ -1,13 +1,13 @@
 ---
 feature: 143-conversation-timeline
 issue: 143
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 2
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 3
+analyze: passed
+analyze_passes: 4
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -65,3 +65,5 @@ as a person's answer or approval.
 - 2026-12-27 — scope reassessed on resume: issue #143 unchanged, main has nothing new, the diff holds only this directory; the answer to Q13 narrows the design to FR-012 and adds no impact, so the high-risk evidence stays
 - 2026-12-27 — analyze pass 3: Q13 answered with A for F8, HIGH (P143-A1): https://github.com/PerfectThymeTech/allegro/pull/428#issuecomment-8112995773. Posted from @marvinbuss's account; decided by Copilot under his standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not a personal decision by him. The question is at https://github.com/PerfectThymeTech/allegro/blob/d082ae1/specs/143-conversation-timeline/questions.md
 - 2026-12-27 — plan and tasks updated for Q13; spec unchanged
+- 2026-12-27 — analyze pass 4 at 26b262e: the fix for F8 holds, no new findings; all 17 requirements have a task
+- 2026-12-27 — analyze passed after 4 passes at 26b262e; waiting for approval (Q14)
