@@ -43,5 +43,11 @@ Each check is waiting, answered or failed.
 - It says "Nothing needs attention." when every permitted check answered without an item, also when
   no check is permitted.
 - A load of the status, also by **Refresh** in Service health, clears the earlier voice answer and
-  starts its two seconds again. The silent refresh every 60 seconds keeps every earlier answer until
-  the new one arrives or fails, so the two seconds don't apply to it.
+  starts its two seconds again.
+- The silent refresh every 60 seconds reads the reachability again, never the status. It keeps the
+  earlier answer until the new one arrives or fails. After two seconds without a new answer the note
+  appears beside the earlier items, and "Nothing needs attention." is hidden until the answer arrives.
+- **Retry** in this card reads the live revision and the draft again. If the voice check has failed,
+  it also runs `StatusState.refresh`, as **Retry** in Service health does, because a plain load can
+  return the same failed answer for 60 seconds. The status route still checks at most every 10 seconds
+  for each session.

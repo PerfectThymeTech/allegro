@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,10 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed: fresh scan of the changed spec found no remaining questions; Q1 settled, Q2-Q5 are agent decisions
 - 2026-12-27 — plan done: plan, research, data model and quickstart; no new endpoint, setting, permission or storage
 - 2026-12-27 — tasks done: three tasks (Release card, Needs attention, keyboard journey)
+- 2026-12-27 — analyze pass 1 on c8a82d70327252ada1911d4cf4f915596fbae17e: 4 findings (F1-F4 MEDIUM), all from an independent review and confirmed against the code, all settled as agent decisions. The reviewer rated F1 CRITICAL and F2 and F3 HIGH. Rated MEDIUM here: each fix brings plan, data model or tasks back in line with the spec and changes neither scope nor outcome. The approval question names them; size within limits
+- 2026-12-27 — agent decision Q6 (F1, MEDIUM): test that logs hold no names or content, and that the timer refreshes without a status read — FR-009 and FR-011 had no test
+- 2026-12-27 — agent decision Q7 (F2, MEDIUM): start the live read and the draft reads together — a slow live read would otherwise delay the draft beyond the limit of FR-008
+- 2026-12-27 — agent decision Q8 (F3, MEDIUM): the two seconds also apply to the silent refresh; earlier items stay beside the note — FR-008 has no exception
+- 2026-12-27 — agent decision Q9 (F4, MEDIUM): Retry of a failed voice check forces a new status check, as Service health does — a plain load can repeat the failed answer for 60 seconds
+- 2026-12-27 — plan and data model changed for F1-F4: tasks and analyze reopened
+- 2026-12-27 — tasks updated for F1-F4 in the same three tasks

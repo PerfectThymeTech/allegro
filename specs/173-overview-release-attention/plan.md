@@ -50,6 +50,8 @@ Evidence: {"track": "standard", "reason": "intentChanged, interaction", "require
 - **One live read for the header and both cards.** `LiveRevision` also gets the names of the
   communities that can't be reached, for editors only. The 60-second refresh therefore renews the
   header too, so that header and card never name different revisions.
+- **The live read and the draft reads start together**, and each result is shown as soon as it
+  arrives, so a slow live read never delays the draft and its check.
 - **The draft is read as Releases does it**, through `EditorServices.request`: the list of drafts
   once, and the review only if one of them is the person's own. Only the number of the other
   drafts leaves the server. Without per-user drafts (`personal_drafts`) neither is read.
@@ -62,10 +64,12 @@ Evidence: {"track": "standard", "reason": "intentChanged, interaction", "require
 - **`StatusState` reads in the background.** Today its events hold the lock of the page state during
   the read, up to 10 seconds, so a slow status would hold up every other card. The newest read wins.
   Its rows, texts and other uses (Status, Channels) stay the same.
-- **Two seconds count from the start of the load.** Then the card shows what has answered and says
+- **Two seconds count from the start of each read**, also of a refresh. Then the card shows what has answered and says
   "Some checks are unavailable." A late answer replaces the note. The reads themselves end after
   10 seconds, as today. If no permitted check answered, the card shows an error with **Retry**.
 - **Refresh keeps the values** until the new ones arrive, as the cards of #148 do.
+- **Retry of a failed voice check forces a new status check**, as Service health does
+  ([details](data-model.md#checks)).
 
 ## Risks
 
