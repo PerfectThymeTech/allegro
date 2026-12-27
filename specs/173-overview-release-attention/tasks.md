@@ -36,7 +36,7 @@ as a tester.
 Independent test: the Overview with unreachable communities, an old voice call, and a slow or failing
 check.
 
-- [ ] T002 [US2] [US3] Add Needs attention per [data-model.md](data-model.md#items) and its
+- [X] T002 [US2] [US3] Add Needs attention per [data-model.md](data-model.md#items) and its
   [checks](data-model.md#checks). `management_app/services/attention.py` holds the two item
   functions in order, chooses them by the pages the person may open, and applies the two-second
   limit (FR-006 to FR-008, FR-012). `management_app/state/status.py` reads in the background, lets

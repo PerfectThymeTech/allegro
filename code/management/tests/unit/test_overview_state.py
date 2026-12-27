@@ -14,9 +14,12 @@ from fastapi import FastAPI, HTTPException
 
 from management_app.page_registry import LEGACY, V2
 from management_app.security import Principal
+from management_app.services.attention import FAILED, LATE, VOICE, Check
+from management_app.services.attention import checked as check_of
 from management_app.state import editor_draft
 from management_app.state import overview as module
 from management_app.state.overview import OverviewState
+from management_app.state.status import StatusState
 from tests.conftest import configuration_graph_document
 from tests.integration.test_live_composition import (  # noqa: F401  (fixture and helpers)
     TENANT,
@@ -42,6 +45,8 @@ class Page:
         self.__dict__.update(
             state=OverviewState(_reflex_internal_init=True),
             router=SimpleNamespace(session=session),
+            written=asyncio.Event(),
+            shown=[],
         )
 
     def __getattr__(self, name):
@@ -54,7 +59,14 @@ class Page:
         return self
 
     async def __aexit__(self, *_):
-        return None
+        self.shown.append(attention(self))
+        self.written.set()
+
+    async def until_incomplete(self):
+        async with asyncio.timeout(5):
+            while not self.attention_incomplete and not self.attention_error:
+                self.written.clear()
+                await self.written.wait()
 
     async def run(self, event=OverviewState.load):
         """Finish a background event and return what it sent to the browser."""
@@ -123,6 +135,11 @@ async def reached(host):
     """Wait until a read has started."""
     async with asyncio.timeout(5):
         await host.reading.wait()
+
+
+def attention(page):
+    titles = [item["title"] for item in page.attention_items]
+    return titles, page.attention_loading, page.attention_error, page.attention_incomplete
 
 
 def release(page):
@@ -337,3 +354,86 @@ def test_the_logs_hold_no_name_or_content_of_the_configuration(host, caplog):
     assert host.open(EDITOR).draft_error
     for text in ("Billing", "alpha", "Synthetic", "Example"):
         assert text not in caplog.text
+
+
+ONE = ["1 community can't be reached"]
+NO_CALL = Check(True, {"key": VOICE, "title": "No voice call yet"})
+
+
+def test_the_own_draft_comes_before_the_live_revision(host):
+    for row in host.graph["communities"]:
+        row["routable"] = False
+    count = len(host.graph["communities"])
+    page = host.open(EDITOR)
+    assert page.attention_items[0]["title"].startswith(str(count))
+    assert page.attention_items[0]["detail"].endswith(" · Live")
+    host.draft(unreachable=["billing"])
+    page = host.open(EDITOR)
+    assert attention(page) == (ONE, False, "", False)
+    assert page.attention_items[0]["detail"] == "Billing · In your draft"
+    assert page.attention_said == "Needs attention: 1 community can't be reached."
+    host.draft()
+    assert attention(host.open(EDITOR)) == ([], False, "", False)
+    assert host.page.attention_said == "Needs attention: Nothing needs attention."
+    assert attention(host.open(TESTER)) == ([], False, "", False)
+
+
+def test_a_failed_check_never_hides_the_other_one(host):
+    host.answers = {}
+    assert attention(host.open(EDITOR)) == ([], False, "Checks unavailable", False)
+    page = host.open(EDITOR, TESTER)
+    assert attention(page) == ([], True, "", False)
+    page._look(VOICE, NO_CALL, announce=True)
+    assert attention(page) == (["No voice call yet"], False, "", True)
+    page._look(VOICE, Check(problem=FAILED), announce=True)
+    assert attention(page) == ([], False, "Checks unavailable", False)
+
+
+@pytest.mark.parametrize("event", ["load", "refresh"])
+def test_the_list_and_the_review_share_one_limit_and_a_late_answer_still_counts(
+    host, monkeypatch, event
+):
+    host.draft(unreachable=["billing"])
+    page = host.open(EDITOR)
+    limits = []
+
+    async def late():
+        passed = asyncio.Event()
+        page.__dict__["written"] = asyncio.Event()
+
+        async def limit():
+            limits.append(event)
+            await passed.wait()
+
+        async def review():
+            passed.set()
+            await page.until_incomplete()
+
+        monkeypatch.setattr(module.attention, "limit", limit)
+        host.during = lambda path: review() if path == REVIEW else None
+        host.answers[REVIEW] = checked(unreachable=[])
+        page.shown.clear()
+        await page.run(getattr(OverviewState, event))
+
+    asyncio.run(late())
+    assert limits == [event]
+    # A refresh keeps the earlier item beside the note; a load has none to show.
+    missing = (
+        (ONE, False, "", True) if event == "refresh" else ([], False, "Checks unavailable", False)
+    )
+    assert missing in page.shown
+    assert attention(page) == ([], False, "", False)
+
+
+def test_retry_checks_the_status_again_only_when_the_voice_check_has_failed(host):
+    page = host.open(EDITOR, TESTER)
+    for check, again in (
+        (check_of(VOICE, None), [OverviewState.load, StatusState.refresh]),
+        (Check(problem=LATE), [OverviewState.load]),
+        (NO_CALL, [OverviewState.load]),
+    ):
+        page._look(VOICE, check, announce=True)
+        assert OverviewState.retry.fn(page) == again
+    page = host.open(EDITOR)
+    page._look(VOICE, Check(problem=FAILED), announce=True)
+    assert OverviewState.retry.fn(page) == [OverviewState.load]

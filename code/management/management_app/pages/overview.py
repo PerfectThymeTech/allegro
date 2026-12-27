@@ -1,4 +1,5 @@
-"""Overview at `/` in Console v2: the figures of a time range, Service health and the release."""
+"""Overview at `/` in Console v2: the figures of a time range, Service health, the release
+and what needs attention."""
 
 from typing import cast
 
@@ -9,7 +10,7 @@ from management_app.components.display import card_grid, page_header
 from management_app.components.live_now import live_now
 from management_app.components.overview_kpis import overview_kpis, time_range
 from management_app.components.overview_traffic import overview_traffic
-from management_app.components.release_attention import release
+from management_app.components.release_attention import needs_attention, release
 from management_app.components.service_health import service_health
 from management_app.state.overview import OverviewState
 from management_app.state.overview_kpis import OverviewKpiState
@@ -37,6 +38,7 @@ def overview_content() -> rx.Component:
                 audible_latency(),
                 service_health(),
                 release(),
+                needs_attention(),
                 columns=4,
             ),
             on_mount=[OverviewState.load, StatusState.load, OverviewKpiState.load],

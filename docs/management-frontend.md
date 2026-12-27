@@ -492,6 +492,26 @@ revision can't be read** or **Your draft can't be read** with **Retry**, and kee
 A visible page reads both again every 60 seconds, without an announcement. The role is checked
 before and after each read, and logs contain no names or content.
 
+#### Needs attention card
+
+The **Needs attention** card (same module) lists what the user can act on, in this order:
+
+| Item | When | Button |
+|---|---|---|
+| "2 communities can't be reached", with up to three names | In the own draft, or in the live revision without one | **Fix** opens Agent Studio |
+| No voice call | The last voice call is at least 72 hours old, or there was none | **Test** opens the Test Lab |
+
+- The server leaves out an item whose page the user may not open and doesn't count it. The Test Lab
+  is open only to people who are both tester and editor, so only they see the voice call item.
+- The checks run apart from each other. If one fails or takes longer than two seconds, the others
+  still show and the card says **Some checks are unavailable.** with **Retry**. A late answer still
+  appears, and the note goes away. If every check fails, the card says **Checks unavailable**.
+- Nothing is read twice: the first item uses the answers of the Release card and the second the
+  status of Service health. The 60-second refresh reads no status.
+- **To add an item**, write a function in `services/attention.py` that returns an item or nothing,
+  and add its rule to `RULES` at its place in the order. The rule names the page that the user must
+  be allowed to open.
+
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
 [Channels](#channels-page); testers see the states and the last calls here.
