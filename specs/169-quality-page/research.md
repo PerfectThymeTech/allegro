@@ -13,7 +13,6 @@ Read against `main` and the branch of [#457](https://github.com/PerfectThymeTech
 | Delete the copy before the run is settled | Every end of a run passes there, and unsettled runs are tried again after a restart | Deleting it where a run ends: a cancel with nothing running takes another way |
 | Owner rule in the one read of `EvaluationRuns` | Every page follows it, also Judges | A check in each page: one is forgotten sooner or later |
 | The list leaves out runs of others in the query | A list entry has no field for who started it, and the limit of 50 stays right | Filtering afterwards: shorter lists and a new field for everyone |
-| The Conversations page leaves out conversations of runs on drafts, for everyone | Q1 gives them to the owner alone. The record doesn't say who started the run | A filter in the runtime: it should learn only the permit. Showing them to the owner there: needs the run for every row |
 | Compare the fingerprint `policyHash` | It covers the content and not the layout, so moving a box doesn't make a result out of date | The ETag of the draft: every save would |
 | The runtime allows `origin` and `revision` together | It is the only thing that refuses it today; reading and comparing the content exist | A new origin for drafts: records and filters would change |
 | Move the shared parts first, as their own commit | The unchanged tests of #457 prove that the page stays the same | Copying them, or changing them together with the new page |

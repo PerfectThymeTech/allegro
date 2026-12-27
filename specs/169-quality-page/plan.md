@@ -120,12 +120,8 @@ without a person.
 While someone else's draft run is open, the overview of both pages says only that another Quality run is
 going on.
 
-The Conversations page reads the records of the runtime and not runs, so it needs its own rule: its service
-leaves out every record of an evaluation whose revision is a copy, and answers "gone" when one is asked for
-by its ID. That holds for the owner too, who reads them on the Quality page. If nothing of a read page is
-left, it reads the next one, so the list never looks empty too early. The check whether there is any
-conversation reads whole pages for this too, so 200 left out ones cost a few reads and not one each. The total above the list comes from
-the runtime and still counts them. Conversations with the live version and those of Test Lab stay as they are.
+The Conversations page stays as it is. It shows no text and lists conversations of runs on drafts like those
+of drafts in Test Lab.
 
 ### What the banner says
 
@@ -209,7 +205,7 @@ their names.
 
 | Risk | Answer |
 | --- | --- |
-| Someone reads the result of another person's draft | One method checks the owner for every page that reads a run, the list leaves the runs out in the query, and the Conversations page leaves out their records. Tests ask every way to read with another editor and a tester |
+| Someone reads the result of another person's draft | One method checks the owner for every page that reads a run, and the list leaves the runs out in the query. Tests ask every way to read with another editor and a tester |
 | An unpublished draft is kept longer than today | One copy for each run, deleted at its end, with a fixed expiry of 24 hours in the storage and at every read |
 | A copy is used outside its run | Only the engine signs permits with a run and a copy. A ticket, a publish and Test Lab refuse it |
 | A draft calls a tool that isn't allowed live | The rule of #347 at every call. The dialog names such tools, whose calls then fail in the run |
@@ -241,7 +237,6 @@ code/management/management_app/
 ├── services/evaluation_runs.py                    target, owner rule, expiry, end of the copy
 ├── services/evaluation_talk.py, services/judging.py    copy in the permit, agents of a draft run
 ├── services/test_revisions.py                     named problems and the life of a copy in the shared check
-├── state/conversations.py                         without conversations of runs on drafts
 ├── services/run_summary.py                        numbers of cases and callers
 ├── services/run_reading.py                        new: shared, moved from caller_runs.py
 ├── services/quality_runs.py                       new: what the page asks for

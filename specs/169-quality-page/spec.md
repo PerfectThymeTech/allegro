@@ -52,7 +52,6 @@ Settled after round 1:
 
 - Q: What does another editor learn while a run on someone's draft goes on? → A: Only that another Quality run is going on, so theirs can't start. Not whose it is, what it tests or how far it is, and no **Cancel run** (FR-008, FR-017) (agent decision Q5).
 - Q: What does the page do without the evaluation setting? → A: It says that it isn't set up here, like the three other evaluation pages. It has no button and reads nothing (FR-021) (agent decision Q6).
-- Q: Does the Conversations page still list the conversations of a run on a draft? → A: No, for nobody. Q1 gives them to the owner alone, and the owner reads them on the Quality page. Only the total above the list still counts them (FR-017) (agent decision Q7).
 - Q: What happens to a conversation when the frozen copy can't be read? → A: Before its start it waits, as when the runtime is out of reach, and the run stops if none can start. While it goes on, it is an error (edge cases) (agent decision Q11).
 
 The same comment moves the label of the publish button (formerly FR-023) to #465.
@@ -159,7 +158,7 @@ An editor stops a run that isn't needed any more.
 - **FR-014 Same content**: Content is the same when its fingerprint is the same. A draft that was changed and changed back isn't out of date.
 - **FR-015 Source cards**: Datasets and Simulated callers each show how many of their conversations passed in that run and link to their page. With nothing to run, the card says so.
 - **FR-016 Failed conversations**: The list has the test case or caller, the judge and the reason. Each entry opens the transcript with the results of all judges. Errors are shown apart from failures.
-- **FR-017 Draft results**: Only the owner of a draft can read a run on it, its result and its conversations, and cancel it. An editor who can't start because of such a run learns only that another Quality run is going on. One place on the server checks this for every page that reads a run, the Judges page included. The Conversations page reads other records, so it leaves these conversations out, also when someone asks for one by its ID. For everyone else the page shows the live version.
+- **FR-017 Draft results**: Only the owner of a draft can read a run on it, its result and its conversations, and cancel it. An editor who can't start because of such a run learns only that another Quality run is going on. One place on the server checks this for every page that reads a run, the Judges page included. The Conversations page stays as it is: it lists these conversations without their text, like those of drafts in Test Lab. For everyone else the page shows the live version.
 - **FR-018 States**: Loading, slow and failed requests each have a message and a next step.
 
 **Operation**

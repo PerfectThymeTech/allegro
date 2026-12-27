@@ -45,6 +45,5 @@ and `conflict` makes the page read the overview again.
 | on a draft | read, cancel | `not_found` | `not_found` | `not_found`, or `forbidden` without any role |
 
 `not_found` is the same answer as for a run that doesn't exist. It holds for the run, its answers, results
-and conversations, the cancel, the list of runs and trying a judge, on every page. The Conversations page
-leaves out the conversations of runs on drafts for everyone. An open run on a draft of someone else
-is in the overview of both pages only as "another Quality run is going on".
+and conversations, the cancel, the list of runs and trying a judge, on every page that reads runs.
+An open run on a draft of someone else is in the overview of both pages only as "another Quality run is going on".
