@@ -1,7 +1,7 @@
 ---
 feature: 372-judge-turn
 issue: 372
-awaiting: human
+awaiting: agent
 clarify: passed
 clarify_rounds: 1
 plan: done
@@ -9,9 +9,9 @@ tasks: done
 analyze: passed
 analyze_passes: 2
 accepted_risks: 0
-approval: pending
-approved_by:
-implement: pending
+approval: approved
+approved_by: marvinbuss
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -64,3 +64,6 @@ as a person's answer or approval.
 - 2026-12-27 — approval question Q8 posted for the design at a38c8605
 - 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
 - 2026-12-27 — planned disabled increment (constitution X), not yet approved: the section needs the v2 shell (#297) and the evaluation setting (#273), both off everywhere, so merging activates nothing. Proof: the checks without the setting in quickstart.md. Undo: revert the pull request; nothing is stored. Deferred: the independent privacy and security review of judging a turn, due before the evaluation setting is first switched on, to be listed in #273. Owner: @marvinbuss
+- 2026-12-27 — approved for implementation (Q8: A) at a38c8605, with the listed agent decisions and the deferral of the independent security and privacy reviews to #273, where they are listed — decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from the account of marvinbuss as principle XI allows since version 8.1.0, not a personal decision of his: https://github.com/PerfectThymeTech/allegro/pull/462#issuecomment-8127964934
+- 2026-12-27 — check of T004 as directed in the approval: ci.py check, the named test files and the browser tests of Test Lab, and ci.py quick once at the end; CI runs the whole test command
+- 2026-12-27 — scope reassessed after merging main with #451: issue, approved design and full diff compared, no code yet, scope unchanged
