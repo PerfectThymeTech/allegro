@@ -40,7 +40,10 @@ def manage_tools(opener: rx.Component | None = None) -> rx.Component:
                 ),
                 tools(),
                 # The badges of today's section have too little contrast on the light dialog.
-                style={"& .rt-Badge": {"color": var("fg")}},
+                style={
+                    "& .rt-Badge": {"color": var("fg")},
+                    "& > * + *": {"margin_top": var("sp-12")},
+                },
                 max_width="min(960px, 95vw)",
             ),
         ),
