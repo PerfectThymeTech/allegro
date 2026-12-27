@@ -1,13 +1,13 @@
 ---
 feature: 161-overview-traffic-routing
 issue: 161
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 2
+analyze: passed
+analyze_passes: 3
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -59,3 +59,5 @@ as a person's answer or approval.
 - 2026-12-27 — tasks rechecked against the changed plan: T001 to T003 keep their IDs and scope
 - 2026-12-27 — analyze pass 2 at 3d2cd18: F1 to F5 resolved, also according to the independent review; 1 new finding, F6
 - 2026-12-27 — agent decision Q7 (F6, MEDIUM): prove that a hidden page reads nothing by choosing another range while it is hidden — a count taken after the page is visible again would miss an unwanted refresh, because its result is kept
+- 2026-12-27 — analyze pass 3 at f1ab1dd: no findings, also in the independent review
+- 2026-12-27 — analyze passed after 3 pass(es); waiting for approval (Q8), which also covers the security review deferral to #297 and the lower severity of F1 and F2
