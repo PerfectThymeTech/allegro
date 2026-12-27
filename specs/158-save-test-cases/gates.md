@@ -1,7 +1,7 @@
 ---
 feature: 158-save-test-cases
 issue: 158
-awaiting: agent
+awaiting: human
 clarify: in-progress
 clarify_rounds: 0
 plan: pending
@@ -43,3 +43,4 @@ as a person's answer or approval.
 ## History
 
 - 2026-12-27 — agent decision (visual): the issue's images and one dialog read from source, turns, expectations and dataset to confirmation — it follows the order in which an editor checks a case
+- 2026-12-27 — clarify round 1: 4 question(s) posted
