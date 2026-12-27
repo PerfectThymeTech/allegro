@@ -2,7 +2,7 @@
 feature: 158-save-test-cases
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P158-C1
 ---
 
@@ -78,4 +78,10 @@ None.
 
 ## Settled
 
-None. What the issue already decided is part of the specification.
+- Q1: B, Q2: A, Q3: A in the
+  [reply to P158-C1](https://github.com/PerfectThymeTech/allegro/pull/451#issuecomment-8122433313),
+  decided by Copilot under the
+  [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685),
+  not personal decisions of @marvinbuss. Recorded in [spec.md](spec.md#clarifications).
+
+What the issue already decided is part of the specification.

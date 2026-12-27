@@ -44,6 +44,22 @@ Visual decision: the issue's images. In Test Lab, **Save to dataset** stands bet
 
 Diagram decision: not required
 
+## Clarifications
+
+### Session 2026-12-27
+
+[Answers P158-C1](https://github.com/PerfectThymeTech/allegro/pull/451#issuecomment-8122433313),
+decided by Copilot under the
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
+They were posted from @marvinbuss's account and are not his personal decisions.
+
+- Q1: Which expected agent do both dialogs start with? → B: "Any agent". The agent that answered
+  last is named next to the field. (FR-005)
+- Q2: How do a case's name and scenario get filled? → A: the editor enters both. They start
+  empty, and known scenarios are suggested as on the Datasets page. (FR-004)
+- Q3: May the independent privacy and security review wait until the evaluation setting is first
+  switched on? → A: yes, it moves to #273 and must be finished before that. (FR-007)
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Save a test session (Priority: P1)
@@ -58,7 +74,8 @@ As an editor, I save the test session I just had as a test case and correct its 
 
 1. **Given** a test session with typed and spoken turns, **When** an editor chooses **Save to
    dataset**, **Then** the dialog shows all the caller's turns in order, spoken ones as the text
-   that was understood, with the expected agent and the expected outcome.
+   that was understood. The expected agent is "Any agent" with the last answering agent named
+   next to it, and the expected outcome, the name and the scenario are empty.
 2. **Given** the open dialog, **When** the editor changes one turn and removes another, **Then**
    the saved case has exactly the remaining turns as shown.
 3. **Given** a session without a caller turn, **Then** the button is off and says why.
@@ -113,7 +130,7 @@ As an editor, I know where the case goes and who will read it, and I lose nothin
    editor saves, **Then** the new version has both changes.
 4. **Given** the editor hasn't confirmed that the case contains no real personal data, **When**
    they save, **Then** nothing is saved and the dialog asks for it.
-5. **Given** a missing turn or outcome, a full dataset or an error, **When** the editor saves,
+5. **Given** a missing turn, outcome, name or scenario, a full dataset or an error, **When** the editor saves,
    **Then** the dialog says so and keeps everything that was entered.
 6. **Given** a successful save, **Then** the page says so and links to the dataset.
 7. **Given** a person without the editor role who sends a save anyway, or an editor who lost the
@@ -123,6 +140,7 @@ As an editor, I know where the case goes and who will read it, and I lose nothin
 
 - It is unclear whether a save arrived: the dialog says so. Trying again finds the saved case and
   doesn't add it twice.
+- No agent answered yet: the dialog names none next to the expected agent.
 - The caller said several things before an answer: all of it is kept.
 - A session has more turns, or a longer turn, than a case may have: the dialog says so at the
   turns, and nothing is cut off silently.
@@ -146,9 +164,10 @@ As an editor, I know where the case goes and who will read it, and I lose nothin
   show the agents, tools and outcome of the loaded record, say that the words weren't stored, and
   let the editor add, change and remove turns.
 - **FR-004**: Both dialogs MUST let the editor enter everything a case needs: turns, expected
-  agent, expected outcome, name and scenario.
-  [NEEDS CLARIFICATION: how the name and scenario are filled]
-- **FR-005**: [NEEDS CLARIFICATION: which expected agent the dialogs start with]
+  agent, expected outcome, name and scenario. Name and scenario MUST start empty, and known
+  scenarios MUST be suggested, as on the Datasets page.
+- **FR-005**: Both dialogs MUST start with "Any agent", which checks no agent, and name the agent
+  that answered last next to the field. The editor can choose another agent.
 - **FR-006**: Both dialogs MUST let the editor pick a dataset and start with "Test Lab saves",
   which the first save creates as a dataset from chats for exploratory use. Simultaneous first
   saves MUST end in one dataset with all cases.
@@ -190,7 +209,9 @@ As an editor, I know where the case goes and who will read it, and I lose nothin
   saves" keeps its name and stays available.
 - Another dataset that someone named "Test Lab saves" by hand is an ordinary choice in the list.
 - The heading of the conversation detail is "Conversation"; its channel stays next to it.
-- Merging activates nothing. #297 covers the v2 shell and #273 the evaluation setting.
+- Merging activates nothing. #297 covers the v2 shell and #273 the evaluation setting. The
+  independent privacy and security review of this feature must be finished before that setting is
+  first switched on. @marvinbuss is responsible for it and adds it to #273.
 
 ## Scope
 

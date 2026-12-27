@@ -1,9 +1,9 @@
 ---
 feature: 158-save-test-cases
 issue: 158
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -45,3 +45,5 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision (visual): the issue's images and one dialog read from source, turns, expectations and dataset to confirmation — it follows the order in which an editor checks a case
 - 2026-12-27 — clarify round 1: 4 question(s) posted
 - 2026-12-27 — correction: clarify round 1 has 3 questions (P158-C1), not 4; the question about renaming or archiving a dataset was dropped before it was published, because #130 left both out
+- 2026-12-27 — resumed: clarify round 1; merged main (#443); scope compared with issue #158 and its links: unchanged since the specification, nothing approved yet
+- 2026-12-27 — clarify round 1: 3 answered, 0 deferred (P158-C1 Q1: B, Q2: A, Q3: A) — decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted from @marvinbuss's account, not his personal decisions: https://github.com/PerfectThymeTech/allegro/pull/451#issuecomment-8122433313
