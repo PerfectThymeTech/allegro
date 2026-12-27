@@ -100,6 +100,7 @@ composes another registry.
 | TEST | [Test Lab `/test`](#test-lab-page) | Test access, own content | `/configuration/test` |
 | TEST | Datasets `/datasets` | None; editors and testers | — |
 | TEST | [Judges `/judges`](#judges) | None; editors and testers | — |
+| OPERATE | Conversations `/conversations` | None; editors and testers, [own content](#conversations) | — |
 | OPERATE | Releases `/releases` | None; editors only | — |
 
 Replacement drops the identifier, query and fragment before sign-in. In either mode only
@@ -271,6 +272,7 @@ every 5 seconds while the browser tab is visible and once when the tab becomes v
 the elapsed times keep counting in the browser. All browsers share one result per management
 process (`LiveNowServices` in `state/live_now.py`), which reads the conversation service at most
 once every 5 seconds. See [what the browser receives](security.md#threats-and-controls).
+**Open conversations** opens the Conversations page, whatever state the card is in.
 
 | State | What the card shows |
 |---|---|
@@ -315,6 +317,32 @@ cards read it there. All times are UTC:
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
 [Channels](#channels-page); testers see the states and the last calls here.
+
+### Conversations
+
+Editors and testers look back at running and past conversations, newest first, 50 rows at a time
+up to 1,000. The page shows events, timings and outcomes only; it never shows what was said, tool
+arguments or results, or who called. Times are in UTC.
+
+- **Search** offers agents and tools of the published revision; pick one to filter by it. A
+  complete conversation id is searched at once in the last 30 days, without the other filters.
+- **Filters** combine: channel, outcome, community, revision and time (the last 24 hours at first).
+  Communities come from the published revision. The outcome doesn't offer "Running". The filters
+  stay while you move between pages in the same browser tab.
+- **Clear filters** shows the last 30 days.
+- **Path** shows the last two agents. Welcome and Goodbye appear only when nobody else took part.
+  All agents are in the tooltip and for a screen reader. Names come from the revision that the
+  conversation started with; a name that can't be found shows as "Unknown agent".
+- **The number** counts every match, not only the rows shown. "At least" and a notice appear when
+  the runtime reports that a result may be incomplete. The notice also appears when no rows were
+  found; the page then says "No matching conversations found".
+- **Retry** starts a new period, up to now. If only **Show 50 more** fails, the rows stay and
+  the button tries again for the same period.
+- "No conversations yet" appears only when the last 30 days hold none.
+
+`state/conversations.py` reads the conversation records and the agents' names on the server and
+checks the role on every read; `pages/conversations.py` shows them. The page adds no HTTP endpoint.
+See also [who may see what](security.md).
 
 ### Activation
 
@@ -1044,7 +1072,7 @@ the Status page (`test_status_page.py`), the v2 Overview (`test_overview.py`), i
 badge (`test_live_now.py`) and its time range and KPI cards (`test_overview_kpis.py`), the Settings
 page (`test_settings_page.py`), the v2 Channels page (`test_channels_page.py`), the v2 Datasets
 page (`test_datasets.py`), the v2 Judges page (`test_judges.py`),
-the component gallery (`test_display.py` and `test_controls.py`) and the two
-themes (`test_theme.py`). They run
+the v2 Conversations page (`test_conversations.py`), the component gallery
+(`test_display.py` and `test_controls.py`) and the two themes (`test_theme.py`). They run
 against the owned fixture host in `tests/editor_app.py`, which provides role-switchable sessions,
 a runtime status double and delayed or failing responses. See [testing](testing.md).
