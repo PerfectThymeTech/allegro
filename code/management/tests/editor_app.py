@@ -68,12 +68,14 @@ from management_app.services.evaluation import Actor, EvaluationService
 from management_app.services.judging import Choice
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.settings import Display, Settings
+from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
 from management_app.state.live_now import LiveNowServices
 from management_app.state.overview import OverviewServices
 from management_app.state.test_console import ConsoleServices
 from management_app.state.test_session import LabServices
 from tests.conftest import capability_graph_document
+from tests.conversation_records import Records, fixture_conversations
 from tests.evaluation_double import (
     DATASET,
     DATASET_ID,
@@ -358,15 +360,23 @@ async def fixture_fault(
     fail: bool = False,
     nothing: bool = False,
     unrouted: bool = False,
+    incomplete: bool = False,
 ):
-    known = {"/v2/configuration", "/v1/status", "live-revision", "overview-kpis"}
+    known = {
+        "/v2/configuration",
+        "/v1/status",
+        "live-revision",
+        "overview-kpis",
+        "conversations",
+        "conversations-number",
+    }
     # Past the ten seconds after which the pages give up.
     if (
         not (path in known or path.startswith(("/v2/revisions", "/v2/agents/", "/v2/voices/")))
         or not 0 <= delay <= 12
     ):
         raise HTTPException(400, "unknown_fixture_fault")
-    if delay == 0 and not any((fail, nothing, unrouted)):
+    if delay == 0 and not any((fail, nothing, unrouted, incomplete)):
         faults.pop(path, None)
     else:
         faults[path] = {
@@ -374,6 +384,7 @@ async def fixture_fault(
             "fail": float(fail),
             "nothing": float(nothing),
             "unrouted": float(unrouted),
+            "incomplete": float(incomplete),
         }
     return {"faults": faults}
 
@@ -516,9 +527,33 @@ async def live_conversations():
     ]
 
 
+conversations = Records()
+
+
+async def conversation_reads(kind):
+    # The Conversations page reads in process too.
+    publication = await repository.read_active()
+    if publication and not conversations.items:
+        now, revision = datetime.now(UTC), publication[0]["id"]
+        conversations.items = fixture_conversations(now, revision)
+    fault = faults.get({"list": "conversations", "number": "conversations-number"}[kind], {})
+    await asyncio.sleep(fault.get("delay", 0))
+    conversations.failing = {kind} if fault.get("fail") else set()
+    conversations.incomplete = {kind} if fault.get("incomplete") else set()
+
+
+conversations.during = conversation_reads
 if registry.v2:
     api.state.overview_services = OverviewServices(
         guard=guard, test_role=test_role, read_active=overview_revision
+    )
+    api.state.conversations_services = ConversationsServices(
+        authorize=api.state.overview_services.authorize,
+        records=conversations,
+        read_revision=repository.read_revision,
+        read_active=repository.read_active,
+        list_revisions=repository.list_revisions,
+        telemetry=test_telemetry,
     )
     api.state.lab_services = LabServices(
         guard=guard,
