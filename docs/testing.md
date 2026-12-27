@@ -23,6 +23,13 @@ replace required CI, security checks, independent review or human acceptance.
 
   `uv run --project code/tools --no-sync python code/tools/scripts/ci.py test`
 
+- **[Tries of simulated callers](../code/management/tests/integration/test_caller_tries.py)** —
+  Every ending, the limits, a full runtime, a restart and the roles, with a fake clock and stand-ins
+  for the runtime and the model. The endpoint that writes the caller's messages has its own
+  [tests](../code/backend/tests/contract/test_caller_turn_endpoint.py).
+
+  `uv run --directory code/management --no-sync python -m pytest -q tests/integration/test_caller_tries.py`
+
 - **[Recording fault handling](../code/backend/tests/integration/test_recording_failures.py)** —
   The backend tests inject faults into synthetic calls and check audio and cleanup.
   No live provider or Azure account is needed.
@@ -619,7 +626,7 @@ responses and page-view telemetry. Neither suite is evidence of a live rollout.
 | `test_conversations.py` | Console v2 Conversations: a tester and no role, rows, **Audible p95** above the target and without a value, all agents in a tooltip and for a screen reader, **Show 50 more** and its failure, **Retry** for the rows and the number, search and filters with the keyboard in both themes, and the timeline: select, the four values, one announcement after the focus has moved on, **Retry**, a record that is gone and **Copy id**, with the keyboard in both themes |
 | `test_display.py` | Fixture-only `/gallery`: layout, KPIs, collections, icons, tables and selection, meters, charts and audio visuals, events, area states, time and sample compositions in both themes |
 | `test_judges.py` | The v2 Judges page: a link opened by a tester, the states without storage, with a failure and Retry, and an editor who saves, meets a conflict and leaves with unsaved changes. Where the focus goes when a dialog closes. With the keyboard only, in the light theme and in the dark theme at 320 px: the starter set, a new judge, a change, archiving, and the release gate of a rule-based judge with its pass rate |
-| `test_callers.py` | The v2 Simulated callers page: a link opened by a tester who only reads, and the states without storage, without callers, with a failure and Retry. An editor saves, meets a conflict and never loses typed text without a question. One journey with the keyboard only adds, changes and archives a caller, in the light theme and in both themes at 320 px |
+| `test_callers.py` | The v2 Simulated callers page: a link opened by a tester who only reads, and the states without storage, without callers, with a failure and Retry. An editor saves, meets a conflict and never loses typed text without a question. One journey with the keyboard only adds, changes and archives a caller, in the light theme and in both themes at 320 px. Another one tries a caller, in the light theme and in the dark theme at 320 px: no free place, new messages in the polite log, a reload while it runs, the end, and a tester who only reads |
 | `test_settings_page.py` | Voice drop-down, ranges, separate drafts, read-only when the runtime is down |
 | `test_channels_page.py` | The v2 Channels page: sections, voice cards and filter, voice samples (one at a time, stopping, failed and missing clips), change marks, confirmation, keyboard publishing, and Service health with one service down, a failed check and Retry, and a jump to Service during an outage |
 | `test_controls.py` | Fixture-only gallery, shared controls and sample compositions in both themes |

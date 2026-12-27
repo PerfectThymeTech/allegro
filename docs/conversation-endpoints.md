@@ -1081,9 +1081,9 @@ its results.
 ## Write the next message of a simulated caller
 
 `POST /v1/evaluation/caller-turn` writes what a simulated caller says next. The management app calls
-it for a running try of a text caller, and only when its evaluation setting is present. It shares the
-protection, the limits, the model and the table of refusals with [judging](#judge-a-test-conversation);
-together, at most two requests run at a time.
+it for a running [try of a text caller](architecture.md#evaluation-module), and only when its
+evaluation setting is present. It shares the protection, the limits, the model and the table of
+refusals with [judging](#judge-a-test-conversation); together, at most two requests run at a time.
 
 - **Its own permit**, in the header `X-Caller-Permit`. A permit for judging or for a start is refused
   here, and this one is refused there. The conversation has to exist for the technical caller in it.

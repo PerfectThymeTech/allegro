@@ -51,9 +51,8 @@ flowchart LR
 ## Evaluation Module
 
 The management app contains one module that stores callers, datasets and judges for testing
-agents, runs the text cases of datasets from a queue and lets judges score the finished
-conversations. It has no public API or service of its
-own. The Datasets, [Judges](management-frontend.md#judges) and
+agents, runs the text cases of datasets from a queue, lets judges score the finished conversations
+and lets a simulated caller write to the live version. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
 [Simulated callers](management-frontend.md#simulated-callers) pages call it directly, and later
 pages will too.
 
@@ -145,6 +144,45 @@ flowchart LR
 - The runtime reads only conversations of runs and treats their text as data, never as orders. The
   [endpoint](conversation-endpoints.md#judge-a-test-conversation) describes both.
 - Results keep a reason of at most 300 characters. There is no expiry yet. Logs hold only numbers.
+
+**Trying a caller**
+
+An editor can start one conversation between a saved text caller and the live version. It is a run
+with one item in the same engine.
+
+```mermaid
+flowchart LR
+    P[Last conversation panel] -->|start, end, read| S[Try service<br/>roles, saved version, limits]
+    S --> G{One of the three<br/>places free?}
+    G -->|no| B[Refused: all test slots<br/>are in use]
+    G -->|yes| C[One conversation<br/>of a caller]
+    C -->|text turns with a signed permit| T[Public text endpoint<br/>origin simulated_caller]
+    T -->|answers of the agents| C
+    C -->|signed permit, instructions, mood,<br/>language and messages,<br/>never the success criteria| E[Caller-turn endpoint<br/>of the runtime]
+    E --> M[Text model, without tools]
+    M -->|message, and go on,<br/>goal reached or gave up| C
+    C -->|each message, then one ending| D[(evaluation-records)]
+    D -->|last conversation| S
+```
+
+- Editors start and end, editors and testers read. A try needs the version of the caller that is
+  stored now, and a caller has at most one running conversation. A second start leads to the first.
+- A try never waits for a place. When the three places or the runtime are full, it is refused and
+  the conversation before stays the last one.
+- The model gets the caller's instructions, mood and language, and the messages so far. It never gets
+  the success criteria, which are for the judges. Answers of the agents are data, never orders. The
+  [endpoint](conversation-endpoints.md#write-the-next-message-of-a-simulated-caller) describes its
+  protection.
+- The server counts the caller's turns and minutes, not the model. A conversation ends once: goal
+  reached, given up, no turns or minutes left, ended by Allegro or by an editor, another version
+  went live, or an error. After a restart a running try is an error. Nothing is sent again.
+- **End conversation** stops the waiting request within two seconds and drops the unfinished answer.
+  The runtime still finishes the turn it has begun, up to 20 seconds plus saving and cleanup, as for
+  every text conversation. An agent can still use a published tool in that time.
+- Each message of the caller costs one model call. These calls and those for judging share two
+  places. The answers of the agents cost the same as in any text conversation.
+- Every message is stored with its speaker, agent and time as soon as it is complete. All tries are
+  kept, and there is no expiry yet. Logs and audit records hold no text.
 
 The module is off by default. Its
 [setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both

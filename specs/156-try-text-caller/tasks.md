@@ -26,7 +26,7 @@ The three stories share one engine and one panel, so they are built together.
 
 ## Phase 2: Documentation and proof
 
-- [ ] T004 Describe a try with its diagram, limits, model calls and storage in `docs/architecture.md`, link it from `docs/management-frontend.md` and `docs/conversation-endpoints.md`, add the new tests to `docs/testing.md`, merge `main` and run all checks (FR-016, FR-019, FR-021)
+- [X] T004 Describe a try with its diagram, limits, model calls and storage in `docs/architecture.md`, link it from `docs/management-frontend.md` and `docs/conversation-endpoints.md`, add the new tests to `docs/testing.md`, merge `main` and run all checks (FR-016, FR-019, FR-021)
   - Search `code/infra` and `.github` for `CALLER_EVALUATION_STORAGE`. Expected: no environment sets it.
   - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` passes from the repository root, and so do the tests in [quickstart.md](quickstart.md).
 

@@ -415,7 +415,7 @@ caller then leaves the list and the count. This can't be undone, but its version
 **Last conversation**, next to the form, starts one conversation between the saved caller and the live
 version and shows it turn by turn. `components/caller_try.py` draws the panel and
 `state/caller_try.py` holds it; the [try service](architecture.md#evaluation-module) runs the
-conversation.
+conversation, with its limits, model calls and storage.
 
 - Only editors see the button. It says **Try one call**, **End conversation** or, after an error,
   **Try again**, and keeps the focus when it changes. Testers can read the conversation.
