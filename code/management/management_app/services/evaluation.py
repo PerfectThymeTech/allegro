@@ -6,7 +6,7 @@ never the submitted text. Results name the author of a version, but never show t
 
 import asyncio
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -224,6 +224,11 @@ class EvaluationService:
         found = await self._store.versions(item_id)
         found.sort(key=lambda version: version.version, reverse=True)
         return [_version_view(version) for version in found]
+
+    async def scenarios(self, actor: Actor, versions: Mapping[str, int]) -> dict[str, list[str]]:
+        """The scenario of each case in these dataset versions, without the text of the cases."""
+        self._require_reader(actor)
+        return await self._store.scenarios(versions)
 
     async def read(
         self, actor: Actor, kind: Kind, item_id: str, version: int | None = None

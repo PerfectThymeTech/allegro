@@ -169,6 +169,10 @@ Testers and editors can read:
 - The table lists every dataset, and the source filter narrows it. Select a dataset to see its
   cases, and open a case to see every caller turn. Copy the address to share the dataset; the link
   always opens its latest version.
+- **Coverage** counts the cases of each scenario per source, in the latest versions. A cell without
+  cases is marked as a gap, and a sentence names the gaps. Archived datasets and those for judges
+  don't count, and the source filter doesn't change the card. With more than 50 scenarios, the
+  card shows the 50 with the most gaps and says how many more there are.
 - **Versions** lists who saved each version and when. An older version opens read-only, also for
   editors. **Back to latest** returns to the current one.
 - If a case names an agent that is no longer live, the page marks that stored name. Testers get
@@ -178,6 +182,9 @@ Only editors can change datasets. Use made-up text only, never data of real peop
 
 - **New dataset** creates an empty dataset. **Add case** adds a case, and **Remove case**, inside
   an opened case, removes it after a confirmation. To correct a case, remove it and add a new one.
+- **Scenario** suggests the scenarios that datasets already use, and also accepts a new one. If you
+  type a known scenario in upper or lower case, it is saved in the spelling that is already shown.
+  Stored cases don't change. While the coverage can't be read, the scenario is saved as typed.
 - Each change saves a new version, and a message names it. Earlier versions never change, so a
   removed case can still be read there.
 - If someone else saved first, nothing is saved, and the page shows their version. When you add a
