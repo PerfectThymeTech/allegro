@@ -1167,20 +1167,13 @@ def sweep_pr(repo: str, pr: dict, has_write: Callable[[str], bool], dry_run: boo
     number = int(pr["number"])
     action, reason, actor = "skip", precheck(pr), ""
     awaited = False
-
-    @cache
-    def load_rounds() -> list[dict]:
-        return fetch_triage_runs(repo)
-
-    def load_reviews() -> list[dict]:
-        # A spec review can still be queued regardless of its age.
-        return spec_runs(repo, pr, pr["created_at"])
-
     if not reason:
         try:
             timeline, threads = verified_review_history(repo, number, has_write, head=pr["head"].get("sha") or "")
             awaited = any([waiting_since(t, has_write) for t in threads])
-            action, reason, actor = plan(pr, timeline, lambda: threads, load_rounds, has_write, load_reviews)
+            # A spec review can still be queued regardless of its age.
+            action, reason, actor = plan(pr, timeline, lambda: threads, lambda: fetch_triage_runs(repo), has_write,
+                                         lambda: spec_runs(repo, pr, pr["created_at"]))
         except (HistoryIncomplete, PermissionUnavailable) as err:
             reason = history_error(err)
             print(f"::error::PR #{number}: {reason}")
@@ -1209,11 +1202,6 @@ def sweep_pr(repo: str, pr: dict, has_write: Callable[[str], bool], dry_run: boo
             except (subprocess.CalledProcessError, json.JSONDecodeError) as err:
                 print(f"::warning::PR #{number}: couldn't list triage runs before dispatching: "
                       f"{(getattr(err, 'stderr', None) or '').strip() or err}")
-    # A spec review can appear after planning. Read it before the final triage check so that if
-    # it already ended, that check can see the round it started.
-    if action in ("dispatch", "ask") and spec_round_follows(
-            load_reviews(), _runs_for([*load_rounds(), *snapshot], number), has_write):
-        action, reason = "wait", "the spec-conformance review is now running; the triage round at its end handles both"
     if action in ("dispatch", "ask"):
         blocker = publication_blocker(repo, pr, snapshot)
         if not blocker and snapshot:

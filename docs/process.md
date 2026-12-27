@@ -230,8 +230,8 @@ re-request Copilot under **Reviewers**, whenever you want another review.
 
 After each review, the **SDD review triage** workflow takes every open thread
 and decides, following its [rubric](../.github/agents/review-triager.agent.md).
-If the sweep sees an active spec-conformance review before it starts triage,
-it waits for that review so one round can handle both sets of findings.
+If both reviews run at the same time, one round after the spec-conformance
+review handles the findings of both.
 
 | Decision | When | Result |
 | --- | --- | --- |

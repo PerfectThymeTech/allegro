@@ -412,7 +412,6 @@ class SweepWiringTest(unittest.TestCase):
               result=("relay", "why"), body=""):
         import triage_sweep
         pr = {"number": 14, "state": "open", "draft": draft, "labels": [{"name": name} for name in labels], "body": body,
-              "created_at": "2026-12-20T09:00:00Z",
               "head": {"ref": "copilot/x", "sha": "abc", "repo": {"full_name": "o/r"}}, "base": {"repo": {"full_name": "o/r"}}}
         env = {"GITHUB_REPOSITORY": "o/r", "PR": "14", "SDD_AUTO_CONTINUE": value, "RELAY_TOKEN": "pat", "DRY_RUN": "true"}
         with patch.dict(os.environ, env, clear=True), patch.object(triage_sweep.sys, "argv", ["x"]), \
@@ -422,8 +421,6 @@ class SweepWiringTest(unittest.TestCase):
                 patch.object(triage_sweep, "waiting_since", return_value="2026-12-20T10:00:00Z" if stale else ""), \
                 patch.object(triage_sweep, "refresh_gates") as refresh, \
                 patch.object(triage_sweep, "plan", return_value=(triage_action, "why", "owner")), \
-                patch.object(triage_sweep, "spec_runs", return_value=[]), \
-                patch.object(triage_sweep, "fetch_triage_runs", return_value=[]), \
                 patch.object(triage_sweep, "gh_text", return_value="main\n"), \
                 patch.object(triage_sweep, "run_gh") as dispatch, \
                 patch.object(triage_sweep, "fetch_recent_triage_runs", return_value=runs), \
