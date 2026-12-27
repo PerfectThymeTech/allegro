@@ -1,13 +1,13 @@
 ---
 feature: 355-release-approval
 issue: 355
-awaiting: agent
+awaiting: human
 clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: in-progress
-analyze_passes: 1
+analyze: passed
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -91,3 +91,6 @@ decided by Copilot under the standing instruction.
 - 2026-12-27 — agent decision Q17 (A4, MEDIUM): a decision can change only the approval part, and the approver never gets the draft's version or owner ID — keeps today's rule for colleagues' drafts
 - 2026-12-27 — agent decision Q18 (A5, A6, A7, LOW): add docs/architecture.md, two field citations and api/drafts.py to plan and tasks — they were missing
 - 2026-12-27 — tasks updated after analyze pass 1
+- 2026-12-27 — analyze pass 2 on e3be1dd: no findings, no size finding, remediations of pass 1 verified
+- 2026-12-27 — analyze passed after 2 pass(es); waiting for approval
+- 2026-12-27 — approval requested as Q19 for the design at e3be1dd; the clarify answers P355-C1 stay in spec.md and in questions.md at e3be1dd
