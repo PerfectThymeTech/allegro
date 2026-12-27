@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from threading import Lock, RLock
+from typing import get_args
 from uuid import uuid4
 
 from opentelemetry import trace
@@ -29,13 +30,15 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, Sp
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from opentelemetry.trace.status import Status, StatusCode
 
-from caller_runtime.metrics import RuntimeMetrics
+from caller_runtime.domain.judging import RefusalCode
+from caller_runtime.metrics import ROUTE_PATHS, RuntimeMetrics
 
 RECORD_REASONS = {
     "conversation_record.write": frozenset({"written", "failed", "dropped"}),
     "conversation_record.read": frozenset(
         {"read", "invalid", "denied", "not_found", "unavailable"}
     ),
+    "evaluation.judge": frozenset({"judged", *get_args(RefusalCode)}),
 }
 
 TEST_OPERATIONS = frozenset(
@@ -185,6 +188,7 @@ TEST_FIELDS: dict[str, dict[str, frozenset[str] | type[bool] | type[float]]] = {
         "handed_on": bool,
         "untranscribed": bool,
     },
+    "evaluation.judge": {"judge": frozenset({"model", "correct_handover", "tool_use", "unknown"})},
     "test.history": {"history_kib": HISTORY_RANGES},
     "test.latency": {"path": HANDOVER_PATHS},
     "test.slot": {"failure": SLOT_FAILURES, "unconfirmed": bool, "by": SLOT_RELEASERS},
@@ -260,15 +264,7 @@ VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "WEBSOCKET"}),
     "http.route": frozenset(
         {
-            "/healthz",
-            "/readyz",
-            "/v1/conversations/text",
-            "/v1/conversations/voice",
-            "/v1/status",
-            "/v1/conversation-records",
-            "/v1/conversation-records/aggregates",
-            "/v1/conversation-records/live",
-            "/v1/conversation-records/{id}",
+            *ROUTE_PATHS,
             "/v2/runtime/configuration",
             "/v2/runtime/test-revisions/{id}",
             "unmatched",

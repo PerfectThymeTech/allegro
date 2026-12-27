@@ -20,7 +20,7 @@ One item per conversation in the Cosmos container `text-conversations`, as histo
 | `pendingDestination` | The community a transfer through Routing is heading to, or `null` |
 | `savedOrder`, `goodbyeOrder` | Optional opaque order of the last recorded admission saved and the first successful goodbye. Missing on older items. Neither field is an acknowledgment of record storage. |
 | `createdAt`, `updatedAt` | UTC timestamps |
-| `ttl` | 2,592,000 seconds (30 days), written on every update so expiry counts from the last turn |
+| `ttl` | At most 2,592,000 seconds (30 days, the default of the runtime); 86,400 seconds (1 day) in every deployed environment. Written on every update so expiry counts from the last turn |
 
 Every agent that later continues the conversation sees all entries, including the tool results
 of other agents and communities (feature 007). Prompts, layers, tool definitions, reasoning items,
@@ -56,7 +56,8 @@ procedure and stored evidence on rollback; stop if a plan would remove either.
 
 ## Retention and expiry
 
-- Each conversation expires 30 days after its last turn. Expiry is the only deletion path.
+- Each conversation expires at most 30 days after its last turn, and after 1 day in every deployed
+  environment (`text_history_ttl` in Terraform). Expiry is the only deletion path.
 - Cosmos removes expired items in the background, and an expired item is not returned even before
   removal. A follow-up after expiry fails with `conversation_not_found` exactly like an unknown id.
 - Backups are continuous; the account backup retention applies to stored text like any other
@@ -84,7 +85,7 @@ owner and the service owner.
 | `/readyz` reports `history_store_unavailable` | The background check (about every 10 seconds) is failing or older than 30 seconds, so the instance leaves rotation | Check the history-store signals below, then the private endpoint and the runtime identity's role |
 | Concurrent update on one conversation | `capacity_unavailable` with reason `work_busy` and the stored conversation unchanged | The caller retries the turn |
 | Conversation exceeds 256 KiB | `limit_exceeded` with reason `conversation_context_limit` | Start a new conversation |
-| Poisoned or unwanted conversation | Stored entries are only ever replayed as untrusted conversation, never as instructions; a handover or tool result cannot change an agent's tools or handovers | Start a new conversation; the old one expires after 30 days |
+| Poisoned or unwanted conversation | Stored entries are only ever replayed as untrusted conversation, never as instructions; a handover or tool result cannot change an agent's tools or handovers | Start a new conversation; the old one expires after at most 30 days |
 | Stored agent no longer allowed | The conversation restarts at Welcome with all entries kept and moves straight to Routing, without a new greeting | None |
 
 ## Signals and alert thresholds

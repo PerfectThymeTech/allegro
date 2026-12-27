@@ -174,8 +174,8 @@ only, never prompts, notes, conversations or data about callers.
 ## Evaluation Storage
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's
-[evaluation module](architecture.md#evaluation-module), including the background task for
-evaluation runs. `enabled` is the only valid value. Without the setting, the module is off, no
+[evaluation module](architecture.md#evaluation-module), including the background tasks for
+evaluation runs and for judging. `enabled` is the only valid value. Without the setting, the module is off, no
 evaluation container is opened, no task starts, and the
 [Datasets](#read-and-change-datasets-console-v2) and [Judges](management-frontend.md#judges) pages
 say that they aren't set up here. Any other value, even an empty one, stops the start with
@@ -187,13 +187,21 @@ data in them. The privacy and security reviews in
 doesn't set it.
 
 Before turning it on, deploy a runtime version that accepts the `origin` field in
-[text permits](conversation-endpoints.md). An older runtime refuses every conversation of a run.
+[text permits](conversation-endpoints.md) and has the
+[judge endpoint](conversation-endpoints.md#judge-a-test-conversation). Without the field, the runtime
+refuses every conversation of a run. Without the endpoint, judging waits, and after 60 minutes the
+results become **Error** and stay so.
+
+Judges read handovers and tool calls from the runtime's own text history, which Terraform keeps for
+1 day after the last turn (`text_history_ttl`). A conversation that isn't scored by then, for example
+because the management app was off, gives **Error** for the judges that need them.
 
 - **Upgrade:** without the setting, the reviewed fingerprint stays the same.
 - **Turn on:** the fingerprint changes, so the new settings need their own review.
 - **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
   together. Stored items stay unchanged and can be read again after turning it back on. Items that
-  were running then fail, and waiting ones continue.
+  were running then fail, and waiting ones continue. Missing results are made up. Remove the setting
+  before you roll the runtime back to a version without the judge endpoint.
 
 ### Read and change datasets (console v2)
 
@@ -1036,8 +1044,8 @@ If copying is refused, select the id and copy it. The facts stay after the test
 ends. A voice picked for the test is marked **test only**. Testers without the
 editor role see “Agent”, “Published voice” and no idle timeout.
 Starting fresh, leaving, hiding the page or losing access clears the local
-view. This does not change owner-only Text history (30 days after the last
-turn) or session-only Voice transcripts. Waveforms use temporary levels, not
+view. This does not change owner-only Text history (1 day after the last turn,
+set by `text_history_ttl` in Terraform) or session-only Voice transcripts. Waveforms use temporary levels, not
 saved audio.
 
 ### Optional test recording

@@ -12,10 +12,13 @@ from reflex.istate.data import ReflexURL, RouterData, SessionData
 
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.models.evaluation import EvaluationRefused
+from management_app.models.judging import Finding
 from management_app.page_registry import V2
 from management_app.services import evaluation
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.judging import Choice
 from management_app.state import judges
+from management_app.state.judge_try import JudgeTryState
 from management_app.state.judges import JudgesState, judges_badge
 from tests.evaluation_double import (
     HANDOVER_JUDGE,
@@ -308,12 +311,11 @@ def test_a_save_that_was_not_stored_is_not_sent_again(library, monkeypatch):
 def test_saving_again_after_an_unclear_save_finds_the_stored_version(library, monkeypatch):
     page = library.page(EDITOR, link=JUDGE_ID)
     typed(page)
-    read = library.service.read
     with monkeypatch.context() as lost:
         lose_the_answer(library, lost, "answer lost")
-        lost.setattr(library.service, "read", _no_answer)
+        lost.setattr(library.service, "wrote", _no_answer)
         run(page.save())
-    assert "couldn't be confirmed" in page.refusal and library.service.read == read
+    assert "couldn't be confirmed" in page.refusal
     run(page.save())
     assert (page.version, page.dirty, page.refusal) == (2, False, "")
     assert library.version(JUDGE_ID) == 2
@@ -326,6 +328,16 @@ def test_another_editors_version_does_not_confirm_a_save(library, monkeypatch):
     monkeypatch.setattr(library.service, "save", _no_answer)
     run(page.save())
     assert "couldn't be confirmed" in page.refusal and page.draft["rubric"] == TEXT and page.dirty
+
+
+def test_the_same_change_by_someone_else_is_not_the_editors_own(library):
+    page = library.page(EDITOR, link=JUDGE_ID)
+    typed(page)
+    library.store(JUDGE_ID, dict(page.draft), 1)
+    run(page.save())
+    assert "changed in the meantime" in page.refusal and page.outdated and page.dirty
+    assert not page.message and page.draft["rubric"] == TEXT
+    assert SOMEONE.key not in str(page.dict())
 
 
 async def _no_answer(*_arguments):
@@ -590,3 +602,105 @@ def test_the_limit_of_50_judges_is_named(library, monkeypatch):
     page = library.page(EDITOR)
     add(library, page, "tool_use")
     assert len(library.judges()) == 3 and "Archive one first" in page.trouble
+
+
+def test_an_editor_decides_whether_failed_calls_count(library):
+    page = library.page(EDITOR, link=TOOL_USE_ID)
+    page.count_failed_calls(False)
+    assert page.dirty
+    library.follow(page, page.save())
+    assert library.control.documents[f"{TOOL_USE_ID}-v2"]["content"]["failedCallsFail"] is False
+    assert "no call failed" not in page.texts["rule"]
+    page.count_failed_calls(True)
+    library.follow(page, page.save())
+    assert library.control.documents[f"{TOOL_USE_ID}-v3"]["content"] == TOOL_USE_JUDGE
+    assert "no call failed" in page.texts["rule"]
+
+
+class TryCard:
+    """The card behind the lock that Reflex gives a background event."""
+
+    def __init__(self, library, *roles, link="") -> None:
+        page = library.page(*roles, link=link)
+        self.__dict__["state"] = page.get_substate([JudgeTryState.get_name()])
+
+    def __getattr__(self, name):
+        return getattr(self.state, name)
+
+    def __setattr__(self, name, value):
+        setattr(self.state, name, value)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return None
+
+
+@pytest.fixture
+def trying(library):
+    """The library with one conversation, and a judge that answers when the test says so."""
+    library.asked = []
+
+    async def conversations(_actor):
+        return [Choice(2, 0, "Made-up lost card")]
+
+    async def attempt(actor, run, item, judge):
+        answer = asyncio.get_running_loop().create_future()
+        library.asked.append((actor.editor, run, item, judge, answer))
+        return await answer, 3.2
+
+    library.app.judging = SimpleNamespace(conversations=conversations, attempt=attempt)
+    return library
+
+
+def test_an_answer_for_another_judge_or_text_is_not_shown(trying):
+    card = TryCard(trying, EDITOR, link=JUDGE_ID)
+
+    async def scenario():
+        await JudgeTryState.read_conversations.fn(card)
+        assert card.conversation == "2-0"
+        typed(card.parent_state)
+        first = asyncio.create_task(JudgeTryState.try_judge.fn(card))
+        await asyncio.sleep(0)
+        await JudgeTryState.try_judge.fn(card)
+        assert card.shown == {"state": "judging"} and len(trying.asked) == 1, "one try at a time"
+        assert trying.asked[0][3]["rubric"] == TEXT
+
+        typed(card.parent_state, "Another made-up text.")
+        assert card.shown == {}
+        second = asyncio.create_task(JudgeTryState.try_judge.fn(card))
+        await asyncio.sleep(0)
+        for (*_, answer), reason in zip(trying.asked, ("Old.", "New."), strict=True):
+            answer.set_result(Finding(outcome="score", score=4, turn=2, reason=reason))
+            await asyncio.sleep(0.01)
+        await asyncio.gather(first, second)
+        assert (card.shown["result"], card.shown["reason"]) == ("4 of 5", "Turn 2: New.")
+        card.choose_conversation("1-0")
+        assert card.shown == {}
+
+    asyncio.run(scenario())
+
+
+def test_a_refused_try_says_why(trying):
+    refusal = [EvaluationRefused("invalid", (("rubric", "too_short"),))]
+
+    async def attempt(*_arguments):
+        raise refusal[0]
+
+    trying.app.judging.attempt = attempt
+    card = TryCard(trying, EDITOR, link=JUDGE_ID)
+    tester = TryCard(trying, TESTER, link=JUDGE_ID)
+
+    async def scenario():
+        await JudgeTryState.read_conversations.fn(card)
+        await JudgeTryState.try_judge.fn(card)
+        assert card.shown["reason"] == "Not judged. Instructions can't be empty."
+        refusal[0] = EvaluationRefused("limit_reached")
+        await JudgeTryState.try_judge.fn(card)
+        assert "10 times a minute" in card.shown["reason"]
+        tester.conversation = "2-0"
+        await JudgeTryState.try_judge.fn(tester)
+        assert "Only editors" in tester.shown["reason"]
+
+    asyncio.run(scenario())

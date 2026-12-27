@@ -1768,7 +1768,7 @@ def test_text_mode_shows_the_static_retention_notice():
     tree = json.dumps(test_console_page().render(), default=str)
 
     assert TEXT_RETENTION_NOTICE == (
-        "Text test conversations are stored for 30 days after the last message "
+        "Text test conversations are stored for at most 30 days after the last message "
         "and are visible only to their owner."
     )
     assert TEXT_RETENTION_NOTICE in tree and "test-text-notice" in tree

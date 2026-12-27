@@ -35,7 +35,7 @@ flowchart TD
 | Cleanup | At most 10 s per close; volatile context cleared within 300 s | What GPT-Live or a model request did not confirm by then is closed or cancelled locally and the slot is released as `released_unconfirmed` (see [slot release](#slot-release-after-a-failure)) |
 | Conversation context | 256 KiB (text turn over the limit gets HTTP 413 before streaming) | The turn fails; context is never trimmed silently |
 | Voice frames | Control 8 KiB, PCM 1,920 bytes, one 64-message writer queue, Live frames 256 KiB | The frame or session is refused with the shared close codes |
-| Text history | 30 days after the last turn, owner-keyed | Expires through item `ttl`; see [text history](text-history.md) |
+| Text history | At most 30 days after the last turn, 1 day in every deployed environment; owner-keyed | Expires through item `ttl`; see [text history](text-history.md) |
 
 The limits are enforced per request or session from signed data and the single authority item;
 they are not CPU or fleet measurements. Add instances only after measuring real demand: slots are

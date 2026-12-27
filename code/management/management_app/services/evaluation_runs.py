@@ -41,6 +41,7 @@ from management_app.models.evaluation_runs import (
     DatasetRef,
     ItemReason,
     ItemState,
+    JudgeRef,
     LiveRevision,
     Run,
     RunDetails,
@@ -78,7 +79,7 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _pauses() -> Iterator[int]:
+def pause_seconds() -> Iterator[int]:
     """5, 10, 20, 40 and then always 60 seconds."""
     seconds = 5
     while True:
@@ -147,6 +148,11 @@ class EvaluationRuns:
             )
             for position, (dataset, case) in enumerate(chosen)
         ]
+        judges = [
+            JudgeRef(id=judge.id, version=judge.latest_version)
+            for judge in await self.datasets.items("judge")
+            if judge.summary["appliesTo"] != "callers"
+        ]
         async with self.changes:
             revision = await self.live_revision()
             moment = self.clock()
@@ -164,6 +170,7 @@ class EvaluationRuns:
                     started_by_name=actor.name,
                     counts=Counts.of(items),
                     items=items,
+                    judges=judges or None,
                 )
 
             run = await self.store.start(build)
@@ -406,7 +413,7 @@ class EvaluationTask:
 
     async def _stored[Result](self, change: Callable[[], Awaitable[Result]]) -> Result:
         """Try the change until it's stored; the caller sends nothing before that."""
-        pauses = _pauses()
+        pauses = pause_seconds()
         while True:
             woken = self._runs.woken
             try:
@@ -512,7 +519,7 @@ class EvaluationTask:
 
     async def _worker(self, number: int, caller: str) -> None:
         """Take one item after the other until none waits or the run is over."""
-        pauses = _pauses()
+        pauses = pause_seconds()
         while True:
             woken, tried = self._runs.woken, set[datetime]()
             run, item = await self._stored(partial(self._take, number, caller, tried))
@@ -526,7 +533,7 @@ class EvaluationTask:
                 finally:
                     self._held.discard((number, item.position))
                 if ended:
-                    pauses = _pauses()
+                    pauses = pause_seconds()
                     continue
             await self._pause(next(pauses), woken)
 
@@ -574,7 +581,7 @@ class EvaluationTask:
                     await self._runs.store.add_answer(answer)
                 except EvaluationRefused:
                     raise _Ended("failed", "not_stored") from None
-            await self._go_on(number, item, talk, _pauses())
+            await self._go_on(number, item, talk, pause_seconds())
         except _Waits:
             fields = {"state": "waiting", "started_at": None, "caller": None}
         except _Ended as end:
@@ -643,7 +650,7 @@ class EvaluationTask:
         self, number: int, item: RunItem, talk: _Talk, text: str | None
     ) -> list[str]:
         """Send a turn, again after a pause while the runtime is full, and return its answer."""
-        pauses = _pauses()
+        pauses = pause_seconds()
         while True:
             woken = self._runs.woken
             await self._go_on(number, item, talk, pauses)

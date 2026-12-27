@@ -458,7 +458,7 @@ def test_reviewed_shell_profiles_are_isolated(monkeypatch):
 
 
 def evaluation_tasks() -> list[asyncio.Task[Any]]:
-    return [task for task in asyncio.all_tasks() if task.get_name() == "evaluation-runs"]
+    return [task for task in asyncio.all_tasks() if task.get_name().startswith("evaluation-")]
 
 
 def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switched_off(
@@ -495,7 +495,9 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
         settings = settings_for(monkeypatch, changes)
         managed = await compose(settings)
         async with lifecycle(managed.api, settings):
-            return await use(getattr(managed.api.state, "evaluation", None))
+            state = managed.api.state
+            assert hasattr(state, "judging") == bool(changes)
+            return await use(getattr(state, "evaluation", None))
 
     async def save(service):
         assert {"evaluation-control", "evaluation-records", "evaluation-audit"} <= set(opened)
@@ -528,9 +530,17 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
     asyncio.run(scenario())
 
 
-def test_evaluation_runs_start_and_stop_with_the_app(monkeypatch):
+def test_evaluation_runs_and_judging_start_and_stop_with_the_app(monkeypatch):
+    from management_app.services import judging
     from management_app.services.evaluation import Actor
-    from tests.evaluation_double import DATASET, AuditDouble, ControlDouble, RecordsDouble
+    from tests.evaluation_double import (
+        DATASET,
+        JUDGE,
+        JUDGE_ID,
+        AuditDouble,
+        ControlDouble,
+        RecordsDouble,
+    )
     from tests.unit.test_backend_connection import sse
 
     records = RecordsDouble()
@@ -545,9 +555,22 @@ def test_evaluation_runs_start_and_stop_with_the_app(monkeypatch):
     editor = Actor("made-up-editor-id", "Made-up Editor", editor=True, tester=False)
     dataset, sent = f"dataset-{1:032x}", []
 
+    monkeypatch.setattr(judging, "IDLE_SECONDS", 0.01)
+
     def runtime(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == f"{settings.runtime_endpoint}/v1/conversations/text"
         assert request.headers["Authorization"].split() == ["Bearer", "synthetic-token"]
+        if request.url.path == "/v1/evaluation/judge":
+            permit = jwt.decode(
+                request.headers["X-Judge-Permit"],
+                PERMIT_KEY.public_key(),
+                algorithms=["RS256"],
+                audience=settings.permit_audience + "/judge",
+                issuer=settings.permit_issuer,
+            )
+            assert (permit["tenantId"], permit["conversationId"]) == (TENANT, "conversation-1")
+            verdict = {"outcome": "pass", "score": None, "turn": 1, "reason": "Made up."}
+            return httpx.Response(200, json=verdict | {"model": "made-up"})
+        assert str(request.url) == f"{settings.runtime_endpoint}/v1/conversations/text"
         body = json.loads(request.content)
         permit = jwt.decode(
             body["permit"],
@@ -569,16 +592,20 @@ def test_evaluation_runs_start_and_stop_with_the_app(monkeypatch):
         assert evaluation_tasks() == []
         state = managed.api.state
         async with lifecycle(managed.api, settings):
-            (task,) = evaluation_tasks()
+            tasks = evaluation_tasks()
+            assert {task.get_name() for task in tasks} == {"evaluation-runs", "evaluation-judging"}
             await state.evaluation.save(editor, "dataset", dataset, DATASET, 0)
+            await state.evaluation.save(editor, "judge", JUDGE_ID, JUDGE, 0)
             await state.evaluation_runs.start(editor, [(dataset, 1)])
             async with asyncio.timeout(10):
-                while not records.run(1)["settled"]:  # noqa: ASYNC110 - any stored state
+                while not records.run(1).get("judgedAt"):  # noqa: ASYNC110 - any stored state
                     await asyncio.sleep(0.01)
             assert records.run(1)["state"] == "finished"
             assert sent == [None, *DATASET["cases"][0]["turns"]]
-            records.calls.clear()
-        assert task.cancelled() and evaluation_tasks() == []
+            assert len(await state.judging.results(editor, 1, 0)) == 1
+        records.calls.clear()
+        await asyncio.sleep(0.05)
+        assert all(task.cancelled() for task in tasks) and evaluation_tasks() == []
         assert Cosmos.created[-1].closed == 1 and records.calls == []
 
     asyncio.run(scenario())

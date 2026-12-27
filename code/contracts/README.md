@@ -166,6 +166,13 @@ two public keys and two signed tokens, with the private keys discarded. The mana
 test checks that a fresh signature has the same header and claims, and the runtime's contract test checks that
 its verifier accepts both tokens with one to four keys, which proves the overlap during a key rotation.
 
+## Judge permit vector
+
+[judge_vector.py](judge_vector.py) is a throwaway permit for one request to the runtime's
+[judge endpoint](../../docs/conversation-endpoints.md), with the exact body it was signed for. The private
+key was discarded. Management's contract test signs the same claims, and the runtime's contract test accepts
+the permit once and refuses every other use.
+
 ## Test recording vectors
 
 Load [recording_vectors.py](recording_vectors.py) with `runpy.run_path` in tests only.

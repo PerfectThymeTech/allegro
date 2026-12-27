@@ -24,6 +24,16 @@ from management_app.models.capabilities import (
 NOTE_LIMIT: Final = 1000
 
 
+class RevisionDamaged(RuntimeError):
+    """The storage answered, but with a revision that fails its check. Trying again won't help.
+
+    It keeps the code of an outage, so whoever doesn't tell the two apart sees no difference.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("configuration_store_unavailable")
+
+
 def _absent(value: object) -> bool:
     return value is None
 
