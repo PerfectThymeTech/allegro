@@ -25,7 +25,7 @@ The three stories share one engine, one counting and one module of cards, so the
 
 ## Phase 2: Documentation and proof
 
-- [ ] T004 Describe a run with callers, its limits, model calls, storage and what counts as passed, with its diagram, under "Evaluation Module" in `docs/architecture.md`, link it from `docs/management-frontend.md`, add the new tests to `docs/testing.md`, merge `main` and run all checks (FR-003, FR-019, FR-021, FR-023)
+- [X] T004 Describe a run with callers, its limits, model calls, storage and what counts as passed, with its diagram, under "Evaluation Module" in `docs/architecture.md`, link it from `docs/management-frontend.md`, add the new tests to `docs/testing.md`, merge `main` and run all checks (FR-003, FR-019, FR-021, FR-023)
   - Search `code/infra` and `.github` for `CALLER_EVALUATION_STORAGE`. Expected: no environment sets it.
   - Check: `uv run --project code/tools --locked python code/tools/scripts/ci.py check` (`docs/testing.md`) passes from the repository root, and so do the tests in [quickstart.md](quickstart.md).
 

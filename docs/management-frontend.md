@@ -492,8 +492,8 @@ conversation, with its limits, model calls and storage.
 #### Run all callers
 
 Two cards above the list run every text caller against the live version and show the latest result.
-`components/caller_runs.py` draws them and `state/caller_runs.py` holds them; the evaluation module
-runs and scores the conversations.
+`components/caller_runs.py` draws them and `state/caller_runs.py` holds them; the [evaluation
+module](architecture.md#evaluation-module) runs and scores the conversations and decides what passed.
 
 - **Run** takes 1 to 10 conversations for each caller. Before the start it shows how many callers and
   conversations that is, the longest time it should take and how many voice callers are left out.

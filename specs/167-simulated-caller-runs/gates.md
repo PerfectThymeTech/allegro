@@ -11,7 +11,7 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
+implement: done
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -75,3 +75,7 @@ as a person's answer or approval.
 - 2026-12-27 — T002 done: one pure function counts the stored results of a run, with a table of 40 cases, and the service for the page reads, starts, cancels and shows conversations. ci.py check and the 73 tests of the three named files pass. The overview takes no number of conversations; Overview.estimate answers it without a new read, which is another place for the same thing and reopens nothing.
 - 2026-12-27 — scope check before T003: issue, approved design at b0f2276 and the diff including T002 compared; unchanged, no new impact. T003 adds only the cards, their state and the page edit that the plan names.
 - 2026-12-27 — T003 done: both cards, the dialog and the result of each caller. The 49 tests of the page state and the 9 browser tests of Simulated callers pass, with the keyboard journey in both themes at 1440 and 320 px and without axe findings; ci.py check passes. The browser journey found that the dialog was open from the start; fixed. T001 had renamed a field of the test double and left one test of the page state failing (the test that a start fails before the greeting); fixed here, tries were not affected
+- 2026-12-27 — scope check before T004: issue, approved design at b0f2276 and the diff including T003 compared; unchanged, no new impact. T004 changes only documents
+- 2026-12-27 — T004 done: architecture with the diagram of a run with callers, the page and the tests are described. main has nothing new since the merge. ci.py check and the 265 unit and integration tests of the quickstart pass. No file in code/infra or .github sets CALLER_EVALUATION_STORAGE
+- 2026-12-27 — scope check against the final diff: only the files that the plan names plus the test double of tries; no new role, container, setting, dependency or Terraform; scope unchanged
+- 2026-12-27 — implementation complete

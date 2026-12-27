@@ -52,7 +52,7 @@ flowchart LR
 
 The management app contains one module that stores callers, datasets and judges for testing
 agents, runs the text cases of datasets from a queue, lets judges score the finished conversations
-and lets a simulated caller write to the live version. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
+and lets simulated callers write to the live version. It has no public API or service of its own. The Datasets, [Judges](management-frontend.md#judges) and
 [Simulated callers](management-frontend.md#simulated-callers) pages call it directly, and later
 pages will too.
 
@@ -135,8 +135,8 @@ flowchart LR
     R -->|Try it| V[Shown to the editor, never stored]
 ```
 
-- A run remembers every judge that applies to datasets and isn't archived, in the version it has
-  at the start. A second background task scores each conversation as soon as it has finished, also
+- For its cases, a run remembers every judge that applies to datasets and isn't archived, in the
+  version it has at the start. A simulated caller brings its own judges. A second background task scores each conversation as soon as it has finished, also
   while the run goes on. Failed and cancelled conversations get no result.
 - A result has the versions of the judge and the case, the tested revision and the model. Its key is
   made of the run, the conversation and the judge, so a restart makes only the missing results and
@@ -193,6 +193,46 @@ flowchart LR
   places. The answers of the agents cost the same as in any text conversation.
 - Every message is stored with its speaker, agent and time as soon as it is complete. All tries are
   kept, and there is no expiry yet. Logs and audit records hold no text.
+
+**Running all callers**
+
+An editor can start a run in which every text caller has 1 to 10 conversations with the live version.
+Each conversation is an item of a run like those above, with a caller in place of a case, and one run
+may hold both kinds.
+
+```mermaid
+flowchart LR
+    P[Run and Latest run cards] -->|start, cancel, read| S[Run service for callers<br/>roles, saved versions, total]
+    S --> Q[Queue of runs<br/>three places at once]
+    Q --> C[One conversation<br/>of a caller]
+    C -->|text turns with a signed permit| T[Public text endpoint<br/>origin simulated_caller]
+    C -->|instructions, mood, language and messages,<br/>never the success criteria| E[Caller-turn endpoint<br/>of the runtime]
+    C -->|messages and ending| D[(evaluation-records)]
+    D -->|finished conversation| J[The caller's judges]
+    S -.->|success criteria| J
+    J -->|one result for each judge| D
+    D --> N[The counting<br/>passed, rates, verdict]
+    N --> P
+```
+
+- The queue, the three places, the limit of 200 items, cancelling and the recovery after a restart
+  are those of every run. Only one run with callers can wait or go on at a time.
+- The start names the total that the card showed. If it has changed since, the start is refused.
+- Voice callers are left out, and the card says how many. Archived callers don't run.
+- The caller's own minutes and turns end a conversation, as in a try. Each message of the caller
+  costs one model call. The answers of the agents and the judging come on top.
+- Each finished conversation is scored by the judges of its caller that fit text. In place of the
+  case they get the caller's summary and success criteria. A last message of the caller without an
+  answer isn't sent to them.
+- `services/run_summary.py` alone decides what passed, from the stored results:
+  - A conversation passes when every judge that can block a release passed it. An error never counts
+    as passed and is counted separately. Without such a judge the conversation has no verdict.
+  - The pass rate of a judge counts its errors as not passed and leaves out conversations that it
+    doesn't apply to.
+  - A run fails when a judge that can block a release is below its threshold. A cancelled or stopped
+    run has no verdict, and its finished results stay.
+- Messages, reasons and results are kept without an expiry yet. Logs and audit records hold none of
+  them.
 
 The module is off by default. Its
 [setting](configuration-guide.md#evaluation-storage) stays unset in every environment until both
