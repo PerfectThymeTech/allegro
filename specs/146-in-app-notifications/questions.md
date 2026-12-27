@@ -2,7 +2,7 @@
 feature: 146-in-app-notifications
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P146-C1
 ---
 
@@ -12,6 +12,11 @@ Presentation ID: **P146-C1**. Answer in one pull request comment, for example:
 `@copilot P146-C1 Q1: A, Q2: A, Q3: A`. `Q1: yes` accepts the recommendation.
 Questions you leave out stay open. The questions are about the
 [specification at 631c382](https://github.com/PerfectThymeTech/allegro/blob/631c382f14ef39f744af6147ac358d3e7f7f78c6/specs/146-in-app-notifications/spec.md).
+
+## Answers
+
+[Q1: A, Q2: A, Q3: A](https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109597664), posted from @marvinbuss's account and decided by
+Copilot under his [standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685).
 
 ## Ready
 

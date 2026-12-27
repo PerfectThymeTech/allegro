@@ -1,9 +1,9 @@
 ---
 feature: 146-in-app-notifications
 issue: 146
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,7 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): bell after Help with the existing popover, list row and icon tile — the issue names these parts and shows only the bell
 - 2026-12-27 — clarify round 1: 3 question(s) posted (P146-C1)
+- 2026-12-27 — clarify round 1: 3 answered, 0 deferred — decided by Copilot under @marvinbuss's standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), not his personal decisions: https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109597664
+- 2026-12-27 — scope compared on resume: issue unchanged; the answers narrow access (no new page for testers) and page-change reads; impacts unchanged, still high-risk
+- 2026-12-27 — agent decision Q4: someone with both roles lands on Releases — it is the richer page they may already open
+- 2026-12-27 — agent decision Q5: a notification stays after its revision was replaced — it reports what happened, and Releases shows earlier revisions

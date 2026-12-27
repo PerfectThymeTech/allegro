@@ -42,6 +42,31 @@ Acceptance scenarios: see and open a published revision; mark one or all as read
 Visual decision: The bell follows Help in the top bar, as in the issue's images. Its panel is the existing popover, aligned to the bell: a heading with **Mark all read**, then rows with icon tile, title, detail and time, and a dot on unread rows. On a narrow screen the panel fits the width and scrolls inside.
 Diagram decision: required
 
+## Clarifications
+
+### Session 2026-12-27
+
+[Answers P146-C1](https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109597664), posted from @marvinbuss's account. **Copilot decided them under his
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685); they are not his personal decisions.**
+
+- Q1: Where do testers land? → A: on the Overview. Editors land on Releases with
+  the revision selected. Nobody gets access to another page.
+- Q2: Which publishes count? → A: every publish by a signed-in person, drafts
+  included, but not the script that applies the default prompts.
+- Q3: May it merge switched off, with the reviews deferred? → A: yes. The
+  independent security and privacy reviews move to #297 and must be finished
+  before any environment turns it on. @marvinbuss owns them and names other
+  people as reviewers.
+- The same comment limits reading to once a minute. A page change therefore
+  updates the number only when the last read is at least a minute old. This
+  narrows the issue's "and when the page changes". **Retry** and marking as read
+  are the person's own actions and don't wait.
+- Q4: Where does someone with both roles land? → On Releases, like every editor
+  (agent decision Q4).
+- Q5: What happens when the revision is no longer live? → The notification stays
+  as it was. Editors open that revision, now an earlier one; testers see on the
+  Overview what is live now (agent decision Q5).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Learn that a revision was published (Priority: P1)
@@ -57,6 +82,7 @@ page behind it.
    it says "R13 published", names the colleague and shows the time.
 3. **Given** that row, **When** the editor opens it, **Then** Releases opens with
    revision 13 selected, the row is read for this editor and the panel closes.
+   For a tester without the editor role, the Overview opens instead.
 4. **Given** the notification can't be stored, **When** an editor publishes,
    **Then** the publish succeeds as before.
 
@@ -90,6 +116,7 @@ with the keyboard only.
 - A person marks rows in two tabs at once: neither change is lost.
 - The linked revision isn't on the first page of Releases, or can't be read:
   it is still selected, or the page says that it isn't available.
+- The revision is no longer live: its notification still opens it for editors.
 - The page has unsaved work: opening a row asks first, as other links do.
 - The sign-in has ended: the bell stops asking, and the usual sign-in message
   appears.
@@ -109,13 +136,16 @@ with the keyboard only.
   only and close the panel.
 - **FR-004**: **Mark all read** MUST mark all of this person's notifications as
   read and nobody else's.
-- **FR-005**: After a successful publish, every editor and tester MUST get
-  "R<number> published" with the name of the person who published.
+- **FR-005**: After a successful publish by a signed-in person, also of a
+  personal draft, every editor and tester MUST get "R<number> published" with
+  the name of the person who published. The script that applies the default
+  prompts MUST NOT send it.
 - **FR-006**: Opening that notification MUST open Releases with this revision
-  selected.
+  selected for editors, and the Overview for testers who aren't editors. It MUST
+  NOT give anyone access to another page.
 - **FR-007**: One event MUST give at most one notification, however often it is
   sent. A notification that can't be stored MUST NOT fail, undo or noticeably
-  delay the action that caused it.
+  delay the action that caused it. The failure MUST be logged without content.
 - **FR-008**: The server MUST decide from the signed-in person's current roles
   what they can list, count and mark. Requests that change something MUST have
   the same protection as the console's other changes.
@@ -123,16 +153,20 @@ with the keyboard only.
   see, and have counted, at most the newest 100.
 - **FR-010**: The panel MUST say when there is nothing to show, when it is
   loading and when loading failed, and offer **Retry** after a failure.
-- **FR-011**: The number MUST be updated about every minute and when the page
-  changes, but not while the browser tab is hidden. The update MUST NOT be
-  announced and MUST NOT prolong the sign-in.
+- **FR-011**: The number MUST be updated about every minute, but not while the
+  browser tab is hidden. When the page changes or the tab is shown again, it
+  MUST be updated if the last read is at least a minute old. An open tab MUST NOT
+  read more often by itself. The update MUST NOT be announced and MUST NOT
+  prolong the sign-in.
 - **FR-012**: A notification MUST hold only its type, labels, counts, the
   colleague's name and the target page, never prompts, conversations or data
   about callers. Names MUST NOT appear in logs.
 - **FR-013**: Another feature MUST be able to send an event to a role with one
   call. The texts are fixed templates, not part of the stored event.
 - **FR-014**: Without the setting for the storage, and in the older console,
-  there MUST be no bell, no notification requests and no stored event.
+  there MUST be no bell, no notification requests and no stored event. No
+  environment sets it, and nothing is created for it, until the independent
+  security and privacy reviews in #297 are finished.
 - **FR-015**: The bell and the panel MUST work with the keyboard, in both themes
   and on a screen 320 px wide.
 
