@@ -9,7 +9,7 @@ wait for what the page shows, never for a fixed time.
 
 Independent test: check a file with a line whose second and fourth turns are invalid.
 
-- [ ] T001 [US5] Name every invalid turn (FR-010). First extend `code/management/tests/unit/test_datasets_import.py`: a line whose second and fourth turns are invalid names both with number and reason, also when one is empty and the other holds a secret, and a turn with two mistakes is named once. Then let `code/management/management_app/services/evaluation_import.py` check each turn of a refused line on its own and keep its number.
+- [X] T001 [US5] Name every invalid turn (FR-010). First extend `code/management/tests/unit/test_datasets_import.py`: a line whose second and fourth turns are invalid names both with number and reason, also when one is empty and the other holds a secret, and a turn with two mistakes is named once. Then let `code/management/management_app/services/evaluation_import.py` check each turn of a refused line on its own and keep its number.
   Check: this test file and `ci.py check` pass.
 
 ## Phase 2: US3 — store clips and leave no unused ones behind (P2, before the page needs it)
