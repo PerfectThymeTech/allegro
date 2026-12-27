@@ -48,6 +48,7 @@ from management_app.api.voice_samples import create_router as voice_samples_rout
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
+from management_app.models.judging import Finding
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, V2, Badge
 from management_app.reflex_security import ReflexEventGuard
@@ -66,6 +67,7 @@ from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.judging import Choice
 from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.overview_traffic import OverviewTraffic
@@ -417,12 +419,28 @@ JUDGE_IDS = [f"judge-{number:032x}" for number in (1, 2, 3)]
 SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
 
 
+class JudgingDouble:
+    """Two finished conversations, or none, and a verdict that quotes what it was asked."""
+
+    def __init__(self, found: bool) -> None:
+        self.found = found
+
+    async def conversations(self, _actor):
+        found = [Choice(3, 0, "Made-up lost card"), Choice(2, 0, "Made-up new address")]
+        return found if self.found else []
+
+    async def attempt(self, _actor, run, _item, judge):
+        reason = f"Run {run} was judged with: {judge['rubric']}"
+        return Finding(outcome="unsure", turn=2, reason=reason), 2.4
+
+
 @api.get("/_test/judges/{mode}")
 async def fixture_judges(mode: str):
     """Made-up judges in memory: none set up, an empty library, three judges, or a change."""
     if mode in {"empty", "some"}:
         control = ControlDouble()
         api.state.evaluation_control = control
+        api.state.judging = JudgingDouble(mode == "some")
         api.state.evaluation = EvaluationService(
             EvaluationStore(control, AuditDouble()), validator.detector
         )

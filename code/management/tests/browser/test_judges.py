@@ -45,6 +45,10 @@ def editor(page: Page):
     return page.get_by_role("region", name="Judge", exact=True)
 
 
+def try_it(page: Page):
+    return page.get_by_role("region", name="Try it", exact=True)
+
+
 def check_accessible(page: Page, context: str = "#caller-content") -> None:
     result = Axe().run(
         page,
@@ -75,6 +79,7 @@ def test_a_tester_opens_a_link_and_only_reads(browser: Browser, judges_host):
         expect(editor(page)).to_contain_text("Was the goal of the caller met?")
         expect(editor(page).get_by_role("textbox")).to_have_count(0)
         expect(editor(page).get_by_role("button")).to_have_count(0)
+        expect(try_it(page)).to_have_count(0)
         expect(link.locator(".allegro-badge")).to_have_text("3")
 
         rows(page).filter(has_text="Correct handover").click()
@@ -121,10 +126,21 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
         text.fill("Pass when the caller got a new card.")
         page.get_by_role("group", name="Scale").get_by_role("button", name="1 to 5").click()
         expect(editor(page)).to_contain_text("a score of 4 or more counts as passed")
+        trace = page.get_by_role("group", name="Reads").get_by_role("button", name="Trace")
+        datasets = page.get_by_role("group", name="Applies to").get_by_role(
+            "button", name="Datasets", exact=True
+        )
+        trace.click()
+        datasets.click()
+        expect(datasets).to_have_attribute("aria-pressed", "true")
         check_accessible(page)
         save.click()
-        expect(page.get_by_role("status")).to_contain_text("Version 2 of Task success is stored.")
+        stored = page.get_by_role("status").filter(has_text="Version 2 of Task success is stored.")
+        expect(stored).to_be_visible()
         expect(save).to_be_disabled()
+        page.reload()
+        expect(trace).to_have_attribute("aria-pressed", "true")
+        expect(datasets).to_have_attribute("aria-pressed", "true")
 
         text.fill("My own words.")
         expect(page.get_by_text("Unsaved changes", exact=True)).to_be_visible()
@@ -157,7 +173,14 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
         expect(save).to_be_enabled()
         rows(page).filter(has_text="Tool use").click()
         question.get_by_role("button", name="Discard changes").click()
-        expect(editor(page)).to_contain_text("no call failed")
+        failed_calls = page.get_by_role("switch", name="Failed calls count as a fail")
+        expect(failed_calls).to_be_checked()
+        failed_calls.click()
+        expect(failed_calls).not_to_be_checked()
+        expect(save).to_be_enabled()
+        failed_calls.click()
+        expect(failed_calls).to_be_checked()
+        expect(save).to_be_disabled()
         page.get_by_role("group", name="Channels").get_by_role("button", name="Voice").click()
         expect(save).to_be_enabled()
         answers[:] = [True]
@@ -165,6 +188,43 @@ def test_an_editor_saves_and_never_loses_typed_text_without_a_question(
             page.get_by_test_id("nav-studio").click()
         expect(page).not_to_have_url(judges_host["ui"] + f"/judges?judge=judge-{3:032x}")
         assert asked == ["confirm", "confirm"]
+    finally:
+        context.close()
+
+
+def test_an_editor_tries_a_judge_before_saving_it(browser: Browser, judges_host):
+    judges(judges_host, "some")
+    context, page = open_judges(
+        browser, judges_host, link=TASK_SUCCESS, viewport={"width": 1440, "height": 900}
+    )
+    try:
+        picker = try_it(page).get_by_role("combobox", name="Test conversation")
+        expect(picker).to_have_value("3-0")
+        expect(try_it(page)).not_to_contain_text("Unsaved")
+        text = page.get_by_role("textbox", name="Instructions", exact=True)
+        text.fill("My own words.")
+        text.blur()
+        expect(try_it(page)).to_contain_text("Unsaved")
+        reach(page, picker).press("ArrowDown")
+        expect(picker).to_have_value("2-0")
+        reach(page, try_it(page).get_by_role("button", name="Try it")).press("Enter")
+        result = try_it(page).get_by_role("status")
+        expect(result).to_contain_text("Unsure")
+        expect(result).to_contain_text("Turn 2: Run 2 was judged with: My own words.")
+        expect(editor(page)).to_contain_text("Version 1")
+
+        for width in (1440, 1180, 320):
+            page.set_viewport_size({"width": width, "height": 900})
+            check_accessible(page)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            left, right = editor(page).bounding_box(), try_it(page).bounding_box()
+            assert left and right
+            beside = left["x"] + left["width"] <= right["x"]
+            assert beside if width == 1440 else left["y"] + left["height"] <= right["y"]
+
+        text.fill("Other words.")
+        text.blur()
+        expect(result).not_to_contain_text("Unsure")
     finally:
         context.close()
 
@@ -205,6 +265,7 @@ def test_an_editor_builds_a_library_with_the_keyboard_only(
         reach(page, button("Add starter set")).press("Enter")
         expect(rows(page)).to_have_count(5)
         expect(rows(page).filter(has_text="Advisory")).to_have_count(5)
+        expect(try_it(page)).to_contain_text("There is no finished test conversation yet.")
         check()
 
         reach(page, button("New judge")).press("Enter")
@@ -260,12 +321,17 @@ def test_an_editor_builds_a_library_with_the_keyboard_only(
         page.keyboard.press("ArrowLeft")
         expect(rate).to_have_value("94")
         expect(editor(page)).to_contain_text("fewer than 94% of conversations pass")
+        handovers = page.get_by_role("group", name="Most handovers")
+        expect(handovers).to_contain_text("2")
+        reach(page, button("One handover more")).press("Enter")
+        expect(handovers).to_contain_text("3")
         reach(page, button("Save")).press("Enter")
         expect(editor(page)).to_contain_text("Version 2")
         page.reload()
         expect(heading).to_have_text("Correct handover")
         expect(gate).to_be_checked()
         expect(rate).to_have_value("94")
+        expect(handovers).to_contain_text("3")
         expect(rows(page).filter(has_text="Correct handover")).to_contain_text("Gate")
         check()
     finally:

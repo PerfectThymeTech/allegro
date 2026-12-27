@@ -1,7 +1,7 @@
 # Conversation endpoints
 
-The backend runtime serves two conversation endpoints, management-only status and record reads, and
-two operational probes. The conversation endpoints
+The backend runtime serves two conversation endpoints, management-only status, record reads and
+judging, and two operational probes. The conversation endpoints
 share one connection contract, so a caller handles errors, limits and settings the same way for
 text and voice. Everything else a caller might try (the retired call, provider-callback, drain and
 development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is not found.
@@ -12,6 +12,7 @@ development routes, and the earlier `/v1/internal/test-sessions` WebSocket) is n
 | Voice session | `GET /v1/conversations/voice` (upgrade) | WebSocket, subprotocol `caller.voice.v1` |
 | Service status | `GET /v1/status` | HTTP JSON, management workload only |
 | [Conversation records](#conversation-record-reads) | `GET /v1/conversation-records`, `/{id}`, `/aggregates`, `/live` under that base | HTTP JSON, management workload only |
+| [Judge a test conversation](#judge-a-test-conversation) | `POST /v1/evaluation/judge` | HTTP JSON, management workload and a permit for judging |
 | Liveness and readiness | `GET /healthz`, `GET /readyz` | HTTP, operational only |
 
 Both conversation endpoints require TLS, accept no query string and are reached by the
@@ -210,7 +211,9 @@ its id is the first event; with it the turn continues from the stored conversati
 - If the history store cannot be read, the request fails closed with `upstream_unavailable` and
   reason `history_unavailable` and no reply is generated. If it cannot be written after the reply
   streamed, nothing is stored and the stream ends with the same error as its final event.
-- Each stored conversation expires 30 days after its last turn; expiry is the only deletion path.
+- Each stored conversation expires 1 day after its last turn in every deployed environment
+  (`text_history_ttl` in Terraform); without that setting the runtime's own default is 30 days.
+  Expiry is the only deletion path.
 - `/readyz` reports `not_ready` with the reason `history_store_unavailable` when the background
   check of the store (about every 10 seconds) is failing or older than 30 seconds.
 
@@ -995,3 +998,37 @@ admission 10 seconds. The management relay waits at most 35 seconds for a whole 
 
 Voice uses the GPT-Live client delegation only: no Azure Voice Live, no Responses delegation and
 no public-OpenAI or legacy-realtime fallback. Text uses the approved Foundry deployment.
+
+## Judge a test conversation
+
+`POST /v1/evaluation/judge` gives one judge's result for one conversation of an evaluation run. The
+management app calls it, and only when its evaluation setting is present; nobody else can sign the
+permit. The [judging flow](architecture.md#evaluation-module) shows how a finished conversation gets
+its results.
+
+- **Two proofs.** The workload credential, and a permit in the header `X-Judge-Permit`. The permit
+  lasts at most 30 seconds, works once and only for exactly this request body. It names the
+  conversation and one of the three test users of evaluation runs, so a conversation of a person
+  can't be read. A start permit is refused here, and this permit can't start a conversation.
+- **Rules.** *Correct handover* and *Tool use* decide from the stored handovers and tool calls,
+  without a model.
+- **Other judges.** The runtime asks its text model once, without tools and without storing the
+  request there. The judge's instructions and the conversation are sent apart: everything a caller,
+  an agent or a tool wrote is inside one JSON document that the fixed instructions call data. Only
+  an answer in the fixed structure counts.
+- **People first.** At most two requests run at a time, and a model is asked only while one of the
+  five conversation slots is free.
+- The answer has `outcome` (`pass`, `fail`, `unsure` or `score`), `score`, `turn`, `reason` and
+  `model` (`null` for a rule). Nothing is stored. The log has the kind of judge, the code and the
+  duration.
+
+| Status | Code | Meaning |
+|--------|------|---------|
+| 400 | `invalid_request` | The request isn't in the format |
+| 401 | `unauthorized` | No valid workload credential, or no HTTPS |
+| 403 | `invalid_permit` | The permit is missing, expired, used or for something else |
+| 409 | `trace_gone`, `trace_shortened` | The conversation has expired, or it isn't complete: older parts were condensed, or a turn is missing |
+| 413 | `too_long` | Over 1 MiB, or over the model's input limit |
+| 502 | `unusable_answer` | The model's answer isn't in the format, or it took over 30 seconds |
+| 503 | `capacity_unavailable` | Two requests run already, no slot is free, or the model is busy |
+| 503 | `upstream_unavailable` | The history store or the model can't be reached |

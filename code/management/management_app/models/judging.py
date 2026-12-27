@@ -1,0 +1,77 @@
+"""The stored result of one judge for one conversation of an evaluation run."""
+
+from typing import Annotated, Final, Literal, Self
+
+from pydantic import AwareDatetime, Field, StringConstraints, model_validator
+
+from management_app.models.capabilities import Identifier
+from management_app.models.evaluation_runs import Count, DatasetId, JudgeRef, Stored
+
+Verdict = Literal["pass", "fail", "unsure", "score"]
+Cause = Literal[
+    "channel",
+    "no_expected_agent",
+    "no_usable_answer",
+    "unavailable",
+    "trace_gone",
+    "trace_shortened",
+    "too_long",
+    "refused",
+]
+
+NOT_APPLICABLE: Final = frozenset({"channel", "no_expected_agent"})
+Reason = Annotated[
+    str, StringConstraints(min_length=1, max_length=300, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+
+
+class CaseRef(Stored):
+    dataset_id: DatasetId
+    dataset_version: int = Field(ge=1)
+    position: Count
+
+
+class Finding(Stored):
+    """What a judge says about a conversation, or why it says nothing."""
+
+    outcome: Verdict | Literal["not_applicable", "error"]
+    score: Annotated[int, Field(ge=1, le=5)] | None = None
+    turn: Count | None = None
+    reason: Reason | None = Field(default=None, repr=False)
+    cause: Cause | None = None
+    # The deployment that answered; a rule has none.
+    model: Annotated[str, StringConstraints(min_length=1, max_length=256)] | None = None
+
+    @model_validator(mode="after")
+    def check_outcome(self) -> Self:
+        judged = self.outcome not in {"not_applicable", "error"}
+        if (self.score is not None) != (self.outcome == "score"):
+            raise ValueError("invalid_score")
+        if (self.turn is not None) != judged or (self.reason is not None) != judged:
+            raise ValueError("invalid_verdict")
+        if (self.cause is None) != judged:
+            raise ValueError("invalid_cause")
+        if not judged and (self.cause in NOT_APPLICABLE) != (self.outcome == "not_applicable"):
+            raise ValueError("invalid_cause")
+        return self
+
+
+class Result(Finding):
+    """It's only ever created. Its ID has the run, the conversation and the judge."""
+
+    record_type: Literal["evaluation-result-v1"] = "evaluation-result-v1"
+    run: int = Field(ge=1)
+    item: Count
+    judge: JudgeRef
+    case: CaseRef
+    revision_id: Identifier
+    revision_number: int = Field(ge=1)
+    at: AwareDatetime
+
+    @property
+    def id(self) -> str:
+        return result_id(self.run, self.item, self.judge.id)
+
+
+def result_id(run: int, item: int, judge: str) -> str:
+    return f"run-{run}-item-{item}-{judge}"

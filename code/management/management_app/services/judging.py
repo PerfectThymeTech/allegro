@@ -1,0 +1,417 @@
+"""Score the finished conversations of evaluation runs with judges.
+
+The app decides whether a judge fits and what it may see. The runtime answers, because only it has
+the model and the handovers and tool calls of a conversation. A result names a cause, and neither
+conversation text nor a reason is ever logged.
+"""
+
+import asyncio
+import hashlib
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from functools import partial
+from typing import Any, Final
+
+from management_app.adapters.judge_client import WAITING, JudgeClient, JudgeFailed
+from management_app.models.configuration import RevisionDamaged
+from management_app.models.evaluation import (
+    Case,
+    Content,
+    Dataset,
+    EvaluationDamaged,
+    EvaluationRefused,
+    HandoverJudge,
+    Judge,
+    Kind,
+    ModelJudge,
+    ToolUseJudge,
+)
+from management_app.models.evaluation_runs import JudgeRef, Run, RunItem
+from management_app.models.judging import CaseRef, Finding, Result
+from management_app.services.evaluation import Actor
+from management_app.services.evaluation_runs import IDLE_SECONDS, EvaluationRuns, pause_seconds
+
+# People keep the runtime's capacity.
+PLACES: Final = 2
+# After this long without any answer, open results become errors.
+OUTAGE_SECONDS: Final = 60 * 60
+CHOICES: Final = 50
+TRIES_PER_MINUTE: Final = 10
+# Two answers of 30 seconds and the way there.
+TRY_SECONDS: Final = 65
+
+Ask = Callable[[dict[str, Any]], Awaitable[Finding]]
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Talk:
+    """A finished conversation with its case and the revision that was tested."""
+
+    case: Case
+    texts: dict[int, list[str]]
+    agents: list[dict[str, Any]]
+
+    def request(self, judge: Judge) -> dict[str, Any] | Finding:
+        """What the runtime gets to see for this judge, or why the judge doesn't fit."""
+        # Conversations of runs are text conversations.
+        if judge.channels == "voice":
+            return Finding(outcome="not_applicable", cause="channel")
+        request: dict[str, Any] = {"kind": judge.type, "turns": len(self.case.turns)}
+        if isinstance(judge, HandoverJudge):
+            expected = self.case.expected_agent
+            if expected is None:
+                return Finding(outcome="not_applicable", cause="no_expected_agent")
+            found = [agent["id"] for agent in self.agents if agent["name"] == expected]
+            return request | {
+                "expectedAgentId": found[0] if found else None,
+                "maxHandovers": judge.max_handovers,
+            }
+        if isinstance(judge, ToolUseJudge):
+            return request | {"agents": self.agents, "failedCallsFail": judge.failed_calls_fail}
+        request |= {"scale": judge.scale, "rubric": judge.rubric, "reads": judge.reads}
+        if "transcript" in judge.reads:
+            request["transcript"] = [
+                ({"caller": self.case.turns[turn - 1]} if turn else {})
+                | {"assistant": self.texts.get(turn, [])}
+                for turn in range(len(self.case.turns) + 1)
+            ]
+        if "trace" in judge.reads:
+            request["agents"] = self.agents
+        if "case" in judge.reads:
+            request["case"] = {
+                "scenario": self.case.scenario,
+                "expectedOutcome": self.case.expected_outcome,
+            } | ({"expectedAgent": self.case.expected_agent} if self.case.expected_agent else {})
+        return request
+
+
+@dataclass(frozen=True, slots=True)
+class Choice:
+    """A finished conversation that a judge can be tried on."""
+
+    run: int
+    item: int
+    name: str
+
+
+class _Places:
+    """The requests that may run at once. Background work waits while a try waits."""
+
+    def __init__(self) -> None:
+        self._free, self._tries, self._changed = PLACES, 0, asyncio.Event()
+
+    def _wake(self) -> None:
+        changed, self._changed = self._changed, asyncio.Event()
+        changed.set()
+
+    @asynccontextmanager
+    async def taken(self, *, trying: bool) -> AsyncIterator[None]:
+        self._tries += trying
+        try:
+            while not self._free or (self._tries and not trying):
+                await self._changed.wait()
+            self._free -= 1
+        finally:
+            self._tries -= trying
+            self._wake()
+        try:
+            yield
+        finally:
+            self._free += 1
+            self._wake()
+
+
+def _agents(revision: dict[str, Any]) -> list[dict[str, Any]]:
+    """The agents of a revision with the read-only tools that are assigned to them."""
+    names = {
+        tool["toolId"]: tool["name"] for tool in revision["tools"] if tool["effect"] == "read_only"
+    }
+    return [
+        {
+            "id": agent["agentId"],
+            "name": agent["name"],
+            "tools": [
+                {
+                    # The name under which the runtime offers the action to its model.
+                    "name": "public_"
+                    + hashlib.sha256(f"{grant['toolId']}:{action}".encode()).hexdigest()[:32],
+                    "label": f"{names[grant['toolId']]}: {action}",
+                }
+                for grant in agent["capabilityAssignments"]
+                if grant["toolId"] in names
+                for action in grant["permittedActionNames"]
+            ],
+        }
+        for agent in revision["agents"]
+    ]
+
+
+async def _stored[Found](operation: Callable[[], Awaitable[Found]]) -> Found:
+    """Try again until the storage answers. A damaged document is an answer."""
+    pauses = pause_seconds()
+    while True:
+        try:
+            return await operation()
+        except EvaluationDamaged:
+            raise
+        except EvaluationRefused as refusal:
+            if refusal.code != "unavailable":
+                raise
+        await asyncio.sleep(next(pauses))
+
+
+class Judging:
+    def __init__(
+        self,
+        runs: EvaluationRuns,
+        client: JudgeClient,
+        read_revision: Callable[[str], Awaitable[dict[str, Any] | None]],
+        checked: Callable[[Kind, object], Content],
+    ) -> None:
+        self.runs, self._client, self._read_revision = runs, client, read_revision
+        self._checked, self._places = checked, _Places()
+        # When each editor started the tries of the last minute.
+        self._tries: dict[str, list[float]] = {}
+        # When the runtime stopped answering the background work.
+        self._outage: float | None = None
+
+    async def results(self, actor: Actor, number: int, item: int) -> list[Result]:
+        """The results of one conversation."""
+        run = await self.runs.run(actor, number)
+        if not 0 <= item < len(run.items):
+            raise EvaluationRefused("not_found")
+        return await self.runs.store.results(number, item)
+
+    async def conversations(self, actor: Actor) -> list[Choice]:
+        """The newest finished conversations, the one that ended last first."""
+        self._require_editor(actor)
+        names: dict[tuple[str, int], list[str]] = {}
+        found: list[tuple[datetime, Choice]] = []
+        # Runs are worked off one after the other, so a run that isn't read has only older ones.
+        for info in await self.runs.store.runs():
+            stored = await self.runs.store.run(info.number) if info.counts.finished else None
+            for item in stored[0].items if stored else []:
+                if item.state != "finished" or item.ended_at is None:
+                    continue
+                key = item.dataset_id, item.dataset_version
+                if key not in names:
+                    content = await self._version(*key)
+                    cases = content.cases if isinstance(content, Dataset) else []
+                    names[key] = [case.name for case in cases]
+                if item.case < len(names[key]):
+                    choice = Choice(info.number, item.position, names[key][item.case])
+                    found.append((item.ended_at, choice))
+            if len(found) >= CHOICES:
+                break
+        found.sort(key=lambda pair: (pair[0], pair[1].run, pair[1].item), reverse=True)
+        return [choice for _, choice in found[:CHOICES]]
+
+    async def attempt(
+        self, actor: Actor, number: int, position: int, content: object
+    ) -> tuple[Finding, float]:
+        """What this judge says about a conversation, and the seconds it took. Stores nothing."""
+        self._require_editor(actor)
+        judge = self._checked("judge", content)
+        began = asyncio.get_running_loop().time()
+        self._count_try(actor.key, began)
+        try:
+            async with asyncio.timeout(TRY_SECONDS):
+                found = await self.runs.store.run(number)
+                items = found[0].items if found else []
+                if (
+                    found is None
+                    or not 0 <= position < len(items)
+                    or items[position].state != "finished"
+                ):
+                    raise EvaluationRefused("not_found")
+                item = items[position]
+                talk = await self.conversation(found[0], item)
+                finding = await self._find(judge, talk, partial(self._ask, item, trying=True))
+        except TimeoutError:
+            raise EvaluationRefused("time_limit") from None
+        except JudgeFailed as failure:
+            full = failure.code == "capacity_unavailable"
+            raise EvaluationRefused("busy" if full else "unavailable") from None
+        return finding, asyncio.get_running_loop().time() - began
+
+    def _count_try(self, editor: str, now: float) -> None:
+        recent = {key: [at for at in times if now - at < 60] for key, times in self._tries.items()}
+        self._tries = {key: times for key, times in recent.items() if times}
+        times = self._tries.setdefault(editor, [])
+        if len(times) >= TRIES_PER_MINUTE:
+            raise EvaluationRefused("limit_reached")
+        times.append(now)
+
+    @staticmethod
+    def _require_editor(actor: Actor) -> None:
+        if not actor.editor:
+            raise EvaluationRefused("forbidden")
+
+    async def _version(self, item_id: str, number: int) -> Content | None:
+        """The content of a judge or dataset version; None when it is gone or damaged."""
+        try:
+            version = await self.runs.datasets.version(item_id, number)
+        except EvaluationDamaged:
+            return None
+        return version.content if version else None
+
+    async def conversation(self, run: Run, item: RunItem) -> Talk | None:
+        """What a judge can read of a finished conversation; None if a part is lost or damaged."""
+        dataset = await self._version(item.dataset_id, item.dataset_version)
+        try:
+            revision = await self._read_revision(run.revision_id)
+        except RevisionDamaged:
+            revision = None
+        except RuntimeError:
+            raise EvaluationRefused("unavailable") from None
+        if not isinstance(dataset, Dataset) or revision is None:
+            return None
+        answers = await self.runs.store.answers(run.number, item.position)
+        return Talk(
+            dataset.cases[item.case],
+            {answer.turn: answer.texts for answer in answers},
+            _agents(revision),
+        )
+
+    async def score(self, run: Run, item: RunItem, talk: Talk | None, ref: JudgeRef) -> Result:
+        """The result of one remembered judge. It waits while the runtime is full or away."""
+        judge = await _stored(partial(self._version, ref.id, ref.version))
+        finding = await self._find(judge, talk, partial(self._patiently, item))
+        return Result(
+            **finding.model_dump(),
+            run=run.number,
+            item=item.position,
+            judge=ref,
+            case=CaseRef(
+                dataset_id=item.dataset_id,
+                dataset_version=item.dataset_version,
+                position=item.case,
+            ),
+            revision_id=run.revision_id,
+            revision_number=run.revision_number,
+            at=self.runs.clock(),
+        )
+
+    @staticmethod
+    async def _find(judge: Content | None, talk: Talk | None, ask: Ask) -> Finding:
+        """Ask once more after an unusable answer, then give up."""
+        if talk is None or not isinstance(judge, ModelJudge | HandoverJudge | ToolUseJudge):
+            return Finding(outcome="error", cause="refused")
+        request = talk.request(judge)
+        if isinstance(request, Finding):
+            return request
+        for _ in range(2):
+            try:
+                return await ask(request)
+            except JudgeFailed as failure:
+                if failure.code in WAITING:
+                    raise
+                if failure.code != "unusable_answer":
+                    return Finding.model_validate({"outcome": "error", "cause": failure.code})
+        return Finding(outcome="error", cause="no_usable_answer")
+
+    async def _ask(
+        self, item: RunItem, request: dict[str, Any], *, trying: bool = False
+    ) -> Finding:
+        if item.caller is None or item.conversation_id is None:
+            raise JudgeFailed("refused")
+        async with self._places.taken(trying=trying):
+            return await self._client.judge(
+                request, actor_id=item.caller, conversation_id=item.conversation_id
+            )
+
+    async def _patiently(self, item: RunItem, request: dict[str, Any]) -> Finding:
+        """Being full or away is no answer. After an hour of it, each result gets one attempt."""
+        loop, pauses = asyncio.get_running_loop(), pause_seconds()
+        while True:
+            try:
+                finding = await self._ask(item, request)
+            except JudgeFailed as failure:
+                if failure.code not in WAITING:
+                    self._outage = None
+                    raise
+            else:
+                self._outage = None
+                return finding
+            if self._outage is None:
+                self._outage = loop.time()
+            if loop.time() - self._outage >= OUTAGE_SECONDS:
+                raise JudgeFailed("unavailable")
+            await asyncio.sleep(next(pauses))
+
+
+class JudgingTask:
+    """Makes the missing results of all runs, the oldest first. The stored runs are the queue."""
+
+    def __init__(self, judging: Judging) -> None:
+        self._judging, self._runs = judging, judging.runs
+        # Conversations that have all their results, by run and position.
+        self._done: set[tuple[int, int]] = set()
+
+    async def run(self) -> None:
+        """Work until cancelled. A call that is cut off is made again after the next start."""
+        while True:
+            worked = False
+            with self._logged():
+                for number in await _stored(self._runs.store.unjudged):
+                    # A run that fails is tried again in the next pass; the others go on.
+                    with self._logged():
+                        worked |= await self._judge(number)
+            if not worked:
+                await asyncio.sleep(IDLE_SECONDS)
+
+    @contextmanager
+    def _logged(self) -> Iterator[None]:
+        try:
+            yield
+        except Exception as error:
+            # The text of an error can hold content, so only its type is logged.
+            self._runs.log("evaluation.judging", logging.ERROR, error=type(error).__name__)
+
+    async def _judge(self, number: int) -> bool:
+        """Score what has finished by now; False when there was nothing to do."""
+        found = await _stored(partial(self._runs.store.run, number))
+        if found is None:
+            return False
+        run = found[0]
+        finished = [item for item in run.items if item.state == "finished"]
+        missing = [item for item in finished if (number, item.position) not in self._done]
+        waiting = iter(missing)
+        async with asyncio.TaskGroup() as workers:
+            for _ in range(PLACES):
+                workers.create_task(self._worker(run, waiting))
+        if run.ended_at is None:
+            return bool(missing)
+
+        def judged(current: Run) -> Run:
+            return current.changed(judged_at=self._runs.clock())
+
+        async def store() -> None:
+            async with self._runs.changes:
+                await self._runs.store.change(number, judged)
+
+        await _stored(store)
+        self._done = {key for key in self._done if key[0] != number}
+        self._runs.log(
+            "evaluation.judged",
+            run=number,
+            conversations=len(finished),
+            judges=len(run.judges or []),
+        )
+        return True
+
+    async def _worker(self, run: Run, waiting: Iterator[RunItem]) -> None:
+        for item in waiting:
+            store = self._runs.store
+            results = await _stored(partial(store.results, run.number, item.position))
+            known = {result.judge.id for result in results}
+            missing = [ref for ref in run.judges or [] if ref.id not in known]
+            if missing:
+                talk = await _stored(partial(self._judging.conversation, run, item))
+                for ref in missing:
+                    result = await self._judging.score(run, item, talk, ref)
+                    await _stored(partial(store.add_result, result))
+            self._done.add((run.number, item.position))
