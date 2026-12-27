@@ -722,7 +722,9 @@ class IdentityService:
 class DraftAuthority(Protocol):
     environment_ref: str
 
-    def authorized(self, principal: Principal) -> bool: ...
+    def authorized(self, principal: Principal, role: str | None = None) -> bool:
+        """Whether this person may edit drafts now or, with `role`, holds that app role now."""
+        ...
 
     def bind_revocation(self, listener: Callable[[Principal], None]) -> None:
         """Call `listener` when access is revoked, so a later regrant needs a fresh session."""
@@ -794,14 +796,26 @@ class DraftAccess:
         self.require_session(scope.session_digest, expected=scope)
 
     def is_approver(self, scope: DraftScope, role: str | None) -> bool:
-        session = self.identity.sessions.resolve_digest(scope.session_digest)
-        return role is not None and role in session.principal.roles
+        """Whether the session has the role and the authority still confirms it."""
+        principal = self.identity.sessions.resolve_digest(scope.session_digest).principal
+        return role is not None and role in principal.roles and self._granted(principal, role)
 
     def require_approver(self, scope: DraftScope, role: str | None) -> None:
         """`recheck` for a decision: the session must be an editor's and hold the approver role."""
         self.recheck(scope)
         if not self.is_approver(scope, role):
             raise HTTPException(403, "draft_permission_denied")
+
+    def _granted(self, principal: Principal, *role: str) -> bool:
+        try:
+            if self.authority.environment_ref != self.environment_ref:
+                raise ValueError("draft_environment_changed")
+            granted = self.authority.authorized(principal, *role)
+        except Exception:
+            raise HTTPException(503, "draft_authority_unavailable") from None
+        if not isinstance(granted, bool):
+            raise HTTPException(503, "draft_authority_unavailable")
+        return granted
 
     def _check(self, principal: Principal, digest: str, expected: DraftScope | None) -> DraftScope:
         scope = DraftScope(
@@ -820,17 +834,9 @@ class DraftAccess:
         if self.identity.sessions.revoked_in(digest, self.authority):
             # Revoked here earlier: only a fresh session can use a later regrant.
             raise unauthorized()
-        try:
-            if self.authority.environment_ref != self.environment_ref:
-                raise ValueError("draft_environment_changed")
-            granted = self.authority.authorized(principal)
-        except Exception:
-            raise HTTPException(503, "draft_authority_unavailable") from None
-        if granted is False:
+        if not self._granted(principal):
             self.identity.sessions.revoke_actor_in(self.authority, principal)
             raise HTTPException(403, "draft_permission_denied")
-        if granted is not True:
-            raise HTTPException(503, "draft_authority_unavailable")
         return scope
 
 

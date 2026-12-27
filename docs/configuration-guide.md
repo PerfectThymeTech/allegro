@@ -145,18 +145,20 @@ goes live. It is off by default.
 An approver must also have the editor role, because only editors can read drafts. The start is
 refused with `approval_needs_role` if approval is required without a role, with
 `approval_needs_drafts` while drafts are off, and with `settings_invalid` for any other value.
-Every deployed console has drafts off, so it can't require approval yet. The reviews in
+Every deployed console has drafts off, so it can't require approval yet. Until drafts are on
+there, the console and the default prompts command both refuse the setting with
+`approval_needs_drafts`. The reviews in
 [#298](https://github.com/PerfectThymeTech/allegro/issues/298) come first, then
 [#297](https://github.com/PerfectThymeTech/allegro/issues/297) assigns the role and switches
 approval on.
 
-Where approval is required, only an approved draft can be published:
+Where drafts are on and approval is required, only an approved draft can be published:
 
 | Refused publish | What to do |
 | --- | --- |
 | A draft without an approval, or changed after it | Select **Request review** on **Releases** and wait for the approval |
 | Any publish without a draft, by session or access token (`approval_required`) | Save the change as a draft and ask for a review |
-| The default prompts command (`configuration_rejected`, exit code 1) | Make the change in a draft; nothing was written |
+| The default prompts command, once drafts are on (`configuration_rejected`, exit code 1) | Make the change in a draft; nothing was written |
 
 Only the first configuration of a new environment needs no approval. The
 [diagram](#personal-drafts-in-the-disposable-host) shows request, approval and publish.

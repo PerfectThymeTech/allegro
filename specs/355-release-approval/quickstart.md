@@ -10,7 +10,7 @@ uv run --project code/tools --no-sync python code/tools/scripts/run_pester.py
 uv run --project code/tools --no-sync python code/tools/scripts/verify_terraform.py check
 cd code/management
 uv run --no-sync python -m pytest -q tests/unit tests/contract tests/integration
-uv run --no-sync python -m pytest -q tests/browser/test_release_approval.py tests/browser/test_release_card.py tests/browser/test_releases.py tests/browser/test_drafts.py tests/browser/test_draft_review.py tests/browser/test_notifications.py
+uv run --no-sync python -m pytest -q tests/browser/test_release_approval_page.py tests/browser/test_release_card.py tests/browser/test_releases.py tests/browser/test_drafts.py tests/browser/test_draft_review.py tests/browser/test_notifications.py
 ```
 
 - [Decisions](contracts/release-approval.md): approve, and reject with and without a

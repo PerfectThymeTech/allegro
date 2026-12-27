@@ -156,7 +156,8 @@ def described(answer: Document | None) -> dict[str, str]:
     if ended:
         change = "was updated to live" if ended["by"] == "update" else "changed"
         text = f"The draft {change}, so the {ended['what']} ended. A new review is needed."
-    decided = state in {"approved", "rejected"}
+    # A lost approval keeps its name and time; a request that ended had no decision.
+    decided = state in {"approved", "rejected"} or ended.get("what") == "approval"
     return {
         "state": state,
         "title": title,

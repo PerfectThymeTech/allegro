@@ -5,7 +5,7 @@ import copy
 from dataclasses import replace
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from management_app.adapters.audit_repository import LocalAuditRepository
@@ -181,22 +181,34 @@ def test_nobody_decides_on_their_own_draft_or_without_the_role(desk):
     assert desk.draft["approval"]["state"] == "requested"
 
 
-def test_a_role_lost_directly_before_the_write_refuses_the_decision(desk, monkeypatch):
+@pytest.mark.parametrize("during", [False, True], ids=["before", "during"])
+def test_an_open_session_that_loses_only_the_approver_role_cannot_decide(desk, monkeypatch, during):
     desk.save()
     desk.request()
     seen = desk.seen()
-    require = type(desk.access).require_approver
-    calls = []
 
-    def lost(self, scope, role):
-        calls.append(scope)
-        if len(calls) > 1:
-            raise HTTPException(403, "draft_permission_denied")
-        require(self, scope, role)
+    def lose():
+        ada, ben, cleo = desk.access.authority.owners
+        desk.access.authority.owners = (ada, replace(ben, roles=ben.roles[:1]), cleo)
 
-    monkeypatch.setattr(type(desk.access), "require_approver", lost)
+    if during:
+        read = desk.store.read_item
+
+        async def reading(*, item, **options):
+            # The decision has passed its first check when it looks for its own operation.
+            if item.endswith(seen["operation"]):
+                lose()
+            return await read(item=item, **options)
+
+        monkeypatch.setattr(desk.store, "read_item", reading)
+    else:
+        lose()
+    stored, audited = copy.deepcopy(desk.store.items), desk.audited()
     assert desk.decide(seen).status_code == 403
-    assert len(calls) == 2 and desk.draft["approval"]["state"] == "requested"
+    assert ROLE not in desk.access.authority.owners[BEN].roles
+    assert desk.store.items == stored and desk.audited() == audited
+    # Still an editor in the same session, but without the decision.
+    assert "request" not in desk.seen()
 
 
 def test_an_approval_outlasts_the_approvers_role(desk):
@@ -209,9 +221,13 @@ def edit(desk):
     return desk.send(conversationSettings={"idleTimeoutSeconds": 50, "voiceInstructions": "Two"})
 
 
-def discard_one(desk):
-    target = "Channel:conversationSettings:voiceInstructions"
+def discard_one(desk, name="voiceInstructions"):
+    target = f"Channel:conversationSettings:{name}"
     return desk.send(action="discard", target=target, confirm=target)
+
+
+def discard_last(desk):
+    return discard_one(desk, "idleTimeoutSeconds")
 
 
 def load(desk):
@@ -255,6 +271,32 @@ def test_every_change_ends_a_request_and_an_approval(desk, change, approve):
     assert len(desk.sink.documents) == count + 2
     assert desk.audited()[-1] == "draft.approval_ended"
     assert desk.decide(seen, operation=late).status_code == 409
+
+
+@pytest.mark.parametrize("approve", [False, True], ids=["request", "approval"])
+@pytest.mark.parametrize("change", [discard_last, update])
+def test_losing_the_last_change_records_the_end_of_a_request_and_an_approval(desk, change, approve):
+    desk.save()
+    desk.request()
+    draft_id = desk.draft_id
+    if approve:
+        assert desk.decide(desk.seen()).status_code == 200
+    if change is update:
+        # Live gets the same value, so the update leaves no difference.
+        desk.save(who=BEN)
+        desk.release_of_ben()
+    count = len(desk.sink.documents)
+    assert change(desk).status_code == 200
+    assert desk.view("/drafts")["drafts"] == []
+    assert len(desk.sink.documents) == count + 2
+    record = list(desk.sink.documents.values())[-1]
+    assert (record["action"], record["draft_id"]) == ("draft.approval_ended", draft_id)
+
+    # Discarding the whole draft stays one record, also if it has only one change.
+    desk.save(50)
+    desk.request()
+    assert desk.send(action="discard", target="all", confirm="all").status_code == 200
+    assert desk.view("/drafts")["drafts"] == [] and desk.audited()[-1] == "draft.discard"
 
 
 def test_a_save_without_a_change_ends_nothing(desk):

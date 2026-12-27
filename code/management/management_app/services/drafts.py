@@ -406,12 +406,14 @@ class DraftService:
             issues = self.repository.writer.validator.validate(graph, previous_revision=view.base)
             if issues:
                 raise ConfigurationRejected(issues)
+            whole = command.get("target") == "all"
             receipt = await self.repository.commit(
                 view,
                 graph,
                 command["operation"],
                 action,
                 recheck=self.access.recheck,
+                whole=whole,
             )
             pending = not await self._deliver(scope, receipt.operation_id)
             before = view.approval
@@ -419,8 +421,9 @@ class DraftService:
             if (
                 before is not None
                 and before.state in OPEN
-                and view.approval is not None
-                and view.approval.state == "ended"
+                and not whole
+                # Without its last change the draft is gone, and the approval with it.
+                and (view.approval is None or view.approval.state == "ended")
             ):
                 lost = ended_operation(receipt.operation_id)
                 pending = not await self._deliver(scope, lost) or pending

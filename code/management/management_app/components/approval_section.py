@@ -30,7 +30,11 @@ def approval_status() -> rx.Component:
                 ),
                 rx.cond(
                     approval["who"] != "",
-                    rx.el.span(approval["who"], overflow_wrap="anywhere"),
+                    rx.el.span(
+                        rx.cond(approval["state"] == "ended", "Approved by ", ""),
+                        approval["who"],
+                        overflow_wrap="anywhere",
+                    ),
                     # Only the owner can ask, so an open request is the author's.
                     rx.cond(
                         (approval["state"] == "requested") & ~cast(Any, DraftReviewState.own),

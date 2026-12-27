@@ -661,7 +661,13 @@ class DraftRepository:
         action: Literal["draft.save", "draft.discard", "draft.update", "draft.load"],
         *,
         recheck: Callable[[DraftScope], None] | None = None,
+        whole: bool = False,
     ) -> DraftReceipt:
+        """Store the draft, or delete it if nothing differs any more.
+
+        An open request or an approval that ends gets its own audit record, unless the owner
+        discards the `whole` draft.
+        """
         self.check_version(view, view.version, reviewed=action == "draft.update")
         scope = view.scope
         key = owner_key(scope)
@@ -685,15 +691,32 @@ class DraftRepository:
         receipt = self._receipt(scope, view.version, operation, action, view.base["id"], now)
         operations = [conditional(marker(view.live[0]["id"]), view.marker_tag)]
         identifier = "draft-v1-" + key
+        draft_id = view.draft_id or uuid4().hex
+        approval, lost = view.approval, None
+        if view.approval is not None and not whole:
+            approval = after_change(
+                view.approval,
+                content_digest(draft_id, view.base["id"], view.base_etag, graph),
+                updated=action == "draft.update",
+            )
+            if approval.state != view.approval.state:
+                lost = self._receipt(
+                    scope,
+                    view.version,
+                    ended_operation(operation),
+                    "draft.approval_ended",
+                    view.base["id"],
+                    now,
+                    draft_id,
+                )
         item: Document | None = None
-        lost: DraftReceipt | None = None
         if changes:
             item = {
                 "id": identifier,
                 "organizationId": "default",
                 "kind": "draft-v1",
                 "owner": key,
-                "draftId": view.draft_id or uuid4().hex,
+                "draftId": draft_id,
                 "author": scope.author,
                 "namespace": namespace(scope),
                 "base_id": view.base["id"],
@@ -704,27 +727,12 @@ class DraftRepository:
                 "expires": expires.isoformat(),
                 "ttl": ttl,
             }
-            if view.approval is not None:
-                approval = after_change(
-                    view.approval,
-                    content_digest(item["draftId"], view.base["id"], view.base_etag, graph),
-                    updated=action == "draft.update",
-                )
+            if approval is not None:
                 item["approval"] = approval.document()
-                if approval.state != view.approval.state:
-                    lost = self._receipt(
-                        scope,
-                        view.version,
-                        ended_operation(operation),
-                        "draft.approval_ended",
-                        view.base["id"],
-                        now,
-                        item["draftId"],
-                    )
             if len(encoded(item)) + 256 > SNAPSHOT_LIMIT:
                 raise ValueError("draft_too_large")
         operations.extend(self._mutation(view, receipt, item))
-        if item is not None and lost is not None:
-            operations.append(self._outbox(key, item["draftId"], lost))
+        if lost is not None:
+            operations.append(self._outbox(key, draft_id, lost))
         await self._write(scope, receipt, operations, recheck)
         return receipt

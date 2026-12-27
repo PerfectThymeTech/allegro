@@ -1,6 +1,6 @@
 """What an approval covers, what ends it, and that a refused reason is never repeated."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -61,6 +61,16 @@ def test_a_status_offers_the_decision_only_when_told_to():
     assert offered["request"] == OPERATION and offered["operation"].endswith("b")
     assert rules.status(approval("rejected"))["reason"] == "Why"
     assert "Why" not in repr(approval("rejected"))
+
+
+@pytest.mark.parametrize("approve", [False, True], ids=["request", "approval"])
+def test_a_lost_approval_names_who_approved_and_when(approve):
+    before, decision = approval("requested"), NOW + timedelta(hours=2)
+    if approve:
+        before = rules.decided(before, "approve", "Mara", decision, "")
+    shown = rules.described(rules.status(rules.after_change(before, "0" * 64, updated=False)))
+    assert shown["state"] == "ended" and shown["who"] == ("Mara" if approve else "")
+    assert datetime.fromisoformat(shown["at"]) == (decision if approve else NOW)
 
 
 def test_an_approval_can_only_be_required_with_a_role():

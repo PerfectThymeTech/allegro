@@ -264,7 +264,8 @@ if fixture.get("synthetic_drafts") is True:
         def __init__(self):
             self.binding = binding
 
-        def authorized(self, principal):
+        def authorized(self, principal, role=None):
+            # A role never changes after the sign-in here, so the session's roles are right.
             return principal.actor_id in self.editors
 
         def bind_revocation(self, listener):

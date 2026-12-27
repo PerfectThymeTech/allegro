@@ -554,7 +554,8 @@ An environment can [require approval by a second person](configuration-guide.md#
 the [diagram](configuration-guide.md#personal-drafts-in-the-disposable-host) shows the flow.
 
 - **Who decides:** a person with the editor and approver roles at that moment, never the
-  draft's owner. The server checks both. A role lost afterwards doesn't undo an approval.
+  draft's owner. The server checks both, and again right before it stores the decision, so a
+  role lost during an open session counts too. A role lost afterwards doesn't undo an approval.
 - **What it covers:** exactly the draft version that the request named. Every change ends it.
   The store's version check decides which of two approvers was first.
 - **Where it is enforced:** at the one place in the repository that every publish passes, so
