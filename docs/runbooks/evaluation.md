@@ -113,8 +113,9 @@ With `enabled` or without the setting, the clean-up doesn't run. Do this within 
    AND ARRAY_LENGTH(c.content.cases) = c.cases)
    ```
 
-4. List the used clips with this query on the same container. If a clip in the result has no `id`,
-   delete nothing.
+4. List the used clips with this query on the same container. Delete nothing unless every entry in
+   the result is complete: an `id` of `clip-` and 32 hexadecimal digits (`0`–`9`, `a`–`f`), a
+   `durationMs` and a `digest`.
 
    ```sql
    SELECT DISTINCT VALUE s.clip FROM c JOIN s IN c.content.cases

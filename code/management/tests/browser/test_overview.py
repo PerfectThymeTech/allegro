@@ -128,6 +128,19 @@ def test_both_roles_see_the_live_revision_and_three_services(browser: Browser, h
         context.close()
 
 
+def test_without_drafts_the_release_card_opens_releases(browser: Browser, host):
+    context, page = signed_in(browser, host, roles="editor")
+    try:
+        expect(release(page)).to_contain_text(re.compile(r"R\d+ live"))
+        link = release(page).get_by_role("link", name="Open Releases", exact=True)
+        expect(link).to_be_visible()
+        expect(release(page)).not_to_contain_text(re.compile("draft", re.IGNORECASE))
+        link.click()
+        expect(page.get_by_role("heading", name="Releases", exact=True, level=1)).to_be_visible()
+    finally:
+        context.close()
+
+
 def test_neither_role_gets_no_access_and_starts_no_load(browser: Browser, host):
     context, page = signed_in(browser, host)
     try:
