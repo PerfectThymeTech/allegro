@@ -6,7 +6,8 @@
   as a base64 event of the page. The server puts them together in memory.
 - **Rationale**: Every event already passes the session and owner checks, and the connection
   the origin check (`reflex_security.py`). Base64 keeps the raw bytes, so the server decides
-  whether they are UTF-8. Events of one page run in order.
+  whether they are UTF-8. The connection hands over the events of one page one after
+  the other, and Reflex runs them in that order.
 - **Alternatives considered**:
   - Reflex's upload: its `/_upload` route is blocked on purpose, and a test says so. Opening it
     would need its own session, role and origin checks before it reads anything.
@@ -19,7 +20,8 @@
 ## Check with the service that saves
 
 - **Decision**: `EvaluationService.check()` runs the part of `save()` that needs no stored
-  data. The import calls it once per line and then for the whole new version.
+  data. It gets the dataset and the expected version, because `save()` measures the whole
+  stored version, which is a few hundred bytes larger than its cases. The import calls it once per line and then for the whole new version.
 - **Rationale**: Format, limits, secrets and size have one implementation, so a checked import
   can only fail on something that changed since.
 - **Alternatives considered**: Calling `parse` from the module would skip secrets and size. A

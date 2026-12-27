@@ -62,7 +62,8 @@ are announced as a status, and a refused file is an alert. Problems and warnings
 a heading each, so they don't depend on color. Focus returns to **Import** when the dialog closes.
 
 1. `services/evaluation.py`: `check()` applies what `save()` applies before it reads or writes:
-   editor, format, secrets and size of the version. Both use the same private function.
+   editor, format, secrets and size. The size is that of the whole stored version, not only
+   of its cases. Both use the same private function.
 2. `services/evaluation_import.py` (new): bytes to lines, then lines to a result for one
    dataset version. It knows neither the page nor Reflex, and calls `check()` for every rule
    that saving has. It also holds the template.
@@ -92,7 +93,7 @@ evaluation setting is off. The table lists what can go wrong.
 | --- | --- |
 | A file built to stall or crash the app | Limits on size and number of cases before parsing; deep nesting, huge numbers and broken text are problems of one line; the check runs in a thread. Checking 200 cases of 4,000 characters took less than 0.1 s |
 | A tester or an ended session sends pieces | Refused before decoding, on every piece |
-| Text leaks through messages or logs | Messages name line, field and reason only. Nothing from the file is logged |
+| Text leaks through messages or logs | Messages name line, field and reason only. Nothing from the file is logged. |
 | Real personal data is imported | The dialog and the docs forbid it. #273 owns the reviews of the evaluation setting |
 | A partial or double import | One save with one expected version, and the comparison after an unclear save |
 

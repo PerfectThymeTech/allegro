@@ -54,7 +54,7 @@ reason once. It never contains text from the file.
 | State | Shows | **Import** |
 | --- | --- | --- |
 | No file | Dataset, file, template | Off |
-| Checking | "Checking the file…" | Off |
+| Checking | "Checking the file…"; the file can be chosen again, which starts over | Off |
 | Refused | The limit or reason | Off |
 | Checked | Ready cases, or that the file has none; problems, warnings | "Import 48 cases" if at least one is ready |
 | No room | "Only 12 of 48 cases still fit. A dataset holds at most 200 cases and 1 MB." | Off |

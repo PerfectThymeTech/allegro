@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,11 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision (behavior): a UTF-8 byte order mark at the start of the file is ignored; some Windows editors add it, and the file is still UTF-8
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1 at 9bd4e24: C1 (MEDIUM, no named test for the known scenario spelling), C2 (LOW, no named test that every dataset is offered), U1 (LOW, no planned proof that a refused piece stays out of the logs), U2 (LOW, no way out of the checking state); 13 of 13 requirements have a task, no size limit exceeded
+- 2026-12-27 — agent decision Q3 is the byte order mark decision above; Q numbers continue from here
+- 2026-12-27 — agent decision Q4 (C1, MEDIUM): name the known scenario spelling in T002 — the state knows the spellings, the checking module doesn't
+- 2026-12-27 — agent decision Q5 (C2, LOW): test that the dialog offers every dataset — the page's source filter could hide some
+- 2026-12-27 — agent decision Q6 (U1, LOW): extend the log test to pieces the connection refuses — Reflex's own warnings would contain the event
+- 2026-12-27 — agent decision Q7 (U2, LOW): the file can be chosen again while it is checked — a piece that never arrives must not block the dialog
+- 2026-12-27 — analyze pass 2, with an independent read-only review, on 9ee55fd plus the pass 1 fixes, which that commit's message names but doesn't contain: C1, C2 and U2 are fixed; S1 (MEDIUM, the check measured the cases, but saving measures the whole stored version); U1 comes back as HIGH, because Q6 rested on a wrong claim: the app's guard checks only the shape of an event, and Reflex logs values of a wrong type and whole events with an unknown name
+- 2026-12-27 — agent decision Q9 (S1, MEDIUM): the check measures the whole stored version — otherwise it could call cases ready that saving refuses (999,900 bytes of cases were 1,000,206 bytes stored)
