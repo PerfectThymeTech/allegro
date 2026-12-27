@@ -141,6 +141,34 @@ a linked dataset's ID, and nothing else, until sign-in is done. The navigation s
 datasets that the app read last, and no number before the first read. Without the evaluation
 setting, the page says that datasets aren't set up.
 
+The import of text cases has three files of its own. `components/datasets_import.py` shows the
+button and the dialog and sends the file, `state/datasets_import.py` collects and saves it, and
+`services/evaluation_import.py` checks it with the rules of saving and knows nothing about the page.
+A message of the page's connection holds at most 1,000,000 characters, so the file is sent in pieces
+of 240,000 bytes in base64. Its content is only kept in the memory of the page's session, until the
+dialog closes.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant G as Event guard
+    participant S as Datasets state
+    participant C as Import check
+    participant E as Evaluation Module
+    B->>B: Refuse more than 1 MB
+    loop Each piece of the file
+        B->>G: Piece
+        G->>S: Only a known event with fitting values
+        S->>S: Check session, editor role and size, then decode
+    end
+    S->>C: Lines and the dataset's latest version
+    C-->>S: Good cases, problems and warnings
+    S-->>B: Result by line
+    B->>S: Confirm
+    S->>E: Save all good cases as one version
+    E-->>S: New version, or a conflict that starts the check again
+```
+
 Channels plays voice samples from `GET /v2/voices/{voice}/sample` (`api/voice_samples.py`), which
 also needs editor access and exists only in v2. The clips are the files
 `management_app/voice_samples/<voice ID>.wav`. A voice without a file gets the same 404 as an

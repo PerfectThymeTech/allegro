@@ -232,6 +232,7 @@ Only editors can change datasets. Use made-up text only, never data of real peop
 - **Scenario** suggests the scenarios that datasets already use, and also accepts a new one. If you
   type a known scenario in upper or lower case, it is saved in the spelling that is already shown.
   Stored cases don't change. While the coverage can't be read, the scenario is saved as typed.
+- **Import** adds many text cases from one file, see [below](#import-text-cases).
 - Each change saves a new version, and a message names it. Earlier versions never change, so a
   removed case can still be read there.
 - If someone else saved first, nothing is saved, and the page shows their version. When you add a
@@ -239,6 +240,43 @@ Only editors can change datasets. Use made-up text only, never data of real peop
   adds it to that version. A removal has to be started again.
 - If it's unclear whether a change was saved, **Save** or **Remove** again. The page never saves
   the same change twice.
+
+#### Import text cases
+
+**Import** is offered to editors as soon as there is a dataset. The file has one case per line in
+[JSON Lines](https://jsonlines.org), in UTF-8, with at most 200 cases and 1 MB. **Download a
+template** in the dialog gives you a file with two made-up cases:
+
+```json
+{"name": "Lost card", "scenario": "cards", "channel": "text", "turns": ["I lost my card."], "expectedOutcome": "The card is blocked."}
+{"name": "New address", "scenario": "address", "channel": "both", "turns": ["I moved.", "The street is Example Road 1."], "expectedOutcome": "The address is changed."}
+```
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `name` | Yes | At most 128 characters, unique in the file and the dataset |
+| `scenario` | Yes | At most 200 characters |
+| `channel` | Yes | `voice`, `text` or `both` |
+| `turns` | Yes | 1 to 50 texts of at most 4,096 bytes each |
+| `expectedOutcome` | Yes | At most 1,000 characters |
+| `expectedAgent` | No | The name of an agent, or `null` |
+
+Other fields and repeated fields are problems. Empty lines are skipped.
+
+1. Choose **Import**, the dataset and the file. The file is checked right away, and nothing is
+   saved.
+2. Read the result: the number of cases that are ready, and each problem with its line and reason.
+   A name that the dataset or the file already has is a problem, also if only upper and lower case
+   differ. A text that looks like a secret is one too. An expected agent that isn't live is only a
+   warning.
+3. Correct the file and choose it again, or import only the good cases. They are saved together as
+   one new version, and a message names it.
+
+If the cases don't fit into the dataset, the import is refused and says how many still fit. If
+someone else saved first, nothing is saved. The file is then checked against their version, and you
+can confirm again. **Import** only ever confirms the result that you see. If it is unclear whether
+the import was saved, **Try again** first compares with the stored version, so the cases are never
+added twice. The file itself is never stored or logged.
 
 ## Explicit Browser-Test Runtime
 
