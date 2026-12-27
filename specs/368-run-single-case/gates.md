@@ -2,9 +2,9 @@
 feature: 368-run-single-case
 issue: 368
 awaiting: agent
-clarify: in-progress
+clarify: passed
 clarify_rounds: 1
-plan: pending
+plan: done
 tasks: pending
 analyze: pending
 analyze_passes: 0
@@ -49,3 +49,5 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 2 answered (Q1 A, Q2 A), 0 deferred. Decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685), posted in https://github.com/PerfectThymeTech/allegro/pull/471#issuecomment-8133569577; not personal decisions of @marvinbuss
 - 2026-12-27 — agent decision Q3 (FR-005, FR-012): single runs count for the limit of open runs that all runs share, and get no limit of their own beside one per person — the engine has this one limit today, and a second one would need its own rule
 - 2026-12-27 — agent decision Q4 (FR-002, FR-011): Retry runs on the chosen target, which the button names; the choice stays while the dialog is open and starts with the draft each time it opens — the issue asks for the draft at the start, and right after an error it is still the same target
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — plan created or updated
