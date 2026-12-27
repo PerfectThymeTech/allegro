@@ -33,6 +33,7 @@ from management_app.adapters.audit_repository import (
     DraftAuditRepository,
 )
 from management_app.adapters.backend_connection import TurnPermits
+from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.configuration_repository import (
     ContainerPort,
     CosmosConfigurationRepository,
@@ -60,6 +61,7 @@ from management_app.adapters.text_relay import ActiveRevision, send_turn
 from management_app.api.agent_history import create_router as agent_history_router
 from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.capabilities import create_router as capability_router
+from management_app.api.clips import create_router as clip_router
 from management_app.api.configuration import create_router as configuration_router
 from management_app.api.draft_review import create_router as draft_review_router
 from management_app.api.drafts import create_router as draft_router
@@ -96,6 +98,7 @@ from management_app.services.configuration_validation import ConfigurationValida
 from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
+from management_app.services.evaluation_clips import Clips
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
 from management_app.services.judging import Judging, JudgingTask
 from management_app.services.notifications import Notifications, Sender
@@ -326,6 +329,7 @@ class ManagementResources:
     recordings: Recordings | None = field(default=None, repr=False)
     evaluation: EvaluationStore | None = field(default=None, repr=False)
     evaluation_runs: EvaluationRunStore | None = field(default=None, repr=False)
+    clips: ClipStore | None = field(default=None, repr=False)
     notifications: NotificationStore | None = field(default=None, repr=False)
     display: Display | None = field(default=None, repr=False)
 
@@ -400,6 +404,8 @@ class ManagedStartup:
         self.judging: JudgingTask | None = None
         self.evaluating: asyncio.Task[None] | None = None
         self.scoring: asyncio.Task[None] | None = None
+        self.clips: Clips | None = None
+        self.cleaning: asyncio.Task[None] | None = None
         self.notifications: Notifications | None = None
 
     async def require(self, settings: Settings, *, deadline: float | None = None) -> None:
@@ -417,13 +423,16 @@ class ManagedStartup:
             self.evaluating = asyncio.create_task(self.evaluation.run(), name="evaluation-runs")
         if deadline is None and self.judging and self.scoring is None:
             self.scoring = asyncio.create_task(self.judging.run(), name="evaluation-judging")
+        if deadline is None and self.clips and self.cleaning is None:
+            self.cleaning = asyncio.create_task(self.clips.run(), name="evaluation-clips")
 
     async def shutdown(self) -> None:
         if not self.closed:
             self.closed = True
             try:
                 async with asyncio.timeout(10):
-                    tasks = [task for task in (self.sweep, self.evaluating, self.scoring) if task]
+                    started = (self.sweep, self.evaluating, self.scoring, self.cleaning)
+                    tasks = [task for task in started if task]
                     for task in tasks:
                         task.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
@@ -764,7 +773,13 @@ async def compose_management(
             api.state.management_repository = repository
             if resolved.evaluation is not None:
                 resolved.evaluation.metrics = metrics
-                api.state.evaluation = EvaluationService(resolved.evaluation, validator.detector)
+                if resolved.clips is not None:
+                    resolved.clips.metrics = metrics
+                    startup.clips = Clips(resolved.clips, resolved.evaluation, telemetry)
+                api.state.evaluation = EvaluationService(
+                    resolved.evaluation, validator.detector, clips=startup.clips
+                )
+            api.include_router(clip_router(identity, startup.clips))
             if (
                 resolved.evaluation is not None
                 and resolved.evaluation_runs is not None
@@ -828,6 +843,7 @@ async def compose_management(
                     {
                         "/v1/runtime/capabilities/execute",
                         "/v1/security/revocations",
+                        "/v1/evaluation/clips",
                     }
                 )
                 | (frozenset({"/v1/console/tickets"}) if request.tests is not None else frozenset())

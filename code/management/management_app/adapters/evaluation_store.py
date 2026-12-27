@@ -34,6 +34,7 @@ from management_app.models.evaluation import (
     ITEM_ID,
     KINDS,
     VERSION_BYTES,
+    Clip,
     Content,
     EvaluationDamaged,
     EvaluationRefused,
@@ -44,6 +45,13 @@ from management_app.models.evaluation import (
 from management_app.services.configuration_validation import encoded
 
 TIMEOUT_SECONDS = 2.0
+# No person waits for the clean-up, which asks all versions.
+CLIPS_SECONDS = 60.0
+# The whole clip, so that a damaged one is noticed and not taken for an unused one.
+CLIPS: Final = (
+    "SELECT DISTINCT VALUE s.clip FROM c JOIN s IN c.content.cases "
+    "WHERE c.recordType = 'evaluation-version-v1' AND IS_DEFINED(s.clip)"
+)
 PARTITION: Final = "default"
 _CURRENT_ITEMS = "FROM c WHERE c.recordType = 'evaluation-item-v1' AND c.archived = false"
 ITEMS: Final = f"SELECT * {_CURRENT_ITEMS} AND c.kind = @kind"
@@ -162,9 +170,11 @@ class EvaluationStore:
         self._control, self._audit = control, audit
         self.metrics: ManagementMetrics | None = None
 
-    async def _guarded[Result](self, operation: Callable[[], Awaitable[Result]]) -> Result:
+    async def _guarded[Result](
+        self, operation: Callable[[], Awaitable[Result]], seconds: float | None = None
+    ) -> Result:
         try:
-            async with asyncio.timeout(TIMEOUT_SECONDS):
+            async with asyncio.timeout(seconds or TIMEOUT_SECONDS):
                 return await operation()
         except Exception as error:
             if self.metrics is not None:
@@ -260,6 +270,14 @@ class EvaluationStore:
             return {row.item_id: row.scenarios for row in found}
 
         return await self._guarded(read)
+
+    async def clips(self) -> set[str]:
+        """The ids of the clips in all versions, also of archived datasets."""
+
+        async def read() -> set[str]:
+            return {Clip.model_validate(row).id async for row in self._query(CLIPS)}
+
+        return await self._guarded(read, CLIPS_SECONDS)
 
     async def commit(self, item: Item, version: Version | None, etag: str | None) -> bool:
         """Create the item, or replace the one with this ETag; False when it has moved on."""

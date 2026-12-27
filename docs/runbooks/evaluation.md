@@ -66,3 +66,57 @@ including restricted tagging, isolated cleanup metadata, permissions, retention
 and verified deletion require separate approval before intake.
 [Model qualification](https://github.com/PerfectThymeTech/allegro/issues/252)
 and any future real-data activation remain separate.
+
+## Audio clips
+
+This part applies only after [#273](https://github.com/PerfectThymeTech/allegro/issues/273) is done
+and the [setting](../configuration-guide.md#evaluation-storage) has a storage address. Every step
+below needs its approval, and access that ends with the work.
+
+Each clip is one blob, `clips/<clip ID>`, in the `evaluation` container. The management app cleans up
+at its start and then every hour:
+
+1. It lists the clips that are older than 22 hours.
+2. It asks the stored versions of all datasets, also archived ones, which clips they use.
+3. It deletes the others.
+
+Each pass logs `evaluation.clip_cleanup` with `success` or `failure`. If the list or the query fails,
+nothing is deleted and the next pass tries again. A clip can be saved with a case only in its first
+20 hours, so the clean-up never deletes a clip that is just being saved. Look into it when two passes
+in a row fail: unused clips then stay longer than 24 hours.
+
+### Remove a clip that must go
+
+Delete its blob. The case keeps its text, and the clip can't be played any more. Stored versions
+don't change, so all versions with this clip lose it. The clip is also in the browser's memory of
+anyone who has it open.
+
+### After switching audio off
+
+With `enabled` or without the setting, the clean-up doesn't run. Do this within 24 hours:
+
+1. Wait until no copy of the app runs with the address any more.
+2. List the clips, from a host that reaches the private endpoint:
+
+   ```bash
+   az storage blob list --auth-mode login --account-name <account> \
+     --container-name evaluation --prefix clips/ --num-results '*' --query '[].name' --output tsv
+   ```
+
+3. List the used clips with this query on the Cosmos container `evaluation-control`:
+
+   ```sql
+   SELECT DISTINCT VALUE s.clip.id FROM c JOIN s IN c.content.cases
+   WHERE c.recordType = 'evaluation-version-v1' AND IS_DEFINED(s.clip)
+   ```
+
+4. Read all pages of both lists. If one of them fails or is incomplete, delete nothing and start again.
+5. Delete each clip from the first list that isn't in the second:
+
+   ```bash
+   az storage blob delete --auth-mode login --account-name <account> \
+     --container-name evaluation --name clips/<clip ID>
+   ```
+
+Don't go back to an image from before audio clips once a version has one: that image can't read the
+version.

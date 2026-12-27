@@ -28,7 +28,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, Sp
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from opentelemetry.trace.status import Status, StatusCode
 
-from management_app.metrics import RECORDING_ROUTES
+from management_app.metrics import CLIP_ROUTES, RECORDING_ROUTES
 from management_app.page_registry import RELEASE, Registry
 
 TEST_OPERATIONS = frozenset(
@@ -113,7 +113,7 @@ RECORDING_FAILURES = {
 }
 EVENTS = (
     frozenset({"startup", "shutdown", "request", "probe", "failure", "configuration", "live.read"})
-    | {"notification"}
+    | {"notification", "evaluation.clip_cleanup"}
     | TEST_OPERATIONS
     | frozenset(RECORDING_ACTIONS)
 )
@@ -168,6 +168,7 @@ CONVERSATION_FILTERS = frozenset(
 VALUES = {
     "http.method": frozenset({"GET", "HEAD", "POST", "PUT", "DELETE", "WEBSOCKET"}),
     "http.route": RECORDING_ROUTES
+    | CLIP_ROUTES
     | frozenset(
         {
             "/healthz",

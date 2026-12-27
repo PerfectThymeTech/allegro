@@ -31,17 +31,22 @@ RECORDING_ROUTES = frozenset(
         "recording_availability",
     }
 )
-ROUTES = RECORDING_ROUTES | frozenset(
-    {
-        "health",
-        "readiness",
-        "configuration",
-        "capability_execute",
-        "revocations",
-        "runtime_configuration",
-        "auth",
-        "unmatched",
-    }
+CLIP_ROUTES = frozenset({"clip_upload"})
+ROUTES = (
+    RECORDING_ROUTES
+    | CLIP_ROUTES
+    | frozenset(
+        {
+            "health",
+            "readiness",
+            "configuration",
+            "capability_execute",
+            "revocations",
+            "runtime_configuration",
+            "auth",
+            "unmatched",
+        }
+    )
 )
 METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "OTHER"})
 DEPENDENCIES = frozenset(
@@ -199,6 +204,7 @@ class ManagementMetrics:
                     return "recording_delete"
             return "unmatched"
         routes = {
+            "/v1/evaluation/clips": "clip_upload",
             "/healthz": "health",
             "/readyz": "readiness",
             "/v2/configuration": "configuration",

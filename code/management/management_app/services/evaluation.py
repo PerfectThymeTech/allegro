@@ -18,6 +18,8 @@ from management_app.models.evaluation import (
     VERSION_BYTES,
     Caller,
     Content,
+    Dataset,
+    EvaluationDamaged,
     EvaluationRefused,
     Kind,
     ModelJudge,
@@ -28,6 +30,7 @@ from management_app.models.evaluation import (
 )
 from management_app.security import Principal
 from management_app.services.configuration_validation import encoded
+from management_app.services.evaluation_clips import Clips
 from management_app.services.secret_detection import SecretDetector
 
 
@@ -128,9 +131,11 @@ class EvaluationService:
         store: EvaluationStore,
         detector: SecretDetector,
         *,
+        clips: Clips | None = None,
         clock: Callable[[], datetime] = _now,
     ) -> None:
         self._store, self._detector, self._clock = store, detector, clock
+        self._clips = clips
         # The item limits and a caller's judges span several documents.
         self._changes = asyncio.Lock()
 
@@ -164,6 +169,8 @@ class EvaluationService:
                 await self._require_audit(current)
             if isinstance(parsed, Caller):
                 await self._check_judges(parsed)
+            if isinstance(parsed, Dataset):
+                await self._check_clips(parsed, item_id, expected_version)
             if etag is None and (await self._store.counts())[kind] >= ITEM_LIMITS[kind]:
                 raise EvaluationRefused("limit_reached")
             item = Item(
@@ -268,7 +275,10 @@ class EvaluationService:
             # Only the cases of a dataset can add up to this size.
             raise EvaluationRefused("invalid", (("cases", "too_long"),))
         secrets = tuple(
-            (path, "secret") for path, text in _texts(document) if self._detector.text(text, path)
+            (path, "secret")
+            for path, text in _texts(document)
+            # The server makes the fields of a clip, and a digest looks like a secret.
+            if ".clip." not in path and self._detector.text(text, path)
         )
         if secrets:
             raise EvaluationRefused("invalid", secrets)
@@ -321,6 +331,27 @@ class EvaluationService:
         )
         if missing:
             raise EvaluationRefused("invalid", missing)
+
+    async def _check_clips(self, dataset: Dataset, item_id: str, latest: int) -> None:
+        """Only new clips need the storage, so other changes can be saved while it is away."""
+        clips = {index: case.clip for index, case in enumerate(dataset.cases) if case.clip}
+        if clips and latest:
+            stored = await self._store.version(item_id, latest)
+            if stored is None or not isinstance(stored.content, Dataset):
+                raise EvaluationDamaged
+            known = [case.clip for case in stored.content.cases]
+            clips = {index: clip for index, clip in clips.items() if clip not in known}
+        if not clips:
+            return
+        if self._clips is None:
+            raise EvaluationRefused("unavailable")
+        missing = [
+            (f"cases.{index}.clip", "not_found")
+            for index, clip in clips.items()
+            if not await self._clips.can_be_saved(clip)
+        ]
+        if missing:
+            raise EvaluationRefused("invalid", tuple(missing))
 
     async def _commit(self, item: Item, version: Version | None, etag: str | None) -> Change:
         if not await self._store.commit(item, version, etag):

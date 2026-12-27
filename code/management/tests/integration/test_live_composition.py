@@ -461,6 +461,56 @@ def evaluation_tasks() -> list[asyncio.Task[Any]]:
     return [task for task in asyncio.all_tasks() if task.get_name().startswith("evaluation-")]
 
 
+def test_only_a_storage_address_opens_the_audio_clips(monkeypatch):
+    from management_app.security import Principal
+    from tests.evaluation_double import AuditDouble, BlobsDouble, ControlDouble, RecordsDouble
+    from tests.wav import wav
+
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "evaluation-control": ControlDouble(),
+        "evaluation-records": RecordsDouble(),
+        "evaluation-audit": AuditDouble(),
+    }
+
+    async def upload(changes):
+        settings = settings_for(monkeypatch, changes)
+        managed = await compose(settings)
+        async with lifecycle(managed.api, settings):
+            identity = managed.api.state.management_identity
+            editor = (identity.policy.manager_role,)
+            ticket = identity.sessions.issue(
+                Principal(str(uuid4()), TENANT, int(time.time()) + 300, editor)
+            )
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=managed.asgi),
+                base_url=identity.policy.origin,
+                cookies={identity.cookie_name: ticket.cookie},
+                headers={"Origin": identity.policy.origin, "X-CSRF-Token": ticket.csrf},
+            ) as client:
+                answer = await client.post("/v1/evaluation/clips", content=wav())
+            names = {task.get_name() for task in evaluation_tasks()}
+        assert evaluation_tasks() == []
+        return answer.status_code, "evaluation-clips" in names
+
+    async def scenario():
+        address = "https://madeup1.blob.core.windows.net"
+        with patch("management_app.live.ContainerClient") as client:
+            client.return_value = blobs = BlobsDouble()
+            assert await upload({}) == (503, False)
+            assert await upload(EVALUATION) == (503, False)
+            client.assert_not_called()
+            assert await upload({"CALLER_EVALUATION_STORAGE": address}) == (201, True)
+            assert client.call_args.args == (address, "evaluation")
+        assert len(blobs.blobs) == 1
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        Cosmos.shared = None
+
+
 def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switched_off(
     monkeypatch,
 ):

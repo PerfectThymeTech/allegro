@@ -5,11 +5,13 @@ import copy
 import json
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
 import management_app.adapters.evaluation_store as store_module
+from management_app.adapters.clip_store import ClipStore
 from management_app.adapters.evaluation_store import EvaluationStore, Item, Version
 from management_app.metrics import ManagementMetrics
 from management_app.models.evaluation import (
@@ -24,6 +26,7 @@ from management_app.security import Principal
 from management_app.services import evaluation as service_module
 from management_app.services.configuration_validation import encoded
 from management_app.services.evaluation import Actor, EvaluationService, actor_for
+from management_app.services.evaluation_clips import Clips
 from tests.evaluation_double import (
     CALLER,
     DATASET,
@@ -32,9 +35,11 @@ from tests.evaluation_double import (
     JUDGE_ID,
     PRIVATE,
     AuditDouble,
+    BlobsDouble,
     ControlDouble,
 )
 from tests.unit.test_metrics import points
+from tests.wav import wav
 
 NOW = datetime(2026, 12, 24, 23, 59, tzinfo=UTC)
 ITEM_IDS = {kind: f"{kind}-{7:032x}" for kind in ("caller", "dataset", "judge")}
@@ -457,6 +462,70 @@ def test_a_caller_needs_judges_that_exist_and_are_not_archived(evaluation):
         change = service.save(EDITOR, "caller", item_id, caller, 1)
         await evaluation.refused("invalid", change, missing)
         await service.save(EDITOR, "caller", item_id, CALLER, 1)
+
+    asyncio.run(scenario())
+
+
+def spoken(clip, **changes):
+    case = DATASET["cases"][0] | {"channel": "voice", "clip": clip} | changes
+    return DATASET | {"cases": [case]}
+
+
+def test_a_case_needs_a_stored_clip(validator):
+    evaluation, blobs = Fixture(validator.detector), BlobsDouble()
+    store = EvaluationStore(evaluation.control, evaluation.audit)
+    clips = Clips(ClipStore(blobs), store, Mock(), clock=lambda: blobs.now)
+    service = EvaluationService(store, validator.detector, clips=clips, clock=evaluation.clock)
+    item_id = ITEM_IDS["dataset"]
+
+    async def scenario():
+        async def parts():
+            yield wav()
+
+        async def refused(content, code="invalid", field="clip", reason="not_found"):
+            problems = ((f"cases.0.{field}", reason),) if code == "invalid" else ()
+            save = service.save(EDITOR, "dataset", item_id, content, 0)
+            await evaluation.refused(code, save, problems)
+
+        clip = (await clips.add(parts())).model_dump(by_alias=True)
+        await refused(spoken(clip | {"id": "clip-" + "0" * 32}))
+        await refused(spoken(clip | {"durationMs": 99}))
+        await refused(spoken(clip | {"digest": "0" * 64}))
+        await refused(spoken(clip, channel="text"), reason="not_allowed")
+        await refused(spoken(clip, turns=[]), field="turns", reason="too_short")
+        blobs.now += timedelta(hours=20)
+        await refused(spoken(clip))
+        blobs.now -= timedelta(seconds=1)
+        await service.save(EDITOR, "dataset", item_id, spoken(clip), 0)
+
+        # Text can still be changed while the storage is away; a new clip can't be added.
+        blobs.failing = True
+        changed = spoken(clip, name="Changed")
+        assert (await service.save(EDITOR, "dataset", item_id, changed, 1)).item.version == 2
+        read = await service.read(TESTER, "dataset", item_id)
+        assert read.content == changed
+        await refused(spoken(clip | {"id": "clip-" + "0" * 32}), code="conflict")
+        other = service.save(EDITOR, "dataset", f"dataset-{8:032x}", spoken(clip), 0)
+        await evaluation.refused("unavailable", other)
+
+    asyncio.run(scenario())
+
+
+def test_a_dataset_without_clips_keeps_its_stored_form(evaluation):
+    async def scenario():
+        await evaluation.service.save(EDITOR, "dataset", ITEM_IDS["dataset"], DATASET, 0)
+        stored = evaluation.control.documents[f"{ITEM_IDS['dataset']}-v1"]["content"]
+        assert stored == DATASET and "clip" not in json.dumps(stored)
+        await evaluation.refused(
+            "unavailable",
+            evaluation.service.save(
+                EDITOR,
+                "dataset",
+                f"dataset-{8:032x}",
+                spoken({"id": "clip-" + "0" * 32, "durationMs": 1, "digest": "0" * 64}),
+                0,
+            ),
+        )
 
     asyncio.run(scenario())
 

@@ -715,6 +715,28 @@ be recorded before [the setting](configuration-guide.md#notification-storage) is
   configured backup tier ages them out, seven days by default.
 - **Logs:** a failed write or read is logged with its duration only, never an ID, name or revision.
 
+## Audio clips of dataset cases
+
+Off everywhere. The independent security and privacy reviews in
+[#273](https://github.com/PerfectThymeTech/allegro/issues/273) must be recorded before
+[the setting](configuration-guide.md#evaluation-storage) is turned on. Only made-up audio is
+allowed, never a recorded call or a real person's data. The app can't recognize a real voice, so
+this rule depends on the editors.
+
+- **Upload:** only a signed-in editor can upload, with the origin and CSRF token. These checks, the
+  setting and the declared size come before the first byte of the body is read. An upload ends at
+  30 MB or after 4 minutes, and at most two run at a time in each copy of the app.
+- **Checks:** the server reads the content and ignores the file name. It accepts a complete WAV file
+  with 16-bit PCM, one channel, 8, 16 or 24 kHz and at most 10 minutes. It converts nothing. The file
+  waits in a temporary file that is gone when the request ends, and a refused file is never stored.
+- **Storage:** the private `evaluation` container, with the app's managed identity and no key. The
+  browser gets only an ID and the duration, never an address. The server looks up the clip again
+  when a case is saved, so a browser can't make up a clip, a duration or a digest.
+- **Transcript:** the editor types it. It has the limits and the secret check of a text case.
+- **Deletion:** an hourly task deletes clips that no stored version uses after 22 to 23 hours. It
+  deletes nothing when it can't read all versions. The clips of a version stay as long as the version.
+- **Logs:** results are logged as codes, never a file name, a transcript, audio or an ID.
+
 ## Test voice recordings
 
 Treat test voices and derived waveforms as personal data. Feature 122 replaces feature 007's
