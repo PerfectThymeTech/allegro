@@ -528,7 +528,7 @@ own draft is. The server decides which parts a person gets:
 | How many colleagues have a draft, without names | Yes, when each person has their own draft | No |
 | Button | **Review release** opens the own draft on Releases, otherwise **Open Releases** | None |
 
-The check result uses the words of Releases: **Checks passed**, "2 warnings", "2 problems" or
+The check result uses the words of Releases: **Passed**, "2 warnings", "2 problems" or
 **Update your draft first**. A draft without changes counts as no draft.
 
 `OverviewState` reads the live revision once for the header and the card, and the drafts at the

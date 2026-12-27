@@ -47,7 +47,7 @@ def _draft() -> rx.Component:
                     ),
                     rx.cond(
                         result == "Passed",
-                        _line("i-check", "Checks passed", "ok-ink"),
+                        _line("i-check", result, "ok-ink"),
                         rx.cond(
                             result.contains("problem"),
                             _line("i-x", result, "danger-ink"),
