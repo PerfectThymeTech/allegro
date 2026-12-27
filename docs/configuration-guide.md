@@ -808,11 +808,18 @@ Neither selecting the v2 shell nor setting an environment variable enables it.
    the original value removes it, not its audit history. Confirm **Discard**
    for one item or **Discard whole draft** to undo saved work without changing
    live. Cancel to keep it. If validation prevents a discard on **Releases**,
-   the draft card names the affected paths and rules. Correct the dependent
-   edits before trying again.
-3. Save or reload local edits before opening [review](management-frontend.md#personal-draft-controls).
-   If another tab saved first, reload the saved version and reapply only the
-   edits still needed. Do not retry an old confirmation.
+   the draft card names each affected item and says what to fix. Correct the
+   dependent edits before trying again.
+3. Save or reload local edits, then choose **Review and publish**. It opens your
+   draft on **Releases**. [Ready to publish?](management-frontend.md#ready-to-publish)
+   says what is fine, what to look at and what to fix. If live moved on, choose
+   mine or live for each conflict and select **Update draft**. Confirm changed voice
+   instructions or platform rules. Write a release note if you want one: say why
+   you publish, in up to 1,000 characters. Its first line becomes the title in the
+   revision list. Then select **Publish**. A note that is too long or contains a
+   secret stops the publish and stays in the field. If another tab saved first,
+   reload the saved version and reapply only the edits still needed. Do not retry
+   an old confirmation.
 4. To read the whole draft against live, open **Releases** and select **My
    draft** above the revisions. Select a change to see its lines. **Discard
    this change** and **Discard whole draft** ask first and never change live.
@@ -840,23 +847,33 @@ flowchart TD
     Stale -->|Yes| Update[Choose mine or live for conflicts and update]
     Update -->|Changes remain| Review
     Update -->|No changes| Empty[No outstanding draft]
-    Stale -->|No| Check[Resolve blockers and confirm sensitive edits]
-    Check --> Publish[Publish reviewed versions together]
-    Publish -->|Committed| Empty
-    Publish -->|Version conflict| Review
-    Publish -->|Outcome unknown| Recover[Reconcile the operation before retry]
+    Stale -->|No| Check{Ready to publish?}
+    Check -->|Problems| Fix[Fix the named items]
+    Fix --> Save
+    Check -->|Passed or warnings only| Confirm[Confirm changed instructions or rules]
+    Confirm --> Note[Write a release note if wanted]
+    Note --> Publish[Server checks the draft and the note again]
+    Publish -->|Committed| Live[New revision is live and selected]
+    Publish -->|Note too long or with a secret| Note
+    Publish -->|Draft refused, or draft or live changed| Review
+    Publish -->|Result unknown| Recover[Read what is live, never publish again automatically]
 ```
 
 Only a committed publish consumes the reviewed draft and assigns a revision.
-An audit delay is not a reason to publish again. Follow the
+Every editor can read a release note, and it can't be changed or removed later.
+A console from before release notes can't read a live revision that has one:
+[publish once without a note](runbooks/configuration-updates.md#going-back-to-a-console-without-release-notes)
+before you go back. An audit delay is not a reason to publish again. Follow the
 [recovery procedure](runbooks/configuration-updates.md#personal-draft-recovery).
 
 **Temporarily unavailable. Reload to check saved changes, then try again.**
-appears when a save, discard, update or publish could not be accepted, for
+appears when a save or discard could not be accepted, for
 example because the store is briefly unavailable or too many recent actions
 still await their audit record. Nothing new was written by a refused action,
 but an earlier attempt may have succeeded, so reload first and check the
-changed items before you try again.
+changed items before you try again. After an update or publish with an unknown
+result, the page reads what is live and says so. If your draft was published, it also
+says as which revision.
 
 ## Published Browser Console
 

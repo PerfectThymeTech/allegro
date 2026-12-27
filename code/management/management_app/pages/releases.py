@@ -236,6 +236,20 @@ def _detail(*result: rx.Component, action: rx.Component | None = None) -> rx.Com
         rx.el.section(
             card(
                 *result,
+                rx.cond(
+                    ReleasesState.note != "",
+                    rx.el.div(
+                        section_label("Release note"),
+                        rx.el.p(
+                            ReleasesState.note,
+                            margin="0",
+                            font_size=var("fs-13"),
+                            white_space="pre-wrap",
+                            overflow_wrap="anywhere",
+                        ),
+                        margin_bottom=var("sp-14"),
+                    ),
+                ),
                 _loaded_changes(),
                 title=_label(revision),
                 subtext=rx.el.span(
@@ -259,11 +273,14 @@ def releases_content(*, personal: bool = False) -> rx.Component:
         # Only the disposable editor host has drafts; other hosts must not load their state.
         from management_app.components.draft_card import draft_card, load_button, revision_result
         from management_app.components.draft_rows import draft_open, draft_rows
+        from management_app.components.release_card import release_card
 
         drafts = (draft_rows(),)
         revision = _detail(revision_result(), action=load_button())
         details = rx.cond(
-            draft_open(), draft_card(), rx.cond(ReleasesState.comparing, _comparison(), revision)
+            draft_open(),
+            release_card(draft_card()),
+            rx.cond(ReleasesState.comparing, _comparison(), revision),
         )
     return cast(
         rx.Component,

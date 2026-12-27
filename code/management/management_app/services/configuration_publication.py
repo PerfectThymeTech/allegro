@@ -8,6 +8,7 @@ backend receives only what it needs and can check it. No I/O happens here.
 
 import copy
 import hashlib
+import re
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -16,6 +17,7 @@ from management_app.models.configuration import (
     EMPTY_LAYOUT,
     HANDOVER_SCHEMA_VERSION,
     MODALITY_SCHEMA_VERSION,
+    NOTE_LIMIT,
     SCHEMA_VERSION,
     ConfigurationGraph,
     ConfigurationRevision,
@@ -41,6 +43,25 @@ class ConfigurationRejected(ValueError):
     def __init__(self, issues: list[Issue]) -> None:
         super().__init__("configuration_rejected")
         self.issues = copy.deepcopy(issues)
+
+
+# NUL and lone surrogates: valid JSON input, but no text that can be stored.
+UNSTORABLE = re.compile("[\x00\ud800-\udfff]")
+
+
+def plain_note(text: str) -> str:
+    """A release note as it is counted and stored: line feeds only and nothing blank around it."""
+    return "\n".join(text.splitlines()).strip()
+
+
+def _note_issues(validator: ConfigurationValidator, note: str) -> list[Issue]:
+    detector = validator.detector
+    issues = detector.text(note, "releaseNote")
+    if len(note) > NOTE_LIMIT:
+        issues.append(detector.issue("releaseNote", "configuration_text_too_large", "text_limit"))
+    if UNSTORABLE.search(note):
+        issues.append(detector.issue("releaseNote", "invalid_configuration", "schema"))
+    return issues
 
 
 def runtime_projection(snapshot: Document) -> Document:
@@ -99,8 +120,10 @@ def publication(
     previous: Document | None,
     authority: Document | None,
     actor_name: str = "",
+    note: str = "",
 ) -> tuple[Document, Document, Document]:
-    errors = validator.validate(
+    note = plain_note(note)
+    errors = _note_issues(validator, note) + validator.validate(
         payload,
         previous_revision=previous,
         authority_bytes=len(encoded(authority)) if authority else 0,
@@ -142,6 +165,7 @@ def publication(
                             graph, previous, number=number, at=stamped_at, actor=actor, name=name
                         ),
                     }
+                    | ({"releaseNote": note} if note else {})
                 )
             ),
         }

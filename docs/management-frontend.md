@@ -122,6 +122,8 @@ Releases uses two read-only endpoints that only the v2 shell mounts. `GET /v2/re
 `GET /v2/revisions/{id}/changes` compares a revision with the previous one, or with `against`. If the
 previous revision is missing, it answers 503 instead of comparing with an older one.
 Both need editor access. See the [contract](../specs/138-releases-history/contracts/releases.md).
+The first line of a release note is the row's title. Only `changes` returns the whole note, as
+`revision.note`.
 `services/revision_changes.py` compares, `state/releases.py` holds the rows and the selection.
 
 Datasets reads the [Evaluation Module](architecture.md#evaluation-module) directly, without an
@@ -323,19 +325,47 @@ Track the serving revision and the shell owner's visual checks in the
 In the [disposable editor host](configuration-guide.md#personal-drafts-in-the-disposable-host)
 only, a nonempty saved draft fills both header slots. **Draft R14 · 4 changes**
 means the next possible revision, not a reservation. Either the pill or
-**Review and publish** opens the same dialog. Narrow layouts shorten the text
+**Review and publish** opens your draft on **Releases**. With unsaved edits on an
+editing page you stay there and are told to save or reload them. Narrow layouts shorten the text
 but keep the full accessible names. Only a registered Releases link gets the
 badge. Refresh on load and edits, not by polling.
 
-The list identifies each changed target, change, author and time. Markers
-include text, not just color. Overlap warnings name only your targets and
-do not block publishing, even if the check is unavailable. If live changed,
-**Update draft** merges independent edits. Select **Use mine** or **Use live**
-for each conflict, update, then review the remaining changes again. Unreachable
-communities warn; invalid ones block. Confirm changes to voice instructions or
-platform rules before **Publish draft**. Check the announced revision and
-audit status. Cancel or press Escape to leave without applying choices; focus
-returns to the trigger or the result when the controls disappear.
+On the editing pages, a list identifies each changed target, change, author and time.
+Markers include text, not just color.
+
+### Ready to publish?
+
+The card appears on **Releases** beside the review of your own open draft, and below it
+when the window is 1400 px wide or less. A colleague's draft and a published revision
+don't have it. It checks the draft when you open it, after each change on the page, on
+**Refresh**, and after a refused or unknown publish. A new check clears an earlier
+confirmation. From top to bottom it shows:
+
+- **Result:** passed, or the number of problems or warnings.
+- **Problems** stop publishing. Each names the agent, community, tool or setting and says
+  what to fix, never an internal rule or the refused text. `services/issue_wording.py` is
+  the only place that turns a validation issue (`path` and `rule_id`) into a sentence. A
+  rule without its own sentence gets a general one that still names the item. Refused
+  discards and loads use the same sentences.
+- **Warnings** don't stop publishing: an unreachable community, an item that a
+  colleague's draft changes too, or a failed look at other drafts.
+- **Checked:** every community has a routing description, only reviewed tools are used,
+  and every community can be reached. A check that doesn't hold isn't listed.
+- **Update draft** when live moved on. Changes to other items merge by themselves; choose
+  **Use mine** or **Use live** for each conflict.
+- A checkbox to confirm changed voice instructions or platform rules.
+- **Release note** (optional, up to 1,000 characters) with its count. It stays while the page
+  is open, also after a refusal, a conflict or an unknown result. It isn't saved in the draft.
+  The revision's details show the whole note as plain text.
+- **Publish R14**, with the first reason next to it when it can't be used.
+
+The card is only a preview. The server checks the role, both versions and the content
+again when it publishes. After a publish the page selects the published revision and says
+that new conversations use it and running ones keep the previous one, or which later
+revision is live already. If the draft or live changed in between, nothing is published and
+the card checks again. If the result isn't known, the page reads how the draft ended and what
+is live, names both revisions and never sends the publish again by itself.
+The events are in `state/release_card.py`, the card in `components/release_card.py`.
 
 ### Draft review
 
@@ -351,7 +381,8 @@ deployed composition mounts them. The
 Each changed item is one change, even if several of its fields differ; a line
 names each field. If live moved on, the preview preserves fields changed only in
 live and shows the draft's value where both changed the same field. A draft that
-isn't open answers only `published`, `discarded` or `gone`. Reading never writes,
+isn't open answers only `published`, `discarded` or `gone`, and a published one also
+the number of its revision if that can be read. Reading never writes,
 so an expired draft is left for its author's next request or for storage expiry
 to remove. Neither answer contains a version:
 only `GET /draft/v1` gives an author what they need to change their own draft.
@@ -363,7 +394,8 @@ draft names its author and is read-only: the page offers no action for it and th
 server accepts none. The draft's card replaces the revision card and shows:
 
 - Five steps: Changes, Validation, Quality, Approval and Publish. The page has no
-  result for the middle three and says so. Publishing stays in **Review and publish**.
+  result for Quality and Approval and says so. For your own draft, Validation and
+  Publish point to [Ready to publish?](#ready-to-publish).
 - The changes, the lines of the selected change, and what was done to the draft and when.
   **Show more** reloads the newest entries, expanding the list by 20 up to 1000.
   An item that another draft also changes says so in its row, without a name.
@@ -374,7 +406,9 @@ Discarding asks for confirmation and uses the version that was read before the
 changes on screen. If the draft or live changed since then, nothing is discarded
 and the card shows the draft as it is now. Save or reload unsaved edits on the
 editing pages first. After you discard the whole draft or its last change, the live
-revision is selected and its card says that the draft was discarded. When the draft
+revision is selected and its card says that the draft was discarded. The revision list
+is read again first; if that fails, the draft's card says so and offers **Retry**, and
+no revision is selected until the list was read. When the draft
 was published or discarded elsewhere, the card says which and offers the live
 revision. **Refresh** reads the draft again; the page doesn't poll. If drafts can't
 be read, including when a draft or history scan exceeds its limit, retry the
@@ -386,7 +420,7 @@ list while an earlier revision stays open, you can still load it from its card.
 If you have a draft, the page
 asks before replacing it, with the version read before the question, so a draft or live
 revision that changes meanwhile is never overwritten. When nothing was loaded, the
-revision's card says why.
+revision's card says why and names the item, unless its name was refused.
 
 `releases_content(personal=True)` adds all of this, and only `draft_page()` in
 `state/drafts.py` sets it. Other hosts render the page without drafts.
