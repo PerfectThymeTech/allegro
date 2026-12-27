@@ -176,8 +176,10 @@ def test_lost_publish_response_after_another_writer_advances_live(
 
     sink.offline = fault == "audit"
     monkeypatch.setattr(store, "execute_item_batch", advance_then_lose_response)
-    result = publish(client, auth, review)
+    result = publish(client, auth, review, note="Synthetic note")
     (committed,) = attempts
+    if fault != "missing":
+        assert store.items[committed]["publication"]["releaseNote"] == "Synthetic note"
     active, _ = asyncio.run(writer.read_active())
     assert active["revisionNumber"] == 3
     assert active["conversationSettings"]["idleTimeoutSeconds"] == 60
