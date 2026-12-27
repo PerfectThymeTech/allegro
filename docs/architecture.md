@@ -81,7 +81,8 @@ flowchart LR
 - Editors save and archive. Editors and testers read. Every other user is refused.
 - Each save creates a new version, and a version never changes. The 1 MB limit includes the
   version's metadata. Saves and archives from an older version are refused without changes.
-- A judge that asks a model is never stored as a release gate. Versions stored before stay readable.
+- An editor can store any judge as a release gate, also one that asks a model. Nothing is stored about
+  whether people have checked it.
 - A simulated caller uses voice or text, not both. Each of its judges must exist, apply to callers
   and score the caller's channel. A caller stored before a judge changed stays readable, but its
   next version must fit again.

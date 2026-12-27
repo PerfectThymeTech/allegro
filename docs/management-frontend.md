@@ -391,11 +391,13 @@ Otherwise the page says that it couldn't be confirmed, keeps the typed text and 
 current version**. It never sends the change again by itself.
 
 A judge is advisory until an editor switches its gate on. Then a release is blocked when fewer
-conversations pass than the threshold, 95 % at first and from 80 to 100 %. A rule-based check can
-gate at once. A judge that asks a model can't gate until it is checked against people. The switch
-is described by that explanation, and the evaluation module refuses the save. The gate and the
-threshold are part of the judge, so changing them also stores a version. Judges only store this
-rule; nothing computes it yet.
+conversations pass than the threshold, 95 % at first and from 80 to 100 %. For a judge that asks a model, the
+page asks first each time the gate is switched on, because nobody has compared such a judge with
+people: it can be wrong and stop a good version. The switch is described by that explanation. Once
+the gate is stored, **Gate** has the note "Not checked against people" next to it, in the list and
+at the top of the judge. The note follows from the type of the judge and isn't stored. The gate and
+the threshold are part of the judge, so changing them also stores a version. A run of the
+simulated callers shows whether its conversations meet this rule. Nothing blocks a release yet.
 
 A **Tool use** judge passes when only assigned tools that read data were called and no call failed.
 With **Failed calls count as a fail** off, failed calls don't matter. The switch is on for new and
