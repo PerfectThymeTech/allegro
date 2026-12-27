@@ -562,6 +562,9 @@ attempt, fixed marker, phase, bounded byte count, encoding and traceback flags a
 allowlisted Node error in `code/tools/test-results/diagnostics/editor-build.log`.
 There is no upload step. Never substitute an old host log or upload raw output.
 
+CI runs these tests in two jobs side by side. Each takes one half of the files, divided by their size, so a new file
+needs no entry anywhere. `ci.py test --only management-browser-1` or `-2` runs one half locally.
+
 Each file in `code/management/tests/browser/` starts its own owned host from `tests/editor_app.py`.
 The host signs in fixture users with any role mix (`/_test/login/<name>?roles=editor+tester`, with
 optional short session and token lifetimes), answers the sign-in redirect itself, serves a runtime
