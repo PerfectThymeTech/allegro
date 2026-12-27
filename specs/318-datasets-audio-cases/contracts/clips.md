@@ -17,7 +17,7 @@ For editors. The body is the WAV file. Needs the CSRF token of the session and t
 | 422 `too_long` | Longer than 10 minutes |
 | 422 `damaged` | Empty or cut off, or its sizes don't match |
 | 429 `busy` | Two uploads are already running |
-| 503 `unavailable` | The setting is missing or doesn't name the storage, or the storage doesn't answer |
+| 503 `unavailable` | The setting is missing or has no address of the storage, or the storage doesn't answer |
 
 ## `GET /v1/evaluation/clips/{id}/audio`
 
@@ -39,7 +39,8 @@ For editors and testers. Answers with `audio/wav`.
 | --- | --- |
 | Missing | Evaluation is off, as today |
 | `enabled` | Evaluation without audio clips, as today |
-| Name of the evaluation storage account (3 to 24 lowercase letters and digits) | Evaluation with audio clips |
+| `https://<account>.blob.core.windows.net`, with 3 to 24 lowercase letters and digits as account | Evaluation with audio clips |
+| Anything else, also empty | The app doesn't start (`settings_invalid`), as today |
 
 Compatibility: Both paths are new. `enabled` keeps its meaning and a missing setting keeps its
 fingerprint. The optional `clip` of a case is described in [the data model](../data-model.md).

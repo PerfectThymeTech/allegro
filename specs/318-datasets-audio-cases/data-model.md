@@ -14,7 +14,9 @@ A case of [#119](../119-evaluation-foundation/spec.md#key-entities) gets one opt
 - A case with a clip has the channel `voice`. Its `turns` are the transcript, with the same
   limits and secret check as today. The check for secrets skips the three fields above, because
   the server makes them.
-- The browser sends only the id. The server reads duration and digest from the stored clip.
+- The browser sends only the id. The server reads duration and digest from the stored clip and
+  keeps the whole reference in the page's state on the server. `save()` compares it with the
+  stored clip and refuses one that differs.
 
 ## Stored clip
 

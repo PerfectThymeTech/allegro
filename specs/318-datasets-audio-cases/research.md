@@ -4,15 +4,16 @@ Decisions of the issue and of the [answers](spec.md#clarifications) aren't repea
 
 ## Where the storage address comes from
 
-**Decision**: `CALLER_EVALUATION_STORAGE` accepts `enabled`, as today, or the name of the
-evaluation storage account. The name switches evaluation on with audio clips; `enabled` switches
-it on without them.
+**Decision**: `CALLER_EVALUATION_STORAGE` accepts `enabled`, as today, or the address of the
+evaluation storage, `https://<account>.blob.core.windows.net`. The address switches evaluation on
+with audio clips; `enabled` switches it on without them.
 
 **Why**: The app has no address of that account today. The setting already means "evaluation is
 on", so one value covers both. If it's missing, the fingerprint of the settings stays the same.
 
 **Rejected**: A second setting (the answers exclude it). Guessing the name from the environment
-(breaks silently when Terraform changes the name).
+(breaks silently when Terraform changes the name). Only the name of the account as the value:
+`disabled` or `true` are valid account names, so a typo would switch evaluation on.
 
 ## How the file reaches the server
 
@@ -30,7 +31,8 @@ to the storage (shows the browser an address and a key).
 **Decision**: Keep the body in a temporary file, check it, then store it in one request.
 
 **Why**: The installed storage library sends up to 64 MB in one request (`max_single_put_size`),
-which either creates the clip or leaves nothing.
+which never leaves a part of a clip. If the clip is stored but the answer is lost, the upload
+counts as failed, and the clip is one that nobody uses. The clean-up deletes it.
 
 **Rejected**: Sending parts to the storage while they arrive. Parts of an upload that breaks stay
 there for up to a week, which misses the 24 hours.

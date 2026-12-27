@@ -32,7 +32,7 @@ storage means that the storage never holds a refused or incomplete clip
 | Request arrives | Session, origin, CSRF token, editor role and setting, all before the first byte is read | `test_only_an_editor_with_the_setting_can_upload` (new) |
 | Body is read | A declared size over 30 MB is refused at once; the bytes are also counted, with a limit of 4 minutes | `test_one_byte_too_much_is_refused` (new) |
 | File is checked | Real format, length and size, never the name | `test_a_wrong_or_damaged_file_is_refused` (new) |
-| File is stored | Only after the check, in one request that succeeds or leaves nothing | `test_a_refused_or_broken_upload_stores_nothing` (new) |
+| File is stored | Only after the check, in one request that never leaves a part. If only the storage's answer is lost, the whole clip is unused and the clean-up deletes it | `test_a_refused_or_broken_upload_stores_nothing` (new) |
 | Case is saved | Editor again, all rules of saving, and the clip exists and is young enough | `test_a_case_needs_a_stored_clip` (new) |
 | Clip is played | Session and the editor or tester role, on every request | `test_only_editors_and_testers_can_play` (new) |
 | Reflex's upload route | Stays blocked with 403 | `test_protected_reflex_boundary_denies_uploads_without_dispatching` (exists) |
@@ -68,7 +68,9 @@ button has the name of its case. Sending and the result are announced as a statu
 an alert at the field. *Audio* is a word, not only an icon. Starting one clip stops the other.
 Focus goes to the player when it opens.
 
-1. `services/evaluation_import.py`: one reason for each turn, not only one for all turns.
+1. `services/evaluation_import.py`: one reason for each turn, not only one for all turns. Today a
+   wrong form hides a secret in another turn, because saving stops at the first kind of mistake.
+   So a line that is refused has each of its turns checked on its own.
 2. `services/evaluation_clips.py` (new): checks a WAV file with `wave` and a comparison of all
    sizes, limits the parallel uploads and holds the hourly clean-up.
 3. `adapters/clip_store.py` (new): put, read by range, look up, list and delete below `clips/`
@@ -83,7 +85,9 @@ Focus goes to the player when it opens.
    `reflex_security.py`, `health.py`, `metrics.py` and `observability.py` learn the two paths.
 7. `components/datasets_audio.py` (new): file field and player with their few lines of browser
    code. `state/datasets.py` and `pages/datasets.py`: a few lines each, because saving, conflicts
-   and messages stay where they are.
+   and messages stay where they are. After an upload the state gets the id from the browser and
+   the whole reference from the server's store. So what it sends to save equals what is stored,
+   and its check after a lost answer keeps working.
 8. `services/evaluation_runs.py`: leaves audio cases out and counts them.
 9. Docs: `architecture.md` (the Evaluation Module diagram gets the clips),
    `configuration-guide.md`, `management-frontend.md`, `security.md`, `testing.md` and
@@ -109,13 +113,14 @@ off. The clean-up is the only part that deletes. The table lists what can go wro
 | A large or slow upload fills memory or disk | Size limit while reading, two uploads at a time, 4 minutes each, temporary files are always removed |
 | A file built to break the check | The standard library reads only the header; every size must match the real file; any other error is "damaged" |
 | Recordings of real people are uploaded | The form and the docs forbid it. #273 owns the privacy review before the first use |
+| A typo in the setting switches evaluation on | Only `enabled` or a complete storage address is valid. Anything else, such as `disabled`, stops the start as today |
 | Audio, transcript or names leak through logs | Only counts and codes are logged. The path has the clip's random id |
 | Shared playback code changes recordings | Moved without a change in behavior; the existing recording tests stay as they are |
 
 It adds no notable cost: at most 30 MB for each clip, and one listing and one query an hour.
 
 Rollout: Nothing changes for users on merge. The page needs the v2 shell (#297), and audio needs
-the evaluation setting with the name of the storage account (#273). No environment sets either.
+the evaluation setting with the address of the storage (#273). No environment sets either.
 Terraform stays as it is. The existing tests in [quickstart](quickstart.md#stays-off) prove this
 before merge.
 
@@ -130,9 +135,10 @@ that must go, delete it in the storage; its case then says that the clip can't b
 Limit: An image from before this change can't read a version that has a clip. So once a clip has
 been saved, don't go back to such an image. Until then going back is safe.
 
-Limit: While the setting is `enabled` or missing, the clean-up doesn't run. Clips from the last
-day that nobody saved then stay until audio is on again, or until someone deletes them in the
-storage. The runbook says so.
+Limit: While the setting is `enabled` or missing, or after a revert, the clean-up doesn't run. So
+switching audio off has a second step, due within 24 hours: the operator lists the clips in the
+storage, asks the stored versions which of them are used, and deletes the others. The runbook
+has the exact steps and the query.
 
 ## Review deferral
 

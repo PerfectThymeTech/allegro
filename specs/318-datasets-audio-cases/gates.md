@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 0
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -51,3 +51,12 @@ as a person's answer or approval.
 - 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
 - 2026-12-27 — plan created or updated
 - 2026-12-27 — tasks created or updated
+- 2026-12-27 — analyze pass 1, A1 MEDIUM (agent decision Q5): a bare account name as the setting's value would also accept disabled or true; the value is the full storage address instead, and a test covers the typos
+- 2026-12-27 — analyze pass 1 at ea16bbb, with an independent read-only review: 0 CRITICAL; findings A1 to A6 are fixed below. The review rated A2 and A3 HIGH; rated MEDIUM here, because A2 concerns only made-up clips of the last day after an operator switches audio off, and A3 needs a lost answer of the storage. The approval question names both
+- 2026-12-27 — agent decision Q6 (A2, MEDIUM): after audio is switched off or the change is reverted, the operator deletes unused clips within the same 24 hours with steps in the runbook — the app can't reach the storage then, and the 24 hours of FR-008 stay
+- 2026-12-27 — agent decision Q7 (A3, MEDIUM): the page's state on the server keeps the whole clip reference, read from the storage by id — otherwise the check after a lost answer reports a conflict that isn't one, and a second save could add the case twice
+- 2026-12-27 — agent decision Q8 (A4, MEDIUM): each turn of a refused import line is checked on its own — saving stops at the first kind of mistake, so an empty turn would hide a secret in another one
+- 2026-12-27 — analyze pass 1, wording: A5 (MEDIUM) FR-007 now separates a missing setting (Datasets off, as today) from enabled (no audio); A6 (MEDIUM) a clip whose storage answer was lost is unused and the clean-up deletes it, with a test
+- 2026-12-27 — spec changed by A2, A3, A5 and A6; clarify, plan and tasks reopened for a rescan
+- 2026-12-27 — clarify passed again after the spec change of pass 1; fresh scan of all categories found no remaining questions
+- 2026-12-27 — plan and tasks checked again against the changed spec; both already contain the fixes of pass 1

@@ -12,7 +12,8 @@ uv run --no-sync python -m pytest -q tests/browser/test_datasets.py
 
 ## Expected
 
-- **Import**: a line whose second and fourth turns are invalid names both.
+- **Import**: a line whose second and fourth turns are invalid names both, also if one is empty
+  and the other holds a secret.
 - **Upload**: a valid clip at each of the three rates is stored. Refused, with nothing stored: an
   MP3 called `.wav`, stereo, 8-bit, floating point, a cut-off file, a made-up length, one sample
   over 10 minutes, one byte over 30 MB, a broken connection, a tester, no setting.

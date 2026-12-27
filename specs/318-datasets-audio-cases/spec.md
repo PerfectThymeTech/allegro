@@ -57,8 +57,11 @@ Copilot answered under the standing instruction in
   leaves it out and counts its cases. It is refused only when no text case is left at all
   (FR-009).
 - Q4 (agent decision): How does the app know where the evaluation storage is? → A: The existing
-  evaluation setting may name the storage account in place of `enabled`. With `enabled`,
-  datasets work as today, but without audio clips (FR-007).
+  evaluation setting may hold the address of the storage in place of `enabled`. With
+  `enabled`, datasets work as today, but without audio clips (FR-007).
+- Q6 (agent decision): What removes unused clips once audio is switched off or this change is
+  reverted? → A: The operator, within the same 24 hours, with steps in the runbook, because the
+  app can't reach the storage then (FR-008).
 
 ## User Scenarios & Testing
 
@@ -157,6 +160,10 @@ check the file again for each mistake.
 
 - The connection breaks during an upload: nothing incomplete can be played or saved. The
   editor can choose the file again.
+- The storage keeps a clip, but its answer is lost: the upload says that it failed, and the
+  clip is deleted as unused.
+- The answer to a save is lost: the page finds out that the version with the clip is there, as
+  for text cases, and saves nothing twice.
 - A case is saved with a clip that is unknown, already deleted or about to be deleted: nothing
   is saved, and the editor is asked to choose the file again.
 - An upload is saved while the clean-up runs: the clip of a saved version is never deleted.
@@ -188,8 +195,8 @@ check the file again for each mistake.
   transcript.
 - **FR-007 Access**: The server checks the role on every upload and every playback:
   editors upload, editors and testers play. It refuses both if the evaluation setting is
-  missing or doesn't name the storage. The page then says that audio isn't available, and
-  everything else on it works.
+  missing or has no address of the storage. Without the setting, Datasets is off, as today. With
+  `enabled`, the page says that audio isn't available, and everything else on it works.
 - **FR-008 Unused clips**: Delete a clip that no saved version uses within 24 hours of its
   upload. Never delete a clip that a saved version uses.
 - **FR-009 Test runs**: A run leaves audio cases out, also a dataset that has nothing else.
@@ -230,7 +237,9 @@ check the file again for each mistake.
   editor removes it and adds it again.
 - Saved versions are never deleted today, so neither are their clips. #273 decides on an
   expiry before the feature is switched on.
-- The app must run for the clean-up to happen. If it was stopped, it catches up after the start.
+- The app must run with audio on for the clean-up to happen. If it was stopped, it catches up
+  after the start. If audio is switched off or this change is reverted, the operator deletes the
+  unused clips within the same 24 hours, with the steps in the runbook.
 - No new diagram. The existing Evaluation Module diagram in `docs/architecture.md` gets the
   clips.
 - No page starts test runs yet. The page of #169 will show the number from the estimate.
