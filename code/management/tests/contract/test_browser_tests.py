@@ -711,6 +711,10 @@ def ticket_api(browser_identity, signing_key, monkeypatch):
             max_clock_skew_seconds=0,
             relay=relay,
             fetch_voices=lambda: client.app.state.fetch_voices(),
+            choices=SimpleNamespace(
+                check=lambda *args, **kwargs: client.app.state.choices.check(*args, **kwargs),
+                record=lambda *args: client.app.state.choices.record(*args),
+            ),
         )
     )
     client.app.state.fetch_voices = AsyncMock(
@@ -720,6 +724,207 @@ def ticket_api(browser_identity, signing_key, monkeypatch):
         yield client, identity, ticket, signer, clock, ticks, telemetry
     finally:
         telemetry.close()
+
+
+@pytest.fixture
+def earlier(ticket_api, validator, configuration_graph):
+    """An earlier and a live revision in a store double, and the audit records of the tests."""
+    from management_app.services.configuration_publication import publication
+    from management_app.services.test_revisions import RevisionChoices
+
+    first, *_ = publication(
+        validator,
+        configuration_graph,
+        actor="private-author",
+        previous=None,
+        authority=None,
+        note="private-note",
+    )
+    live, *_ = publication(
+        validator, configuration_graph, actor="other", previous=first, authority=None
+    )
+    stored = {document["id"]: document for document in (first, live)}
+    store = SimpleNamespace(
+        read_revision=AsyncMock(side_effect=stored.get),
+        read_active=AsyncMock(return_value=(live, "etag")),
+        validator=validator,
+    )
+    audit = SimpleNamespace(record=AsyncMock(return_value=True))
+    client = ticket_api[0]
+    client.app.state.choices = RevisionChoices(store, audit)
+    return SimpleNamespace(first=first, live=live, store=store, audit=audit)
+
+
+def choose(ticket_api, revision, request_id="chosen", *, headers=None):
+    client, identity, ticket, *_ = ticket_api
+    return client.post(
+        "/v1/console/tickets",
+        json={"mode": "text", "requestId": request_id, "revision": revision},
+        headers=headers or browser_headers(identity, ticket),
+    )
+
+
+def records(earlier):
+    return [
+        (record.outcome, record.reason_code, record.revision_id, record.actor_ref)
+        for record in (call.args[0] for call in earlier.audit.record.await_args_list)
+    ]
+
+
+def test_an_earlier_revision_is_recorded_and_then_signed_with_its_fingerprint(
+    ticket_api, earlier, monkeypatch, capsys
+):
+    from management_app.services.configuration_publication import runtime_projection
+
+    client, identity, ticket, signer, *_ = ticket_api
+    order, sign = [], signer.sign
+    monkeypatch.setattr(signer, "sign", lambda claims: order.append("sign") or sign(claims))
+    earlier.audit.record.side_effect = lambda record: order.append("audit") or True
+    choice = {"kind": "published", "revisionId": earlier.first["id"]}
+    response = choose(ticket_api, choice)
+    assert response.status_code == 200 and order == ["audit", "sign"]
+    claims = signer.verify(
+        response.json()["permit"],
+        management_session_digest=identity.sessions.digest(ticket.cookie),
+        tenant_id=identity.policy.tenant_id,
+        actor_id="browser-test-manager",
+    ).model_dump(mode="json", by_alias=True)
+    fingerprint = runtime_projection(earlier.first)["policyHash"]
+    assert claims["revision"] == {"id": earlier.first["id"], "fingerprint": fingerprint}
+    allowed = ("success", "test_allowed", earlier.first["id"], "browser-test-manager")
+    assert records(earlier) == [allowed]
+    # The same request again: the same ticket, and nothing new to record.
+    assert choose(ticket_api, choice).json() == response.json()
+    assert records(earlier) == [allowed]
+    conflict = choose(ticket_api, choice | {"revisionId": earlier.live["id"]})
+    assert (conflict.status_code, conflict.json()["code"]) == (409, "test_request_conflict")
+    denied = ("denied", "request_rejected", earlier.live["id"], "browser-test-manager")
+    assert records(earlier) == [allowed, denied]
+    written = "".join(
+        call.args[0].model_dump_json() for call in earlier.audit.record.await_args_list
+    )
+    assert "private-" not in written + "".join(capsys.readouterr())
+
+
+def test_a_test_without_a_choice_reads_and_records_nothing(ticket_api, earlier):
+    client, identity, ticket, signer, *_ = ticket_api
+    response = client.post(
+        "/v1/console/tickets",
+        json={"mode": "text", "requestId": "live"},
+        headers=browser_headers(identity, ticket),
+    )
+    payload = response.json()["permit"].split(".")[1]
+    assert "revision" not in json.loads(base64.urlsafe_b64decode(payload + "=" * 3))
+    earlier.store.read_revision.assert_not_awaited()
+    earlier.audit.record.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "case,status,code,outcome,reason",
+    [
+        ("unknown", 422, "test_revision_not_found", "denied", "test_not_found"),
+        ("copy", 422, "test_revision_not_found", "denied", "test_not_found"),
+        ("problems", 422, "test_revision_rejected", "denied", "test_content_rejected"),
+        ("store", 503, "test_unavailable", "error", "dependency_unavailable"),
+        ("draft", 503, "test_unavailable", "error", "dependency_unavailable"),
+        ("draft-tester", 403, "test_permission_denied", "denied", "test_not_permitted"),
+        ("application", 403, "test_permission_denied", "denied", "test_not_permitted"),
+    ],
+)
+def test_a_refused_choice_gets_a_record_and_no_permit(
+    ticket_api, earlier, signing_key, monkeypatch, case, status, code, outcome, reason
+):
+    from management_app.security import Principal
+    from tests.unit.test_security import ACTOR, signed
+
+    client, identity, ticket, signer, clock, *_ = ticket_api
+    monkeypatch.setattr(signer, "sign", lambda claims: pytest.fail("a refused test is signed"))
+    named, actor, headers = earlier.first["id"], "browser-test-manager", None
+    if case == "unknown":
+        named = "revision-" + "0" * 32
+    elif case == "copy":
+        named = "test-copy-" + "0" * 32
+    elif case == "problems":
+        issue = earlier.store.validator.detector.issue("agents", "private-problem", "graph")
+        validator = SimpleNamespace(validate=lambda *args, **kwargs: [issue])
+        monkeypatch.setattr(earlier.store, "validator", validator)
+    elif case == "store":
+        earlier.store.read_revision.side_effect = ConnectionError("private-store-detail")
+    elif case == "draft-tester":
+        actor = "only-tester"
+        monkeypatch.setattr("management_app.security.TESTER_ONLY_TESTS", True)
+        expires = int(clock[0].timestamp()) + 900
+        roles = ("Configuration.Test",)
+        principal = Principal(actor, identity.policy.tenant_id, expires, roles)
+        headers = browser_headers(identity, identity.sessions.issue(principal))
+    elif case == "application":
+        actor = ACTOR
+        expires = max(int(clock[0].timestamp()), int(time.time())) + 900
+        claims = {"roles": ["Configuration.Test"], "idtyp": "app", "scp": "", "exp": expires}
+        headers = {"Authorization": "Bearer " + signed(signing_key, **claims)}
+    draft = case.startswith("draft")
+    choice = {"kind": "draft"} if draft else {"kind": "published", "revisionId": named}
+    response = choose(ticket_api, choice, headers=headers)
+    assert (response.status_code, response.json()["code"]) == (status, code)
+    assert "private" not in response.text
+    assert records(earlier) == [(outcome, reason, None if draft else named, actor)]
+
+
+def test_no_permit_is_signed_when_the_record_cannot_be_written(ticket_api, earlier, monkeypatch):
+    signer = ticket_api[3]
+    monkeypatch.setattr(signer, "sign", lambda claims: pytest.fail("signed without a record"))
+    earlier.audit.record.side_effect = ConnectionError("private-audit-detail")
+    response = choose(ticket_api, {"kind": "published", "revisionId": earlier.first["id"]})
+    assert (response.status_code, response.json()["code"]) == (503, "test_unavailable")
+
+
+def test_a_parallel_repeat_gets_the_same_ticket_and_one_record(ticket_api, earlier):
+    from concurrent.futures import ThreadPoolExecutor
+
+    async def slow(identifier):
+        await asyncio.sleep(0.2)
+        return earlier.first
+
+    earlier.store.read_revision.side_effect = slow
+    choice = {"kind": "published", "revisionId": earlier.first["id"]}
+    with ticket_api[0], ThreadPoolExecutor(2) as pool:
+        answers = list(pool.map(lambda _: choose(ticket_api, choice).json(), range(2)))
+    assert answers[0] == answers[1] and "permit" in answers[0]
+    assert len(records(earlier)) == 1
+
+
+@pytest.mark.parametrize(
+    "revision",
+    [
+        None,
+        {},
+        {"kind": "live"},
+        {"kind": "published"},
+        {"kind": "published", "revisionId": "../active"},
+        {"kind": "draft", "revisionId": "revision-7"},
+        {"kind": "draft", "owner": "someone-else"},
+    ],
+)
+def test_a_malformed_choice_is_refused_without_a_record(ticket_api, earlier, revision):
+    response = choose(ticket_api, revision)
+    assert (response.status_code, response.json()["code"]) == (422, "invalid_test_request")
+    earlier.audit.record.assert_not_awaited()
+
+
+def test_the_voice_relay_refuses_a_runtime_that_runs_another_revision():
+    from management_app.models.test_session import StartPermit
+    from tests.unit.test_test_console import build_active_relay_case
+
+    relay, *_, envelope = build_active_relay_case()
+    for named, accepted in ((envelope["revisionId"], True), ("revision-other", False)):
+        revision = {"revision": {"id": named, "fingerprint": "c" * 64}}
+        permit = StartPermit.model_validate_json(json.dumps(permit_document() | revision))
+        permit = permit.model_copy(update={"mode": "speech"})
+        if accepted:
+            assert relay._ready(json.dumps(envelope), permit).status == "ready"
+        else:
+            with pytest.raises(PermissionError):
+                relay._ready(json.dumps(envelope), permit)
 
 
 @pytest.mark.parametrize("record", [False, True])

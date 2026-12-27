@@ -71,6 +71,20 @@ def test_any_other_voice_is_refused(voice):
         verified(voice)
 
 
+@pytest.mark.parametrize("mode", ["text", "speech"])
+def test_a_permit_may_name_the_revision_of_its_test(mode):
+    permit = verified(CONTRACT["REVISION"] | {"mode": mode})
+    assert permit.model_dump(by_alias=True)["revision"] == CONTRACT["REVISION"]["revision"]
+    legacy = verified({"mode": mode})
+    assert legacy.revision is None and "revision" not in legacy.model_dump(by_alias=True)
+
+
+@pytest.mark.parametrize("change", CONTRACT["REFUSED_REVISIONS"])
+def test_any_other_revision_claim_is_refused(change):
+    with pytest.raises(PermissionError, match="invalid_test_permit"):
+        verified(change)
+
+
 def public_pem() -> bytes:
     return (
         rsa.generate_private_key(public_exponent=65537, key_size=2048)

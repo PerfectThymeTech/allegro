@@ -54,6 +54,9 @@ const labNames = authorized => {
     return {revision, agents: known(authorized?.agents), tools: known(authorized?.tools)};
 };
 
+const UNTESTED = "The chosen revision couldn't be tested, and the live revision " +
+    "wasn't used instead.";
+
 const createLabEngine = (events, authorized = null) =>
     new class CallerLabEngine extends CallerTestEngine {
     budget = createLabBudget();
@@ -460,6 +463,11 @@ const createLabEngine = (events, authorized = null) =>
         // The shared renderer skips the reason when the thread has no room for it.
         if (this.keepThread && SERVER_ENDS[code] && this.rowCount === rowsBeforeEnd)
             this.write("error-hint", SERVER_ENDS[code]);
+        // A text session is ready before the runtime has read the revision for its greeting.
+        if (this.revisionAsked && !this.snapshot.conversationId &&
+            code !== "stopped" && code !== "manager_busy")
+            this.write("error-hint", UNTESTED + (cleanupStatus === "complete" ? "" :
+                " Cleanup not confirmed. Reload before trying again."));
         this.keepThread = false;
         if (this.departed) this.purge();
         const replacement = this.replacement;
@@ -502,15 +510,16 @@ const createLabEngine = (events, authorized = null) =>
     }
 }(events);
 
-function CallerLabAudio({authorized, voice, restarts, names, onBegin, onControl}) {
+function CallerLabAudio({authorized, voice, revision, restarts, names, onBegin, onControl}) {
     const callbacks = useRef(), running = useRef(null);
-    callbacks.current = {onBegin, onControl, voice};
+    callbacks.current = {onBegin, onControl, voice, revision};
     useEffect(() => {
         if (!authorized) return;
         const engine = createLabEngine({
             begin: mode => callbacks.current.onBegin?.(mode),
             control: encoded => callbacks.current.onControl?.(encoded),
-            voice: () => callbacks.current.voice
+            voice: () => callbacks.current.voice,
+            revision: () => callbacks.current.revision
         });
         running.current = engine;
         const listeners = new AbortController(), options = {signal: listeners.signal};
@@ -633,11 +642,11 @@ function CallerLabAudio({authorized, voice, restarts, names, onBegin, onControl}
     }, [authorized]);
     const known = JSON.stringify(names);
     useEffect(() => { running.current?.rename(JSON.parse(known)); }, [authorized, known]);
-    // Each confirmed voice change ends the running voice session once; the tester starts the next.
+    // Each confirmed change ends the running session once. Voice then waits for the microphone.
     useEffect(() => {
         const engine = running.current;
-        if (!restarts || !engine || engine.terminal || engine.mode !== "speech") return;
-        engine.replacement = "speech";
+        if (!restarts || !engine || engine.terminal) return;
+        engine.replacement = engine.mode;
         engine.stop();
         engine.element("messages").focus();
     }, [restarts]);

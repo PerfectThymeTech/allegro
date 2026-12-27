@@ -67,6 +67,20 @@ sequenceDiagram
   Test Lab may carry `voice`, a voice of the catalog, which this one session uses instead of the
   voice of the published revision. An unknown voice, `null` or the field in a text permit makes the
   permit invalid. `settings` stays reserved and doesn't accept a voice.
+- **Tested revision.** A permit of Test Lab may carry
+  `revision: {"id", "fingerprint"}`, the content that this one session uses instead of the live
+  revision. The runtime reads it from management with its own identity
+  (`GET /v2/runtime/test-revisions/{id}`) within the ten-second start limit and compares the id and
+  the `policyHash` with the permit. If the content can't be read or differs, the start fails with
+  `upstream_unavailable`; the live revision never takes its place. The session's content isn't
+  cached, so other sessions keep the live revision. `null`, another shape or `revision` together
+  with `origin` makes the permit invalid, and a request that carries `revision` itself is refused.
+  The management endpoint exists only with Console v2. It accepts only the runtime's identity,
+  takes no parameters or body, and answers like `GET /v2/runtime/configuration` but with
+  `Cache-Control: no-store`. The id names a published revision or the
+  [frozen copy of a draft](architecture.md#test-of-a-draft). Any other id and an expired copy are
+  `404 test_revision_not_found`; an unreadable or invalid revision is 503 and a slow store 504.
+  Traces name the route, never the id.
 - **Slots.** Each text request and each voice session takes one admission slot, and a manager has
   at most one in flight. The slot is released only after cleanup has been verified, so a refused
   or failed request never leaves capacity occupied. When all slots are in use the next request
@@ -894,6 +908,35 @@ against the catalog of `GET /management/status` before it signs the permit's
 outside the catalog, `null` or a voice on a text test returns `422`, a catalog that can't be
 read in time `503`, and the same request ID with another voice `409`. With Console v2 off, any
 voice returns `503` and nothing is read. The choice is never saved.
+
+For text and speech, the same request accepts an optional `revision`:
+`{"kind":"published","revisionId":"revision-..."}` or `{"kind":"draft"}`. Without it, nothing
+changes: the test runs on the live revision, the permit has no `revision` claim and no audit record
+is written.
+With it, management works in this order: check the choice, check the person's rights again, write
+the audit record, sign the permit.
+
+| Result | Answer | Audit record (`test.revision`) |
+| --- | --- | --- |
+| The revision passes today's checks | `200`, and the permit names its id and fingerprint | `success`, `test_allowed` |
+| An application token, or a draft without the editor role | `403 test_permission_denied` | `denied`, `test_not_permitted` |
+| The id isn't a published revision, or the editor has no draft | `422 test_revision_not_found` | `denied`, `test_not_found` |
+| The revision no longer passes today's checks, or the draft fails the publish checks | `422 test_revision_rejected` | `denied`, `test_content_rejected` |
+| The same request ID with another choice, or already used | `409 test_request_conflict` | `denied`, `request_rejected` |
+| The store can't be read, or the host has no drafts, as everywhere until #298 | `503 test_unavailable` | `error`, `dependency_unavailable` |
+
+`draft` always means the caller's own draft; no field can name another one. The record then names
+the [frozen copy](architecture.md#test-of-a-draft), which is stored after the record and before the
+permit is signed. The session deletes it when it ends, and it can't be read after 15 minutes.
+
+A malformed choice returns `422` without a record. A repeated request returns the same ticket and
+writes no second record. If the record can't be written, the answer is `503` and nothing is signed.
+The record names the person, the revision, the time and the result, never configuration text. With
+Console v2 off, any choice returns `503` and nothing is read or recorded.
+
+When a voice session starts, management compares the revision in `ready` with the one in the permit
+and ends the session if they differ. A text stream doesn't name its revision; there the runtime's
+own comparison with the signed fingerprint protects the test.
 
 With no claim, `ready` is unchanged. A requested recording adds
 `"recording":{"active":true,"id":"<id>"}` if reserved, or `"recording":{"active":false}`

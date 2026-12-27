@@ -8,6 +8,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 PATH = "/v2/runtime/configuration"
+NAMED = "/v2/runtime/test-revisions/"
+RUNTIME = {"X-Fixture-Identity": "runtime"}
 
 
 def resolved(policy: dict) -> dict:
@@ -147,7 +149,9 @@ def test_v2_runtime_projection_omits_secret_resolution_material(
 def runtime_configuration_api(configuration_graph, validator):
     from management_app.adapters.configuration_repository import publication
     from management_app.api.runtime_configuration import create_router
+    from management_app.api.runtime_test_revision import create_router as named_router
     from management_app.observability import Telemetry
+    from management_app.services.test_revisions import NamedRevisions
 
     class Identity:
         calls = 0
@@ -175,11 +179,21 @@ def runtime_configuration_api(configuration_graph, validator):
                 raise RuntimeError("synthetic-private-storage-details")
             return None if self.failure == "missing" else (copy.deepcopy(self.snapshot), self.etag)
 
+        async def read_revision(self, identifier):
+            await self.read_active()
+            # The container also holds items that are no revisions, such as the pointer.
+            return copy.deepcopy(self.stored.get(identifier))
+
+        stored = {snapshot["id"]: snapshot, "active": {"id": "active"}}
+
     identity, repository = Identity(), Repository()
     telemetry = Telemetry("management", "local")
     application = FastAPI()
     application.include_router(
         create_router(repository=repository, identity=identity, telemetry=telemetry)
+    )
+    application.include_router(
+        named_router(revisions=NamedRevisions(repository), identity=identity, telemetry=telemetry)
     )
     with TestClient(application) as client:
         yield client, identity, repository, telemetry
@@ -325,3 +339,83 @@ def test_revision_prompts_and_store_errors_do_not_enter_trace_events(runtime_con
     )
     assert "synthetic-private" not in capture
     assert all(agent["prompt"] not in capture for agent in repository.snapshot["agents"])
+
+
+def test_an_earlier_revision_is_served_by_id_without_what_only_people_read(
+    runtime_configuration_api, configuration_graph, validator
+):
+    from management_app.adapters.configuration_repository import publication
+
+    client, identity, repository, telemetry = runtime_configuration_api
+    live = client.get(PATH, headers=RUNTIME).json()
+    graph = copy.deepcopy(configuration_graph)
+    graph["agents"][0]["prompt"] = "Synthetic earlier prompt"
+    earlier = publication(
+        validator,
+        graph,
+        actor="manager-fixture",
+        previous=None,
+        authority=None,
+        actor_name="Example Editor",
+        note="Synthetic release title\n\nSynthetic release note",
+    )[0]
+    repository.stored = {earlier["id"]: earlier}
+    response = client.get(NAMED + earlier["id"], headers=RUNTIME)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json()["id"] == earlier["id"] != live["id"]
+    assert response.json()["agents"][0]["prompt"] == "Synthetic earlier prompt"
+    assert set(response.json()) == set(live)
+    for private in ("Example Editor", "Synthetic release", "layout", "credentialRef"):
+        assert private not in response.text
+    # The same content as today's endpoint serves it, so the runtime verifies the same hash.
+    repository.snapshot = earlier
+    assert client.get(PATH, headers=RUNTIME).json() == response.json()
+
+
+@pytest.mark.parametrize(
+    "case,status",
+    [
+        ("revision-unknown", 404),
+        ("active", 404),
+        ("draft-fixture", 404),
+        ("anonymous", 401),
+        ("manager", 403),
+        ("query", 422),
+        ("body", 422),
+        ("unavailable", 503),
+        ("corrupt", 503),
+        ("timeout", 504),
+    ],
+)
+def test_nothing_but_a_published_revision_leaves_by_id(runtime_configuration_api, case, status):
+    client, identity, repository, telemetry = runtime_configuration_api
+    path, headers, content = NAMED + repository.snapshot["id"], RUNTIME, b""
+    if status == 404:
+        path = NAMED + case
+    elif case in {"anonymous", "manager"}:
+        headers = {"X-Fixture-Identity": case} if case == "manager" else {}
+    elif case == "query":
+        path += "?at=synthetic-private-input"
+    elif case == "body":
+        content = b"synthetic-private-input"
+    elif case == "corrupt":
+        repository.snapshot["agents"][0]["prompt"] = "synthetic-private-corruption"
+    else:
+        repository.failure = case
+    response = client.request("GET", path, headers=headers, content=content)
+    assert response.status_code == status and response.headers["cache-control"] == "no-store"
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert "synthetic-private" not in response.text
+    if status == 404:
+        assert response.json()["code"] == "test_revision_not_found"
+    if status in {401, 403, 422} or case == "active":
+        assert repository.reads == 0
+
+
+def test_a_trace_names_the_route_and_never_the_revision(runtime_configuration_api):
+    client, identity, repository, telemetry = runtime_configuration_api
+    identifier = repository.snapshot["id"]
+    assert client.get(NAMED + identifier, headers=RUNTIME).status_code == 200
+    spans = [dict(span.attributes or {}) for span in telemetry.spans]
+    assert spans[-1]["http.route"] == NAMED + "{id}"
+    assert identifier not in repr(telemetry.events) + repr(spans)
