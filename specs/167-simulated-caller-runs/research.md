@@ -22,7 +22,8 @@ Checked in the code on 2026-12-27.
   that of #156.
 - In a finished conversation only the last caller message can be without an answer: it was never sent, or
   the caller's minutes ended while waiting. The runtime's judges accept fewer turns than the trace has,
-  also 0, but not more.
+  also 0, but not more. A judge that reads the trace may still see calls of an unanswered turn and
+  name that turn. That is right, and the dialog shows its message.
 - `converse` checks once for each turn whether it may go on, and the engine before every attempt.
 - `judge_fits` picks the judges of a caller. Dataset runs already leave out judges that are only for
   callers. Whether a judge can block is a setting that every judge has.

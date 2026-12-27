@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -61,3 +61,7 @@ as a person's answer or approval.
 - 2026-12-27 — agent decision Q10 (F6, MEDIUM): a changed total is refused before the limit of 200 is checked — otherwise the page would name a full queue
 - 2026-12-27 — analyze fixes without a choice: F3 (MEDIUM), T001 keeps conversations of callers out of Try it, as Q7 decided; F4 (MEDIUM), a judge error comes before a missing score, as FR-011 says; F5 (HIGH by the letter of the severity rules), T001 cites six more fields of data-model.md. F5 has nothing to decide and was settled under the instruction for small points in https://github.com/PerfectThymeTech/allegro/pull/457#issuecomment-8125723076; the approval question names it
 - 2026-12-27 — plan and tasks updated after analyze pass 1
+- 2026-12-27 — analyze pass 2 (scan of 4926842, G1-G3): 0 CRITICAL, 1 HIGH, 2 MEDIUM; new findings, none came back. The independent agent rated G1 and G2 HIGH; both are imprecise words in the plan, while spec and research were right, so they count as MEDIUM; the plan changes reopened tasks
+- 2026-12-27 — analyze fixes without a choice: G1 (MEDIUM), a judge counts all conversations that the run gives to it, also cases; G2 (MEDIUM), a conversation that broke before a cancel stays an error; G3 (HIGH by the letter of the severity rules), T002 cites Judge.percentage of data-model.md. Settled like F5, and named in the approval question
+- 2026-12-27 — analyze pass 2, not a finding: the agent also asked (MEDIUM) that an idle page look for runs that others start. The issue decides that the page asks again while it is open and a run is going on, so it stays; the approval question names the effect
+- 2026-12-27 — plan and tasks updated after analyze pass 2
