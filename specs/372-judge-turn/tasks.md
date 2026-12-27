@@ -37,7 +37,7 @@ Independent test: hold a text test, judge a turn and read the results.
   Describe the field in `docs/conversation-endpoints.md`.
   Check: `uv run --locked pytest tests/unit/test_judging.py tests/contract/test_judge_endpoint.py`
   passes in `code/backend`; the new cases fail before the change.
-- [ ] T003 [US1] Add the service and the page state, per `OwnSession.sessionId`, `OwnSession.person`,
+- [X] T003 [US1] Add the service and the page state, per `OwnSession.sessionId`, `OwnSession.person`,
   `OwnSession.channel`, `JudgedTurn.turn` and `JudgedTurn.rows` of [data-model.md](data-model.md).
   `management/management_app/services/turn_judging.py` chooses the judges, notes own sessions, checks
   role, setting and session, and builds the requests; tries, places, attempts and time stay shared in

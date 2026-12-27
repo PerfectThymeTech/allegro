@@ -69,3 +69,5 @@ as a person's answer or approval.
 - 2026-12-27 — scope reassessed after merging main with #451: issue, approved design and full diff compared, no code yet, scope unchanged
 - 2026-12-27 — T001 done: the five cases of timing before its reply pass; three failed before the change. The first full Test Lab run had one failure of 84, because timing without a waiting turn was kept; it is dropped now, and the 32 affected tests passed again. lab_audio_js.py needed no edit, because a reply that ends without text already passes on its ID. ci.py check passed
 - 2026-12-27 — T002 done: the 40 tests of the two named files passed, and ci.py check passed. services/judging.py of the runtime needed no edit, because a request with the new field needs no trace
+- 2026-12-27 — T003 scope compared with the issue, the approved design and the full diff: unchanged. Running judges are stopped when the page is left, the session changes or the role is lost, checked every second and at each result
+- 2026-12-27 — T003 done: tests/integration/test_turn_judging.py has 16 passing cases with a stand-in for the runtime; the unchanged tests of runs and Try it and of the test session state pass

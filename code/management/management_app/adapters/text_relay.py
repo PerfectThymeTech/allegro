@@ -33,7 +33,7 @@ from management_app.adapters.backend_connection import (
     correlation_for,
 )
 from management_app.adapters.relay_frames import RelayLimit, parse_control
-from management_app.models.test_session import StartPermit, utc, valid_turn_timing
+from management_app.models.test_session import Mode, StartPermit, utc, valid_turn_timing
 from management_app.observability import Telemetry
 from management_app.security import ServerSession
 from management_app.services.formatted_text import to_tree
@@ -274,6 +274,7 @@ class TextRelay:
         transport: httpx.AsyncBaseTransport | None = None,
         telemetry: Telemetry | None = None,
         v2: bool = False,
+        note: Callable[[str, str, Mode], None] | None = None,
     ) -> None:
         self._origin, self._audience, self._credential = origin, audience, credential
         self._permits, self._active_revision = permits, active_revision
@@ -281,6 +282,7 @@ class TextRelay:
         self._transport, self._telemetry = transport, telemetry
         # Only Console v2 asks for turn timing and is told the conversation's id.
         self._v2 = v2
+        self._note = note
         self._settings = {"turnTiming": True} if v2 else None
 
     async def run(
@@ -491,6 +493,8 @@ class TextRelay:
                 except TimeoutError:
                     continue
 
+        if self._note is not None:
+            self._note(session_id, permit.actor_id, "text")
         async with asyncio.timeout_at(deadline):
             await send(
                 "ready",

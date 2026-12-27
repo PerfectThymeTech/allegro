@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 from management_app.adapters.judge_client import WAITING, JudgeClient, JudgeFailed
 from management_app.models.configuration import RevisionDamaged
@@ -42,8 +42,16 @@ CHOICES: Final = 50
 TRIES_PER_MINUTE: Final = 10
 # Two answers of 30 seconds and the way there.
 TRY_SECONDS: Final = 65
+# Who a judge's request names when no simulated caller held the conversation.
+PERSON: Final = "evaluation-1"
 
 Ask = Callable[[dict[str, Any]], Awaitable[Finding]]
+
+
+class Subject(Protocol):
+    """What a judge is asked about."""
+
+    def request(self, judge: Judge) -> dict[str, Any] | Finding: ...
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -187,7 +195,7 @@ class Judging:
 
     async def conversations(self, actor: Actor) -> list[Choice]:
         """The newest finished conversations, the one that ended last first."""
-        self._require_editor(actor)
+        self.require_editor(actor)
         names: dict[tuple[str, int], list[str]] = {}
         found: list[tuple[datetime, Choice]] = []
         skipping = partial(self.runs.logged, "evaluation.judging")
@@ -216,31 +224,43 @@ class Judging:
         self, actor: Actor, number: int, position: int, content: object
     ) -> tuple[Finding, float]:
         """What this judge says about a conversation, and the seconds it took. Stores nothing."""
-        self._require_editor(actor)
+        self.require_editor(actor)
         judge = self._checked("judge", content)
         began = asyncio.get_running_loop().time()
-        self._count_try(actor.key, began)
+        self.count_try(actor)
+        async with self.one_try():
+            found = await self.runs.store.run(number)
+            items = found[0].items if found else []
+            if (
+                found is None
+                or not 0 <= position < len(items)
+                or items[position].state != "finished"
+            ):
+                raise EvaluationRefused("not_found")
+            item = items[position]
+            talk = await self.conversation(found[0], item)
+            finding = await self._find(judge, talk, partial(self._ask, item, trying=True))
+        return finding, asyncio.get_running_loop().time() - began
+
+    async def try_on(self, judge: Content, subject: Subject, conversation_id: str) -> Finding:
+        """What this judge says about something that no run has. The caller counts the try."""
+        ask = partial(self._call, actor_id=PERSON, conversation_id=conversation_id, trying=True)
+        return await self._find(judge, subject, ask)
+
+    @asynccontextmanager
+    async def one_try(self) -> AsyncIterator[None]:
+        """The time that a try has, and why it ended without an answer."""
         try:
             async with asyncio.timeout(TRY_SECONDS):
-                found = await self.runs.store.run(number)
-                items = found[0].items if found else []
-                if (
-                    found is None
-                    or not 0 <= position < len(items)
-                    or items[position].state != "finished"
-                ):
-                    raise EvaluationRefused("not_found")
-                item = items[position]
-                talk = await self.conversation(found[0], item)
-                finding = await self._find(judge, talk, partial(self._ask, item, trying=True))
+                yield
         except TimeoutError:
             raise EvaluationRefused("time_limit") from None
         except JudgeFailed as failure:
             full = failure.code == "capacity_unavailable"
             raise EvaluationRefused("busy" if full else "unavailable") from None
-        return finding, asyncio.get_running_loop().time() - began
 
-    def _count_try(self, editor: str, now: float) -> None:
+    def count_try(self, actor: Actor) -> None:
+        now, editor = asyncio.get_running_loop().time(), actor.key
         recent = {key: [at for at in times if now - at < 60] for key, times in self._tries.items()}
         self._tries = {key: times for key, times in recent.items() if times}
         times = self._tries.setdefault(editor, [])
@@ -249,7 +269,7 @@ class Judging:
         times.append(now)
 
     @staticmethod
-    def _require_editor(actor: Actor) -> None:
+    def require_editor(actor: Actor) -> None:
         if not actor.editor:
             raise EvaluationRefused("forbidden")
 
@@ -302,7 +322,7 @@ class Judging:
         )
 
     @staticmethod
-    async def _find(judge: Content | None, talk: Talk | None, ask: Ask) -> Finding:
+    async def _find(judge: Content | None, talk: Subject | None, ask: Ask) -> Finding:
         """Ask once more after an unusable answer, then give up."""
         if talk is None or not isinstance(judge, ModelJudge | HandoverJudge | ToolUseJudge):
             return Finding(outcome="error", cause="refused")
@@ -324,9 +344,16 @@ class Judging:
     ) -> Finding:
         if item.caller is None or item.conversation_id is None:
             raise JudgeFailed("refused")
+        return await self._call(
+            request, actor_id=item.caller, conversation_id=item.conversation_id, trying=trying
+        )
+
+    async def _call(
+        self, request: dict[str, Any], *, actor_id: str, conversation_id: str, trying: bool
+    ) -> Finding:
         async with self.places.taken(trying=trying):
             return await self._client.judge(
-                request, actor_id=item.caller, conversation_id=item.conversation_id
+                request, actor_id=actor_id, conversation_id=conversation_id
             )
 
     async def _patiently(self, item: RunItem, request: dict[str, Any]) -> Finding:

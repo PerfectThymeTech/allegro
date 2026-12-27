@@ -165,6 +165,11 @@ class _Judge(ConfigurationModel):
     gate_threshold: int = Field(default=95, alias="gateThreshold", ge=80, le=100)
     unsure_to_people: bool = Field(alias="unsureToPeople")
 
+    @property
+    def needs_case(self) -> bool:
+        """Whether it compares a conversation with what a case expects."""
+        return "case" in self.reads
+
 
 class ModelJudgeSummary(_Judge):
     type: Literal["model"]
@@ -179,6 +184,10 @@ class HandoverJudge(_Judge):
     type: Literal["correct_handover"]
     max_handovers: int = Field(alias="maxHandovers", ge=0, le=10)
 
+    @property
+    def needs_case(self) -> bool:
+        return True
+
 
 class ToolUseJudge(_Judge):
     type: Literal["tool_use"]
@@ -186,6 +195,11 @@ class ToolUseJudge(_Judge):
     failed_calls_fail: bool = Field(
         default=True, alias="failedCallsFail", exclude_if=lambda value: value
     )
+
+    @property
+    def needs_case(self) -> bool:
+        """It lists the case among what it reads, but compares only with the revision."""
+        return False
 
 
 Judge = Annotated[ModelJudge | HandoverJudge | ToolUseJudge, Field(discriminator="type")]
@@ -250,6 +264,14 @@ def summary(content: Content) -> dict[str, Any]:
 
 def parse_summary(kind: Kind, value: object) -> dict[str, Any]:
     return dump(_SUMMARIES[kind].validate_python(value))
+
+
+def judge_summary(value: Mapping[str, Any]) -> ModelJudgeSummary | HandoverJudge | ToolUseJudge:
+    """The settings of a judge, by its stored summary."""
+    judge: ModelJudgeSummary | HandoverJudge | ToolUseJudge = _SUMMARIES["judge"].validate_python(
+        value
+    )
+    return judge
 
 
 def judge_fits(judge: Mapping[str, Any], channel: str) -> bool:
