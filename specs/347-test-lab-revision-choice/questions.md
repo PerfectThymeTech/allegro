@@ -2,20 +2,13 @@
 feature: 347-test-lab-revision-choice
 gate: clarify
 round: 1
-status: open
+status: answered
 presentation_id: P347-1
 ---
 
 # Open questions: clarify round 1
 
-Four decisions need a person before planning starts. Answer them in one pull
-request comment that starts with `@copilot P347-1`. To accept every
-recommendation:
-
-`@copilot P347-1 Q1: A, Q2: A, Q3: A, Q4: A`
-
-You can also answer only some of them; the others stay open. A short answer of
-up to five words works too. No product code has changed yet.
+All four are answered. The answers and their source are in the [spec](spec.md#clarifications).
 
 ## Q1: What testers see about earlier revisions
 

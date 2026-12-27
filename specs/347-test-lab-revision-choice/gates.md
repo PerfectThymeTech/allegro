@@ -1,9 +1,9 @@
 ---
 feature: 347-test-lab-revision-choice
 issue: 347
-awaiting: human
+awaiting: agent
 clarify: in-progress
-clarify_rounds: 0
+clarify_rounds: 1
 plan: pending
 tasks: pending
 analyze: pending
@@ -44,3 +44,5 @@ as a person's answer or approval.
 
 - 2026-12-27 — agent decision (visual): the issue's header image without the buttons of 158 and 160, Revision like Voice, list with own draft, live, then earlier — it is the image the issue supplies and matches 142
 - 2026-12-27 — clarify round 1: 4 question(s) posted as P347-1
+- 2026-12-27 — scope compared on resume: issue 347 text unchanged; the four answers settle open points and add none. No product code exists. main has nothing new to merge
+- 2026-12-27 — clarify round 1: 4 answered, 0 deferred. P347-1 Q1-Q4: A, decided by Copilot under @marvinbuss's standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from his account (https://github.com/PerfectThymeTech/allegro/pull/419#issuecomment-8109674654); not a personal decision by him

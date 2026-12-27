@@ -37,7 +37,7 @@ already existed in an earlier revision.
 }
 ```
 
-Acceptance scenarios: US1 1-7, US2 1-5 and US3 1-7 below are new cases.
+Acceptance scenarios: US1 1-8, US2 1-6 and US3 1-7 below are new cases.
 
 Visual decision: the header in the issue's image without the buttons of #158 and #160. Reading order: title, **Revision**, **Voice**, **New session**. Revision looks and behaves like Voice. Its list shows the own draft first, then the live revision, then earlier ones, newest first, with "Show more" at the end.
 
@@ -45,6 +45,28 @@ Diagram decision: required
 
 One sequence diagram in the architecture guide shows how a frozen copy gets from
 the draft to one test session and is deleted, and where a request is refused.
+
+## Clarifications
+
+### Session 2026-12-27
+
+Q1 to Q4 were answered in [this comment](https://github.com/PerfectThymeTech/allegro/pull/419#issuecomment-8109674654).
+They were decided by Copilot under @marvinbuss's
+[standing instruction](https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685)
+and posted from his account. They aren't personal decisions by him.
+
+- Q: What may a tester without the editor role see about earlier revisions? → A:
+  Number and publish date. No names of colleagues, titles or release notes (P347-1
+  Q1: A; FR-001)
+- Q: May an editor test a draft that is behind live or changes platform rules? → A:
+  Yes, and the page says so. All checks of the content still apply (P347-1 Q2: A;
+  FR-004)
+- Q: What happens when an earlier revision no longer passes today's checks? → A: The
+  test is refused with a clear message. Editors also see the reasons (P347-1 Q3: A;
+  FR-006)
+- Q: What does the outcome in the audit record cover? → A: One record for each
+  request, written before the test starts: allowed or refused, with a reason code
+  (P347-1 Q4: A; FR-012)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -79,6 +101,8 @@ change. Check that a second tester still gets the live revision.
    **then** its copy no longer exists, also after a crash.
 7. **Given** an editor without a draft, **when** they open the list, **then** it
    shows no draft.
+8. **Given** a draft that is behind the live revision or changes platform rules,
+   **when** the editor tests it, **then** the test starts and the page says so.
 
 ### User Story 2 - Test an earlier revision (Priority: P1)
 
@@ -99,6 +123,9 @@ earlier one, and see the old behavior.
    runs, **then** it uses the live revision, as today.
 5. **Given** the list can't be loaded, **when** the tester looks at **Revision**,
    **then** it is disabled and says why. Tests on the live revision still work.
+6. **Given** an earlier revision that no longer passes today's checks, **when** a
+   test starts, **then** no session starts, and the page says that this revision can
+   no longer be tested. An editor also sees the reasons.
 
 ### User Story 3 - Drafts never leak (Priority: P1)
 
@@ -144,8 +171,8 @@ without the page.
   shows what the next session uses, and a list with the live revision, earlier
   published revisions (newest first, 20 at a time) and, for an editor who has
   one, their own draft with its number of changes. It MUST start on the live
-  revision. A tester without the editor role MUST NOT receive a release note or a
-  title taken from it. What else they see about earlier revisions is open (Q1).
+  revision. A tester without the editor role MUST receive only the number and
+  publish date of each revision: no names of colleagues, titles or release notes.
 - **FR-002 - Effect**: A choice MUST apply only to the tester's own text and
   voice sessions, until they change it, or leave or reload the page. It MUST NOT
   change the live revision, a draft, or any other session.
@@ -154,15 +181,16 @@ without the page.
   list can't be loaded, **Revision** MUST be disabled and say why.
 - **FR-004 - Draft check**: Before a test on a draft, the server MUST check the
   draft with the same rules as a publish. If it has problems, no session MUST
-  start and the page MUST list them. Whether a draft that is behind the live
-  revision may be tested is open (Q2).
+  start and the page MUST list them. A draft that is behind the live revision, or
+  that changes platform rules, MAY be tested, and the page MUST say so.
 - **FR-005 - Frozen copy**: The session MUST use a copy that never changes. The
   Session tab MUST say when the draft has changed since. A copy MUST work only
   for the session it was made for, MUST NOT be publishable, and MUST be deleted
   when the session ends. It MUST expire by itself within 15 minutes of being made.
 - **FR-006 - Earlier revision**: A published revision MUST be tested exactly as
-  published, except that blocked tools stay blocked. What happens when it no
-  longer passes today's checks is open (Q3).
+  published, except that blocked tools stay blocked. If it no longer passes
+  today's checks, the test MUST be refused with a clear message, and an editor MUST
+  also see the reasons.
 - **FR-007 - Ownership**: Only an editor MUST be able to test a draft, and only
   their own. The server MUST enforce this on every request; hiding it on the page
   isn't enough.
@@ -180,10 +208,10 @@ without the page.
   and MUST NOT use another revision instead.
 - **FR-011 - Isolation**: The tested content MUST be used for its session only.
   It MUST NOT become the current revision or enter what other sessions share.
-- **FR-012 - Audit**: Each test on a draft or an earlier revision MUST have an
-  audit record with the person, the revision or copy, the time and the outcome,
-  without configuration text. If it can't be written, the test MUST NOT start.
-  What the outcome covers is open (Q4).
+- **FR-012 - Audit**: Each request to test a draft or an earlier revision MUST have
+  one audit record with the person, the revision or copy, the time and the outcome:
+  allowed or refused, with a reason code and without configuration text. It MUST be
+  written before the test starts. If it can't be written, the test MUST NOT start.
 - **FR-013 - Logs**: Logs MUST name ids only, never configuration text.
 - **FR-014 - Use**: The new controls MUST work with the keyboard and a screen
   reader, and in both themes and the narrow layout.
