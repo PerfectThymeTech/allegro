@@ -123,6 +123,16 @@ def decision_list(questions: list[tuple[str, str]], gate: str, url: str, approva
     return lines
 
 
+def current_base(base: dict) -> str:
+    """The base branch's fetched tip, unless GitHub's stored base is newer than this clone. GitHub stores it at the
+    last push, so it can predate commits that are on both branches."""
+    stored = base.get("sha") or ""
+    tip = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{base.get('ref')}^{{commit}}"],
+                         capture_output=True, text=True).stdout.strip()
+    newer = tip and subprocess.run(["git", "merge-base", "--is-ancestor", stored, tip], capture_output=True).returncode == 0
+    return tip if newer else stored
+
+
 def changed_paths(base: str, head: str) -> list[str] | None:
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", base):
         print("Change scope unavailable: missing or invalid base revision.", file=sys.stderr)
@@ -338,7 +348,7 @@ def continuation_note(repo: str, number: str, ledger_dir: Path, head_sha: str) -
     pr = json.loads(gh("api", f"repos/{repo}/pulls/{number}"))
     if auto_continue.pr_skip_reason(repo, pr) or pr["head"].get("sha") != head_sha:
         return ""
-    if auto_continue.ledger_dir(repo, int(number)) != ledger_dir.as_posix():
+    if auto_continue.ledger_dir(repo, pr) != ledger_dir.as_posix():
         return ""
     comments = json.loads(gh("api", "--paginate", "--slurp", f"repos/{repo}/issues/{number}/comments?per_page=100") or "[]")
     trusted = auto_continue.comment_trust(auto_continue.write_checker(repo, os.environ["BLOCKED_USERS"]))
@@ -501,7 +511,7 @@ def main(argv: list[str] | None = None) -> int:
     managed = snapshot["kind"] == "sdd" and REFS in body
     try:
         proposal = move_footer(body, snapshot["issue"]) if managed else body
-        block = build_block(ledger_dir, snapshot, repo, head_sha, pr["base"].get("sha", ""),
+        block = build_block(ledger_dir, snapshot, repo, head_sha, current_base(pr["base"]),
                             number=args.number, legacy=not managed)
     except ValueError as error:
         print(f"Skipping #{args.number}: {error}.", file=sys.stderr)
