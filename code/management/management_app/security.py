@@ -859,6 +859,7 @@ def create_auth_router(
     display: Display | None = None,
     operation_budget: float = 5,
     test_role: str | None = None,
+    approver_role: str | None = None,
     telemetry: Telemetry | None = None,
     notifications: bool = False,
 ) -> APIRouter:
@@ -1001,10 +1002,12 @@ def create_auth_router(
         roles = stored.principal.roles
         editor = identity.policy.manager_role in roles
         tester = test_role is not None and test_role in roles
+        # Only editors may read drafts, so the approver role has no effect without theirs.
+        shown = {"editor": editor, "tester": tester, "approver": editor and approver_role in roles}
         body: dict[str, Any] = {
             "actor_ref": stored.principal.actor_id,
             "csrf": identity.sessions.csrf_for(cookie),
-            "roles": [name for name, held in (("editor", editor), ("tester", tester)) if held],
+            "roles": [name for name, held in shown.items() if held],
             "pages": registry.allowed_pages(
                 editor=editor, tester=tester, tester_only_tests=TESTER_ONLY_TESTS
             ),

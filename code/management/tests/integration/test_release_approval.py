@@ -14,14 +14,17 @@ from management_app.adapters.configuration_repository import (
     GuardedConfigurationRepository,
     graph_document,
 )
+from management_app.adapters.notification_store import NotificationStore
 from management_app.api.configuration import create_router
 from management_app.services.apply_default_prompts import apply_default_prompts
 from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import ConfigurationRejected
+from management_app.services.notifications import Notifications
 from management_app.services.release_approval import ApprovalPolicy
 from tests.contract.test_drafts import command, draft_host, headers, publish
 from tests.contract.test_drafts import draft_access as draft_access
 from tests.integration.test_configuration_persistence import ContainerDouble
+from tests.notifications_double import Log, NotificationsDouble
 from tests.unit.test_security import ORIGIN, signed
 from tests.unit.test_security import security as security
 from tests.unit.test_security import signing_key as signing_key
@@ -36,8 +39,9 @@ ADA, BEN, CLEO = 0, 1, 2
 class Desk:
     """One host with an owner who can approve too and two other approvers."""
 
-    def __init__(self, client, access, sink):
+    def __init__(self, client, access, sink, events, notifications):
         self.client, self.access, self.sink = client, access, sink
+        self.events, self.notifications = events, notifications
         self.store = access.authority.container
         self.auth = [headers(access, index) for index in (ADA, BEN, CLEO)]
         self.owner = ADA
@@ -92,6 +96,16 @@ class Desk:
         assert publish(self.client, self.auth[BEN], self.view("/review", BEN)).status_code == 200
         self.owner = ADA
 
+    def notified(self):
+        """Who gets which event, by first name."""
+        self.client.portal.call(self.notifications.settle)
+        names = {owner.actor_id: owner.display_name for owner in self.access.authority.owners}
+        return [
+            (row["type"], row["person"], names[row.get("exceptFor") or row["onlyFor"]])
+            for row in self.events.documents.values()
+            if row["type"] != "revision-published"
+        ]
+
     def audited(self):
         return [row["action"] for row in self.sink.documents.values()]
 
@@ -106,15 +120,18 @@ def desk(draft_access, configuration_graph, validator):
         for owner, name in ((ada, "Ada"), (ben, "Ben"), (cleo, "Cleo"))
     )
     environment.grants.add((cleo.tenant_id, cleo.actor_id))
+    events = NotificationsDouble()
+    notifications = Notifications(NotificationStore(events), Log())
     app, sink, harness = draft_host(
         draft_access,
         configuration_graph,
         validator,
         expect_pending=False,
         approval=ApprovalPolicy(required=True, role=ROLE),
+        notifications=notifications,
     )
     with TestClient(app, base_url=ORIGIN) as client:
-        yield Desk(client, draft_access, sink)
+        yield Desk(client, draft_access, sink, events, notifications)
     harness.verify()
 
 
@@ -418,3 +435,29 @@ def test_the_host_refuses_a_policy_that_its_publisher_does_not_enforce(
             expect_pending=False,
             approval=ApprovalPolicy(required=True, role=ROLE),
         )
+
+
+def test_each_request_and_result_is_notified_once_and_a_lost_approval_never(desk):
+    desk.save()
+    desk.request()
+    first = desk.seen()
+    for _again in range(2):
+        assert desk.decide(first, "reject", reason=REASON).status_code == 200
+    desk.request()
+    assert desk.decide(desk.seen()).status_code == 200
+    desk.save(50)
+    assert desk.draft["approval"]["state"] == "ended"
+    asked = ("review-requested", "Ada", "Ada")
+    assert desk.notified() == [
+        asked,
+        ("draft-rejected", "Ben", "Ada"),
+        asked,
+        ("draft-approved", "Ben", "Ada"),
+    ]
+    assert REASON not in str(desk.events.documents)
+
+
+def test_a_failed_notification_undoes_no_step(desk):
+    desk.events.failing = True
+    desk.approved()
+    assert desk.notified() == [] and desk.draft["approval"]["state"] == "approved"

@@ -550,6 +550,14 @@ class DraftRepository:
             raise DraftConflict
         return True
 
+    async def requester(self, stored: StoredDraft, request: str) -> str:
+        """The account ID of the owner. The draft holds only its digest, the receipt the ID."""
+        item = await self.writer._read(COMMAND_PREFIX + request)
+        command = StoredCommand.model_validate_json(encoded(item or {}))
+        if command.owner != stored.owner or command.receipt.action != "draft.request":
+            raise DraftReceiptConflict
+        return str(command.receipt.actor_ref)
+
     async def decide(
         self,
         scope: DraftScope,

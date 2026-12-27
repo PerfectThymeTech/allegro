@@ -276,6 +276,7 @@ class ManagementRequest(BaseModel):
     runtime_clients: tuple[str, ...] = Field(min_length=1, max_length=32)
     tests: ManagementTestRequest | None = None
     approval_required: bool = False
+    approver_role: str | None = None
 
     @model_validator(mode="after")
     def distinct_boundaries(self) -> ManagementRequest:
@@ -620,6 +621,7 @@ async def compose_management(
                         notifications=startup.notifications,
                         identity=identity,
                         test_role=test_role,
+                        approver_role=request.approver_role,
                         audit=audit,
                     )
                 )
@@ -666,6 +668,7 @@ async def compose_management(
                     registry=registry,
                     display=resolved.display,
                     oidc=resolved.oidc,
+                    approver_role=request.approver_role,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     telemetry=telemetry,
                     notifications=startup.notifications is not None,

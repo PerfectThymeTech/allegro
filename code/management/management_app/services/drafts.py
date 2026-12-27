@@ -31,7 +31,12 @@ from management_app.services.configuration_validation import (
 from management_app.services.draft_changes import COLLECTIONS, compare, reconcile
 from management_app.services.graph_view import unreachable
 from management_app.services.issue_wording import named
-from management_app.services.notifications import Sender, send_published
+from management_app.services.notifications import (
+    Sender,
+    send_decided,
+    send_published,
+    send_requested,
+)
 from management_app.services.release_approval import (
     NO_APPROVAL,
     OPEN,
@@ -232,6 +237,13 @@ class DraftService:
             command["operation"],
             recheck=self.access.recheck,
         )
+        send_requested(
+            self.notifications,
+            command["operation"],
+            str(view.draft_id),
+            scope.author,
+            scope.actor_id,
+        )
         pending = not await self._deliver(scope, command["operation"])
         view = await self.repository.load(scope)
         self.access.recheck(scope)
@@ -269,10 +281,31 @@ class DraftService:
             raise HTTPException(403, "draft_permission_denied")
         if not await self.repository.was_decided(scope, draft_id, command):
             await self.repository.decide(scope, stored, command, recheck=recheck)
+        await self._notify_owner(stored, command, scope.author)
         pending = not await self._deliver(scope, command.operation)
         stored = find()
         self.access.recheck(scope)
         return {"approval": status(stored.approval)}, pending
+
+    async def _notify_owner(
+        self, stored: StoredDraft, command: DecisionCommand, person: str
+    ) -> None:
+        if self.notifications is None:
+            return
+        try:
+            async with asyncio.timeout(DELIVERY_SECONDS):
+                owner = await self.repository.requester(stored, command.request)
+        except Exception:
+            # The decision counts. Without an owner, the sender logs the failure and stores nothing.
+            owner = ""
+        send_decided(
+            self.notifications,
+            "draft-approved" if command.decision == "approve" else "draft-rejected",
+            command.request,
+            stored.draftId,
+            person,
+            owner,
+        )
 
     async def publish(
         self, scope: DraftScope, command: Document, *, if_match: str, confirmed: bool
