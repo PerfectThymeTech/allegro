@@ -78,3 +78,4 @@ as a person's answer or approval.
 - 2026-12-27 — implementation complete
 - 2026-12-27 — converge pass 1 started, not completed: the comparison with the issue, spec, plan, tasks and full diff at 48c6af2 found no gap and unchanged scope; 195 unit and Datasets browser tests, the stays-off tests and ci.py quick passed. The fresh ci.py check ended with exit 1: the Terraform hook verified everything but reported modified files. Probable cause, not proven: this ledger was staged while the hook ran. No final proof is recorded; next session repeats ci.py check on an untouched checkout and then finishes the pass
 - 2026-12-27 — paused in converge after pass 0: session time budget
+- 2026-12-27 — resumed: converge pass 1 on the branch with main merged (harness 2.2.0 and issue 142). Scope reassessed: issue 144, the approval comment 8106197687, spec, plan and tasks as approved, and the full diff against main agree; scope unchanged
