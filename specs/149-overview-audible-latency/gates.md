@@ -11,8 +11,8 @@ analyze_passes: 3
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: in-progress
-converge: pending
+implement: done
+converge: in-progress
 converge_passes: 0
 converge_gap_passes: 0
 updated: 2026-12-27
@@ -79,3 +79,4 @@ as a person's answer or approval.
 - 2026-12-27 — resumed: T002; scope compared: issue 149, the approved design at 9919592 and the diff are unchanged; main has no new commits; 417 is second in the merge queue, so its merge is rehearsed in a scratch checkout first
 - 2026-12-27 — scope compared before the rest of T002: issue 149, the approved design at 9919592 and the diff are unchanged; 417 is in main as 89ebcbe and merged; 420 and 430 came with it and change nothing for this feature
 - 2026-12-27 — T002 done on the merge with 417: the card stands after its cards and uses their one read, focus handling and newest load rule; the usage row in docs/security.md is corrected; ci.py check, the management quick tests (3677) and the browser tests of Overview, its cards, Conversations and test_display.py (38, both themes, 320 px) pass; the card matches the image of the issue in both themes, screenshots are in the pull request
+- 2026-12-27 — implementation complete; scope compared with the final diff: issue 149, the approved design at 9919592 and the diff are unchanged
