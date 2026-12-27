@@ -6,6 +6,7 @@ import json
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import jwt
@@ -530,6 +531,29 @@ def test_tampered_snapshot_hash_fails_closed(validator, configuration_graph) -> 
         with pytest.raises(RuntimeError, match="^configuration_store_unavailable$"):
             await store.read_active()
         assert "Unpublished mutation" not in json.dumps(container.batches)
+
+    asyncio.run(scenario())
+
+
+def test_a_damaged_revision_is_told_apart_from_an_outage(
+    validator, configuration_graph, monkeypatch
+) -> None:
+    from management_app.adapters.configuration_repository import CosmosConfigurationRepository
+    from management_app.models.configuration import RevisionDamaged
+
+    async def scenario():
+        container = ContainerDouble()
+        store = CosmosConfigurationRepository(container=container, validator=validator)
+        initial = await store.initialize(configuration_graph, actor_id="bootstrap")
+        container.items[initial[0]["id"]]["agents"][3]["prompt"] = "Unpublished mutation"
+        with pytest.raises(RevisionDamaged, match="^configuration_store_unavailable$"):
+            await store.read_revision(initial[0]["id"])
+        # An answer that can't be decoded says nothing about the stored revision.
+        for outage in (TimeoutError(), ValueError("synthetic-private-storage-details")):
+            monkeypatch.setattr(container, "read_item", AsyncMock(side_effect=outage))
+            with pytest.raises(RuntimeError, match="^configuration_store_unavailable$") as raised:
+                await store.read_revision(initial[0]["id"])
+            assert type(raised.value) is RuntimeError
 
     asyncio.run(scenario())
 

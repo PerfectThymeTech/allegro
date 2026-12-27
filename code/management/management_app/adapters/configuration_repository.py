@@ -31,6 +31,7 @@ from azure.cosmos.exceptions import (
 from management_app.models.configuration import (
     ActiveConfiguration,
     ConfigurationRevision,
+    RevisionDamaged,
 )
 from management_app.models.permissions import (
     AUTHORITY_LIMIT,
@@ -403,9 +404,12 @@ class CosmosConfigurationRepository:
         try:
             async with asyncio.timeout(5):
                 document = await self._revision_item(revision_id)
-                return verified_revision(document) if document is not None else None
         except Exception:
             raise RuntimeError("configuration_store_unavailable") from None
+        try:
+            return verified_revision(document) if document is not None else None
+        except Exception:
+            raise RevisionDamaged from None
 
     async def list_revisions(self, *, before: int, limit: int, exclude: str = "") -> list[Document]:
         """Return the newest revisions below a number, with agent names instead of the graph."""

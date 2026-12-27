@@ -16,6 +16,7 @@ import pytest
 
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
+from management_app.models.configuration import RevisionDamaged
 from management_app.models.evaluation import EvaluationRefused, parse
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
@@ -114,6 +115,8 @@ class Bench(Queue):
     def __init__(self):
         super().__init__()
         self.asked, self.replies, self.revisions = [], [], []
+        # What reading a revision runs into, by its ID.
+        self.unreadable = {}
         self.busy, self.full, self.pause, self.seen = 0, False, 2, lambda: None
         client = JudgeClient(
             origin="runtime.example",
@@ -152,6 +155,8 @@ class Bench(Queue):
 
     async def read_revision(self, revision_id):
         self.revisions.append(revision_id)
+        if revision_id in self.unreadable:
+            raise self.unreadable[revision_id]
         return REVISION
 
     async def judge(self, request):
@@ -445,6 +450,32 @@ def test_a_run_that_cant_be_read_doesnt_hold_up_the_next_one(caplog):
         assert PRIVATE not in caplog.text
 
     caplog.set_level("INFO", "management.evaluation")
+    play(scenario)
+
+
+def test_a_damaged_revision_is_an_error_and_an_unreachable_one_waits():
+    async def scenario():
+        bench = Bench()
+        await bench.talked(JUDGE, HANDOVER_JUDGE)
+        bench.live = {"id": "made-up-newer-revision", "revisionNumber": 5}
+        await bench.service.start(EDITOR, [(DATASET_ID, 1)])
+        async with bench.working():
+            assert await bench.ended(2) == ("finished", None)
+        bench.unreadable = {
+            "made-up-revision": RevisionDamaged(),
+            "made-up-newer-revision": RuntimeError("configuration_store_unavailable"),
+        }
+        async with bench.scoring():
+            await bench.judged()
+            await asyncio.sleep(300)
+            assert [
+                (found["run"], found["outcome"], found["cause"]) for found in bench.stored()
+            ] == [(1, "error", "refused")] * 2
+            assert bench.asked == [] and "judgedAt" not in bench.run(2)
+            del bench.unreadable["made-up-newer-revision"]
+            await bench.until(lambda: bench.run(2).get("judgedAt"))
+        assert [found["outcome"] for found in bench.stored() if found["run"] == 2] == ["pass"] * 2
+
     play(scenario)
 
 

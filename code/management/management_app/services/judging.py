@@ -16,6 +16,7 @@ from functools import partial
 from typing import Any, Final
 
 from management_app.adapters.judge_client import WAITING, JudgeClient, JudgeFailed
+from management_app.models.configuration import RevisionDamaged
 from management_app.models.evaluation import (
     Case,
     Content,
@@ -258,10 +259,12 @@ class Judging:
         return version.content if version else None
 
     async def conversation(self, run: Run, item: RunItem) -> Talk | None:
-        """What a judge can read about a finished conversation; None when a part is gone."""
+        """What a judge can read of a finished conversation; None if a part is lost or damaged."""
         dataset = await self._version(item.dataset_id, item.dataset_version)
         try:
             revision = await self._read_revision(run.revision_id)
+        except RevisionDamaged:
+            revision = None
         except RuntimeError:
             raise EvaluationRefused("unavailable") from None
         if not isinstance(dataset, Dataset) or revision is None:

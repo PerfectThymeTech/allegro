@@ -1003,7 +1003,8 @@ no public-OpenAI or legacy-realtime fallback. Text uses the approved Foundry dep
 
 `POST /v1/evaluation/judge` gives one judge's result for one conversation of an evaluation run. The
 management app calls it, and only when its evaluation setting is present; nobody else can sign the
-permit.
+permit. The [judging flow](architecture.md#evaluation-module) shows how a finished conversation gets
+its results.
 
 - **Two proofs.** The workload credential, and a permit in the header `X-Judge-Permit`. The permit
   lasts at most 30 seconds, works once and only for exactly this request body. It names the
