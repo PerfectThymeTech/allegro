@@ -17,6 +17,7 @@ from management_app.components.states import (
     loading_state,
 )
 from management_app.components.table import TableColumn, TableRow, data_table
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.conversations import (
     ALL,
     MORE,
@@ -30,7 +31,7 @@ from management_app.state.conversations import (
 from management_app.theme import var
 
 COLUMNS = (
-    TableColumn("Started (UTC)"),
+    TableColumn(rx.fragment("Started · ", zone_name())),
     TableColumn("Channel"),
     TableColumn("Length", numeric=True),
     AUDIBLE,
@@ -95,7 +96,7 @@ def _row(row: Any) -> TableRow:
     return TableRow(
         row.key,
         (
-            row.start,
+            time_display(row.start, mode="datetime"),
             _whole(_channel(row)),
             row.duration,
             audible(row),
@@ -118,7 +119,7 @@ def _found() -> Any:
                 class_name="allegro-control allegro-option",
                 display="flex",
                 justify_content="space-between",
-                gap=var("sp-8"),
+                gap=f"{var('v-8')} {var('sp-8')}",
                 width="100%",
                 text_align="start",
             ),
@@ -176,7 +177,7 @@ def _select(name: str, shown: Any, value: Any, items: Any, on_change: Any) -> An
                 icon("i-chev-d", size=14),
                 display="flex",
                 align_items="center",
-                gap=var("sp-6"),
+                gap=f"{var('v-6')} {var('sp-6')}",
             ),
             aria_label=name,
             class_name="allegro-control allegro-select",
@@ -256,7 +257,7 @@ def _number() -> rx.Component:
             ),
             display="flex",
             align_items="center",
-            gap=var("sp-8"),
+            gap=f"{var('v-8')} {var('sp-8')}",
             margin_left="auto",
         ),
     )
@@ -296,8 +297,8 @@ def _more() -> rx.Component:
             position="relative",
             display="grid",
             justify_items="center",
-            gap=var("sp-8"),
-            padding_top=var("sp-12"),
+            gap=f"{var('v-8')} {var('sp-8')}",
+            padding_top=var("v-12"),
         ),
     )
 
@@ -363,8 +364,8 @@ def _table() -> rx.Component:
                     display="grid",
                     grid_template_columns="auto minmax(0, 1fr)",
                     align_items="center",
-                    gap=var("sp-8"),
-                    margin="0 0 12px",
+                    gap=f"{var('v-8')} {var('sp-8')}",
+                    margin=f"0 0 {var('v-12')}",
                     color=var("fg-muted"),
                 ),
                 Delayed.create(
@@ -408,8 +409,8 @@ def conversations_content() -> rx.Component:
                 display="flex",
                 align_items="center",
                 flex_wrap="wrap",
-                gap=var("sp-8"),
-                margin_bottom=var("sp-12"),
+                gap=f"{var('v-8')} {var('sp-8')}",
+                margin_bottom=var("v-12"),
             ),
             conversation_panel(_table(), channel=_channel(ConversationsState.timeline)),
             on_mount=[ConversationsState.load, ConversationsState.load_options],

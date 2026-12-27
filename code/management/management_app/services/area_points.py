@@ -1,7 +1,20 @@
 """Scale, points, labels and peak of a stacked area, ready to draw from code or page state."""
 
 from collections.abc import Sequence
-from typing import TypedDict
+from typing import Final, TypedDict
+
+TIME: Final = "{time}"
+
+
+class Moment(TypedDict):
+    """A text; with an `instant`, the browser puts its clock time at the first `TIME`."""
+
+    instant: str
+    text: str
+
+
+def finished(text: str) -> Moment:
+    return Moment(instant="", text=text)
 
 
 class Mark(TypedDict):
@@ -12,8 +25,14 @@ class Mark(TypedDict):
     shift: str
 
 
+class TimeMark(TypedDict):
+    label: Moment
+    at: str
+    shift: str
+
+
 class AreaRow(TypedDict):
-    time: str
+    time: Moment
     lower: str
     upper: str
     total: str
@@ -26,11 +45,11 @@ class Area(TypedDict):
     upper: str
     band: str
     gutter: str
-    peak: str
+    peak: Moment
     peak_at: str
     peak_height: str
     ticks: list[Mark]
-    times: list[Mark]
+    times: list[TimeMark]
     rows: list[AreaRow]
 
 
@@ -51,8 +70,13 @@ def area(
     *,
     peak_index: int | None = None,
     preposition: str = "at",
+    clock: bool = False,
 ) -> Area:
-    """Stack `upper` on `lower` for two or more times; the peak is the first highest total."""
+    """Stack `upper` on `lower` for two or more times; the peak is the first highest total.
+
+    With `clock`, `times` are ISO instants that the browser shows as clock times.
+    """
+    labels = [Moment(instant=time, text=TIME) if clock else finished(time) for time in times]
     totals = [a + b for a, b in zip(lower, upper, strict=True)]
     peak = totals.index(max(totals)) if peak_index is None else peak_index
     ticks, last = scale(max(totals)), len(times) - 1
@@ -70,15 +94,18 @@ def area(
         upper=top,
         band=f"{top} {' '.join(reversed(base))}",
         gutter=f"{len(f'{ticks[-1]:,}') + 2}ch",
-        peak=f"peak {totals[peak]:,} {preposition} {times[peak]}",
+        peak=Moment(
+            instant=labels[peak]["instant"],
+            text=f"peak {totals[peak]:,} {preposition} {labels[peak]['text']}",
+        ),
         peak_at=f"{x(peak)}%",
         peak_height=f"{100 * totals[peak] / ticks[-1]:g}%",
         ticks=[
             Mark(label=f"{tick:,}", at=f"{100 * tick / ticks[-1]:g}%", shift="") for tick in ticks
         ],
         times=[
-            Mark(
-                label=times[i],
+            TimeMark(
+                label=labels[i],
                 at=f"{x(i)}%",
                 shift="translateX(-100%)" if i == last else "translateX(-50%)" if i else "",
             )
@@ -87,6 +114,6 @@ def area(
         ],
         rows=[
             AreaRow(time=time, lower=f"{a:,}", upper=f"{b:,}", total=f"{a + b:,}")
-            for time, a, b in zip(times, lower, upper, strict=True)
+            for time, a, b in zip(labels, lower, upper, strict=True)
         ],
     )

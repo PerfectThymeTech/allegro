@@ -14,7 +14,7 @@ from management_app.components.controls import button
 from management_app.components.display import link_row, row_group
 from management_app.components.icons import IconName, icon, icon_tile
 from management_app.components.states import empty_state, error_state, loading_state
-from management_app.components.time_display import time_display
+from management_app.components.time_display import time_display, zone_name
 from management_app.state.notifications import NotificationsState
 from management_app.theme import NARROW_BREAKPOINT_PX, var
 
@@ -63,10 +63,10 @@ BELL_CSS = f"""
   background: {var("danger")}; }}
 .caller-bell > .caller-bell-dot {{ position: absolute; top: 6px; right: 7px;
   box-shadow: 0 0 0 2px {var("surface")}; }}
-.rt-PopoverContent.caller-bell-panel {{ padding: 14px 8px 8px;
+.rt-PopoverContent.caller-bell-panel {{ padding: {var("v-14")} 8px {var("v-8")};
   max-height: min(480px, var(--radix-popover-content-available-height)); }}
 @media (width < {NARROW_BREAKPOINT_PX}px) {{
-  .caller-shell .caller-topbar:has(.caller-bell) {{ gap: 4px; }}
+  .caller-shell .caller-topbar:has(.caller-bell) {{ gap: {var("v-4")} 4px; }}
   .caller-topbar:has(.caller-bell) > .caller-separator {{ display: none; }}
   .caller-topbar:has(.caller-bell) .caller-breadcrumb [aria-current] {{ flex: 0 1 auto;
     overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }}
@@ -115,7 +115,7 @@ def _row(row: Any) -> rx.Component:
             rx.cond(row["unread"], rx.el.span(class_name="caller-bell-dot", aria_hidden="true")),
             display="inline-flex",
             align_items="center",
-            gap=var("sp-6"),
+            gap=f"{var('v-6')} {var('sp-6')}",
             font_size=var("fs-12"),
             color=var("fg-muted"),
         ),
@@ -136,15 +136,25 @@ def _panel() -> tuple[rx.Component, ...]:
             display="flex",
             align_items="center",
             justify_content="space-between",
-            gap=var("sp-8"),
-            padding=f"0 {var('sp-8')} {var('sp-8')}",
+            gap=f"{var('v-8')} {var('sp-8')}",
+            padding=f"0 {var('sp-8')} {var('v-8')}",
         ),
         rx.cond(state.error != "", error_state(state.error, on_retry=state.retry)),
         rx.cond(
             state.loaded,
             rx.cond(
                 state.rows,
-                row_group("Notifications", rx.foreach(state.rows, _row)),
+                rx.fragment(
+                    rx.el.p(
+                        "Times in ",
+                        zone_name(),
+                        margin="0",
+                        padding=f"0 {var('sp-8')} {var('v-8')}",
+                        font_size=var("fs-12"),
+                        color=var("fg-muted"),
+                    ),
+                    row_group("Notifications", rx.foreach(state.rows, _row)),
+                ),
                 empty_state(
                     "i-bell", "No notifications", "What happens in the console shows up here."
                 ),

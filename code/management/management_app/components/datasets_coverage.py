@@ -71,7 +71,7 @@ def _grid(shown: Any) -> rx.Component:
             ),
             display="grid",
             grid_template_columns="minmax(0, 1fr)",
-            gap=var("sp-10"),
+            gap=f"{var('v-10')} {var('sp-10')}",
             font_size=var("fs-12"),
         ),
     )

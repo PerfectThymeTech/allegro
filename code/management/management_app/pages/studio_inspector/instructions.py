@@ -46,29 +46,31 @@ COPY: Final = rx.Var(
 
 STACK_CSS = f"""
 .prompt-stack-head {{ display: flex; flex-wrap: wrap; align-items: center;
-  justify-content: space-between; gap: 8px; }}
-.prompt-stack {{ display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }}
-.prompt-layer {{ display: grid; gap: 8px; min-width: 0; padding: 10px;
+  justify-content: space-between; gap: {var("v-8")} 8px; }}
+.prompt-stack {{ display: grid; gap: {var("v-8")} 8px; margin: 0; padding: 0; list-style: none; }}
+.prompt-layer {{ display: grid; gap: {var("v-8")} 8px; min-width: 0; padding: {var("v-10")} 10px;
   border: 1px solid {var("line")}; border-radius: {var("r-10")}; background: {var("surface-2")}; }}
 .prompt-layer[data-kind="shared"] {{ border-style: dashed; }}
 .prompt-layer[data-kind="frontend"] {{ border: 1px dashed {var("voice-line")}; }}
-.prompt-layer-row {{ display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px;
+.prompt-layer-row {{ display: flex; align-items: center; gap: {var("v-8")} 8px; width: 100%;
+  min-height: 28px;
   padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; }}
 button.prompt-layer-row {{ cursor: pointer; border-radius: {var("r-6")}; }}
 button.prompt-layer-row:focus-visible {{ outline: 2px solid {var("focus")}; outline-offset: 3px; }}
 .prompt-layer-row > svg {{ flex: none; }}
 .prompt-layer-row > strong {{ flex: 1; min-width: 0; font-size: {var("fs-13")}; }}
 .prompt-layer-size {{ font-size: {var("fs-12")}; color: {var("fg-muted")}; }}
-.prompt-layer-note {{ display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+.prompt-layer-note {{ display: flex; flex-wrap: wrap; align-items: center; gap: {var("v-4")} 12px;
   margin: 0; font-size: {var("fs-12")}; color: {var("fg-muted")}; }}
 .prompt-layer-note[data-over="true"] {{ color: {var("warn-ink")}; }}
 .prompt-stack-total {{ display: flex; flex-wrap: wrap; justify-content: space-between;
-  gap: 4px 12px; margin: 0; font-size: {var("fs-13")}; }}
-.prompt-stack-actions, .prompt-layer-actions {{ display: flex; flex-wrap: wrap; gap: 8px; }}
-.handover-description {{ display: grid; gap: 6px; }}
-.prompt-preview textarea {{ margin: 16px 0; }}
+  gap: {var("v-4")} 12px; margin: 0; font-size: {var("fs-13")}; }}
+.prompt-stack-actions, .prompt-layer-actions {{ display: flex; flex-wrap: wrap;
+  gap: {var("v-8")} 8px; }}
+.handover-description {{ display: grid; gap: {var("v-6")} 6px; }}
+.prompt-preview textarea {{ margin: {var("v-16")} 0; }}
 .prompt-layer textarea, .prompt-preview textarea, .handover-description textarea {{
-  box-sizing: border-box; width: 100%; padding: 10px; resize: vertical;
+  box-sizing: border-box; width: 100%; padding: {var("v-10")} 10px; resize: vertical;
   font-family: {var("mono")}; font-size: {var("fs-12")}; line-height: 1.5; color: {var("fg-2")};
   background: {var("code-bg")}; border: 1px solid {var("control-line")};
   border-radius: {var("r-8")}; }}
@@ -559,7 +561,7 @@ def prompt_stack() -> rx.Component:
             on_mount=STATE.enter_stack(Editor.selected_agent_id),
             aria_label="Prompt stack",
             display="grid",
-            gap="8px",
+            gap=f"{var('v-8')} 8px",
         ),
     )
 

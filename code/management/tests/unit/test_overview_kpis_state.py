@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from management_app.components.configuration_graph import Interval
 from management_app.services.overview_kpis import KpisUnavailable, figures, periods
 from management_app.state import overview_kpis as module
-from management_app.state.overview_kpis import EMPTY, NO_LATENCY, UNREAD_LATENCY, OverviewKpiState
+from management_app.state.overview_kpis import EMPTY, NO_LATENCY, OverviewKpiState
 from management_app.state.overview_traffic import OverviewTrafficState
 from tests.unit.test_overview_kpis import NOON, answer, with_latency
 
@@ -161,7 +161,7 @@ def test_missing_waits_fail_only_their_card_and_only_it_takes_the_focus_back(rea
         reader.answer("24h", result("24h", 10, waits=False))
         assert not await run(OverviewKpiState.load, page)
         assert page.shown() == ("10", "75%", "", False)
-        assert (page.latency, page.latency_error) == (UNREAD_LATENCY, "Latency data unavailable")
+        assert (page.latency["value"], page.latency_error) == ("—", "Latency data unavailable")
         assert "Audible latency" not in page.announcement
         reader.answers.clear()
         reader.answer("24h", result("24h", 10))
@@ -197,7 +197,7 @@ def test_a_refused_user_sees_no_figures_and_a_refused_range_starts_no_read(reade
         await run(OverviewKpiState.load, page)
         assert page.shown() == FAILED
         assert page.conversations == page.resolved == EMPTY
-        assert (page.latency, page.latency_error) == (UNREAD_LATENCY, "Latency data unavailable")
+        assert (page.latency["value"], page.latency_error) == ("—", "Latency data unavailable")
         for key in ("30d", "", "24h"):
             assert OverviewKpiState.choose.fn(page.state, key) is None
         assert (page.range, reader.asked) == ("24h", ["24h"])

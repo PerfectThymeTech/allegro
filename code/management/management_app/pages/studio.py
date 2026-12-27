@@ -43,22 +43,25 @@ PAGE_CSS = f"""
   height: calc(100dvh - {var("top-h")}); }}
 .studio-page {{ flex: 1; min-height: 0; display: flex; flex-direction: column; }}
 .studio-page > .rt-Box {{ flex: 1; min-height: 0; display: flex; flex-direction: column; }}
-.studio-bar {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
-  padding: 8px 16px; border-bottom: 1px solid {var("line")}; background: {var("surface")}; }}
+.studio-bar {{ display: flex; flex-wrap: wrap; align-items: center; gap: {var("v-8")} 12px;
+  padding: {var("v-8")} 16px; border-bottom: 1px solid {var("line")};
+  background: {var("surface")}; }}
 .studio-bar > [role="status"] {{ flex: 1; min-width: 0; }}
-.studio-messages {{ display: grid; gap: 6px; padding: 8px 16px; max-height: 30%; overflow: auto;
+.studio-messages {{ display: grid; gap: {var("v-6")} 6px; padding: {var("v-8")} 16px;
+  max-height: 30%; overflow: auto;
   border-bottom: 1px solid {var("line")}; }}
 .studio-messages:not(:has(> :not(:empty))) {{ display: none; }}
 .studio-body {{ position: relative; flex: 1; min-height: 0; display: flex; }}
 .studio-background {{ flex: 1; min-width: 0; display: flex; }}
-.studio-outline {{ width: 240px; flex: none; overflow-y: auto; padding: 14px 12px;
+.studio-outline {{ width: 240px; flex: none; overflow-y: auto; padding: {var("v-14")} 12px;
   border-right: 1px solid {var("line")}; background: {var("surface")}; }}
 .studio-outline li {{ list-style: none; overflow-wrap: anywhere; }}
 .studio-inspector {{ box-sizing: border-box; width: 400px; flex: none; overflow-y: auto;
-  padding: 14px 16px 24px; border-left: 1px solid {var("line")}; background: {var("surface")};
+  padding: {var("v-14")} 16px {var("v-24")}; border-left: 1px solid {var("line")};
+  background: {var("surface")};
   overflow-wrap: anywhere; }}
 .studio-inspector > header {{ display: flex; align-items: center; justify-content: space-between;
-  min-height: 34px; margin-bottom: 8px; }}
+  min-height: 34px; margin-bottom: {var("v-8")}; }}
 .studio-inspector form, .studio-inspector .rt-Grid {{
   grid-template-columns: minmax(0, 1fr) !important; }}
 .studio-bar > .studio-narrow {{ display: none; }}
