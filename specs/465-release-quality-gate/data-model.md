@@ -5,13 +5,14 @@ new.
 
 ## Quality result (`services/quality_result.py`, not stored)
 
-The answer about one target. The first match wins, in this order.
+The answer about one target. The first match wins, in this order, which is the one of the Quality page.
 
 | State | When | Also has |
 | --- | --- | --- |
-| `none` | No Quality run for this target, or the newest was cancelled or stopped | the reason of a stop |
+| `none` | No Quality run for this target | |
 | `going_on` | The newest one hasn't ended | |
 | `damaged` | It ended, but something of it is missing | |
+| `none` | It was cancelled or stopped | the reason of a stop |
 | `scoring` | It ended, and scores are missing | |
 | `outdated` | It tested another content of this draft | |
 | `passed`, `failed`, `no_verdict` | The verdict of `run_summary` | passed and ended conversations |

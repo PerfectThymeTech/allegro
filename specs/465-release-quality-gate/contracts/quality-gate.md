@@ -30,7 +30,7 @@ With the evaluation setting the answer has one more field, `quality`:
 | Field | Value |
 | --- | --- |
 | `state` | a state of the data model, or `unavailable` |
-| `passed`, `total` | conversations, only for `passed`, `failed` and `no_verdict` |
+| `passed`, `total` | conversations, only for `passed` and `failed` |
 | `reason` | fixed code of a stop, or absent |
 | `required` | whether this environment requires the gate |
 

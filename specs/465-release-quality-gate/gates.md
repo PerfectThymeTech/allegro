@@ -7,7 +7,7 @@ clarify_rounds: 1
 plan: done
 tasks: done
 analyze: in-progress
-analyze_passes: 1
+analyze_passes: 2
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,5 @@ as a person's answer or approval.
 - 2026-12-27 — analyze pass 1: 0 CRITICAL, 1 HIGH, 1 MEDIUM, 3 LOW. Settled as agent decisions or by rule, spec unchanged; plan, quickstart and tasks corrected and the tasks checked again against the plan
 - 2026-12-27 — agent decision Q4 (U1, MEDIUM): reading a result for a publish or a check of the draft may take 5 seconds in total, then it counts as not readable — the plan named a limit that doesn't exist, and the Overview gives the whole answer 10 seconds
 - 2026-12-27 — analyze pass 1, no choice in it: C1 HIGH, the notification task cites every constrained field of the data model; U2 LOW, the plan says where the role and the owner are checked before the reader; C2 LOW, the quickstart runs the tests of runs and live composition; C3 LOW, the publish task names the job that runs the Terraform assertion
+- 2026-12-27 — agent decision Q5 (I1, MEDIUM; I2, LOW): the reader names a damaged result before a cancelled or stopped run, and the review gives numbers only for passed and failed — the first is the order of the Quality page (FR-002), the second is what FR-001 asks for
+- 2026-12-27 — analyze pass 2: 0 CRITICAL, 0 HIGH, 1 MEDIUM, 1 LOW, both settled as Q5 in the data model and the contract; plan and tasks checked again, no change needed
