@@ -33,10 +33,13 @@ from management_app.adapters.configuration_repository import (
     verified_revision,
 )
 from management_app.adapters.evaluation_store import EvaluationStore
+from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.test_session_client import TestSessionClient, direct_socket
 from management_app.adapters.text_relay import ActiveRevision
 from management_app.api.agent_history import create_router as agent_history_router
+from management_app.api.agent_tools import create_router as agent_tools_router
 from management_app.api.configuration import create_router
+from management_app.api.notifications import create_router as notifications_router
 from management_app.api.releases import create_router as releases_router
 from management_app.api.runtime_configuration import create_router as runtime_router
 from management_app.api.status import create_router as status_router
@@ -46,6 +49,7 @@ from management_app.api.voice_samples import create_router as voice_samples_rout
 from management_app.health import create_health_api
 from management_app.management_app import create_app, editor_asgi
 from management_app.models.capabilities import ApprovedCapabilities
+from management_app.models.judging import Finding
 from management_app.observability import Telemetry
 from management_app.page_registry import RELEASE, V2, Badge
 from management_app.reflex_security import ReflexEventGuard
@@ -64,7 +68,10 @@ from management_app.services.audit import AuditService
 from management_app.services.configuration_publication import runtime_projection
 from management_app.services.configuration_validation import ConfigurationValidator
 from management_app.services.evaluation import Actor, EvaluationService
+from management_app.services.judging import Choice
+from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
+from management_app.services.overview_traffic import OverviewTraffic
 from management_app.settings import Display, Settings
 from management_app.state.conversations import ConversationsServices
 from management_app.state.editor_draft import EditorServices
@@ -84,6 +91,7 @@ from tests.evaluation_double import (
     ControlDouble,
 )
 from tests.gallery import gallery
+from tests.notifications_double import Log, NotificationsDouble
 
 get_config().app_module_import = "tests.editor_app"
 fixture_path = Path(os.environ["CALLER_EDITOR_TEST_FIXTURE"])
@@ -202,7 +210,18 @@ def fixture_roles(value: str) -> list[str]:
 
 
 sessions = SessionStore(policy=policy)
-reviewed = ApprovedCapabilities.from_reviewed(capability_graph_document())
+catalog = capability_graph_document()
+catalog["tools"] += [
+    {**catalog["tools"][0], "toolId": "tool-remote", "name": "Remote"}
+    | {"mcpConnectionId": "connection-two"},
+    {**catalog["tools"][0], "toolId": "tool-records", "name": "Records", "mcpConnectionId": None},
+]
+catalog["mcpConnections"].append(
+    {**catalog["mcpConnections"][0], "connectionId": "connection-two", "name": "Second connection"}
+)
+reviewed = ApprovedCapabilities.from_reviewed(
+    catalog, direct_actions={"tool-records": [f"record-{number}" for number in range(128)]}
+)
 identity = IdentityService(
     policy=policy, verifier=TokenVerifier(policy=policy, keys=FixtureKeys()), sessions=sessions
 )
@@ -215,6 +234,8 @@ validator = ConfigurationValidator(
     reviewed=reviewed,
 )
 api = create_health_api(settings)
+notification_storage = NotificationsDouble()
+notifications: Notifications | None = None
 if fixture.get("synthetic_drafts") is True:
     from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import (
@@ -265,6 +286,8 @@ if fixture.get("synthetic_drafts") is True:
         SystemClock(),
     ).guard
 else:
+    if registry.v2:
+        notifications = Notifications(NotificationStore(notification_storage), Log())
     repository = LocalConfigurationRepository(validator=validator)
     guard = ReflexEventGuard(identity=identity)
     api.include_router(
@@ -273,6 +296,7 @@ else:
             identity=identity,
             validator=validator,
             audit=AuditService(repository=LocalAuditRepository()),
+            notifications=notifications,
         )
     )
 test_telemetry = Telemetry("management", "local", registry=registry)
@@ -284,8 +308,18 @@ api.include_router(
         telemetry=test_telemetry,
         registry=registry,
         display=display,
+        notifications=notifications is not None,
     )
 )
+if notifications is not None:
+    api.include_router(
+        notifications_router(
+            notifications=notifications,
+            identity=identity,
+            test_role=test_role,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
 if registry.v2:
     api.include_router(
         releases_router(
@@ -296,6 +330,13 @@ if registry.v2:
     )
     api.include_router(
         agent_history_router(
+            repository=repository,
+            identity=identity,
+            audit=AuditService(repository=LocalAuditRepository()),
+        )
+    )
+    api.include_router(
+        agent_tools_router(
             repository=repository,
             identity=identity,
             audit=AuditService(repository=LocalAuditRepository()),
@@ -365,6 +406,7 @@ async def fixture_fault(
         "/v1/status",
         "live-revision",
         "overview-kpis",
+        "overview-names",
         "conversations",
         "conversations-number",
     }
@@ -396,12 +438,28 @@ JUDGE_IDS = [f"judge-{number:032x}" for number in (1, 2, 3)]
 SOMEONE = Actor("made-up-key", "Made-up Editor", editor=True, tester=False)
 
 
+class JudgingDouble:
+    """Two finished conversations, or none, and a verdict that quotes what it was asked."""
+
+    def __init__(self, found: bool) -> None:
+        self.found = found
+
+    async def conversations(self, _actor):
+        found = [Choice(3, 0, "Made-up lost card"), Choice(2, 0, "Made-up new address")]
+        return found if self.found else []
+
+    async def attempt(self, _actor, run, _item, judge):
+        reason = f"Run {run} was judged with: {judge['rubric']}"
+        return Finding(outcome="unsure", turn=2, reason=reason), 2.4
+
+
 @api.get("/_test/judges/{mode}")
 async def fixture_judges(mode: str):
     """Made-up judges in memory: none set up, an empty library, three judges, or a change."""
     if mode in {"empty", "some"}:
         control = ControlDouble()
         api.state.evaluation_control = control
+        api.state.judging = JudgingDouble(mode == "some")
         api.state.evaluation = EvaluationService(
             EvaluationStore(control, AuditDouble()), validator.detector
         )
@@ -422,6 +480,18 @@ async def fixture_judges(mode: str):
     else:
         raise HTTPException(400, "unknown_fixture_judges")
     return {"mode": mode}
+
+
+stored_notifications: dict = {}
+
+
+@api.get("/_test/notifications")
+async def fixture_notifications(failing: bool = False, hanging: bool = False, empty: bool = False):
+    """Let the storage fail, hang or look empty until the next call; what it holds comes back."""
+    stored_notifications.update(notification_storage.documents)
+    notification_storage.documents = {} if empty else dict(stored_notifications)
+    notification_storage.failing, notification_storage.hanging = failing, hanging
+    return {"notifications": len(notification_storage.documents)}
 
 
 @api.get("/_test/live")
@@ -594,7 +664,31 @@ if registry.v2:
             current = [*current, (kpi_clock["running"],)]
         # Only the current period of a range reaches up to now.
         ends_now = datetime.fromisoformat(params["to"]) == NOON
-        return answer(params, *(current if ends_now else [earlier]))
+        return with_routes(answer(params, *(current if ends_now else [earlier])))
+
+    def with_routes(found):
+        """A third of each interval is text. A removed community got what the others leave."""
+        for bucket in found["buckets"]:
+            text = bucket["counts"]["total"] // 3
+            bucket["counts"]["byChannel"] = {
+                "voice": bucket["counts"]["total"] - text,
+                "text": text,
+            }
+        totals = found["totals"]
+        total, routing = totals["total"], totals["byOutcome"].pop("advisor", 0)
+        totals["byOutcome"]["ended_at_routing"] = routing
+        alpha, beta = total // 2, total // 4
+        totals["byFirstCommunity"] = {
+            "community-alpha": alpha,
+            "community-beta": beta,
+            "community-removed": max(0, total - alpha - beta - routing),
+        }
+        return found
+
+    async def overview_names():
+        if faults.get("overview-names", {}).get("fail"):
+            raise RuntimeError("fixture_failure")
+        return await repository.read_active()
 
     api.state.overview_kpis = OverviewKpis(
         authorize=api.state.overview_services.authorize,
@@ -602,6 +696,11 @@ if registry.v2:
         telemetry=test_telemetry,
         utc_now=lambda: NOON,
         monotonic=lambda: time.monotonic() + kpi_clock["passed"],
+    )
+    api.state.overview_traffic = OverviewTraffic(
+        authorize=api.state.overview_services.authorize,
+        read_active=overview_names,
+        telemetry=test_telemetry,
     )
 
     @api.get("/_test/overview-kpis")
@@ -857,7 +956,15 @@ async def fixture_login(
 
 
 app = create_app(
-    settings, editor=EditorServices(api=api, guard=guard, reviewed=reviewed), registry=registry
+    settings,
+    editor=EditorServices(
+        api=api,
+        guard=guard,
+        reviewed=reviewed,
+        v2=registry.v2,
+        destinations=frozenset({"fixture-public-endpoint"}),
+    ),
+    registry=registry,
 )
 app.add_page(gallery, route="/gallery", title="Component gallery | Allegro")
 

@@ -140,7 +140,7 @@ def hosted(values, harness):
     return result
 
 
-def draft_host(access, configuration_graph, validator, *, expect_pending):
+def draft_host(access, configuration_graph, validator, *, expect_pending, notifications=None):
     """The `draft_api` app: its lifespan shutdown runs only teardown, on the portal loop."""
     from management_app.adapters.audit_repository import DisposableAuditSink
     from management_app.adapters.configuration_repository import GuardedConfigurationRepository
@@ -175,7 +175,9 @@ def draft_host(access, configuration_graph, validator, *, expect_pending):
         await harness.teardown()
 
     app = FastAPI(lifespan=lifespan)
-    drafts = compose_synthetic_drafts(app, access, repo, sink, env.manual)
+    drafts = compose_synthetic_drafts(
+        app, access, repo, sink, env.manual, notifications=notifications
+    )
     assert drafts.guard.access is access
     harness = TeardownHarness(drafts.recovery, env.manual, dispose, expect_pending=expect_pending)
     return app, sink, harness
@@ -779,6 +781,7 @@ def test_draft_response_is_not_retained_when_authorization_ends_during_an_await(
     services = SimpleNamespace(
         request=request,
         guard=SimpleNamespace(authorize=lambda sid, token: guard.authorize("sid", "tab")),
+        v2=False,
         reviewed=None,
     )
     draft_state = DraftState(_reflex_internal_init=True)
@@ -961,3 +964,37 @@ def test_capacity_refuses_every_mutation_once_without_reconciling(
         assert result.status_code == 503
         assert [json.loads(r.getMessage())["reason_code"] for r in caplog.records] == ["overload"]
         assert env.container.items == stored
+
+
+@pytest.mark.parametrize("name,fault", [("Kim Lee", None), ("", None), ("Kim Lee", "hanging")])
+def test_publishing_a_draft_sends_one_notification(
+    draft_access, configuration_graph, validator, name, fault
+):
+    from dataclasses import replace
+
+    from management_app.adapters.notification_store import NotificationStore
+    from management_app.services.notifications import Notifications
+    from tests.notifications_double import Log, NotificationsDouble
+
+    env = draft_access.authority
+    env.owners = (replace(env.owners[0], display_name=name), *env.owners[1:])
+    container = NotificationsDouble()
+    service = Notifications(NotificationStore(container), Log())
+    app, _sink, harness = draft_host(
+        draft_access, configuration_graph, validator, expect_pending=False, notifications=service
+    )
+    with TestClient(app, base_url=ORIGIN) as client:
+        auth = headers(draft_access)
+        review = saved_review(client, auth)
+        assert publish(client, auth, review, note="n" * 1001).status_code == 422
+        client.portal.call(service.settle)
+        assert container.calls == []
+        container.hanging = fault == "hanging"
+        published = publish(client, auth, review, note="Made-up note")
+        assert published.status_code == 200 and published.json()["publishedRevision"] == 2
+        assert publish(client, auth, review).status_code == 409
+        client.portal.call(service.settle)
+    harness.verify()
+    events = list(container.documents.values())
+    assert [(item["revision"], item["person"]) for item in events] == [(2, name)][: not fault]
+    assert len(container.calls) == 1 and "Made-up note" not in str(events)

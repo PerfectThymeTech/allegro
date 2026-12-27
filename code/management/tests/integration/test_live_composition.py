@@ -26,7 +26,7 @@ from tests.conftest import configuration_graph_document
 from tests.contract.test_entrypoint import PROFILES
 from tests.integration.test_configuration_persistence import ContainerDouble
 from tests.unit.test_backend_connection import reply, run_text_session
-from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, complete
+from tests.unit.test_live_settings import DISPLAY, EVALUATION, INT_SHELL, NOTIFICATIONS, complete
 from tests.unit.test_test_console import build_active_relay_case, run_relay
 
 IDENTITY_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -50,7 +50,7 @@ def settings_for(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str] | None = None
 ) -> Settings:
     entries = {**values(), **(changes or {})}
-    for name in values() | INT_SHELL | EVALUATION:
+    for name in values() | INT_SHELL | EVALUATION | NOTIFICATIONS:
         monkeypatch.delenv(name, raising=False)
     for name, value in entries.items():
         monkeypatch.setenv(name, value)
@@ -458,7 +458,7 @@ def test_reviewed_shell_profiles_are_isolated(monkeypatch):
 
 
 def evaluation_tasks() -> list[asyncio.Task[Any]]:
-    return [task for task in asyncio.all_tasks() if task.get_name() == "evaluation-runs"]
+    return [task for task in asyncio.all_tasks() if task.get_name().startswith("evaluation-")]
 
 
 def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switched_off(
@@ -495,7 +495,9 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
         settings = settings_for(monkeypatch, changes)
         managed = await compose(settings)
         async with lifecycle(managed.api, settings):
-            return await use(getattr(managed.api.state, "evaluation", None))
+            state = managed.api.state
+            assert hasattr(state, "judging") == bool(changes)
+            return await use(getattr(state, "evaluation", None))
 
     async def save(service):
         assert {"evaluation-control", "evaluation-records", "evaluation-audit"} <= set(opened)
@@ -528,9 +530,17 @@ def test_evaluation_storage_is_opened_only_when_enabled_and_survives_being_switc
     asyncio.run(scenario())
 
 
-def test_evaluation_runs_start_and_stop_with_the_app(monkeypatch):
+def test_evaluation_runs_and_judging_start_and_stop_with_the_app(monkeypatch):
+    from management_app.services import judging
     from management_app.services.evaluation import Actor
-    from tests.evaluation_double import DATASET, AuditDouble, ControlDouble, RecordsDouble
+    from tests.evaluation_double import (
+        DATASET,
+        JUDGE,
+        JUDGE_ID,
+        AuditDouble,
+        ControlDouble,
+        RecordsDouble,
+    )
     from tests.unit.test_backend_connection import sse
 
     records = RecordsDouble()
@@ -545,9 +555,22 @@ def test_evaluation_runs_start_and_stop_with_the_app(monkeypatch):
     editor = Actor("made-up-editor-id", "Made-up Editor", editor=True, tester=False)
     dataset, sent = f"dataset-{1:032x}", []
 
+    monkeypatch.setattr(judging, "IDLE_SECONDS", 0.01)
+
     def runtime(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == f"{settings.runtime_endpoint}/v1/conversations/text"
         assert request.headers["Authorization"].split() == ["Bearer", "synthetic-token"]
+        if request.url.path == "/v1/evaluation/judge":
+            permit = jwt.decode(
+                request.headers["X-Judge-Permit"],
+                PERMIT_KEY.public_key(),
+                algorithms=["RS256"],
+                audience=settings.permit_audience + "/judge",
+                issuer=settings.permit_issuer,
+            )
+            assert (permit["tenantId"], permit["conversationId"]) == (TENANT, "conversation-1")
+            verdict = {"outcome": "pass", "score": None, "turn": 1, "reason": "Made up."}
+            return httpx.Response(200, json=verdict | {"model": "made-up"})
+        assert str(request.url) == f"{settings.runtime_endpoint}/v1/conversations/text"
         body = json.loads(request.content)
         permit = jwt.decode(
             body["permit"],
@@ -569,16 +592,20 @@ def test_evaluation_runs_start_and_stop_with_the_app(monkeypatch):
         assert evaluation_tasks() == []
         state = managed.api.state
         async with lifecycle(managed.api, settings):
-            (task,) = evaluation_tasks()
+            tasks = evaluation_tasks()
+            assert {task.get_name() for task in tasks} == {"evaluation-runs", "evaluation-judging"}
             await state.evaluation.save(editor, "dataset", dataset, DATASET, 0)
+            await state.evaluation.save(editor, "judge", JUDGE_ID, JUDGE, 0)
             await state.evaluation_runs.start(editor, [(dataset, 1)])
             async with asyncio.timeout(10):
-                while not records.run(1)["settled"]:  # noqa: ASYNC110 - any stored state
+                while not records.run(1).get("judgedAt"):  # noqa: ASYNC110 - any stored state
                     await asyncio.sleep(0.01)
             assert records.run(1)["state"] == "finished"
             assert sent == [None, *DATASET["cases"][0]["turns"]]
-            records.calls.clear()
-        assert task.cancelled() and evaluation_tasks() == []
+            assert len(await state.judging.results(editor, 1, 0)) == 1
+        records.calls.clear()
+        await asyncio.sleep(0.05)
+        assert all(task.cancelled() for task in tasks) and evaluation_tasks() == []
         assert Cosmos.created[-1].closed == 1 and records.calls == []
 
     asyncio.run(scenario())
@@ -800,13 +827,14 @@ def test_the_reviewed_settings_compose_the_live_app_and_the_runtime_identity_is_
 
 
 @pytest.mark.parametrize("registry", [LEGACY, V2])
-def test_only_the_v2_shell_composes_the_reader_of_the_overview_figures(monkeypatch, registry):
+def test_only_the_v2_shell_composes_the_services_of_the_overview_cards(monkeypatch, registry):
     settings = settings_for(monkeypatch, INT_SHELL if registry.v2 else {})
 
     async def scenario() -> None:
         managed = await compose(settings, registry=registry)
         async with lifecycle(managed.api, settings):
-            assert hasattr(managed.api.state, "overview_kpis") is registry.v2
+            for name in ("overview_kpis", "overview_traffic"):
+                assert hasattr(managed.api.state, name) is registry.v2
 
     asyncio.run(scenario())
 
@@ -1043,3 +1071,37 @@ def test_only_the_v2_shell_asks_for_turn_timing(monkeypatch):
         run_relay(client, socket, permit)
         start = json.loads(sent[0])
         assert start.get("settings") == settings and ("settings" in start) is bool(settings)
+
+
+@pytest.mark.parametrize(
+    "registry,changes", [(V2, {}), (LEGACY, NOTIFICATIONS), (V2, NOTIFICATIONS)]
+)
+def test_notifications_exist_only_in_v2_with_the_storage_enabled(monkeypatch, registry, changes):
+    from tests.notifications_double import NotificationsDouble
+
+    container = NotificationsDouble()
+    Cosmos.shared = {
+        "configuration": ContainerDouble(),
+        "configuration-audit": Audit(),
+        "notifications": container,
+    }
+    opened = []
+
+    def client(self, name):
+        opened.append(name)
+        return self.containers[name]
+
+    monkeypatch.setattr(Cosmos, "get_container_client", client)
+    enabled = registry.v2 and bool(changes)
+    base = INT_SHELL if registry.v2 else {}
+
+    async def scenario():
+        settings = settings_for(monkeypatch, base | changes)
+        managed = await compose(settings, registry=registry)
+        async with lifecycle(managed.api, settings):
+            pass
+        return managed.api.openapi()["paths"]
+
+    paths = asyncio.run(scenario())
+    assert ("/v2/notifications" in paths) == ("notifications" in opened) == enabled
+    assert ("/v2/notifications/read" in paths) == enabled and container.calls == []

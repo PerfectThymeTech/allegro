@@ -18,7 +18,7 @@ jobs:
     name: Windows validation (windows-2022)
     runs-on: windows-2022
     timeout-minutes: 55
-    # test_static_checks.py checks parity with the native and runtime steps in ci.yml.
+    # test_static_checks.py checks parity with the native, browser and runtime steps in ci.yml.
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

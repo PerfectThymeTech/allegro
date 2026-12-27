@@ -30,6 +30,7 @@ FIELDS = {
     "gateThreshold": "Pass rate",
     "gate": "Release gate",
 }
+TOOL_USE_RULE = "Passes when only assigned tools that read data were called"
 UNCHECKED = "Not checked against people yet, so this judge can't block a release."
 NO_MODEL = (
     "Not added. The name of the text model can't be read right now. A judge that asks a model "
@@ -323,7 +324,8 @@ class JudgesState(rx.State):
             "correct_handover": (
                 f"Passes with at most {handovers} handover{'' if handovers == 1 else 's'}."
             ),
-            "tool_use": "Passes when only assigned tools were called and no call failed.",
+            "tool_use": TOOL_USE_RULE
+            + (" and no call failed." if judge.get("failedCallsFail", True) else "."),
         }
         return {
             "type": TYPES[judge["type"]],
@@ -639,6 +641,12 @@ class JudgesState(rx.State):
             self.draft["maxHandovers"] = value
 
     @rx.event
+    def count_failed_calls(self, on: bool) -> None:
+        self.draft.pop("failedCallsFail", None)
+        if not on:
+            self.draft["failedCallsFail"] = False
+
+    @rx.event
     def set_gate(self, on: bool) -> None:
         self.draft["gate"] = on
 
@@ -670,7 +678,7 @@ class JudgesState(rx.State):
             item_id, number = self.selected, self.version + 1
 
             async def stored() -> bool:
-                return (await service.read(actor, "judge", item_id, number)).content == content
+                return await service.wrote(actor, "judge", item_id, number, content)
 
             change = service.save(actor, "judge", item_id, content, self.version)
             pending = await _send(change, stored)

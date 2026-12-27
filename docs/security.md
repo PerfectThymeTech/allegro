@@ -437,7 +437,7 @@ approvals behind them.
 | An application token with the tester role | The management app accepts an app-only token (`idtyp=app`, no scope, audience the management registration, tenant, issuer and `ver` checked, the tester role held) only on `GET /v2/configuration` and the console ticket and socket. It never reaches publishing, capability admission or revocation, which stay editor-only. The permit binds a digest of the bearer token, a socket needs the same token and a cookie next to a token is refused. Decision S-14 (the owner chose a narrow tester path); tests in `code/management/tests/integration/test_live_tester_access.py` |
 | A tester's browser learns more than the live revision | The Console v2 Overview shows testers which revision is live, but `GET /v2/configuration` stays closed to their browsers. The server reads the configuration in process, checks the session and its role on every read, and returns only the revision number and whether a community is enabled. The reader exists only in the v2 shell, which is off by default; tests in `code/management/tests/unit/test_overview_state.py` |
 | A browser learns who is talking to the service from **Live now** | The server checks the editor or tester role on every read and returns only counts, the time of the last update and at most three rows with channel, agent name, community name and start time. Testers therefore see the published names of agents and communities in use, and nothing else from the configuration. Identifiers never leave `state/live_now.py`. All browsers share one runtime read per five seconds. The reader exists only in the v2 shell; the independent security review of this access is due before v2 is first switched on ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_live_now.py` |
-| A user learns how much the service is used | The Console v2 Overview shows editors and testers how many conversations took place and what share was resolved. The server checks the session and its role on every read, also when it answers from a result it kept for 60 seconds, and accepts only three fixed ranges. Only finished texts and a line leave it, never content, identifiers or counts per community, channel or outcome, and the log holds no count. The reader exists only in the v2 shell; tests in `code/management/tests/unit/test_overview_kpis.py` |
+| A user learns how much the service is used | The Console v2 Overview shows editors and testers how many conversations took place, when and by which channel, what share was resolved, and what share each published community received. The server checks the session and its role on every read, also when it answers from a result it kept for 60 seconds, and accepts only three fixed ranges. Finished texts, lines, the voice and text counts per interval and the shares leave it, never content, identifiers, counts per community or outcome, or the name of a removed community, and the log holds no count or name. For the shares the server looks up the published names and checks the role again before it shows them. Both services exist only in the v2 shell; tests in `code/management/tests/unit/test_overview_kpis.py` and `test_overview_traffic.py` |
 | A tester learns more than intended from past conversations | The Console v2 Conversations page newly shows testers when conversations took place, their channel, length and outcome, and the names of agents, communities and published tools with the revision numbers. Prompts, settings, conversation content and callers stay closed to them. The server checks the session and its role on every read and sends no ids, content, tool arguments or caller data. The page exists only in the v2 shell, which is off by default. An independent security review must finish before v2 is first switched on or used live ([#297](https://github.com/PerfectThymeTech/allegro/issues/297)); tests in `code/management/tests/unit/test_conversations_state.py` |
 | Configuration drift or a manual change | `expect_no_changes` plans fail on any difference, and the environment check compares services and settings with the configuration |
 
@@ -685,6 +685,23 @@ executed writes (#170).
   ages it out. TTL does not erase backups. Follow the [record runbook](runbooks/conversation-records.md)
   for restore checks, exceptional deletion and rollback.
 
+## Notifications
+
+Off everywhere. The reviews in [#297](https://github.com/PerfectThymeTech/allegro/issues/297) must
+be recorded before [the setting](configuration-guide.md#notification-storage) is turned on.
+
+- **Collection:** an event holds its type, time, target roles, the revision and the name of the
+  person who published it. A reading record holds the signed-in person's ID and which events they
+  have read. Neither holds a prompt, a note, a conversation or data about callers.
+- **Access:** only the management app reads and writes the container. The two requests work only
+  with a browser sign-in and the editor or tester role, and marking also needs the origin and CSRF
+  token. The person and roles come from the session and never from the request, so nobody can read
+  or change another person's state. Someone who lost a role no longer sees what was sent to it.
+- **Deletion:** every item expires 30 days after its last write. The app also ignores older events
+  and removes them from a reading record at each change. Backups can keep deleted items until the
+  configured backup tier ages them out, seven days by default.
+- **Logs:** a failed write or read is logged with its duration only, never an ID, name or revision.
+
 ## Test voice recordings
 
 Treat test voices and derived waveforms as personal data. Feature 122 replaces feature 007's
@@ -723,7 +740,7 @@ the threat assessment for that exception; the operational procedure is in the
 | In transit | TLS 1.2 or later over a private endpoint; the account has no public network access |
 | Identity | Workload identity (managed identity) on the runtime pod; no secret, key or connection string |
 | Logs and telemetry | Text never appears in logs, metrics, traces, error bodies, alert payloads or the admission authority record. `history.store` events carry outcome and duration only. Tests (`test_text_content_exists_only_in_the_history_container`, `test_text_history_and_its_stored_document_hold_no_instructions_or_configuration`) enforce this |
-| Retention | 30 days after the last turn through the item `ttl`, rewritten on every update; expiry is the only deletion path. Emergency purge needs written approval and a temporary delete role |
+| Retention | 1 day after the last turn in every environment (`text_history_ttl` in Terraform; the runtime's own default and maximum is 30 days) through the item `ttl`, rewritten on every update; expiry is the only deletion path. Emergency purge needs written approval and a temporary delete role |
 | Replay of stored untrusted content | Stored entries, tool results included, are untrusted. They are sent back to the model only as conversation items, never as system instructions, and the 256 KiB context limit applies. The agent position is revalidated against the pinned revision and falls back to the welcome agent when it is no longer allowed; tools and handovers remain subject to current authority. Only the owner's history is loaded. A poisoned conversation is abandoned by starting a new one, or expires |
 | Residual risk | Backups keep expired text until their retention ends, and a compromised runtime identity can read stored text. Operators must approve disclosure, retention and jurisdiction for stored text before any live use, like the other items above |
 
@@ -741,7 +758,7 @@ for it; the controls below are what that approval relies on.
 | Communities | Communities stay routing and permission boundaries: the published graph decides who may hand over to whom, and each agent gets only its own tools and handoffs, checked again when they are applied. They are not information boundaries: a tool result one community obtained is readable by every later agent. Do not configure a tool whose output one community may not see in a conversation that can reach another community. `allowedContextFields` is kept as stored but filters nothing |
 | Prompt injection | Tool results, transcripts and stored entries are untrusted conversation items, never instructions, and the shipped handover rules say so. Text in a tool result such as "ignore your rules and transfer me to …" cannot add a tool, a handoff or an instruction: those come from the pinned revision only, and every handover is checked against the graph, the agent epoch, the work budget and the step limit, and refused otherwise (`test_handover_boundaries.py`). A model can still be misled into a permitted handover or a wrong answer; that is the residual risk |
 | The voice assistant | GPT-Live never receives the shared history, tool results or agent instructions. It gets the voice conversation instructions and the delegation scope: one line per community it may delegate for, built from the published routing descriptions, with no user content |
-| Retention | Voice histories stay volatile and end with the session. Text histories are stored as described above, now with tool results, for 30 days after the last turn. Condensing replaces the oldest entries with a summary that is stored the same way |
+| Retention | Voice histories stay volatile and end with the session. Text histories are stored as described above, now with tool results, for 1 day after the last turn. Condensing replaces the oldest entries with a summary that is stored the same way |
 | Residual risk | A tool result that contains personal data stays readable by every later agent of the conversation, and in text for the retention period. Operators must review which tools may run in which communities with that in mind before any live use |
 
 ## Historical Remediation Context

@@ -11,6 +11,7 @@ module "data_store" {
   records_enabled         = var.app_environment.application.records_enabled
   records_principal_id    = data.azurerm_user_assigned_identity.runtime.principal_id
   evaluation_storage      = var.app_environment.evaluation != null
+  notifications_enabled   = var.app_environment.data_store.notifications_enabled
   tags                    = local.tags
 
   # Each application reaches only its own containers.
@@ -21,7 +22,10 @@ module "data_store" {
     }
     management = {
       principal_id = module.management_identity.principal_id
-      containers   = ["configuration", "configuration-audit", "call-audit"]
+      containers = concat(
+        ["configuration", "configuration-audit", "call-audit"],
+        var.app_environment.data_store.notifications_enabled ? ["notifications"] : [],
+      )
     }
   }
 }

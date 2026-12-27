@@ -19,6 +19,7 @@ DISPLAY = {
     "CALLER_TENANT_DISPLAY_NAME": "Fixture organization",
 }
 EVALUATION = {"CALLER_EVALUATION_STORAGE": "enabled"}
+NOTIFICATIONS = {"CALLER_NOTIFICATION_STORAGE": "enabled"}
 INT_SHELL = DISPLAY | {"CALLER_ENVIRONMENT_CODE": "INT", "CALLER_MANAGEMENT_SHELL": "v2"}
 
 
@@ -52,7 +53,7 @@ def complete() -> dict[str, str]:
 
 
 def load(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> Settings:
-    for name in complete() | INT_SHELL | EVALUATION:
+    for name in complete() | INT_SHELL | EVALUATION | NOTIFICATIONS:
         monkeypatch.delenv(name, raising=False)
     for name, value in values.items():
         monkeypatch.setenv(name, value)
@@ -119,14 +120,15 @@ def test_v2_rejects_invalid_labels_without_echoing_them(monkeypatch, bad):
             load(monkeypatch, values).live(registry=V2)
 
 
+@pytest.mark.parametrize("name", [*EVALUATION, *NOTIFICATIONS])
 @pytest.mark.parametrize("value", ["", " ", "true", "Enabled", "enabled ", "disabled", SENTINEL])
-def test_evaluation_storage_accepts_only_enabled(monkeypatch, value):
+def test_optional_storage_accepts_only_enabled(monkeypatch, name, value):
     from management_app.fingerprint import fingerprint_of
 
-    values = complete() | {"CALLER_EVALUATION_STORAGE": value}
+    values = complete() | {name: value}
     settings = load(monkeypatch, values)
     assert SENTINEL not in repr(settings)
-    local = load(monkeypatch, {"CALLER_MODE": "local", "CALLER_EVALUATION_STORAGE": value})
+    local = load(monkeypatch, {"CALLER_MODE": "local", name: value})
     for start in (
         settings.validate_startup,
         local.validate_startup,
@@ -134,6 +136,21 @@ def test_evaluation_storage_accepts_only_enabled(monkeypatch, value):
     ):
         with pytest.raises(StartupError, match="^settings_invalid$"):
             start()
+
+
+def test_notification_storage_changes_the_review_only_in_the_v2_shell(monkeypatch):
+    from management_app.live import reviewed_fingerprint
+    from management_app.page_registry import LEGACY, V2
+
+    def read(values, registry):
+        live = load(monkeypatch, values).live(registry=registry)
+        return live.notification_storage, reviewed_fingerprint(live)
+
+    v2 = INT_SHELL | complete()
+    assert read(complete() | NOTIFICATIONS, LEGACY) == read(complete(), LEGACY)
+    enabled, off = read(v2 | NOTIFICATIONS, V2), read(v2, V2)
+    assert enabled[0] == "enabled" and off[0] is None
+    assert enabled[1] != off[1]
 
 
 def test_evaluation_storage_needs_its_own_review_and_leaves_no_trace_when_removed(monkeypatch):

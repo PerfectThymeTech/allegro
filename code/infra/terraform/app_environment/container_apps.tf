@@ -131,6 +131,8 @@ module "management_app" {
     CALLER_SIGNING_KEY_ID          = module.permit_key.key_id
     }, var.app_environment.application.management_shell == "v2" ? {
     CALLER_MANAGEMENT_SHELL = "v2"
+    } : {}, var.app_environment.data_store.notifications_enabled ? {
+    CALLER_NOTIFICATION_STORAGE = "enabled"
   } : {})
 
   # Secrets reach the container only as Key Vault references.

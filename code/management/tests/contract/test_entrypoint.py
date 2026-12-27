@@ -468,12 +468,13 @@ def test_bad_store_cannot_be_reviewed_or_started(monkeypatch, environment, accou
     assert reviewed_fingerprint(load(monkeypatch, complete()).live()) == UNBOUND_FINGERPRINT
 
 
-def test_only_a_valid_evaluation_setting_changes_the_review_or_starts(monkeypatch) -> None:
+@pytest.mark.parametrize("name", ["CALLER_EVALUATION_STORAGE", "CALLER_NOTIFICATION_STORAGE"])
+def test_only_a_valid_optional_storage_starts(monkeypatch, name) -> None:
     assert fingerprint_of(complete()) == UNBOUND_FINGERPRINT
     assert fingerprint_of(complete() | EVALUATION) != UNBOUND_FINGERPRINT
     clients = Mock()
     monkeypatch.setattr("management_app.live.AzureClients", clients)
-    settings = load(monkeypatch, complete() | {"CALLER_EVALUATION_STORAGE": "on"})
+    settings = load(monkeypatch, complete() | {name: "on"})
     with pytest.raises(StartupError, match="^settings_invalid$"):
         asyncio.run(build_live_management(settings))
     clients.assert_not_called()
