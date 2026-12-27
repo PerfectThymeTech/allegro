@@ -89,6 +89,17 @@ changelog. Harness pull requests (`sdd:exempt`) add a line under
   Copilot session and the conflict scans start sooner. Open feature pull
   requests need the new `main` merged into them
   ([upgrade notes](docs/versioning.md#201-to-210)).
+- Upgraded from 2.1.0 to
+  [agentic-engineering 2.2.0](https://github.com/PerfectThymeTech/agentic-engineering/releases/tag/v2.2.0)
+  ([#232](https://github.com/PerfectThymeTech/allegro/issues/232)). Copilot
+  sessions use their full time instead of stopping after one phase. The next
+  review after fixes starts by itself, up to
+  [two of each kind](docs/process.md#the-next-review-after-fixes). Clarify
+  picks a clearly better layout or diagram itself, and the approval confirms
+  it. A reply or push no longer discards a triage round. A valid finding that
+  Copilot closed as "won't fix" waits for a person. Open feature pull requests
+  need the new `main` merged into them
+  ([upgrade notes](docs/versioning.md#210-to-220)).
 
 ### Changed (Allegro differences from the template)
 

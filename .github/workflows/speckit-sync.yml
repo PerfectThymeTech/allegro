@@ -130,7 +130,7 @@ jobs:
           expect speckit-clarify "structure and intended reading"
           expect speckit-analyze "interactive, repeat-until-clean analyze loop"
           expect speckit-implement "implementation gate"
-          expect speckit-implement "Bounded session"
+          expect speckit-implement "Use the whole session"
           expect speckit-implement "One pushed commit per task"
           expect speckit-clarify "paused before clarify round"
           expect speckit-analyze "paused before analyze pass"
