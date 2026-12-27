@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 CONTRACT = ROOT / "specs/004-int-environment-setup/contracts/application-settings.md"
 TERRAFORM = ROOT / "code/infra/terraform/app_environment/container_apps.tf"
@@ -18,6 +20,7 @@ SHELL_SETTINGS = {
 }
 # Off in every environment until the review in #273 is recorded, so Terraform doesn't know it.
 EVALUATION_STORAGE = "CALLER_EVALUATION_STORAGE"
+NOTIFICATION_STORAGE = "CALLER_NOTIFICATION_STORAGE"
 INTERNAL = {
     "instance_id",
     "trace_destination",
@@ -96,7 +99,8 @@ def test_management_names_match_in_the_contract_terraform_and_application() -> N
     assert expected, "the contract table was not found"
     assert terraform_names("management_app") == expected | RECORDING_STORE | SHELL_SETTINGS
     management = application_names(ROOT / "code/management/management_app/settings.py")
-    assert management == expected | RECORDING_STORE | SHELL_SETTINGS | {EVALUATION_STORAGE}
+    switched_off = {EVALUATION_STORAGE, NOTIFICATION_STORAGE}
+    assert management == expected | RECORDING_STORE | SHELL_SETTINGS | switched_off
     assert RECORDING_FLAG not in management
 
 
@@ -136,7 +140,8 @@ def test_the_runtime_tuning_settings_come_only_from_the_optional_tuning_object()
         assert re.search(rf'{key}\s*=\s*local\.tuning\.{key} == null \? "" :', main)
 
 
-def test_no_environment_sets_the_evaluation_storage() -> None:
+@pytest.mark.parametrize("name", [EVALUATION_STORAGE, NOTIFICATION_STORAGE])
+def test_no_environment_sets_the_optional_storage(name: str) -> None:
     files = [
         path
         for path in (ROOT / "code/infra").rglob("*")
@@ -144,4 +149,4 @@ def test_no_environment_sets_the_evaluation_storage() -> None:
     ]
     assert TERRAFORM in files
     for path in files:
-        assert EVALUATION_STORAGE not in path.read_text(encoding="utf-8"), path.name
+        assert name not in path.read_text(encoding="utf-8"), path.name

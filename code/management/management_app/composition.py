@@ -44,6 +44,7 @@ from management_app.adapters.draft_repository import DraftRepository
 from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.evaluation_store import EvaluationStore
 from management_app.adapters.mcp import McpTransport
+from management_app.adapters.notification_store import NotificationStore
 from management_app.adapters.public_tools import (
     PublicReadTransport,
     Resolver,
@@ -60,6 +61,7 @@ from management_app.api.capabilities import create_router as capability_router
 from management_app.api.configuration import create_router as configuration_router
 from management_app.api.draft_review import create_router as draft_review_router
 from management_app.api.drafts import create_router as draft_router
+from management_app.api.notifications import create_router as notifications_router
 from management_app.api.recordings import RecordingAccess
 from management_app.api.recordings import create_router as recording_router
 from management_app.api.releases import create_router as releases_router
@@ -93,6 +95,7 @@ from management_app.services.draft_review import DraftReview
 from management_app.services.drafts import DraftService
 from management_app.services.evaluation import EvaluationService
 from management_app.services.evaluation_runs import EvaluationRuns, EvaluationTask
+from management_app.services.notifications import Notifications
 from management_app.services.overview_kpis import OverviewKpis
 from management_app.services.ports import ReadinessPort
 from management_app.services.recording_expiry import Expiry
@@ -317,6 +320,7 @@ class ManagementResources:
     recordings: Recordings | None = field(default=None, repr=False)
     evaluation: EvaluationStore | None = field(default=None, repr=False)
     evaluation_runs: EvaluationRunStore | None = field(default=None, repr=False)
+    notifications: NotificationStore | None = field(default=None, repr=False)
     display: Display | None = field(default=None, repr=False)
 
 
@@ -388,6 +392,7 @@ class ManagedStartup:
         self.sweep: asyncio.Task[None] | None = None
         self.evaluation: EvaluationTask | None = None
         self.evaluating: asyncio.Task[None] | None = None
+        self.notifications: Notifications | None = None
 
     async def require(self, settings: Settings, *, deadline: float | None = None) -> None:
         if (
@@ -412,6 +417,8 @@ class ManagedStartup:
                     for task in tasks:
                         task.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
+                    if self.notifications is not None:
+                        await self.notifications.settle()
                     if self.test_relay is None:
                         await self.resources.close()
                     else:
@@ -587,6 +594,17 @@ async def compose_management(
             api.state.management_startup = startup
             api.state.record_client = record_client
             api.state.management_configuration = True
+            test_role = request.tests.test_role if request.tests is not None else None
+            if registry.v2 and resolved.notifications is not None:
+                startup.notifications = Notifications(resolved.notifications, telemetry)
+                api.include_router(
+                    notifications_router(
+                        notifications=startup.notifications,
+                        identity=identity,
+                        test_role=test_role,
+                        audit=audit,
+                    )
+                )
             api.include_router(
                 configuration_router(
                     repository=repository,
@@ -628,6 +646,7 @@ async def compose_management(
                     oidc=resolved.oidc,
                     test_role=request.tests.test_role if request.tests is not None else None,
                     telemetry=telemetry,
+                    notifications=startup.notifications is not None,
                 )
             )
             status_client = (

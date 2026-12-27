@@ -132,6 +132,41 @@ run also verifies isolated backend work directories and rejects frontend-install
 the tracked frontend lock and private-feed configuration are unchanged. These are local
 results, not new hosted CI, image publication or live-environment acceptance.
 
+## Notification Storage
+
+`CALLER_NOTIFICATION_STORAGE` turns on the [notifications](architecture.md#notifications) of the
+v2 console. `enabled` is the only valid value. Without the setting there is no bell, no API, no
+session field and no client for the container. The older console ignores a valid value. Any other
+value, even an empty one, stops the start with `settings_invalid`.
+
+Don't set it in any environment yet. The independent privacy and security reviews in
+[#297](https://github.com/PerfectThymeTech/allegro/issues/297) must be recorded first.
+
+- **Upgrade:** without the setting, the reviewed fingerprint stays the same.
+- **Turn on:** the fingerprint of the v2 console changes, so the new settings need their own review.
+- **Turn off or roll back:** remove the setting and restore the earlier reviewed fingerprint
+  together. Stored notifications stay until they expire.
+
+### Send an event from another feature
+
+Call `send` once, after the feature's own change has succeeded:
+
+```python
+notifications.send({
+    "type": "revision-published",
+    "subject": "revision-13",
+    "audience": ["editor", "tester"],
+    "revision": 13,
+    "person": "Kim Lee",
+})
+```
+
+`send` returns at once and never raises. The event is stored in the background within two seconds,
+without a retry; a failure is logged without content and the event is lost. The type and subject
+form the ID, so sending the same event twice stores it once. A new event needs its type, values and
+text template in `management_app/models/notifications.py`. Use labels, counts and a colleague's name
+only, never prompts, notes, conversations or data about callers.
+
 ## Evaluation Storage
 
 `CALLER_EVALUATION_STORAGE` turns on the management app's

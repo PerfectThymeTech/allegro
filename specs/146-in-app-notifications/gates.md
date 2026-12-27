@@ -11,7 +11,7 @@ analyze_passes: 2
 accepted_risks: 0
 approval: approved
 approved_by: marvinbuss
-implement: pending
+implement: in-progress
 converge: pending
 converge_passes: 0
 converge_gap_passes: 0
@@ -90,3 +90,5 @@ account, not his personal decision. It follows [P146-C1 Q3 A](https://github.com
 - 2026-12-27 — approval question Q12 posted, with the proposed Constitution X deferral to #297
 - 2026-12-27 — approval of Q12 on 2d70017, with agent decisions Q4 to Q11 and the review deferral to #297: decided by Copilot under the standing instruction (https://github.com/PerfectThymeTech/allegro/issues/176#issuecomment-8077649685) and posted from the account of marvinbuss (https://github.com/PerfectThymeTech/allegro/pull/420#issuecomment-8109926497), not a personal decision of his; merging and switching on are not covered
 - 2026-12-27 — scope compared on resume: issue, approved design at 2d70017 and artifacts unchanged, no code yet; the approval sets the task checks to ci.py quick, changed tests and the page's browser tests, CI runs the rest
+- 2026-12-27 — scope comparison before T001: issue 146, the approved design at 2d70017 and the diff have the same scope; no obligation is lost or new; main is merged at 5f1986f
+- 2026-12-27 — T001 done: the new tests failed first because the modules were missing. Now 46 unit and contract tests, the seven extended files and the hooks of ci.py check pass, and send returns before the store is asked. test_local_mode_keeps_the_existing_shell needs a prepared Reflex workspace and is left to ci.py quick
