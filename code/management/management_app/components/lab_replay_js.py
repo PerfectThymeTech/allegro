@@ -132,10 +132,20 @@ class LabComparison {
     original = [];
     // Why the server says that a replay can't start.
     blocked = {};
+    // What the replay wrote over the error and the hint of the session.
+    notices = {};
 
     constructor(lab) { this.lab = lab; }
 
     part(name) { return this.lab.element("comparison-" + name); }
+
+    // Says something of the replay, or gives the place back to what the session said there.
+    notice(name, text) {
+        const now = this.lab.element(name)?.textContent ?? "", last = this.notices[name];
+        const before = last?.text === now ? last.before : now;
+        this.notices[name] = text ? {text, before} : null;
+        if (now !== (text || before)) this.lab.write(name, text || before);
+    }
 
     get rows() { return labPairs(this.original, this.entries); }
 
@@ -178,11 +188,11 @@ class LabComparison {
         if (!lab.turns.turns.length || this.shown || lab.replacement) return;
         const refusal = this.refusal();
         if (refusal) {
-            lab.write("error", "The replay didn't start. " + refusal);
+            this.notice("error", "The replay didn't start. " + refusal);
             return;
         }
-        lab.write("error", "");
-        lab.write("error-hint", "");
+        this.notice("error", "");
+        this.notice("error-hint", "");
         Object.assign(this, {replay, names: labNames({...replay.names,
             revisionId: replay.version}), shown: true, over: false, halted: false, message: "",
             total: lab.turns.turns.length,
@@ -215,9 +225,9 @@ class LabComparison {
                 ["The replay ended early.", reason].filter(Boolean).join(" ");
             if (this.shown && !engine.turns.opened && !this.halted) {
                 this.close();
-                lab.write("error", "The replay didn't start. " + reason);
+                this.notice("error", "The replay didn't start. " + reason);
                 if (engine.revisionAsked && code !== "manager_busy")
-                    lab.write("error-hint", UNTESTED);
+                    this.notice("error-hint", UNTESTED);
             }
             if (code === "permission_denied") {
                 this.close();
@@ -230,7 +240,7 @@ class LabComparison {
         this.render();
         lab.updateComposer();
         if (!this.ending && lab.element("error-hint")?.textContent === LAB_ENDING)
-            lab.write("error-hint", "");
+            this.notice("error-hint", "");
         if (!this.ending && lab.canStart()) void lab.refreshRecording();
     }
 
@@ -238,12 +248,15 @@ class LabComparison {
     back() {
         if (!this.over) return;
         this.close();
-        if (this.ending) this.lab.write("error-hint", LAB_ENDING);
+        if (this.ending) this.notice("error-hint", LAB_ENDING);
     }
 
     close() {
         if (!this.shown) return;
         this.shown = false;
+        // The replay still confirms its end, but nothing reads its words anymore.
+        this.engine.purge();
+        this.engine.turns.clear();
         this.original = this.entries = [];
         this.part("rows")?.replaceChildren();
         this.layout();

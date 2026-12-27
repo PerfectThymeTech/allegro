@@ -104,9 +104,21 @@ def _version_choice() -> rx.Component:
     )
 
 
+def replayed_turns(count: int) -> rx.Var[str]:
+    """How many of the caller turns the replay sends, as the confirmation says it."""
+    turns = cast(rx.Var[int], count)
+    return cast(
+        rx.Var[str],
+        rx.cond(
+            count > LIMIT,
+            f"The first {LIMIT} of " + turns.to_string() + " caller turns are",
+            rx.cond(turns == 1, "1 caller turn is", turns.to_string() + " caller turns are"),
+        ),
+    )
+
+
 def replay_dialog() -> rx.Component:
     voice = Replays.kind == "text"
-    turns = cast(rx.Var[int], Replays.turns)
     return cast(
         rx.Component,
         rx.alert_dialog.root(
@@ -115,15 +127,7 @@ def replay_dialog() -> rx.Component:
                     rx.cond(voice, "Replay as text?", "Compare with another version?")
                 ),
                 rx.alert_dialog.description(
-                    rx.cond(
-                        Replays.turns > LIMIT,
-                        f"The first {LIMIT} of " + turns.to_string() + " caller turns are",
-                        rx.cond(
-                            turns == 1,
-                            "1 caller turn is",
-                            turns.to_string() + " caller turns are",
-                        ),
-                    ),
+                    replayed_turns(Replays.turns),
                     " replayed as a text test on ",
                     rx.cond(Replays.version_name != "", Replays.version_name, "this version"),
                     ". It is kept for at most 30 days, and only you can see it.",

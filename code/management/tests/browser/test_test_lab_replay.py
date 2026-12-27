@@ -4,6 +4,7 @@ import json
 import re
 
 import pytest
+import reflex as rx
 from playwright.sync_api import expect
 
 from tests.browser.test_drafts import save
@@ -107,6 +108,9 @@ def test_only_known_differences_in_agents_or_tools_are_marked(voice_clock):  # n
 def replaying(text_clock):  # noqa: F811
     """A text session with three answered turns, and a runtime double for its replay."""
     text_clock.evaluate("""() => {
+        for (const name of ['error', 'comparison-note'])
+            document.body.append(Object.assign(document.createElement('div'),
+                {id: 'test-' + name}));
         window.sent = [];
         const start = CallerTestEngine.prototype.start;
         // The connection of a test has its own tests. Here it is ready at once.
@@ -140,6 +144,11 @@ def replaying(text_clock):  # noqa: F811
             row[side].answers.map(node => node.querySelector('[data-speaker]').textContent)
                 .join());
         window.thread = () => document.getElementById('test-messages').innerHTML;
+        window.notices = () => ['error', 'error-hint'].map(
+            name => document.getElementById('test-' + name).textContent);
+        // The words that the engine of the replay still holds.
+        window.kept = () => [replay.turns.turns.length, replay.completed.size,
+            replay.root.textContent];
         window.ask = (id, text) => { lab.submit(text); delta(id, 'Live ' + text); complete(id); };
         window.replayOn = (version = 'revision-2') => lab.comparison.start({kind: 'compare',
             version, original: 'R1', name: 'R2', names: {}});
@@ -191,6 +200,11 @@ def test_stop_and_leaving_send_nothing_more_and_end_the_test(replaying, leave):
     assert page.evaluate("[sent, lab.canStart()]") == [["one", "two", "stop"], False]
     if leave:
         assert page.evaluate("[thread(), lab.comparison.rows]") == ["", []]
+        assert page.evaluate("kept()") == [0, 0, ""]
+        # The end of the test is still confirmed.
+        assert page.evaluate("lab.comparison.ending") is True
+        page.evaluate("end('stopped')")
+        assert page.evaluate("lab.comparison.ending") is False
         return
     assert page.evaluate("states()") == ["answered", "stopped", "skipped"]
     assert page.evaluate("answers('replay')") == ["A", "", ""]
@@ -199,6 +213,36 @@ def test_stop_and_leaving_send_nothing_more_and_end_the_test(replaying, leave):
     assert page.evaluate("lab.canWrite()") is False
     page.evaluate("end('stopped')")
     assert page.evaluate("lab.canWrite()") is True
+
+
+def test_leaving_after_the_service_ended_the_replay_drops_its_words(replaying):
+    page = replaying
+    page.evaluate("replayOn(); reply('h', 'Hi'); reply('r1', 'A')")
+    page.evaluate("""answer('ended',
+        {code: 'time_limit', cleanupStatus: 'complete', correlationId: 'one'})""")
+    assert page.evaluate("answers('replay')") == ["A", "", ""]
+    page.evaluate("lab.leave()")
+    assert page.evaluate("kept()") == [0, 0, ""]
+
+
+def test_only_the_first_twenty_turns_are_sent_and_both_places_say_so(replaying):
+    from management_app.components.lab_replay import replayed_turns
+
+    page = replaying
+    page.evaluate("for (let n = 4; n <= 21; n++) ask('reply-' + n, 'turn ' + n)")
+    words = page.evaluate("lab.turns.turns.map(labWords)")
+    assert len(words) == 21
+    page.evaluate("replayOn(); reply('h', 'Hi')")
+    page.evaluate("for (let n = 1; n <= 20; n++) reply('r' + n, 'Draft ' + n)")
+    assert page.evaluate("sent") == words[:20]
+    assert page.evaluate("states()") == ["answered"] * 20
+    assert page.locator("#test-comparison-note").text_content() == (
+        "Only the first 20 of 21 caller turns are replayed."
+    )
+    # The confirmation goes on with "replayed as a text test on" and the version.
+    assert page.evaluate(str(replayed_turns(rx.Var.create(21)))) == (
+        "The first 20 of 21 caller turns are"
+    )
 
 
 def test_a_full_runtime_and_a_long_turn_keep_every_row(replaying):
@@ -226,14 +270,35 @@ def test_a_session_that_ends_behind_the_comparison_is_kept_with_its_reason(repla
     page.evaluate(
         "code => receive('error', {code, cleanupStatus: 'complete', correlationId: 'one'})", code
     )
-    page.evaluate("lab.comparison.stop(); end('stopped'); lab.comparison.back()")
     kept = code != "unauthorized"
+    assert page.evaluate("replay.turns.turns.length") == (1 if kept else 0)
+    page.evaluate("lab.comparison.stop(); end('stopped'); lab.comparison.back()")
     assert ("Live three" in page.evaluate("thread()")) is kept
     assert page.evaluate("[lab.canWrite(), lab.canChoose(), lab.snapshot.code]") == [
         False,
         True,
         "unavailable" if kept else "permission_denied",
     ]
+
+
+def test_the_reason_of_an_ended_session_is_there_after_every_comparison(replaying):
+    page = replaying
+    page.evaluate("replayOn(); reply('h', 'Hi')")
+    page.evaluate("""receive('error',
+        {code: 'internal_error', cleanupStatus: 'complete', correlationId: 'one'})""")
+    reason = page.evaluate("notices()")
+    assert reason == ["Unavailable", "You can start a new test in a few seconds."]
+    # Going back before the end is confirmed shows that for the time being.
+    page.evaluate("lab.comparison.stop(); lab.comparison.back()")
+    assert "still ending" in page.evaluate("notices()[1]")
+    page.evaluate("end('stopped')")
+    assert page.evaluate("notices()") == reason
+    page.evaluate("replayOn(); end('capacity_unavailable')")
+    assert "The replay didn't start." in page.evaluate("notices()[0]")
+    page.evaluate("replayOn()")
+    assert page.evaluate("notices()") == reason
+    page.evaluate("lab.comparison.stop(); end('stopped'); lab.comparison.back()")
+    assert page.evaluate("notices()") == reason
 
 
 def test_a_replay_needs_a_quiet_session(replaying):
