@@ -44,6 +44,32 @@ def test_a_conversation_shows_its_events_in_the_order_they_happened():
     assert (shown.p50, shown.p95, shown.interrupts, shown.tools) == ("840 ms", "1,520 ms", 1, 2)
 
 
+def test_a_test_case_gets_the_agents_tools_and_outcome_of_the_record():
+    def flow(**values):
+        shown = timeline(record(1, **values), NAMES)
+        return shown.agents, shown.last_agent, shown.called, shown.outcome, shown.duration
+
+    finished = flow(
+        handovers=[
+            handover("a-route"),
+            handover("a-orders", "refused_graph", fromAgentId="a-route"),
+            handover("a-billing", fromAgentId="a-route"),
+        ],
+        toolCalls=[tool_call(), tool_call("timeout"), tool_call(tool="t-removed")],
+    )
+    assert finished == (
+        "Reception → Routing → Billing Desk",
+        "Billing Desk",
+        "lookup_billing, Unknown tool",
+        "Resolved",
+        "3 min 12 s",
+    )
+    running = flow(
+        status="active", outcome=None, currentAgentId="a-route", handovers=[], toolCalls=[]
+    )
+    assert running == ("Reception → Routing", "Routing", "None", "Still running", "")
+
+
 def test_events_at_the_same_time_keep_one_order():
     titles = [
         entry.title

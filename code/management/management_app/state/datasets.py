@@ -12,8 +12,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import reflex as rx
-from fastapi import FastAPI, HTTPException, Request
-from reflex_base.registry import RegistrationContext
+from fastapi import HTTPException
 
 from management_app.models.evaluation import (
     EvaluationRefused,
@@ -23,47 +22,26 @@ from management_app.models.evaluation import (
     new_item_id,
     parse,
 )
-from management_app.observability import Telemetry
-from management_app.services.evaluation import Actor, EvaluationService, FullVersion, actor_for
-from management_app.state.datasets_audio import SENDING, UNUSABLE, DatasetsAudio, clip_length
+from management_app.services.evaluation import Actor, EvaluationService, FullVersion
+from management_app.state.case_form import (
+    CASE_FIELDS,
+    CHANNELS,
+    REFUSALS,
+    UNCLEAR,
+    CaseForm,
+    Document,
+    explain,
+)
+from management_app.state.datasets_audio import SENDING, DatasetsAudio, clip_length
 from management_app.state.datasets_coverage import DatasetsCoverage
 from management_app.state.datasets_import import DatasetsImport
-from management_app.state.overview import OverviewServices
 
-Document = dict[str, Any]
 ALL = "all"
 SOURCES = {"synthetic": "Synthetic", "simulated_callers": "Simulated callers", "chats": "Chats"}
 USES = {"quality_gate": "Quality gate", "judges": "Judges", "exploratory": "Exploratory"}
-CHANNELS = {"voice": "Voice", "text": "Text", "both": "Voice and text"}
 NO_ACCESS = "You can't read datasets any more. Sign in again, or ask an administrator for access."
 LIST_FAILED = "Datasets can't be read right now."
-UNCLEAR = (
-    "It's unclear whether this was saved. Try again: the same change is never saved twice. "
-    "Until then the text can't be changed."
-)
-REFUSALS: dict[RefusalCode, str] = {
-    "forbidden": "You can't change datasets any more. Ask an administrator for access.",
-    "not_found": "This dataset doesn't exist any more. Choose another one.",
-    "archived": "This dataset was archived in the meantime. Choose another one.",
-    "limit_reached": "There is no room for another dataset. Ask an administrator to make room.",
-    "audit_pending": "An earlier change to this dataset is still being recorded. "
-    "Try again in a moment.",
-}
-CASE_FIELDS = {
-    "name": "name",
-    "scenario": "scenario",
-    "channel": "channel",
-    "turns": "turns",
-    "expectedOutcome": "outcome",
-    "expectedAgent": "agent",
-}
 DATASET_FIELDS = {"name": "name", "source": "source", "intendedUse": "use"}
-LIMITS = {
-    "name": "128 characters",
-    "scenario": "200 characters",
-    "turns": "50 turns of 4,096 bytes each",
-    "outcome": "1,000 characters",
-}
 
 # The number that the navigation shows: the last one this app instance read.
 _last_count: int | None = None
@@ -77,21 +55,7 @@ def _counted(number: int, noun: str) -> str:
     return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
-def _reason(field: str, code: str, turn: str = "") -> str:
-    if turn:
-        return f"Turn {int(turn) + 1}: {_reason(field, code)}"
-    if code in ("missing", "too_short"):
-        return "Fill this in."
-    if code == "too_long" and field in LIMITS:
-        return f"Use at most {LIMITS[field]}."
-    if field == "clip":
-        return UNUSABLE
-    if code == "secret":
-        return "This looks like a password or key. Use made-up text."
-    return "This value isn't allowed."
-
-
-class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
+class DatasetsState(CaseForm, DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
     available: bool = True
     loading: bool = True
     error: str = ""
@@ -105,7 +69,6 @@ class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
     detail_loading: bool = False
     detail_error: str = ""
     read_only: bool = True
-    agents: list[str] = []
     can_create: bool = False
     # The number of the older version that is open, or 0 for the latest one.
     older: int = 0
@@ -114,11 +77,7 @@ class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
     versions_error: str = ""
     # The open dialog: "dataset", "case", "import", "remove" or "versions".
     dialog: str = ""
-    form: dict[str, str] = {}
-    edits: dict[str, int] = {}
-    problems: dict[str, str] = {}
     saving: bool = False
-    unclear: bool = False
     # Why nothing was saved; shown in the open dialog, or on the page without one.
     notice: str = ""
     result: str = ""
@@ -135,43 +94,6 @@ class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
     _base: Document = {}
     _position: int = 0
     _sent: Document | None = None
-
-    def _app(self) -> Any:
-        api = RegistrationContext.ensure_context().app.api_transformer
-        if not isinstance(api, FastAPI):
-            raise RuntimeError("datasets_unavailable")
-        return api.state
-
-    def _services(self) -> OverviewServices:
-        services = getattr(self._app(), "overview_services", None)
-        if not isinstance(services, OverviewServices):
-            raise RuntimeError("datasets_unavailable")
-        return services
-
-    def _actor(self, *, mutation: bool = False) -> Actor:
-        services, session = self._services(), self.router.session
-        identity = services.guard.identity
-        headers = services.guard.request_headers(
-            session.session_id, session.client_token, mutation=mutation
-        )
-        request = Request(
-            {
-                "type": "http",
-                "headers": [
-                    (name.lower().encode("ascii"), value.encode("ascii"))
-                    for name, value in headers.items()
-                ],
-            }
-        )
-        principal = identity.browser_session(request, mutation=mutation).principal
-        actor = actor_for(principal, identity.policy.manager_role, services.test_role)
-        if not (actor.editor or actor.tester):
-            raise EvaluationRefused("forbidden")
-        return actor
-
-    def _evaluation(self) -> EvaluationService | None:
-        service = getattr(self._app(), "evaluation", None)
-        return service if isinstance(service, EvaluationService) else None
 
     def _clear(self) -> None:
         self.rows, self.total, self._items = [], "", []
@@ -325,21 +247,6 @@ class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
         finally:
             self.detail_loading = False
 
-    async def _read_agents(self, expected: set[str]) -> set[str] | None:
-        """The expected agents that aren't in the live revision; None if it can't be read."""
-        session = self.router.session
-        try:
-            choices, missing = await self._services().dataset_agents(
-                session.session_id, session.client_token, expected
-            )
-        except RuntimeError, TimeoutError:
-            telemetry = getattr(self._app(), "telemetry", None)
-            if isinstance(telemetry, Telemetry):
-                telemetry.event("configuration", "failure")
-            return None
-        self.agents = choices
-        return missing
-
     def _show(self, actor: Actor, found: FullVersion, missing: set[str]) -> None:
         content = self._content = found.content
         version = found.info.version
@@ -459,15 +366,6 @@ class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
         self._base = self._content
 
     @rx.event
-    def fill_in(self, field: str, value: str, edit_id: int = 0, reset_id: int = 0) -> None:
-        if self.unclear or field not in self.edits:
-            return
-        if field == "agent" and value not in ("", *self.agents):
-            return
-        self.form = self.form | {field: value}
-        self.edits = self.edits | {field: edit_id}
-
-    @rx.event
     async def close_dialog(self) -> Any:
         unclear, dataset_id = self.unclear, self._dataset_id
         self._close()
@@ -491,12 +389,8 @@ class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
         if self.dialog == "remove":
             del cases[self._position]
         else:
-            case: Document = {key: form[field] for key, field in CASE_FIELDS.items()}
-            case["scenario"] = self._known_scenario(case["scenario"])
-            turns = [line.strip() for line in form["turns"].split("\n") if line.strip()]
-            if self._clip is not None:
-                case |= {"clip": dict(self._clip), "channel": "voice"}
-            cases.append(case | {"turns": turns, "expectedAgent": form["agent"] or None})
+            clip = {"clip": dict(self._clip), "channel": "voice"} if self._clip else {}
+            cases.append(self._case() | clip)
         return base
 
     @rx.event
@@ -613,23 +507,12 @@ class DatasetsState(DatasetsAudio, DatasetsCoverage, DatasetsImport, rx.State):
 
     def _explain(self, problems: tuple[Problem, ...]) -> None:
         """Put each reason at its field; other cases of the dataset have no field here."""
-        fields, prefix = DATASET_FIELDS, ""
-        if self.dialog != "dataset":
-            fields, prefix = CASE_FIELDS | {"clip": "clip"}, f"cases.{len(self._base['cases'])}."
-        for path, code in problems:
-            key, _, rest = path.removeprefix(prefix).partition(".")
-            if self.dialog in ("dataset", "case") and path.startswith(prefix) and key in fields:
-                field = fields[key]
-                self.problems = {field: _reason(field, code, rest)} | self.problems
-            elif (path, code) == ("cases", "too_long"):
-                self.notice = "Nothing was saved. A dataset holds at most 200 cases and 1 MB."
-            else:
-                self.notice = "Nothing was saved. Another case has a value that isn't allowed."
-
-    def _case_reason(self, path: str, code: str) -> str:
-        """What the case form says about this path of a case."""
-        key, _, turn = path.partition(".")
-        return _reason(CASE_FIELDS[key], code, turn)
+        if self.dialog == "dataset":
+            self.problems, self.notice = explain(problems, DATASET_FIELDS)
+            return
+        fields = CASE_FIELDS | {"clip": "clip"} if self.dialog == "case" else {}
+        prefix = f"cases.{len(self._base['cases'])}."
+        self.problems, self.notice = explain(problems, fields, prefix)
 
     def _refusal(self, code: RefusalCode) -> str:
         return REFUSALS[code]

@@ -669,6 +669,10 @@ def test_a_detail_holds_only_what_the_panel_shows(tab, caplog, role):
                     ("", "+3:12", "Ended", "Resolved"),
                 ]
             ],
+            "agents": "Reception → Routing → Billing Desk",
+            "last_agent": "Billing Desk",
+            "called": "lookup_billing",
+            "outcome": "Resolved",
         },
     }
     (event,) = tab.telemetry.events
