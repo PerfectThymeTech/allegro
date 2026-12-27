@@ -34,6 +34,8 @@ RefusalCode = Literal[
     "archived",
     "limit_reached",
     "audit_pending",
+    "busy",
+    "time_limit",
     "unavailable",
 ]
 Problem = tuple[str, str]
@@ -46,6 +48,13 @@ class EvaluationRefused(Exception):
         super().__init__(code)
         self.code: RefusalCode = code
         self.problems = problems
+
+
+class EvaluationDamaged(EvaluationRefused):
+    """The storage answered, but with a document that can't be read. Trying again won't help."""
+
+    def __init__(self) -> None:
+        super().__init__("unavailable")
 
 
 def _long_text(limit: int) -> AfterValidator:
@@ -151,6 +160,10 @@ class HandoverJudge(_Judge):
 
 class ToolUseJudge(_Judge):
     type: Literal["tool_use"]
+    # Written only when it is off, so that judges stored without it keep their form.
+    failed_calls_fail: bool = Field(
+        default=True, alias="failedCallsFail", exclude_if=lambda value: value
+    )
 
 
 Judge = Annotated[ModelJudge | HandoverJudge | ToolUseJudge, Field(discriminator="type")]

@@ -2,7 +2,8 @@
 
 A run is one document, replaced only on condition of its ETag. The counter changes in the same
 batch as a new run, so numbers and limits also hold when two instances overlap. Every fault becomes
-the fixed code `unavailable`, so no storage detail reaches a caller.
+the fixed code `unavailable`, so no storage detail reaches a caller. A document that can't be read
+is an `EvaluationDamaged` with the same code.
 """
 
 import asyncio
@@ -23,7 +24,7 @@ from management_app.adapters.configuration_repository import (
 from management_app.adapters.evaluation_store import TIMEOUT_SECONDS, ControlContainer
 from management_app.metrics import ManagementMetrics
 from management_app.models.capabilities import ConfigurationModel
-from management_app.models.evaluation import EvaluationRefused
+from management_app.models.evaluation import EvaluationDamaged, EvaluationRefused
 from management_app.models.evaluation_runs import (
     LISTED_RUNS,
     OPEN_RUNS,
@@ -31,6 +32,7 @@ from management_app.models.evaluation_runs import (
     Run,
     RunInfo,
 )
+from management_app.models.judging import Result
 from management_app.services.configuration_validation import encoded
 
 BUCKET: Final = "runs"
@@ -50,7 +52,12 @@ UNSETTLED: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
     "AND c.settled = false ORDER BY c.number"
 )
+UNJUDGED: Final = (
+    "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
+    "AND IS_DEFINED(c.judges) AND NOT IS_DEFINED(c.judgedAt) ORDER BY c.number"
+)
 ANSWERS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-answer-v1' AND c.item = @item"
+RESULTS: Final = "SELECT * FROM c WHERE c.recordType = 'evaluation-result-v1' AND c.item = @item"
 
 
 class _Counter(ConfigurationModel):
@@ -127,10 +134,12 @@ class EvaluationRunStore:
         try:
             async with asyncio.timeout(TIMEOUT_SECONDS):
                 return await operation()
-        except Exception:
+        except Exception as error:
             if self.metrics is not None:
                 with suppress(Exception):
                     self.metrics.dependency_failure("evaluation_store", "unavailable")
+            if isinstance(error, ValueError):
+                raise EvaluationDamaged from None
             raise EvaluationRefused("unavailable") from None
 
     async def _read(self, identifier: str) -> Document | None:
@@ -231,6 +240,10 @@ class EvaluationRunStore:
         """The numbers of the runs that haven't ended or miss an audit record, oldest first."""
         return await self._numbers(UNSETTLED)
 
+    async def unjudged(self) -> list[int]:
+        """The numbers of the runs with judges that miss results, oldest first."""
+        return await self._numbers(UNJUDGED)
+
     async def _numbers(self, query: str) -> list[int]:
         async def read() -> list[int]:
             return [_NUMBER.validate_python(row) async for row in self._query(query)]
@@ -270,6 +283,27 @@ class EvaluationRunStore:
             ]
 
         return sorted(await self._guarded(read), key=lambda answer: answer.turn)
+
+    async def add_result(self, result: Result) -> bool:
+        """Store a result unless the judge has one for this conversation already."""
+        bucket = f"run-{result.run}"
+        document = _document(result, bucket, id=result.id)
+        return await self._write(("create", (document,)), bucket=bucket)
+
+    async def results(self, number: int, item: int) -> list[Result]:
+        """The results of one item, by the ID of the judge."""
+
+        async def read() -> list[Result]:
+            found = []
+            async for row in self._query(RESULTS, f"run-{number}", item=item):
+                identifier = row.pop("id")
+                result = _parse(Result, row)
+                if result.id != identifier:
+                    raise ValueError("invalid_result_id")
+                found.append(result)
+            return found
+
+        return sorted(await self._guarded(read), key=lambda result: result.judge.id)
 
     async def settle(self, run: Run) -> Run:
         """Write the audit records that are due and missing, and mark an ended run as settled."""

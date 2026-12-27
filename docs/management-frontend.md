@@ -321,7 +321,9 @@ console, and on closing or reloading the tab. When a dialog closes, the focus re
 control that opened it, or to **New judge** after that control is gone.
 
 A save or an archive can be stored although its answer never arrives. The page then reads the judge
-once more. If the change is there, it is reported as stored, with its record still pending.
+once more. If the change is there and comes from this editor, it is reported as stored, with its
+record still pending. The server compares the author, so no user ID reaches the page. The same
+change by someone else counts as a conflict.
 Otherwise the page says that it couldn't be confirmed, keeps the typed text and offers **Load
 current version**. It never sends the change again by itself.
 
@@ -332,6 +334,10 @@ is described by that explanation, and the evaluation module refuses the save. Th
 threshold are part of the judge, so changing them also stores a version. Judges only store this
 rule; nothing computes it yet.
 
+A **Tool use** judge passes when only assigned tools that read data were called and no call failed.
+With **Failed calls count as a fail** off, failed calls don't matter. The switch is on for new and
+existing judges.
+
 **New judge** asks for a type and a name and opens an advisory judge. While there are no judges,
 **Add starter set** adds Task success, Correct handover, Tool use, Grounded answer, and Privacy and
 policy, one after the other. If it stops halfway, the added ones stay, and the page names the rest
@@ -339,6 +345,14 @@ and offers **Add the missing ones**. A new judge keeps its ID while its dialog i
 one until it is added, so a retry can't add it twice. A judge that asks a model stores the
 name of the text model that the agents use, read from the Status answer. Without that name neither
 such a judge nor the starter set is added. There can be 50 judges.
+
+**Try it** beside the editor judges one of the 50 newest finished test conversations with what is
+in the editor now, saved or not. Only editors see it. The answer is Pass, Fail, Unsure, a score,
+Not applicable or Error, with the turn and one sentence. It isn't stored or logged, and it
+disappears when the judge or the conversation changes. **Unsaved** shows that the judge isn't
+stored like this yet. An editor can try 10 times a minute, and a try ends after 65 seconds at the
+latest. `state/judge_try.py` holds the card; the [judging service](architecture.md#evaluation-module) asks the
+runtime.
 
 **Archive** in the judge's menu removes it from the list and the count after a question. It can't be
 undone, and simulated callers may still use the judge. Its versions stay stored.

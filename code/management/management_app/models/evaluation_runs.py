@@ -32,21 +32,29 @@ UserName = Annotated[str, StringConstraints(max_length=256)]
 Count = Annotated[int, Field(ge=0)]
 
 
-class _Stored(ConfigurationModel):
+class Stored(ConfigurationModel):
     model_config = ConfigDict(alias_generator=to_camel)
 
 
-class DatasetRef(_Stored):
-    id: Annotated[str, StringConstraints(pattern=r"^dataset-[0-9a-f]{32}$")]
+DatasetId = Annotated[str, StringConstraints(pattern=r"^dataset-[0-9a-f]{32}$")]
+
+
+class DatasetRef(Stored):
+    id: DatasetId
     version: int = Field(ge=1)
 
 
-class LiveRevision(_Stored):
+class JudgeRef(Stored):
+    id: Annotated[str, StringConstraints(pattern=r"^judge-[0-9a-f]{32}$")]
+    version: int = Field(ge=1)
+
+
+class LiveRevision(Stored):
     id: Identifier
     number: int = Field(ge=1)
 
 
-class RunItem(_Stored):
+class RunItem(Stored):
     """One conversation; `position` counts within the run and `case` within the dataset, from 0."""
 
     position: Count
@@ -61,7 +69,7 @@ class RunItem(_Stored):
     conversation_id: str | None = None
 
 
-class Counts(_Stored):
+class Counts(Stored):
     waiting: Count
     running: Count
     finished: Count
@@ -74,7 +82,7 @@ class Counts(_Stored):
         return cls(**{state: found[state] for state in cls.model_fields})  # type: ignore[index]
 
 
-class RunInfo(_Stored):
+class RunInfo(Stored):
     """What a list of runs shows. It has the starter's name, but nobody's ID."""
 
     number: int = Field(ge=1)
@@ -103,6 +111,12 @@ class Run(RunDetails):
     last_item_started_at: AwareDatetime | None = None
     # The run has ended and both of its audit records are stored.
     settled: bool = False
+    # Every judge of datasets when the run started. A run without this field isn't scored.
+    judges: list[JudgeRef] | None = Field(
+        default=None, min_length=1, max_length=50, exclude_if=lambda value: value is None
+    )
+    # Every result exists.
+    judged_at: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="after")
     def check_stored(self) -> Self:
@@ -120,6 +134,8 @@ class Run(RunDetails):
             self.state in {"waiting", "active"} or self.counts.waiting or self.counts.running
         ):
             raise ValueError("invalid_run_end")
+        if self.judged_at is not None and (self.judges is None or self.ended_at is None):
+            raise ValueError("invalid_run_judging")
         return self
 
     def changed(self, **fields: Any) -> Run:
@@ -128,7 +144,7 @@ class Run(RunDetails):
         return type(self)(**values | {"counts": Counts.of(values["items"])})
 
 
-class Answer(_Stored):
+class Answer(Stored):
     """What the assistant said in one turn; turn 0 is the greeting. It's only ever created."""
 
     record_type: Literal["evaluation-answer-v1"] = "evaluation-answer-v1"

@@ -139,7 +139,7 @@ class EvaluationService:
     ) -> None:
         """Refuse content that `save` would refuse, without reading or storing anything."""
         self._require_editor(actor)
-        parsed = self._checked(kind, content)
+        parsed = self.checked(kind, content)
         self._next_version(actor, kind, item_id, parsed, expected_version).check_size()
 
     async def save(
@@ -147,10 +147,7 @@ class EvaluationService:
     ) -> Change:
         """Store the next version; `expected_version` 0 creates the item."""
         self._require_editor(actor)
-        parsed = self._checked(kind, content)
-        # Only new versions are refused, so a stored one always stays readable.
-        if isinstance(parsed, ModelJudge) and parsed.gate:
-            raise EvaluationRefused("invalid", (("gate", "unchecked"),))
+        parsed = self.checked(kind, content)
         async with self._changes:
             if expected_version == 0 and _fits(kind, item_id):
                 if await self._store.item(item_id) is not None:
@@ -239,6 +236,17 @@ class EvaluationService:
             raise EvaluationRefused("not_found")
         return FullVersion(_view(item), _version_view(found), dump(found.content))
 
+    async def wrote(
+        self, actor: Actor, kind: Kind, item_id: str, version: int, content: object
+    ) -> bool:
+        """Whether this version has this content and comes from this person."""
+        self._require_reader(actor)
+        await self._current(kind, item_id)
+        found = await self._store.version(item_id, version)
+        if found is None:
+            raise EvaluationRefused("not_found")
+        return found.created_by == actor.key and dump(found.content) == content
+
     @staticmethod
     def _require_reader(actor: Actor) -> None:
         if not (actor.editor or actor.tester):
@@ -249,8 +257,12 @@ class EvaluationService:
         if not actor.editor:
             raise EvaluationRefused("forbidden")
 
-    def _checked(self, kind: Kind, content: object) -> Content:
+    def checked(self, kind: Kind, content: object) -> Content:
+        """The content, if it can be saved."""
         parsed = parse(kind, content)
+        # Only new versions are refused, so a stored one always stays readable.
+        if isinstance(parsed, ModelJudge) and parsed.gate:
+            raise EvaluationRefused("invalid", (("gate", "unchecked"),))
         document = dump(parsed)
         if len(encoded(document)) > VERSION_BYTES:
             # Only the cases of a dataset can add up to this size.

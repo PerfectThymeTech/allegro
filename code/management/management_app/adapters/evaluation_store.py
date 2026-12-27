@@ -35,6 +35,7 @@ from management_app.models.evaluation import (
     KINDS,
     VERSION_BYTES,
     Content,
+    EvaluationDamaged,
     EvaluationRefused,
     Kind,
     parse,
@@ -165,10 +166,12 @@ class EvaluationStore:
         try:
             async with asyncio.timeout(TIMEOUT_SECONDS):
                 return await operation()
-        except Exception:
+        except Exception as error:
             if self.metrics is not None:
                 with suppress(Exception):
                     self.metrics.dependency_failure("evaluation_store", "unavailable")
+            if isinstance(error, ValueError | EvaluationRefused):
+                raise EvaluationDamaged from None
             raise EvaluationRefused("unavailable") from None
 
     async def _read(self, identifier: str) -> Document | None:
