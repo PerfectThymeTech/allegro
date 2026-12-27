@@ -43,7 +43,7 @@ class Refused(Exception):
     """The user isn't signed in as an editor any more, perhaps only since the write."""
 
 
-def _counted(count: int, word: str) -> str:
+def counted(count: int, word: str) -> str:
     return f"{count} {word}" + ("" if count == 1 else "s")
 
 
@@ -100,6 +100,17 @@ def _passed(body: Document) -> list[str]:
         (REACHED, not body["unreachable"]),
     )
     return [name for name, held in holds if held]
+
+
+def check_result(body: Document) -> str:
+    """The result of the check in a few words, for this page and for the Overview."""
+    if body["updateRequired"]:
+        return "Update your draft first"
+    if problems := sentences(body["blockers"], body["graph"]):
+        return counted(len(problems), "problem")
+    if warnings := _warnings(body, item_names(body["graph"], body["blockers"])):
+        return counted(len(warnings), "warning")
+    return "Passed"
 
 
 class ReleaseCardState(rx.State):
@@ -230,24 +241,18 @@ class ReleaseCardState(rx.State):
     def _show(self, body: Document) -> None:
         self.revision = f"R{body['nextRevision']}"
         self.outdated = body["updateRequired"]
-        blockers = [] if self.outdated else body["blockers"]
         self.warnings = _warnings(body, item_names(body["graph"], body["blockers"]))
         if self.outdated:
             self.conflicts = [
                 _conflict(key, pair, body["changes"]) for key, pair in body["conflicts"].items()
             ]
         else:
-            self.problems = sentences(blockers, body["graph"])
+            self.problems = sentences(body["blockers"], body["graph"])
             self.passed = _passed(body)
             self.confirmations = ", ".join(
                 LABELS.get(name, _label(name)) for name in body["confirmations"]
             )
-            if self.problems:
-                self.result = _counted(len(self.problems), "problem")
-            elif self.warnings:
-                self.result = _counted(len(self.warnings), "warning")
-            else:
-                self.result = "Passed"
+            self.result = check_result(body)
         self._graph = body["graph"]
         self._versions = {key: body[key] for key in ("version", "operation", "liveEtag")}
 

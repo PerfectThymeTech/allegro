@@ -432,8 +432,8 @@ conversation, with its limits, model calls and storage.
 
 The header names the live revision, says **Nothing is live yet** when nothing was published or no
 community is enabled, or says that the revision can't be read. Neither Overview read starts until
-the session allows the page. Only editors and testers get the revision number and whether anything
-is live; the server sends no other configuration data to this page.
+the session allows the page. Testers get only the revision number and whether anything is live.
+Editors also get what the [Release card](#release-card) shows.
 
 The **Service health** card (`components/service_health.py`) shows the same answer as the Status
 page as one row each for the conversation service, the text model and the voice model:
@@ -446,7 +446,7 @@ page as one row each for the conversation service, the text model and the voice 
 | Unreachable | It did not answer |
 | Not checked | The conversation service is unreachable, so the model was not asked |
 
-The header and this card never refresh by themselves. **Refresh** runs one new check; a failure
+This card never refreshes by itself. **Refresh** runs one new check; a failure
 clears the rows and offers **Retry**. The header and the cards load separately, so one can fail
 without the others.
 
@@ -538,6 +538,50 @@ of their sentence to the first audio of the answer. It uses the same range and t
   turns stays there.
 - If the read fails, or the runtime sends no waiting times, the card shows **Latency data
   unavailable** with **Retry**. In the second case the other cards keep their figures.
+
+#### Release card
+
+The **Release** card (`components/release_attention.py`) shows what is live and how far the user's
+own draft is. The server decides which parts a person gets:
+
+| Part | Editor | Tester |
+|---|---|---|
+| Live revision, for example **R13 live**, or **Nothing live** | Yes | Yes |
+| Own draft: its next number, the number of changes and the check result, or **You have no draft.** | Yes, when each person has their own draft | No |
+| How many colleagues have a draft, without names | Yes, when each person has their own draft | No |
+| Button | **Review release** opens the own draft on Releases, otherwise **Open Releases** | None |
+
+The check result uses the words of Releases: **Passed**, "2 warnings", "2 problems" or
+**Update your draft first**. A draft without changes counts as no draft.
+
+`OverviewState` reads the live revision once for the header and the card, and the drafts at the
+same time. Each part appears as soon as it is there. If one read fails, the card says **Live
+revision can't be read** or **Your draft can't be read** with **Retry**, and keeps the other part.
+A visible page reads both again every 60 seconds, without an announcement. The role is checked
+before and after each read, and logs contain no names or content.
+
+#### Needs attention card
+
+The **Needs attention** card (same module) lists what the user can act on, in this order:
+
+| Item | When | Button |
+|---|---|---|
+| "2 communities can't be reached", with up to three names | In the own draft, or in the live revision without one | **Fix** opens Agent Studio |
+| No voice call | The last voice call is at least 72 hours old, or there was none | **Test** opens the Test Lab |
+
+- The server leaves out an item whose page the user may not open and doesn't count it. The Test Lab
+  is open only to people who are both tester and editor, so only they see the voice call item.
+  When the status read returns, the server checks that the user can still open the Test Lab before
+  adding the voice item. Losing that access doesn't stop the Status page or Service health from
+  showing the status the user is still allowed to read.
+- The checks run apart from each other. If one fails or takes longer than two seconds, the others
+  still show and the card says **Some checks are unavailable.** with **Retry**. A late answer still
+  appears, and the note goes away. If every check fails, the card says **Checks unavailable**.
+- Nothing is read twice: the first item uses the answers of the Release card and the second the
+  status of Service health. The 60-second refresh reads no status.
+- **To add an item**, write a function in `services/attention.py` that returns an item or nothing,
+  and add its rule to `RULES` at its place in the order. The rule names the page that the user must
+  be allowed to open.
 
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
