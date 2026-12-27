@@ -76,12 +76,16 @@ Accessible use: The strip is an ordered list. The caller list uses native button
    tell, the text stays and **Load current version** is offered.
 7. **Unsaved changes**: selecting, **New caller**, another link and **Load current version**
    ask first. Leaving for another page uses the shared question. Closing or reloading uses
-   the existing `ConfigurationLeaveGuard`.
-8. **Strip**: the live revision comes from the call that Overview uses. It is read after the
-   page, so a slow or failed answer changes only its own step.
+   the existing `ConfigurationLeaveGuard`. The archive question says that unsaved changes
+   are lost.
+8. **Strip**: the live revision comes from the call that Overview uses. A background
+   event reads it after the page, so a slow or failed answer changes only its own step and
+   blocks nothing. The reads of the page itself run in order, so the last selection wins.
 9. **Count**: like Judges, the entry's `badge_provider` shows the number at the last read.
 
 Impact: Nobody on merge. Once both switches are on, editors can store made-up callers, and editors and testers see them. The editor's name stays with each version, as #119 decided. Callers for both channels can no longer be saved; none are stored in an environment, and #121 is deferred.
+
+Threats and cost: The main threats are a tester changing a caller, a request that bypasses the page's checks, private text in logs or addresses, and one editor overwriting another. The service checks the role and the values on every call, refuses secrets, logs no content, and every save names the version it started from. Only a caller's ID enters the address. No new resource or running cost: each action makes a few small reads, and no model is called.
 
 Rollout: None here. #297 switches the v2 console on, and #273 switches the evaluation setting on after its privacy review. With only the console on, the page says that simulated callers aren't set up here, and nothing is read or stored.
 

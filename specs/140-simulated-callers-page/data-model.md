@@ -8,7 +8,7 @@ No stored format changes. #119 defines `Caller`, its limits and its versions in
 | `Page.status` | `loading`, `ready`, `missing` (no evaluation setting) or `failed` |
 | `Page.can_edit` | From the role, set on every load. It only shapes the page; the server decides |
 | `Page.rows` | ID, name, channel and summary of each caller that isn't archived, sorted by name, then ID |
-| `Page.judges` | ID, name, gate, use and channels of each judge that isn't archived |
+| `Page.judges` | ID, name, gate, use and channels of each judge that isn't archived. A chosen judge that isn't among them is read once by its ID for its name; if that fails, it is "Unknown judge" |
 | `Page.selected` | ID and version the editor shows; version 0 for an unsaved caller; empty for an unknown or archived link |
 | `Page.saved`, `Page.draft` | Stored content and typed content. Unsaved means that they differ |
 | `Page.problems` | Field and problem for each broken rule in `Page.draft`; saving needs none |

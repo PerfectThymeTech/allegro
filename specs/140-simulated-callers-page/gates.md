@@ -6,8 +6,8 @@ clarify: passed
 clarify_rounds: 1
 plan: done
 tasks: done
-analyze: pending
-analyze_passes: 0
+analyze: in-progress
+analyze_passes: 1
 accepted_risks: 0
 approval: pending
 approved_by:
@@ -53,3 +53,10 @@ as a person's answer or approval.
 - 2026-12-27 — plan: code starts only from a main that contains #418, because the plan uses its EvaluationService.wrote
 - 2026-12-27 — plan done: plan.md, research.md, data-model.md, quickstart.md; contract and diagram not required
 - 2026-12-27 — tasks done: T001 to T005 in 4 phases, one push each
+- 2026-12-27 — analyze pass 1 at 4a79c6c: 0 CRITICAL, 0 HIGH, 3 MEDIUM, 2 LOW; tasks reopened for the fixes
+- 2026-12-27 — agent decision Q6 (A1, MEDIUM): the live revision is read in a background event and a test covers slow reads — the spec's edge case had no task, and a slow read would block selecting a caller
+- 2026-12-27 — agent decision Q7 (A2, MEDIUM): a chosen judge that was archived is read once by its ID for its name — the list of judges doesn't contain it, and the editor must know what to remove
+- 2026-12-27 — agent decision Q8 (A3, MEDIUM): the plan names threats and cost in one place — the constitution asks for this analysis for Enhanced work; the controls were already planned
+- 2026-12-27 — agent decision Q9 (A4, LOW): one keyboard journey in both themes, the other browser tests in one theme — T005 called it the only browser journey
+- 2026-12-27 — agent decision Q10 (A5, LOW): the archive question says that unsaved changes are lost — as on Judges, and typed text is never lost without a question
+- 2026-12-27 — tasks done again after the fixes of pass 1

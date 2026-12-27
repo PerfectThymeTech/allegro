@@ -9,7 +9,7 @@
 | New caller | Its own link value, `?caller=new`, and no dialog, as the issue says "an empty caller opens". | A dialog as on Judges: a judge needs a type first, a caller doesn't. |
 | Traits | Text field with a native list of suggestions, as in the dataset coverage editor (Q1). | A custom combobox: more code and more keyboard rules. |
 | Judge that stops fitting | Stays visible and marked until the editor removes it (Q3). | Removing it silently: the editor wouldn't notice. |
-| Live revision | Read after the page has loaded, with the call that Overview uses. | Reading it first: a slow answer would hold up the callers. |
+| Live revision | Read in a background event after the page has loaded, with the call that Overview uses. | Reading it first: a slow answer would hold up the callers. |
 | Route | `/callers`, titled "Simulated callers". | `/simulated-callers`: longer, no gain. |
 | Diagram | No new one. The diagram in `docs/architecture.md` shows the storage and gets the name of the page. | — |
 
