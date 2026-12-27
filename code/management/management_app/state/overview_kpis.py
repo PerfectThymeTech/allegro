@@ -1,12 +1,13 @@
-"""State of the Overview's time range and its two cards; later cards read `range` as well."""
+"""State of the Overview's time range and the cards that share its reads."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from typing import Any, Final
 
 import reflex as rx
 from fastapi import FastAPI
 from reflex_base.registry import RegistrationContext
 
+from management_app.services.audible_latency import Latency
 from management_app.services.overview_kpis import KEEP_SECONDS, RANGES, Figure, OverviewKpis
 
 # The label of the Conversations card, and what both changes are compared with.
@@ -18,22 +19,26 @@ TEXTS: Final[dict[str, tuple[str, str]]] = {
 RESOLVED: Final = "Resolved by agents"
 UNAVAILABLE: Final = "Metrics unavailable"
 EMPTY: Final[dict[str, str]] = dict.fromkeys((*Figure.__annotations__, "note"), "")
+LATENCY: Final = "Audible latency, p95"
+LATENCY_UNAVAILABLE: Final = "Latency data unavailable"
+NO_LATENCY: Final[dict[str, Any]] = EMPTY | {"percentiles": [], "marker": 0}
 
 # Retry disappears with the failure, so its card takes the focus first.
-KEEP_FOCUS: Final = (
-    "document.activeElement?.closest('#kpi-conversations, #kpi-resolved')"
-    "?.focus({preventScroll: true})"
-)
+KEEP_FOCUS: Final = "document.activeElement?.closest('{}')?.focus({{preventScroll: true}})"
+
+
+def _note(figure: Figure | Latency, comparison: str) -> dict[str, str]:
+    """What follows the change: the comparison, or why there is nothing to compare."""
+    compared = figure["direction"] or figure["amount"] == "No change"
+    return {"note": figure["explanation"] or (comparison if compared else "")}
 
 
 def _shown(figure: Figure, comparison: str) -> dict[str, str]:
-    """Add what follows the change: the comparison, or why there is nothing to compare."""
-    compared = figure["direction"] or figure["amount"] == "No change"
     shown = EMPTY | {name: str(value) for name, value in figure.items()}
-    return shown | {"note": figure["explanation"] or (comparison if compared else "")}
+    return shown | _note(figure, comparison)
 
 
-def _said(label: str, shown: dict[str, str]) -> str:
+def _said(label: str, shown: Mapping[str, Any]) -> str:
     judged = shown["judgement"] in ("better", "worse")
     change = [shown["direction"], shown["amount"] + (f", {shown['judgement']}" if judged else "")]
     return f"{label}: {shown['value']}, {' '.join(filter(None, [*change, shown['note']]))}."
@@ -57,22 +62,31 @@ async def _read(page: Any, *, announce: bool) -> AsyncIterator[Any]:
     except Exception:
         found, seconds = None, KEEP_SECONDS
     async with page:
-        recovered = page.range == key and page.error and found is not None
+        current = found is not None and page.range == key
+        recovered = ["#kpi-conversations", "#kpi-resolved"] if current and page.error else []
+        if current and page.latency_error and found and found["latency"]:
+            recovered.append("#kpi-latency")
     if recovered:
-        yield rx.call_script(KEEP_FOCUS)
+        yield rx.call_script(KEEP_FOCUS.format(", ".join(recovered)))
     async with page:
         # The user chose another range in the meantime, and its own read is on the way.
         if page.range != key:
             return
         if found is None:
             page._clear()
-            page.error = UNAVAILABLE
+            page.error, page.latency_error = UNAVAILABLE, LATENCY_UNAVAILABLE
         else:
             label, comparison = TEXTS[key]
             page.error = ""
             page.conversations = _shown(found["conversations"], comparison)
             page.resolved = _shown(found["resolved"], comparison)
-            said = (_said(label, page.conversations), _said(RESOLVED, page.resolved))
+            said = [_said(label, page.conversations), _said(RESOLVED, page.resolved)]
+            latency = found["latency"]
+            page.latency_error = "" if latency else LATENCY_UNAVAILABLE
+            page.latency = dict(NO_LATENCY)
+            if latency:
+                page.latency = {**latency, **_note(latency, comparison)}
+                said.append(_said(LATENCY, page.latency))
             # A silent refresh drops the text, which would name outdated figures.
             page.announcement = " ".join(said) if announce else ""
         page.seconds, page.loading = seconds, False
@@ -82,13 +96,16 @@ class OverviewKpiState(rx.State):
     range: str = "24h"
     conversations: dict[str, str] = EMPTY
     resolved: dict[str, str] = EMPTY
+    latency: dict[str, Any] = NO_LATENCY
     loading: bool = True
     error: str = ""
+    latency_error: str = ""
     seconds: int = KEEP_SECONDS
     announcement: str = ""
 
     def _clear(self) -> None:
         self.conversations, self.resolved = dict(EMPTY), dict(EMPTY)
+        self.latency, self.latency_error = dict(NO_LATENCY), ""
         self.loading, self.error, self.announcement = True, "", ""
 
     @rx.event

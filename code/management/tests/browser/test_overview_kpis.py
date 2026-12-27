@@ -1,4 +1,4 @@
-"""The Overview's time range and its two cards in a real browser, by keyboard in both themes."""
+"""The Overview's time range and its cards in a real browser, by keyboard in both themes."""
 
 import re
 
@@ -73,6 +73,16 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(resolved).to_contain_text(re.compile(r"down 6 pts, worse\s*vs\. yesterday"))
         expect(announced).to_contain_text("Conversations today: 34, up 10% vs. yesterday.")
 
+        waits = card(page, "Audible latency, p95")
+        expect(waits.get_by_text("1.9 s", exact=True)).to_be_visible()
+        expect(waits).to_contain_text(re.compile(r"down 0\.3 s, better\s*vs\. yesterday"))
+        expect(waits.get_by_role("listitem")).to_have_text(
+            ["p50 1.2 s", "p95 1.9 s", "p99 2.6 s · above target"]
+        )
+        expect(announced).to_contain_text(
+            "Audible latency, p95: 1.9 s, down 0.3 s, better vs. yesterday."
+        )
+
         # A new range hides the old figures at once and is announced with its result.
         fixture_call(host, "/_test/fault", path="overview-kpis", delay=1)
         tab_to(page, choice(page, "1 h"))
@@ -81,6 +91,7 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(hour).to_be_visible()
         expect(hour).not_to_contain_text("vs.")
         expect(resolved).not_to_contain_text("%")
+        expect(waits.get_by_role("listitem")).to_have_count(0)
         expect(hour.get_by_text("6", exact=True)).to_be_visible()
         expect(hour).to_contain_text(re.compile(r"No change\s*vs\. previous hour"))
         expect(resolved.get_by_text("75%", exact=True)).to_be_visible()
@@ -88,6 +99,14 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(choice(page, "1 h")).to_be_focused()
         expect(choice(page, "1 h")).to_have_attribute("aria-pressed", "true")
         expect(announced).to_contain_text("Conversations, last hour: 6, No change")
+        expect(waits).to_contain_text(re.compile(r"up 0\.3 s, worse\s*vs\. previous hour"))
+        expect(waits.get_by_role("listitem")).to_have_text(
+            [
+                "p50 1.3 s",
+                "p95 2.2 s · above target",
+                "p99 — · needs at least 100 voice turns",
+            ]
+        )
         fixture_call(host, "/_test/fault", path="overview-kpis")
 
         # The choice survives another page.
@@ -123,6 +142,8 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         for shown in (week, resolved):
             expect(shown.get_by_role("alert")).to_contain_text("Metrics unavailable")
             expect(shown).not_to_contain_text(re.compile(r"[0-9]+%|vs\.|—"))
+        expect(waits.get_by_role("alert")).to_contain_text("Latency data unavailable")
+        expect(waits).not_to_contain_text(re.compile(r"[0-9] s|vs\."))
         expect(card(page, "Service health").get_by_role("listitem")).to_have_count(3)
         retry = resolved.get_by_role("button", name="Retry", exact=True)
         tab_to(page, retry)
@@ -137,6 +158,20 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(resolved.get_by_text("85%", exact=True)).to_be_visible()
         expect(resolved).to_contain_text(re.compile(r"up 5 pts, better\s*vs\. previous 7 days"))
         expect(resolved).to_be_focused()
+        expect(waits).to_contain_text("No earlier data")
+
+        # Without the waits only their card fails. Retry reads again once the result is outdated.
+        fixture_call(host, "/_test/fault", path="overview-kpis", no_waits=True)
+        fixture_call(host, "/_test/overview-kpis", passed=60)
+        page.clock.fast_forward(61_000)
+        expect(waits.get_by_role("alert")).to_contain_text("Latency data unavailable")
+        expect(week.get_by_text("45", exact=True)).to_be_visible()
+        tab_to(page, waits.get_by_role("button", name="Retry", exact=True))
+        fixture_call(host, "/_test/fault", path="overview-kpis")
+        fixture_call(host, "/_test/overview-kpis", passed=60)
+        page.keyboard.press("Enter")
+        expect(waits.get_by_role("listitem")).to_have_count(3)
+        expect(waits).to_be_focused()
 
         fixture_call(host, "/_test/fault", path="overview-kpis", fail=True)
         fixture_call(host, "/_test/overview-kpis", passed=60)
@@ -148,6 +183,7 @@ def test_keyboard_journey_over_ranges_refresh_failure_and_retry(browser: Browser
         expect(week).to_be_focused()
         expect(resolved).to_contain_text("—")
         expect(week.get_by_role("img")).to_have_count(0)
+        expect(waits).to_contain_text("No voice calls in this period")
 
         page.set_viewport_size({"width": 320, "height": 900})
         expect(week).to_be_visible()

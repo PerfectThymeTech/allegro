@@ -38,6 +38,14 @@ def answer(params, *rows):
     }
 
 
+def with_latency(found, turns=200, p95=1900):
+    """Add waits to the totals of an answer; without turns nobody called."""
+    waits = {"turns": turns, "estimated": 0, "p50Ms": 1200, "p95Ms": p95, "p99Ms": 2600}
+    found["totals"]["latency"] = {"audible": waits if turns else None}
+    found["totals"]["byChannel"] = {"voice": 9} if turns else {}
+    return found
+
+
 def shown(now_rows, earlier_rows=(), *, key="24h", now=NOON):
     current, earlier = periods(key, now)
     return figures(
@@ -289,6 +297,28 @@ def test_a_read_goes_on_when_the_caller_who_started_it_leaves():
         assert first.cancelled() and runtime.reads == 2
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("without", ["current", "earlier"])
+def test_missing_waits_leave_the_other_figures(without):
+    period, before = periods("24h", NOON)
+    answers = {"current": answer(period.params, (5, 2, 1)), "earlier": answer(before.params)}
+    for name, found in answers.items():
+        if name != without:
+            with_latency(found)
+    found = figures("24h", NOON, answers["current"], answers["earlier"])
+    assert found["latency"] is None
+    assert (found["conversations"]["value"], found["resolved"]["value"]) == ("5", "50%")
+    with_latency(answers[without])
+    found = figures("24h", NOON, answers["current"], answers["earlier"])
+    assert found["latency"] and found["latency"]["value"] == "1.9 s"
+
+
+def test_a_period_without_conversations_has_no_waits():
+    period, before = periods("24h", NOON)
+    current = with_latency(answer(period.params), turns=0)
+    found = figures("24h", NOON, current, with_latency(answer(before.params)))["latency"]
+    assert found and found["explanation"] == "No voice calls in this period"
 
 
 def test_a_session_revoked_while_waiting_receives_no_figures():

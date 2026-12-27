@@ -1,4 +1,4 @@
-"""Overview figures: conversations and the share the agents resolved, from the record counts.
+"""Overview figures: conversations, the resolved share and the waits, from the record counts.
 
 `OverviewKpis` checks the role on every call, reads a range at most once per 60 seconds for all
 users and returns finished texts and a line, never the counts per community, channel or outcome.
@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final, TypedDict
 
 from management_app.observability import Telemetry
+from management_app.services.audible_latency import Latency, card
 
 KEEP_SECONDS: Final = 60
 _EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
@@ -43,6 +44,7 @@ class Figure(TypedDict):
 class Figures(TypedDict):
     conversations: Figure
     resolved: Figure
+    latency: Latency | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,12 +168,14 @@ def figures(
     period, before = periods(key, now)
     totals, rows = _accepted(current, period.starts)
     old, _ = _accepted(earlier, before.starts)
+    latency = card(current["totals"], earlier["totals"])
     name = RANGES[key][2]
     if not totals.total:
         nothing = "No conversations in this period"
         return Figures(
             conversations=_figure("0", explanation=nothing),
             resolved=_figure("—", explanation=nothing),
+            latency=latency,
         )
     conversations = _figure(
         f"{totals.total:,}",
@@ -196,7 +200,7 @@ def figures(
         resolved = _figure(
             f"{_percent(totals.resolved, totals.ended)}%", **change, **_line(shares, "%", name)
         )
-    return Figures(conversations=conversations, resolved=resolved)
+    return Figures(conversations=conversations, resolved=resolved, latency=latency)
 
 
 class OverviewKpis:

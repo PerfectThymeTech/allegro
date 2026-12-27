@@ -314,6 +314,24 @@ cards read it there. All times are UTC:
 - The 7-day comparison needs conversation records that are kept for at least 14 days. A shorter
   retention understates the earlier figures without a warning.
 
+**Audible latency, p95** (`components/audible_latency.py`) shows how long callers wait from the end
+of their sentence to the first audio of the answer. It uses the same range and the same read:
+
+- It covers all timed voice turns of the conversations that started in the period. The runtime
+  calculates the percentiles for the whole period; the console never averages them.
+- p50, p95 and p99 are compared with the target of 2.0 seconds, `VOICE_ANSWER_TARGET_SECONDS` in
+  `targets.py`. Only a longer wait is marked, by color and with "above target". The same target
+  marks **Audible p95** on [Conversations](#conversations).
+- The card needs at least 20 voice turns, and p99 at least 100. With fewer turns, a percentile is
+  little more than the slowest single answer. The change needs 20 voice turns in the earlier period
+  too; otherwise the card says **No earlier data**.
+- The values are at most 10 percent off between 0.1 and 60 seconds. They describe the measured
+  calls and don't prove any capacity.
+- `services/audible_latency.py` judges and rounds the values on the server. The number of voice
+  turns stays there.
+- If the read fails, or the runtime sends no waiting times, the card shows **Latency data
+  unavailable** with **Retry**. In the second case the other cards keep their figures.
+
 Overview leaves out the service hosts, the check time of a model that answers and the last success
 of an unreachable conversation service. Editors find these details in the Service section of
 [Channels](#channels-page); testers see the states and the last calls here.
