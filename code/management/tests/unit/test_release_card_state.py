@@ -183,6 +183,17 @@ def test_an_outdated_draft_is_updated_with_one_choice_per_conflict(card):
     assert card.card.status == "Draft updated." and card.card.result == "Passed"
 
 
+@pytest.mark.parametrize(
+    "name, item", [({"name": "New first agent"}, 'Agent "New first agent"'), ({}, "An agent")]
+)
+def test_a_refused_update_names_the_refused_item(card, name, item):
+    card.start(updateRequired=True)
+    error = {"path": "agents[0].prompt", "rule_id": "enabled_prompt"}
+    card.put = (422, {"errors": [error | name]})
+    card.update()
+    assert item in card.card.refusal and "Billing desk" not in card.card.refusal
+
+
 def test_a_new_check_clears_the_confirmation(card):
     card.start(confirmations=["voiceInstructions"])
     assert (
