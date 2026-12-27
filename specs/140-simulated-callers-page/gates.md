@@ -2,10 +2,10 @@
 feature: 140-simulated-callers-page
 issue: 140
 awaiting: agent
-clarify: in-progress
-clarify_rounds: 0
-plan: pending
-tasks: pending
+clarify: passed
+clarify_rounds: 1
+plan: done
+tasks: done
 analyze: pending
 analyze_passes: 0
 accepted_risks: 0
@@ -46,3 +46,10 @@ as a person's answer or approval.
 - 2026-12-27 — clarify round 1: 3 question(s) posted (P140-C1)
 - 2026-12-27 — scope compared on resume with issue 140, linked issues 119 and 131, their merged specs, the answers in PR 431 and the full diff: unchanged, same impacts, no reset
 - 2026-12-27 — Q1 to Q3 integrated from https://github.com/PerfectThymeTech/allegro/pull/431#issuecomment-8113568322: posted from @marvinbuss's account, decided by Copilot under the standing instruction in issue 176 (comment 8077649685), not personal decisions of @marvinbuss
+- 2026-12-27 — clarify round 1: 3 answered, 0 deferred (P140-C1; posted from @marvinbuss's account, decided by Copilot under the standing instruction in issue 176)
+- 2026-12-27 — agent decision Q4 (judges of a new caller when some can block a release): those of them that fit the caller — it keeps the default of the issue, limited by answer Q3
+- 2026-12-27 — clarify passed after 1 round(s); fresh scan found no remaining questions
+- 2026-12-27 — agent decision Q5 (shared edits): two small shared modules for Judges and Simulated callers, and the channel and fit checks in EvaluationService — the instructions in PR 431 ask for sharing and a server check, which goes beyond the issue's 'shared edits only in page_registry.py and the docs'
+- 2026-12-27 — plan: code starts only from a main that contains #418, because the plan uses its EvaluationService.wrote
+- 2026-12-27 — plan done: plan.md, research.md, data-model.md, quickstart.md; contract and diagram not required
+- 2026-12-27 — tasks done: T001 to T005 in 4 phases, one push each
