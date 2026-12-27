@@ -43,10 +43,9 @@ COUNTER: Final = "counter"
 # Another instance can win a write a few times in a row, but not for long.
 ATTEMPTS: Final = 5
 _FIELDS = ", ".join(f"c.{field.alias}" for field in RunInfo.model_fields.values())
-RUNS: Final = (
-    f"SELECT TOP @limit {_FIELDS} FROM c WHERE c.recordType = 'evaluation-run-v1' "
-    "ORDER BY c.number DESC"
-)
+_RUNS = f"SELECT TOP @limit {_FIELDS} FROM c WHERE c.recordType = 'evaluation-run-v1'"
+RUNS: Final = f"{_RUNS} ORDER BY c.number DESC"
+DATASET_RUNS: Final = f"{_RUNS} AND ARRAY_LENGTH(c.datasets) > 0 ORDER BY c.number DESC"
 OPEN_NUMBERS: Final = (
     "SELECT VALUE c.number FROM c WHERE c.recordType = 'evaluation-run-v1' "
     "AND IS_NULL(c.endedAt) ORDER BY c.number"
@@ -317,13 +316,20 @@ class EvaluationRunStore:
         return await self._numbers(UNSETTLED_TRIES)
 
     async def runs(
-        self, parsing: Callable[[], AbstractContextManager[None]] = nullcontext
+        self,
+        parsing: Callable[[], AbstractContextManager[None]] = nullcontext,
+        *,
+        with_datasets: bool = False,
     ) -> list[RunInfo]:
-        """The newest runs, newest first. `parsing` surrounds each and can skip a damaged one."""
+        """The newest runs, newest first, or only those with datasets.
+
+        `parsing` surrounds each and can skip a damaged one.
+        """
+        query = DATASET_RUNS if with_datasets else RUNS
 
         async def read() -> list[RunInfo]:
             found = []
-            async for row in self._query(RUNS, limit=LISTED_RUNS):
+            async for row in self._query(query, limit=LISTED_RUNS):
                 with parsing():
                     found.append(_parse(RunInfo, row))
             return found

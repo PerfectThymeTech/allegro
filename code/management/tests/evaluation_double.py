@@ -13,6 +13,7 @@ from azure.cosmos.exceptions import CosmosBatchOperationError, CosmosHttpRespons
 from management_app.adapters.evaluation_run_store import (
     ANSWERS,
     CALLER_RUNS,
+    DATASET_RUNS,
     ITEM_MESSAGES,
     LAST_TRY,
     MESSAGES,
@@ -321,7 +322,9 @@ class RecordsDouble(_Double):
             if bucket == partition_key
         ]
         runs = [row for row in rows if row["recordType"] == "evaluation-run-v1"]
-        if query == RUNS:
+        if query in {RUNS, DATASET_RUNS}:
+            if query == DATASET_RUNS:
+                runs = [row for row in runs if row["datasets"]]
             runs.sort(key=lambda row: row["number"], reverse=True)
             fields = [name.removeprefix("c.") for name in query.split() if name.startswith("c.")]
             fields = [name.rstrip(",") for name in fields[: fields.index("recordType")]]

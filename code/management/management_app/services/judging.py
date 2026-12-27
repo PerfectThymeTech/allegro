@@ -197,7 +197,8 @@ class Judging:
         found: list[tuple[datetime, Choice]] = []
         skipping = partial(self.runs.logged, "evaluation.judging")
         # Runs are worked off one after the other, so a run that isn't read has only older ones.
-        for info in await self.runs.store.runs(partial(skipping, ValueError)):
+        parsing = partial(skipping, ValueError)
+        for info in await self.runs.store.runs(parsing, with_datasets=True):
             stored = None
             with skipping(EvaluationDamaged):
                 stored = await self.runs.store.run(info.number) if info.counts.finished else None

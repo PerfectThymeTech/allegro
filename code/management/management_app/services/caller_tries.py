@@ -24,6 +24,7 @@ from management_app.services.caller_conversation import (
     converse,
     patiently,
     read_agents,
+    store_patiently,
 )
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_runs import EvaluationRuns
@@ -381,9 +382,7 @@ class CallerTries:
                     }
                 )
 
-            await patiently(
-                talk, partial(available, partial(self._store.change_try, number, added, message))
-            )
+            await store_patiently(talk, partial(self._store.change_try, number, added, message))
             position += 1
             stored()
 

@@ -57,9 +57,12 @@ async def ask_caller(
     place: Callable[[], AbstractAsyncContextManager[None]],
     talk: Talk,
     request: dict[str, Any],
+    go_on: Callable[[], Awaitable[None]],
 ) -> CallerTurn:
     """The caller's next message, asked for with a place at the model."""
     async with place():
+        # The conversation can be over since it began to wait for the place.
+        await go_on()
         return await client.caller_turn(
             request,
             actor_id=talk.permit.actor_id,
@@ -91,6 +94,24 @@ async def patiently[Found](talk: Talk, operation: Callable[[], Awaitable[Found |
     raise Ended("failed", "time_limit")
 
 
+async def store_patiently[Found](talk: Talk, store: Callable[[], Awaitable[Found]]) -> Found:
+    """Store a message; `not_stored` when the storage refused it until the time was over."""
+    refused = False
+
+    async def attempt() -> Found | None:
+        nonlocal refused
+        found = await available(store)
+        refused = refused or found is None
+        return found
+
+    try:
+        return await patiently(talk, attempt)
+    except Ended as end:
+        if refused and end.reason == "time_limit":
+            raise Ended("failed", "not_stored") from None
+        raise
+
+
 def _messages(answer: list[Said]) -> list[tuple[str | None, str]]:
     """One message for each agent that spoke, in order; a handover starts the next one."""
     spoken: list[tuple[str | None, list[Said]]] = []
@@ -113,7 +134,7 @@ async def converse(
     talk: Talk,
     talks: Talks,
     *,
-    ask: Callable[[dict[str, Any]], Awaitable[CallerTurn]],
+    ask: Callable[[dict[str, Any], Callable[[], Awaitable[None]]], Awaitable[CallerTurn]],
     keep: KeepMessage,
     go_on: Callable[[], Awaitable[None]],
     closing: Set[str],
@@ -139,7 +160,8 @@ async def converse(
                     "mood": caller.persona.mood,
                     "language": caller.persona.language_accent,
                     "transcript": transcript,
-                }
+                },
+                go_on,
             )
         except JudgeFailed as failure:
             if failure.code in WAITING:

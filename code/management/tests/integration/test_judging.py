@@ -18,6 +18,7 @@ from management_app.adapters.evaluation_run_store import EvaluationRunStore
 from management_app.adapters.judge_client import JudgeClient
 from management_app.models.configuration import RevisionDamaged
 from management_app.models.evaluation import EvaluationRefused, parse
+from management_app.models.evaluation_runs import LISTED_RUNS
 from management_app.models.judging import Result
 from management_app.services.evaluation import EvaluationService
 from management_app.services.judging import Judging, JudgingTask
@@ -40,6 +41,7 @@ from tests.integration.test_evaluation_runs import (
     NOBODY,
     NOW,
     TESTER,
+    WRITTEN,
     Queue,
     play,
     refused,
@@ -735,6 +737,26 @@ def test_what_a_cancelled_run_with_callers_has_finished_is_scored():
     play(scenario)
 
 
+def test_a_run_with_callers_and_its_scoring_write_no_text_to_logs_or_audit_records(caplog):
+    async def scenario():
+        bench = Bench()
+        bench.runtime.origins = {"simulated_caller"}
+        await bench.add_caller(turns=1, judges=[await bench.add_judge(1)])
+        bench.replies = [PASS | {"reason": f"{PRIVATE} reason"}]
+        async with bench.working(), bench.scoring():
+            await bench.service.start(EDITOR, conversations=1)
+            await bench.judged()
+        assert bench.stored()[0]["reason"] == f"{PRIVATE} reason"
+        assert bench.caller_asked[0]["instructions"] == WRITTEN
+        kept = json.dumps(list(bench.audit.documents.values()))
+        for text in (PRIVATE, WRITTEN, CALLER["name"], JUDGE["rubric"]):
+            assert text not in kept and text not in caplog.text
+        assert "evaluation.run" in caplog.text and "evaluation.judged" in caplog.text
+
+    caplog.set_level("DEBUG")
+    play(scenario)
+
+
 def test_a_conversation_of_a_caller_cannot_be_tried():
     async def scenario():
         bench = Bench()
@@ -744,6 +766,10 @@ def test_a_conversation_of_a_caller_cannot_be_tried():
         async with bench.working():
             await bench.service.start(EDITOR, [(DATASET_ID, 1)], conversations=1)
             assert await bench.ended() == ("finished", None)
+        # However many newer runs have only callers, the case can still be tried.
+        for _ in range(LISTED_RUNS):
+            run = await bench.service.start(EDITOR, conversations=1)
+            await bench.service.cancel(EDITOR, run.number)
         assert [choice.item for choice in await bench.judging.conversations(EDITOR)] == [0]
         await refused(bench.judging.attempt(EDITOR, 1, 1, JUDGE), "not_found")
         assert bench.asked == []

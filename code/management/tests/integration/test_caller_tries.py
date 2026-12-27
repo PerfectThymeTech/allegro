@@ -278,6 +278,27 @@ def test_a_start_whose_greeting_cannot_be_stored_in_time_goes_no_further():
     play(scenario)
 
 
+def test_a_try_whose_message_is_refused_until_its_minutes_are_over_is_an_error():
+    async def scenario():
+        tries = Tries()
+        await tries.add_caller(minutes=1)
+
+        def answer(sent):
+            if sent.text:
+                tries.records.failing = True
+                later = asyncio.get_running_loop().call_later
+                later(120, setattr, tries.records, "failing", False)
+
+        tries.runtime.answer = answer
+        async with tries.working():
+            await tries.start()
+            found = await tries.over()
+        assert (found.result, len(found.messages)) == ("error", 2)
+        assert tries.stored()["items"][0]["reason"] == "not_stored"
+
+    play(scenario)
+
+
 def test_two_starts_at_once_share_one_conversation():
     async def scenario():
         tries = Tries()

@@ -1420,6 +1420,21 @@ def test_a_cancel_ends_a_call_that_waits_for_the_runtime(greeting):
     play(scenario)
 
 
+def test_a_cancel_ends_a_call_that_waits_for_a_place_at_the_model():
+    async def scenario():
+        queue = calls()
+        await queue.add_caller()
+        async with queue.working():
+            async with queue.model.taken(trying=False), queue.model.taken(trying=False):
+                await queue.service.start(EDITOR, conversations=1)
+                await queue.until(lambda: messages(queue))
+                await queue.service.cancel(EDITOR, 1)
+            assert await queue.ended() == ("cancelled", None)
+        assert queue.item() == ("cancelled", None) and queue.caller_asked == []
+
+    play(scenario)
+
+
 def test_a_new_live_version_stops_a_run_with_callers():
     async def scenario():
         queue = calls()
@@ -1505,6 +1520,30 @@ def test_a_message_whose_reply_is_lost_is_stored_once():
     play(scenario)
 
 
+@pytest.mark.parametrize("stored", [0, 2])
+def test_a_call_whose_message_is_refused_until_its_minutes_are_over_is_not_stored(stored):
+    async def scenario():
+        queue = calls()
+        await queue.add_caller(minutes=1)
+
+        def answer(sent):
+            if sent.text or not stored:
+                queue.records.failing = True
+                later = asyncio.get_running_loop().call_later
+                later(120, setattr, queue.records, "failing", False)
+
+        queue.runtime.answer = answer
+        async with queue.working():
+            await queue.service.start(EDITOR, conversations=1)
+            assert await queue.ended() == ("finished", None)
+        found = queue.run()["items"][0]
+        assert queue.item() == ("failed", "not_stored")
+        assert (found["ending"], found["messages"]) == (None, stored)
+        assert len(messages(queue).get(0, [])) == stored
+
+    play(scenario)
+
+
 @pytest.mark.parametrize(
     ("replies", "limits", "item", "ending"),
     [
@@ -1527,23 +1566,14 @@ def test_the_minutes_end_a_call_and_an_unusable_message_breaks_it(replies, limit
     play(scenario)
 
 
-def test_a_run_with_callers_has_the_roles_of_every_run_and_no_text_in_logs(caplog):
+def test_a_run_with_callers_has_the_roles_of_every_run():
     async def scenario():
-        queue = calls()
+        queue = Queue()
         for actor in (TESTER, NOBODY):
             await refused(queue.service.start(actor, conversations=1), "forbidden")
         await refused(queue.service.estimate(NOBODY, conversations=1), "forbidden")
         assert queue.control.calls == queue.records.calls == []
-        await queue.add_caller(turns=1)
-        async with queue.working():
-            await queue.service.start(EDITOR, conversations=1)
-            assert await queue.ended() == ("finished", None)
-        kept = json.dumps(list(queue.audit.documents.values()))
-        for text in (PRIVATE, WRITTEN, CALLER["name"]):
-            assert text not in kept and text not in caplog.text
-        assert "evaluation.run" in caplog.text
 
-    caplog.set_level("DEBUG")
     play(scenario)
 
 

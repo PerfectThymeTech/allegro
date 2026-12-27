@@ -57,10 +57,9 @@ from management_app.observability import sanitize_correlation_id
 from management_app.services.caller_conversation import (
     Agents,
     KeepMessage,
-    available,
     converse,
-    patiently,
     read_agents,
+    store_patiently,
 )
 from management_app.services.evaluation import Actor
 from management_app.services.evaluation_talk import (
@@ -83,7 +82,7 @@ IDLE_SECONDS: Final = 5
 # How often one run can hold a conversation with each caller.
 CONVERSATIONS: Final = 10
 
-AskCaller = Callable[[Talk, dict[str, Any]], Awaitable[CallerTurn]]
+AskCaller = Callable[[Talk, dict[str, Any], Callable[[], Awaitable[None]]], Awaitable[CallerTurn]]
 Datasets = Sequence[tuple[str, int]]
 # The cases of a dataset version that can run, each with its place in the full version.
 TextCases = list[tuple[int, Case]]
@@ -744,11 +743,14 @@ class EvaluationTask:
                 text=text,
                 at=self._runs.clock(),
             )
-            if not kept:
-                await self._stored(partial(self._change_item, number, item, talk))
+
+            async def store() -> bool:
+                if not kept:
+                    await self._change_item(number, item, talk)
+                return await self._runs.store.add_message(message)
+
             try:
-                store = partial(self._runs.store.add_message, message)
-                await patiently(talk, partial(available, store))
+                await store_patiently(talk, store)
             except EvaluationRefused:
                 raise Ended("failed", "not_stored") from None
             kept.append(message)
